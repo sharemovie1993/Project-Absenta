@@ -179,7 +179,11 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
 
   // Mutasi Hapus Sesi Massal Sesuai Filter
   const bulkDeleteFilteredMutation = useMutation({
-    mutationFn: (ids: string[]) => cbtApi.bulkDeleteJadwal({ ids }),
+    mutationFn: (ids: string[]) =>
+      cbtApi.bulkDeleteJadwal({
+        ids,
+        event_id: activeEvent?.id,
+      }),
     onSuccess: async (res) => {
       toast.success(res.message || 'Sesi ujian berhasil dihapus secara massal.');
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });

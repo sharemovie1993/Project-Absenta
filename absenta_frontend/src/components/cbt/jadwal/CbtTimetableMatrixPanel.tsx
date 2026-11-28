@@ -1120,6 +1120,37 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
           : d
       )
     );
+
+    // Sinkronisasi hapus jadwal yang sudah terbit di database khusus event aktif jika ada
+    if (activeEvent?.id && existingSchedules && existingSchedules.length > 0 && targetDay?.tanggal) {
+      const publishedIdsToDelete: string[] = [];
+      existingSchedules.forEach((j) => {
+        const schedEventId = (j.setting_keamanan as any)?.event_id || j.BankSoal?.event_id;
+        if (schedEventId && schedEventId !== activeEvent.id) return;
+        const jDate = j.tanggal_mulai ? new Date(j.tanggal_mulai).toISOString().slice(0, 10) : '';
+        const sIndex = (j.setting_keamanan as any)?.session_index ?? (j.setting_keamanan as any)?.sesi_ke;
+        if (
+          (jDate === targetDay.tanggal || j.nama_sesi?.toLowerCase().includes(`hari ${dayIdx}`)) &&
+          (sIndex === sessIdx || j.nama_sesi?.toLowerCase().includes(`sesi ${sessIdx}`))
+        ) {
+          publishedIdsToDelete.push(j.id);
+        }
+      });
+      if (publishedIdsToDelete.length > 0) {
+        cbtApi
+          .bulkDeleteJadwal({
+            ids: publishedIdsToDelete,
+            event_id: activeEvent.id,
+            tahun_pelajaran_id: activeTpId,
+            semester_id: activeSemId,
+          })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false });
+          })
+          .catch((err) => console.warn('Gagal sinkronisasi hapus sesi terbit:', err));
+      }
+    }
+
     toast.success('Slot sesi berhasil dihapus');
   };
 
@@ -1161,6 +1192,33 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
         sessions: d.sessions.filter((s) => s.session_index !== sessIdx),
       }))
     );
+
+    // Sinkronisasi hapus jadwal yang sudah terbit di database khusus event aktif jika ada
+    if (activeEvent?.id && existingSchedules && existingSchedules.length > 0) {
+      const publishedIdsToDelete: string[] = [];
+      existingSchedules.forEach((j) => {
+        const schedEventId = (j.setting_keamanan as any)?.event_id || j.BankSoal?.event_id;
+        if (schedEventId && schedEventId !== activeEvent.id) return;
+        const sIndex = (j.setting_keamanan as any)?.session_index ?? (j.setting_keamanan as any)?.sesi_ke;
+        if (sIndex === sessIdx || j.nama_sesi?.toLowerCase().includes(`sesi ${sessIdx}`)) {
+          publishedIdsToDelete.push(j.id);
+        }
+      });
+      if (publishedIdsToDelete.length > 0) {
+        cbtApi
+          .bulkDeleteJadwal({
+            ids: publishedIdsToDelete,
+            event_id: activeEvent.id,
+            tahun_pelajaran_id: activeTpId,
+            semester_id: activeSemId,
+          })
+          .then(() => {
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false });
+          })
+          .catch((err) => console.warn('Gagal sinkronisasi hapus jadwal terbit:', err));
+      }
+    }
+
     toast.success(`Sesi ${sessIdx} berhasil dihapus dari seluruh hari ujian!`);
   };
 

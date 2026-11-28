@@ -379,7 +379,13 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   });
 
   const bulkDeleteMutation = useMutation({
-    mutationFn: (ids: string[]) => cbtApi.bulkDeleteJadwal({ ids }),
+    mutationFn: (ids: string[]) =>
+      cbtApi.bulkDeleteJadwal({
+        ids,
+        event_id: activeEvent?.id,
+        tahun_pelajaran_id: effectiveTpId,
+        semester_id: effectiveSemId,
+      }),
     onSuccess: async (res) => {
       toast.success(res.message || `${selectedRowKeys.size} sesi ujian berhasil dihapus.`);
       setSelectedRowKeys(new Set());
