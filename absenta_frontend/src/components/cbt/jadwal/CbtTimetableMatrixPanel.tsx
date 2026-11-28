@@ -43,6 +43,7 @@ import {
 } from './cbtOrchestratorHelper';
 import { CbtMultiJurusanModal, JurusanItem } from './CbtMultiJurusanModal';
 import { CbtResetPublishedModal } from './CbtResetPublishedModal';
+import useConfirm from '@/hooks/useConfirm';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -197,6 +198,7 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
 }) => {
   const queryClient = useQueryClient();
   const { jenjang } = useJenjang();
+  const confirm = useConfirm();
 
   const [eventPrefix, setEventPrefix] = useState(() => activeEvent?.nama_event || eventName || 'PSAS Ganjil');
   const [generationMode, setGenerationMode] = useState<'per_rombel_ruang' | 'per_tingkat'>('per_rombel_ruang');
@@ -1121,6 +1123,47 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
     toast.success('Slot sesi berhasil dihapus');
   };
 
+  // Hapus Slot Sesi Serentak dari Semua Hari Ujian (Hapus Sesi Massal)
+  const handleRemoveSessionFromAllDays = async (sessIdx: number) => {
+    // Validasi apakah ada hari yang hanya memiliki 1 sesi
+    const willCauseEmptyDay = days.some(
+      (d) => d.sessions.some((s) => s.session_index === sessIdx) && d.sessions.length <= 1
+    );
+    if (willCauseEmptyDay) {
+      toast.error('Gagal: Minimal harus ada 1 sesi ujian dalam setiap hari ujian.');
+      return;
+    }
+
+    const isConfirmed = await confirm({
+      title: `Hapus Sesi ${sessIdx} Massal?`,
+      message: `PERINGATAN: Sesi ${sessIdx} beserta seluruh mapel yang diplot di dalamnya akan dihapus dari SEMUA hari (${days.length} hari). Lanjutkan?`,
+      confirmText: `Ya, Hapus Sesi ${sessIdx} dari Semua Hari`,
+      cancelText: 'Batal',
+      style: 'danger',
+    });
+    if (!isConfirmed) return;
+
+    // Bersihkan key matrix untuk slot sesi tersebut di seluruh hari
+    setMatrix((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        const parts = key.split('_');
+        if (parts[1] === String(sessIdx)) {
+          delete next[key];
+        }
+      });
+      return next;
+    });
+
+    setDays((prev) =>
+      prev.map((d) => ({
+        ...d,
+        sessions: d.sessions.filter((s) => s.session_index !== sessIdx),
+      }))
+    );
+    toast.success(`Sesi ${sessIdx} berhasil dihapus dari seluruh hari ujian!`);
+  };
+
   const handleAddDay = () => {
     setDays((prev) => {
       const last = prev[prev.length - 1];
@@ -1757,11 +1800,21 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
                           <button
                             type="button"
                             onClick={() => handleRemoveSessionFromDay(day.day_index, sess.session_index)}
-                            title="Hapus baris sesi ini"
+                            title={`Hapus Sesi ${sess.session_index} pada ${day.nama_hari} saja`}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded transition-colors cursor-pointer"
-                            aria-label="Hapus sesi"
+                            aria-label="Hapus sesi hari ini"
                           >
                             <Trash2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSessionFromAllDays(sess.session_index)}
+                            title={`Hapus Sesi ${sess.session_index} dari SEMUA hari sekaligus (Hapus Massal)`}
+                            className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 dark:hover:bg-rose-950/60 rounded transition-colors cursor-pointer flex items-center"
+                            aria-label={`Hapus sesi ${sess.session_index} dari semua hari`}
+                          >
+                            <Trash2 size={12} className="text-rose-600" />
+                            <span className="text-[8px] font-black text-rose-600 dark:text-rose-400 leading-none ml-0.5">ALL</span>
                           </button>
                         </div>
                       </td>
@@ -1794,6 +1847,19 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
                   <Layers size={12} className="mr-1" />
                   <span>Tambah Sesi ke Semua Hari</span>
                 </Button>
+                {day.sessions.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => handleRemoveSessionFromAllDays(day.sessions[day.sessions.length - 1].session_index)}
+                    className="text-xs h-7 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer font-semibold"
+                    title={`Hapus Sesi ${day.sessions[day.sessions.length - 1].session_index} dari seluruh hari ujian`}
+                  >
+                    <Trash2 size={12} className="mr-1" />
+                    <span>Hapus Sesi {day.sessions[day.sessions.length - 1].session_index} (Semua Hari)</span>
+                  </Button>
+                )}
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
                 {day.sessions.length} Baris Sesi Terjadwal
@@ -1826,6 +1892,25 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
           >
             <Layers size={14} className="mr-1" />
             <span>Tambah Slot Sesi ke Semua Hari</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const maxSess = Math.max(0, ...days.flatMap((d) => d.sessions.map((s) => s.session_index)));
+              if (maxSess > 1) {
+                handleRemoveSessionFromAllDays(maxSess);
+              } else {
+                toast.error('Minimal harus ada 1 sesi ujian dalam 1 hari');
+              }
+            }}
+            className="text-xs h-9 px-3 font-bold border-rose-200 text-rose-700 dark:text-rose-300 bg-rose-50/50 hover:bg-rose-100 cursor-pointer"
+            title="Hapus baris sesi terakhir dari semua hari secara massal"
+          >
+            <Trash2 size={14} className="mr-1 text-rose-600" />
+            <span>Hapus Sesi Massal (Semua Hari)</span>
           </Button>
 
           <div className="text-xs text-slate-600 dark:text-slate-300">

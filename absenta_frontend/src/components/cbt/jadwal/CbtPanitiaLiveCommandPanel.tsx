@@ -177,6 +177,35 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     }
   };
 
+  // Mutasi Hapus Sesi Massal Sesuai Filter
+  const bulkDeleteFilteredMutation = useMutation({
+    mutationFn: (ids: string[]) => cbtApi.bulkDeleteJadwal({ ids }),
+    onSuccess: async (res) => {
+      toast.success(res.message || 'Sesi ujian berhasil dihapus secara massal.');
+      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      refetchJadwal();
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menghapus sesi massal'),
+  });
+
+  const handleBulkDeleteFiltered = async () => {
+    const targetIds = effectiveJadwalList.map((j) => j.id);
+    if (targetIds.length === 0) {
+      toast.error('Tidak ada sesi ujian yang cocok dengan filter saat ini.');
+      return;
+    }
+    const isConfirmed = await confirm({
+      title: `Hapus ${targetIds.length} Sesi Ujian Massal?`,
+      description: `PERINGATAN KRUSIAL: ${targetIds.length} sesi ujian yang sedang tampil sesuai filter saat ini akan dihapus secara PERMANEN beserta seluruh data peserta ujiannya. Tindakan ini tidak dapat dibatalkan!`,
+      confirmText: `Ya, Hapus ${targetIds.length} Sesi Massal`,
+      cancelText: 'Batal',
+      variant: 'danger',
+    });
+    if (isConfirmed) {
+      bulkDeleteFilteredMutation.mutate(targetIds);
+    }
+  };
+
   // Aksi Monitoring Massal (Ulang Massal, Selesaikan Massal, Buka Blokir Massal)
   const bulkMonitoringMutation = useMutation({
     mutationFn: (payload: {
@@ -934,6 +963,24 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                   >
                     <CheckCircle2 size={11} />
                     <span>Selesaikan ({summary.active + summary.paused})</span>
+                  </Button>
+                )}
+                {effectiveJadwalList.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleBulkDeleteFiltered}
+                    disabled={bulkDeleteFilteredMutation.isPending}
+                    className="text-xs h-7 px-2 font-bold text-rose-700 border-rose-300 bg-rose-50/60 hover:bg-rose-100 dark:text-rose-300 dark:border-rose-800 dark:bg-rose-950/40 cursor-pointer shadow-2xs flex items-center gap-1 shrink-0"
+                    title="Hapus seluruh sesi ujian yang sedang tampil sesuai filter saat ini"
+                  >
+                    <Trash2 size={11} className="text-rose-600 dark:text-rose-400" />
+                    <span>
+                      {bulkDeleteFilteredMutation.isPending
+                        ? 'Menghapus...'
+                        : `Hapus Sesi Massal (${effectiveJadwalList.length})`}
+                    </span>
                   </Button>
                 )}
               </>

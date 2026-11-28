@@ -91,6 +91,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Set<string>>(new Set());
 
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
@@ -376,6 +377,30 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus jadwal'),
   });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: (ids: string[]) => cbtApi.bulkDeleteJadwal({ ids }),
+    onSuccess: async (res) => {
+      toast.success(res.message || `${selectedRowKeys.size} sesi ujian berhasil dihapus.`);
+      setSelectedRowKeys(new Set());
+      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+    },
+    onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus jadwal ujian massal'),
+  });
+
+  const handleBulkDeleteSelected = async () => {
+    if (selectedRowKeys.size === 0) return;
+    const isConfirmed = await confirm({
+      title: `Hapus ${selectedRowKeys.size} Sesi Ujian Massal?`,
+      message: `PERINGATAN: ${selectedRowKeys.size} sesi ujian yang dipilih beserta seluruh rekaman peserta dan jawaban di dalamnya akan dihapus secara PERMANEN. Tindakan ini tidak dapat dibatalkan. Lanjutkan?`,
+      confirmText: `Ya, Hapus ${selectedRowKeys.size} Sesi Massal`,
+      cancelText: 'Batal',
+      style: 'danger',
+    });
+    if (isConfirmed) {
+      bulkDeleteMutation.mutate(Array.from(selectedRowKeys));
+    }
+  };
 
   const handleDeleteJadwal = async (jdw: CbtJadwalUjian) => {
     const isConfirmed = await confirm({
@@ -1514,6 +1539,8 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     hoverable={true}
                     className="[&_table]:table-fixed"
                     emptyMessage="Belum ada jadwal ujian pada mapel ini"
+                    selectedRowKeys={isPrivilegedPanitia && !readOnly ? selectedRowKeys : undefined}
+                    onSelectedRowKeysChange={isPrivilegedPanitia && !readOnly ? setSelectedRowKeys : undefined}
                     rowClassName={(row: any) => {
                       if (row._isChildRow) {
                         return 'bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition-colors border-l-2 border-l-indigo-400 dark:border-l-indigo-500/80';
@@ -1557,6 +1584,8 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             loading={isLoading}
             hoverable={true}
             emptyMessage="Belum ada jadwal ujian dibuat"
+            selectedRowKeys={isPrivilegedPanitia && !readOnly ? selectedRowKeys : undefined}
+            onSelectedRowKeysChange={isPrivilegedPanitia && !readOnly ? setSelectedRowKeys : undefined}
             rowClassName={(row: any) => {
               if (row._isChildRow) {
                 return 'bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition-colors border-l-2 border-l-indigo-400 dark:border-l-indigo-500/80';
@@ -1647,6 +1676,43 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             });
           }}
         />
+      )}
+
+      {/* Floating Bulk Action Bar */}
+      {selectedRowKeys.size > 0 && isPrivilegedPanitia && !readOnly && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 dark:bg-slate-800/95 backdrop-blur-md text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-4 animate-in fade-in slide-in-from-bottom-4 duration-200">
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-500 text-xs font-bold text-white">
+              {selectedRowKeys.size}
+            </span>
+            <span className="text-sm font-semibold">Sesi Ujian Terpilih</span>
+          </div>
+          <div className="h-4 w-px bg-slate-700" />
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => setSelectedRowKeys(new Set())}
+              className="text-xs text-slate-300 hover:text-white hover:bg-slate-800 cursor-pointer"
+            >
+              Batalkan
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="xs"
+              disabled={bulkDeleteMutation.isPending}
+              onClick={handleBulkDeleteSelected}
+              className="text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 size={13} />
+              <span>
+                {bulkDeleteMutation.isPending ? 'Menghapus...' : `Hapus (${selectedRowKeys.size}) Sesi Massal`}
+              </span>
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
