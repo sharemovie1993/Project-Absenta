@@ -340,7 +340,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     mutationFn: (id: string) => cbtApi.activateJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ujian aktif & bundle soal berhasil di-cache ke Redis!');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.jadwal(), exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal mengaktifkan ujian'),
   });
@@ -349,7 +352,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     mutationFn: (id: string) => cbtApi.pauseJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ujian dijeda');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.jadwal(), exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
   });
 
@@ -357,7 +363,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     mutationFn: (id: string) => cbtApi.completeJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ujian diselesaikan');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.jadwal(), exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
   });
 
@@ -365,7 +374,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     mutationFn: (id: string) => cbtApi.regenerateToken(id),
     onSuccess: async (res) => {
       toast.success(`Token baru berhasil dirilis: ${res.token_ujian}`);
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.jadwal(), exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
   });
 
@@ -373,7 +385,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     mutationFn: (id: string) => cbtApi.deleteJadwal(id),
     onSuccess: async () => {
       toast.success('Jadwal ujian berhasil dihapus');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus jadwal'),
   });
@@ -389,7 +404,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     onSuccess: async (res) => {
       toast.success(res.message || `${selectedRowKeys.size} sesi ujian berhasil dihapus.`);
       setSelectedRowKeys(new Set());
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus jadwal ujian massal'),
   });

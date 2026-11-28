@@ -192,7 +192,8 @@ export const CbtRolloverModal: React.FC<CbtRolloverModalProps> = ({
       });
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
       toast.success(
         `Berhasil rollover ${res.created_count} bank soal` +
           (res.skipped_count > 0 ? ` (${res.skipped_count} dilewati karena sudah ada)` : '')
@@ -223,8 +224,8 @@ export const CbtRolloverModal: React.FC<CbtRolloverModalProps> = ({
       });
     },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ['cbt-events-summary'] });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
       const bankInfo = res?.bank_rollover
         ? ` + ${res.bank_rollover.created_count} bank soal`
         : '';

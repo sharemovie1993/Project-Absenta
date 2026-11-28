@@ -57,6 +57,7 @@ interface CbtTimetableMatrixPanelProps {
   defaultTodayStr: string;
   existingSchedules?: CbtJadwalUjian[];
   onSuccessGenerate?: () => void;
+  onResetPublished?: () => Promise<void> | void;
   onProceedToNextPhase?: () => void;
   activeEvent?: CbtEventItem | null;
   eventName?: string;
@@ -191,6 +192,7 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
   defaultTodayStr,
   existingSchedules,
   onSuccessGenerate,
+  onResetPublished,
   onProceedToNextPhase,
   activeEvent,
   eventName,
@@ -391,8 +393,16 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
         duration: 4000,
       });
       setIsResetModalOpen(false);
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all });
-      if (onSuccessGenerate) onSuccessGenerate();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['guru-mapel-readiness'], exact: false, refetchType: 'all' }),
+      ]);
+      if (onResetPublished) {
+        await onResetPublished();
+      } else if (onSuccessGenerate) {
+        onSuccessGenerate();
+      }
     } catch (err: any) {
       toast.error(err.response?.data?.message || err.message || 'Gagal mengosongkan jadwal ujian', {
         id: 'reset-published-scheds',
@@ -1403,7 +1413,10 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
       } else {
         toast.success('Jadwal ujian berhasil diproses');
       }
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       if (onSuccessGenerate) onSuccessGenerate();
     },
     onError: (err: any) => {

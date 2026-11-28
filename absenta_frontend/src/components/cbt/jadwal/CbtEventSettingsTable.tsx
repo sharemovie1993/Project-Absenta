@@ -101,10 +101,11 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
   const setActiveMutation = useMutation({
     mutationFn: (eventId: string) => cbtApi.setActiveEvent(eventId),
     onSuccess: (updatedEvent) => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all });
-      queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'] });
-      queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'] });
-      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
       updateActiveEvent(updatedEvent);
       toast.success(`Event aktif berhasil diubah ke: ${updatedEvent.nama_event}`);
       onSelectEventForOrchestrator?.(updatedEvent);
@@ -118,7 +119,8 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
   const deleteMutation = useMutation({
     mutationFn: (eventId: string) => cbtApi.deleteEvent(eventId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary() });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
       toast.success('Event CBT berhasil dihapus');
     },
     onError: (err: any) => {

@@ -448,7 +448,7 @@ export const CbtPanitiaOrchestratorView: React.FC<CbtPanitiaOrchestratorViewProp
   const { data: bankRes, refetch: refetchBankSoal } = useQuery({
     queryKey: cbtQueryKeys.bankSoal(bankQueryParams),
     queryFn: () => cbtApi.getBankSoalList(bankQueryParams),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 15 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -473,7 +473,7 @@ export const CbtPanitiaOrchestratorView: React.FC<CbtPanitiaOrchestratorViewProp
     queryKey: cbtQueryKeys.jadwal(jadwalQueryParams),
     queryFn: () => cbtApi.getJadwalList(jadwalQueryParams),
     enabled: Boolean(effectiveTpId),
-    staleTime: 3 * 60 * 1000,
+    staleTime: 10 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -831,10 +831,22 @@ export const CbtPanitiaOrchestratorView: React.FC<CbtPanitiaOrchestratorViewProp
           activeEvent={activeEvent}
           eventName={effectiveEventName}
           targetTingkat={effectiveTargetTingkat}
-          onSuccessGenerate={() => {
-            refetchBankSoal();
-            refetchJadwal();
+          onSuccessGenerate={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+              queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+              refetchBankSoal(),
+              refetchJadwal(),
+            ]);
             setActiveTab('fase_4_pengawas');
+          }}
+          onResetPublished={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+              queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+              refetchBankSoal(),
+              refetchJadwal(),
+            ]);
           }}
           onProceedToNextPhase={() => setActiveTab('fase_4_pengawas')}
         />

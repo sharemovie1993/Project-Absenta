@@ -124,7 +124,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     mutationFn: (id: string) => cbtApi.activateJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ruang ujian aktif! Siswa dapat masuk.');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal mengaktifkan sesi'),
@@ -135,7 +138,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     mutationFn: (id: string) => cbtApi.pauseJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ruang ujian dijeda.');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menjeda sesi'),
@@ -146,7 +152,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     mutationFn: (id: string) => cbtApi.regenerateToken(id),
     onSuccess: async (res) => {
       toast.success(`Token baru dibuat: ${res.token_ujian}`);
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal mengacak ulang token'),
@@ -157,7 +166,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     mutationFn: (id: string) => cbtApi.deleteJadwal(id),
     onSuccess: async () => {
       toast.success('Sesi ujian berhasil dihapus.');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus sesi ujian'),
@@ -186,7 +198,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       }),
     onSuccess: async (res) => {
       toast.success(res.message || 'Sesi ujian berhasil dihapus secara massal.');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menghapus sesi massal'),
@@ -219,7 +234,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     }) => cbtApi.bulkMonitoringAction(payload),
     onSuccess: async (res) => {
       toast.success(res.message || 'Aksi massal berhasil dijalankan.');
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menjalankan aksi massal'),

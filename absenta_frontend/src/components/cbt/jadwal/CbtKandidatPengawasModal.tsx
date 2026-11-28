@@ -269,7 +269,8 @@ export const CbtKandidatPengawasModal: React.FC<CbtKandidatPengawasModalProps> =
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary() });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
       toast.success(
         `Berhasil menetapkan ${selectedIds.size} Kandidat Pengawas untuk ${activeEvent?.nama_event || 'Event'}`
       );
