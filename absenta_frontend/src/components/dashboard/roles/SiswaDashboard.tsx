@@ -29,6 +29,11 @@ import { cn } from '@/lib/utils';
 import { changePassword } from '@/api/auth.api';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
+import {
+  useCbtOperationMode,
+  useCbtRealtimeSync,
+  isStudentExamInFocusWindow,
+} from '@/components/cbt/cbtModeHelper';
 import { DEFAULT_CONFIG } from '@/components/academic/student-card/constants';
 import { calculateProfileCompleteness, type SectionEditType } from '@/components/academic/siswa/profileCompleteness';
 import { useGerbangAttendanceData } from '@/hooks/attendance/useGerbangAttendanceData';
@@ -101,27 +106,37 @@ export const SiswaDashboard: React.FC = () => {
   const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'pkl', 'cbt', 'portal', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
+  // Sinkronisasi Real-Time Event Aktif CBT & Invalidate Cache Otomatis Saat Event/Sesi Berubah
+  useCbtRealtimeSync();
+  const { activeEvent } = useCbtOperationMode();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const examPollIntervalMs = useMemo(() => 45000 + Math.floor(Math.random() * 15000), []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // Deteksi Event Ujian CBT Aktif Siswa lebih awal agar modul non-ujian tidak ikut di-fetch saat ada ujian
   const { data: studentExams = [], isLoading: isExamsLoading } = useQuery<CbtStudentExamItem[]>({
     queryKey: cbtQueryKeys.myExams(),
     queryFn: cbtApi.getMyExams,
     staleTime: 30 * 1000,
+    refetchInterval: examPollIntervalMs,
   });
 
   const activeStudentExams = useMemo(() => {
     if (!studentExams || studentExams.length === 0) return [];
-    const now = Date.now();
-    return studentExams.filter((item) => {
-      if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') return false;
-      if (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') return true;
-      if (item.status_jadwal !== 'COMPLETED' && item.status_jadwal !== 'ARCHIVED' && item.status_jadwal !== 'DRAFT') {
-        const start = new Date(item.tanggal_mulai).getTime();
-        const end = new Date(item.tanggal_selesai).getTime();
-        return now >= start && now <= end;
-      }
-      return false;
-    });
-  }, [studentExams]);
+    return studentExams.filter((item) => isStudentExamInFocusWindow(item, nowMs));
+  }, [studentExams, nowMs]);
+
+  const examAlertSignature = useMemo(() => {
+    if (activeStudentExams.length === 0) return '';
+    return `${activeEvent?.id || 'none'}:${activeStudentExams
+      .map((e) => `${e.id}:${e.status_jadwal}`)
+      .sort()
+      .join('|')}`;
+  }, [activeEvent?.id, activeStudentExams]);
 
   const hasActiveStudentExam = activeStudentExams.length > 0;
   const isExamLockdown = hasActiveStudentExam;
@@ -305,22 +320,29 @@ export const SiswaDashboard: React.FC = () => {
   const [showExamDispatchModal, setShowExamDispatchModal] = useState(false);
   const [isExamDismissedByUser, setIsExamDismissedByUser] = useState(false);
 
-  // 1. Deteksi & Buka Modal Pengarahan Ujian (Prioritas Utama saat Ada Ujian Aktif)
+  // Reset status dismiss bila event aktif berganti atau sesi berubah status (mis. DRAFT -> ACTIVE)
+  useEffect(() => {
+    setIsExamDismissedByUser(false);
+  }, [examAlertSignature]);
+
+  // 1. Deteksi & Buka Modal Pengarahan Ujian (Prioritas Utama saat Ada Ujian Aktif / Masuk Jam)
   useEffect(() => {
     // ── GUARD ANTI-FLICKER: Tunggu query ujian selesai loading sebelum menentukan modal! ──
     if (isExamsLoading) return;
 
-    if (hasActiveStudentExam && activeTab !== 'cbt') {
+    if (hasActiveStudentExam) {
       // Pastikan modal onboarding profil selalu ditutup rapat saat ada ujian aktif
       setShowOnboardingModal(false);
 
       if (!isExamDismissedByUser) {
         setShowExamDispatchModal(true);
+      } else {
+        setShowExamDispatchModal(false);
       }
     } else {
       setShowExamDispatchModal(false);
     }
-  }, [hasActiveStudentExam, isExamsLoading, activeTab, isExamDismissedByUser]);
+  }, [hasActiveStudentExam, isExamsLoading, isExamDismissedByUser]);
 
   // 2. Onboarding auto prompt profil (Hanya jika TIDAK sedang loading dan TIDAK ada ujian aktif)
   useEffect(() => {

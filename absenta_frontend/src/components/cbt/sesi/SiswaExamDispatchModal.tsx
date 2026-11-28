@@ -96,8 +96,10 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
         <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto custom-scrollbar">
           {/* Exam Cards */}
           <div className="space-y-3">
-            {activeExams.map((exam, idx) => {
+            {activeExams.map((exam) => {
               const isInProgress = exam.status_peserta === 'IN_PROGRESS';
+              const isDraftWaiting = exam.status_jadwal === 'DRAFT';
+              const isPaused = exam.status_jadwal === 'PAUSED';
               const isRemedial = Boolean(
                 exam.nama_sesi?.toUpperCase()?.includes('REMEDIAL') ||
                 exam.nama_sesi?.toUpperCase()?.includes('SUSULAN')
@@ -119,12 +121,20 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                           : 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60'
                       )}
                     >
-                      {isRemedial ? '⏱️ Remedial & Susulan' : '📝 Asesmen Sumatif CBT'}
+                      {isRemedial ? '⏱️ Remedial & Susulan' : '📝 Asesmen / Ujian CBT'}
                     </span>
 
                     {isInProgress ? (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">
                         Sedang Berjalan
+                      </span>
+                    ) : isDraftWaiting ? (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300">
+                        Masuk Jam • Menunggu Pengawas
+                      </span>
+                    ) : isPaused ? (
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">
+                        Dijeda Pengawas
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
@@ -184,19 +194,38 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
 
                   {/* Tombol Aksi Utama */}
                   <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEnterExam(exam)}
-                      className={cn(
-                        'w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm',
-                        isInProgress
-                          ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/20'
-                          : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/20'
-                      )}
-                    >
-                      <span>{isInProgress ? '⚡ Lanjutkan Pengerjaan Ujian' : 'Mulai Kerjakan Ujian Sekarang'}</span>
-                      <ArrowRight size={16} />
-                    </button>
+                    {isDraftWaiting ? (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-sky-700 dark:text-sky-300 bg-sky-50/80 dark:bg-sky-950/40 px-3 py-2 rounded-xl border border-sky-200/70 dark:border-sky-800/60 leading-relaxed">
+                          Jadwal sesi sudah dimulai. Silakan bersiap di ruang ujian sambil menunggu pengawas menekan tombol <strong>Aktifkan</strong>.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleDismiss();
+                            onGoToCbtTab?.();
+                          }}
+                          className="w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm bg-sky-600 hover:bg-sky-700 text-white shadow-sky-600/20"
+                        >
+                          <span>Fokus ke Layar Jadwal CBT</span>
+                          <ArrowRight size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleEnterExam(exam)}
+                        className={cn(
+                          'w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm',
+                          isInProgress
+                            ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/20'
+                            : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/20'
+                        )}
+                      >
+                        <span>{isInProgress ? '⚡ Lanjutkan Pengerjaan Ujian' : 'Mulai Kerjakan Ujian Sekarang'}</span>
+                        <ArrowRight size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

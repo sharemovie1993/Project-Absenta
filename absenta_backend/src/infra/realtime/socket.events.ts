@@ -113,5 +113,23 @@ export function setupSocketEvents(io: Server, _ioApi: Server) {
         }
     });
 
+    // Subscribe to CBT Event Switch & Session Status Updates (Sync lintas-worker PM2 + real-time client Siswa/Guru)
+    sub.subscribe('events:cbt_state_update', async (message) => {
+      try {
+        const payload = JSON.parse(message);
+        if (payload?.tenant_id) {
+          const { CbtTestEngineService } = await import('../../modules/cbt/services/cbt-test-engine.service');
+          const { clearDashboardActionHubCache } = await import('../../modules/dashboard/services/sub/dashboard-action-hub.service');
+          CbtTestEngineService.invalidateClassExamsCache(payload.tenant_id);
+          clearDashboardActionHubCache(payload.tenant_id);
+
+          const tenantRoom = `tenant:${payload.tenant_id}`;
+          io.to(tenantRoom).emit('cbt_state_update', payload);
+        }
+      } catch (e) {
+        appLogger.error({ error: (e as any)?.message }, 'ws_events.cbt_state_update_error');
+      }
+    });
+
   });
 }

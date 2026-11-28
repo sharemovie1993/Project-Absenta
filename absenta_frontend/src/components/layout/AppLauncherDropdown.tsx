@@ -5,6 +5,7 @@ import { LayoutGrid, Home, Sparkles, ExternalLink, LayoutDashboard, Users, Archi
 import { useAuthStore } from '@/store/authStore';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
+import { isStudentExamInFocusWindow } from '@/components/cbt/cbtModeHelper';
 import { isSystemSuperAdmin } from '@/utils/rbac';
 import { ABSENTA_APPS_REGISTRY, getVisibleApps, getActiveApp, type AbsentaApp } from '@/config/absentaAppsRegistry';
 import { getUserPositionCodes } from '@/helpers/portalNavigationHelper';
@@ -29,17 +30,7 @@ export function AppLauncherDropdown() {
 
   const hasActiveStudentExam = useMemo(() => {
     if (!isSiswa || !studentExams || studentExams.length === 0) return false;
-    const now = Date.now();
-    return studentExams.some((item) => {
-      if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') return false;
-      if (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') return true;
-      if (item.status_jadwal !== 'COMPLETED' && item.status_jadwal !== 'ARCHIVED' && item.status_jadwal !== 'DRAFT') {
-        const start = new Date(item.tanggal_mulai).getTime();
-        const end = new Date(item.tanggal_selesai).getTime();
-        return now >= start && now <= end;
-      }
-      return false;
-    });
+    return studentExams.some((item) => isStudentExamInFocusWindow(item));
   }, [isSiswa, studentExams]);
   const userCapabilities = useMemo(() => {
     if (Array.isArray(user?.capabilities)) return user.capabilities;

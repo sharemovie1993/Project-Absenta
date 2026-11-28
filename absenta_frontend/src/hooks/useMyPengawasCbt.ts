@@ -4,7 +4,9 @@ import { useAuthStore } from '@/store/authStore';
 import { cbtApi } from '@/api/cbt.api';
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 import { useTahunPelajaranOptions, useSemesterOptions } from '@/components/common';
-import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
+import { useCbtOperationMode, resolveEventAcademicContext } from '@/components/cbt/cbtModeHelper';
+
+const PENGAWAS_POLL_JITTER_MS = 45000 + Math.floor(Math.random() * 15000);
 
 export function useMyPengawasCbt(overrideGuruId?: string) {
   const user = useAuthStore((state) => state.user);
@@ -12,18 +14,16 @@ export function useMyPengawasCbt(overrideGuruId?: string) {
   const { activeYear: activeTp } = useTahunPelajaranOptions();
   const { activeSemester, rawList: semRawList = [] } = useSemesterOptions();
 
-  const effectiveTpId = activeTp?.id || activeEvent?.tahun_pelajaran_id;
-  const effectiveSemId = useMemo(() => {
-    if (activeSemester?.id) return activeSemester.id;
-    if (activeEvent?.semester && semRawList.length > 0) {
-      const target = String(activeEvent.semester).toUpperCase().trim();
-      const matched = semRawList.find((s: any) =>
-        String(s.nama_semester || s.nama || '').toUpperCase().includes(target)
-      );
-      if (matched?.id) return matched.id;
-    }
-    return undefined;
-  }, [activeSemester?.id, activeEvent?.semester, semRawList]);
+  const { effectiveTpId, effectiveSemId } = useMemo(
+    () =>
+      resolveEventAcademicContext({
+        activeEvent,
+        activeTp,
+        activeSemester,
+        allSemesters: semRawList,
+      }),
+    [activeEvent, activeTp, activeSemester, semRawList]
+  );
 
   const rawRole = String(
     user?.role?.name ||
@@ -45,13 +45,15 @@ export function useMyPengawasCbt(overrideGuruId?: string) {
     queryKey: ['my-pengawas-cbt-schedules', effectiveGuruId, effectiveTpId, effectiveSemId, activeEvent?.id],
     queryFn: async () => {
       if (!effectiveGuruId || isSiswa) return [];
+      // Jika event_id aktif tersedia, scope langsung ke event_id & TP tanpa memaksakan filter semester_id sistem
+      const semFilter = !activeEvent?.id && effectiveSemId ? { semester_id: effectiveSemId } : {};
       // Prioritaskan pengawas_guru_id langsung di query backend + isolasi konteks akademik & event aktif
       const res = await cbtApi
         .getJadwalList({
           limit: 500,
           pengawas_guru_id: effectiveGuruId,
           ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
-          ...(effectiveSemId ? { semester_id: effectiveSemId } : {}),
+          ...semFilter,
           ...(activeEvent?.id ? { event_id: activeEvent.id } : {}),
         })
         .catch(() => null);
@@ -64,7 +66,7 @@ export function useMyPengawasCbt(overrideGuruId?: string) {
             limit: 500,
             guru_id: effectiveGuruId,
             ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
-            ...(effectiveSemId ? { semester_id: effectiveSemId } : {}),
+            ...semFilter,
             ...(activeEvent?.id ? { event_id: activeEvent.id } : {}),
           })
           .catch(() => null);
@@ -100,6 +102,7 @@ export function useMyPengawasCbt(overrideGuruId?: string) {
     },
     enabled: Boolean(effectiveGuruId) && !isSiswa,
     staleTime: 30 * 1000,
+    refetchInterval: PENGAWAS_POLL_JITTER_MS,
   });
 
   const isPengawasCbt = (myPengawasCbtData?.length ?? 0) > 0;

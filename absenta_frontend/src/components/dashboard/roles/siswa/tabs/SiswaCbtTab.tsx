@@ -657,19 +657,24 @@ export const SiswaCbtTab: React.FC = () => {
     [exams, structuredHistory.length]
   );
 
-  // Otomatis tampilkan tab Mendatang atau Riwayat jika tidak ada ujian aktif
+  // Otomatis pilih tab aktif saat sesi dibuka pengawas, atau tab Jadwal saat baru ada jadwal mendatang
   useEffect(() => {
-    if (!isLoading && !didAutoSelectTab.current && exams.length > 0) {
+    if (isLoading) return;
+    if (!didAutoSelectTab.current && exams.length > 0) {
       didAutoSelectTab.current = true;
-      if (counts.aktif === 0) {
-        if (counts.mendatang > 0) {
-          setFilter('mendatang');
-        } else if (counts.riwayat > 0) {
-          setFilter('riwayat');
-        }
+      if (counts.aktif > 0) {
+        setFilter('aktif');
+      } else if (counts.mendatang > 0) {
+        setFilter('mendatang');
+      } else if (counts.riwayat > 0) {
+        setFilter('riwayat');
       }
+    } else if (counts.aktif > 0 && filter === 'mendatang' && counts.mendatang === 0) {
+      setFilter('aktif');
+    } else if (counts.aktif === 0 && filter === 'aktif' && counts.mendatang > 0) {
+      setFilter('mendatang');
     }
-  }, [isLoading, exams.length, counts.aktif, counts.mendatang, counts.riwayat]);
+  }, [isLoading, exams.length, counts.aktif, counts.mendatang, counts.riwayat, filter]);
 
   const filtered = useMemo(() => {
     let list: (CbtStudentExamItem & { children?: CbtStudentExamItem[] })[] = exams;
@@ -1192,10 +1197,27 @@ export const SiswaCbtTab: React.FC = () => {
                                   </button>
                                 ) : (
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                      <Lock size={10} className="text-slate-400" />
-                                      <span>Hari H</span>
-                                    </span>
+                                    {(() => {
+                                      const nowMs = Date.now();
+                                      const startMs = item.tanggal_mulai ? new Date(item.tanggal_mulai).getTime() : NaN;
+                                      const endMs = item.tanggal_selesai ? new Date(item.tanggal_selesai).getTime() : NaN;
+                                      const isInWindow =
+                                        !Number.isNaN(startMs) &&
+                                        !Number.isNaN(endMs) &&
+                                        nowMs >= startMs &&
+                                        nowMs <= endMs;
+                                      return isInWindow ? (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 animate-pulse">
+                                          <Clock size={10} className="text-sky-600 dark:text-sky-400" />
+                                          <span>Masuk Jam • Menunggu Pengawas</span>
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                          <Lock size={10} className="text-slate-400" />
+                                          <span>Hari H</span>
+                                        </span>
+                                      );
+                                    })()}
                                     <button
                                       type="button"
                                       onClick={(e) => {

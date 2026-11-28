@@ -1,8 +1,59 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
+import { useSocket } from '@/hooks/useSocket';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtEventItem } from '@/types/cbt.types';
+
+const CBT_POLL_JITTER_MS = 45000 + Math.floor(Math.random() * 15000);
+
+/**
+ * Helper SSOT: Cek apakah sesi ujian siswa sedang berlangsung atau sudah memasuki jam ujiannya.
+ */
+export function isStudentExamInFocusWindow(
+  item: {
+    status_peserta?: string | null;
+    status_jadwal?: string | null;
+    tanggal_mulai?: string | null;
+    tanggal_selesai?: string | null;
+  },
+  nowMs: number = Date.now()
+): boolean {
+  if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') return false;
+  if (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') return true;
+  if (item.status_jadwal === 'DRAFT') {
+    const start = item.tanggal_mulai ? new Date(item.tanggal_mulai).getTime() : NaN;
+    const end = item.tanggal_selesai ? new Date(item.tanggal_selesai).getTime() : NaN;
+    return !Number.isNaN(start) && !Number.isNaN(end) && nowMs >= start && nowMs <= end;
+  }
+  return false;
+}
+
+/**
+ * Hook Real-Time Sinkronisasi Event & Sesi CBT via Socket.IO.
+ * Ketika Panitia melakukan switch event atau pengawas mengaktifkan/menjeda/menutup sesi,
+ * seluruh query CBT Siswa, Guru, & Action Hub otomatis di-invalidate seketika.
+ */
+export function useCbtRealtimeSync(enabled: boolean = true) {
+  const queryClient = useQueryClient();
+  const { subscribe, unsubscribe } = useSocket();
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const handleCbtStateUpdate = () => {
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+    };
+
+    subscribe('cbt_state_update', handleCbtStateUpdate);
+    return () => {
+      unsubscribe('cbt_state_update', handleCbtStateUpdate);
+    };
+  }, [enabled, subscribe, unsubscribe, queryClient]);
+}
 
 export type CbtOperationMode = 'MANDIRI' | 'ORKESTRASI';
 
@@ -76,7 +127,8 @@ export function useCbtOperationMode() {
   const { data: eventsData } = useQuery({
     queryKey: cbtQueryKeys.eventsSummary(),
     queryFn: () => cbtApi.getEventsSummary(),
-    staleTime: 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchInterval: CBT_POLL_JITTER_MS,
   });
 
   const activeEvent = eventsData?.active_event;
@@ -84,6 +136,39 @@ export function useCbtOperationMode() {
   useEffect(() => {
     setLocalConfig(loadCbtModeConfig(tenantId));
   }, [tenantId]);
+
+  // Sinkronkan localStorage dengan Event Aktif SSoT dari server secara otomatis
+  useEffect(() => {
+    if (!activeEvent) return;
+    const isEventMandiri = activeEvent.tipe_pelaksanaan === 'MANDIRI';
+    const nextMode: CbtOperationMode = isEventMandiri ? 'MANDIRI' : 'ORKESTRASI';
+    const nextLock = activeEvent.lock_teacher_scheduling ?? !isEventMandiri;
+    const nextTarget =
+      Array.isArray(activeEvent.target_tingkat) && activeEvent.target_tingkat.length > 0
+        ? activeEvent.target_tingkat
+        : [10, 11, 12];
+
+    const isSame =
+      localConfig.eventId === activeEvent.id &&
+      localConfig.eventName === activeEvent.nama_event &&
+      localConfig.mode === nextMode &&
+      localConfig.lockTeacherScheduling === nextLock &&
+      JSON.stringify(localConfig.targetTingkat || []) === JSON.stringify(nextTarget);
+
+    if (!isSame) {
+      const synced: CbtModeConfig = {
+        ...localConfig,
+        mode: nextMode,
+        eventId: activeEvent.id,
+        eventName: activeEvent.nama_event,
+        targetTingkat: nextTarget,
+        lockTeacherScheduling: nextLock,
+        activeSince: activeEvent.updated_at || localConfig.activeSince || new Date().toISOString(),
+      };
+      saveCbtModeConfig(synced, tenantId);
+      setLocalConfig(synced);
+    }
+  }, [activeEvent, localConfig, tenantId]);
 
   useEffect(() => {
     const handleModeChange = (e: Event) => {

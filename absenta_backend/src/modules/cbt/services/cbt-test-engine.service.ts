@@ -73,20 +73,20 @@ export class CbtTestEngineService {
   private static async getCachedClassExamsMeta(tenantId: string, kelasId: string) {
     const memKey = `${tenantId}:${kelasId}`;
     const now = Date.now();
-    const memCached = CbtTestEngineService.classExamsCache.get(memKey);
-    if (memCached && memCached.exp > now) return memCached.data;
-
     const redis = getRedisConnection();
     const redisKey = `cbt:${tenantId}:my-exams-meta:${kelasId}`;
+
     if (redis) {
       const redisRaw = await redis.get(redisKey).catch(() => null);
       if (redisRaw) {
         try {
-          const parsed = JSON.parse(redisRaw);
-          CbtTestEngineService.classExamsCache.set(memKey, { data: parsed, exp: now + 15000 });
-          return parsed;
+          return JSON.parse(redisRaw);
         } catch {}
       }
+    } else {
+      // Gunakan in-memory cache per proses HANYA jika Redis tidak tersedia (mencegah stale antar-worker PM2)
+      const memCached = CbtTestEngineService.classExamsCache.get(memKey);
+      if (memCached && memCached.exp > now) return memCached.data;
     }
 
     const [activeTp, activeSem, allEvents] = await Promise.all([
@@ -104,18 +104,13 @@ export class CbtTestEngineService {
       }),
     ]);
 
-    const activeSemUpper = (activeSem?.nama_semester || '').toUpperCase();
+    // Selaras 100% dengan CbtSettingsService.getActiveEvent: isolasi oleh is_active & tahun_pelajaran_id,
+    // jangan menyembunyikan event aktif hanya karena perbedaan label semester sistem.
     const activeEventIds = allEvents
       .filter((ev) => {
         if (!ev.is_active) return false;
         if (ev.tahun_pelajaran_id && activeTp?.id && ev.tahun_pelajaran_id !== activeTp.id) {
           return false;
-        }
-        if (ev.semester && activeSemUpper) {
-          const evSem = ev.semester.toUpperCase();
-          if (evSem !== 'SEMUA' && !activeSemUpper.includes(evSem) && !evSem.includes(activeSemUpper)) {
-            return false;
-          }
         }
         return true;
       })
@@ -129,10 +124,22 @@ export class CbtTestEngineService {
         status: { in: ['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED'] },
         target_kelas_ids: { array_contains: [kelasId] },
         ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
-        ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+        ...(activeEventIds.length > 0
+          ? {
+              OR: [
+                ...activeEventIds.map((evId) => ({
+                  setting_keamanan: { path: ['event_id'], equals: evId },
+                })),
+                { BankSoal: { event_id: { in: activeEventIds } } },
+                ...(activeSem?.id ? [{ semester_id: activeSem.id }] : []),
+              ],
+            }
+          : activeSem?.id
+          ? { semester_id: activeSem.id }
+          : {}),
       },
       orderBy: { tanggal_mulai: 'desc' },
-      take: 100,
+      take: 250,
       select: {
         id: true,
         nama_sesi: true,
@@ -231,9 +238,10 @@ export class CbtTestEngineService {
       proctorGuruEntries,
     };
 
-    CbtTestEngineService.classExamsCache.set(memKey, { data: payload, exp: now + 15000 });
     if (redis) {
       await redis.set(redisKey, JSON.stringify(payload), 'EX', 20).catch(() => null);
+    } else {
+      CbtTestEngineService.classExamsCache.set(memKey, { data: payload, exp: now + 15000 });
     }
     return payload;
   }

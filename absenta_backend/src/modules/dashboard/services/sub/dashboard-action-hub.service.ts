@@ -89,6 +89,19 @@ interface CacheEntry {
 const actionHubCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 10 * 1000; // 10 detik in-memory TTL
 
+export function clearDashboardActionHubCache(tenantId?: string): void {
+  if (!tenantId) {
+    actionHubCache.clear();
+    return;
+  }
+  const prefix = `${tenantId}:`;
+  for (const key of actionHubCache.keys()) {
+    if (key.startsWith(prefix)) {
+      actionHubCache.delete(key);
+    }
+  }
+}
+
 export class DashboardActionHubService {
   private helper = new DashboardCommonHelper();
   private hubinPenilaianService = new HubinPenilaianService();
@@ -1847,16 +1860,19 @@ export class DashboardActionHubService {
    */
   private async detectCbtPengawasTasks(tenantId: string, guruId: string): Promise<UnifiedActionItem[]> {
     try {
-      const [activeTp, activeSem] = await Promise.all([
+      const [activeTp, activeSem, activeEvent] = await Promise.all([
         prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
         prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+        CbtSettingsService.getActiveEvent(tenantId),
       ]);
 
       // SSOT: Gunakan CbtJadwalService.list agar identik dengan Meja Pengawas & Onboarding (isolasi event aktif + non-remedial)
+      // Jangan paksa activeSem.id ketika activeEvent sudah ditemukan agar event simulasi/lintas semester tidak tersembunyi.
+      const effectiveTpId = activeEvent?.tahun_pelajaran_id || activeTp?.id;
       const jadwalRes = await CbtJadwalService.list(tenantId, {
         pengawas_guru_id: guruId,
-        ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
-        ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+        ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+        ...(activeEvent?.id ? { event_id: activeEvent.id } : activeSem?.id ? { semester_id: activeSem.id } : {}),
         sort_direction: 'asc',
         limit: 500,
       });
@@ -1976,12 +1992,13 @@ export class DashboardActionHubService {
         CbtSettingsService.getActiveEvent(tenantId),
       ]);
 
+      const effectiveTpId = activeEvent?.tahun_pelajaran_id || activeTp?.id;
       const liveSchedules = await prisma.cbtJadwalUjian.findMany({
         where: {
           tenant_id: tenantId,
           status: { in: ['ACTIVE', 'PAUSED'] },
-          ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
-          ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+          ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+          ...(!activeEvent?.id && activeSem?.id ? { semester_id: activeSem.id } : {}),
           ...(activeEvent?.id
             ? {
                 OR: [

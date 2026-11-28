@@ -87,10 +87,12 @@ export class CbtSettingsService {
     };
   }
 
-  private static async invalidateCbtEngineMetaCache(tenantId: string) {
+  private static async invalidateCbtEngineMetaCache(tenantId: string, reason = 'event_updated') {
     try {
       const { CbtTestEngineService } = await import('./cbt-test-engine.service');
+      const { clearDashboardActionHubCache } = await import('../../dashboard/services/sub/dashboard-action-hub.service');
       CbtTestEngineService.invalidateClassExamsCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
       const redis = getRedisConnection();
       if (redis) {
         const keys = await redis.keys(`cbt:${tenantId}:my-exams-meta:*`).catch(() => [] as string[]);
@@ -99,6 +101,12 @@ export class CbtSettingsService {
             await redis.del(...keys.slice(i, i + 200)).catch(() => null);
           }
         }
+        await redis
+          .publish(
+            'events:cbt_state_update',
+            JSON.stringify({ tenant_id: tenantId, reason, timestamp: Date.now() })
+          )
+          .catch(() => null);
       }
     } catch {
       // Abaikan jika Redis / engine cache tidak tersedia
@@ -704,7 +712,7 @@ export class CbtSettingsService {
       }),
     ]);
     await cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => {});
-    await this.invalidateCbtEngineMetaCache(tenantId);
+    await this.invalidateCbtEngineMetaCache(tenantId, 'active_event_switched');
 
     return { ...this.mapRowToItem(targetRow), is_active: true };
   }

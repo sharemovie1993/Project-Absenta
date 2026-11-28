@@ -37,7 +37,7 @@ import {
   UniversalEcosystemTopbar,
   type UniversalSubtabItem 
 } from '@/components/dashboard/roles/common';
-import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
+import { useCbtOperationMode, useCbtRealtimeSync } from '@/components/cbt/cbtModeHelper';
 import { useQuery } from '@tanstack/react-query';
 import { piketApi } from '../../../../api/piket.api';
 import { kurikulumApi } from '../../../../api/kurikulum.api';
@@ -177,7 +177,14 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
       setTeacherCbtMode('sesi');
     }
   }, [searchParams]);
-  const { isOrkestrasi, eventName } = useCbtOperationMode();
+  useCbtRealtimeSync();
+  const { isOrkestrasi, eventName, activeEvent } = useCbtOperationMode();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // User Profil & Avatar Data untuk Mobile Topbar Header
   const rawPhoto = user?.profile_photo_url || (user as any)?.avatar || (user?.guru_profile as any)?.foto_url;
@@ -381,19 +388,18 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   // Filter jadwal pengawasan live / beririsan
   const livePengawasSchedules = useMemo(() => {
     if (!myPengawasCbtData || myPengawasCbtData.length === 0) return [];
-    const now = Date.now();
     return myPengawasCbtData.filter((item) => {
       if (item.status === 'COMPLETED' || item.status === 'ARCHIVED') return false;
       if (item.status === 'ACTIVE' || item.status === 'PAUSED') return true;
       const start = new Date(item.tanggal_mulai).getTime();
       const end = new Date(item.tanggal_selesai).getTime();
-      return now >= start && now <= end;
+      return !Number.isNaN(start) && !Number.isNaN(end) && nowMs >= start && nowMs <= end;
     });
-  }, [myPengawasCbtData]);
+  }, [myPengawasCbtData, nowMs]);
 
   const [showPengawasDispatchModal, setShowPengawasDispatchModal] = useState(false);
 
-  // Auto prompt modal pengarahan menuju meja pengawas saat ada event ujian live
+  // Auto prompt modal pengarahan menuju meja pengawas saat ada event ujian live atau sudah masuk jam
   useEffect(() => {
     if (activeSubTab === 'pengawas_cbt') {
       setShowPengawasDispatchModal(false);
@@ -401,16 +407,17 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     }
 
     if (livePengawasSchedules.length > 0) {
-      const allDismissed = livePengawasSchedules.every((s) =>
-        sessionStorage.getItem(`cbt_pengawas_dispatch_${s.id}`) === 'true'
-      );
+      const allDismissed = livePengawasSchedules.every((s) => {
+        const key = `cbt_pengawas_dispatch_${activeEvent?.id || (s.setting_keamanan as any)?.event_id || 'default'}_${s.id}_${s.status || 'DRAFT'}`;
+        return sessionStorage.getItem(key) === 'true';
+      });
       if (!allDismissed) {
         setShowPengawasDispatchModal(true);
       }
     } else {
       setShowPengawasDispatchModal(false);
     }
-  }, [livePengawasSchedules, activeSubTab]);
+  }, [livePengawasSchedules, activeSubTab, activeEvent?.id]);
 
   const handleEnterMejaPengawas = useCallback((_jadwalId: string) => {
     setSelectedPengawasJadwalId(undefined);
@@ -1326,6 +1333,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
             onClose={() => setShowPengawasDispatchModal(false)}
             liveSchedules={livePengawasSchedules}
             guruNama={guruNama || displayName}
+            eventId={activeEvent?.id}
             onEnterMejaPengawas={handleEnterMejaPengawas}
           />
         </Suspense>

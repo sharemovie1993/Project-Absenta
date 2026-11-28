@@ -36,24 +36,29 @@ export class CbtJadwalService {
 
   private static async invalidateScheduleCaches(
     tenantId: string,
-    schedules: Array<{ id?: string; token_ujian?: string | null; target_kelas_ids?: any }>
+    schedules: Array<{ id?: string; token_ujian?: string | null; target_kelas_ids?: any }>,
+    options?: { preserveBundles?: boolean; reason?: string }
   ) {
     try {
       const { CbtTestEngineService } = await import('./cbt-test-engine.service');
+      const { clearDashboardActionHubCache } = await import('../../dashboard/services/sub/dashboard-action-hub.service');
       CbtTestEngineService.invalidateClassExamsCache(tenantId);
+      clearDashboardActionHubCache(tenantId);
     } catch {}
 
     const redis = getRedisConnection();
-    if (!redis || !schedules || schedules.length === 0) return;
+    if (!redis) return;
 
     const kelasIds = new Set<string>();
-    for (const s of schedules) {
+    for (const s of schedules || []) {
       if (s.id) {
-        await redis.del(`cbt:${tenantId}:bundle:${s.id}`).catch(() => null);
+        if (!options?.preserveBundles) {
+          await redis.del(`cbt:${tenantId}:bundle:${s.id}`).catch(() => null);
+          if (s.token_ujian) {
+            await redis.del(`cbt:${tenantId}:token:${s.token_ujian}`).catch(() => null);
+          }
+        }
         await redis.del(`cbt:${tenantId}:jadwal-entry:${s.id}`).catch(() => null);
-      }
-      if (s.token_ujian) {
-        await redis.del(`cbt:${tenantId}:token:${s.token_ujian}`).catch(() => null);
       }
       if (Array.isArray(s.target_kelas_ids)) {
         (s.target_kelas_ids as string[]).forEach((kid) => {
@@ -64,6 +69,16 @@ export class CbtJadwalService {
     for (const kid of kelasIds) {
       await redis.del(`cbt:${tenantId}:my-exams-meta:${kid}`).catch(() => null);
     }
+    await redis
+      .publish(
+        'events:cbt_state_update',
+        JSON.stringify({
+          tenant_id: tenantId,
+          reason: options?.reason || 'schedule_changed',
+          timestamp: Date.now(),
+        })
+      )
+      .catch(() => null);
   }
   /**
    * Menghasilkan 6 karakter token acak (tanpa karakter ambigu seperti 0/O, 1/I)
@@ -679,13 +694,20 @@ export class CbtJadwalService {
     }
 
     // Update status di PostgreSQL + catat waktu pengawas mengaktifkan sesi
-    return prisma.cbtJadwalUjian.update({
+    const updated = await prisma.cbtJadwalUjian.update({
       where: { id },
       data: {
         status: 'ACTIVE',
         waktu_diaktifkan: new Date(), // ← Toleransi keterlambatan dihitung dari sini
       },
     });
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: 'schedule_activated',
+    });
+
+    return updated;
   }
 
   /**
@@ -695,10 +717,17 @@ export class CbtJadwalService {
     const jadwal = await this.getById(tenantId, id);
     this.assertProctorOrPanitiaPermission(jadwal, currentUser);
 
-    return prisma.cbtJadwalUjian.update({
+    const updated = await prisma.cbtJadwalUjian.update({
       where: { id },
       data: { status: 'PAUSED' },
     });
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: 'schedule_paused',
+    });
+
+    return updated;
   }
 
   /**
@@ -718,6 +747,8 @@ export class CbtJadwalService {
       where: { id },
       data: { status: 'COMPLETED' },
     });
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], { reason: 'schedule_completed' });
 
     // Jaring pengaman: jika auto_transfer_rapor aktif, sinkronkan seluruh peserta FINISHED ke slot tujuan
     const cfg = (jadwal.setting_keamanan as any) || {};
@@ -743,20 +774,14 @@ export class CbtJadwalService {
   static async delete(tenantId: string, id: string) {
     const jadwal = await prisma.cbtJadwalUjian.findFirst({
       where: { id, tenant_id: tenantId },
-      select: { id: true, bank_soal_id: true, token_ujian: true },
+      select: { id: true, bank_soal_id: true, token_ujian: true, target_kelas_ids: true },
     });
 
     if (!jadwal) {
       throw new Error('Jadwal ujian tidak ditemukan');
     }
 
-    const redis = getRedisConnection();
-    if (redis) {
-      await redis.del(`cbt:${tenantId}:bundle:${jadwal.id}`).catch(() => null);
-      if (jadwal.token_ujian) {
-        await redis.del(`cbt:${tenantId}:token:${jadwal.token_ujian}`).catch(() => null);
-      }
-    }
+    await this.invalidateScheduleCaches(tenantId, [jadwal], { reason: 'schedule_deleted' });
 
     // Cascade delete relasi peserta otomatis
     await prisma.cbtPesertaUjian.deleteMany({
@@ -1640,20 +1665,7 @@ export class CbtJadwalService {
         },
       });
 
-      if (redis) {
-        const kelasIds = new Set<string>();
-        for (const j of jadwals) {
-          await redis.del(`cbt:${tenantId}:bundle:${j.id}`).catch(() => null);
-          await redis.del(`cbt:${tenantId}:jadwal-entry:${j.id}`).catch(() => null);
-          await redis.del(`cbt:${tenantId}:token:${j.token_ujian}`).catch(() => null);
-          if (Array.isArray(j.target_kelas_ids)) {
-            (j.target_kelas_ids as string[]).forEach((kid) => kelasIds.add(kid));
-          }
-        }
-        for (const kid of kelasIds) {
-          await redis.del(`cbt:${tenantId}:my-exams-meta:${kid}`).catch(() => null);
-        }
-      }
+      await this.invalidateScheduleCaches(tenantId, jadwals, { reason: 'bulk_complete_all' });
 
       return {
         action,

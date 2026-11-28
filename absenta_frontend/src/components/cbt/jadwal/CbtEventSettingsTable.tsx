@@ -455,7 +455,11 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
         defaultTpId={targetTpIdForCreate}
         tpOptions={tpOptions}
         onSuccess={(saved) => {
-          queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary() });
+          queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+          queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
+          queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
+          queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+          queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
           if (saved.is_active) {
             updateActiveEvent(saved);
             onSelectEventForOrchestrator?.(saved);

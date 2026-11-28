@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { UniversalKbmCard } from '@/components/dashboard/shared/kbm/UniversalKbmCard';
+import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
 import type { SiswaMonthStats, SiswaGamification, SiswaDisciplineItem } from '../types';
 
 export interface SiswaRingkasanTabProps {
@@ -82,6 +83,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
   onNavigateTab,
 }) => {
   const navigate = useNavigate();
+  const { activeEvent, eventName } = useCbtOperationMode();
   const topStudents = kelasLeaderboardStudents?.slice(0, 3) || [];
 
   return (
@@ -285,7 +287,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
               Ruang Ujian &amp; Asesmen Online (CBT)
             </h3>
             <p className="text-xs text-violet-100/80 font-medium">
-              Siap mengikuti Penilaian Akhir Semester (SAS / UAS) &amp; Ujian Harian dengan token resmi.
+              Event Aktif: <strong>{activeEvent?.nama_event || eventName || 'Asesmen CBT'}</strong>. Pantau jadwal &amp; token resmi di sini.
             </p>
           </div>
         </div>

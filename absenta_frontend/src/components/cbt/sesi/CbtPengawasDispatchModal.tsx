@@ -19,6 +19,7 @@ export interface CbtPengawasDispatchModalProps {
   onClose: () => void;
   liveSchedules: CbtJadwalUjian[];
   guruNama?: string;
+  eventId?: string;
   onEnterMejaPengawas: (jadwalId: string) => void;
 }
 
@@ -27,22 +28,32 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
   onClose,
   liveSchedules,
   guruNama,
+  eventId,
   onEnterMejaPengawas,
 }) => {
   if (!isOpen || !liveSchedules || liveSchedules.length === 0) return null;
 
+  const buildDismissKey = (s: CbtJadwalUjian) =>
+    `cbt_pengawas_dispatch_${eventId || (s.setting_keamanan as any)?.event_id || 'default'}_${s.id}_${s.status || 'DRAFT'}`;
+
   const handleDismiss = () => {
     try {
       liveSchedules.forEach((s) => {
-        sessionStorage.setItem(`cbt_pengawas_dispatch_${s.id}`, 'true');
+        sessionStorage.setItem(buildDismissKey(s), 'true');
       });
     } catch (_) {}
     onClose();
   };
 
   const handleSelectSchedule = (jadwalId: string) => {
+    const matched = liveSchedules.find((s) => s.id === jadwalId);
     try {
-      sessionStorage.setItem(`cbt_pengawas_dispatch_${jadwalId}`, 'true');
+      sessionStorage.setItem(
+        matched
+          ? buildDismissKey(matched)
+          : `cbt_pengawas_dispatch_${eventId || 'default'}_${jadwalId}_ACTIVE`,
+        'true'
+      );
     } catch (_) {}
     onEnterMejaPengawas(jadwalId);
   };
