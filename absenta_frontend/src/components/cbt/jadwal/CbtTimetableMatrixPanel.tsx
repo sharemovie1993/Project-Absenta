@@ -304,8 +304,16 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
     setLastSavedTime(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }));
   }, [matrix, days, eventPrefix, generationMode, tenantId, activeTpId, activeSemId, eventId]);
 
-  const handleResetMatrix = useCallback(() => {
-    if (window.confirm('Kosongkan semua pilihan mapel pada matriks?')) {
+  const handleResetMatrix = useCallback(async () => {
+    const isConfirmed = await confirm({
+      title: 'Bersihkan Draf Matriks?',
+      message:
+        'Aksi ini HANYA mengosongkan pilihan mata pelajaran pada tampilan matriks layar dan TIDAK menghapus sesi ujian yang sudah terbit di database/Monitoring.',
+      confirmText: 'Ya, Bersihkan Draf',
+      cancelText: 'Batal',
+      style: 'warning',
+    });
+    if (isConfirmed) {
       setMatrix({});
       savePersistedMatrixState(
         { matrix: {}, days, eventPrefix, generationMode },
@@ -314,9 +322,9 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
         activeSemId,
         eventId
       );
-      toast.success('Pilihan mapel pada matriks berhasil dikosongkan.');
+      toast.success('Draf pilihan mapel pada layar matriks berhasil dibersihkan.');
     }
-  }, [days, eventPrefix, generationMode, tenantId, activeTpId, activeSemId, eventId]);
+  }, [confirm, days, eventPrefix, generationMode, tenantId, activeTpId, activeSemId, eventId]);
 
   const [isSavingTimeConfig, setIsSavingTimeConfig] = useState(false);
   const [isResettingPublished, setIsResettingPublished] = useState(false);
@@ -1488,14 +1496,14 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
                 size="sm"
                 onClick={handleResetMatrix}
                 className="text-xs h-7 px-2 font-bold text-slate-600 border-slate-300 bg-white hover:bg-slate-50 cursor-pointer shadow-2xs shrink-0"
-                title="Kosongkan pilihan mata pelajaran di matriks layar"
+                title="Bersihkan pilihan mata pelajaran pada draf layar matriks saja (tidak menghapus sesi terbit di database)"
               >
                 <RotateCcw size={11} className="mr-1" />
-                <span>Kosongkan</span>
+                <span>Bersihkan Draf</span>
               </Button>
             )}
 
-            {alreadyPublishedCount > 0 && (
+            {(existingSchedules?.length || 0) > 0 && (
               <Button
                 type="button"
                 variant="outline"
@@ -1503,10 +1511,14 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
                 disabled={isResettingPublished}
                 onClick={() => setIsResetModalOpen(true)}
                 className="text-xs h-7 px-2 font-bold text-rose-600 border-rose-300 bg-white hover:bg-rose-50 cursor-pointer shadow-2xs shrink-0 flex items-center gap-1"
-                title="Pratinjau dampak & kosongkan seluruh sesi ujian yang sudah terbit di database"
+                title="Pratinjau dampak & hapus seluruh sesi ujian terbit di database untuk event terpilih (termasuk sesi aktif/selesai)"
               >
                 <Trash2 size={11} className="text-rose-600" />
-                <span>{isResettingPublished ? 'Mengosongkan...' : `Kosongkan Sesi Terbit (${alreadyPublishedCount})`}</span>
+                <span>
+                  {isResettingPublished
+                    ? 'Menghapus...'
+                    : `Hapus Semua Sesi Terbit (${existingSchedules?.length || 0})`}
+                </span>
               </Button>
             )}
 
@@ -1923,19 +1935,6 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
                   <Layers size={12} className="mr-1" />
                   <span>Tambah Sesi ke Semua Hari</span>
                 </Button>
-                {day.sessions.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => handleRemoveSessionFromAllDays(day.sessions[day.sessions.length - 1].session_index)}
-                    className="text-xs h-7 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer font-semibold"
-                    title={`Hapus Sesi ${day.sessions[day.sessions.length - 1].session_index} dari seluruh hari ujian`}
-                  >
-                    <Trash2 size={12} className="mr-1" />
-                    <span>Hapus Sesi {day.sessions[day.sessions.length - 1].session_index} (Semua Hari)</span>
-                  </Button>
-                )}
               </div>
               <span className="text-[11px] text-slate-500 font-medium">
                 {day.sessions.length} Baris Sesi Terjadwal
@@ -1968,25 +1967,6 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
           >
             <Layers size={14} className="mr-1" />
             <span>Tambah Slot Sesi ke Semua Hari</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              const maxSess = Math.max(0, ...days.flatMap((d) => d.sessions.map((s) => s.session_index)));
-              if (maxSess > 1) {
-                handleRemoveSessionFromAllDays(maxSess);
-              } else {
-                toast.error('Minimal harus ada 1 sesi ujian dalam 1 hari');
-              }
-            }}
-            className="text-xs h-9 px-3 font-bold border-rose-200 text-rose-700 dark:text-rose-300 bg-rose-50/50 hover:bg-rose-100 cursor-pointer"
-            title="Hapus baris sesi terakhir dari semua hari secara massal"
-          >
-            <Trash2 size={14} className="mr-1 text-rose-600" />
-            <span>Hapus Sesi Massal (Semua Hari)</span>
           </Button>
 
           <div className="text-xs text-slate-600 dark:text-slate-300">

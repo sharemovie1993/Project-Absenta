@@ -215,9 +215,9 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       return;
     }
     const isConfirmed = await confirm({
-      title: `Hapus ${targetIds.length} Sesi Ujian Massal?`,
-      description: `PERINGATAN KRUSIAL: ${targetIds.length} sesi ujian yang sedang tampil sesuai filter saat ini akan dihapus secara PERMANEN beserta seluruh data peserta ujiannya. Tindakan ini tidak dapat dibatalkan!`,
-      confirmText: `Ya, Hapus ${targetIds.length} Sesi Massal`,
+      title: `Hapus ${targetIds.length} Sesi Terfilter?`,
+      description: `PERINGATAN KRUSIAL: ${targetIds.length} sesi ujian yang sedang tampil sesuai filter saat ini pada event "${activeEvent?.nama_event || 'Terpilih'}" (termasuk yang aktif/selesai) akan dihapus secara PERMANEN beserta seluruh data peserta ujiannya. Tindakan ini tidak dapat dibatalkan!`,
+      confirmText: `Ya, Hapus ${targetIds.length} Sesi Terfilter`,
       cancelText: 'Batal',
       variant: 'danger',
     });
@@ -996,13 +996,13 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                     onClick={handleBulkDeleteFiltered}
                     disabled={bulkDeleteFilteredMutation.isPending}
                     className="text-xs h-7 px-2 font-bold text-rose-700 border-rose-300 bg-rose-50/60 hover:bg-rose-100 dark:text-rose-300 dark:border-rose-800 dark:bg-rose-950/40 cursor-pointer shadow-2xs flex items-center gap-1 shrink-0"
-                    title="Hapus seluruh sesi ujian yang sedang tampil sesuai filter saat ini"
+                    title="Hapus seluruh sesi ujian yang sedang tampil sesuai filter saat ini pada event terpilih (termasuk yang aktif/selesai)"
                   >
                     <Trash2 size={11} className="text-rose-600 dark:text-rose-400" />
                     <span>
                       {bulkDeleteFilteredMutation.isPending
                         ? 'Menghapus...'
-                        : `Hapus Sesi Massal (${effectiveJadwalList.length})`}
+                        : `Hapus Sesi Terfilter (${effectiveJadwalList.length})`}
                     </span>
                   </Button>
                 )}

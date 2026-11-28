@@ -151,7 +151,7 @@ export const CbtResetPublishedModal: React.FC<CbtResetPublishedModalProps> = ({
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white leading-tight">
-              Pratinjau Dampak & Konfirmasi Kosongkan Sesi Terbit
+              Pratinjau Dampak & Konfirmasi Hapus Semua Sesi Terbit
             </h3>
             <p className="text-xs text-slate-500 font-medium">
               Event: <span className="font-semibold text-slate-700 dark:text-slate-300">{eventName}</span>
@@ -330,8 +330,8 @@ export const CbtResetPublishedModal: React.FC<CbtResetPublishedModalProps> = ({
         <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-800 dark:text-rose-300 flex items-start gap-2">
           <AlertTriangle size={15} className="text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
           <div className="leading-relaxed">
-            Apakah Anda yakin ingin mengosongkan <strong>{stats.totalSchedules} sesi jadwal terbit</strong> ini?
-            Setelah dikosongkan, Anda dapat menyusun matriks kembali dan menerbitkan jadwal baru kapan saja.
+            Apakah Anda yakin ingin menghapus secara permanen seluruh <strong>{stats.totalSchedules} sesi jadwal terbit</strong> (termasuk yang berstatus <strong>DRAFT, ACTIVE, PAUSED, maupun COMPLETED</strong>) pada event <strong>{eventName}</strong>?
+            Setelah dihapus, data peserta pada sesi tersebut ikut dibersihkan dan Anda dapat menerbitkan jadwal baru kapan saja.
           </div>
         </div>
       </div>
@@ -357,7 +357,7 @@ export const CbtResetPublishedModal: React.FC<CbtResetPublishedModalProps> = ({
           className="text-xs h-8 px-4 font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-2xs cursor-pointer flex items-center gap-1.5"
         >
           <Trash2 size={13} />
-          <span>{isResetting ? 'Mengosongkan Sesi Terbit...' : `Ya, Kosongkan ${stats.totalSchedules} Sesi Terbit`}</span>
+          <span>{isResetting ? 'Menghapus Sesi Terbit...' : `Ya, Hapus Semua (${stats.totalSchedules} Sesi)`}</span>
         </Button>
       </div>
     </Modal>

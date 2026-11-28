@@ -1733,7 +1733,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             >
               <Trash2 size={13} />
               <span>
-                {bulkDeleteMutation.isPending ? 'Menghapus...' : `Hapus (${selectedRowKeys.size}) Sesi Massal`}
+                {bulkDeleteMutation.isPending ? 'Menghapus...' : `Hapus Terpilih (${selectedRowKeys.size})`}
               </span>
             </Button>
           </div>
