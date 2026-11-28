@@ -400,6 +400,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
         event_id: activeEvent?.id,
         tahun_pelajaran_id: effectiveTpId,
         semester_id: effectiveSemId,
+        force: true,
       }),
     onSuccess: async (res) => {
       toast.success(res.message || `${selectedRowKeys.size} sesi ujian berhasil dihapus.`);

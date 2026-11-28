@@ -195,6 +195,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       cbtApi.bulkDeleteJadwal({
         ids,
         event_id: activeEvent?.id,
+        force: true,
       }),
     onSuccess: async (res) => {
       toast.success(res.message || 'Sesi ujian berhasil dihapus secara massal.');

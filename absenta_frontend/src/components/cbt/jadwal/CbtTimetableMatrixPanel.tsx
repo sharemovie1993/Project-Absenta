@@ -386,6 +386,7 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
         tahun_pelajaran_id: activeTpId,
         semester_id: activeSemId,
         target_tingkat: targetTingkat,
+        force: true,
       });
 
       toast.success(res.message || 'Seluruh sesi jadwal ujian berhasil dikosongkan!', {
@@ -1153,9 +1154,11 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
             event_id: activeEvent.id,
             tahun_pelajaran_id: activeTpId,
             semester_id: activeSemId,
+            force: true,
           })
           .then(() => {
-            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false });
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
           })
           .catch((err) => console.warn('Gagal sinkronisasi hapus sesi terbit:', err));
       }
@@ -1221,9 +1224,11 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
             event_id: activeEvent.id,
             tahun_pelajaran_id: activeTpId,
             semester_id: activeSemId,
+            force: true,
           })
           .then(() => {
-            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false });
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
           })
           .catch((err) => console.warn('Gagal sinkronisasi hapus jadwal terbit:', err));
       }

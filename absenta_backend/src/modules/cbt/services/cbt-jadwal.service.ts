@@ -852,15 +852,16 @@ export class CbtJadwalService {
         const tNum = s.BankSoal?.tingkat_num ?? this.parseTingkatInt(s.BankSoal?.tingkat);
         if (tNum !== null && !allowedTingkatSet.has(tNum)) return false;
       }
-      // Jangan hapus jadwal yang sudah selesai (COMPLETED) atau aktif kecuali diminta paksa
-      if (!params.force && (s.status === 'COMPLETED' || s.status === 'ACTIVE')) {
+      // Jangan hapus jadwal yang sudah selesai (COMPLETED) atau aktif kecuali diminta paksa (force) atau IDs dipilih eksplisit
+      const isExplicitIds = Array.isArray(params.ids) && params.ids.length > 0;
+      if (!params.force && !isExplicitIds && (s.status === 'COMPLETED' || s.status === 'ACTIVE')) {
         return false;
       }
       return true;
     });
 
     if (targetSchedules.length === 0) {
-      return { deleted_count: 0, message: 'Tidak ada jadwal ujian berstatus draft yang dapat dihapus.' };
+      return { deleted_count: 0, message: 'Tidak ada jadwal ujian yang memenuhi kriteria untuk dihapus.' };
     }
 
     const targetIds = targetSchedules.map((s) => s.id);
