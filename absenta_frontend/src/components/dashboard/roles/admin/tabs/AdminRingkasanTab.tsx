@@ -30,6 +30,7 @@ import {
   ArrowRight,
   Database,
   MessageSquare,
+  CreditCard,
 } from 'lucide-react';
 import { 
   HubCard, 
@@ -412,6 +413,13 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         icon: ClipboardList,
         iconColorClass: 'text-violet-600 dark:text-violet-400',
         onClick: () => onNavigateSubtab?.('cetak_berkas'),
+      },
+      {
+        id: 'kartu_pelajar',
+        label: 'Kartu Pelajar & ID',
+        icon: CreditCard,
+        iconColorClass: 'text-blue-600 dark:text-blue-400',
+        onClick: () => onNavigateSubtab?.('kartu_pelajar'),
       },
       {
         id: 'users',

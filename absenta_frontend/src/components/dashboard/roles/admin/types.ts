@@ -19,6 +19,7 @@ export type AdminTabId =
   | 'struktur_organisasi'
   | 'kenaikan_kelas'
   | 'cetak_berkas'
+  | 'kartu_pelajar'
   | 'users'
   | 'roles'
   | 'sekolah'

@@ -37,6 +37,7 @@ import {
   Sparkles,
   ChevronDown,
   MessageSquare,
+  CreditCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -80,6 +81,7 @@ const AcademicTransitionPage = lazy(() => import('@/pages/academic/transition/Ac
 const RoleManagementPage = lazy(() => import('@/pages/management/RoleManagementPage').then((m) => ({ default: m.RoleManagementPage })));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const CetakBerkasPage = lazy(() => import('@/pages/academic/CetakBerkasPage').then((m) => ({ default: m.CetakBerkasPage })));
+const StudentCardView = lazy(() => import('@/components/academic/student-card/StudentCardView').then((m) => ({ default: m.StudentCardView })));
 const TenantSettingsView = lazy(() => import('@/components/tenant/TenantSettingsView').then((m) => ({ default: m.TenantSettingsView })));
 const TenantAttendanceForm = lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
 const PlatformComplianceView = lazy(() => import('@/components/management/compliance/PlatformComplianceView').then((m) => ({ default: m.PlatformComplianceView || m.default })));
@@ -124,6 +126,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'struktur_organisasi',
     'kenaikan_kelas',
     'cetak_berkas',
+    'kartu_pelajar',
     'users',
     'roles',
     'sekolah',
@@ -421,6 +424,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Cetak',
         category: 'master',
         icon: ClipboardList,
+      },
+      {
+        id: 'kartu_pelajar',
+        label: 'Kartu Pelajar & ID',
+        shortLabel: 'Kartu ID',
+        category: 'master',
+        icon: CreditCard,
       },
 
       // 🔒 KATEGORI 3: HAK AKSES & AKUN
@@ -1117,6 +1127,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <CetakBerkasPage />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: EDITOR & CETAK KARTU PELAJAR / PEGAWAI (INLINE UNIVERSAL VIEW) */}
+          {visitedTabs.has('kartu_pelajar') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kartu_pelajar'}
+              className={cn('w-full min-w-0', activeTab === 'kartu_pelajar' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Editor Kartu Pelajar &amp; Pegawai...</span>
+                  </div>
+                }
+              >
+                <StudentCardView hideLayout={true} />
               </Suspense>
             </div>
           )}
