@@ -58,6 +58,9 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
     onEnterMejaPengawas(jadwalId);
   };
 
+  const toTitleCase = (str: string) =>
+    str.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+
   const formatScheduleTime = (startStr?: string, endStr?: string) => {
     if (!startStr) return '';
     try {
@@ -146,6 +149,7 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
               const mapel = schedule.BankSoal?.Mapel?.nama_mapel || schedule.BankSoal?.judul || 'Ujian CBT';
               const timeRange = formatScheduleTime(schedule.tanggal_mulai, schedule.tanggal_selesai);
               const isPaused = schedule.status === 'PAUSED';
+              const isDraft  = schedule.status === 'DRAFT';
 
               return (
                 <div
@@ -161,16 +165,20 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center justify-between sm:justify-start gap-1.5 flex-wrap min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap min-w-0 max-w-full">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 max-w-full truncate">
-                            {schedule.nama_sesi || `Sesi #${idx + 1}`}
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 max-w-[160px] truncate">
+                            {toTitleCase(schedule.nama_sesi || `Sesi ${idx + 1}`)}
                           </span>
                           {isPaused ? (
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">
-                              Dijeda (PAUSED)
+                              ⏸ Dijeda
+                            </span>
+                          ) : isDraft ? (
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 dark:bg-sky-900/60 text-sky-700 dark:text-sky-300">
+                              🕐 Bersiap
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">
-                              🔴 Live
+                              🟢 Aktif
                             </span>
                           )}
                         </div>
@@ -192,9 +200,6 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
                     <div className="hidden sm:block text-right shrink-0">
                       <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
                         {schedule.durasi_menit} Menit
-                      </div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                        Status: {schedule.status}
                       </div>
                     </div>
                   </div>

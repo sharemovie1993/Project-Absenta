@@ -38,6 +38,9 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
     ? studentName.trim().split(' ')[0].toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
     : 'Siswa';
 
+  // Apakah SEMUA sesi dalam DRAFT (menunggu pengawas)?
+  const allDraftWaiting = activeExams.every((e) => e.status_jadwal === 'DRAFT');
+
   const handleEnterExam = (exam: CbtStudentExamItem) => {
     const url = `/cbt/ruang-ujian?jadwal_id=${encodeURIComponent(exam.id)}${
       exam.token_ujian ? `&token=${encodeURIComponent(exam.token_ujian)}` : ''
@@ -63,10 +66,17 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Sesi Ujian Aktif
-                </span>
+                {allDraftWaiting ? (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                    Menunggu Pengawas
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Sesi Ujian Aktif
+                  </span>
+                )}
                 {activeExams.length > 1 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {activeExams.length} Sesi
@@ -74,10 +84,12 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                 )}
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
-                Semangat Ujian, {firstName}! ✨
+                {allDraftWaiting ? `Bersiap, ${firstName}! 🕐` : `Semangat Ujian, ${firstName}! ✨`}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sesi ujianmu sudah dibuka dan siap untuk dikerjakan.
+                {allDraftWaiting
+                  ? 'Jadwal sudah masuk jam. Tunggu pengawas mengaktifkan sesimu.'
+                  : 'Sesi ujianmu sudah dibuka dan siap untuk dikerjakan.'}
               </p>
             </div>
           </div>
@@ -177,12 +189,13 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                         <KeyRound size={13} className="text-amber-500 shrink-0" />
                         <span>Token: {exam.token_ujian}</span>
                       </span>
-                    ) : (
+                    ) : !isDraftWaiting ? (
+                      /* Hanya tampil chip "Token Pengawas" jika sesi sudah AKTIF — saat DRAFT token belum tersedia */
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 font-medium">
                         <KeyRound size={13} className="text-amber-500 shrink-0" />
                         <span>Token Pengawas</span>
                       </span>
-                    )}
+                    ) : null}
 
                     {room && !room.includes('Ruang CBT') && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-medium">
@@ -258,7 +271,8 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
             Nanti Saja
           </button>
 
-          {onGoToCbtTab && (
+          {/* "Buka Menu CBT" hanya tampil saat sesi sudah AKTIF — saat DRAFT tombol fokus sudah ada di body */}
+          {onGoToCbtTab && !allDraftWaiting && (
             <button
               type="button"
               onClick={() => {
