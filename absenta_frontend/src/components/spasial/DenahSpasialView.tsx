@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, MapPin, Plus, RefreshCw, Layers } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { InteractiveDenahCanvas } from './InteractiveDenahCanvas';
@@ -7,6 +8,7 @@ import {
   createDenah,
   cloneDenah,
   deleteDenah,
+  spasialQueryKeys,
 } from '@/api/spasial.api';
 import { useKelasOptions } from '@/hooks/useKelasOptions';
 import { useAuthStore } from '@/store/authStore';
@@ -55,12 +57,12 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
   const { user } = useAuthStore();
   const tenantId = (user as any)?.tenant_id || user?.tenantId;
 
-  const [loading, setLoading] = useState(false);
+  const queryClient = useQueryClient();
   const [denahList, setDenahList] = useState<DenahSpasial[]>([]);
   const [activeDenah, setActiveDenah] = useState<DenahSpasial | null>(null);
 
-  // Active classes fallback from master data
-  const { rawList: kelasList = [] } = useKelasOptions();
+  // Active classes fallback from master data (hanya dimuat pada mode editor, tidak diperlukan siswa read-only)
+  const { rawList: kelasList = [] } = useKelasOptions({ enabled: !readOnly });
 
   const activeKelasList = useMemo(() => {
     return kelasList.filter(
@@ -102,11 +104,48 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
     return [];
   }, [roomMappings, activeKelasList, tenantId]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await fetchDenahList();
-      setDenahList(data);
+  const preferCbtEndpoint = Boolean(readOnly || tipe === 'EVENT_UJIAN');
+
+  const {
+    data: fetchedDenahList,
+    isLoading: loading,
+    isError: isDenahError,
+    error: denahError,
+  } = useQuery({
+    queryKey: spasialQueryKeys.list({ preferCbtEndpoint }),
+    queryFn: () => fetchDenahList({ preferCbtEndpoint }),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const resolveSelection = async () => {
+      if (isDenahError) {
+        console.warn('Gagal memuat denah spasial, menggunakan fallback lokal:', denahError);
+        const fallback: DenahSpasial = {
+          id: 'local-denah-fallback',
+          nama_denah: eventName ? `Denah ${eventName}` : 'Denah Kampus & Ruang Ujian',
+          tipe: highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'MASTER_SARPRAS',
+          lantai: 1,
+          canvas_width: 2400,
+          canvas_height: 1600,
+          grid_size: 20,
+          elements: [],
+          is_active: true,
+        };
+        if (!cancelled) {
+          setDenahList([fallback]);
+          setActiveDenah(fallback);
+        }
+        return;
+      }
+
+      if (!fetchedDenahList) return;
+      const data = fetchedDenahList;
+      if (!cancelled) setDenahList(data);
 
       let selected: DenahSpasial | null = null;
 
@@ -130,46 +169,39 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
       }
 
       if (selected) {
-        setActiveDenah(selected);
-      } else {
-        // Fallback auto-create jika database denah masih kosong
-        const fallbackNama = eventName
-          ? `Denah ${eventName}`
-          : 'Denah Kampus & Ruang Ujian';
-        const initial = await createDenah({
-          nama_denah: fallbackNama,
-          tipe: highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'MASTER_SARPRAS',
-          lantai: 1,
-          canvas_width: 2400,
-          canvas_height: 1600,
-          elements: [],
-        });
-        setDenahList([initial]);
-        setActiveDenah(initial);
+        if (!cancelled) setActiveDenah(selected);
+      } else if (!readOnly) {
+        // Fallback auto-create hanya untuk editor, jangan pernah dijalankan oleh 1400 siswa read-only
+        try {
+          const fallbackNama = eventName
+            ? `Denah ${eventName}`
+            : 'Denah Kampus & Ruang Ujian';
+          const initial = await createDenah({
+            nama_denah: fallbackNama,
+            tipe: highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'MASTER_SARPRAS',
+            lantai: 1,
+            canvas_width: 2400,
+            canvas_height: 1600,
+            elements: [],
+          });
+          if (!cancelled) {
+            setDenahList([initial]);
+            setActiveDenah(initial);
+            queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
+          }
+        } catch (err) {
+          console.warn('Gagal auto-create denah awal:', err);
+        }
+      } else if (!cancelled) {
+        setActiveDenah(null);
       }
-    } catch (err: any) {
-      console.warn('Gagal memuat denah spasial, menggunakan fallback lokal:', err);
-      const fallback: DenahSpasial = {
-        id: 'local-denah-fallback',
-        nama_denah: eventName ? `Denah ${eventName}` : 'Denah Kampus & Ruang Ujian',
-        tipe: highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'MASTER_SARPRAS',
-        lantai: 1,
-        canvas_width: 2400,
-        canvas_height: 1600,
-        grid_size: 20,
-        elements: [],
-        is_active: true,
-      };
-      setDenahList([fallback]);
-      setActiveDenah(fallback);
-    } finally {
-      setLoading(false);
-    }
-  }, [denahId, tipe, eventName, highlightRoomCode]);
+    };
 
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+    resolveSelection();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchedDenahList, isDenahError, denahError, denahId, tipe, eventName, highlightRoomCode, readOnly, queryClient]);
 
   const handleCreateNewDenah = async () => {
     const nama = prompt('Masukkan nama denah baru (misal: Denah Lantai 2 / Gedung B):');
@@ -184,6 +216,7 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
       });
       setDenahList((prev) => [created, ...prev]);
       setActiveDenah(created);
+      queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
       toast.success('Denah baru berhasil dibuat');
     } catch (err: any) {
       toast.error(err.message || 'Gagal membuat denah');
@@ -193,6 +226,7 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
   const handleSaveSuccess = (updated: DenahSpasial) => {
     setDenahList((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
     setActiveDenah(updated);
+    queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
   };
 
   return (

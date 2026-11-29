@@ -215,11 +215,13 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
   });
   const [boxOpacity, setBoxOpacity] = useState<number>(0.85);
 
+  const hasActiveImageGuide = Boolean(imageGuideConfig.enabled && imageGuideConfig.url);
+
   const effectiveBoxTransparent =
     boxOpacity < 0.95 &&
     (isBoxTransparent ||
-      mapGuideConfig.enabled ||
-      (imageGuideConfig.enabled && Boolean(imageGuideConfig.url)));
+      (mapGuideConfig.enabled && !hasActiveImageGuide) ||
+      hasActiveImageGuide);
 
   // History for Undo/Redo
   const [history, setHistory] = useState<DenahElementNode[][]>([initialNodes]);
@@ -804,6 +806,9 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
             const next = !prev;
             if (next) {
               setMapGuideConfig((c) => ({ ...c, enabled: true }));
+              // Matikan mode gambar jika pengguna secara eksplisit mengaktifkan panduan satelit
+              setImageGuideConfig((c) => (c.enabled ? { ...c, enabled: false } : c));
+              setIsImageGuideOpen(false);
               setIsBoxTransparent(true);
             }
             return next;
@@ -815,6 +820,9 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
             const next = !prev;
             if (next) {
               setImageGuideConfig((c) => ({ ...c, enabled: true }));
+              // Matikan peta satelit agar tidak tumpang tindih dengan kanvas gambar
+              setMapGuideConfig((c) => (c.enabled ? { ...c, enabled: false } : c));
+              setIsMapGuideOpen(false);
               setIsBoxTransparent(true);
             }
             return next;
@@ -1063,8 +1071,8 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
                 : 'bg-slate-900/40 border-slate-700/60'
             }`}
           >
-            {/* Realtime Satellite/Map Guide Layer (Memoized) */}
-            {mapGuideConfig.enabled && (
+            {/* Realtime Satellite/Map Guide Layer (Hanya render jika gambar kustom tidak aktif) */}
+            {mapGuideConfig.enabled && !hasActiveImageGuide && (
               <DenahMapGuideLayer
                 config={mapGuideConfig}
                 width={denah.canvas_width || 2400}
@@ -1074,7 +1082,7 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
             )}
 
             {/* Realtime Blueprint Image Guide Layer (Memoized) */}
-            {imageGuideConfig.enabled && imageGuideConfig.url && (
+            {hasActiveImageGuide && (
               <DenahImageGuideLayer
                 config={imageGuideConfig}
                 width={denah.canvas_width || 2400}
@@ -1186,6 +1194,9 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
                 try {
                   localStorage.setItem(`absenta_denah_image_${denah.id}`, JSON.stringify(next));
                 } catch (_) {}
+                if (next.enabled && next.url) {
+                  setMapGuideConfig((m) => (m.enabled ? { ...m, enabled: false } : m));
+                }
                 return next;
               });
             }}

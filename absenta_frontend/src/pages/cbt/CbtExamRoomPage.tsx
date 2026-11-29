@@ -785,11 +785,14 @@ export default function CbtExamRoomPage() {
 
   // 6. Pilih Jawaban Siswa (Instan ke IndexedDB + Debounced Cloud Sync)
   const handleSelectAnswer = async (soalId: string, kodeOpsi: string) => {
-    const currentRagu = answersMap[soalId]?.isRagu || false;
-    setAnswersMap((prev) => ({
-      ...prev,
-      [soalId]: { jawaban: kodeOpsi, isRagu: currentRagu },
-    }));
+    let resolvedRagu = false;
+    setAnswersMap((prev) => {
+      resolvedRagu = prev[soalId]?.isRagu || false;
+      return {
+        ...prev,
+        [soalId]: { jawaban: kodeOpsi, isRagu: resolvedRagu },
+      };
+    });
 
     // Simpan instan ke IndexedDB lokal (<1ms)
     flushCurrentQuestionTime();
@@ -799,7 +802,7 @@ export default function CbtExamRoomPage() {
       user?.id || 'siswa',
       soalId,
       kodeOpsi,
-      currentRagu,
+      resolvedRagu,
       currentTiming?.durasiDetik ?? 0,
       currentTiming?.revisitCount ?? 1
     );
@@ -914,6 +917,9 @@ export default function CbtExamRoomPage() {
   const currentAnswer = currentSoal ? answersMap[currentSoal.id]?.jawaban : '';
   const currentIsRagu = currentSoal ? answersMap[currentSoal.id]?.isRagu : false;
 
+  const handleSelectAnswerRef = useRef(handleSelectAnswer);
+  handleSelectAnswerRef.current = handleSelectAnswer;
+
   // Shortcut Keyboard: Tekan A-E untuk memilih jawaban, ArrowLeft/ArrowRight untuk pindah soal
   useEffect(() => {
     if (step !== 'EXAM' || !currentSoal) return;
@@ -931,14 +937,30 @@ export default function CbtExamRoomPage() {
         return;
       }
 
-      const keyUpper = e.key.toUpperCase();
-      if (['A', 'B', 'C', 'D', 'E'].includes(keyUpper)) {
-        const matchedOpt = (currentSoal.opsi_jawaban_json || []).find(
-          (opt) => (opt.kode || '').toUpperCase().trim() === keyUpper
-        );
+      const keyUpper = (e.key || '').toUpperCase();
+      const codeLetter =
+        e.code && e.code.startsWith('Key') && e.code.length === 4
+          ? e.code.slice(3).toUpperCase()
+          : '';
+      const targetLetter = ['A', 'B', 'C', 'D', 'E'].includes(keyUpper)
+        ? keyUpper
+        : ['A', 'B', 'C', 'D', 'E'].includes(codeLetter)
+          ? codeLetter
+          : '';
+
+      if (targetLetter) {
+        const options = Array.isArray(currentSoal.opsi_jawaban_json)
+          ? currentSoal.opsi_jawaban_json
+          : [];
+        const keyIndex = ['A', 'B', 'C', 'D', 'E'].indexOf(targetLetter);
+        // Mode ujian menampilkan label visual A-E berdasarkan urutan indeks (0..4),
+        // sehingga harus memetakan huruf A-E ke indeks opsi terlebih dahulu agar akurat meski opsi diacak.
+        const matchedOpt =
+          options[keyIndex] ||
+          options.find((opt) => (opt.kode || '').toUpperCase().trim() === targetLetter);
         if (matchedOpt) {
           e.preventDefault();
-          handleSelectAnswer(currentSoal.id, matchedOpt.kode);
+          handleSelectAnswerRef.current(currentSoal.id, matchedOpt.kode);
         }
         return;
       }
@@ -1591,29 +1613,77 @@ export default function CbtExamRoomPage() {
       >
         {/* Top Bar Pengawasan & Timer dengan Proteksi Kamera Notch / Punch Hole Depan */}
         <header
-          className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-30 shadow-xs"
+          className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 pb-2 sm:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 shrink-0 sticky top-0 z-30 shadow-xs"
           style={{
-            paddingTop: 'max(env(safe-area-inset-top, 0px), 16px)',
+            paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
             paddingLeft: 'max(env(safe-area-inset-left, 0px), 0.75rem)',
             paddingRight: 'max(env(safe-area-inset-right, 0px), 0.75rem)',
-            minHeight: 'calc(3.5rem + max(env(safe-area-inset-top, 0px), 16px))',
+            minHeight: 'calc(3.5rem + max(env(safe-area-inset-top, 0px), 12px))',
           }}
         >
-          {/* Sisi Kiri: CBT Badge & Identitas Sesi (Aman dari Kamera Tengah) */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <Badge variant="default" className="bg-indigo-600 text-white font-mono text-xs font-bold">
-              CBT
-            </Badge>
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate max-w-[110px] xs:max-w-[150px] sm:max-w-[220px]">
-              {examOverview?.nama_sesi || 'UAS Semester'}
-            </span>
+          {/* Baris Atas Mobile / Sisi Kiri Desktop */}
+          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 min-w-0 flex-1">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <Badge variant="default" className="bg-indigo-600 text-white font-mono text-xs font-bold shrink-0">
+                CBT
+              </Badge>
+              <span className="hidden sm:inline text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
+                {examOverview?.nama_sesi || 'UAS Semester'}
+              </span>
+            </div>
+
+            {/* Area Tengah Mobile: Buffer Kosong Aman Kamera Punch Hole HP */}
+            <div className="flex-1 min-w-[8px] sm:hidden" />
+
+            {/* Status & Timer di Baris Atas Mobile (pindah ke kanan penuh di Desktop) */}
+            <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+              <div
+                className={`flex items-center gap-1 text-xs font-semibold ${
+                  isOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400 animate-pulse'
+                }`}
+                title={isOnline ? 'Terhubung ke jaringan' : 'Mode Offline: Jawaban tersimpan lokal di IndexedDB'}
+              >
+                {isOnline ? <Wifi size={14} /> : <WifiOff size={14} />}
+              </div>
+              <div
+                className={cn(
+                  'flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-[10px] font-bold transition-all border',
+                  syncStatus === 'synced' && 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
+                  syncStatus === 'syncing' && 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 animate-pulse',
+                  syncStatus === 'offline' && 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
+                  syncStatus === 'error' && 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                )}
+              >
+                {syncStatus === 'synced' ? (
+                  <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+                ) : syncStatus === 'syncing' ? (
+                  <RefreshCw size={12} className="animate-spin text-indigo-600 dark:text-indigo-400" />
+                ) : (
+                  <CloudOff size={12} className="text-amber-600 dark:text-amber-400" />
+                )}
+              </div>
+              <div
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-xl font-mono text-xs font-bold border transition-colors ${
+                  sisaWaktuDetik < 300
+                    ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-600 text-rose-600 dark:text-rose-400 animate-pulse'
+                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-indigo-300'
+                }`}
+              >
+                <Clock size={13} />
+                <span>{formatTimer(sisaWaktuDetik)}</span>
+              </div>
+            </div>
           </div>
 
-          {/* Area Tengah: Buffer Kosong Aman Kamera Punch Hole HP */}
-          <div className="flex-1 min-w-[12px] sm:min-w-[24px]" />
+          {/* Judul Ujian Penuh Khusus Mode HP (Tanpa Truncate agar terbaca utuh) */}
+          <div className="sm:hidden w-full pt-1 border-t border-slate-100 dark:border-slate-800/80">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-snug">
+              {examOverview?.nama_sesi || 'UAS Semester'}
+            </p>
+          </div>
 
-          {/* Sisi Kanan: Status Sinkronisasi, Timer, & Tombol Aksi */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Sisi Kanan Desktop: Status Sinkronisasi, Timer, & Tombol Aksi */}
+          <div className="hidden sm:flex items-center gap-2.5 shrink-0">
             {/* Status Jaringan Offline/Online */}
             <div
               className={`flex items-center gap-1 text-xs font-semibold ${

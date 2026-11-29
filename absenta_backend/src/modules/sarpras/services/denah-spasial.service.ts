@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { getRedisConnection } from '@/infra/redis/redisClient';
 import { TipeDenah } from '@prisma/client';
 
 export interface DenahElementNode {
@@ -49,8 +50,25 @@ export interface UpdateDenahInput {
 }
 
 export class DenahSpasialService {
+  private static readonly CACHE_TTL_SECONDS = 300; // 5 menit, diinvalidasi saat mutasi
+
+  private static async invalidateCache(tenantId: string) {
+    try {
+      const redis = getRedisConnection();
+      if (!redis) return;
+      const keys = await redis.keys(`denah:${tenantId}:*`);
+      if (keys.length > 0) {
+        for (let i = 0; i < keys.length; i += 200) {
+          await redis.del(...keys.slice(i, i + 200)).catch(() => null);
+        }
+      }
+    } catch {
+      // Abaikan error invalidasi Redis agar operasi DB tetap sukses
+    }
+  }
+
   /**
-   * Mengambil daftar denah dengan filter
+   * Mengambil daftar denah dengan filter (dilindungi Redis cache lintas-node)
    */
   static async list(tenantId: string, filter: {
     tipe?: TipeDenah;
@@ -58,6 +76,19 @@ export class DenahSpasialService {
     gedung?: string;
     lantai?: number;
   } = {}) {
+    const normalizedLantai = filter.lantai !== undefined && !isNaN(Number(filter.lantai)) ? Number(filter.lantai) : 'ALL';
+    const cacheKey = `denah:${tenantId}:list:${filter.tipe || 'ALL'}:${filter.event_cbt_id || 'ALL'}:${filter.gedung || 'ALL'}:${normalizedLantai}`;
+    const redis = getRedisConnection();
+
+    if (redis) {
+      const cached = await redis.get(cacheKey).catch(() => null);
+      if (cached) {
+        try {
+          return JSON.parse(cached);
+        } catch {}
+      }
+    }
+
     const where: any = { tenant_id: tenantId, is_active: true };
 
     if (filter.tipe) {
@@ -69,26 +100,48 @@ export class DenahSpasialService {
     if (filter.gedung) {
       where.gedung = filter.gedung;
     }
-    if (filter.lantai !== undefined && !isNaN(Number(filter.lantai))) {
-      where.lantai = Number(filter.lantai);
+    if (normalizedLantai !== 'ALL') {
+      where.lantai = normalizedLantai;
     }
 
-    return prisma.denahSpasial.findMany({
+    const rows = await prisma.denahSpasial.findMany({
       where,
       orderBy: [{ lantai: 'asc' }, { created_at: 'desc' }],
     });
+
+    if (redis) {
+      await redis.set(cacheKey, JSON.stringify(rows), 'EX', this.CACHE_TTL_SECONDS).catch(() => null);
+    }
+
+    return rows;
   }
 
   /**
-   * Ambil detail denah berdasarkan ID
+   * Ambil detail denah berdasarkan ID (dilindungi Redis cache lintas-node)
    */
   static async getById(tenantId: string, id: string) {
+    const cacheKey = `denah:${tenantId}:detail:${id}`;
+    const redis = getRedisConnection();
+
+    if (redis) {
+      const cached = await redis.get(cacheKey).catch(() => null);
+      if (cached) {
+        try {
+          return JSON.parse(cached);
+        } catch {}
+      }
+    }
+
     const denah = await prisma.denahSpasial.findFirst({
       where: { id, tenant_id: tenantId },
     });
 
     if (!denah) {
       throw new Error('Denah spasial tidak ditemukan');
+    }
+
+    if (redis) {
+      await redis.set(cacheKey, JSON.stringify(denah), 'EX', this.CACHE_TTL_SECONDS).catch(() => null);
     }
 
     return denah;
@@ -102,7 +155,7 @@ export class DenahSpasialService {
       throw new Error('Nama denah wajib diisi');
     }
 
-    return prisma.denahSpasial.create({
+    const created = await prisma.denahSpasial.create({
       data: {
         tenant_id: tenantId,
         nama_denah: input.nama_denah.trim(),
@@ -116,6 +169,8 @@ export class DenahSpasialService {
         elements: (input.elements || []) as any,
       },
     });
+    await this.invalidateCache(tenantId);
+    return created;
   }
 
   /**
@@ -136,10 +191,12 @@ export class DenahSpasialService {
     if (input.elements !== undefined) updateData.elements = input.elements;
     if (input.is_active !== undefined) updateData.is_active = input.is_active;
 
-    return prisma.denahSpasial.update({
+    const updated = await prisma.denahSpasial.update({
       where: { id: existing.id },
       data: updateData,
     });
+    await this.invalidateCache(tenantId);
+    return updated;
   }
 
   /**
@@ -147,9 +204,11 @@ export class DenahSpasialService {
    */
   static async delete(tenantId: string, id: string) {
     const existing = await this.getById(tenantId, id);
-    return prisma.denahSpasial.delete({
+    const deleted = await prisma.denahSpasial.delete({
       where: { id: existing.id },
     });
+    await this.invalidateCache(tenantId);
+    return deleted;
   }
 
   /**
@@ -162,7 +221,7 @@ export class DenahSpasialService {
   }) {
     const source = await this.getById(tenantId, sourceId);
 
-    return prisma.denahSpasial.create({
+    const cloned = await prisma.denahSpasial.create({
       data: {
         tenant_id: tenantId,
         nama_denah: options.nama_denah || `${source.nama_denah} (Copy)`,
@@ -176,5 +235,7 @@ export class DenahSpasialService {
         elements: source.elements as any,
       },
     });
+    await this.invalidateCache(tenantId);
+    return cloned;
   }
 }

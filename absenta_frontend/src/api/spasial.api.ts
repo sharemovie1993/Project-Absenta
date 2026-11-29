@@ -23,13 +23,17 @@ export async function fetchDenahList(params?: {
   event_cbt_id?: string;
   gedung?: string;
   lantai?: number;
+  preferCbtEndpoint?: boolean;
 }): Promise<DenahSpasial[]> {
+  const { preferCbtEndpoint, ...queryParams } = params || {};
+  const primaryUrl = preferCbtEndpoint ? '/cbt/denah' : '/sarpras/denah';
+  const fallbackUrl = preferCbtEndpoint ? '/sarpras/denah' : '/cbt/denah';
   try {
-    const res = await api.get('/sarpras/denah', { params });
+    const res = await api.get(primaryUrl, { params: queryParams });
     return res.data?.data || [];
   } catch (err: any) {
     if (err?.response?.status === 403) {
-      const res = await api.get('/cbt/denah', { params });
+      const res = await api.get(fallbackUrl, { params: queryParams });
       return res.data?.data || [];
     }
     throw err;

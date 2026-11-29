@@ -21,7 +21,10 @@ export class DenahSpasialController {
         gedung,
         lantai: lantai ? Number(lantai) : undefined,
       });
-      return reply.status(200).send({ success: true, data });
+      return reply
+        .header('Cache-Control', 'private, max-age=30')
+        .status(200)
+        .send({ success: true, data });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });
     }
@@ -32,7 +35,10 @@ export class DenahSpasialController {
       const tenantId = resolveTenantId(request);
       const { id } = request.params;
       const data = await DenahSpasialService.getById(tenantId, id);
-      return reply.status(200).send({ success: true, data });
+      return reply
+        .header('Cache-Control', 'private, max-age=30')
+        .status(200)
+        .send({ success: true, data });
     } catch (error: any) {
       return reply.status(404).send({ success: false, message: error.message });
     }

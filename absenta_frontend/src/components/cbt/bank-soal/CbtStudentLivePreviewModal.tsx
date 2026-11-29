@@ -91,11 +91,25 @@ export const CbtStudentLivePreviewModal: React.FC<CbtStudentLivePreviewModalProp
       const activeSoal = soalList[currentIdx];
       if (!activeSoal) return;
 
-      const keyUpper = e.key.toUpperCase();
-      if (['A', 'B', 'C', 'D', 'E'].includes(keyUpper)) {
-        const matchedOpt = (activeSoal.opsi_jawaban_json || []).find(
-          (opt) => (opt.kode || '').toUpperCase().trim() === keyUpper
-        );
+      const keyUpper = (e.key || '').toUpperCase();
+      const codeLetter =
+        e.code && e.code.startsWith('Key') && e.code.length === 4
+          ? e.code.slice(3).toUpperCase()
+          : '';
+      const targetLetter = ['A', 'B', 'C', 'D', 'E'].includes(keyUpper)
+        ? keyUpper
+        : ['A', 'B', 'C', 'D', 'E'].includes(codeLetter)
+          ? codeLetter
+          : '';
+
+      if (targetLetter) {
+        const options = Array.isArray(activeSoal.opsi_jawaban_json)
+          ? activeSoal.opsi_jawaban_json
+          : [];
+        const keyIndex = ['A', 'B', 'C', 'D', 'E'].indexOf(targetLetter);
+        const matchedOpt =
+          options[keyIndex] ||
+          options.find((opt) => (opt.kode || '').toUpperCase().trim() === targetLetter);
         if (matchedOpt) {
           e.preventDefault();
           setSelectedAnswers((prev) => ({ ...prev, [activeSoal.id]: matchedOpt.kode }));
