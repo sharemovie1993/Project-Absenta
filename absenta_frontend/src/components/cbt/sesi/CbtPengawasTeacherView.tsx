@@ -11,6 +11,8 @@ import {
   RefreshCw,
   Play,
   FileText,
+  AlertTriangle,
+  Zap,
 } from 'lucide-react';
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 import { CbtProctorMonitoringView, parseSessionLabel } from './CbtProctorMonitoringView';
@@ -130,6 +132,13 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
     setActiveMonitorJadwalId(initialJadwalId || null);
   }, [initialJadwalId]);
 
+  // Clock untuk deteksi sesi yang sudah masuk jam (update tiap 30 detik)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // Modal State Denah Ruang
   const [selectedJadwalForDenah, setSelectedJadwalForDenah] = useState<CbtJadwalUjian | null>(null);
 
@@ -147,6 +156,16 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
       return { timeText: '' };
     }
   };
+
+  // Sesi DRAFT yang sudah masuk jendela waktu → perlu segera diaktifkan
+  const urgentSessions = useMemo(() => {
+    return myPengawasData.filter((j) => {
+      if (j.status !== 'DRAFT') return false;
+      const start = new Date(j.tanggal_mulai).getTime();
+      const end   = new Date(j.tanggal_selesai).getTime();
+      return !Number.isNaN(start) && !Number.isNaN(end) && nowMs >= start && nowMs <= end;
+    });
+  }, [myPengawasData, nowMs]);
 
   // ── PENGELOMPOKAN LOGIS: HARI -> RUANG -> LIST SESI ──
   const groupedDays: DayGroup[] = useMemo(() => {
@@ -319,6 +338,40 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
 
   return (
     <div className="space-y-4 pb-20 sm:pb-8">
+      {/* ── 0. BANNER URGENSI: SESI DRAFT YANG SUDAH MASUK JAM ── */}
+      {urgentSessions.length > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 flex items-start gap-3 animate-in slide-in-from-top-2 duration-300">
+          <div className="shrink-0 mt-0.5 w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm shadow-amber-500/30">
+            <AlertTriangle size={18} className="animate-pulse" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-black text-amber-900 dark:text-amber-200 leading-snug">
+              ⚡ {urgentSessions.length} Sesi Sudah Masuk Jam — Belum Diaktifkan!
+            </p>
+            <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5 leading-relaxed">
+              Siswa sudah menunggu di ruang ujian. Segera masuk Meja Pengawas dan tekan{' '}
+              <strong>Aktifkan Sesi</strong> agar ujian dapat dimulai.
+            </p>
+            <div className="flex flex-wrap gap-2 mt-2.5">
+              {urgentSessions.map((s) => {
+                const info = parseSessionLabel(s);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setActiveMonitorJadwalId(s.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm shadow-amber-500/30 transition-all active:scale-95 cursor-pointer"
+                  >
+                    <Zap size={12} className="fill-current" />
+                    <span>Aktifkan: {info.mapel} · {info.roomCode}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── 1. HEADER RINGKAS & ZERO NOISE: BERAPA HARI SAYA MENGAWAS ── */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -479,10 +532,22 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                   item.nama_sesi?.match(/Sesi\s*\d+/i)?.[0] ||
                                   'Sesi 1';
 
+                                // Deteksi apakah sesi ini DRAFT tapi sudah masuk jam (urgent)
+                                const startMs = new Date(item.tanggal_mulai).getTime();
+                                const endMs   = new Date(item.tanggal_selesai).getTime();
+                                const isUrgent = item.status === 'DRAFT'
+                                  && !Number.isNaN(startMs) && !Number.isNaN(endMs)
+                                  && nowMs >= startMs && nowMs <= endMs;
+
                                 return (
                                   <div
                                     key={item.id}
-                                    className="p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors"
+                                    className={cn(
+                                      "p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
+                                      isUrgent
+                                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-l-2 border-l-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                                        : "hover:bg-slate-50/50 dark:hover:bg-slate-800/30"
+                                    )}
                                   >
                                     {/* Kolom Info: Jam, Sesi, Kelas, Mapel */}
                                     <div className="flex items-center gap-2.5 flex-wrap min-w-0">
@@ -490,6 +555,13 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                       <span className="px-2 py-0.5 rounded-md text-[11px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800">
                                         {sessionBadge}
                                       </span>
+
+                                      {isUrgent && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 animate-pulse">
+                                          <AlertTriangle size={10} />
+                                          Sudah Waktunya!
+                                        </span>
+                                      )}
 
                                       <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
                                         <Clock size={12} className="text-slate-400" />
@@ -537,7 +609,9 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                             ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/20'
                                             : item.status === 'COMPLETED'
                                               ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
-                                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20'
+                                              : isUrgent
+                                                ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/30 animate-pulse'
+                                                : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-500/20'
                                         )}
                                         title={
                                           item.status === 'ACTIVE'
@@ -559,6 +633,11 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                           <>
                                             <FileText size={13} />
                                             <span>Berita Acara</span>
+                                          </>
+                                        ) : isUrgent ? (
+                                          <>
+                                            <Zap size={13} className="fill-current" />
+                                            <span>Aktifkan Sekarang!</span>
                                           </>
                                         ) : (
                                           <>
