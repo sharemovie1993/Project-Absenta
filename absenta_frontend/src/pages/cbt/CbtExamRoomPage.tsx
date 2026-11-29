@@ -1627,14 +1627,44 @@ export default function CbtExamRoomPage() {
               <Badge variant="default" className="bg-indigo-600 text-white font-mono text-xs font-bold shrink-0">
                 CBT
               </Badge>
-              {examOverview?.nama_event && (
-                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px] font-bold shrink-0">
-                  {examOverview.nama_event}
-                </span>
-              )}
-              <span className="hidden sm:inline text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
-                {examOverview?.nama_sesi || 'UAS Semester'}
-              </span>
+              {(() => {
+                const siswaProfile = user?.siswa_profile || (user as any)?.siswa || {};
+                const namaSiswa = siswaProfile?.nama_siswa || user?.nama || user?.name || 'Peserta';
+                const kelasSiswa =
+                  siswaProfile?.Kelas?.nama_kelas ||
+                  siswaProfile?.kelas?.nama_kelas ||
+                  (typeof siswaProfile?.kelas === 'string' ? siswaProfile.kelas : '') ||
+                  (user as any)?.nama_kelas ||
+                  '';
+                const fallbackEvent = (examOverview?.nama_sesi || '').includes(' - ')
+                  ? (examOverview?.nama_sesi || '').split(' - ')[0].trim()
+                  : examOverview?.nama_sesi || 'UJIAN CBT';
+                const namaEvent = (examOverview?.nama_event || fallbackEvent).toUpperCase();
+                const jenisSesi = (
+                  examOverview?.jenis_sesi ||
+                  ((examOverview?.nama_sesi || '').toLowerCase().includes('remedial')
+                    ? 'REMEDIAL'
+                    : (examOverview?.nama_sesi || '').toLowerCase().includes('susulan')
+                      ? 'SUSULAN'
+                      : 'UTAMA')
+                ).toUpperCase();
+                const mapelLabel = examOverview?.mapel || examOverview?.judul_bank || 'Mata Pelajaran';
+                const guruLabel = examOverview?.guru || '';
+                const line2Parts = [mapelLabel, guruLabel, kelasSiswa, namaSiswa].filter(Boolean);
+
+                return (
+                  <div className="hidden sm:flex flex-col min-w-0 leading-tight py-1">
+                    <div className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-white tracking-wide">
+                      <span className="truncate">{namaEvent}</span>
+                      <span className="text-slate-300 dark:text-slate-600">|</span>
+                      <span className="text-indigo-600 dark:text-indigo-400 shrink-0">{jenisSesi}</span>
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                      {line2Parts.join(' | ')}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Area Tengah Mobile: Buffer Kosong Aman Kamera Punch Hole HP */}
@@ -1680,25 +1710,53 @@ export default function CbtExamRoomPage() {
             </div>
           </div>
 
-          {/* Judul Ujian Penuh & Identitas Peserta Ringkas Khusus Mode HP (Anti-Joki, 0 Beban Server) */}
-          <div className="sm:hidden w-full pt-1 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
-            <p className="text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-snug">
-              {examOverview?.nama_sesi || 'UAS Semester'}
-            </p>
-            <div className="flex items-center justify-between gap-2">
-              <UniversalStudentIdentity
-                id={studentId}
-                data={user?.siswa_profile || (user as any)?.siswa || user}
-                variant="chip"
-                className="min-w-0 max-w-full bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/70"
-              />
-              {examOverview?.nama_event && (
-                <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 text-[10px] font-bold">
-                  {examOverview.nama_event}
-                </span>
-              )}
-            </div>
-          </div>
+          {/* Judul Ujian 2-Baris Terstruktur & Foto Siswa Khusus Mode HP (Tanpa Truncate) */}
+          {(() => {
+            const siswaProfile = user?.siswa_profile || (user as any)?.siswa || {};
+            const namaSiswa = siswaProfile?.nama_siswa || user?.nama || user?.name || 'Peserta';
+            const kelasSiswa =
+              siswaProfile?.Kelas?.nama_kelas ||
+              siswaProfile?.kelas?.nama_kelas ||
+              (typeof siswaProfile?.kelas === 'string' ? siswaProfile.kelas : '') ||
+              (user as any)?.nama_kelas ||
+              '';
+            const fallbackEvent = (examOverview?.nama_sesi || '').includes(' - ')
+              ? (examOverview?.nama_sesi || '').split(' - ')[0].trim()
+              : examOverview?.nama_sesi || 'UJIAN CBT';
+            const namaEvent = (examOverview?.nama_event || fallbackEvent).toUpperCase();
+            const jenisSesi = (
+              examOverview?.jenis_sesi ||
+              ((examOverview?.nama_sesi || '').toLowerCase().includes('remedial')
+                ? 'REMEDIAL'
+                : (examOverview?.nama_sesi || '').toLowerCase().includes('susulan')
+                  ? 'SUSULAN'
+                  : 'UTAMA')
+            ).toUpperCase();
+            const mapelLabel = examOverview?.mapel || examOverview?.judul_bank || 'Mata Pelajaran';
+            const guruLabel = examOverview?.guru || '';
+            const line2Parts = [mapelLabel, guruLabel, kelasSiswa, namaSiswa].filter(Boolean);
+
+            return (
+              <div className="sm:hidden w-full pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2">
+                <UniversalStudentIdentity
+                  id={studentId}
+                  data={user?.siswa_profile || (user as any)?.siswa || user}
+                  variant="photo_only"
+                  className="shrink-0"
+                />
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center flex-wrap gap-x-1.5 text-[11px] font-black text-slate-900 dark:text-white leading-snug">
+                    <span>{namaEvent}</span>
+                    <span className="text-slate-300 dark:text-slate-600">|</span>
+                    <span className="text-indigo-600 dark:text-indigo-400">{jenisSesi}</span>
+                  </div>
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 whitespace-normal break-words leading-snug">
+                    {line2Parts.join(' | ')}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Sisi Kanan Desktop: Status Sinkronisasi, Timer, & Tombol Aksi */}
           <div className="hidden sm:flex items-center gap-2.5 shrink-0">

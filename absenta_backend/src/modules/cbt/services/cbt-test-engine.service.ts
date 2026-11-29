@@ -911,14 +911,20 @@ export class CbtTestEngineService {
     const ruangName = (jadwal.setting_keamanan as any)?.ruang_ujian || 'Ruang CBT';
 
     const isRemedial = Boolean((jadwal.setting_keamanan as any)?.is_remedial);
+    const isSusulan =
+      Boolean((jadwal.setting_keamanan as any)?.is_susulan) ||
+      String(jadwal.nama_sesi || '').toUpperCase().includes('SUSULAN');
+    const jenisSesi = isRemedial ? 'REMEDIAL' : isSusulan ? 'SUSULAN' : 'UTAMA';
+
+    const linkedEventId = (jadwal.setting_keamanan as any)?.event_id;
+    const linkedEvent = linkedEventId
+      ? await prisma.cbtEvent.findFirst({
+          where: { tenant_id: tenantId, id: String(linkedEventId) },
+          select: { tokenless: true, nama_event: true },
+        })
+      : null;
+
     if (jadwalId) {
-      const linkedEventId = (jadwal.setting_keamanan as any)?.event_id;
-      const linkedEvent = linkedEventId
-        ? await prisma.cbtEvent.findFirst({
-            where: { tenant_id: tenantId, id: String(linkedEventId) },
-            select: { tokenless: true },
-          })
-        : null;
       const isTokenless =
         (isRemedial && (jadwal.setting_keamanan as any)?.tokenless !== false) ||
         Boolean(linkedEvent?.tokenless) ||
@@ -1209,6 +1215,8 @@ export class CbtTestEngineService {
       valid: true,
       jadwal_id: jadwal.id,
       nama_sesi: jadwal.nama_sesi,
+      nama_event: linkedEvent?.nama_event || null,
+      jenis_sesi: jenisSesi,
       mapel: mapelName,
       judul_bank: jadwal.BankSoal?.judul || mapelName,
       guru: resolvedGuru,
