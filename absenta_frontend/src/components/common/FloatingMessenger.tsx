@@ -415,8 +415,8 @@ export default function FloatingMessenger() {
           <div
             className="fixed inset-x-2.5 sm:inset-auto sm:static sm:mb-2.5 w-auto sm:w-[390px] h-auto sm:h-[520px] bg-white dark:bg-[#111b21] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-in fade-in sm:slide-in-from-bottom-4 duration-200 z-50"
             style={{
-              top: 'max(env(safe-area-inset-top, 0px), 16px)',
-              bottom: 'max(env(safe-area-inset-bottom, 0px), 16px)',
+              top: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
+              bottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
             }}
           >
             {/* Messenger Top Header Bar */}

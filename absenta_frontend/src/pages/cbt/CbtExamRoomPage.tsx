@@ -1615,10 +1615,10 @@ export default function CbtExamRoomPage() {
         <header
           className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 pb-2 sm:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-3 shrink-0 sticky top-0 z-30 shadow-xs"
           style={{
-            paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
+            paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
             paddingLeft: 'max(env(safe-area-inset-left, 0px), 0.75rem)',
             paddingRight: 'max(env(safe-area-inset-right, 0px), 0.75rem)',
-            minHeight: 'calc(3.5rem + max(env(safe-area-inset-top, 0px), 12px))',
+            minHeight: 'calc(3.5rem + max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px))',
           }}
         >
           {/* Baris Atas Mobile / Sisi Kiri Desktop */}

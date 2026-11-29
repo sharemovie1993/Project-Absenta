@@ -81,8 +81,8 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200"
       style={{
-        paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
-        paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)',
+        paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
+        paddingBottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
       }}
     >
       <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200/90 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">

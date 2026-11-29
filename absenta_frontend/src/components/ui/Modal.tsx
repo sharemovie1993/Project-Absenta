@@ -150,8 +150,8 @@ export function Modal({
           )} 
           style={{
             zIndex,
-            paddingTop: 'max(env(safe-area-inset-top, 0px), 12px)',
-            paddingBottom: 'max(env(safe-area-inset-bottom, 0px), 12px)',
+            paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
+            paddingBottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
             paddingLeft: 'max(env(safe-area-inset-left, 0px), 8px)',
             paddingRight: 'max(env(safe-area-inset-right, 0px), 8px)',
           }}
