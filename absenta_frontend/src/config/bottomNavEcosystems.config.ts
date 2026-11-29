@@ -1801,7 +1801,7 @@ export function getSiswaTabs(
       icon: LayoutGrid,
       targetPath: '/dashboard?tab=ringkasan',
       badge: pendingBadgeCount > 0 ? String(pendingBadgeCount) : undefined,
-      isActive: (p, t) => Boolean(t && ['cbt', 'pkl', 'catatan', 'berkas', 'koperasi', 'portal'].includes(t)),
+      isActive: (p, t) => Boolean(t && ['cbt', 'pkl', 'catatan', 'berkas', 'koperasi'].includes(t)),
       children: [
         { id: 'ringkasan', label: 'Ringkasan Beranda', icon: Home, targetPath: '/dashboard?tab=ringkasan', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400', category: 'operasional' },
         { id: 'kehadiran', label: 'Presensi & Kehadiran', icon: CheckCircle2, targetPath: '/dashboard?tab=kehadiran', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400', category: 'operasional' },
@@ -1809,7 +1809,6 @@ export function getSiswaTabs(
         { id: 'catatan', label: 'Catatan BK & Disiplin', icon: FileText, targetPath: '/dashboard?tab=catatan', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400', category: 'operasional' },
         { id: 'berkas', label: 'Berkas Dokumen & Nilai', icon: BookOpen, targetPath: '/dashboard?tab=berkas', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400', category: 'akademik' },
         { id: 'koperasi', label: 'Koperasi Siswa (Anggota)', icon: PiggyBank, targetPath: '/dashboard?tab=koperasi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400', category: 'layanan' },
-        { id: 'portal', label: 'Portal Aplikasi', icon: LayoutGrid, targetPath: '/dashboard?tab=portal', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400', category: 'layanan' },
         ...(isPetugasKelas ? [
           { id: 'petugas_ops', label: 'Petugas Presensi', icon: CheckCircle2, targetPath: '/attendance/ops', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400', category: 'operasional' }
         ] : []),

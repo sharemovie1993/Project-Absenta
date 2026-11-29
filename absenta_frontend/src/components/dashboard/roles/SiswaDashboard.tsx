@@ -64,7 +64,6 @@ import { SiswaCbtTab } from './siswa/tabs/SiswaCbtTab';
 import { SiswaKehadiranTab } from './siswa/tabs/SiswaKehadiranTab';
 import { SiswaCatatanTab } from './siswa/tabs/SiswaCatatanTab';
 import { SiswaBerkasTab } from './siswa/tabs/SiswaBerkasTab';
-import { SiswaPortalTab } from './siswa/tabs/SiswaPortalTab';
 import { SiswaProfilTab } from './siswa/tabs/SiswaProfilTab';
 
 // Modals
@@ -103,7 +102,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'pkl', 'cbt', 'portal', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   // Sinkronisasi Real-Time Event Aktif CBT & Invalidate Cache Otomatis Saat Event/Sesi Berubah
@@ -413,7 +412,6 @@ export const SiswaDashboard: React.FC = () => {
       { id: 'catatan', label: 'Disiplin', shortLabel: 'Disiplin', icon: FileText, badge: data.pelanggaranCount, category: 'operasional' },
       { id: 'berkas', label: 'Dokumen', shortLabel: 'Dokumen', icon: FolderOpen, category: 'akademik' },
       { id: 'koperasi', label: 'Koperasi Siswa', shortLabel: 'Koperasi', icon: ShoppingBag, category: 'layanan' },
-      { id: 'portal', label: 'Portal', shortLabel: 'Portal', icon: LayoutGrid, category: 'layanan' },
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
@@ -807,19 +805,6 @@ export const SiswaDashboard: React.FC = () => {
               className={cn('w-full min-w-0', activeTab === 'cbt' ? 'block' : 'hidden')}
             >
               <SiswaCbtTab />
-            </div>
-          )}
-
-          {visitedTabs.has('portal') && (
-            <div
-              role="tabpanel"
-              aria-hidden={activeTab !== 'portal'}
-              className={cn('w-full min-w-0', activeTab === 'portal' ? 'block' : 'hidden')}
-            >
-              <SiswaPortalTab
-                onBackToBeranda={() => handleTabChange('ringkasan')}
-                onNavigateTab={handleTabChange}
-              />
             </div>
           )}
 
