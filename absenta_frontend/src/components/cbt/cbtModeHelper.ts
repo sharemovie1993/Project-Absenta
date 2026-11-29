@@ -1,11 +1,21 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { useSocket } from '@/hooks/useSocket';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
+import { getServerNowMs } from '@/utils/attendance/time';
 import type { CbtEventItem } from '@/types/cbt.types';
 
 const CBT_POLL_JITTER_MS = 45000 + Math.floor(Math.random() * 15000);
+
+export interface CbtStateUpdatePayload {
+  tenant_id?: string;
+  reason?: string;
+  jadwal_ids?: string[];
+  target_kelas_ids?: string[];
+  status?: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+  timestamp?: number;
+}
 
 /**
  * Helper SSOT: Cek apakah sesi ujian siswa sedang berlangsung atau sudah memasuki jam ujiannya.
@@ -17,7 +27,7 @@ export function isStudentExamInFocusWindow(
     tanggal_mulai?: string | null;
     tanggal_selesai?: string | null;
   },
-  nowMs: number = Date.now()
+  nowMs: number = getServerNowMs()
 ): boolean {
   if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') return false;
   if (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') return true;
@@ -31,28 +41,201 @@ export function isStudentExamInFocusWindow(
 
 /**
  * Hook Real-Time Sinkronisasi Event & Sesi CBT via Socket.IO.
- * Ketika Panitia melakukan switch event atau pengawas mengaktifkan/menjeda/menutup sesi,
- * seluruh query CBT Siswa, Guru, & Action Hub otomatis di-invalidate seketika.
+ * Ketika Panitia melakukan switch event atau pengawas mengaktifkan/menjeda/menutup sesi:
+ * 1) Patch React Query cache secara instan (<100ms) agar tombol UI langsung berubah tanpa menunggu refetch.
+ * 2) Lakukan class-scoped filtering untuk SISWA agar kelas lain tidak melakukan refetch sia-sia.
+ * 3) Debounce + jittered revalidation untuk mencegah thundering herd pada skala 3.000+ siswa.
+ * 4) Reconnect catch-up jika perangkat sempat offline/sleep.
  */
 export function useCbtRealtimeSync(enabled: boolean = true) {
   const queryClient = useQueryClient();
-  const { subscribe, unsubscribe } = useSocket();
+  const { subscribe, unsubscribe, isConnected } = useSocket();
+  const user = useAuthStore((state) => state.user);
+
+  const rawRole = String(
+    user?.role?.name ||
+      (typeof user?.role === 'string' ? user.role : (user as any)?.roleName) ||
+      ''
+  ).toUpperCase();
+  const isSiswa = rawRole === 'SISWA';
+  const studentKelasId =
+    user?.siswa_profile?.kelas_id ||
+    (user as any)?.siswa?.kelas_id ||
+    (user as any)?.kelas_id ||
+    '';
+
+  const refetchTimerRef = useRef<number | null>(null);
+  const kbmPeriodTimerRef = useRef<number | null>(null);
+  const wasConnectedRef = useRef<boolean>(false);
+  const hadDisconnectedRef = useRef<boolean>(false);
+
+  const scheduleKbmOperationalInvalidation = useCallback(() => {
+    if (kbmPeriodTimerRef.current !== null) {
+      window.clearTimeout(kbmPeriodTimerRef.current);
+      kbmPeriodTimerRef.current = null;
+    }
+
+    const delayMs = isSiswa
+      ? 600 + Math.floor(Math.random() * 2400)
+      : 150 + Math.floor(Math.random() * 450);
+
+    kbmPeriodTimerRef.current = window.setTimeout(() => {
+      kbmPeriodTimerRef.current = null;
+      queryClient.invalidateQueries({ queryKey: ['jadwal-kbm-siswa-unified'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['staff-timeline-unified'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['unified-kbm-sessions'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['monitoring-sesi-absensi'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+    }, delayMs);
+  }, [isSiswa, queryClient]);
+
+  const scheduleJitteredInvalidation = useCallback(() => {
+    if (refetchTimerRef.current !== null) {
+      window.clearTimeout(refetchTimerRef.current);
+      refetchTimerRef.current = null;
+    }
+
+    const delayMs = isSiswa
+      ? 600 + Math.floor(Math.random() * 2400)
+      : 150 + Math.floor(Math.random() * 450);
+
+    refetchTimerRef.current = window.setTimeout(() => {
+      refetchTimerRef.current = null;
+      if (isSiswa) {
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.myExams(), exact: false, refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+      } else {
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+      }
+    }, delayMs);
+  }, [isSiswa, queryClient]);
 
   useEffect(() => {
     if (!enabled) return;
 
-    const handleCbtStateUpdate = () => {
-      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
-      queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
-      queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
-      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+    const handleCbtStateUpdate = (payload?: CbtStateUpdatePayload) => {
+      const jadwalIds = Array.isArray(payload?.jadwal_ids) ? payload.jadwal_ids : [];
+      const targetKelasIds = Array.isArray(payload?.target_kelas_ids) ? payload.target_kelas_ids : [];
+      const nextStatus = payload?.status;
+
+      // 1. Immediate 0ms React Query cache patch untuk jadwal terdampak
+      if (jadwalIds.length > 0 && nextStatus) {
+        const idSet = new Set(jadwalIds);
+
+        queryClient.setQueryData<any[]>(cbtQueryKeys.myExams(), (prev) => {
+          if (!Array.isArray(prev)) return prev;
+          let changed = false;
+          const next = prev.map((item) => {
+            if (item && idSet.has(item.id) && item.status_jadwal !== nextStatus) {
+              changed = true;
+              return { ...item, status_jadwal: nextStatus };
+            }
+            return item;
+          });
+          return changed ? next : prev;
+        });
+
+        queryClient.setQueriesData<any[]>(
+          { queryKey: ['my-pengawas-cbt-schedules'], exact: false },
+          (prev) => {
+            if (!Array.isArray(prev)) return prev;
+            let changed = false;
+            const next = prev.map((item) => {
+              if (item && idSet.has(item.id) && item.status !== nextStatus) {
+                changed = true;
+                return { ...item, status: nextStatus };
+              }
+              return item;
+            });
+            return changed ? next : prev;
+          }
+        );
+
+        queryClient.setQueriesData<any>(
+          { queryKey: cbtQueryKeys.jadwal(), exact: false },
+          (prev) => {
+            if (!prev || !Array.isArray(prev.items)) return prev;
+            let changed = false;
+            const nextItems = prev.items.map((item: any) => {
+              if (item && idSet.has(item.id) && item.status !== nextStatus) {
+                changed = true;
+                return { ...item, status: nextStatus };
+              }
+              return item;
+            });
+            return changed ? { ...prev, items: nextItems } : prev;
+          }
+        );
+
+        for (const jid of idSet) {
+          queryClient.setQueryData<any>(cbtQueryKeys.jadwalDetail(jid), (prev) => {
+            if (!prev || prev.status === nextStatus) return prev;
+            return { ...prev, status: nextStatus };
+          });
+        }
+      }
+
+      // 2. Class-scoped filtering untuk SISWA: hindari refetch jika bukan kelas siswa
+      if (isSiswa && targetKelasIds.length > 0 && studentKelasId) {
+        const cachedExams = queryClient.getQueryData<any[]>(cbtQueryKeys.myExams());
+        const idSet = new Set(jadwalIds);
+        const matchesCachedExam =
+          Array.isArray(cachedExams) && cachedExams.some((item) => item && idSet.has(item.id));
+        const matchesStudentClass = targetKelasIds.includes(studentKelasId);
+
+        if (!matchesStudentClass && !matchesCachedExam) {
+          return;
+        }
+      }
+
+      // 3. Debounced + jittered background revalidation
+      scheduleJitteredInvalidation();
+    };
+
+    const handleKbmOperationalPeriodUpdate = () => {
+      scheduleKbmOperationalInvalidation();
     };
 
     subscribe('cbt_state_update', handleCbtStateUpdate);
+    subscribe('kbm_operational_period_update', handleKbmOperationalPeriodUpdate);
     return () => {
       unsubscribe('cbt_state_update', handleCbtStateUpdate);
+      unsubscribe('kbm_operational_period_update', handleKbmOperationalPeriodUpdate);
+      if (refetchTimerRef.current !== null) {
+        window.clearTimeout(refetchTimerRef.current);
+        refetchTimerRef.current = null;
+      }
+      if (kbmPeriodTimerRef.current !== null) {
+        window.clearTimeout(kbmPeriodTimerRef.current);
+        kbmPeriodTimerRef.current = null;
+      }
     };
-  }, [enabled, subscribe, unsubscribe, queryClient]);
+  }, [enabled, subscribe, unsubscribe, queryClient, isSiswa, studentKelasId, scheduleJitteredInvalidation, scheduleKbmOperationalInvalidation]);
+
+  // 4. Reconnect catch-up: jika perangkat sempat terputus lalu tersambung kembali, segarkan state CBT
+  useEffect(() => {
+    if (!enabled) {
+      wasConnectedRef.current = false;
+      hadDisconnectedRef.current = false;
+      return;
+    }
+
+    if (isConnected) {
+      if (!wasConnectedRef.current && hadDisconnectedRef.current) {
+        scheduleJitteredInvalidation();
+      }
+      wasConnectedRef.current = true;
+    } else {
+      if (wasConnectedRef.current) {
+        hadDisconnectedRef.current = true;
+      }
+      wasConnectedRef.current = false;
+    }
+  }, [enabled, isConnected, scheduleJitteredInvalidation]);
 }
 
 export type CbtOperationMode = 'MANDIRI' | 'ORKESTRASI';

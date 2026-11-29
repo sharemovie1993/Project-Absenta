@@ -280,6 +280,7 @@ export async function createSiswaCommand(
 
   // --- SANITIZATION & AUTO-FIX ---
   const nik = validatedInput.nik ? String(validatedInput.nik).trim() : null;
+  const noKk = validatedInput.no_kk ? String(validatedInput.no_kk).trim() : null;
   const rfid = validatedInput.no_rfid ? String(validatedInput.no_rfid).trim() : null;
 
   // Phone Number Auto-Fix: Normalize human format to E.164
@@ -312,6 +313,7 @@ export async function createSiswaCommand(
       nis: nisToUse,
       nisn: nisn,
       nik: nik,
+      no_kk: noKk,
       nama_siswa: input.nama_siswa,
       jenis_kelamin: genderToUse,
       tempat_lahir: input.tempat_lahir || null,

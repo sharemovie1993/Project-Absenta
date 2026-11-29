@@ -37,7 +37,7 @@ import { CbtProctorMonitoringView } from '../sesi/CbtProctorMonitoringView';
 import { detectNodeTingkat, TINGKAT_STYLES } from '@/components/spasial/denahTingkatHelper';
 import useConfirm from '@/hooks/useConfirm';
 import { cn } from '@/lib/utils';
-import { formatLocalTimeFromISO, formatLocalDateIndo, toLocalDate } from '@/utils/attendance/time';
+import { formatLocalTimeFromISO, formatLocalDateIndo, getTimezone, getTimezoneLabel, toLocalDate } from '@/utils/attendance/time';
 
 interface CbtPanitiaLiveCommandPanelProps {
   topFlightDeck?: React.ReactNode;
@@ -127,6 +127,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -141,6 +142,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -155,6 +157,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -169,6 +172,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -202,6 +206,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -238,6 +243,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
       ]);
       refetchJadwal();
     },
@@ -680,7 +686,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       toast.dismiss('batch-act');
       toast.success(`Sukses mengaktifkan ${succeeded} dari ${listToActivate.length} ruang ujian!`);
 
-      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' }),
+      ]);
       refetchJadwal();
     } catch {
       toast.dismiss('batch-act');
@@ -1319,7 +1328,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                           <div>
                             <div className="flex items-center gap-2">
                               <h4 className="text-sm font-black text-slate-900 dark:text-white">
-                                {sesi.sessionName} ({sesi.jamMulai} – {sesi.jamSelesai} WIB)
+                                {sesi.sessionName} ({sesi.jamMulai} – {sesi.jamSelesai} {getTimezoneLabel(getTimezone())})
                               </h4>
                               {sesi.stats.active > 0 ? (
                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white">

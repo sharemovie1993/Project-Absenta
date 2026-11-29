@@ -1,5 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { getRedisConnection } from '@/infra/redis/redisClient';
+import { getTenantTimezone } from '@/utils/timezone.utils';
 import {
   resolveKbmOperationalFilter,
   extractCbtEventExamDates,
@@ -22,6 +24,34 @@ export interface CreatePeriodeOperasionalKbmInput {
 export type UpdatePeriodeOperasionalKbmInput = Partial<CreatePeriodeOperasionalKbmInput>;
 
 export class PeriodeOperasionalKbmService {
+  private async broadcastOperationalPeriodChange(tenantId: string, reason: string) {
+    try {
+      const { clearDashboardActionHubCache } = await import(
+        '@/modules/dashboard/services/sub/dashboard-action-hub.service'
+      );
+      clearDashboardActionHubCache(tenantId);
+    } catch {}
+
+    await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+
+    const payload = {
+      tenant_id: tenantId,
+      reason,
+      timestamp: Date.now(),
+    };
+    const redis = getRedisConnection();
+    if (redis) {
+      await redis
+        .publish('events:kbm_operational_period_update', JSON.stringify(payload))
+        .catch(() => null);
+    } else {
+      try {
+        const { emitLocalKbmOperationalUpdate } = await import('@/infra/realtime/socket.events');
+        emitLocalKbmOperationalUpdate(payload);
+      } catch {}
+    }
+  }
+
   /**
    * Bersihkan SesiAbsensi KBM kosong (belum dibuka guru / MENDATANG, 0 AbsenGuru)
    * dari hari ini ke depan yang jatuh dalam periode penangguhan agar tidak menjadi sesi hantu / ALPA.
@@ -32,8 +62,9 @@ export class PeriodeOperasionalKbmService {
     selesaiDate: Date
   ) {
     try {
-      const todayUtc = new Date();
-      todayUtc.setUTCHours(0, 0, 0, 0);
+      const tz = await getTenantTimezone(tenantId);
+      const todayLocalStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+      const todayUtc = new Date(`${todayLocalStr}T00:00:00.000Z`);
       const effectiveStart = mulaiDate > todayUtc ? mulaiDate : todayUtc;
       if (effectiveStart > selesaiDate) return;
 
@@ -242,7 +273,7 @@ export class PeriodeOperasionalKbmService {
     });
 
     await this.purgePendingSuspendedSessions(tenantId, mulaiDate, selesaiDate);
-    await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+    await this.broadcastOperationalPeriodChange(tenantId, 'periode_created');
     return created;
   }
 
@@ -314,7 +345,7 @@ export class PeriodeOperasionalKbmService {
     if (updated.aktif) {
       await this.purgePendingSuspendedSessions(tenantId, mulaiDate, selesaiDate);
     }
-    await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+    await this.broadcastOperationalPeriodChange(tenantId, 'periode_updated');
     return updated;
   }
 
@@ -330,7 +361,7 @@ export class PeriodeOperasionalKbmService {
     const deleted = await prisma.periodeOperasionalKbm.delete({
       where: { id },
     });
-    await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+    await this.broadcastOperationalPeriodChange(tenantId, 'periode_deleted');
     return deleted;
   }
 }

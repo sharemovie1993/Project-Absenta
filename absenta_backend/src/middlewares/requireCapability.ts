@@ -93,6 +93,40 @@ export const requireCapability = (capabilityOrCapabilities: string | string[], o
       }
     }
 
+    // 🎯 Dynamic Pengawas / Proktor CBT Authorization:
+    // Guru yang terploting sebagai pengawas/proktor di jadwal ujian CBT berhak mengakses endpoint monitor sesi
+    const isCbtProctorCap = capabilities.some(c =>
+      c === 'cbt.sesi.monitor' ||
+      c === 'cbt.jadwal.view'
+    );
+    if (isCbtProctorCap && roleName === 'GURU') {
+      try {
+        const guru = await prisma.guru.findFirst({
+          where: { user_id: String(userId) },
+          select: { id: true, tenant_id: true }
+        });
+        if (guru) {
+          const isCbtProctorPlotted = await prisma.cbtJadwalUjian.findFirst({
+            where: {
+              tenant_id: guru.tenant_id,
+              NOT: { nama_sesi: { contains: '[REMEDIAL', mode: 'insensitive' } },
+              OR: [
+                { setting_keamanan: { path: ['pengawas_1_id'], equals: guru.id } },
+                { setting_keamanan: { path: ['pengawas_2_id'], equals: guru.id } },
+                { setting_keamanan: { path: ['proktor_id'], equals: guru.id } },
+              ]
+            },
+            select: { id: true }
+          });
+          if (isCbtProctorPlotted) {
+            return; // Authorized directly as CBT Pengawas / Proktor!
+          }
+        }
+      } catch (e) {
+        request.log.warn({ err: e }, '[AUTH] Error checking CbtJadwalUjian proctor plotting in requireCapability');
+      }
+    }
+
     const res = await authorizationService.isUserAuthorized(String(userId), capabilities, { user });
     if (res.allowed) return;
 

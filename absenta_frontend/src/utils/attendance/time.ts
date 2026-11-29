@@ -62,6 +62,42 @@ export const roundTo5 = (d: Date): Date => {
   return nd;
 };
 
+/**
+ * Sinkronkan offset jam antara device klien dan server institusi.
+ * Konvensi offset mengikuti axiosInstance & infra.utils: offset = clientNowMs - serverNowMs.
+ */
+export const syncServerClockFromTimestamp = (serverTime: number | string | Date): void => {
+  if (typeof window === 'undefined' || serverTime === null || serverTime === undefined) return;
+  const serverMs =
+    typeof serverTime === 'number'
+      ? serverTime
+      : serverTime instanceof Date
+      ? serverTime.getTime()
+      : /^\d+$/.test(String(serverTime).trim())
+      ? Number(serverTime)
+      : new Date(serverTime).getTime();
+
+  if (Number.isFinite(serverMs) && serverMs > 0) {
+    (window as any).__SERVER_TIME_OFFSET__ = Date.now() - serverMs;
+  }
+};
+
+export const getServerTimeOffsetMs = (): number => {
+  if (typeof window !== 'undefined') {
+    const val = Number((window as any).__SERVER_TIME_OFFSET__);
+    return Number.isFinite(val) ? val : 0;
+  }
+  return 0;
+};
+
+export const getServerNowMs = (): number => {
+  return Date.now() - getServerTimeOffsetMs();
+};
+
+export const getServerNowDate = (): Date => {
+  return new Date(getServerNowMs());
+};
+
 export const getVirtualDate = (): Date => {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -74,7 +110,7 @@ export const getVirtualDate = (): Date => {
   } catch {
     // Ignore error
   }
-  return new Date();
+  return getServerNowDate();
 };
 
 export const toLocalDate = (d?: Date): string => {

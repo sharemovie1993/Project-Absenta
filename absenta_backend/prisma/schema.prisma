@@ -1087,6 +1087,7 @@ model Siswa {
   nis                 String
   nisn                String?
   nik                 String?
+  no_kk               String?
   nama_siswa          String
   jenis_kelamin       String
   tempat_lahir        String?

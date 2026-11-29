@@ -664,6 +664,22 @@ export class SesiQueryService {
 
     // Saring jadwal KBM yang sedang ditangguhkan oleh Periode Operasional KBM (PKL, KBM Blok Kelompok Mapel, Non-KBM)
     const rawSchedulesFetched = kbmOpFilter.filterActiveSchedules(rawSchedulesFetchedAll);
+    const activeOperationalPeriods = (kbmOpFilter.rules || [])
+      .filter((r) => {
+        if (kelas_id) {
+          return r.target_semua_kelas || r.target_kelas_ids.includes(String(kelas_id));
+        }
+        return true;
+      })
+      .map((r) => ({
+        id: r.id,
+        nama: r.nama,
+        tipe: r.tipe,
+        kelompok_aktif: r.kelompok_aktif,
+        source: r.source,
+        target_semua_kelas: r.target_semua_kelas,
+        target_kelas_ids: r.target_kelas_ids,
+      }));
 
     // 🔑 Apply day_patterns shift config enrichment — same as JadwalKBMService.enrichJadwalWithDayTimes
     // This ensures jam_mulai/jam_selesai are resolved identically across Siswa, Guru, Ops, and Monitoring modules.
@@ -1564,7 +1580,8 @@ export class SesiQueryService {
       total,
       page: Number(page),
       limit: take,
-      data: paginatedData
+      data: paginatedData,
+      operational_periods: activeOperationalPeriods,
     };
   }
 

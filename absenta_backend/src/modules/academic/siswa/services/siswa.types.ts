@@ -53,6 +53,7 @@ export interface CreateSiswaInput {
   nis?: string;
   nisn?: string;
   nik?: string;
+  no_kk?: string | null;
   email?: string;
   user_id?: string;
   jenis_kelamin?: string;

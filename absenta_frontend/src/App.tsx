@@ -31,6 +31,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { AttendanceErrorBoundary } from './components/attendance/AttendanceErrorBoundary';
 import ScrollToTop from './components/common/ScrollToTop';
 import GlobalOtaUpdateModal from './components/common/GlobalOtaUpdateModal';
+import { useCbtRealtimeSync } from './components/cbt/cbtModeHelper';
 const FloatingDemoSwitcher = lazy(() => import('./components/common/FloatingDemoSwitcher').then(m => ({ default: m.FloatingDemoSwitcher })));
 
 // Lazy Loaded Pages
@@ -276,6 +277,11 @@ const ParentApp = lazy(() => import('./apps/parent/App'));
 
 // queryClient now imported from ./lib/queryClient
 
+const CbtRealtimeSyncBridge: React.FC<{ enabled: boolean }> = ({ enabled }) => {
+  useCbtRealtimeSync(enabled);
+  return null;
+};
+
 function App() {
   const { isAuthenticated, user, hasCompletedOnboarding, loadUser, isLoading } = useAuthStore();
   const deployScenario = import.meta.env.VITE_DEPLOY_SCENARIO || 'saas-local';
@@ -446,6 +452,7 @@ function App() {
       <ThemeProvider>
         <ConfirmProvider>
           <SocketProvider>
+            <CbtRealtimeSyncBridge enabled={isAuthenticated} />
             <BrowserRouter>
               <EcosystemProvider as={React.Fragment}>
               {isImpersonating && (

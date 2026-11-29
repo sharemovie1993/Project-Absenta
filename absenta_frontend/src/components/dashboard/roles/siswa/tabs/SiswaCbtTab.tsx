@@ -37,7 +37,14 @@ import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
 import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
-import { getTimezone, getTimezoneLabel } from '@/utils/attendance/time';
+import {
+  getServerNowDate,
+  getServerNowMs,
+  getTimezone,
+  getTimezoneLabel,
+  isSameLocalDay,
+  toLocalDate,
+} from '@/utils/attendance/time';
 import { Modal } from '@/components/ui';
 import { CbtDenahModal } from '@/components/cbt/jadwal/CbtDenahModal';
 
@@ -700,13 +707,13 @@ export const SiswaCbtTab: React.FC = () => {
     }>();
 
     filtered.forEach((item) => {
-      const rawDate = item.tanggal_mulai ? new Date(item.tanggal_mulai) : new Date();
+      const rawDate = item.tanggal_mulai ? new Date(item.tanggal_mulai) : getServerNowDate();
       const dateKey = !isNaN(rawDate.getTime())
-        ? rawDate.toISOString().split('T')[0]
+        ? toLocalDate(rawDate)
         : '9999-99-99';
 
       const isToday = !isNaN(rawDate.getTime())
-        ? new Date().toDateString() === rawDate.toDateString()
+        ? isSameLocalDay(getServerNowDate(), rawDate)
         : false;
 
       const dateFormatted = formatExamDateIndo(item.tanggal_mulai);
@@ -1220,7 +1227,7 @@ export const SiswaCbtTab: React.FC = () => {
                                 ) : (
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     {(() => {
-                                      const nowMs = Date.now();
+                                      const nowMs = getServerNowMs();
                                       const startMs = item.tanggal_mulai ? new Date(item.tanggal_mulai).getTime() : NaN;
                                       const endMs = item.tanggal_selesai ? new Date(item.tanggal_selesai).getTime() : NaN;
                                       const isInWindow =

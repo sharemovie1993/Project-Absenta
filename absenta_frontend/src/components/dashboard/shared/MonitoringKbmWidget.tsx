@@ -30,6 +30,7 @@ import { KbmSessionTable } from './kbm/KbmSessionTable';
 import { KbmSessionCard } from './kbm/KbmSessionCard';
 import { KbmDetailModal } from './kbm/KbmDetailModal';
 import { KbmTeacherWaBroadcastModal } from './kbm/KbmTeacherWaBroadcastModal';
+import { KbmOperationalNoticeBanner } from './kbm/KbmOperationalNoticeBanner';
 
 export type SesiCategoryType = 'KBM' | 'DUHA' | 'KETARUNAAN' | 'UPACARA' | 'APEL' | 'NON_KBM' | 'ALL';
 
@@ -307,6 +308,14 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
       return [];
     }
     return items.map((s: any) => normalizeFromSesiAbsensi(s));
+  }, [sesiData]);
+
+  const operationalPeriods = useMemo(() => {
+    const rawPeriods =
+      (sesiData as any)?.data?.operational_periods ||
+      (sesiData as any)?.operational_periods ||
+      [];
+    return Array.isArray(rawPeriods) ? rawPeriods : [];
   }, [sesiData]);
 
   // ── Hitung Metrik Agregat per Kategori Kegiatan ──
@@ -1017,6 +1026,7 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
           )}
 
           {/* 3. Session List/Grid/Table */}
+          <KbmOperationalNoticeBanner periods={operationalPeriods} />
           <div className="min-h-[400px]">
             <AnimatePresence mode="popLayout">
               {isLoading ? (

@@ -25,6 +25,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
+import { formatLocalTimeFromISO, getTimezone, getTimezoneLabel } from '@/utils/attendance/time';
 import toast from 'react-hot-toast';
 
 interface CbtClassSubjectMatrixTableProps {
@@ -718,7 +719,7 @@ export const CbtClassSubjectMatrixTable: React.FC<CbtClassSubjectMatrixTableProp
 
               {selectedHasNudged && selectedNudgeMeta && (
                 <div className="text-[10.5px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  Pengingat terakhir dikirim oleh <span className="font-semibold text-slate-700 dark:text-slate-200">{selectedNudgeMeta.sent_by}</span> pada {new Date(selectedNudgeMeta.sent_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB.
+                  Pengingat terakhir dikirim oleh <span className="font-semibold text-slate-700 dark:text-slate-200">{selectedNudgeMeta.sent_by}</span> pada {formatLocalTimeFromISO(selectedNudgeMeta.sent_at)} {getTimezoneLabel(getTimezone())}.
                 </div>
               )}
             </div>

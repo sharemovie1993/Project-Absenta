@@ -373,6 +373,8 @@ export const cbtApi = {
       durasi_menit: number;
       sisa_waktu_detik: number;
       waktu_mulai: string;
+      server_time?: string;
+      deadline_at?: string;
       setting_keamanan: any;
       soal: CbtSoal[];
       jawaban_tersimpan: CbtStudentAnswerItem[];
@@ -387,7 +389,14 @@ export const cbtApi = {
     }
   ) => {
     const res = await api.post(`/cbt/engine/jadwal/${jadwalId}/sync`, payload);
-    return res.data?.data;
+    return res.data?.data as {
+      success: boolean;
+      synced_items: number;
+      server_time?: string;
+      server_sisa_waktu_detik?: number;
+      deadline_at?: string;
+      time_expired?: boolean;
+    };
   },
 
   recordViolation: async (

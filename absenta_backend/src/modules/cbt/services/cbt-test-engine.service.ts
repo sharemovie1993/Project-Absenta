@@ -1,6 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { getRedisConnection } from '@/infra/redis/redisClient';
 import { Prisma } from '@prisma/client';
+import { getTenantTimezone, getTimezoneLabel } from '@/utils/timezone.utils';
 import { CbtJadwalService } from './cbt-jadwal.service';
 
 export class CbtTestEngineService {
@@ -681,14 +682,47 @@ export class CbtTestEngineService {
   }
 
   /**
-   * Helper format waktu jam:menit WIB untuk pesan error presisi
+   * Helper format key tanggal lokal tenant ('YYYY-MM-DD') untuk menghindari pergeseran hari UTC
    */
-  private static formatJamIndo(d: Date | string): string {
+  private static formatLocalDateKey(d: Date | string, timezone: string = 'Asia/Jakarta'): string {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(d));
+    } catch {
+      return new Date(d).toISOString().slice(0, 10);
+    }
+  }
+
+  /**
+   * Helper SSOT kalkulasi sisa waktu ujian otoritatif di sisi server
+   */
+  private static computeAuthoritativeRemainingSeconds(
+    waktuMulai: Date,
+    durasiMenit: number,
+    tanggalSelesai: Date,
+    allowFloating: boolean,
+    nowMs: number = Date.now()
+  ): number {
+    const durasiTotalDetik = Math.max(0, durasiMenit * 60);
+    const elapsedSeconds = Math.max(0, Math.floor((nowMs - waktuMulai.getTime()) / 1000));
+    const remainingByStart = Math.max(0, durasiTotalDetik - elapsedSeconds);
+    const secondsUntilScheduleEnd = Math.max(0, Math.floor((tanggalSelesai.getTime() - nowMs) / 1000));
+    return allowFloating ? remainingByStart : Math.min(remainingByStart, secondsUntilScheduleEnd);
+  }
+
+  /**
+   * Helper format waktu jam:menit sesuai zona waktu tenant untuk pesan error presisi
+   */
+  private static formatJamIndo(d: Date | string, timezone: string = 'Asia/Jakarta'): string {
     try {
       return new Intl.DateTimeFormat('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
-        timeZone: 'Asia/Jakarta',
+        timeZone: timezone,
         hour12: false,
       }).format(new Date(d)).replace('.', ':');
     } catch {
@@ -697,15 +731,15 @@ export class CbtTestEngineService {
   }
 
   /**
-   * Helper format tanggal Indonesia untuk pesan error presisi
+   * Helper format tanggal Indonesia sesuai zona waktu tenant untuk pesan error presisi
    */
-  private static formatTanggalIndo(d: Date | string): string {
+  private static formatTanggalIndo(d: Date | string, timezone: string = 'Asia/Jakarta'): string {
     try {
       return new Intl.DateTimeFormat('id-ID', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
-        timeZone: 'Asia/Jakarta',
+        timeZone: timezone,
       }).format(new Date(d));
     } catch {
       return '';
@@ -1054,6 +1088,8 @@ export class CbtTestEngineService {
 
     // ── DIAGNOSIS 8: PENEGAKAN JENDELA WAKTU & KETERLAMBATAN FLEKSIBEL (HUMAN-CENTRIC CBT ENGINE) ──
     const now = new Date();
+    const tenantTz = await getTenantTimezone(tenantId);
+    const tzLabel = getTimezoneLabel(tenantTz);
     const tanggalMulai = new Date(jadwal.tanggal_mulai);
     const tanggalSelesai = new Date(jadwal.tanggal_selesai);
     const toleransiMenit = jadwal.toleransi_terlambat_menit ?? 15;
@@ -1067,17 +1103,17 @@ export class CbtTestEngineService {
     // Mode Fleksibel: Jika sesi sudah di-ACTIVE-kan oleh pengawas di ruang ujian,
     // izinkan siswa masuk langsung tanpa menunggu jam mulai resmi.
     if (!isRemedial && !isEarlyAccessAllowed && jadwal.status !== 'ACTIVE' && now.getTime() < (tanggalMulai.getTime() - EARLY_ACCESS_BUFFER_MS)) {
-      const jamMulaiStr = CbtTestEngineService.formatJamIndo(tanggalMulai);
-      const tglMulaiStr = CbtTestEngineService.formatTanggalIndo(tanggalMulai);
+      const jamMulaiStr = CbtTestEngineService.formatJamIndo(tanggalMulai, tenantTz);
+      const tglMulaiStr = CbtTestEngineService.formatTanggalIndo(tanggalMulai, tenantTz);
       const err: any = new Error(
-        `Sesi ujian "${mapelName}" belum dibuka. Waktu pengerjaan dijadwalkan mulai pukul ${jamMulaiStr} WIB (${tglMulaiStr}). Pintu masuk token dibuka 15 menit sebelum jam pelaksanaan.`
+        `Sesi ujian "${mapelName}" belum dibuka. Waktu pengerjaan dijadwalkan mulai pukul ${jamMulaiStr} ${tzLabel} (${tglMulaiStr}). Pintu masuk token dibuka 15 menit sebelum jam pelaksanaan.`
       );
       err.statusCode = 400;
       err.code = 'SCHEDULE_NOT_STARTED';
       err.details = {
         mapel: mapelName,
         tanggal_mulai: jadwal.tanggal_mulai,
-        hint: `Mohon tunggu hingga pukul ${jamMulaiStr} WIB atau menunggu instruksi dari pengawas ruang.`,
+        hint: `Mohon tunggu hingga pukul ${jamMulaiStr} ${tzLabel} atau menunggu instruksi dari pengawas ruang.`,
       };
       throw err;
     }
@@ -1086,14 +1122,17 @@ export class CbtTestEngineService {
     // Mode Fleksibel: Jika jadwal berstatus ACTIVE pada hari yang sama (atau floating_duration aktif),
     // siswa diizinkan masuk untuk mengakomodasi siswa yang kesiangan, susulan di hari yang sama,
     // maupun pemulihan siswa yang mengalami kendala teknis/restart perangkat.
-    const isSameDay = now.toDateString() === tanggalMulai.toDateString() || now.toDateString() === tanggalSelesai.toDateString();
+    const nowDateKey = CbtTestEngineService.formatLocalDateKey(now, tenantTz);
+    const isSameDay =
+      nowDateKey === CbtTestEngineService.formatLocalDateKey(tanggalMulai, tenantTz) ||
+      nowDateKey === CbtTestEngineService.formatLocalDateKey(tanggalSelesai, tenantTz);
     const allowFlexibleActive = jadwal.status === 'ACTIVE' && (isSameDay || allowFloating);
 
     if (!allowFlexibleActive && now.getTime() >= tanggalSelesai.getTime()) {
-      const jamSelesaiStr = CbtTestEngineService.formatJamIndo(tanggalSelesai);
-      const tglSelesaiStr = CbtTestEngineService.formatTanggalIndo(tanggalSelesai);
+      const jamSelesaiStr = CbtTestEngineService.formatJamIndo(tanggalSelesai, tenantTz);
+      const tglSelesaiStr = CbtTestEngineService.formatTanggalIndo(tanggalSelesai, tenantTz);
       const err: any = new Error(
-        `Waktu pelaksanaan sesi ujian "${mapelName}" telah berakhir (${tglSelesaiStr}, pukul ${jamSelesaiStr} WIB). Pintu masuk telah ditutup.`
+        `Waktu pelaksanaan sesi ujian "${mapelName}" telah berakhir (${tglSelesaiStr}, pukul ${jamSelesaiStr} ${tzLabel}). Pintu masuk telah ditutup.`
       );
       err.statusCode = 400;
       err.code = 'SCHEDULE_EXPIRED';
@@ -1126,11 +1165,11 @@ export class CbtTestEngineService {
       const hasDispensation = Array.isArray(dispensasiList) && dispensasiList.includes(siswaId);
 
       if (!hasDispensation && now.getTime() > batasTerlambatMs) {
-        const jamBatasStr = CbtTestEngineService.formatJamIndo(new Date(batasTerlambatMs));
-        const jamSesiDibukaStr = CbtTestEngineService.formatJamIndo(new Date(sesiBukaMs));
+        const jamBatasStr = CbtTestEngineService.formatJamIndo(new Date(batasTerlambatMs), tenantTz);
+        const jamSesiDibukaStr = CbtTestEngineService.formatJamIndo(new Date(sesiBukaMs), tenantTz);
         const menitTerlambat = Math.floor((now.getTime() - sesiBukaMs) / (60 * 1000));
         const err: any = new Error(
-          `Batas toleransi keterlambatan (${toleransiMenit} menit) telah berakhir pada pukul ${jamBatasStr} WIB. Anda datang terlambat ${menitTerlambat} menit sejak sesi dibuka pukul ${jamSesiDibukaStr} WIB.`
+          `Batas toleransi keterlambatan (${toleransiMenit} menit) telah berakhir pada pukul ${jamBatasStr} ${tzLabel}. Anda datang terlambat ${menitTerlambat} menit sejak sesi dibuka pukul ${jamSesiDibukaStr} ${tzLabel}.`
         );
         err.statusCode = 403;
         err.code = 'LATE_ENTRY_REJECTED';
@@ -1337,9 +1376,13 @@ export class CbtTestEngineService {
 
       // Hitung sisa waktu aktual jika sudah berjalan
       if (peserta.waktu_mulai) {
-        const elapsedSeconds = Math.floor((now.getTime() - new Date(peserta.waktu_mulai).getTime()) / 1000);
-        const remainingByStart = Math.max(0, durasiTotalDetik - elapsedSeconds);
-        const sisaWaktu = allowFloating ? remainingByStart : Math.min(remainingByStart, secondsUntilScheduleEnd);
+        const sisaWaktu = CbtTestEngineService.computeAuthoritativeRemainingSeconds(
+          new Date(peserta.waktu_mulai),
+          jadwal.durasi_menit,
+          tanggalSelesai,
+          allowFloating,
+          now.getTime()
+        );
 
         if (sisaWaktu <= 0) {
           // Waktu habis otomatis
@@ -1373,6 +1416,20 @@ export class CbtTestEngineService {
 
     // Ambil bundle soal (cek Redis terlebih dahulu)
     const redis = getRedisConnection();
+    const effectiveWaktuMulai = peserta.waktu_mulai ? new Date(peserta.waktu_mulai) : now;
+    const effectiveSisaDetik = peserta.sisa_waktu_detik ?? initialDuration;
+    if (redis) {
+      await redis.hset(
+        `cbt:${tenantId}:session:${siswaId}`,
+        'jadwal_id', jadwalId,
+        'waktu_mulai_ms', String(effectiveWaktuMulai.getTime()),
+        'durasi_menit', String(jadwal.durasi_menit),
+        'tanggal_selesai_ms', String(tanggalSelesai.getTime()),
+        'allow_floating', allowFloating ? '1' : '0',
+        'sisa_waktu_detik', String(effectiveSisaDetik)
+      ).catch(() => null);
+      await redis.expire(`cbt:${tenantId}:session:${siswaId}`, 21600).catch(() => null);
+    }
     let bundleData: any = null;
 
     if (redis) {
@@ -1480,8 +1537,10 @@ export class CbtTestEngineService {
       jadwal_id: jadwal.id,
       nama_sesi: jadwal.nama_sesi,
       durasi_menit: jadwal.durasi_menit,
-      sisa_waktu_detik: peserta.sisa_waktu_detik,
+      sisa_waktu_detik: effectiveSisaDetik,
       waktu_mulai: peserta.waktu_mulai,
+      server_time: now.toISOString(),
+      deadline_at: new Date(now.getTime() + effectiveSisaDetik * 1000).toISOString(),
       setting_keamanan: jadwal.setting_keamanan,
       soal: studentQuestions,
       jawaban_tersimpan: jawabanSaved,
@@ -1489,7 +1548,7 @@ export class CbtTestEngineService {
   }
 
   /**
-   * Autosave Batch Jawaban ke Redis In-Memory Buffer
+   * Autosave Batch Jawaban ke Redis In-Memory Buffer + Kalibrasi Waktu Server Otoritatif
    * Mengurangi beban PostgreSQL hingga 99% pada saat 3.000 siswa aktif secara bersamaan.
    */
   static async syncAnswersBatch(
@@ -1498,28 +1557,111 @@ export class CbtTestEngineService {
     siswaId: string,
     payload: { jawaban: any[]; sisa_waktu_detik: number }
   ) {
+    const nowMs = Date.now();
     const redis = getRedisConnection();
+    const sessionKey = `cbt:${tenantId}:session:${siswaId}`;
+
+    let waktuMulaiMs = 0;
+    let durasiMenit = 0;
+    let tanggalSelesaiMs = 0;
+    let allowFloating = true;
+    let needsTimingHydrate = true;
 
     if (redis) {
+      const metaVals = await redis
+        .hmget(
+          sessionKey,
+          'jadwal_id',
+          'waktu_mulai_ms',
+          'durasi_menit',
+          'tanggal_selesai_ms',
+          'allow_floating'
+        )
+        .catch(() => null);
+      if (metaVals && metaVals[0] === jadwalId) {
+        const parsedMulai = Number(metaVals[1]);
+        const parsedDurasi = Number(metaVals[2]);
+        const parsedSelesai = Number(metaVals[3]);
+        if (parsedMulai > 0 && parsedDurasi > 0 && parsedSelesai > 0) {
+          waktuMulaiMs = parsedMulai;
+          durasiMenit = parsedDurasi;
+          tanggalSelesaiMs = parsedSelesai;
+          allowFloating = metaVals[4] !== '0';
+          needsTimingHydrate = false;
+        }
+      }
+    }
+
+    if (needsTimingHydrate) {
+      const pesertaMeta = await prisma.cbtPesertaUjian.findFirst({
+        where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+        select: {
+          waktu_mulai: true,
+          JadwalUjian: {
+            select: { durasi_menit: true, tanggal_selesai: true, setting_keamanan: true },
+          },
+        },
+      });
+      if (pesertaMeta?.waktu_mulai && pesertaMeta.JadwalUjian) {
+        waktuMulaiMs = new Date(pesertaMeta.waktu_mulai).getTime();
+        durasiMenit = Number(pesertaMeta.JadwalUjian.durasi_menit) || 60;
+        tanggalSelesaiMs = new Date(pesertaMeta.JadwalUjian.tanggal_selesai).getTime();
+        allowFloating = (pesertaMeta.JadwalUjian.setting_keamanan as any)?.floating_duration !== false;
+      }
+    }
+
+    const serverSisaWaktuDetik =
+      waktuMulaiMs > 0 && durasiMenit > 0 && tanggalSelesaiMs > 0
+        ? CbtTestEngineService.computeAuthoritativeRemainingSeconds(
+            new Date(waktuMulaiMs),
+            durasiMenit,
+            new Date(tanggalSelesaiMs),
+            allowFloating,
+            nowMs
+          )
+        : payload.sisa_waktu_detik;
+
+    if (redis) {
+      const hashFields: string[] = [
+        'jadwal_id',
+        jadwalId,
+        'sisa_waktu_detik',
+        String(serverSisaWaktuDetik),
+        'last_sync',
+        String(nowMs),
+      ];
+      if (waktuMulaiMs > 0 && durasiMenit > 0 && tanggalSelesaiMs > 0) {
+        hashFields.push(
+          'waktu_mulai_ms',
+          String(waktuMulaiMs),
+          'durasi_menit',
+          String(durasiMenit),
+          'tanggal_selesai_ms',
+          String(tanggalSelesaiMs),
+          'allow_floating',
+          allowFloating ? '1' : '0'
+        );
+      }
+      if (payload.jawaban.length > 0) {
+        hashFields.push('jawaban', JSON.stringify(payload.jawaban));
+      }
+
       // Simpan di Redis hash session siswa (sangat cepat, O(1), <2ms)
-      await redis.hset(
-        `cbt:${tenantId}:session:${siswaId}`,
-        'jadwal_id', jadwalId,
-        'sisa_waktu_detik', String(payload.sisa_waktu_detik),
-        'jawaban', JSON.stringify(payload.jawaban),
-        'last_sync', String(Date.now())
-      ).catch((err: any) => {
+      await redis.hset(sessionKey, ...hashFields).catch((err: any) => {
         console.warn('[CBT Redis Autosave Warn]', err.message);
       });
 
       // Set TTL 6 jam agar memori tidak bocor
-      await redis.expire(`cbt:${tenantId}:session:${siswaId}`, 21600).catch(() => null);
+      await redis.expire(sessionKey, 21600).catch(() => null);
     }
 
     return {
       success: true,
       synced_items: payload.jawaban.length,
-      server_time: new Date().toISOString(),
+      server_time: new Date(nowMs).toISOString(),
+      server_sisa_waktu_detik: serverSisaWaktuDetik,
+      deadline_at: new Date(nowMs + serverSisaWaktuDetik * 1000).toISOString(),
+      time_expired: serverSisaWaktuDetik <= 0,
     };
   }
 
@@ -1739,13 +1881,33 @@ export class CbtTestEngineService {
     }
 
     // Pertahankan status DISQUALIFIED jika siswa didiskualifikasi oleh engine anti-curang
+    const submitNow = new Date();
     const isDisqualified = peserta.status === 'DISQUALIFIED';
     const finalStatus = isDisqualified ? 'DISQUALIFIED' : 'FINISHED';
 
     const existingMeta = (peserta.metadata_perangkat as Record<string, any>) || {};
-    const updatedMeta = remedialAudit
-      ? { ...existingMeta, remedial_audit: remedialAudit }
-      : existingMeta;
+    let timingAudit: Record<string, any> | null = null;
+    if (peserta.waktu_mulai) {
+      const allowFloating = (peserta.JadwalUjian.setting_keamanan as any)?.floating_duration !== false;
+      const durasiMs = (peserta.JadwalUjian.durasi_menit || 60) * 60 * 1000;
+      const durationDeadlineMs = new Date(peserta.waktu_mulai).getTime() + durasiMs;
+      const scheduleEndMs = new Date(peserta.JadwalUjian.tanggal_selesai).getTime();
+      const serverDeadlineMs = allowFloating ? durationDeadlineMs : Math.min(durationDeadlineMs, scheduleEndMs);
+      const overtimeSeconds = Math.max(0, Math.floor((submitNow.getTime() - serverDeadlineMs) / 1000));
+      timingAudit = {
+        waktu_mulai: new Date(peserta.waktu_mulai).toISOString(),
+        server_deadline_at: new Date(serverDeadlineMs).toISOString(),
+        submitted_at: submitNow.toISOString(),
+        overtime_seconds: overtimeSeconds,
+        flagged_overtime: overtimeSeconds > 180,
+      };
+    }
+
+    const updatedMeta = {
+      ...existingMeta,
+      ...(remedialAudit ? { remedial_audit: remedialAudit } : {}),
+      ...(timingAudit ? { timing_audit: timingAudit } : {}),
+    };
 
     // Simpan hasil ke PostgreSQL (hanya 1 write query per siswa!)
     await prisma.cbtPesertaUjian.update({
@@ -1753,7 +1915,7 @@ export class CbtTestEngineService {
       data: {
         status: finalStatus,
         status_sinkron: 'SYNCED',
-        waktu_selesai: new Date(),
+        waktu_selesai: submitNow,
         sisa_waktu_detik: 0,
         jawaban_json: enrichedJawabanFinal,
         jumlah_benar: jumlahBenar,
@@ -1784,8 +1946,8 @@ export class CbtTestEngineService {
 
     const kktpThreshold = Number(sec.kktp_threshold) || 75;
     const showInstant = ((peserta.JadwalUjian.setting_keamanan as any)?.show_result_instant ?? false) || isRemedial || isSusulan;
-    const receiptNumber = `ABST-REC-${(siswaId || 'SIS').slice(-4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
-    const submittedAt = new Date().toISOString();
+    const receiptNumber = `ABST-REC-${(siswaId || 'SIS').slice(-4).toUpperCase()}-${submitNow.getTime().toString(36).toUpperCase()}`;
+    const submittedAt = submitNow.toISOString();
     const isLulusKktp = (isRemedial || isSusulan) ? nilaiAkhir >= kktpThreshold : undefined;
 
     return {

@@ -4,6 +4,7 @@ import { getRedisConnection } from '@/infra/redis/redisClient';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { getTenantTimezone } from '@/utils/timezone.utils';
 import { CbtSettingsService } from './cbt-settings.service';
+import { authorizationService } from '@/modules/auth/services/authorization.service';
 import crypto from 'crypto';
 
 export class CbtJadwalService {
@@ -37,7 +38,11 @@ export class CbtJadwalService {
   private static async invalidateScheduleCaches(
     tenantId: string,
     schedules: Array<{ id?: string; token_ujian?: string | null; target_kelas_ids?: any }>,
-    options?: { preserveBundles?: boolean; reason?: string }
+    options?: {
+      preserveBundles?: boolean;
+      reason?: string;
+      status?: 'DRAFT' | 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+    }
   ) {
     try {
       const { CbtTestEngineService } = await import('./cbt-test-engine.service');
@@ -46,10 +51,45 @@ export class CbtJadwalService {
       clearDashboardActionHubCache(tenantId);
     } catch {}
 
-    const redis = getRedisConnection();
-    if (!redis) return;
-
+    const jadwalIds = new Set<string>();
     const kelasIds = new Set<string>();
+    for (const s of schedules || []) {
+      if (s.id) jadwalIds.add(String(s.id));
+      let parsedKelasIds: unknown = s.target_kelas_ids;
+      if (typeof parsedKelasIds === 'string') {
+        try {
+          parsedKelasIds = JSON.parse(parsedKelasIds);
+        } catch {
+          parsedKelasIds = [];
+        }
+      }
+      if (Array.isArray(parsedKelasIds)) {
+        for (const kid of parsedKelasIds) {
+          if (typeof kid === 'string' && kid.trim()) {
+            kelasIds.add(kid.trim());
+          }
+        }
+      }
+    }
+
+    const statePayload = {
+      tenant_id: tenantId,
+      reason: options?.reason || 'schedule_changed',
+      jadwal_ids: Array.from(jadwalIds),
+      target_kelas_ids: Array.from(kelasIds),
+      ...(options?.status ? { status: options.status } : {}),
+      timestamp: Date.now(),
+    };
+
+    const redis = getRedisConnection();
+    if (!redis) {
+      try {
+        const { emitLocalCbtStateUpdate } = await import('../../../infra/realtime/socket.events');
+        emitLocalCbtStateUpdate(statePayload);
+      } catch {}
+      return;
+    }
+
     for (const s of schedules || []) {
       if (s.id) {
         if (!options?.preserveBundles) {
@@ -60,24 +100,12 @@ export class CbtJadwalService {
         }
         await redis.del(`cbt:${tenantId}:jadwal-entry:${s.id}`).catch(() => null);
       }
-      if (Array.isArray(s.target_kelas_ids)) {
-        (s.target_kelas_ids as string[]).forEach((kid) => {
-          if (kid) kelasIds.add(kid);
-        });
-      }
     }
     for (const kid of kelasIds) {
       await redis.del(`cbt:${tenantId}:my-exams-meta:${kid}`).catch(() => null);
     }
     await redis
-      .publish(
-        'events:cbt_state_update',
-        JSON.stringify({
-          tenant_id: tenantId,
-          reason: options?.reason || 'schedule_changed',
-          timestamp: Date.now(),
-        })
-      )
+      .publish('events:cbt_state_update', JSON.stringify(statePayload))
       .catch(() => null);
   }
   /**
@@ -553,6 +581,12 @@ export class CbtJadwalService {
       }
     }
 
+    await this.invalidateScheduleCaches(tenantId, [newJadwal], {
+      preserveBundles: initialStatus === 'ACTIVE',
+      reason: 'schedule_created',
+      status: initialStatus as any,
+    });
+
     return newJadwal;
   }
 
@@ -593,7 +627,7 @@ export class CbtJadwalService {
    * Validasi Otorisasi Pengawas / Proktor / Panitia
    * Memastikan pengawas ruang HANYA dapat mengontrol sesi di ruangan miliknya sendiri
    */
-  private static assertProctorOrPanitiaPermission(jadwal: any, currentUser?: any) {
+  private static async assertProctorOrPanitiaPermission(tenantId: string, jadwal: any, currentUser?: any) {
     if (!currentUser) return;
     const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase();
     const isPrivileged = [
@@ -608,22 +642,60 @@ export class CbtJadwalService {
 
     if (isPrivileged) return;
 
-    const sec = (jadwal.setting_keamanan as any) || {};
-    const p1Id = sec.pengawas_1_id || sec.pengawas_1_guru_id;
-    const p2Id = sec.pengawas_2_id || sec.pengawas_2_guru_id;
-    const proktorId = sec.proktor_id || sec.pengawas_id || sec.pengawas_guru_id;
+    let sec: Record<string, any> = {};
+    if (typeof jadwal?.setting_keamanan === 'string') {
+      try {
+        sec = JSON.parse(jadwal.setting_keamanan) || {};
+      } catch {
+        sec = {};
+      }
+    } else if (jadwal?.setting_keamanan && typeof jadwal.setting_keamanan === 'object') {
+      sec = jadwal.setting_keamanan;
+    }
 
-    const effectiveGuruId = currentUser.guru_profile?.id || currentUser.guru_id;
-    const effectiveUserId = currentUser.id;
+    const p1Id = String(sec.pengawas_1_id || sec.pengawas_1_guru_id || '').trim();
+    const p2Id = String(sec.pengawas_2_id || sec.pengawas_2_guru_id || '').trim();
+    const proktorId = String(sec.proktor_id || sec.pengawas_id || sec.pengawas_guru_id || '').trim();
+    const assignedIds = [p1Id, p2Id, proktorId].filter(Boolean);
+
+    const effectiveUserId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
+    let effectiveGuruId = String(currentUser.guru_profile?.id || currentUser.guru_id || '').trim();
+
+    if (!effectiveGuruId && effectiveUserId) {
+      const guru = await prisma.guru.findFirst({
+        where: { user_id: effectiveUserId, ...(tenantId ? { tenant_id: tenantId } : {}) },
+        select: { id: true },
+      });
+      effectiveGuruId = guru?.id ? String(guru.id).trim() : '';
+    }
 
     const isAssigned = Boolean(
-      (effectiveGuruId && (p1Id === effectiveGuruId || p2Id === effectiveGuruId || proktorId === effectiveGuruId)) ||
-      (effectiveUserId && (p1Id === effectiveUserId || p2Id === effectiveUserId || proktorId === effectiveUserId))
+      assignedIds.length > 0 &&
+        ((effectiveGuruId && assignedIds.includes(effectiveGuruId)) ||
+          (effectiveUserId && assignedIds.includes(effectiveUserId)))
     );
 
-    if (!isAssigned) {
-      throw new Error('Akses ditolak: Anda bukan pengawas atau proktor yang ditugaskan pada ruangan ini.');
+    if (isAssigned) return;
+
+    if (assignedIds.length === 0 && effectiveGuruId) {
+      const ownerGuruIds = [sec.created_by_guru_id, jadwal?.BankSoal?.guru_id]
+        .map((v: any) => String(v || '').trim())
+        .filter(Boolean);
+      if (ownerGuruIds.includes(effectiveGuruId)) {
+        return;
+      }
     }
+
+    if (effectiveUserId) {
+      const authRes = await authorizationService.isUserAuthorized(
+        effectiveUserId,
+        ['cbt.jadwal.manage'],
+        { user: currentUser }
+      );
+      if (authRes.allowed) return;
+    }
+
+    throw new Error('Akses ditolak: Anda bukan pengawas atau proktor yang ditugaskan pada ruangan ini.');
   }
 
   /**
@@ -631,7 +703,7 @@ export class CbtJadwalService {
    */
   static async regenerateToken(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
-    this.assertProctorOrPanitiaPermission(jadwal, currentUser);
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
     const newToken = this.generateToken();
 
     await prisma.cbtJadwalUjian.update({
@@ -642,8 +714,16 @@ export class CbtJadwalService {
     // Perbarui token di Redis jika sesi aktif
     const redis = getRedisConnection();
     if (redis) {
+      if (jadwal.token_ujian && jadwal.token_ujian !== newToken) {
+        await redis.del(`cbt:${tenantId}:token:${jadwal.token_ujian}`).catch(() => null);
+      }
       await redis.set(`cbt:${tenantId}:token:${newToken}`, id, 'EX', 86400).catch(() => null);
     }
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: 'token_regenerated',
+    });
 
     return { token_ujian: newToken };
   }
@@ -654,7 +734,7 @@ export class CbtJadwalService {
    */
   static async activateJadwal(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
-    this.assertProctorOrPanitiaPermission(jadwal, currentUser);
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     // Ambil butir soal lengkap
     const soalList = await prisma.cbtSoal.findMany({
@@ -705,6 +785,7 @@ export class CbtJadwalService {
     await this.invalidateScheduleCaches(tenantId, [jadwal], {
       preserveBundles: true,
       reason: 'schedule_activated',
+      status: 'ACTIVE',
     });
 
     return updated;
@@ -715,7 +796,7 @@ export class CbtJadwalService {
    */
   static async pauseJadwal(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
-    this.assertProctorOrPanitiaPermission(jadwal, currentUser);
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     const updated = await prisma.cbtJadwalUjian.update({
       where: { id },
@@ -725,6 +806,7 @@ export class CbtJadwalService {
     await this.invalidateScheduleCaches(tenantId, [jadwal], {
       preserveBundles: true,
       reason: 'schedule_paused',
+      status: 'PAUSED',
     });
 
     return updated;
@@ -735,7 +817,7 @@ export class CbtJadwalService {
    */
   static async completeJadwal(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
-    this.assertProctorOrPanitiaPermission(jadwal, currentUser);
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     const redis = getRedisConnection();
     if (redis) {
@@ -748,7 +830,10 @@ export class CbtJadwalService {
       data: { status: 'COMPLETED' },
     });
 
-    await this.invalidateScheduleCaches(tenantId, [jadwal], { reason: 'schedule_completed' });
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      reason: 'schedule_completed',
+      status: 'COMPLETED',
+    });
 
     // Jaring pengaman: jika auto_transfer_rapor aktif, sinkronkan seluruh peserta FINISHED ke slot tujuan
     const cfg = (jadwal.setting_keamanan as any) || {};
@@ -1532,7 +1617,28 @@ export class CbtJadwalService {
   /**
    * Reset Sesi Peserta (Jika terjadi mati listrik, kendala laptop rusak, dsb.)
    */
-  static async resetPeserta(tenantId: string, jadwalId: string, siswaId: string, mode?: 'reconnect' | 'retake') {
+  static async resetPeserta(
+    tenantId: string,
+    jadwalId: string,
+    siswaId: string,
+    mode?: 'reconnect' | 'retake',
+    currentUser?: any
+  ) {
+    const jadwal = await prisma.cbtJadwalUjian.findFirst({
+      where: { id: jadwalId, tenant_id: tenantId },
+      select: {
+        id: true,
+        token_ujian: true,
+        target_kelas_ids: true,
+        setting_keamanan: true,
+        BankSoal: { select: { guru_id: true } },
+      },
+    });
+    if (!jadwal) {
+      throw new Error('Jadwal ujian tidak ditemukan');
+    }
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
+
     const peserta = await prisma.cbtPesertaUjian.findFirst({
       where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
     });
@@ -1548,53 +1654,53 @@ export class CbtJadwalService {
     }
 
     // Berikan dispensasi keterlambatan otomatis pada setting_keamanan agar siswa tidak terblokir
-    const jadwal = await prisma.cbtJadwalUjian.findFirst({
-      where: { id: jadwalId, tenant_id: tenantId },
-      select: { setting_keamanan: true },
-    });
-    if (jadwal) {
-      const currentSetting = (jadwal.setting_keamanan as any) || {};
-      const currentDispensasi = Array.isArray(currentSetting.dispensasi_terlambat_siswa_ids)
-        ? currentSetting.dispensasi_terlambat_siswa_ids
-        : [];
-      if (!currentDispensasi.includes(siswaId)) {
-        await prisma.cbtJadwalUjian.update({
-          where: { id: jadwalId },
-          data: {
-            setting_keamanan: {
-              ...currentSetting,
-              dispensasi_terlambat_siswa_ids: [...currentDispensasi, siswaId],
-            },
-          },
-        });
-      }
-    }
-
-    if (mode === 'retake') {
-      return prisma.cbtPesertaUjian.update({
-        where: { id: peserta.id },
+    const currentSetting = (jadwal.setting_keamanan as any) || {};
+    const currentDispensasi = Array.isArray(currentSetting.dispensasi_terlambat_siswa_ids)
+      ? currentSetting.dispensasi_terlambat_siswa_ids
+      : [];
+    if (!currentDispensasi.includes(siswaId)) {
+      await prisma.cbtJadwalUjian.update({
+        where: { id: jadwalId },
         data: {
-          status: 'STANDBY',
-          status_sinkron: 'IDLE',
-          waktu_mulai: null,
-          waktu_selesai: null,
-          jawaban_json: [],
-          jumlah_benar: 0,
-          jumlah_salah: 0,
-          nilai_akhir: 0,
-          log_pelanggaran_json: [],
+          setting_keamanan: {
+            ...currentSetting,
+            dispensasi_terlambat_siswa_ids: [...currentDispensasi, siswaId],
+          },
         },
       });
     }
 
-    return prisma.cbtPesertaUjian.update({
-      where: { id: peserta.id },
-      data: {
-        status: 'STANDBY',
-        status_sinkron: 'IDLE',
-        ...(peserta.status === 'DISQUALIFIED' ? { log_pelanggaran_json: [] } : {}),
-      },
+    const updatedPeserta =
+      mode === 'retake'
+        ? await prisma.cbtPesertaUjian.update({
+            where: { id: peserta.id },
+            data: {
+              status: 'STANDBY',
+              status_sinkron: 'IDLE',
+              waktu_mulai: null,
+              waktu_selesai: null,
+              jawaban_json: [],
+              jumlah_benar: 0,
+              jumlah_salah: 0,
+              nilai_akhir: 0,
+              log_pelanggaran_json: [],
+            },
+          })
+        : await prisma.cbtPesertaUjian.update({
+            where: { id: peserta.id },
+            data: {
+              status: 'STANDBY',
+              status_sinkron: 'IDLE',
+              ...(peserta.status === 'DISQUALIFIED' ? { log_pelanggaran_json: [] } : {}),
+            },
+          });
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: mode === 'retake' ? 'participant_retake' : 'participant_reset',
     });
+
+    return updatedPeserta;
   }
 
   /**
@@ -1623,7 +1729,7 @@ export class CbtJadwalService {
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
-        BankSoal: { select: { event_id: true } },
+        BankSoal: { select: { event_id: true, guru_id: true } },
       },
     });
 
@@ -1638,8 +1744,10 @@ export class CbtJadwalService {
       throw new Error('Tidak ada jadwal ujian yang sesuai dengan event aktif.');
     }
 
-    // Pastikan izin panitia/pengawas terpenuhi
-    this.assertProctorOrPanitiaPermission(jadwals[0], currentUser);
+    // Pastikan izin panitia/pengawas terpenuhi untuk seluruh jadwal yang ditargetkan
+    for (const j of jadwals) {
+      await this.assertProctorOrPanitiaPermission(tenantId, j, currentUser);
+    }
 
     const redis = getRedisConnection();
     const validIds = jadwals.map((j) => j.id);
@@ -1665,7 +1773,10 @@ export class CbtJadwalService {
         },
       });
 
-      await this.invalidateScheduleCaches(tenantId, jadwals, { reason: 'bulk_complete_all' });
+      await this.invalidateScheduleCaches(tenantId, jadwals, {
+        reason: 'bulk_complete_all',
+        status: 'COMPLETED',
+      });
 
       return {
         action,
@@ -1701,6 +1812,11 @@ export class CbtJadwalService {
           nilai_akhir: 0,
           log_pelanggaran_json: [],
         },
+      });
+
+      await this.invalidateScheduleCaches(tenantId, jadwals, {
+        preserveBundles: true,
+        reason: 'bulk_retake_all',
       });
 
       return {
@@ -1741,6 +1857,11 @@ export class CbtJadwalService {
       },
     });
 
+    await this.invalidateScheduleCaches(tenantId, jadwals, {
+      preserveBundles: true,
+      reason: 'bulk_unblock_all',
+    });
+
     return {
       action,
       affected_schedules: validIds.length,
@@ -1752,12 +1873,19 @@ export class CbtJadwalService {
   /**
    * Beri dispensasi keterlambatan siswa oleh Pengawas
    */
-  static async grantDispensasiTerlambat(tenantId: string, jadwalId: string, siswaId: string) {
+  static async grantDispensasiTerlambat(tenantId: string, jadwalId: string, siswaId: string, currentUser?: any) {
     const jadwal = await prisma.cbtJadwalUjian.findFirst({
       where: { id: jadwalId, tenant_id: tenantId },
-      select: { id: true, setting_keamanan: true },
+      select: {
+        id: true,
+        token_ujian: true,
+        target_kelas_ids: true,
+        setting_keamanan: true,
+        BankSoal: { select: { guru_id: true } },
+      },
     });
     if (!jadwal) throw new Error('Jadwal tidak ditemukan');
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     const currentSetting = (jadwal.setting_keamanan as any) || {};
     const currentDispensasi = Array.isArray(currentSetting.dispensasi_terlambat_siswa_ids)
@@ -1774,6 +1902,11 @@ export class CbtJadwalService {
         },
       });
     }
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: 'participant_dispensasi',
+    });
+
     return { success: true };
   }
 
@@ -2131,6 +2264,7 @@ export class CbtJadwalService {
     if (operations.length > 0) {
       await prisma.$transaction(operations);
       await this.invalidateScheduleCaches(tenantId, affectedSchedules);
+      authorizationService.invalidateUserCapabilities();
     }
 
     return {

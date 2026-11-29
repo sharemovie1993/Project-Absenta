@@ -1331,20 +1331,29 @@ export class UnifiedKegiatanService {
       const kegiatanMulai = parentSesi.JadwalKegiatan?.waktu_mulai || '06:30';
       const kegiatanSelesai = parentSesi.JadwalKegiatan?.waktu_selesai || '08:00';
 
-      const overlappingKbms = await prisma.jadwalKBM.findMany({
-        where: {
-          tenant_id: tenantId,
-          guru_id: payload.guru_id,
-          hari: hariEnum,
-        },
-        select: {
-          id: true,
-          jam_mulai: true,
-          jam_selesai: true,
-        },
-      });
+      const { resolveKbmOperationalFilter } = await import('../../helpers/kbm-operational-period.helper');
+      const [rawOverlappingKbms, kbmOpFilter] = await Promise.all([
+        prisma.jadwalKBM.findMany({
+          where: {
+            tenant_id: tenantId,
+            guru_id: payload.guru_id,
+            hari: hariEnum,
+          },
+          select: {
+            id: true,
+            kelas_id: true,
+            mapel_id: true,
+            jam_mulai: true,
+            jam_selesai: true,
+            Kelas: { select: { id: true, tingkat: true } },
+            Mapel: { select: { id: true, nama_mapel: true, kelompok_mapel: true } },
+          },
+        }),
+        resolveKbmOperationalFilter(tenantId, todayStr),
+      ]);
 
-      hasOverlappingKbm = overlappingKbms.some((kbm) =>
+      const activeOverlappingKbms = kbmOpFilter.filterActiveSchedules(rawOverlappingKbms);
+      hasOverlappingKbm = activeOverlappingKbms.some((kbm) =>
         this.isTimeOverlapping(kegiatanMulai, kegiatanSelesai, kbm.jam_mulai, kbm.jam_selesai)
       );
     }
@@ -1403,7 +1412,8 @@ export class UnifiedKegiatanService {
         });
 
         if (todayCandidates.length > 1) {
-          const [guruOrgAssigns, guruKbmsToday] = await Promise.all([
+          const { resolveKbmOperationalFilter } = await import('../../helpers/kbm-operational-period.helper');
+          const [guruOrgAssigns, rawGuruKbmsToday, kbmOpFilter] = await Promise.all([
             guru.user_id
               ? prisma.organizationalAssignment.findMany({
                   where: {
@@ -1421,9 +1431,18 @@ export class UnifiedKegiatanService {
                 guru_id: guru.id,
                 hari: hariEnum,
               },
-              select: { kelas_id: true, jam_mulai: true, jam_selesai: true },
+              select: {
+                kelas_id: true,
+                mapel_id: true,
+                jam_mulai: true,
+                jam_selesai: true,
+                Kelas: { select: { id: true, tingkat: true } },
+                Mapel: { select: { id: true, nama_mapel: true, kelompok_mapel: true } },
+              },
             }),
+            resolveKbmOperationalFilter(tenantId, todayStr),
           ]);
+          const guruKbmsToday = kbmOpFilter.filterActiveSchedules(rawGuruKbmsToday);
 
           for (const slot of todayCandidates) {
             const slotPolicy = await getEffectivePolicyForJadwalKegiatan(
@@ -1793,15 +1812,24 @@ export class UnifiedKegiatanService {
       const kegiatanMulai = activeJadwal?.waktu_mulai || '06:30';
       const kegiatanSelesai = activeJadwal?.waktu_selesai || '08:00';
 
-      const classKbms = await prisma.jadwalKBM.findMany({
-        where: {
-          tenant_id: tenantId,
-          kelas_id: targetKelasId,
-          hari: hariEnum,
-        },
-        orderBy: { slot_index: 'asc' },
-      });
+      const { resolveKbmOperationalFilter } = await import('../../helpers/kbm-operational-period.helper');
+      const [rawClassKbms, kbmOpFilter] = await Promise.all([
+        prisma.jadwalKBM.findMany({
+          where: {
+            tenant_id: tenantId,
+            kelas_id: targetKelasId,
+            hari: hariEnum,
+          },
+          include: {
+            Kelas: { select: { id: true, tingkat: true } },
+            Mapel: { select: { id: true, nama_mapel: true, kelompok_mapel: true } },
+          },
+          orderBy: { slot_index: 'asc' },
+        }),
+        resolveKbmOperationalFilter(tenantId, todayStr),
+      ]);
 
+      const classKbms = kbmOpFilter.filterActiveSchedules(rawClassKbms);
       const overlappingKbms = classKbms.filter((kbm) =>
         this.isTimeOverlapping(kegiatanMulai, kegiatanSelesai, kbm.jam_mulai, kbm.jam_selesai)
       );

@@ -126,7 +126,7 @@ export class CbtJadwalController {
       const { tenant_id } = req.user!;
       const { id, siswaId } = req.params;
       const mode = req.body?.mode; // 'reconnect' | 'retake'
-      const result = await CbtJadwalService.resetPeserta(tenant_id, id, siswaId, mode);
+      const result = await CbtJadwalService.resetPeserta(tenant_id, id, siswaId, mode, req.user);
       const msg = mode === 'retake'
         ? 'Ujian siswa berhasil di-reset total dari nol untuk remedial/retake'
         : 'Sesi peserta berhasil di-reset untuk login ulang';
@@ -140,7 +140,7 @@ export class CbtJadwalController {
     try {
       const { tenant_id } = req.user!;
       const { id, siswaId } = req.params;
-      const result = await CbtJadwalService.grantDispensasiTerlambat(tenant_id, id, siswaId);
+      const result = await CbtJadwalService.grantDispensasiTerlambat(tenant_id, id, siswaId, req.user);
       return sendResponse(reply, 200, true, 'Dispensasi keterlambatan berhasil diberikan', result);
     } catch (error: any) {
       return sendError(reply, 400, error.message || 'Gagal memberikan dispensasi keterlambatan');

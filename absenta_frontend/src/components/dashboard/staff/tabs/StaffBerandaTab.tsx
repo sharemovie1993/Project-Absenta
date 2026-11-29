@@ -37,7 +37,7 @@ import {
   UniversalEcosystemTopbar,
   type UniversalSubtabItem 
 } from '@/components/dashboard/roles/common';
-import { useCbtOperationMode, useCbtRealtimeSync } from '@/components/cbt/cbtModeHelper';
+import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
 import { useQuery } from '@tanstack/react-query';
 import { piketApi } from '../../../../api/piket.api';
 import { kurikulumApi } from '../../../../api/kurikulum.api';
@@ -45,6 +45,7 @@ import { getRekapBulananGuruMe } from '../../../../api/attendance/rekap.api';
 import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { getMyActionHub } from '../../../../api/dashboard.api';
 import type { TimelineItem } from './StaffKbmAbsenTab';
+import type { KbmOperationalPeriodSummary } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { StaffWeeklyScheduleWidget } from '../../widgets/StaffWeeklyScheduleWidget';
 import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
@@ -133,6 +134,7 @@ interface StaffBerandaTabProps {
   isPureGerbang?: boolean;
   isPendidik?: boolean;
   timelineItems?: TimelineItem[];
+  operationalPeriods?: KbmOperationalPeriodSummary[];
   onNavigateTab: (tabId: string) => void;
   onOpenAttendance?: (sesi: any) => void;
   onOpenJournal?: (sesi: any) => void;
@@ -152,6 +154,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   isPureGerbang = false,
   isPendidik = true,
   timelineItems = [],
+  operationalPeriods = [],
   onNavigateTab,
   onOpenAttendance,
   onOpenJournal,
@@ -177,7 +180,6 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
       setTeacherCbtMode('sesi');
     }
   }, [searchParams]);
-  useCbtRealtimeSync();
   const { isOrkestrasi, eventName, activeEvent } = useCbtOperationMode();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -975,6 +977,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                 {/* Direct KBM Execution Feed (Sesi Mengajar Langsung di Layar) */}
                 <DirectKbmFeed
                   timelineItems={timelineItems}
+                  operationalPeriods={operationalPeriods}
                   guruId={guruId}
                   guruNama={guruNama}
                   onOpenAttendance={handleOpenAttendance}

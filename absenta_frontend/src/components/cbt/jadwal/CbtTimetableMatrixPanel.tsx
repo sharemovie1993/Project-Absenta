@@ -45,6 +45,7 @@ import { CbtMultiJurusanModal, JurusanItem } from './CbtMultiJurusanModal';
 import { CbtResetPublishedModal } from './CbtResetPublishedModal';
 import useConfirm from '@/hooks/useConfirm';
 import { cn } from '@/lib/utils';
+import { getServerNowDate, toLocalDate } from '@/utils/attendance/time';
 import toast from 'react-hot-toast';
 
 interface CbtTimetableMatrixPanelProps {
@@ -1146,7 +1147,7 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
       existingSchedules.forEach((j) => {
         const schedEventId = (j.setting_keamanan as any)?.event_id || j.BankSoal?.event_id;
         if (schedEventId && schedEventId !== activeEvent.id) return;
-        const jDate = j.tanggal_mulai ? new Date(j.tanggal_mulai).toISOString().slice(0, 10) : '';
+        const jDate = j.tanggal_mulai ? toLocalDate(new Date(j.tanggal_mulai)) : '';
         const sIndex = (j.setting_keamanan as any)?.session_index ?? (j.setting_keamanan as any)?.sesi_ke;
         if (
           (jDate === targetDay.tanggal || j.nama_sesi?.toLowerCase().includes(`hari ${dayIdx}`)) &&
@@ -1248,13 +1249,17 @@ export const CbtTimetableMatrixPanel: React.FC<CbtTimetableMatrixPanelProps> = (
   const handleAddDay = () => {
     setDays((prev) => {
       const last = prev[prev.length - 1];
-      const nextDate = last
-        ? new Date(new Date(last.tanggal).getTime() + 86400000 * (new Date(last.tanggal).getDay() === 5 ? 3 : 1))
-        : new Date();
-      const y = nextDate.getFullYear();
-      const m = String(nextDate.getMonth() + 1).padStart(2, '0');
-      const dt = String(nextDate.getDate()).padStart(2, '0');
-      const dateStr = `${y}-${m}-${dt}`;
+      let dateStr = toLocalDate(getServerNowDate());
+      if (last?.tanggal && /^\d{4}-\d{2}-\d{2}$/.test(last.tanggal)) {
+        const [ly, lm, ld] = last.tanggal.split('-').map(Number);
+        const baseUtc = new Date(Date.UTC(ly, lm - 1, ld));
+        const addDays = baseUtc.getUTCDay() === 5 ? 3 : 1;
+        const nextUtc = new Date(baseUtc.getTime() + addDays * 86400000);
+        const y = nextUtc.getUTCFullYear();
+        const m = String(nextUtc.getUTCMonth() + 1).padStart(2, '0');
+        const dt = String(nextUtc.getUTCDate()).padStart(2, '0');
+        dateStr = `${y}-${m}-${dt}`;
+      }
 
       return [
         ...prev,

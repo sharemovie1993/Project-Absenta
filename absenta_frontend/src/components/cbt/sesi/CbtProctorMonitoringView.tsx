@@ -40,7 +40,7 @@ import { DigitalSignaturePadModal } from '@/components/ui/DigitalSignaturePadMod
 import useConfirm from '@/hooks/useConfirm';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
-import { formatLocalTimeFromISO } from '@/utils/attendance/time';
+import { formatLocalTimeFromISO, getServerNowMs, isSameLocalDay } from '@/utils/attendance/time';
 
 export interface ParsedSessionInfo {
   roomCode: string;
@@ -139,8 +139,11 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     'ADMIN_CBT',
   ].includes(roleName);
 
-  // Jika user ber-role GURU murni, isPanitiaView dari parent tidak boleh menjadikannya panitia
-  const isPanitia = isPrivilegedPanitia || (isPanitiaView && roleName !== 'GURU');
+  // Jika user ber-role GURU murni tanpa capability panitia CBT, isPanitiaView dari parent tidak boleh menjadikannya panitia
+  const hasCbtManageCap =
+    Array.isArray((user as any)?.capabilities) &&
+    (user as any).capabilities.includes('cbt.jadwal.manage');
+  const isPanitia = isPrivilegedPanitia || (isPanitiaView && (roleName !== 'GURU' || hasCbtManageCap));
 
   // Sync bila initialJadwalId berubah dari luar
   useEffect(() => {
@@ -234,14 +237,14 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const isWithinExamWindow = useMemo(() => {
     if (!activeJadwal) return false;
     if (activeJadwal.status === 'ACTIVE') return true;
-    const nowTime = Date.now();
+    const nowTime = getServerNowMs();
     const start = new Date(activeJadwal.tanggal_mulai).getTime();
     const end = new Date(activeJadwal.tanggal_selesai).getTime();
     if (isNaN(start) || isNaN(end)) return true;
 
-    // Fleksibilitas hari yang sama: jika hari ini sama dengan hari pelaksanaan ujian, izinkan akses meja pengawas
-    const nowDateStr = new Date(nowTime).toDateString();
-    const isSameDay = nowDateStr === new Date(start).toDateString() || nowDateStr === new Date(end).toDateString();
+    // Fleksibilitas hari yang sama berdasarkan zona waktu tenant (kebal jam server/browser berbeda)
+    const nowDate = new Date(nowTime);
+    const isSameDay = isSameLocalDay(nowDate, new Date(start)) || isSameLocalDay(nowDate, new Date(end));
     if (isSameDay) return true;
 
     return nowTime >= start - 30 * 60 * 1000 && nowTime <= end + 60 * 60 * 1000;
@@ -325,6 +328,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     onSuccess: async () => {
       toast.success('Sesi ujian aktif! Siswa dapat masuk dengan token.');
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal mengaktifkan sesi ujian'),
   });
@@ -334,6 +338,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     onSuccess: async () => {
       toast.success('Sesi ujian dijeda sementara.');
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menjeda sesi ujian'),
   });
@@ -343,6 +348,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     onSuccess: async () => {
       toast.success('Sesi ujian resmi diselesaikan.');
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menyelesaikan sesi ujian'),
   });
@@ -352,6 +358,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     onSuccess: async (res) => {
       toast.success(`Token baru dibuat: ${res.token_ujian}`);
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
     },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal membuat ulang token'),
   });

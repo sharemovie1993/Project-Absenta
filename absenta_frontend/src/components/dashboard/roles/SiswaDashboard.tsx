@@ -31,7 +31,6 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
 import {
   useCbtOperationMode,
-  useCbtRealtimeSync,
   isStudentExamInFocusWindow,
 } from '@/components/cbt/cbtModeHelper';
 import { DEFAULT_CONFIG } from '@/components/academic/student-card/constants';
@@ -105,8 +104,6 @@ export const SiswaDashboard: React.FC = () => {
   const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
-  // Sinkronisasi Real-Time Event Aktif CBT & Invalidate Cache Otomatis Saat Event/Sesi Berubah
-  useCbtRealtimeSync();
   const { activeEvent, eventName } = useCbtOperationMode();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const examPollIntervalMs = useMemo(() => 45000 + Math.floor(Math.random() * 15000), []);
@@ -723,6 +720,7 @@ export const SiswaDashboard: React.FC = () => {
                 studentName={data.studentName}
                 onOpenLeaderboard={() => setShowLeaderboardModal(true)}
                 todayKbmSchedule={data.todayKbmSchedule}
+                operationalPeriods={data.operationalPeriods}
                 isLoadingSchedule={data.isLoadingSchedule}
                 disciplineHistory={data.disciplineHistory}
                 totalPoinPrestasi={data.totalPoinPrestasi}

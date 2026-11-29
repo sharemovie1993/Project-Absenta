@@ -253,7 +253,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   }, [sosialisasiData?.attendees, guruId, teacherIdentity.nipClean]);
   const isMyAttendanceDone = Boolean(myAttendanceItem?.is_hadir);
 
-  const { timelineItems, isLoading: timelineLoading, refetch: refetchTimeline } = useStaffTimeline(guruId, {
+  const { timelineItems, operationalPeriods, isLoading: timelineLoading, refetch: refetchTimeline } = useStaffTimeline(guruId, {
     enabled: Boolean(guruId),
   });
 
@@ -1834,6 +1834,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
                   isPureGerbang={isPureGerbangStaff}
                   isPendidik={isEffectivePendidik}
                   timelineItems={timelineItems || []}
+                  operationalPeriods={operationalPeriods}
                   onNavigateTab={handleTabChange}
                   onOpenAttendance={(sesi) => setSelectedSesi(sesi)}
                   onOpenJournal={(sesi) => {
@@ -1866,6 +1867,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
                 guruId={guruId}
                 guruNama={teacherIdentity.namaLengkapGelar || teacherIdentity.nama || user?.full_name || ''}
                 timelineItems={timelineItems || []}
+                operationalPeriods={operationalPeriods}
                 isLoadingTimeline={timelineLoading}
                 onRefreshTimeline={refetchTimeline}
               />

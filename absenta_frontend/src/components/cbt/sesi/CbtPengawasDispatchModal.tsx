@@ -12,6 +12,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatLocalTimeFromISO, getTimezone, getTimezoneLabel } from '@/utils/attendance/time';
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 
 export interface CbtPengawasDispatchModalProps {
@@ -66,12 +67,11 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
   const formatScheduleTime = (startStr?: string, endStr?: string) => {
     if (!startStr) return '';
     try {
-      const d1 = new Date(startStr);
-      const t1 = d1.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      if (!endStr) return t1;
-      const d2 = new Date(endStr);
-      const t2 = d2.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      return `${t1} - ${t2} WIB`;
+      const t1 = formatLocalTimeFromISO(startStr);
+      const tzLabel = getTimezoneLabel(getTimezone());
+      if (!endStr) return `${t1} ${tzLabel}`;
+      const t2 = formatLocalTimeFromISO(endStr);
+      return `${t1} - ${t2} ${tzLabel}`;
     } catch {
       return '';
     }

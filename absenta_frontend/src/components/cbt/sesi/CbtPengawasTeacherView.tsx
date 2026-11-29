@@ -17,7 +17,14 @@ import {
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 import { CbtProctorMonitoringView, parseSessionLabel } from './CbtProctorMonitoringView';
 import { CbtDenahModal } from '../jadwal/CbtDenahModal';
-import { formatLocalTimeFromISO } from '@/utils/attendance/time';
+import {
+  formatLocalTimeFromISO,
+  getServerNowDate,
+  getServerNowMs,
+  getTimezone,
+  getTimezoneLabel,
+  toLocalDate,
+} from '@/utils/attendance/time';
 import { cn } from '@/lib/utils';
 
 interface RoomGroup {
@@ -134,10 +141,10 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
     setActiveMonitorJadwalId(initialJadwalId || null);
   }, [initialJadwalId]);
 
-  // Clock untuk deteksi sesi yang sudah masuk jam (update tiap 30 detik)
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  // Clock untuk deteksi sesi yang sudah masuk jam (update tiap 30 detik, selaras server)
+  const [nowMs, setNowMs] = useState<number>(() => getServerNowMs());
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    const timer = window.setInterval(() => setNowMs(getServerNowMs()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -153,7 +160,8 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
     try {
       const timeStart = formatLocalTimeFromISO(mulaiIso);
       const timeEnd = formatLocalTimeFromISO(selesaiIso);
-      return { timeText: `${timeStart} - ${timeEnd} WIB` };
+      const tzLabel = getTimezoneLabel(getTimezone());
+      return { timeText: `${timeStart} - ${timeEnd} ${tzLabel}` };
     } catch {
       return { timeText: '' };
     }
@@ -172,8 +180,8 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
   // ── PENGELOMPOKAN LOGIS: HARI -> RUANG -> LIST SESI ──
   const groupedDays: DayGroup[] = useMemo(() => {
     const dayMap = new Map<string, { dateFormatted: string; isToday: boolean; roomsMap: Map<string, RoomGroup> }>();
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const activeTz = getTimezone();
+    const todayStr = toLocalDate(getServerNowDate());
 
     // Urutkan jadwal secara kronologis
     const sorted = [...myPengawasData].sort((a, b) => {
@@ -183,7 +191,8 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
     });
 
     sorted.forEach((j) => {
-      const dateKey = (j.tanggal_mulai || '').slice(0, 10) || 'NO_DATE';
+      const parsedMulai = j.tanggal_mulai ? new Date(j.tanggal_mulai) : null;
+      const dateKey = parsedMulai && !Number.isNaN(parsedMulai.getTime()) ? toLocalDate(parsedMulai) : 'NO_DATE';
       const info = parseSessionLabel(j);
       const roomCode = info.roomCode || 'R.XX';
       const roomName = j.setting_keamanan?.ruang_ujian_nama || 'Kelas';
@@ -198,6 +207,7 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
             day: 'numeric',
             month: 'long',
             year: 'numeric',
+            timeZone: activeTz,
           }).format(d);
           isToday = dateKey === todayStr;
         } catch {

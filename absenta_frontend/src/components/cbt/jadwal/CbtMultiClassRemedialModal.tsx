@@ -26,7 +26,12 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtJadwalUjian, CbtPesertaUjian, CbtBankSoal } from '@/types/cbt.types';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
-import { localDateTimeInputToISO } from '@/utils/attendance/time';
+import {
+  formatLocalDateTime,
+  getServerNowDate,
+  getServerNowMs,
+  localDateTimeInputToISO,
+} from '@/utils/attendance/time';
 
 export type RemedialScorePolicy = 'max_kktp' | 'murni' | 'highest';
 
@@ -196,15 +201,12 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
           : '[REMEDIAL AKBAR]';
       setSessionName(`${prefix} ${cleanJudul}`);
 
-      // Default waktu: mulai sekarang, berakhir 3 hari kemudian (toleransi 7 hari)
-      const now = new Date();
-      const threeDaysLater = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const formatInputDate = (d: Date) =>
-        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      // Default waktu: mulai sekarang, berakhir 3 hari kemudian (menggunakan jam server & zona waktu tenant)
+      const now = getServerNowDate();
+      const threeDaysLater = new Date(getServerNowMs() + 3 * 24 * 60 * 60 * 1000);
 
-      setStartDateInput(formatInputDate(now));
-      setEndDateInput(formatInputDate(threeDaysLater));
+      setStartDateInput(formatLocalDateTime(now));
+      setEndDateInput(formatLocalDateTime(threeDaysLater));
     }
   }, [isOpen, bankSoal, susulanStudents.length, belowKktpStudents.length]);
 

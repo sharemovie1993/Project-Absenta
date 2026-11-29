@@ -14,6 +14,12 @@ import {
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 import type { KelasRoomMapping } from './cbtOrchestratorHelper';
 import { cn } from '@/lib/utils';
+import {
+  formatLocalDateIndo,
+  formatLocalTimeFromISO,
+  getTimezone,
+  getTimezoneLabel,
+} from '@/utils/attendance/time';
 
 export interface CbtResetPublishedModalProps {
   isOpen: boolean;
@@ -108,33 +114,18 @@ export const CbtResetPublishedModal: React.FC<CbtResetPublishedModalProps> = ({
     });
   }, [schedules, searchQuery]);
 
-  // Format tanggal ke Bahasa Indonesia
+  // Format tanggal ke Bahasa Indonesia sesuai timezone tenant
   const formatScheduleDate = (dateStr?: string) => {
     if (!dateStr) return '-';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString('id-ID', {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-    } catch {
-      return dateStr;
-    }
+    return formatLocalDateIndo(dateStr);
   };
 
   const formatScheduleTime = (startStr?: string, endStr?: string) => {
     if (!startStr) return '-';
-    try {
-      const start = new Date(startStr).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      const end = endStr
-        ? new Date(endStr).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-        : '';
-      return end ? `${start} - ${end}` : start;
-    } catch {
-      return startStr;
-    }
+    const start = formatLocalTimeFromISO(startStr);
+    const end = endStr ? formatLocalTimeFromISO(endStr) : '';
+    const tzLabel = getTimezoneLabel(getTimezone());
+    return end ? `${start} - ${end} ${tzLabel}` : `${start} ${tzLabel}`;
   };
 
   return (

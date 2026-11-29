@@ -94,7 +94,7 @@ export async function registerPlugins(fastify: any) {
     },
     credentials: true,
     methods: ['GET','POST','PUT','PATCH','DELETE','OPTIONS'],
-    exposedHeaders: ['x-correlation-id', 'x-backend-node'],
+    exposedHeaders: ['x-correlation-id', 'x-backend-node', 'x-server-time', 'date'],
     allowedHeaders: [
       'Authorization',
       'Content-Type',
@@ -338,6 +338,7 @@ export async function registerMiddlewares(fastify: any, appendLog: (entry: any) 
         getNodeId();
       const workerInstance = process.env.NODE_APP_INSTANCE ?? '0';
       reply.header('x-backend-node', `${baseNodeId}-w${workerInstance}`);
+      reply.header('x-server-time', String(Date.now()));
     } catch {}
 
     const urlPath = getUrlPath(request.url);

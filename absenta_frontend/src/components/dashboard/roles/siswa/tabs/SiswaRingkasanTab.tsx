@@ -20,6 +20,10 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { UniversalKbmCard } from '@/components/dashboard/shared/kbm/UniversalKbmCard';
+import {
+  KbmOperationalNoticeBanner,
+  type KbmOperationalPeriodSummary,
+} from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
 import type { SiswaMonthStats, SiswaGamification, SiswaDisciplineItem } from '../types';
 
@@ -44,6 +48,7 @@ export interface SiswaRingkasanTabProps {
   onOpenLeaderboard: () => void;
   // Schedule data
   todayKbmSchedule: any[];
+  operationalPeriods?: KbmOperationalPeriodSummary[];
   isLoadingSchedule: boolean;
   // Discipline data
   disciplineHistory: SiswaDisciplineItem[];
@@ -72,6 +77,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
   studentName,
   onOpenLeaderboard,
   todayKbmSchedule,
+  operationalPeriods = [],
   isLoadingSchedule,
   disciplineHistory,
   totalPoinPrestasi,
@@ -512,6 +518,8 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </div>
           )}
 
+          <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
+
           <div className="space-y-3 overflow-y-auto max-h-[360px] custom-scrollbar pr-1">
             {isLoadingSchedule ? (
               <div className="text-xs text-slate-400 text-center py-6 animate-pulse">Memuat jadwal KBM...</div>
@@ -543,7 +551,9 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
               })
             ) : (
               <div className="text-center py-8 text-xs text-slate-400 font-medium">
-                Tidak ada jadwal KBM yang tercatat untuk hari ini.
+                {operationalPeriods.length > 0
+                  ? 'Jadwal KBM hari ini ditangguhkan sesuai informasi agenda/periode di atas.'
+                  : 'Tidak ada jadwal KBM yang tercatat untuk hari ini.'}
               </div>
             )}
           </div>

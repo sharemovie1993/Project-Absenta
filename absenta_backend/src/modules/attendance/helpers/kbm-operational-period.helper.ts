@@ -221,6 +221,13 @@ export async function resolveKbmOperationalFilter(
   let tenantKelasList: Array<{ id: string; tingkat: number }> = [];
 
   if (needsKelasLookup) {
+    const activeTp = hasBlokRule
+      ? await prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true },
+        })
+      : null;
+
     const [mapels, strukturs, kelasList] = await Promise.all([
       hasBlokRule
         ? prisma.mapel.findMany({
@@ -230,7 +237,11 @@ export async function resolveKbmOperationalFilter(
         : Promise.resolve([]),
       hasBlokRule
         ? prisma.strukturKurikulum.findMany({
-            where: { tenant_id: tenantId, is_active: true },
+            where: {
+              tenant_id: tenantId,
+              is_active: true,
+              ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+            },
             select: { mapel_id: true, tingkat: true, kelompok: true },
           })
         : Promise.resolve([]),

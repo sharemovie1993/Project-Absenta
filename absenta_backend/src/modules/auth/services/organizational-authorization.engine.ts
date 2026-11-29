@@ -324,6 +324,25 @@ export class OrganizationalAuthorizationEngine {
         capSet.add('hubin.absensi.recap');
       }
 
+      // Dynamic Pengawas / Proktor CBT Authorization:
+      // Guru yang terploting di jadwal ujian CBT sebagai Pengawas 1, Pengawas 2, atau Proktor
+      const pengawasCbtCount = await prisma.cbtJadwalUjian.count({
+        where: {
+          tenant_id: guru.tenant_id,
+          NOT: { nama_sesi: { contains: '[REMEDIAL', mode: 'insensitive' } },
+          OR: [
+            { setting_keamanan: { path: ['pengawas_1_id'], equals: guru.id } },
+            { setting_keamanan: { path: ['pengawas_2_id'], equals: guru.id } },
+            { setting_keamanan: { path: ['proktor_id'], equals: guru.id } },
+          ],
+        },
+      });
+
+      if (pengawasCbtCount > 0) {
+        capSet.add('cbt.sesi.monitor');
+        capSet.add('cbt.jadwal.view');
+      }
+
       // Dynamic Wali Kelas Otorisasi: Auto-grant Dapodik View & Walas Dashboard jika user adalah Wali Kelas
       if (ctx.positions.some(p => ['WALIKELAS', 'WALI_KELAS', 'WALI'].includes(p.code))) {
         capSet.add('academic.dapodik.view');

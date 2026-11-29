@@ -18,7 +18,12 @@ import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtJadwalUjian, CbtPesertaUjian, CbtBankSoal } from '@/types/cbt.types';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
-import { localDateTimeInputToISO } from '@/utils/attendance/time';
+import {
+  formatLocalDateTime,
+  getServerNowDate,
+  getServerNowMs,
+  localDateTimeInputToISO,
+} from '@/utils/attendance/time';
 import { CbtMultiClassRemedialModal } from './CbtMultiClassRemedialModal';
 
 interface CbtRemedialModalProps {
@@ -138,15 +143,12 @@ export const CbtRemedialModal: React.FC<CbtRemedialModalProps> = ({
           : '[REMEDIAL]';
       setSessionName(`${prefix} ${cleanOriginal}`);
 
-      // Default waktu: mulai sekarang, berakhir besok
-      const now = new Date();
-      const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const formatInputDate = (d: Date) =>
-        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      // Default waktu: mulai sekarang, berakhir besok (menggunakan jam server & zona waktu tenant)
+      const now = getServerNowDate();
+      const tomorrow = new Date(getServerNowMs() + 24 * 60 * 60 * 1000);
 
-      setStartDateInput(formatInputDate(now));
-      setEndDateInput(formatInputDate(tomorrow));
+      setStartDateInput(formatLocalDateTime(now));
+      setEndDateInput(formatLocalDateTime(tomorrow));
     }
   }, [isOpen, jadwal, susulanPeserta.length, belowKktp.length]);
 

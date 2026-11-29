@@ -354,7 +354,7 @@ export async function updateSiswaCommand(
   }
 
   if (hasChanges) {
-    const stringFields = ['nis', 'nisn', 'nik', 'no_hp', 'no_rfid', 'nama_siswa', 'alamat', 'tempat_lahir'];
+    const stringFields = ['nis', 'nisn', 'nik', 'no_kk', 'no_hp', 'no_rfid', 'nama_siswa', 'alamat', 'tempat_lahir'];
     stringFields.forEach(field => {
       if (dataToUpdate[field] !== undefined && dataToUpdate[field] !== null) {
         let val = String(dataToUpdate[field]).trim();

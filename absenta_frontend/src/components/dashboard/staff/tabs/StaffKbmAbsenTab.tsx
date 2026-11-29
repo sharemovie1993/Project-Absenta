@@ -24,6 +24,10 @@ import { Button } from '../../../ui';
 import { cn } from '../../../../lib/utils';
 import { getTeacherStatusMeta, getSessionStatusMeta } from '../../../../utils/kbm-normalizer';
 import { UniversalKbmCard } from '../../../dashboard/shared/kbm/UniversalKbmCard';
+import {
+  KbmOperationalNoticeBanner,
+  type KbmOperationalPeriodSummary,
+} from '../../../dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { RekapJurnalPanel } from '../kbm/RekapJurnalPanel';
 import { PerangkatAjarPanel } from '../kbm/PerangkatAjarPanel';
 import { JadwalInvalPanel } from '../kbm/JadwalInvalPanel';
@@ -83,6 +87,7 @@ interface StaffKbmAbsenTabProps {
   guruId?: string;
   guruNama?: string;
   timelineItems: TimelineItem[];
+  operationalPeriods?: KbmOperationalPeriodSummary[];
   isLoadingTimeline?: boolean;
   onRefreshTimeline?: () => void;
 }
@@ -91,6 +96,7 @@ export const StaffKbmAbsenTab: React.FC<StaffKbmAbsenTabProps> = ({
   guruId,
   guruNama,
   timelineItems = [],
+  operationalPeriods = [],
   isLoadingTimeline = false,
   onRefreshTimeline,
 }) => {
@@ -470,6 +476,8 @@ export const StaffKbmAbsenTab: React.FC<StaffKbmAbsenTabProps> = ({
           </div>
         </div>
 
+        <KbmOperationalNoticeBanner periods={operationalPeriods} />
+
         {timelineItems.length === 0 ? (
           <div className="py-6 px-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800/80 text-center space-y-2">
             <div className="w-9 h-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
@@ -477,7 +485,11 @@ export const StaffKbmAbsenTab: React.FC<StaffKbmAbsenTabProps> = ({
             </div>
             <div className="space-y-0.5">
               <h4 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">Tidak Ada Jadwal Mengajar Hari Ini</h4>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">Anda tidak memiliki jam KBM terdaftar untuk hari ini.</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {operationalPeriods.length > 0
+                  ? 'Jadwal KBM hari ini ditangguhkan oleh periode operasional aktif di atas.'
+                  : 'Anda tidak memiliki jam KBM terdaftar untuk hari ini.'}
+              </p>
             </div>
           </div>
         ) : (

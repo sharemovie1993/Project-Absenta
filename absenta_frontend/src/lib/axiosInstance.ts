@@ -227,12 +227,19 @@ axiosInstance.interceptors.response.use(
         window.dispatchEvent(new CustomEvent('absenta:backend-node', { detail: nodeStr }));
       }
 
-      // Hitung perbedaan waktu antara Client dan Server untuk mencegah bug deteksi offline akibat clock drift
+      // Hitung perbedaan waktu antara Client dan Server (prioritaskan x-server-time berpresisi milidetik)
+      const rawServerTimeHeader =
+        (headers as any)['x-server-time'] ??
+        (headers as any)['X-Server-Time'];
       const serverDateHeader = headers.date || (headers as any)['Date'];
-      if (serverDateHeader && typeof window !== 'undefined') {
-        const serverTime = new Date(serverDateHeader).getTime();
-        if (!isNaN(serverTime)) {
-          (window as any).__SERVER_TIME_OFFSET__ = Date.now() - serverTime;
+      if (typeof window !== 'undefined') {
+        const parsedServerMs = rawServerTimeHeader
+          ? Number(rawServerTimeHeader)
+          : serverDateHeader
+          ? new Date(serverDateHeader).getTime()
+          : NaN;
+        if (Number.isFinite(parsedServerMs) && parsedServerMs > 0) {
+          (window as any).__SERVER_TIME_OFFSET__ = Date.now() - parsedServerMs;
         }
       }
     } catch {
@@ -241,6 +248,23 @@ axiosInstance.interceptors.response.use(
     return response;
   },
   async (error) => {
+    try {
+      const errHeaders = error?.response?.headers || {};
+      const rawServerTimeHeader = errHeaders['x-server-time'] ?? errHeaders['X-Server-Time'];
+      const serverDateHeader = errHeaders.date || errHeaders['Date'];
+      if (typeof window !== 'undefined') {
+        const parsedServerMs = rawServerTimeHeader
+          ? Number(rawServerTimeHeader)
+          : serverDateHeader
+          ? new Date(serverDateHeader).getTime()
+          : NaN;
+        if (Number.isFinite(parsedServerMs) && parsedServerMs > 0) {
+          (window as any).__SERVER_TIME_OFFSET__ = Date.now() - parsedServerMs;
+        }
+      }
+    } catch {
+      void 0;
+    }
     const originalRequest = error.config;
     const url = originalRequest?.url || '';
     const method = String(originalRequest?.method || 'GET').toUpperCase();

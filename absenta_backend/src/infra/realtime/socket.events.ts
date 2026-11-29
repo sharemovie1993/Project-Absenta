@@ -23,7 +23,39 @@ import { appLogger } from '../../utils/app-logger';
 const PM2_ID = process.env.pm_id ?? process.env.PM2_INSTANCE_ID ?? null;
 const IS_PRIMARY_SUBSCRIBER = PM2_ID === null || PM2_ID === '0';
 
-export function setupSocketEvents(io: Server, _ioApi: Server) {
+let activeIo: Server | null = null;
+let activeIoApi: Server | null = null;
+
+/**
+ * Fallback lokal ketika Redis tidak aktif (misal mode dev single-node).
+ * Emit menggunakan `.local` ke seluruh socket lokal pada instance io dan ioApi.
+ */
+export function emitLocalCbtStateUpdate(payload: Record<string, any>) {
+  if (!payload?.tenant_id) return;
+  const room = `tenant:${payload.tenant_id}`;
+  activeIo?.local.to(room).emit('cbt_state_update', payload);
+  activeIoApi?.local.to(room).emit('cbt_state_update', payload);
+}
+
+/**
+ * Fallback lokal ketika Redis tidak aktif untuk pembaruan Periode Operasional KBM (PKL / Blok / Non-KBM).
+ */
+export function emitLocalKbmOperationalUpdate(payload: {
+  tenant_id: string;
+  reason?: string;
+  timestamp: number;
+}) {
+  if (!payload?.tenant_id) return;
+  const room = `tenant:${payload.tenant_id}`;
+  activeIo?.local.to(room).emit('sesi_status_update', payload);
+  activeIo?.local.to(room).emit('kbm_operational_period_update', payload);
+  activeIoApi?.local.to(room).emit('sesi_status_update', payload);
+  activeIoApi?.local.to(room).emit('kbm_operational_period_update', payload);
+}
+
+export function setupSocketEvents(io: Server, ioApi: Server) {
+  activeIo = io;
+  activeIoApi = ioApi;
   const redisUrl = getRedisUrl();
   const sub = createClient({ url: redisUrl });
 
@@ -152,21 +184,49 @@ export function setupSocketEvents(io: Server, _ioApi: Server) {
         const { CbtTestEngineService } = await import('../../modules/cbt/services/cbt-test-engine.service');
         const { clearDashboardActionHubCache } = await import('../../modules/dashboard/services/sub/dashboard-action-hub.service');
 
-        // [B] Semua worker: bersihkan in-memory cache lokal masing-masing
+        // [B] Semua worker di semua node: bersihkan in-memory cache lokal masing-masing
         CbtTestEngineService.invalidateClassExamsCache(payload.tenant_id);
         clearDashboardActionHubCache(payload.tenant_id);
 
-        // [A] Hanya primary: emit Socket.IO event ke client
-        // Redis Adapter otomatis forward ke semua node → semua client terima 1× event
+        // [A] Multi-node & multi-worker safe broadcast:
+        // Setiap worker memanggil `.local.to(room).emit(...)` pada `io` dan `ioApi`
+        // tanpa relay Redis Adapter sehingga tidak ada duplikat antar node/worker dan tidak butuh leader election.
+        const room = `tenant:${payload.tenant_id}`;
+        io.local.to(room).emit('cbt_state_update', payload);
+        ioApi.local.to(room).emit('cbt_state_update', payload);
         if (IS_PRIMARY_SUBSCRIBER) {
-          io.to(`tenant:${payload.tenant_id}`).emit('cbt_state_update', payload);
           appLogger.info(
-            { tenant_id: payload.tenant_id, reason: payload.reason },
+            {
+              tenant_id: payload.tenant_id,
+              reason: payload.reason,
+              jadwal_count: Array.isArray(payload.jadwal_ids) ? payload.jadwal_ids.length : 0,
+            },
             'ws_events.cbt_state_update_emitted'
           );
         }
       } catch (e) {
         appLogger.error({ error: (e as any)?.message }, 'ws_events.cbt_state_update_error');
+      }
+    });
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // KBM Operational Period Updates (PKL / KBM Sistem Blok / Agenda Non-KBM)
+    // ─────────────────────────────────────────────────────────────────────────
+    sub.subscribe('events:kbm_operational_period_update', async (message) => {
+      try {
+        const payload = JSON.parse(message);
+        if (!payload?.tenant_id) return;
+
+        const { clearDashboardActionHubCache } = await import('../../modules/dashboard/services/sub/dashboard-action-hub.service');
+        clearDashboardActionHubCache(payload.tenant_id);
+
+        const room = `tenant:${payload.tenant_id}`;
+        io.local.to(room).emit('sesi_status_update', payload);
+        io.local.to(room).emit('kbm_operational_period_update', payload);
+        ioApi.local.to(room).emit('sesi_status_update', payload);
+        ioApi.local.to(room).emit('kbm_operational_period_update', payload);
+      } catch (e) {
+        appLogger.error({ error: (e as any)?.message }, 'ws_events.kbm_operational_period_error');
       }
     });
 

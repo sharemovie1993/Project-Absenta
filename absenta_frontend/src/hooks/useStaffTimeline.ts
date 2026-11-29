@@ -48,6 +48,14 @@ export const useStaffTimeline = (guruId?: string, options?: { enabled?: boolean 
     return items.map((item: any) => normalizeFromSesiAbsensi(item));
   }, [timelineRes]);
 
+  const operationalPeriods = useMemo(() => {
+    const rawPeriods =
+      (timelineRes as any)?.data?.operational_periods ||
+      (timelineRes as any)?.operational_periods ||
+      [];
+    return Array.isArray(rawPeriods) ? rawPeriods : [];
+  }, [timelineRes]);
+
   // Sockets untuk update real-time (Anti-Thundering Herd: Debounced Guard)
   useEffect(() => {
     if (!guruId) return;
@@ -63,6 +71,7 @@ export const useStaffTimeline = (guruId?: string, options?: { enabled?: boolean 
     subscribe(`sesi:created:${guruId}`, handleSesiChange);
     subscribe(`sesi:updated:${guruId}`, handleSesiChange);
     subscribe('sesi_status_update', handleSesiChange);
+    subscribe('kbm_operational_period_update', handleSesiChange);
     subscribe('absen_guru_update', handleSesiChange);
 
     return () => {
@@ -70,12 +79,14 @@ export const useStaffTimeline = (guruId?: string, options?: { enabled?: boolean 
       unsubscribe(`sesi:created:${guruId}`, handleSesiChange);
       unsubscribe(`sesi:updated:${guruId}`, handleSesiChange);
       unsubscribe('sesi_status_update', handleSesiChange);
+      unsubscribe('kbm_operational_period_update', handleSesiChange);
       unsubscribe('absen_guru_update', handleSesiChange);
     };
   }, [guruId, subscribe, unsubscribe, refetch]);
 
   return {
     timelineItems,
+    operationalPeriods,
     isLoading,
     refetch,
     impact: {

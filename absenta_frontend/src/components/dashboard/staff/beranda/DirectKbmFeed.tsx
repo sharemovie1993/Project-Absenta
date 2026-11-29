@@ -20,6 +20,10 @@ import { selfieGuruKegiatan } from '@/api/attendance/unifiedKegiatan.api';
 import { toLocalDate, formatLocalDateTime, getVirtualDate } from '@/utils/attendance/time';
 import { SesiAttendanceList, type SesiAttendanceRecord } from '@/components/attendance/sesi/SesiAttendanceList';
 import { UniversalKbmCard } from '@/components/dashboard/shared/kbm/UniversalKbmCard';
+import {
+  KbmOperationalNoticeBanner,
+  type KbmOperationalPeriodSummary,
+} from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { BukaSesiFotoModal } from '../modals/BukaSesiFotoModal';
 import { PhotoPreviewModal } from '@/components/dashboard/shared/kbm/PhotoPreviewModal';
 import { BahanAjarReaderModal } from '@/components/kurikulum/bahan-ajar/BahanAjarReaderModal';
@@ -30,6 +34,7 @@ import { useTeacherSesiScanner } from '@/hooks/attendance/useTeacherSesiScanner'
 
 export interface DirectKbmFeedProps {
   timelineItems: TimelineItem[];
+  operationalPeriods?: KbmOperationalPeriodSummary[];
   guruNama?: string;
   guruId?: string;
   onOpenAttendance?: (item: TimelineItem) => void;
@@ -41,6 +46,7 @@ export interface DirectKbmFeedProps {
 
 export const DirectKbmFeed: React.FC<DirectKbmFeedProps> = React.memo(({
   timelineItems = [],
+  operationalPeriods = [],
   guruNama,
   guruId,
   onOpenAttendance,
@@ -225,17 +231,22 @@ export const DirectKbmFeed: React.FC<DirectKbmFeedProps> = React.memo(({
 
   if (timelineItems.length === 0) {
     return (
-      <HubCard className={className} bodyClassName="text-center py-7 px-4 space-y-1.5">
-        <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-1">
-          <BookOpen size={16} />
-        </div>
-        <h4 className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200">
-          Tidak Ada Jadwal KBM Hari Ini
-        </h4>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">
-          Jadwal Anda bersih atau hari ini merupakan hari libur/kegiatan khusus.
-        </p>
-      </HubCard>
+      <div className={cn('space-y-2.5 w-full', className)}>
+        <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
+        <HubCard bodyClassName="text-center py-7 px-4 space-y-1.5">
+          <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-1">
+            <BookOpen size={16} />
+          </div>
+          <h4 className="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-200">
+            Tidak Ada Jadwal KBM Hari Ini
+          </h4>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+            {operationalPeriods.length > 0
+              ? 'Jadwal KBM Anda hari ini ditangguhkan oleh periode operasional di atas.'
+              : 'Jadwal Anda bersih atau hari ini merupakan hari libur/kegiatan khusus.'}
+          </p>
+        </HubCard>
+      </div>
     );
   }
 
@@ -244,6 +255,7 @@ export const DirectKbmFeed: React.FC<DirectKbmFeedProps> = React.memo(({
 
   return (
     <div className={cn("space-y-3 w-full", className)}>
+      <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
       {/* ── BANNER JIKA SELURUH KBM SUDAH TUNTAS ── */}
       {isAllDone && (
         <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-between gap-2 text-xs">

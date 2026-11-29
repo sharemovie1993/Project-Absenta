@@ -93,6 +93,7 @@ export class CbtSettingsService {
       const { clearDashboardActionHubCache } = await import('../../dashboard/services/sub/dashboard-action-hub.service');
       CbtTestEngineService.invalidateClassExamsCache(tenantId);
       clearDashboardActionHubCache(tenantId);
+      const statePayload = { tenant_id: tenantId, reason, timestamp: Date.now() };
       const redis = getRedisConnection();
       if (redis) {
         const keys = await redis.keys(`cbt:${tenantId}:my-exams-meta:*`).catch(() => [] as string[]);
@@ -102,11 +103,11 @@ export class CbtSettingsService {
           }
         }
         await redis
-          .publish(
-            'events:cbt_state_update',
-            JSON.stringify({ tenant_id: tenantId, reason, timestamp: Date.now() })
-          )
+          .publish('events:cbt_state_update', JSON.stringify(statePayload))
           .catch(() => null);
+      } else {
+        const { emitLocalCbtStateUpdate } = await import('../../../infra/realtime/socket.events');
+        emitLocalCbtStateUpdate(statePayload);
       }
     } catch {
       // Abaikan jika Redis / engine cache tidak tersedia
@@ -727,6 +728,7 @@ export class CbtSettingsService {
     }
 
     await prisma.cbtEvent.deleteMany({ where: { tenant_id: tenantId, id: eventId } });
+    await this.invalidateCbtEngineMetaCache(tenantId, 'event_deleted');
 
     return { success: true, message: 'Event CBT berhasil dihapus' };
   }
@@ -933,6 +935,8 @@ export class CbtSettingsService {
         target_semester_id: targetSemId,
       });
     }
+
+    await this.invalidateCbtEngineMetaCache(tenantId, 'event_rollover');
 
     return {
       event: updatedTarget,

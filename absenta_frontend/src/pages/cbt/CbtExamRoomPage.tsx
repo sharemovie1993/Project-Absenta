@@ -50,6 +50,7 @@ import { UniversalStudentIdentity } from '@/components/common/UniversalStudentId
 import { ErrorBoundary as InfraErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
+import { getServerNowMs, syncServerClockFromTimestamp } from '@/utils/attendance/time';
 import toast from 'react-hot-toast';
 
 const CBT_SESSION_STORAGE_KEY = 'cbt_active_exam_session_v1';
@@ -136,6 +137,48 @@ export default function CbtExamRoomPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const isSubmittingRef = useRef(false);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const deadlineEpochMsRef = useRef<number | null>(null);
+  const forceAutoSubmitRef = useRef<() => void>(() => {});
+
+  const applyServerTiming = useCallback(
+    (params: {
+      sisaWaktuDetik?: number | null;
+      deadlineAt?: string | null;
+      serverTime?: string | null;
+      forceSnap?: boolean;
+    }) => {
+      if (params.serverTime) {
+        syncServerClockFromTimestamp(params.serverTime);
+      }
+      const serverNowMs = getServerNowMs();
+      const parsedDeadlineMs = params.deadlineAt ? new Date(params.deadlineAt).getTime() : NaN;
+      const nextDeadlineMs = Number.isFinite(parsedDeadlineMs)
+        ? parsedDeadlineMs
+        : typeof params.sisaWaktuDetik === 'number' && Number.isFinite(params.sisaWaktuDetik)
+        ? serverNowMs + Math.max(0, params.sisaWaktuDetik) * 1000
+        : null;
+
+      if (nextDeadlineMs !== null) {
+        if (
+          params.forceSnap ||
+          deadlineEpochMsRef.current === null ||
+          Math.abs(deadlineEpochMsRef.current - nextDeadlineMs) >= 2000 ||
+          nextDeadlineMs <= serverNowMs
+        ) {
+          deadlineEpochMsRef.current = nextDeadlineMs;
+        }
+      }
+
+      if (deadlineEpochMsRef.current !== null) {
+        const remaining = Math.max(0, Math.ceil((deadlineEpochMsRef.current - getServerNowMs()) / 1000));
+        setSisaWaktuDetik(remaining);
+        if (remaining <= 0 && !isSubmittingRef.current) {
+          forceAutoSubmitRef.current();
+        }
+      }
+    },
+    []
+  );
 
   // Network listener
   useEffect(() => {
@@ -188,7 +231,12 @@ export default function CbtExamRoomPage() {
 
             const loadedSoal = res.soal || [];
             setSoalList(loadedSoal);
-            setSisaWaktuDetik(res.sisa_waktu_detik || res.durasi_menit * 60);
+            applyServerTiming({
+              sisaWaktuDetik: res.sisa_waktu_detik ?? res.durasi_menit * 60,
+              deadlineAt: res.deadline_at,
+              serverTime: res.server_time,
+              forceSnap: true,
+            });
             setMaxViolations(res.setting_keamanan?.max_tab_switches || 3);
 
             // Muat jawaban lokal & server
@@ -368,7 +416,12 @@ export default function CbtExamRoomPage() {
 
       const loadedSoal = res.soal || [];
       setSoalList(loadedSoal);
-      setSisaWaktuDetik(res.sisa_waktu_detik || res.durasi_menit * 60);
+      applyServerTiming({
+        sisaWaktuDetik: res.sisa_waktu_detik ?? res.durasi_menit * 60,
+        deadlineAt: res.deadline_at,
+        serverTime: res.server_time,
+        forceSnap: true,
+      });
       setMaxViolations(res.setting_keamanan?.max_tab_switches || 3);
 
       // Muat jawaban yang tersimpan dari IndexedDB lokal atau server
@@ -429,7 +482,12 @@ export default function CbtExamRoomPage() {
 
       const loadedSoal = res.soal || [];
       setSoalList(loadedSoal);
-      setSisaWaktuDetik(res.sisa_waktu_detik || res.durasi_menit * 60);
+      applyServerTiming({
+        sisaWaktuDetik: res.sisa_waktu_detik ?? res.durasi_menit * 60,
+        deadlineAt: res.deadline_at,
+        serverTime: res.server_time,
+        forceSnap: true,
+      });
       setCurrentIdx(0);
       toast.success('Soal berhasil dimuat ulang!');
     } catch (err: any) {
@@ -439,25 +497,31 @@ export default function CbtExamRoomPage() {
     }
   };
 
-  // 3. Countdown Timer Interval (Aman dari infinite re-trigger)
+  // 3. Countdown Timer Interval (Server-Anchored & Drift-Proof)
   useEffect(() => {
-    if (step !== 'EXAM_ROOM' || sisaWaktuDetik <= 0) return;
+    if (step !== 'EXAM_ROOM') return;
 
-    const interval = setInterval(() => {
-      setSisaWaktuDetik((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (!isSubmittingRef.current) {
-            handleForceAutoSubmit();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const tick = () => {
+      if (deadlineEpochMsRef.current === null) return;
+      const remaining = Math.max(0, Math.ceil((deadlineEpochMsRef.current - getServerNowMs()) / 1000));
+      setSisaWaktuDetik(remaining);
+      if (remaining <= 0 && !isSubmittingRef.current) {
+        forceAutoSubmitRef.current();
+      }
+    };
 
-    return () => clearInterval(interval);
-  }, [step, sisaWaktuDetik]);
+    tick();
+    const interval = setInterval(tick, 1000);
+    const handleWakeSync = () => {
+      if (!document.hidden) tick();
+    };
+    document.addEventListener('visibilitychange', handleWakeSync);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleWakeSync);
+    };
+  }, [step]);
 
   // 3b. Preload gambar untuk soal berikutnya (agar perpindahan soal 0ms tanpa jeda loading gambar)
   useEffect(() => {
@@ -562,9 +626,14 @@ export default function CbtExamRoomPage() {
 
       if (answersArray.length > 0 && jadwalId && navigator.onLine) {
         try {
-          await cbtApi.syncAnswers(jadwalId, {
+          const syncRes = await cbtApi.syncAnswers(jadwalId, {
             jawaban: answersArray,
             sisa_waktu_detik: currentSisaWaktu,
+          });
+          applyServerTiming({
+            sisaWaktuDetik: syncRes?.server_sisa_waktu_detik,
+            deadlineAt: syncRes?.deadline_at,
+            serverTime: syncRes?.server_time,
           });
           await cbtOfflineStorage.markAnswersSynced(jadwalId, studentId || 'siswa');
           setSyncStatus('synced');
@@ -575,9 +644,9 @@ export default function CbtExamRoomPage() {
         setSyncStatus('synced');
       }
     }, 1200);
-  }, [jadwalId, studentId, flushCurrentQuestionTime]);
+  }, [jadwalId, studentId, flushCurrentQuestionTime, applyServerTiming]);
 
-  // 4b. Background Safety Sync Heartbeat ke Redis setiap 20 detik
+  // 4b. Background Safety Sync Heartbeat + Kalibrasi Timer ke Server setiap 20 detik
   useEffect(() => {
     if (step !== 'EXAM_ROOM' || !jadwalId) return;
 
@@ -598,13 +667,20 @@ export default function CbtExamRoomPage() {
         })
       );
 
-      if (answersArray.length > 0 && navigator.onLine) {
+      if (navigator.onLine) {
         try {
-          await cbtApi.syncAnswers(jadwalId, {
+          const syncRes = await cbtApi.syncAnswers(jadwalId, {
             jawaban: answersArray,
             sisa_waktu_detik: currentSisaWaktu,
           });
-          await cbtOfflineStorage.markAnswersSynced(jadwalId, studentId || 'siswa');
+          applyServerTiming({
+            sisaWaktuDetik: syncRes?.server_sisa_waktu_detik,
+            deadlineAt: syncRes?.deadline_at,
+            serverTime: syncRes?.server_time,
+          });
+          if (answersArray.length > 0) {
+            await cbtOfflineStorage.markAnswersSynced(jadwalId, studentId || 'siswa');
+          }
           setSyncStatus('synced');
         } catch {
           // Gagal sync sementara tidak masalah karena IndexedDB sudah memegang data secara aman
@@ -613,7 +689,7 @@ export default function CbtExamRoomPage() {
     }, 20000);
 
     return () => clearInterval(syncInterval);
-  }, [step, jadwalId, studentId, flushCurrentQuestionTime]);
+  }, [step, jadwalId, studentId, flushCurrentQuestionTime, applyServerTiming]);
 
   // 5. Anti-Cheat Security Watchers (Tab Switch & Fullscreen Exit)
   useEffect(() => {
@@ -768,6 +844,7 @@ export default function CbtExamRoomPage() {
   const handleForceAutoSubmit = async () => {
     await executeFinalSubmit();
   };
+  forceAutoSubmitRef.current = handleForceAutoSubmit;
 
   const executeFinalSubmit = async () => {
     if (isSubmittingRef.current) return;

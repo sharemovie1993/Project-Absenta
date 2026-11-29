@@ -4,6 +4,8 @@ import { DashboardCommonHelper } from './dashboard-common.helper';
 import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { HubinPenilaianService } from '@/modules/hubin/services/sub/hubin-penilaian.service';
 import { AttendanceRuleEngine } from '@/domain/attendance/AttendanceRuleEngine';
+import { getTenantTimezone } from '@/utils/timezone.utils';
+import { resolveKbmOperationalFilter } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 
 export interface KaprogDashboardOptions {
   targetJurusanId?: string;
@@ -32,7 +34,11 @@ export class DashboardKaprogStatsService {
       return cached.data;
     }
     const now = new Date();
-    const { startOfDay: todayStart, endOfDay: todayEnd } = await this.helper.resolveDayRange(tenantId);
+    const [{ startOfDay: todayStart, endOfDay: todayEnd }, tz] = await Promise.all([
+      this.helper.resolveDayRange(tenantId),
+      getTenantTimezone(tenantId),
+    ]);
+    const todayDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now);
 
     // ------------------------------------------------------------------------
     // 1. Resolve Konteks Akademik (Tahun Pelajaran & Semester Aktif)
@@ -126,7 +132,8 @@ export class DashboardKaprogStatsService {
       activeLeavesToday,
       absenGuruToday,
       sarprasAssets,
-      activeLoansCount
+      activeLoansCount,
+      kbmOpFilter
     ] = await Promise.all([
       // 3.1 Daftar Kelas Rombel di Jurusan ini
       prisma.kelas.findMany({
@@ -195,7 +202,8 @@ export class DashboardKaprogStatsService {
           Kelas: {
             select: {
               id: true,
-              nama_kelas: true
+              nama_kelas: true,
+              tingkat: true
             }
           },
           MasterRuangan: {
@@ -284,7 +292,10 @@ export class DashboardKaprogStatsService {
             Asset: { Location: { unit_id: jurusanId } }
           } : {})
         }
-      }).catch(() => 0)
+      }).catch(() => 0),
+
+      // 3.9 Filter Operasional KBM Hari Ini (PKL, KBM Sistem Blok, Agenda Non-KBM / Auto-Sync CBT)
+      resolveKbmOperationalFilter(tenantId, todayDateStr)
     ]);
 
     // ------------------------------------------------------------------------
@@ -905,6 +916,9 @@ export class DashboardKaprogStatsService {
     const classScheduleMap = new Map<string, any[]>();
 
     jadwalKbmList.forEach(item => {
+      if (item.hari === currentDay && kbmOpFilter.checkSchedule(item).suspended) {
+        return;
+      }
       const kId = item.kelas_id || 'UNKNOWN';
       if (!classScheduleMap.has(kId)) classScheduleMap.set(kId, []);
       classScheduleMap.get(kId)!.push(item);

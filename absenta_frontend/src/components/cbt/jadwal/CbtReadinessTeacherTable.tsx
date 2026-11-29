@@ -15,6 +15,7 @@ import type { CbtBankSoal } from '@/types/cbt.types';
 import { formatTingkatRomawi } from '../bank-soal/cbtAsesmenHelper';
 import { AuditedTargetItem, formatNudgeMinutesAgo } from './cbtMgmpHelper';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { formatLocalTimeFromISO, getTimezone, getTimezoneLabel } from '@/utils/attendance/time';
 
 interface CbtReadinessTeacherTableProps {
   items: AuditedTargetItem[];
@@ -324,7 +325,7 @@ export const CbtReadinessTeacherTable: React.FC<CbtReadinessTeacherTableProps> =
                           <div className="flex items-center gap-1">
                             <span
                               className="inline-flex items-center gap-1 py-1 px-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-800 text-[10px] font-bold"
-                              title={`Diingatkan oleh ${target.nudgeMeta?.sent_by} pada ${new Date(target.nudgeMeta!.sent_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`}
+                              title={`Diingatkan oleh ${target.nudgeMeta?.sent_by} pada ${formatLocalTimeFromISO(target.nudgeMeta!.sent_at)} ${getTimezoneLabel(getTimezone())}`}
                             >
                               <CheckCircle2 size={11} className="text-amber-600 dark:text-amber-400" />
                               <span>Di-WA ({nudgeTimeAgo})</span>

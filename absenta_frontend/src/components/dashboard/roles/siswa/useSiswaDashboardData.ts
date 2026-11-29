@@ -902,6 +902,11 @@ export function useSiswaDashboardData(activeTab: string = 'ringkasan') {
     myRank,
     kelasLeaderboardStudents: kelasLeaderboardRes?.data?.students || [],
     todayKbmSchedule,
+    operationalPeriods: Array.isArray((scheduleRes as any)?.data?.operational_periods)
+      ? (scheduleRes as any).data.operational_periods
+      : Array.isArray((scheduleRes as any)?.operational_periods)
+      ? (scheduleRes as any).operational_periods
+      : [],
     isLoadingSchedule,
     sessionAttendanceHistory,
     calendarGridData,
