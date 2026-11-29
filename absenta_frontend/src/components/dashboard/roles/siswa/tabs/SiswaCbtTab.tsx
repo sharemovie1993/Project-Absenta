@@ -1909,9 +1909,27 @@ export const SiswaCbtTab: React.FC = () => {
             </div>
 
             {selectedDetailItem.guru && (
-              <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-500">Guru Pengampu:</span>
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{selectedDetailItem.guru}</span>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-2">
+                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                  Guru Pengampu
+                </span>
+                <div className="flex items-center gap-2.5 bg-white dark:bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-200/80 dark:border-slate-700/70">
+                  <ProctorAvatar
+                    nama={selectedDetailItem.guru}
+                    foto={(selectedDetailItem as any).guru_foto}
+                    size="md"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {selectedDetailItem.guru}
+                    </p>
+                    {(selectedDetailItem as any).guru_nip && (
+                      <p className="text-[10px] font-mono text-slate-500">
+                        {(selectedDetailItem as any).guru_nip}
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
             )}
 

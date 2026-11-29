@@ -162,13 +162,13 @@ export class CbtTestEngineService {
             tingkat: true,
             jumlah_soal: true,
             Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
-            Guru: { select: { id: true, nama_guru: true } },
+            Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
             UnitPengajaran: {
               select: {
                 id: true,
                 nama_unit: true,
                 guru_id: true,
-                Guru: { select: { id: true, nama_guru: true } },
+                Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
               },
             },
           },
@@ -283,10 +283,10 @@ export class CbtTestEngineService {
     const data = await prisma.guruMapel.findMany({
       where: { tenant_id: tenantId, kelas_id: kelasId },
       include: {
-        Guru: { select: { id: true, nama_guru: true } },
+        Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
         UnitPengajaran: {
           where: { is_active: true },
-          select: { id: true, nama_unit: true, guru_id: true, Guru: { select: { id: true, nama_guru: true } } },
+          select: { id: true, nama_unit: true, guru_id: true, Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } } },
         },
       },
     });
@@ -431,11 +431,13 @@ export class CbtTestEngineService {
 
     // 3. Pemetaan Guru Mapel Kelas Siswa (Smart Class Teacher & Collaboration Mapel Resolution)
     const classTeacherByMapelId = new Map<string, string>();
+    const classTeacherObjByMapelId = new Map<string, { id?: string; nama_guru?: string; nip?: string | null; foto?: string | null }>();
     const collabMapelIdSet = new Set<string>();
     const collabTeachersByMapelId = new Map<string, string[]>();
     for (const gm of classGuruMapels) {
       if (gm.mapel_id && gm.Guru?.nama_guru) {
         classTeacherByMapelId.set(gm.mapel_id, gm.Guru.nama_guru);
+        classTeacherObjByMapelId.set(gm.mapel_id, gm.Guru);
       }
       if (gm.teaching_mode === 'COLLABORATION' && gm.mapel_id) {
         collabMapelIdSet.add(gm.mapel_id);
@@ -528,6 +530,10 @@ export class CbtTestEngineService {
 
         const collabTeamNames = targetMapelId ? collabTeachersByMapelId.get(targetMapelId) || [] : [];
         const classSubjectTeacher = targetMapelId ? classTeacherByMapelId.get(targetMapelId) : null;
+        const classSubjectTeacherObj = targetMapelId ? classTeacherObjByMapelId.get(targetMapelId) : null;
+        const resolvedGuruObj = isKuisUnit
+          ? j.BankSoal?.UnitPengajaran?.Guru || classSubjectTeacherObj || j.BankSoal?.Guru || null
+          : classSubjectTeacherObj || j.BankSoal?.Guru || null;
         const resolvedGuru = isKuisUnit
           ? unitTeacherName || classSubjectTeacher || j.BankSoal?.Guru?.nama_guru || null
           : isKolaborasi && collabTeamNames.length > 1
@@ -605,6 +611,8 @@ export class CbtTestEngineService {
           tahun_ajaran: j.TahunPelajaran?.tahun || null,
           semester: j.Semester?.nama_semester || null,
           guru: resolvedGuru,
+          guru_foto: resolvedGuruObj?.foto || null,
+          guru_nip: resolvedGuruObj?.nip || null,
           pengawas_nama: pengawasNamaDisplay,
           pengawas_foto: pengawasFotoDisplay,
           pengawas_list: pengawasList,
