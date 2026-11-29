@@ -410,9 +410,15 @@ export default function FloatingMessenger() {
       )}
 
       <div ref={messengerContainerRef} className="fixed bottom-20 right-4 lg:bottom-4 lg:right-6 z-50 flex flex-col items-end">
-        {/* ── POPUP MESSENGER WINDOW (Full-Page di HP, Floating Blur Backdrop di Desktop) ── */}
+        {/* ── POPUP MESSENGER WINDOW (Safe-Area Floating Sheet di HP agar tidak menabrak status bar/baterai, Floating Card di Desktop) ── */}
         {isOpen && (
-          <div className="fixed inset-0 sm:static sm:mb-2.5 w-full h-full sm:w-[390px] sm:h-[520px] bg-white dark:bg-[#111b21] rounded-none sm:rounded-2xl shadow-2xl border-0 sm:border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-in fade-in sm:slide-in-from-bottom-4 duration-200 z-50">
+          <div
+            className="fixed inset-x-2.5 sm:inset-auto sm:static sm:mb-2.5 w-auto sm:w-[390px] h-auto sm:h-[520px] bg-white dark:bg-[#111b21] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden animate-in fade-in sm:slide-in-from-bottom-4 duration-200 z-50"
+            style={{
+              top: 'max(env(safe-area-inset-top, 0px), 16px)',
+              bottom: 'max(env(safe-area-inset-bottom, 0px), 16px)',
+            }}
+          >
             {/* Messenger Top Header Bar */}
             <div className="px-3.5 py-2.5 bg-gradient-to-r from-[#075e54] to-[#008069] dark:from-[#202c33] dark:to-[#111b21] text-white flex items-center justify-between shrink-0 shadow-xs">
               <div className="flex items-center gap-2 min-w-0">
