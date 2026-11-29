@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Laptop,
   Clock,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
+import { CbtDenahModal } from '../jadwal/CbtDenahModal';
 
 export interface SiswaExamDispatchModalProps {
   isOpen: boolean;
@@ -33,6 +34,11 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
   eventName,
   onGoToCbtTab,
 }) => {
+  const [denahTarget, setDenahTarget] = useState<{
+    roomCode: string;
+    label: string;
+    eventTitle: string;
+  } | null>(null);
   if (!isOpen || !activeExams || activeExams.length === 0) return null;
 
   // Nama panggilan ramah siswa (first name)
@@ -205,10 +211,24 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                     ) : null}
 
                     {room && !room.includes('Ruang CBT') && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-medium">
-                        <MapPin size={13} className="shrink-0" />
-                        <span className="truncate max-w-[150px]">{room}</span>
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDenahTarget({
+                            roomCode: room,
+                            label: `Ruang Anda: ${room}`,
+                            eventTitle: exam.nama_sesi || eventName || 'Ujian CBT',
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/50 dark:hover:bg-violet-900/50 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 font-bold cursor-pointer transition-colors"
+                        title="Buka Denah Lokasi Ruang Ujian"
+                      >
+                        <MapPin size={13} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                        <span className="truncate max-w-[140px]">{room}</span>
+                        <span className="text-[11px] font-extrabold underline decoration-violet-400/70 underline-offset-2">
+                          Lihat Denah
+                        </span>
+                      </button>
                     )}
                   </div>
 
@@ -294,6 +314,16 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Modal Denah Ruang Langsung dari Popup Sesi Ujian */}
+      <CbtDenahModal
+        isOpen={Boolean(denahTarget)}
+        onClose={() => setDenahTarget(null)}
+        eventName={denahTarget?.eventTitle}
+        highlightRoomCode={denahTarget?.roomCode}
+        highlightLabel={denahTarget?.label}
+        isReadOnly={true}
+      />
     </div>
   );
 };
