@@ -76,6 +76,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
   const [loadingAssignments, setLoadingAssignments] = useState(false);
   const [submitError, setSubmitError] = useState<string>('');
   const [guruData, setGuruData] = useState<Guru | null>(null);
+  const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
 
   const [printingCard, setPrintingCard] = useState(false);
   const [printOverlayData, setPrintOverlayData] = useState<{
@@ -486,11 +487,26 @@ export const GuruForm = React.memo<GuruFormProps>(({
           no_rfid: data.rfid_tag?.trim() ? data.rfid_tag : undefined,
           max_jp: data.max_jp === '' ? undefined : Number(data.max_jp),
           jenis_ptk: data.jenis_ptk || 'PENDIDIK',
-          foto: data.foto || undefined
+          foto: data.foto && !data.foto.startsWith('blob:') ? data.foto : undefined
         };
         
         const created = await createGuru(createPayload);
         const newGuruId = created?.data?.id;
+
+        if (pendingPhotoFile && newGuruId) {
+          try {
+            const { uploadGuruDocument } = await import('../../../api/memberDocs.api');
+            await uploadGuruDocument({
+              guruId: newGuruId,
+              file: pendingPhotoFile,
+              judul: `Foto Formal - ${data.nama_guru || 'Guru'}`,
+              kategori: 'FOTO',
+            });
+            setPendingPhotoFile(null);
+          } catch (photoErr) {
+            console.error('Failed uploading initial guru photo document:', photoErr);
+          }
+        }
         
         if (enableMapelAssignments && newGuruId && data.mapel_ids && data.mapel_ids.length > 0) {
           for (const mapelId of data.mapel_ids) {
@@ -598,6 +614,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
               setValue={setValue}
               guruId={guruId}
               getLabel={getLabel}
+              onPendingPhotoChange={setPendingPhotoFile}
             />
           </TabsContent>
 

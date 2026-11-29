@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import {
-  User, Camera, Check, Edit3, Key, MapPin, Heart, Users, QrCode, Eye, EyeOff,
+  User, Camera, Upload, Loader2, Check, Edit3, Key, MapPin, Heart, Users, QrCode, Eye, EyeOff,
   Crown, FileText, ShieldCheck, Sparkles, Award, ShoppingCart, Compass, Briefcase, CheckCircle2
 } from 'lucide-react';
 import { Button, Input, Label } from '@/components/ui';
 import { SelfMemberDocsSection } from '@/components/documents/SelfMemberDocsSection';
 import { formatAlamatLengkap } from '@/lib/alamat.util';
+import { uploadSiswaDocument, getMemberDocPreviewUrl } from '@/api/memberDocs.api';
 import type { SectionEditType } from '../SiswaOnboardingModal';
 
 export interface SiswaProfileTabProps {
@@ -58,23 +61,95 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
   const [showOldPassword, setShowOldPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+
+  const effectivePhotoUrl = localPhotoPreview || studentPhotoUrl;
+
+  const handleGalleryUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const siswaId = siswaProfile?.id;
+    if (!siswaId) {
+      toast.error('Data profil siswa belum termuat. Silakan muat ulang halaman.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      toast.error('File harus berupa gambar (JPG, PNG, WebP).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Ukuran file maksimum adalah 5 MB.');
+      return;
+    }
+
+    const blobUrl = URL.createObjectURL(file);
+    setLocalPhotoPreview(blobUrl);
+    setIsUploadingPhoto(true);
+    const tid = toast.loading('Mengunggah foto profil siswa...');
+    try {
+      const res = await uploadSiswaDocument({
+        siswaId,
+        file,
+        judul: `Foto Profil - ${siswaProfile?.nama_siswa || siswaProfile?.nama || 'Siswa'}`,
+        kategori: 'FOTO',
+      });
+      if (res.success && res.data?.id) {
+        const servedUrl = getMemberDocPreviewUrl('SISWA', siswaId, res.data.id);
+        setLocalPhotoPreview(servedUrl);
+        toast.success('Foto profil berhasil diperbarui!', { id: tid });
+        queryClient.invalidateQueries({ queryKey: ['siswa-me'] });
+        queryClient.invalidateQueries({ queryKey: ['siswa-profile-me'] });
+        queryClient.invalidateQueries({ queryKey: ['siswa-docs', siswaId] });
+        queryClient.invalidateQueries({ queryKey: ['siswa'] });
+      } else {
+        setLocalPhotoPreview(null);
+        toast.error(res.message || 'Gagal mengunggah foto profil.', { id: tid });
+      }
+    } catch (err: any) {
+      setLocalPhotoPreview(null);
+      const msg = err?.response?.data?.message || err?.message || 'Koneksi terputus.';
+      toast.error(`Gagal mengunggah foto: ${msg}`, { id: tid });
+    } finally {
+      setIsUploadingPhoto(false);
+      URL.revokeObjectURL(blobUrl);
+    }
+  }, [siswaProfile?.id, siswaProfile?.nama_siswa, siswaProfile?.nama, queryClient]);
+
   return (
     <div className="space-y-5 sm:space-y-6">
+      {/* Hidden Gallery Input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleGalleryUpload}
+      />
+
       {/* Top Row: Student Identity Summary Box & Account Settings Form Box */}
       <div className="grid grid-cols-12 gap-5 sm:gap-6">
         
         {/* Left Box: Student Identity Summary (col-span-12 lg:col-span-4) */}
         <div className="col-span-12 lg:col-span-4 p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm text-center flex flex-col items-center justify-between space-y-4">
           <div className="space-y-3 w-full flex flex-col items-center">
-            {/* Photo Avatar with Interactive Camera Shortcut */}
+            {/* Photo Avatar */}
             <div
               className="relative group cursor-pointer"
-              onClick={() => handleOpenEditSection('pribadi')}
-              title="Klik untuk ubah / upload foto siswa"
+              onClick={() => fileInputRef.current?.click()}
+              title="Klik untuk pilih foto dari galeri"
             >
-              {studentPhotoUrl ? (
+              {isUploadingPhoto ? (
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500/40 flex items-center justify-center shadow-md">
+                  <Loader2 size={24} className="text-emerald-600 animate-spin" />
+                </div>
+              ) : effectivePhotoUrl ? (
                 <img
-                  src={studentPhotoUrl}
+                  src={effectivePhotoUrl}
                   alt={siswaProfile?.nama || 'Foto Siswa'}
                   onError={(e) => {
                     (e.target as HTMLElement).style.display = 'none';
@@ -86,7 +161,7 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
               ) : null}
               <div
                 id="student-avatar-initial-box-tab"
-                style={{ display: studentPhotoUrl ? 'none' : 'flex' }}
+                style={{ display: (!isUploadingPhoto && !effectivePhotoUrl) ? 'flex' : 'none' }}
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-2 border-emerald-500/40 items-center justify-center font-black text-2xl shadow-md group-hover:scale-105 transition-transform"
               >
                 {studentInitials}
@@ -94,6 +169,30 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
               <span className="absolute -bottom-1 -right-1 w-7 h-7 bg-emerald-600 hover:bg-emerald-700 border-2 border-white dark:border-slate-900 rounded-full flex items-center justify-center text-white shadow-md transition-all group-hover:scale-110 cursor-pointer">
                 <Camera size={13} />
               </span>
+            </div>
+
+            {/* Tombol Eksplisit Kamera & Galeri */}
+            <div className="flex items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleOpenEditSection('pribadi')}
+                disabled={isUploadingPhoto}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 disabled:opacity-50"
+                title="Ambil foto menggunakan kamera"
+              >
+                <Camera size={12} />
+                <span>Kamera</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 disabled:opacity-50"
+                title="Unggah foto langsung dari galeri perangkat"
+              >
+                <Upload size={12} />
+                <span>Galeri</span>
+              </button>
             </div>
 
             {/* Name & Active Status Badge */}

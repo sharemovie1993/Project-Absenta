@@ -608,10 +608,29 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
               </span>
             </div>
 
-            {/* Photo hint */}
-            <p className="text-[10px] text-slate-400 font-medium text-center -mt-1">
-              Hover foto untuk ubah via kamera atau galeri
-            </p>
+            {/* Tombol Eksplisit Kamera & Galeri (Selalu Terlihat di Mobile & Desktop) */}
+            <div className="flex items-center justify-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => setIsWebcamOpen(true)}
+                disabled={isUploadingPhoto}
+                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-emerald-200/70 dark:border-emerald-800/50 disabled:opacity-50"
+                title="Ambil foto langsung dari kamera"
+              >
+                <Camera size={12} />
+                <span>Kamera</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/40 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 rounded-xl text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-blue-200/70 dark:border-blue-800/50 disabled:opacity-50"
+                title="Pilih foto dari galeri / file perangkat"
+              >
+                <Upload size={12} />
+                <span>Galeri</span>
+              </button>
+            </div>
 
             {/* Teacher Name & Dynamic Jabatan Badges */}
             <div className="text-center space-y-1.5">

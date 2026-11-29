@@ -12,7 +12,6 @@ import { JENIS_KELAMIN_OPTIONS, AGAMA_OPTIONS } from '../../../../api/dropdown.a
 import { useProvinsiOptions, useKabupatenOptions, useKecamatanOptions, useKelurahanOptions } from '../../../../hooks/useWilayahOptions';
 import { SectionCard, DetailRow } from './FormShared';
 import { FieldDocumentTrigger } from '../../../documents/FieldDocumentTrigger';
-import { requestWithFallback } from '../../../../api/apiUtils';
 import toast from 'react-hot-toast';
 import { resolveProfilePhotoUrl } from '../../../../lib/utils';
 
@@ -25,6 +24,7 @@ interface PersonalSectionProps {
   setValue: any;
   guruId?: string;
   getLabel: (value: string | undefined, options: any[]) => string;
+  onPendingPhotoChange?: (file: File | null) => void;
 }
 
 export const PersonalSection = React.memo<PersonalSectionProps>(({
@@ -35,9 +35,11 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
   watch,
   setValue,
   guruId,
-  getLabel
+  getLabel,
+  onPendingPhotoChange
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const localPreviewUrlRef = useRef<string | null>(null);
   const [currentFoto, setCurrentFoto] = useState<string>(watch('foto') || '');
 
   // Cascading Wilayah Hooks
@@ -63,6 +65,9 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
       if (stream) {
         stream.getTracks().forEach(track => track.stop());
       }
+      if (localPreviewUrlRef.current) {
+        URL.revokeObjectURL(localPreviewUrlRef.current);
+      }
     };
   }, [stream]);
 
@@ -75,13 +80,22 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
     if (file) {
       await handleUploadFile(file);
     }
+    e.target.value = '';
   };
 
   const handleUploadFile = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      toast.error('File harus berupa gambar (JPG, PNG, WebP).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Ukuran file maksimum adalah 5 MB.');
+      return;
+    }
+
     try {
-      toast.loading('Mengunggah foto...', { id: 'upload-photo' });
-      
       if (guruId) {
+        toast.loading('Mengunggah foto...', { id: 'upload-photo' });
         const { uploadGuruDocument } = await import('../../../../api/memberDocs.api');
         const uploadRes = await uploadGuruDocument({
           guruId,
@@ -99,23 +113,16 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
           toast.error('Gagal mengunggah foto', { id: 'upload-photo' });
         }
       } else {
-        const formData = new FormData();
-        formData.append('file', file);
-        
-        const res = await requestWithFallback<{ success: boolean; message: string; data: { url: string } }>('post', '/upload', {
-          data: formData,
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        });
-        
-        if (res.success && res.data?.url) {
-          setValue('foto', res.data.url);
-          setCurrentFoto(res.data.url);
-          toast.success('Foto berhasil diperbarui', { id: 'upload-photo' });
-        } else {
-          toast.error(res?.message || 'Gagal mengunggah foto. Layanan penyimpanan media belum siap.', { id: 'upload-photo', duration: 5000 });
+        // Create mode: tunda upload hingga record Guru dibuat agar langsung masuk storage dokumen (zero orphan)
+        if (localPreviewUrlRef.current) {
+          URL.revokeObjectURL(localPreviewUrlRef.current);
         }
+        const previewUrl = URL.createObjectURL(file);
+        localPreviewUrlRef.current = previewUrl;
+        setValue('foto', previewUrl);
+        setCurrentFoto(previewUrl);
+        onPendingPhotoChange?.(file);
+        toast.success('Foto siap disimpan bersama data guru baru', { id: 'upload-photo' });
       }
     } catch (err: any) {
       console.error('Error uploading photo:', err);
@@ -188,6 +195,11 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
   };
 
   const handleRemovePhoto = async () => {
+    if (localPreviewUrlRef.current) {
+      URL.revokeObjectURL(localPreviewUrlRef.current);
+      localPreviewUrlRef.current = null;
+    }
+    onPendingPhotoChange?.(null);
     setValue('foto', '');
     setCurrentFoto('');
     toast.success('Foto dihapus dari form');
@@ -210,7 +222,7 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
     <div className="flex flex-col md:flex-row items-center gap-6 p-6 bg-slate-50/50 dark:bg-slate-900/50 rounded-2xl border border-slate-200/60 dark:border-slate-800/60 shadow-sm mb-6">
       <div className="relative w-32 h-40 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-md overflow-hidden flex items-center justify-center flex-shrink-0 group">
         {photoUrl ? (
-          <img src={resolveProfilePhotoUrl(photoUrl)} alt="Foto Guru" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+          <img src={photoUrl.startsWith('blob:') ? photoUrl : resolveProfilePhotoUrl(photoUrl)} alt="Foto Guru" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
         ) : (
           <div className="text-center p-3 text-slate-400">
             <User size={32} className="mx-auto mb-2 opacity-40" />
@@ -233,7 +245,7 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
             className="rounded-xl h-9 px-3.5 text-[10px] font-black uppercase tracking-widest bg-blue-600 hover:bg-blue-700 text-white shadow-md flex items-center gap-1.5"
           >
             <Upload size={12} />
-            Upload Foto
+            Pilih dari Galeri
           </Button>
           <Button
             type="button"

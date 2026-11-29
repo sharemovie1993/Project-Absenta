@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { DocumentStorageService } from '../../../../document-center/services/document-storage.service';
+import { storageService } from '@/infra/storage/storage.service';
 import { MultipartFile } from '@fastify/multipart';
 
 const storage = new DocumentStorageService();
@@ -58,6 +59,7 @@ export async function uploadGuruDocumentCommand(params: {
   });
 
   if (String(kategori).toUpperCase() === 'FOTO') {
+    const previousFotoUrl = teacher.foto;
     const downloadUrl = `/academic/guru/${guruId}/documents/${doc.id}/download`;
     await prisma.guru.update({
       where: { id: guruId },
@@ -79,6 +81,17 @@ export async function uploadGuruDocumentCommand(params: {
       await prisma.guruDocument.deleteMany({
         where: { id: { in: oldPhotos.map((old) => old.id) } }
       });
+    }
+
+    // Bersihkan foto legacy dari endpoint /api/uploads/... jika tidak lagi dipakai record lain
+    if (previousFotoUrl && previousFotoUrl.startsWith('/api/uploads/')) {
+      const stillReferenced = await prisma.guru.count({
+        where: { tenant_id: effectiveTenantId, foto: previousFotoUrl }
+      });
+      if (stillReferenced === 0) {
+        const legacyKey = previousFotoUrl.replace(/^\/api\//, '');
+        await storageService.delete(legacyKey).catch(() => null);
+      }
     }
   }
 
