@@ -1088,24 +1088,53 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     <div className="w-full max-w-full min-w-0 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
       {/* ── BARIS 1: HEADER INFORMASI SESI & HERO TOKEN (ZERO DUPLICATION) ── */}
       <div className="p-3 sm:p-4 bg-white dark:bg-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Kiri: Tombol Back + Room Badge + Mapel/Rombel + Status + Waktu */}
-        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shrink-0"
-              title="Kembali ke Pusat Komando"
-            >
-              <ArrowLeft size={14} />
-              <span>Kembali</span>
-            </button>
-          )}
+        {/* Kiri: Tombol Back + Room Badge + Mobile Token (Pojok Kanan Atas) + Mapel/Rombel + Status + Waktu */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap flex-1">
+          <div className="w-full md:w-auto flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shrink-0"
+                  title="Kembali ke Pusat Komando"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Kembali</span>
+                </button>
+              )}
 
-          {/* Badge Ruang (Cyan) */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-200 font-black text-xs shrink-0 shadow-2xs">
-            <DoorOpen size={13} className="text-cyan-600" />
-            <span>{activeInfo.roomCode}</span>
+              {/* Badge Ruang (Cyan) */}
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-800 text-cyan-800 dark:text-cyan-200 font-black text-xs shrink-0 shadow-2xs">
+                <DoorOpen size={13} className="text-cyan-600" />
+                <span>{activeInfo.roomCode}</span>
+              </div>
+            </div>
+
+            {/* Token Ringkas Pojok Kanan Atas (Khusus Mode HP) */}
+            {activeJadwal && (
+              <div className="md:hidden shrink-0">
+                {isPraUjianLocked ? (
+                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-500 text-[11px] font-bold">
+                    <Lock size={11} />
+                    <span className="font-mono tracking-widest">••••••</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleCopyToken(activeJadwal.token_ujian)}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-500/80 text-emerald-800 dark:text-emerald-200 cursor-pointer active:scale-95 transition-all shadow-2xs"
+                    title="Salin Token Siswa"
+                  >
+                    <span className="text-[9px] uppercase font-black text-emerald-600 dark:text-emerald-400">Token</span>
+                    <span className="font-mono text-xs font-black tracking-wider text-emerald-700 dark:text-emerald-300">
+                      {activeJadwal.token_ujian || '------'}
+                    </span>
+                    {copiedToken ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Mapel & Rombel */}
@@ -1149,7 +1178,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                   {jamMulai}–{jamSelesai}
                 </span>
               )}
-              {activeJadwal?.setting_keamanan?.pengawas_1_nama && (
+              {isPanitiaView && activeJadwal?.setting_keamanan?.pengawas_1_nama && (
                 <>
                   <span>•</span>
                   <span className="flex items-center gap-1.5 flex-wrap">
@@ -1175,9 +1204,9 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           </div>
         </div>
 
-        {/* Kanan: Hero Token Box */}
+        {/* Kanan: Hero Token Box (Desktop — di HP sudah dipindah ringkas ke pojok kanan atas) */}
         {activeJadwal && (
-          <div className="flex items-center gap-2 self-start md:self-center shrink-0">
+          <div className="hidden md:flex items-center gap-2 self-start md:self-center shrink-0">
             {isPraUjianLocked ? (
               <div
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shadow-xs"
@@ -1238,8 +1267,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
         )}
       </div>
 
-      {/* ── BARIS 2: SWITCHER SESI RUANG (Hanya jika > 1 sesi) ── */}
-      {sortedSchedules.length > 1 && (
+      {/* ── BARIS 2: SWITCHER SESI RUANG (Khusus Panitia jika > 1 sesi; di Meja Pengawas sudah jelas dari label atas) ── */}
+      {isPanitiaView && sortedSchedules.length > 1 && (
         <div className="px-3 sm:px-4 py-2 bg-slate-50/60 dark:bg-slate-800/30 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <span className="text-[10px] font-black text-slate-400 shrink-0 uppercase tracking-wider mr-1">
             Ruang:
@@ -1364,8 +1393,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           </div>
         </div>
 
-        {/* Kanan: Action buttons */}
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        {/* Kanan: Action buttons (wrap penuh di HP agar tidak terpotong ke kanan) */}
+        <div className="w-full lg:w-auto flex items-center gap-1.5 flex-wrap">
           {/* 1. Kontrol Sesi (Aktifkan / Jeda / Lanjutkan / Selesaikan - HANYA PENGAWAS TERPLOT & PANITIA) */}
           {canControlSession && (activeJadwal?.status === 'DRAFT' || activeJadwal?.status === 'PAUSED') && (
             <button
