@@ -422,7 +422,16 @@ export const PreviewCard: React.FC<PreviewCardProps> = React.memo(({
                 config.photo_shape === 'circle' ? 'rounded-full' : 'border border-slate-200 dark:border-slate-800 rounded-xl'
               }`}
             >
-              FOTO
+              {rawStudent.foto ? (
+                <img
+                  src={resolveProfilePhotoUrl(rawStudent.foto)}
+                  alt={rawStudent.nama_siswa || rawStudent.nama || 'Foto'}
+                  className="w-full h-full object-cover"
+                  draggable={false}
+                />
+              ) : (
+                'FOTO'
+              )}
             </motion.div>
           )}
 

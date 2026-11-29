@@ -81,7 +81,7 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
         nip,
         nisn: nip,
         nis: nip,
-        foto: p.foto || p.foto_url || p.profile_photo_url || null,
+        foto: p.foto || p.foto_url || p.profile_photo_url || p.photo_url || p.avatar_url || p.avatar || p.user?.profile_photo_url || p.user?.foto || null,
         kelas: { nama_kelas: jabatan, nama: jabatan },
         isGuruCard: true,
       };
