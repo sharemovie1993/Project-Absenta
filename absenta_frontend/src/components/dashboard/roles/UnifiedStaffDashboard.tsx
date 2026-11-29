@@ -1175,8 +1175,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       list.push({ id: 'p5_projek', label: 'Dashboard P5', icon: Sparkles });
     }
 
-    // 10. Tab Tata Usaha Terpadu (1 Shell Capability-Driven untuk seluruh 5 jabatan TU)
-    if ((isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || (isAdminRole && !isKepsek)) && !isKepsek) {
+    // 10. Tab Tata Usaha Terpadu (1 Shell Capability-Driven untuk seluruh jabatan TU termasuk Staf TU dasar)
+    if ((isTuStaff || isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || (isAdminRole && !isKepsek)) && !isKepsek) {
       list.push({ id: 'kepegawaian', label: tuTabMeta.label || 'Dashboard TU', icon: Building });
     }
 
@@ -1283,11 +1283,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
   // Normalisasi tab aktif jika tab di URL tidak termasuk dalam daftar kapabilitas user
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
+    if (activeTab === 'ringkasan' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
     if (activeTab === 'sosialisasi_view' && isSosialisasiActive && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
     if (activeTab === 'kaprog' && (isKaprog || isAdminRole)) return;
-    if (activeTab === 'kepegawaian' && (isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || isTU || isAdminRole)) return;
+    if (activeTab === 'kepegawaian' && (isTuStaff || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || isTU || isAdminRole)) return;
     if (activeTab === 'pembimbing_pkl' && isPembimbingPkl) return;
     if (activeTab === 'kelola' && !isKaprog && (isPiketGuruActual || isPureGerbangStaff)) return;
     if (activeTab === 'hubin' && (isHubin || isAdminRole || can('hubin.view') || can('hubin.manage') || can('dashboard.view.hubin'))) return;
@@ -1299,7 +1300,6 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (activeTab === 'toolman' && (isToolman || isKabeng || isAdminRole || can('sarpras.view') || can('sarpras.manage'))) return;
     if (activeTab === 'ekskul' && (isPembinaEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
     if (activeTab === 'koperasi' && (isKoperasi || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
-    if (activeTab === 'koperasi-saya') return;
     if (activeTab === 'satpam' && (hasGerbangDuty || isGerbang || isPureGerbangStaff || isAdminRole || can('attendance.gate.scan'))) return;
 
     // Tunggu sampai tabs siap sebelum melakukan fallback
@@ -1307,9 +1307,11 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
     if (!tabs.some(t => t.id === activeTab)) {
       const fallback = tabs.some(t => t.id === defaultTabId) ? defaultTabId : tabs[0].id;
-      setSearchParams({ tab: fallback }, { replace: true });
+      if (fallback && fallback !== activeTab) {
+        setSearchParams({ tab: fallback }, { replace: true });
+      }
     }
-  }, [tabs, activeTab, defaultTabId, setSearchParams, isWaliKelas, waliKelasId, isKaprog, isBpbk, isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isTU, isAdminRole, isPembimbingPkl, isPiketGuruActual, isPureGerbangStaff]);
+  }, [tabs, activeTab, defaultTabId, setSearchParams, isWaliKelas, waliKelasId, isKaprog, isBpbk, isTuStaff, isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isTU, isAdminRole, isPembimbingPkl, isPiketGuruActual, isPureGerbangStaff]);
 
   // ── 6. Quick Actions ──────────────────────────────────────────────────────────
   const quickActions = useMemo(() => {

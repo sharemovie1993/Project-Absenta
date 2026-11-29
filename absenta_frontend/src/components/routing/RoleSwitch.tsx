@@ -38,7 +38,7 @@ export function RoleSwitch({ superadmin, admin, guru, siswa, fallback = null }: 
 
   if (isSuper) return superadmin;
   if (roleName === 'ADMIN' && admin) return admin;
-  if ((roleName === 'GURU' || Boolean((user as any)?.isTeacher) || Boolean(user?.guru_profile)) && guru) return guru;
+  if ((roleName === 'GURU' || roleName === 'STAFF' || roleName === 'TU' || Boolean((user as any)?.isTeacher) || Boolean(user?.guru_profile)) && guru) return guru;
   if ((roleName === 'SISWA' || Boolean((user as any)?.isStudent)) && siswa) return siswa;
   return fallback;
 }
