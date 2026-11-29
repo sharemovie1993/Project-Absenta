@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useAuth } from './useAuth';
 import type { CapabilityCode } from '../types/capabilities';
 import { getUserPositions } from '../config/navigation.config';
@@ -232,20 +232,27 @@ export function useCapabilities() {
     };
   }, [user, can]);
 
-  // Type-safe wrapper so callers get IDE autocompletion on all CapabilityCode values
-  const typedCan = (permission: CapabilityCode): boolean => can(permission as string);
-  const typedCanAny = (permissions: (CapabilityCode | string)[]): boolean => canAny(permissions as string[]);
+  // Type-safe wrapper so callers get IDE autocompletion on all CapabilityCode values (memoized untuk cegah re-render/flicker navigasi)
+  const typedCan = useCallback(
+    (permission: CapabilityCode): boolean => can(permission as string),
+    [can]
+  );
+  const typedCanAny = useCallback(
+    (permissions: (CapabilityCode | string)[]): boolean => canAny(permissions as string[]),
+    [canAny]
+  );
+  const isAdminFlag = isAdmin();
 
-  return {
+  return useMemo(() => ({
     user,
     can: typedCan,
     canAny: typedCanAny,
     hasCapability: typedCan,
-    isAdmin: isAdmin(),
+    isAdmin: isAdminFlag,
     isAuthenticated,
     caps,
     ...personaHelpers,
-  };
+  }), [user, typedCan, typedCanAny, isAdminFlag, isAuthenticated, caps, personaHelpers]);
 }
 
 export default useCapabilities;

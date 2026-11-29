@@ -367,18 +367,16 @@ export const UnifiedStaffDashboard: React.FC = () => {
       : rawRequestedTab;
   const activeTab = requestedTab || defaultTabId;
 
-  // Sinkronisasi query param otomatis saat akses /dashboard polosan atau legacy tabs
+  // Sinkronisasi query param hanya untuk legacy tabs (hindari redirect post-mount saat ?tab= kosong agar navigasi tidak flicker)
   useEffect(() => {
-    if (!rawRequestedTab) {
-      setSearchParams({ tab: defaultTabId }, { replace: true });
-    } else if (rawRequestedTab === 'jadwal') {
+    if (rawRequestedTab === 'jadwal') {
       setSearchParams({ tab: 'ringkasan', subtab: 'jadwal' }, { replace: true });
     } else if (rawRequestedTab === 'action_hub') {
       setSearchParams({ tab: 'ringkasan', subtab: 'tugas' }, { replace: true });
     } else if (rawRequestedTab === 'rekap_mapel') {
       setSearchParams({ tab: 'ringkasan', subtab: 'rekap' }, { replace: true });
     }
-  }, [rawRequestedTab, defaultTabId, setSearchParams]);
+  }, [rawRequestedTab, setSearchParams]);
 
   // ── 3. Role-Specific Scoped Queries (Google Platform Standard: Scoped Lazy Query Execution) ───
   const { rawList: waliKelasAssignments } = useWaliKelasOptions({
@@ -1245,24 +1243,38 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isMyAttendanceDone,
   ]);
 
+  const prevScrolledTabRef = React.useRef<string>(activeTab);
+
   useEffect(() => {
     const el = desktopNavScrollRef.current;
     if (!el) return;
 
-    updateDesktopNavScrollState();
-    const activeBtn = el.querySelector<HTMLElement>('[data-nav-tab-active="true"]');
-    if (activeBtn) {
-      activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    let rafId: number | null = null;
+    const scheduleUpdate = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        updateDesktopNavScrollState();
+      });
+    };
+
+    scheduleUpdate();
+    if (prevScrolledTabRef.current !== activeTab) {
+      prevScrolledTabRef.current = activeTab;
+      const activeBtn = el.querySelector<HTMLElement>('[data-nav-tab-active="true"]');
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
     }
 
-    const handleScroll = () => updateDesktopNavScrollState();
+    const handleScroll = () => scheduleUpdate();
     el.addEventListener('scroll', handleScroll, { passive: true });
     const resizeObserver = typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => updateDesktopNavScrollState())
+      ? new ResizeObserver(() => scheduleUpdate())
       : null;
     resizeObserver?.observe(el);
 
     return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener('scroll', handleScroll);
       resizeObserver?.disconnect();
     };
