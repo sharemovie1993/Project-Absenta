@@ -32,6 +32,8 @@ export async function registerRoutes(fastify: any, prisma: any) {
       currentApiLeader: await clusterLeaderService.getCurrentClusterLeader('api'),
       currentWaLeader: await clusterLeaderService.getCurrentClusterLeader('wa-worker'),
       uptimeSeconds: Math.round(process.uptime()),
+      timezone: process.env.TZ || process.env.DEFAULT_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
+      serverTimeMs: Date.now(),
       timestamp: new Date().toISOString(),
       database: 'connected'
     };

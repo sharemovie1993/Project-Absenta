@@ -39,6 +39,7 @@ const frontendPort = process.env.FRONTEND_PORT || frontendEnv.PORT || '5175';
 const clusterNodeRole = String(process.env.CLUSTER_NODE_ROLE || backendEnv.CLUSTER_NODE_ROLE || 'primary').trim().toLowerCase();
 const rawPm2Instances = process.env.PM2_INSTANCES || backendEnv.PM2_INSTANCES || 'max';
 const pm2Instances = /^\d+$/.test(String(rawPm2Instances)) ? parseInt(String(rawPm2Instances), 10) : String(rawPm2Instances);
+const appTimezone = String(process.env.TZ || backendEnv.TZ || backendEnv.DEFAULT_TIMEZONE || 'Asia/Jakarta').trim();
 
 // Determine which services run on this node based on CLUSTER_NODE_ROLE:
 // - 'primary' (default): Runs absenta-redis + absenta-api (cluster) + absenta-wa-service + absenta-web
@@ -55,6 +56,7 @@ console.log('\x1b[36m==================================================\x1b[0m')
 console.log('\x1b[32m       🚀  PROJECT ABSENTA DEPLOYMENT INFO  🚀     \x1b[0m');
 console.log('\x1b[36m==================================================\x1b[0m');
 console.log(` 🧩 Cluster Role: \x1b[33m${clusterNodeRole.toUpperCase()}\x1b[0m (Instances: ${pm2Instances})`);
+console.log(` 🕒 Timezone    : \x1b[32m${appTimezone}\x1b[0m`);
 console.log(` 🌐 Backend API : \x1b[35mhttp://localhost:${backendPort}\x1b[0m`);
 console.log(` 💻 Frontend Web: \x1b[35mhttp://localhost:${frontendPort}\x1b[0m`);
 console.log('\x1b[36m==================================================\x1b[0m\n');
@@ -101,7 +103,8 @@ if (shouldRunApi) {
       CLUSTER_NODE_ROLE: clusterNodeRole,
       EMBEDDED_WORKERS: 'true',
       AUTOSCALER_MAX_WORKERS: '10',
-      ...backendEnv
+      ...backendEnv,
+      TZ: appTimezone
     },
     watch: false,
     max_memory_restart: '3500M'
@@ -123,7 +126,8 @@ if (shouldRunWa) {
       NODE_ENV: 'production',
       SERVICE_ROLE: 'wa-worker',
       CLUSTER_NODE_ROLE: clusterNodeRole,
-      ...backendEnv
+      ...backendEnv,
+      TZ: appTimezone
     },
     watch: false,
     max_memory_restart: '1500M'
@@ -144,7 +148,8 @@ if (shouldRunWeb) {
     env: {
       NODE_ENV: 'production',
       PORT: frontendPort,
-      ...frontendEnv
+      ...frontendEnv,
+      TZ: appTimezone
     },
     watch: false
   });
