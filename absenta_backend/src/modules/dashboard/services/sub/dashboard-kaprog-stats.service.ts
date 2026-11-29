@@ -657,7 +657,7 @@ export class DashboardKaprogStatsService {
       }
     };
 
-    const todayDateStr = formatDateStr(new Date());
+    const rekapTodayDateStr = formatDateStr(new Date());
 
     // Map siswa -> Map<tanggal, { gate: any[], class: any[], pkl: any, rawGate: any[], rawClass: any[] }>
     const studentDailyMap = new Map<string, Map<string, any>>();
@@ -723,7 +723,7 @@ export class DashboardKaprogStatsService {
       const persentase = totalDays > 0 ? Math.round((hadirDays / totalDays) * 100) : 100;
 
       // Ambil breakdown 4 channel hari ini
-      const todayRec = datesMap.get(todayDateStr);
+      const todayRec = datesMap.get(rekapTodayDateStr);
       let todayGerbang = { status: 'BELUM_TAP', waktu: '-', isTerlambat: false };
       let todayPembiasaan = { status: 'BELUM_MULAI', kegiatan: '-' };
       let todayKbm = { status: 'BELUM_MULAI', mapel: '-' };
@@ -1073,7 +1073,7 @@ export class DashboardKaprogStatsService {
 
         waktuRentang = `${pStartStr} - ${pEndStr} WIB`;
         const prefix = sessionStatus === 'BERLANGSUNG' ? 'Aktif' : 'Selesai';
-        jamHariIni = `${prefix} (${waktuRentang} • ${totalJp} JP)`;
+        jamHariIni = `${prefix} (${waktuRentang} â€¢ ${totalJp} JP)`;
       } else if (isToday) {
         waktuRentang = `${activeBlock.jam_mulai} - ${activeBlock.jam_selesai} WIB`;
         jamHariIni = `${waktuRentang}${jpLabel}`;
