@@ -33,6 +33,16 @@ html.is-native-apk {
   }
 }
 
+/* Global Safe-Area Guard untuk SELURUH modal/overlay kustom (fixed inset-0 flex items-*) di semua modul pada mode HP */
+@media (max-width: 1023px) {
+  .fixed.inset-0.flex.items-center:not(.print\:static),
+  .fixed.inset-0.flex.items-end:not(.print\:static),
+  .fixed.inset-0.flex.items-start:not(.print\:static) {
+    padding-top: max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px);
+    padding-bottom: max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px);
+  }
+}
+
 /* ── Custom Official Fonts for Document & Certificate Printing ── */
 @font-face {
   font-family: 'Cambria';
