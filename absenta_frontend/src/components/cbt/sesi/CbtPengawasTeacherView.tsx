@@ -533,21 +533,35 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                   item.nama_sesi?.match(/Sesi\s*\d+/i)?.[0] ||
                                   'Sesi 1';
 
-                                // Deteksi apakah sesi ini DRAFT tapi sudah masuk jam (urgent)
+                                // Deteksi status sesi untuk pewarnaan konsisten (Berlangsung / Selesai / Terlewat / Urgent / Belum Mulai)
                                 const startMs = new Date(item.tanggal_mulai).getTime();
                                 const endMs   = new Date(item.tanggal_selesai).getTime();
                                 const isUrgent = item.status === 'DRAFT'
                                   && !Number.isNaN(startMs) && !Number.isNaN(endMs)
                                   && nowMs >= startMs && nowMs <= endMs;
+                                const isMissedDraft = item.status === 'DRAFT'
+                                  && !Number.isNaN(endMs)
+                                  && nowMs > endMs;
+
+                                const rowSurfaceClass =
+                                  item.status === 'ACTIVE'
+                                    ? 'border-l-4 border-l-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/15 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/25'
+                                    : item.status === 'PAUSED'
+                                      ? 'border-l-4 border-l-orange-500 bg-orange-50/35 dark:bg-orange-950/15 hover:bg-orange-50/60 dark:hover:bg-orange-950/25'
+                                      : item.status === 'COMPLETED'
+                                        ? 'border-l-4 border-l-teal-500 bg-teal-50/30 dark:bg-teal-950/15 hover:bg-teal-50/55 dark:hover:bg-teal-950/25'
+                                        : isMissedDraft
+                                          ? 'border-l-4 border-l-rose-500 bg-rose-50/45 dark:bg-rose-950/20 hover:bg-rose-50/70 dark:hover:bg-rose-950/30'
+                                          : isUrgent
+                                            ? 'border-l-4 border-l-amber-500 bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-50 dark:hover:bg-amber-950/30'
+                                            : 'border-l-4 border-l-indigo-400 hover:bg-slate-50/50 dark:hover:bg-slate-800/30';
 
                                 return (
                                   <div
                                     key={item.id}
                                     className={cn(
                                       "p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
-                                      isUrgent
-                                        ? "bg-amber-50/70 dark:bg-amber-950/20 border-l-2 border-l-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-                                        : "hover:bg-slate-50/50 dark:hover:bg-slate-800/30"
+                                      rowSurfaceClass
                                     )}
                                   >
                                     {/* Kolom Info: Jam, Sesi, Kelas, Mapel */}
@@ -557,10 +571,36 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
                                         {sessionBadge}
                                       </span>
 
+                                      {item.status === 'ACTIVE' && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                          Sesi Berlangsung
+                                        </span>
+                                      )}
+                                      {item.status === 'PAUSED' && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-50 dark:bg-orange-950/60 text-orange-700 dark:text-orange-300 border border-orange-300 dark:border-orange-700">
+                                          Dijeda
+                                        </span>
+                                      )}
+                                      {item.status === 'COMPLETED' && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
+                                          Sesi Selesai
+                                        </span>
+                                      )}
+                                      {isMissedDraft && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700">
+                                          Sesi Terlewat
+                                        </span>
+                                      )}
                                       {isUrgent && (
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 animate-pulse">
                                           <AlertTriangle size={10} />
                                           Sudah Waktunya!
+                                        </span>
+                                      )}
+                                      {item.status === 'DRAFT' && !isUrgent && !isMissedDraft && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                                          Belum Mulai
                                         </span>
                                       )}
 
