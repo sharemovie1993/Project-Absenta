@@ -208,12 +208,20 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
             {/* Summary Details Table */}
             <div className="w-full space-y-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800/80 text-left">
               <div className="flex items-center justify-between">
+                <span className="text-slate-400 font-medium">NIS</span>
+                <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.nis)}</span>
+              </div>
+              <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-medium">NISN</span>
                 <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(currentNisn)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-medium">NIK</span>
                 <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(currentNik)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400 font-medium">No. KK</span>
+                <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.no_kk)}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400 font-medium">Jurusan</span>
@@ -439,6 +447,52 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
               <span className="text-slate-400 block font-medium">Cita-cita</span>
               <span className="font-bold text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.cita_cita)}</span>
             </div>
+            <div>
+              <span className="text-slate-400 block font-medium">No. Kartu Keluarga (KK)</span>
+              <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.no_kk)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block font-medium">Anak Ke-</span>
+              <span className="font-bold font-mono text-slate-800 dark:text-slate-200">
+                {renderValueOrUnconnectedBadge(siswaProfile?.anak_ke ? `Ke-${siswaProfile.anak_ke}` : null)}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-400 block font-medium">Sekolah Asal (SMP/MTs)</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.sekolah_asal)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block font-medium">No. Ijazah SMP/MTs</span>
+              <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.no_ijazah_smp)}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block font-medium">Kebutuhan Khusus</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{siswaProfile?.kebutuhan_khusus || 'Tidak Ada'}</span>
+            </div>
+            <div>
+              <span className="text-slate-400 block font-medium">Kesejahteraan (KPS / KIP)</span>
+              <div className="flex flex-wrap gap-1 mt-0.5">
+                {siswaProfile?.penerima_kps ? (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50">
+                    KPS/PKH
+                  </span>
+                ) : null}
+                {siswaProfile?.penerima_kip ? (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 font-mono">
+                    KIP{siswaProfile?.no_kip ? `: ${siswaProfile.no_kip}` : ''}
+                  </span>
+                ) : null}
+                {!siswaProfile?.penerima_kps && !siswaProfile?.penerima_kip && (
+                  <span className="text-slate-500 font-medium">-</span>
+                )}
+              </div>
+            </div>
+            {siswaProfile?.catatan && (
+              <div className="col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <span className="text-slate-400 block font-medium">Catatan Khusus</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">{siswaProfile.catatan}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -587,9 +641,15 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
           </div>
 
           <div className="space-y-3 text-xs">
-            <div>
-              <span className="text-slate-400 block font-medium">Nomor Telepon</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.no_hp || user?.phone)}</span>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="text-slate-400 block font-medium">Nomor Telepon</span>
+                <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.no_hp || user?.phone)}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block font-medium">Moda Transportasi</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200">{renderValueOrUnconnectedBadge(siswaProfile?.transportasi)}</span>
+              </div>
             </div>
             <div>
               <span className="text-slate-400 block font-medium">Alamat</span>
@@ -599,6 +659,24 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
                 )}
               </span>
             </div>
+            {(siswaProfile?.koordinat || (siswaProfile?.lintang && siswaProfile?.bujur)) && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                <span className="text-slate-400 block font-medium">Koordinat Lokasi Rumah (GPS)</span>
+                <div className="flex items-center justify-between gap-2 flex-wrap mt-0.5">
+                  <span className="font-bold font-mono text-slate-800 dark:text-slate-200">
+                    {siswaProfile.koordinat || `${siswaProfile.lintang}, ${siswaProfile.bujur}`}
+                  </span>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(siswaProfile.koordinat || `${siswaProfile.lintang},${siswaProfile.bujur}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-extrabold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    Buka di Google Maps ↗
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -620,28 +698,70 @@ export const SiswaProfileTab: React.FC<SiswaProfileTabProps> = ({
 
           <div className="space-y-3 text-xs">
             <div>
-              <span className="text-slate-400 block font-medium">Nama Ayah & No. HP</span>
+              <span className="text-slate-400 block font-medium">Ayah Kandung</span>
               <span className="font-bold text-slate-800 dark:text-slate-200 block">{renderValueOrUnconnectedBadge(siswaProfile?.nama_ayah)}</span>
-              <span className="text-slate-400 font-mono block mt-0.5">{renderValueOrUnconnectedBadge(siswaProfile?.no_hp_ayah || siswaProfile?.nik_ayah)}</span>
+              <span className="text-slate-400 font-mono block mt-0.5">
+                {siswaProfile?.no_hp_ayah ? `📞 ${siswaProfile.no_hp_ayah}` : ''}{siswaProfile?.no_hp_ayah && siswaProfile?.nik_ayah ? ' • ' : ''}{siswaProfile?.nik_ayah ? `NIK: ${siswaProfile.nik_ayah}` : (!siswaProfile?.no_hp_ayah ? '-' : '')}
+              </span>
+              {(siswaProfile?.pekerjaan_ayah || siswaProfile?.pendidikan_ayah || siswaProfile?.penghasilan_ayah) && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                  {[siswaProfile?.pekerjaan_ayah, siswaProfile?.pendidikan_ayah, siswaProfile?.penghasilan_ayah].filter(Boolean).join(' • ')}
+                </span>
+              )}
             </div>
-            <div>
-              <span className="text-slate-400 block font-medium">Nama Ibu & No. HP</span>
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-400 block font-medium">Ibu Kandung</span>
               <span className="font-bold text-slate-800 dark:text-slate-200 block">{renderValueOrUnconnectedBadge(siswaProfile?.nama_ibu)}</span>
-              <span className="text-slate-400 font-mono block mt-0.5">{renderValueOrUnconnectedBadge(siswaProfile?.no_hp_ibu || siswaProfile?.nik_ibu)}</span>
+              <span className="text-slate-400 font-mono block mt-0.5">
+                {siswaProfile?.no_hp_ibu ? `📞 ${siswaProfile.no_hp_ibu}` : ''}{siswaProfile?.no_hp_ibu && siswaProfile?.nik_ibu ? ' • ' : ''}{siswaProfile?.nik_ibu ? `NIK: ${siswaProfile.nik_ibu}` : (!siswaProfile?.no_hp_ibu ? '-' : '')}
+              </span>
+              {(siswaProfile?.pekerjaan_ibu || siswaProfile?.pendidikan_ibu || siswaProfile?.penghasilan_ibu) && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                  {[siswaProfile?.pekerjaan_ibu, siswaProfile?.pendidikan_ibu, siswaProfile?.penghasilan_ibu].filter(Boolean).join(' • ')}
+                </span>
+              )}
             </div>
-            <div>
-              <span className="text-slate-400 block font-medium">Nama Wali & No. HP (Opsional)</span>
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <span className="text-slate-400 block font-medium">Wali Murid (Opsional)</span>
               <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                {siswaProfile?.nama_wali && String(siswaProfile.nama_wali).trim()
-                  ? siswaProfile.nama_wali
-                  : <span className="text-slate-400 font-normal italic">Tidak Menggunakan Wali</span>}
+                {siswaProfile?.nama_wali && String(siswaProfile.nama_wali).trim() ? (
+                  <>
+                    {siswaProfile.nama_wali}
+                    {siswaProfile?.hubungan_wali ? <span className="text-slate-400 font-normal"> ({siswaProfile.hubungan_wali})</span> : null}
+                  </>
+                ) : (
+                  <span className="text-slate-400 font-normal italic">Tidak Menggunakan Wali</span>
+                )}
               </span>
               {siswaProfile?.nama_wali && String(siswaProfile.nama_wali).trim() ? (
-                <span className="text-slate-400 font-mono block mt-0.5">
-                  {renderValueOrUnconnectedBadge(siswaProfile?.no_hp_wali || siswaProfile?.hubungan_wali)}
-                </span>
+                <>
+                  <span className="text-slate-400 font-mono block mt-0.5">
+                    {[siswaProfile?.no_hp_wali ? `📞 ${siswaProfile.no_hp_wali}` : '', siswaProfile?.nik_wali ? `NIK: ${siswaProfile.nik_wali}` : ''].filter(Boolean).join(' • ') || '-'}
+                  </span>
+                  {(siswaProfile?.pekerjaan_wali || siswaProfile?.penghasilan_wali) && (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                      {[siswaProfile?.pekerjaan_wali, siswaProfile?.penghasilan_wali].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
+                </>
               ) : null}
             </div>
+            {(siswaProfile?.no_hp_ortu || siswaProfile?.alamat_ortu) && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
+                {siswaProfile?.no_hp_ortu && (
+                  <div>
+                    <span className="text-slate-400 block font-medium">No. HP Orang Tua (Utama)</span>
+                    <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{siswaProfile.no_hp_ortu}</span>
+                  </div>
+                )}
+                {siswaProfile?.alamat_ortu && (
+                  <div>
+                    <span className="text-slate-400 block font-medium">Alamat Orang Tua</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200">{siswaProfile.alamat_ortu}</span>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

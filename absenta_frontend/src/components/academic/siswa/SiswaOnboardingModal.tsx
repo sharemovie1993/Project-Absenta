@@ -332,6 +332,11 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     cita_cita: '',
     sekolah_asal: '',
     no_ijazah_smp: '',
+    kebutuhan_khusus: '',
+    penerima_kps: false,
+    penerima_kip: false,
+    no_kip: '',
+    catatan: '',
 
     alamat: '',
     dusun: '',
@@ -342,6 +347,9 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     rt: '',
     rw: '',
     kode_pos: '',
+    lintang: '',
+    bujur: '',
+    koordinat: '',
     transportasi: '',
 
     is_osis: false,
@@ -463,6 +471,11 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
         cita_cita: siswa.cita_cita || '',
         sekolah_asal: (siswa as any).sekolah_asal || '',
         no_ijazah_smp: (siswa as any).no_ijazah_smp || '',
+        kebutuhan_khusus: (siswa as any).kebutuhan_khusus || '',
+        penerima_kps: Boolean((siswa as any).penerima_kps),
+        penerima_kip: Boolean((siswa as any).penerima_kip),
+        no_kip: (siswa as any).no_kip || '',
+        catatan: (siswa as any).catatan || '',
 
         alamat: cleanAlamat,
         dusun: cleanDusun,
@@ -473,6 +486,9 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
         rt: siswa.rt || '',
         rw: siswa.rw || '',
         kode_pos: siswa.kode_pos || '',
+        lintang: (siswa as any).lintang || '',
+        bujur: (siswa as any).bujur || '',
+        koordinat: (siswa as any).koordinat || '',
         transportasi: matchOptionValue(siswa.transportasi, TRANSPORTASI_OPTIONS),
 
         is_osis: !!siswa.is_osis,
@@ -527,6 +543,18 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
       pekerjaan_wali: hasWali ? (formData.pekerjaan_wali || null) : null,
       penghasilan_wali: hasWali ? (formData.penghasilan_wali || null) : null,
       no_hp_wali: hasWali ? (formData.no_hp_wali || null) : null,
+      kebutuhan_khusus: formData.kebutuhan_khusus?.trim() || null,
+      penerima_kps: Boolean(formData.penerima_kps),
+      penerima_kip: Boolean(formData.penerima_kip),
+      no_kip: formData.penerima_kip ? (formData.no_kip?.trim() || null) : null,
+      catatan: formData.catatan?.trim() || null,
+      lintang: formData.lintang?.trim() || null,
+      bujur: formData.bujur?.trim() || null,
+      koordinat:
+        formData.koordinat?.trim() ||
+        (formData.lintang?.trim() && formData.bujur?.trim()
+          ? `${formData.lintang.trim()}, ${formData.bujur.trim()}`
+          : null),
     };
 
     if (!isStaffEditor) {
@@ -1050,6 +1078,35 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between gap-1.5 flex-wrap">
                     <span className="flex items-center gap-1.5">
+                      <CreditCard size={13} className="text-emerald-500" />
+                      <span>No. Kartu Keluarga (KK)</span>
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {siswa?.id && (
+                        <FieldDocumentTrigger
+                          entityType="SISWA"
+                          entityId={siswa.id}
+                          entityName={studentName}
+                          kategori="KK"
+                          label="KK"
+                        />
+                      )}
+                      {renderFieldStatusBadge(formData.no_kk)}
+                    </div>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={16}
+                    value={formData.no_kk}
+                    onChange={e => setFormData({ ...formData, no_kk: e.target.value })}
+                    placeholder="16 digit No. KK..."
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between gap-1.5 flex-wrap">
+                    <span className="flex items-center gap-1.5">
                       <CreditCard size={13} className="text-indigo-500" />
                       <span>NISN (Nasional)</span>
                     </span>
@@ -1255,6 +1312,77 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     placeholder="Contoh: Ingin menjadi TNI, Dokter, Programmer..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
+                </div>
+              </div>
+
+              {/* Kesejahteraan & Kebutuhan Khusus (Dapodik) */}
+              <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-3.5">
+                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                  Kesejahteraan &amp; Kebutuhan Khusus (Dapodik)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                      Kebutuhan Khusus (Opsional)
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.kebutuhan_khusus}
+                      onChange={e => setFormData({ ...formData, kebutuhan_khusus: e.target.value })}
+                      placeholder="Kosongkan jika tidak ada (misal: Tidak Ada / Tuna Netra / dll)"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                    />
+                  </div>
+
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 cursor-pointer">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Penerima KPS / PKH</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.penerima_kps)}
+                      onChange={e => setFormData({ ...formData, penerima_kps: e.target.checked })}
+                      className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-700 cursor-pointer">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Penerima KIP (PIP)</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.penerima_kip)}
+                      onChange={e => setFormData({ ...formData, penerima_kip: e.target.checked, no_kip: e.target.checked ? formData.no_kip : '' })}
+                      className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
+                    />
+                  </label>
+
+                  {formData.penerima_kip && (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        Nomor KIP / Kartu Indonesia Pintar
+                      </label>
+                      <input
+                        type="text"
+                        value={formData.no_kip}
+                        onChange={e => setFormData({ ...formData, no_kip: e.target.value })}
+                        placeholder="Masukkan nomor kartu KIP..."
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
+                      />
+                    </div>
+                  )}
+
+                  {isStaffEditor && (
+                    <div className="space-y-1.5 sm:col-span-2">
+                      <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                        Catatan Khusus Siswa (Opsional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={formData.catatan}
+                        onChange={e => setFormData({ ...formData, catatan: e.target.value })}
+                        placeholder="Catatan administratif, riwayat kesehatan, atau keterangan tambahan..."
+                        className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -1579,6 +1707,91 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                       <option value={formData.transportasi}>{formData.transportasi}</option>
                     )}
                   </select>
+                </div>
+              </div>
+
+              {/* Geolokasi Rumah (Lintang, Bujur, Koordinat) */}
+              <div className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    Koordinat Lokasi Rumah (Geolokasi / Dapodik)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!navigator.geolocation) {
+                        toast.error('Browser tidak mendukung geolokasi.');
+                        return;
+                      }
+                      const tid = toast.loading('Mengambil titik GPS saat ini...');
+                      navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                          const lat = pos.coords.latitude.toFixed(6);
+                          const lng = pos.coords.longitude.toFixed(6);
+                          setFormData((prev) => ({
+                            ...prev,
+                            lintang: lat,
+                            bujur: lng,
+                            koordinat: `${lat}, ${lng}`,
+                          }));
+                          toast.success('Koordinat GPS berhasil diambil!', { id: tid });
+                        },
+                        () => {
+                          toast.error('Gagal mengambil GPS. Pastikan izin lokasi aktif.', { id: tid });
+                        },
+                        { enableHighAccuracy: true, timeout: 10000 }
+                      );
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold cursor-pointer transition-colors"
+                  >
+                    Ambil GPS Saat Ini
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">Lintang (Latitude)</label>
+                    <input
+                      type="text"
+                      value={formData.lintang}
+                      onChange={e => {
+                        const lat = e.target.value;
+                        setFormData(prev => ({
+                          ...prev,
+                          lintang: lat,
+                          koordinat: lat && prev.bujur ? `${lat}, ${prev.bujur}` : prev.koordinat,
+                        }));
+                      }}
+                      placeholder="-6.631234"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">Bujur (Longitude)</label>
+                    <input
+                      type="text"
+                      value={formData.bujur}
+                      onChange={e => {
+                        const lng = e.target.value;
+                        setFormData(prev => ({
+                          ...prev,
+                          bujur: lng,
+                          koordinat: prev.lintang && lng ? `${prev.lintang}, ${lng}` : prev.koordinat,
+                        }));
+                      }}
+                      placeholder="107.441234"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400">Koordinat Gabungan</label>
+                    <input
+                      type="text"
+                      value={formData.koordinat}
+                      onChange={e => setFormData({ ...formData, koordinat: e.target.value })}
+                      placeholder="-6.631234, 107.441234"
+                      className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
                 </div>
               </div>
             </motion.div>

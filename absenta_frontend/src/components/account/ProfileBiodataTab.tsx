@@ -51,8 +51,24 @@ interface ProfileBiodataTabProps {
     nik?: string;
     no_kk?: string;
     nuptk?: string;
+    npwp?: string;
+    namaIbuKandung?: string;
+    pangkatGolongan?: string;
+    tmtGuru?: string;
+    jenisPtk?: string;
+    noRfid?: string;
+    maxJp?: string;
     tinggiBadan?: string;
     beratBadan?: string;
+    anakKe?: string;
+    sekolahAsal?: string;
+    noIjazahSmp?: string;
+    transportasi?: string;
+    kebutuhanKhusus?: string;
+    penerimaKps?: boolean;
+    penerimaKip?: boolean;
+    noKip?: string;
+    koordinat?: string;
     statusPegawai?: string;
     pendidikan?: string;
     agama?: string;
@@ -450,6 +466,48 @@ export const ProfileBiodataTab: React.FC<ProfileBiodataTabProps> = React.memo(({
                   </span>
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.nuptk || '-'}</p>
                 </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> NPWP
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.npwp || '-'}</p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <UserIcon size={11} className="text-indigo-500" /> Nama Ibu Kandung
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">{details.namaIbuKandung || '-'}</p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> Status &amp; Golongan
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                    {details.statusPegawai || '-'} {details.pangkatGolongan && details.pangkatGolongan !== '-' ? `(${details.pangkatGolongan})` : ''}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> Jenis PTK / Pendidikan
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                    {details.jenisPtk || '-'} • {details.pendidikan || '-'}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Calendar size={11} className="text-indigo-500" /> TMT Guru &amp; Maks JP
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">
+                    {details.tmtGuru || '-'} • {details.maxJp || '-'}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> No. Kartu RFID
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.noRfid || '-'}</p>
+                </div>
               </>
             )}
 
@@ -472,9 +530,15 @@ export const ProfileBiodataTab: React.FC<ProfileBiodataTabProps> = React.memo(({
                   <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.nisn}</p>
                 </div>
                 <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> NIK
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.nik}</p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
                   <div className="flex items-center justify-between gap-1.5 flex-wrap">
                     <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
-                      <Award size={11} className="text-indigo-500" /> NIK
+                      <Award size={11} className="text-indigo-500" /> No. Kartu Keluarga (KK)
                     </span>
                     <FieldDocumentTrigger
                       entityType="SISWA"
@@ -484,19 +548,31 @@ export const ProfileBiodataTab: React.FC<ProfileBiodataTabProps> = React.memo(({
                       label="KK"
                     />
                   </div>
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.nik}</p>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1 font-mono">{details.no_kk || '-'}</p>
                 </div>
                 <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
                   <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
-                    <UserIcon size={11} className="text-indigo-500" /> Tinggi Badan
+                    <UserIcon size={11} className="text-indigo-500" /> Tinggi / Berat / Anak Ke
                   </span>
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">{details.tinggiBadan}</p>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                    {details.tinggiBadan} / {details.beratBadan} / {details.anakKe || '-'}
+                  </p>
                 </div>
                 <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
                   <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
-                    <UserIcon size={11} className="text-indigo-500" /> Berat Badan
+                    <Award size={11} className="text-indigo-500" /> Sekolah Asal &amp; Ijazah SMP
                   </span>
-                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">{details.beratBadan}</p>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                    {details.sekolahAsal || '-'} {details.noIjazahSmp && details.noIjazahSmp !== '-' ? `(${details.noIjazahSmp})` : ''}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-slate-50/40 dark:bg-slate-900/20 rounded-2xl border border-slate-100/50 dark:border-slate-800/40">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase flex items-center gap-1.5">
+                    <Award size={11} className="text-indigo-500" /> Kesejahteraan &amp; Kebutuhan Khusus
+                  </span>
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                    {details.penerimaKip ? `KIP (${details.noKip || '-'})` : details.penerimaKps ? 'KPS/PKH' : 'Non KIP/KPS'} • {details.kebutuhanKhusus || 'Tidak Ada'}
+                  </p>
                 </div>
               </>
             )}

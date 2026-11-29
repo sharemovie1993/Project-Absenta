@@ -1020,6 +1020,16 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
               <span className="text-[10px] font-semibold text-slate-400 block">NPWP</span>
               <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{editNpwp || '-'}</span>
             </div>
+            <div>
+              <span className="text-[10px] font-semibold text-slate-400 block">No. Kartu RFID</span>
+              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{(activeGuru as any)?.no_rfid || '-'}</span>
+            </div>
+            <div>
+              <span className="text-[10px] font-semibold text-slate-400 block">Beban Maksimal JP</span>
+              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                {(activeGuru as any)?.max_jp != null ? `${(activeGuru as any).max_jp} JP / Minggu` : '24 JP / Minggu'}
+              </span>
+            </div>
             <div className="col-span-2">
               <span className="text-[10px] font-semibold text-slate-400 block mb-1">Jabatan Struktural / Tugas Tambahan</span>
               {teacherIdentity.tugasTambahanList.length > 0 ? (

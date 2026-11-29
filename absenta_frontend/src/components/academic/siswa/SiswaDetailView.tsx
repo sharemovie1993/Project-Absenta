@@ -1077,6 +1077,62 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
               </div>
               <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">{editNik || '-'}</p>
             </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase">Kebutuhan Khusus</p>
+              <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{siswa.kebutuhan_khusus || 'Tidak Ada'}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase">Kesejahteraan (KPS / KIP)</p>
+              <div className="flex flex-wrap gap-1 mt-0.5">
+                {siswa.penerima_kps ? (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50">
+                    KPS/PKH
+                  </span>
+                ) : null}
+                {siswa.penerima_kip ? (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 font-mono">
+                    KIP{siswa.no_kip ? `: ${siswa.no_kip}` : ''}
+                  </span>
+                ) : null}
+                {!siswa.penerima_kps && !siswa.penerima_kip && (
+                  <span className="text-slate-500 font-medium">-</span>
+                )}
+              </div>
+            </div>
+            <div className="col-span-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+              <p className="text-[10px] font-bold text-slate-400 uppercase">Organisasi &amp; Ekstrakurikuler</p>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {siswa.is_osis && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50">
+                    OSIS
+                  </span>
+                )}
+                {siswa.is_mpk && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/50">
+                    MPK
+                  </span>
+                )}
+                {siswa.ekskul_1 && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {siswa.ekskul_1}
+                  </span>
+                )}
+                {siswa.ekskul_2 && (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    {siswa.ekskul_2}
+                  </span>
+                )}
+                {!siswa.is_osis && !siswa.is_mpk && !siswa.ekskul_1 && !siswa.ekskul_2 && (
+                  <span className="text-slate-500 font-medium">-</span>
+                )}
+              </div>
+            </div>
+            {siswa.catatan && (
+              <div className="col-span-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                <p className="text-[10px] font-bold text-slate-400 uppercase">Catatan Khusus</p>
+                <p className="font-medium text-slate-700 dark:text-slate-300 mt-0.5 leading-relaxed">{siswa.catatan}</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -1260,10 +1316,14 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <p className="text-[10px] font-bold text-slate-400 uppercase">No. WhatsApp</p>
-                <p className="font-mono font-extrabold text-slate-800 dark:text-slate-200 mt-0.5">{noHpOrtu || '-'}</p>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">No. HP / WA Siswa</p>
+                <p className="font-mono font-extrabold text-slate-800 dark:text-slate-200 mt-0.5">{siswa.no_hp || '-'}</p>
               </div>
               <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase">No. WhatsApp Ortu</p>
+                <p className="font-mono font-extrabold text-slate-800 dark:text-slate-200 mt-0.5">{noHpOrtu || '-'}</p>
+              </div>
+              <div className="col-span-2">
                 <p className="text-[10px] font-bold text-slate-400 uppercase">Alat Transportasi</p>
                 <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{editTransportasi || '-'}</p>
               </div>
@@ -1274,6 +1334,24 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
                 {alamatLengkapFormatted || '-'}
               </p>
             </div>
+            {(siswa.koordinat || (siswa.lintang && siswa.bujur)) && (
+              <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                <p className="text-[10px] font-bold text-slate-400 uppercase">Koordinat Lokasi Rumah (GPS)</p>
+                <div className="flex items-center justify-between gap-2 mt-0.5 flex-wrap">
+                  <span className="font-mono font-bold text-slate-700 dark:text-slate-300">
+                    {siswa.koordinat || `${siswa.lintang}, ${siswa.bujur}`}
+                  </span>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(siswa.koordinat || `${siswa.lintang},${siswa.bujur}`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    Buka di Google Maps ↗
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

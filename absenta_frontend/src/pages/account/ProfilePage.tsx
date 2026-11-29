@@ -437,54 +437,79 @@ const ProfilePage: React.FC = React.memo(() => {
 
   const details = useMemo(() => {
     if (isSiswa && siswaProfile) {
-      const sp = siswaProfile;
+      const sp = siswaProfile as any;
       return {
         utama2Label: 'NIS',
         utama2: sp.nis || '-',
         nisn: sp.nisn || '-',
         nik: sp.nik || '-',
+        no_kk: sp.no_kk || '-',
         jk: sp.jenis_kelamin === 'L' ? 'Laki-laki' : sp.jenis_kelamin === 'P' ? 'Perempuan' : '-',
         lahir: sp.tanggal_lahir ? formatDate(sp.tanggal_lahir, { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
-        kontak: sp.no_telepon_siswa || sp.no_telepon_wali || '-',
+        kontak: sp.no_hp || sp.no_telepon_siswa || sp.no_hp_ortu || sp.no_telepon_wali || '-',
         alamat: formatAlamatLengkap({
+          alamat: sp.alamat,
           alamat_jalan: sp.alamat_jalan,
+          dusun: sp.dusun,
           rt: sp.rt,
           rw: sp.rw,
+          kelurahan: sp.kelurahan,
           desa_kelurahan: sp.desa_kelurahan,
           kecamatan: sp.kecamatan,
+          kabupaten: sp.kabupaten,
           kabupaten_kota: sp.kabupaten_kota,
           provinsi: sp.provinsi,
           kode_pos: sp.kode_pos
         }) || '-',
-        kelas: sp.kelas?.nama_kelas || (typeof sp.kelas === 'string' ? sp.kelas : '-'),
-        tingkat: sp.kelas?.tingkat ? `Kelas ${sp.kelas.tingkat}` : '-',
-        jurusan: sp.kelas?.jurusan?.nama_jurusan || '-',
+        kelas: sp.kelas?.nama_kelas || sp.Kelas?.nama_kelas || (typeof sp.kelas === 'string' ? sp.kelas : '-'),
+        tingkat: sp.kelas?.tingkat ? `Kelas ${sp.kelas.tingkat}` : sp.Kelas?.tingkat ? `Kelas ${sp.Kelas.tingkat}` : '-',
+        jurusan: sp.kelas?.jurusan?.nama_jurusan || sp.Kelas?.Jurusan?.nama || sp.Jurusan?.nama || '-',
         tinggiBadan: sp.tinggi_badan ? `${sp.tinggi_badan} cm` : '-',
         beratBadan: sp.berat_badan ? `${sp.berat_badan} kg` : '-',
+        anakKe: sp.anak_ke ? `Ke-${sp.anak_ke}` : '-',
+        sekolahAsal: sp.sekolah_asal || '-',
+        noIjazahSmp: sp.no_ijazah_smp || '-',
+        transportasi: sp.transportasi || '-',
+        kebutuhanKhusus: sp.kebutuhan_khusus || 'Tidak Ada',
+        penerimaKps: Boolean(sp.penerima_kps),
+        penerimaKip: Boolean(sp.penerima_kip),
+        noKip: sp.no_kip || '-',
+        koordinat: sp.koordinat || (sp.lintang && sp.bujur ? `${sp.lintang}, ${sp.bujur}` : ''),
       };
     }
     if (isGuru && guruProfile) {
-      const gp = guruProfile;
+      const gp = guruProfile as any;
       return {
         utama2Label: 'NIP',
         utama2: gp.nip || '-',
-        nik: gp.nik || (gp as any).nik_ktp || '-',
-        no_kk: (gp as any).no_kk || '-',
-        nuptk: (gp as any).nuptk || '-',
+        nik: gp.nik || gp.nik_ktp || '-',
+        no_kk: gp.no_kk || '-',
+        nuptk: gp.nuptk || '-',
+        npwp: gp.npwp || '-',
+        namaIbuKandung: gp.nama_ibu_kandung || '-',
+        pangkatGolongan: gp.pangkat_golongan || '-',
+        tmtGuru: gp.tmt_guru || '-',
+        jenisPtk: gp.jenis_ptk || '-',
+        noRfid: gp.no_rfid || '-',
+        maxJp: gp.max_jp != null ? `${gp.max_jp} JP / Minggu` : '-',
         jk: gp.jenis_kelamin === 'L' ? 'Laki-laki' : gp.jenis_kelamin === 'P' ? 'Perempuan' : '-',
         lahir: gp.tanggal_lahir ? formatDate(gp.tanggal_lahir, { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
-        kontak: gp.no_telepon || (gp as any).no_hp || '-',
+        kontak: gp.no_telepon || gp.no_hp || '-',
         alamat: formatAlamatLengkap({
+          alamat: gp.alamat,
           alamat_jalan: gp.alamat_jalan,
+          dusun: gp.dusun,
           rt: gp.rt,
           rw: gp.rw,
+          kelurahan: gp.kelurahan,
           desa_kelurahan: gp.desa_kelurahan,
           kecamatan: gp.kecamatan,
+          kabupaten: gp.kabupaten,
           kabupaten_kota: gp.kabupaten_kota,
           provinsi: gp.provinsi,
           kode_pos: gp.kode_pos
         }) || '-',
-        statusPegawai: gp.status_pegawai || '-',
+        statusPegawai: gp.status_kepegawaian || gp.status_pegawai || '-',
         pendidikan: gp.pendidikan_terakhir || '-',
         agama: gp.agama || '-',
       };

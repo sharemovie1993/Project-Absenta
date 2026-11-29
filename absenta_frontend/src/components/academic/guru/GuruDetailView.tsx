@@ -979,6 +979,16 @@ export const GuruDetailView: React.FC<GuruDetailViewProps> = ({
               <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">{editNpwp || '-'}</p>
             </div>
             <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase">No. Kartu RFID</p>
+              <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">{guru.no_rfid || '-'}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase">Beban Maksimal JP</p>
+              <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">
+                {guru.max_jp != null ? `${guru.max_jp} JP / Minggu` : '24 JP / Minggu'}
+              </p>
+            </div>
+            <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase">Jabatan Struktural</p>
               <p className="font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
                 {jabatanList.length > 0 ? jabatanList.map(j => j.nama).join(', ') : 'Guru Mata Pelajaran'}
