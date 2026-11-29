@@ -7,6 +7,7 @@ import { syncGuruAppTelemetryApi } from '@/api/academic/guru.api';
 
 const DEVICE_UUID_KEY = 'absenta_device_uuid';
 const LAST_TELEMETRY_PING_KEY = 'absenta_last_telemetry_ping';
+const LAST_REPORTED_VERSION_KEY = 'absenta_last_telemetry_version';
 const PING_COOLDOWN_MS = 30 * 60 * 1000; // 30 Menit
 
 /**
@@ -105,17 +106,6 @@ export async function sendStudentAppTelemetryPing(force = false): Promise<boolea
     return false;
   }
 
-  // Cek cooldown
-  try {
-    const lastPingStr = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LAST_TELEMETRY_PING_KEY) : null;
-    if (lastPingStr && !force) {
-      const lastPing = Number(lastPingStr);
-      if (Date.now() - lastPing < PING_COOLDOWN_MS) {
-        return false; // Skip ping jika baru saja dilaporkan dalam 30 menit
-      }
-    }
-  } catch {}
-
   try {
     let appVersion = '1.0.3';
     try {
@@ -124,6 +114,30 @@ export async function sendStudentAppTelemetryPing(force = false): Promise<boolea
     } catch {}
 
     const otaVersion = await getActiveOtaVersion();
+    const versionSignature = `${appVersion}::${otaVersion}`;
+
+    // Cek apakah versi berubah dibanding terakhir dilaporkan
+    let hasVersionChanged = false;
+    try {
+      const lastVersion = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_REPORTED_VERSION_KEY) : null;
+      if (lastVersion !== versionSignature) {
+        hasVersionChanged = true;
+      }
+    } catch {}
+
+    // Cek cooldown hanya jika versi TIDAK berubah dan bukan force
+    if (!force && !hasVersionChanged) {
+      try {
+        const lastPingStr = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LAST_TELEMETRY_PING_KEY) : null;
+        if (lastPingStr) {
+          const lastPing = Number(lastPingStr);
+          if (Date.now() - lastPing < PING_COOLDOWN_MS) {
+            return false; // Skip ping jika baru saja dilaporkan dalam 30 menit
+          }
+        }
+      } catch {}
+    }
+
     const { model: deviceModel, os: deviceOs } = parseDeviceModelAndOs();
     const deviceUuid = await getOrCreateDeviceUuid();
 
@@ -140,6 +154,9 @@ export async function sendStudentAppTelemetryPing(force = false): Promise<boolea
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(LAST_TELEMETRY_PING_KEY, String(Date.now()));
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LAST_REPORTED_VERSION_KEY, versionSignature);
       }
     } catch {}
 
@@ -160,17 +177,6 @@ export async function sendGuruAppTelemetryPing(force = false): Promise<boolean> 
     return false;
   }
 
-  // Cek cooldown
-  try {
-    const lastPingStr = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LAST_TELEMETRY_PING_KEY + '_guru') : null;
-    if (lastPingStr && !force) {
-      const lastPing = Number(lastPingStr);
-      if (Date.now() - lastPing < PING_COOLDOWN_MS) {
-        return false;
-      }
-    }
-  } catch {}
-
   try {
     let appVersion = '1.0.3';
     try {
@@ -179,6 +185,30 @@ export async function sendGuruAppTelemetryPing(force = false): Promise<boolean> 
     } catch {}
 
     const otaVersion = await getActiveOtaVersion();
+    const versionSignature = `${appVersion}::${otaVersion}`;
+
+    // Cek apakah versi berubah dibanding terakhir dilaporkan
+    let hasVersionChanged = false;
+    try {
+      const lastVersion = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_REPORTED_VERSION_KEY + '_guru') : null;
+      if (lastVersion !== versionSignature) {
+        hasVersionChanged = true;
+      }
+    } catch {}
+
+    // Cek cooldown hanya jika versi TIDAK berubah dan bukan force
+    if (!force && !hasVersionChanged) {
+      try {
+        const lastPingStr = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(LAST_TELEMETRY_PING_KEY + '_guru') : null;
+        if (lastPingStr) {
+          const lastPing = Number(lastPingStr);
+          if (Date.now() - lastPing < PING_COOLDOWN_MS) {
+            return false;
+          }
+        }
+      } catch {}
+    }
+
     const { model: deviceModel, os: deviceOs } = parseDeviceModelAndOs();
     const deviceUuid = await getOrCreateDeviceUuid();
 
@@ -195,6 +225,9 @@ export async function sendGuruAppTelemetryPing(force = false): Promise<boolean> 
     try {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(LAST_TELEMETRY_PING_KEY + '_guru', String(Date.now()));
+      }
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LAST_REPORTED_VERSION_KEY + '_guru', versionSignature);
       }
     } catch {}
 

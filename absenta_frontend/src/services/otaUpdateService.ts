@@ -416,6 +416,14 @@ export const initOtaUpdateLifecycle = () => {
     .then(() => {
       // Bersihkan bundle-bundle lama secara otomatis begitu versi baru berjalan lancar
       pruneOldOtaBundles();
+
+      // Trigger telemetri segera setelah bundle baru aktif (bypass cooldown agar versi baru langsung terdata di backend)
+      import('./appTelemetryService')
+        .then((m) => {
+          m.sendStudentAppTelemetryPing(true).catch(() => {});
+          m.sendGuruAppTelemetryPing(true).catch(() => {});
+        })
+        .catch(() => {});
     })
     .catch(() => {});
 
