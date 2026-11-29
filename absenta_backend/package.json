@@ -31,6 +31,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:unit": "jest --selectProjects unit",
+    "test:preflight": "jest -c jest.unit.config.js --runInBand",
     "test:e2e": "ts-node -r tsconfig-paths/register scripts/run-e2e-suite.ts",
     "test:integration": "jest --selectProjects integration",
     "test:ci": "jest --ci --coverage --watchAll=false",

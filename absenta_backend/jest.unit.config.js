@@ -1,0 +1,21 @@
+/**
+ * Fast, isolated Jest config for pure unit tests (no DB globalSetup, low memory via isolatedModules).
+ * Usage: npx jest -c jest.unit.config.js
+ */
+module.exports = {
+  testEnvironment: 'node',
+  rootDir: '.',
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+  },
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true }],
+  },
+  testMatch: [
+    '<rootDir>/src/modules/attendance/helpers/__tests__/**/*.test.ts',
+    '<rootDir>/src/modules/academic/shared/__tests__/**/*.test.ts',
+  ],
+  clearMocks: true,
+  restoreMocks: true,
+  verbose: true,
+};
