@@ -1087,32 +1087,36 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
                 : 'bg-slate-900/40 border-slate-700/60'
             }`}
           >
-            {/* Realtime Satellite/Map Guide Layer (Hanya render jika gambar kustom tidak aktif) */}
+            {/* Realtime Satellite/Map Guide Layer (Hanya render jika gambar kustom tidak aktif; terkunci penuh di mode readOnly) */}
             {mapGuideConfig.enabled && !hasActiveImageGuide && (
               <DenahMapGuideLayer
-                config={mapGuideConfig}
+                config={isReadOnly ? { ...mapGuideConfig, is_locked: true } : mapGuideConfig}
                 width={denah.canvas_width || 2400}
                 height={denah.canvas_height || 1600}
-                onMapChange={handleMapChange}
+                onMapChange={isReadOnly ? () => {} : handleMapChange}
               />
             )}
 
-            {/* Realtime Blueprint Image Guide Layer (Memoized) */}
+            {/* Realtime Blueprint Image Guide Layer (Terkunci penuh di mode readOnly agar tidak tergeser saat pan/drag) */}
             {hasActiveImageGuide && (
               <DenahImageGuideLayer
-                config={imageGuideConfig}
+                config={isReadOnly ? { ...imageGuideConfig, is_locked: true } : imageGuideConfig}
                 width={denah.canvas_width || 2400}
                 height={denah.canvas_height || 1600}
                 canvasScale={scale}
-                onImageChange={(updated) => {
-                  setImageGuideConfig((prev) => {
-                    const next = { ...prev, ...updated };
-                    try {
-                      localStorage.setItem(`absenta_denah_image_${denah.id}`, JSON.stringify(next));
-                    } catch (_) {}
-                    return next;
-                  });
-                }}
+                onImageChange={
+                  isReadOnly
+                    ? undefined
+                    : (updated) => {
+                        setImageGuideConfig((prev) => {
+                          const next = { ...prev, ...updated };
+                          try {
+                            localStorage.setItem(`absenta_denah_image_${denah.id}`, JSON.stringify(next));
+                          } catch (_) {}
+                          return next;
+                        });
+                      }
+                }
               />
             )}
 
@@ -1223,6 +1227,7 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
             }}
             onClose={() => {
               setIsImageGuideOpen(false);
+              setImageGuideConfig((prev) => ({ ...prev, is_locked: true }));
             }}
             isLightMode={isLightMode}
           />
