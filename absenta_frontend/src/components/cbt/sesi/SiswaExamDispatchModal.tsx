@@ -20,6 +20,7 @@ export interface SiswaExamDispatchModalProps {
   activeExams: CbtStudentExamItem[];
   studentName?: string;
   classNameTitle?: string;
+  eventName?: string;
   onGoToCbtTab?: () => void;
 }
 
@@ -29,6 +30,7 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
   activeExams,
   studentName,
   classNameTitle,
+  eventName,
   onGoToCbtTab,
 }) => {
   if (!isOpen || !activeExams || activeExams.length === 0) return null;
@@ -91,6 +93,11 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                   ? 'Jadwal sudah masuk jam. Tunggu pengawas mengaktifkan sesimu.'
                   : 'Sesi ujianmu sudah dibuka dan siap untuk dikerjakan.'}
               </p>
+              {eventName && (
+                <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-1 truncate">
+                  📋 Event: {eventName}
+                </p>
+              )}
             </div>
           </div>
 

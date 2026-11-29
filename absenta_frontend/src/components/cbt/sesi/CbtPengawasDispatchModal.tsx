@@ -20,6 +20,7 @@ export interface CbtPengawasDispatchModalProps {
   liveSchedules: CbtJadwalUjian[];
   guruNama?: string;
   eventId?: string;
+  eventName?: string;
   onEnterMejaPengawas: (jadwalId: string) => void;
 }
 
@@ -29,6 +30,7 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
   liveSchedules,
   guruNama,
   eventId,
+  eventName,
   onEnterMejaPengawas,
 }) => {
   if (!isOpen || !liveSchedules || liveSchedules.length === 0) return null;
@@ -110,6 +112,11 @@ export const CbtPengawasDispatchModal: React.FC<CbtPengawasDispatchModalProps> =
               <h3 className="text-sm sm:text-lg font-black text-slate-900 dark:text-white mt-1 leading-snug">
                 Panggilan Tugas Pengawas Ujian CBT
               </h3>
+              {eventName && (
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-0.5 truncate">
+                  📋 Event: {eventName}
+                </p>
+              )}
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                 {guruNama ? `Yth. ${guruNama}, Anda` : 'Anda'} terjadwal sebagai Pengawas Ruang / Proktor pada sesi ujian aktif.
               </p>

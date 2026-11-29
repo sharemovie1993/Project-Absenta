@@ -110,6 +110,7 @@ const getDayTheme = (dayName: string): DayTheme => {
 interface CbtPengawasTeacherViewProps {
   guruId?: string;
   guruNama?: string;
+  eventName?: string;
   initialJadwalId?: string;
   myPengawasData?: CbtJadwalUjian[];
   isLoading?: boolean;
@@ -119,6 +120,7 @@ interface CbtPengawasTeacherViewProps {
 export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
   guruId,
   guruNama,
+  eventName,
   initialJadwalId,
   myPengawasData = [],
   isLoading = false,
@@ -352,22 +354,6 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
               Siswa sudah menunggu di ruang ujian. Segera masuk Meja Pengawas dan tekan{' '}
               <strong>Aktifkan Sesi</strong> agar ujian dapat dimulai.
             </p>
-            <div className="flex flex-wrap gap-2 mt-2.5">
-              {urgentSessions.map((s) => {
-                const info = parseSessionLabel(s);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setActiveMonitorJadwalId(s.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm shadow-amber-500/30 transition-all active:scale-95 cursor-pointer"
-                  >
-                    <Zap size={12} className="fill-current" />
-                    <span>Aktifkan: {info.mapel} · {info.roomCode}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </div>
       )}
@@ -382,6 +368,11 @@ export const CbtPengawasTeacherView: React.FC<CbtPengawasTeacherViewProps> = ({
             <h3 className="text-base font-black text-slate-900 dark:text-slate-100">
               Jadwal Pengawasan CBT
             </h3>
+            {eventName && (
+              <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5 truncate">
+                📋 {eventName}
+              </p>
+            )}
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Anda bertugas mengawas selama{' '}
               <span className="font-black text-indigo-600 dark:text-indigo-400">

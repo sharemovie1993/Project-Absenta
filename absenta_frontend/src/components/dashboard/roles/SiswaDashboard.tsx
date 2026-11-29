@@ -108,7 +108,7 @@ export const SiswaDashboard: React.FC = () => {
 
   // Sinkronisasi Real-Time Event Aktif CBT & Invalidate Cache Otomatis Saat Event/Sesi Berubah
   useCbtRealtimeSync();
-  const { activeEvent } = useCbtOperationMode();
+  const { activeEvent, eventName } = useCbtOperationMode();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const examPollIntervalMs = useMemo(() => 45000 + Math.floor(Math.random() * 15000), []);
 
@@ -1094,6 +1094,7 @@ export const SiswaDashboard: React.FC = () => {
             activeExams={activeStudentExams}
             studentName={data.studentName}
             classNameTitle={data.currentClassName}
+            eventName={eventName || activeEvent?.nama_event}
             onGoToCbtTab={() => handleTabChange('cbt')}
           />
         )}

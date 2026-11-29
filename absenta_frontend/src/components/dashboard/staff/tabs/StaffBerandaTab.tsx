@@ -1206,6 +1206,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                 <CbtPengawasTeacherView
                   guruId={effectiveGuruId}
                   guruNama={guruNama}
+                  eventName={eventName}
                   initialJadwalId={selectedPengawasJadwalId}
                   myPengawasData={myPengawasCbtData}
                   isLoading={isPengawasCbtLoading}
@@ -1334,6 +1335,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
             liveSchedules={livePengawasSchedules}
             guruNama={guruNama || displayName}
             eventId={activeEvent?.id}
+            eventName={eventName}
             onEnterMejaPengawas={handleEnterMejaPengawas}
           />
         </Suspense>

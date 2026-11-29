@@ -855,6 +855,28 @@ export const SiswaCbtTab: React.FC = () => {
         </div>
       )}
 
+      {/* Banner Informasi Event Aktif (Jika Siswa Termasuk Sasaran Event) */}
+      {!isStudentOutsideTargetEvent && activeEvent && (
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+              <CalendarDays size={18} />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                Event Ujian Aktif
+              </span>
+              <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 truncate">
+                {activeEvent.nama_event}
+              </h4>
+            </div>
+          </div>
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
+            🟢 Berlangsung
+          </span>
+        </div>
+      )}
+
       {/* 1-Row Compact Stats Strip */}
       <div className="grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs">
         {/* Stat 1: Berlangsung */}
