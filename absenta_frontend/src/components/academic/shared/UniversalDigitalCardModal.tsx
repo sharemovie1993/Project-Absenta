@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { QrCode, X, RotateCw } from 'lucide-react';
 import { studentCardConfigApi } from '@/api/academic/student-card-config.api';
-import { DEFAULT_CONFIG } from '@/components/academic/student-card/constants';
+import { sekolahApi } from '@/api/academic/sekolah.api';
+import { DEFAULT_CONFIG, EDITOR_SCALE, MM_TO_PX } from '@/components/academic/student-card/constants';
 import { PreviewCard } from '@/components/academic/student-card/PreviewCard';
 import { CardBackPreview } from '@/components/academic/student-card/CardBackPreview';
 import type { StudentCardConfig } from '@/components/academic/student-card/types';
@@ -30,6 +31,8 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
   sekolahLogoUrl,
 }) => {
   const [cardSide, setCardSide] = useState<'front' | 'back'>('front');
+  const [fitScale, setFitScale] = useState(1);
+  const cardStageRef = useRef<HTMLDivElement>(null);
   const systemConfig = useAuthStore((s) => s.systemConfig);
   const user = useAuthStore((s) => s.user);
 
@@ -37,6 +40,14 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
     queryKey: ['student-card-config'],
     queryFn: () => studentCardConfigApi.getConfig().catch(() => null),
     enabled: isOpen,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
+  const { data: sekolahRes } = useQuery({
+    queryKey: ['sekolah-profile'],
+    queryFn: () => sekolahApi.getProfile().catch(() => null),
+    enabled: isOpen && (!sekolahName || !sekolahLogoUrl),
     staleTime: 5 * 60 * 1000,
     retry: false,
   });
@@ -96,10 +107,41 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
     };
   }, [profile, roleType, user?.id]);
 
+  const isVertical = activeConfig.template === 'vertical';
+  const cWidthMm = activeConfig.card_width || 85.6;
+  const cHeightMm = activeConfig.card_height || 54;
+  const cardWidthPx = Math.round((isVertical ? cHeightMm : cWidthMm) * MM_TO_PX * EDITOR_SCALE);
+  const cardHeightPx = Math.round((isVertical ? cWidthMm : cHeightMm) * MM_TO_PX * EDITOR_SCALE);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = cardStageRef.current;
+    if (!el) return;
+
+    const recalc = () => {
+      const avail = el.clientWidth;
+      if (avail > 0 && cardWidthPx > 0) {
+        setFitScale(Math.min(1, Math.max(0.45, (avail - 4) / cardWidthPx)));
+      }
+    };
+
+    recalc();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(recalc) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', recalc);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', recalc);
+    };
+  }, [isOpen, cardWidthPx]);
+
   if (!isOpen) return null;
+
+  const sekolahData = (sekolahRes as any)?.data || sekolahRes || {};
 
   const resolvedSekolahName =
     sekolahName ||
+    sekolahData?.nama ||
     (systemConfig as any)?.nama_sekolah ||
     (user as any)?.tenant?.nama_sekolah ||
     (systemConfig as any)?.app_name ||
@@ -107,6 +149,7 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
 
   const resolvedLogo =
     sekolahLogoUrl ||
+    sekolahData?.logo_url ||
     (systemConfig as any)?.logo_url ||
     (user as any)?.tenant?.logo_url ||
     undefined;
@@ -121,7 +164,7 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-4 sm:p-6 space-y-4 shadow-2xl my-auto"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full p-4 sm:p-6 space-y-4 shadow-2xl my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -160,19 +203,35 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
           </div>
         </div>
 
-        {/* Preview Kartu Resmi Sekolah (Responsive Scale di HP agar tidak terpotong) */}
-        <div className="flex items-center justify-center py-2 overflow-hidden">
-          <div className="pointer-events-none select-none transform scale-[0.72] xs:scale-[0.85] sm:scale-100 origin-center transition-transform">
-            {cardSide === 'front' ? (
-              <PreviewCard
-                student={normalizedPerson}
-                config={activeConfig}
-                sekolah={{ logo_url: resolvedLogo }}
-                onDragEnd={() => {}}
-              />
-            ) : (
-              <CardBackPreview config={activeConfig} />
-            )}
+        {/* Preview Kartu Resmi Sekolah (Dynamic Fit-to-Width agar utuh 100% di HP maupun Desktop) */}
+        <div ref={cardStageRef} className="w-full flex items-center justify-center py-2 overflow-hidden">
+          <div
+            style={{
+              width: `${Math.round(cardWidthPx * fitScale)}px`,
+              height: `${Math.round(cardHeightPx * fitScale)}px`,
+            }}
+            className="relative flex items-start justify-center overflow-hidden rounded-xl"
+          >
+            <div
+              style={{
+                width: `${cardWidthPx}px`,
+                height: `${cardHeightPx}px`,
+                transform: `scale(${fitScale})`,
+                transformOrigin: 'top left',
+              }}
+              className="pointer-events-none select-none shrink-0"
+            >
+              {cardSide === 'front' ? (
+                <PreviewCard
+                  student={normalizedPerson}
+                  config={activeConfig}
+                  sekolah={{ logo_url: resolvedLogo }}
+                  onDragEnd={() => {}}
+                />
+              ) : (
+                <CardBackPreview config={activeConfig} />
+              )}
+            </div>
           </div>
         </div>
 
