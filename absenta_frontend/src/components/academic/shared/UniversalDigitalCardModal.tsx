@@ -178,10 +178,10 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
       const { jsPDF } = await import('jspdf');
 
       const canvas = await html2canvas(captureEl, {
-        scale: 3,
+        scale: 2,
         useCORS: true,
         allowTaint: true,
-        backgroundColor: null,
+        backgroundColor: '#ffffff',
         onclone: (clonedDoc) => {
           const clonedCapture = clonedDoc.getElementById('universal-digital-card-capture');
           if (clonedCapture) {
@@ -190,16 +190,17 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
         },
       });
 
-      const imgData = canvas.toDataURL('image/png');
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
       const cardW = isVertical ? cHeightMm : cWidthMm;
       const cardH = isVertical ? cWidthMm : cHeightMm;
       const pdf = new jsPDF({
         orientation: cardW >= cardH ? 'landscape' : 'portrait',
         unit: 'mm',
         format: [cardW, cardH],
+        compress: true,
       });
 
-      pdf.addImage(imgData, 'PNG', 0, 0, cardW, cardH);
+      pdf.addImage(imgData, 'JPEG', 0, 0, cardW, cardH, undefined, 'FAST');
 
       const safeName = String(normalizedPerson.nama || 'kartu')
         .trim()
