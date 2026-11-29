@@ -100,6 +100,14 @@ export async function getOrCreateDeviceUuid(): Promise<string> {
  * Otomatis berjalan saat siswa login atau membuka aplikasi di platform native (Capacitor/APK)
  */
 export async function sendStudentAppTelemetryPing(force = false): Promise<boolean> {
+  // Hanya berlaku jika user sudah terautentikasi (memiliki access_token)
+  const token = typeof localStorage !== 'undefined' 
+    ? (localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null))
+    : null;
+  if (!token) {
+    return false; // Jangan kirim telemetri jika belum login agar tidak memicu 401 reload loop
+  }
+
   const isNative = Capacitor.isNativePlatform();
   if (!isNative && !force) {
     // Jika hanya web browser biasa di laptop/PC, tidak perlu melaporkan instalasi APK
@@ -172,6 +180,14 @@ export async function sendStudentAppTelemetryPing(force = false): Promise<boolea
  * Otomatis berjalan saat guru login atau membuka aplikasi di platform native (Capacitor/APK)
  */
 export async function sendGuruAppTelemetryPing(force = false): Promise<boolean> {
+  // Hanya berlaku jika user sudah terautentikasi (memiliki access_token)
+  const token = typeof localStorage !== 'undefined' 
+    ? (localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null))
+    : null;
+  if (!token) {
+    return false; // Jangan kirim telemetri jika belum login agar tidak memicu 401 reload loop
+  }
+
   const isNative = Capacitor.isNativePlatform();
   if (!isNative && !force) {
     return false;

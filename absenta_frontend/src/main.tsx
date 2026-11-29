@@ -10,6 +10,16 @@ import { toLocalDate } from './utils/attendance/time';
 // Cache ini tidak digunakan lagi agar badge Lokal/Tunnel selalu akurat lintas jaringan.
 try { localStorage.removeItem('absenta_cached_route'); } catch { /* ignore */ }
 
+// Anti-Rollback Guard: Beri tahu Capgo bahwa bundle JS berhasil dijalankan di awal bootstrap
+try {
+  const w = window as any;
+  if (w.Capacitor?.isNativePlatform?.()) {
+    import('@capgo/capacitor-updater')
+      .then((m) => m.CapacitorUpdater.notifyAppReady().catch(() => {}))
+      .catch(() => {});
+  }
+} catch { /* ignore */ }
+
 // Deteksi APK Native (Capacitor / Android WebView) & Standalone Fullscreen untuk proteksi Safe-Area (Poni Kamera Atas & Navigasi HP Bawah)
 try {
   const w = window as any;
