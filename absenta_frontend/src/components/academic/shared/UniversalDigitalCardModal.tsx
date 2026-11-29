@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { QrCode, X, RotateCw } from 'lucide-react';
+import { QrCode, X, RotateCw, Download, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { studentCardConfigApi } from '@/api/academic/student-card-config.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
-import { DEFAULT_CONFIG, EDITOR_SCALE, MM_TO_PX } from '@/components/academic/student-card/constants';
+import { DEFAULT_CONFIG, DEFAULT_GURU_CONFIG, EDITOR_SCALE, MM_TO_PX } from '@/components/academic/student-card/constants';
 import { PreviewCard } from '@/components/academic/student-card/PreviewCard';
 import { CardBackPreview } from '@/components/academic/student-card/CardBackPreview';
 import type { StudentCardConfig } from '@/components/academic/student-card/types';
@@ -32,7 +33,9 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
 }) => {
   const [cardSide, setCardSide] = useState<'front' | 'back'>('front');
   const [fitScale, setFitScale] = useState(1);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const cardStageRef = useRef<HTMLDivElement>(null);
+  const cardCaptureRef = useRef<HTMLDivElement>(null);
   const systemConfig = useAuthStore((s) => s.systemConfig);
   const user = useAuthStore((s) => s.user);
 
@@ -40,7 +43,7 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
     queryKey: ['student-card-config'],
     queryFn: () => studentCardConfigApi.getConfig().catch(() => null),
     enabled: isOpen,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
     retry: false,
   });
 
@@ -54,17 +57,47 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
 
   const activeConfig: StudentCardConfig = useMemo(() => {
     const raw = (configRes as any)?.data || configRes;
-    const base: StudentCardConfig = raw && typeof raw === 'object' ? { ...DEFAULT_CONFIG, ...raw } : { ...DEFAULT_CONFIG };
+    if (!raw || typeof raw !== 'object') {
+      return roleType === 'GURU' ? { ...DEFAULT_GURU_CONFIG } : { ...DEFAULT_CONFIG };
+    }
+
+    let parsedPresets: Record<string, any> = {};
+    if (raw.layout_presets) {
+      try {
+        parsedPresets = typeof raw.layout_presets === 'string'
+          ? JSON.parse(raw.layout_presets)
+          : raw.layout_presets;
+      } catch (e) {
+        console.error('Error parsing layout_presets:', e);
+      }
+    }
+
     if (roleType === 'GURU') {
+      const savedGuruConfig = parsedPresets?.guru_active_config;
+      const merged: StudentCardConfig = savedGuruConfig
+        ? { ...DEFAULT_GURU_CONFIG, ...raw, ...savedGuruConfig }
+        : {
+            ...DEFAULT_GURU_CONFIG,
+            school_name: raw.school_name || DEFAULT_GURU_CONFIG.school_name || '',
+            school_address: raw.school_address || DEFAULT_GURU_CONFIG.school_address || '',
+            logo_url: raw.logo_url || DEFAULT_GURU_CONFIG.logo_url || '',
+            header_text: raw.header_text || DEFAULT_GURU_CONFIG.header_text || '',
+            subheader_text: raw.subheader_text || DEFAULT_GURU_CONFIG.subheader_text || '',
+            layout_presets: raw.layout_presets,
+          };
       return {
-        ...base,
+        ...merged,
         card_title:
-          base.card_title && base.card_title !== 'KARTU PELAJAR'
-            ? base.card_title
+          merged.card_title && merged.card_title !== 'KARTU PELAJAR'
+            ? merged.card_title
             : 'KARTU PEGAWAI',
       };
     }
-    return base;
+
+    const savedSiswaConfig = parsedPresets?.siswa_active_config;
+    return savedSiswaConfig
+      ? { ...DEFAULT_CONFIG, ...raw, ...savedSiswaConfig }
+      : { ...DEFAULT_CONFIG, ...raw };
   }, [configRes, roleType]);
 
   const normalizedPerson = useMemo(() => {
@@ -135,6 +168,55 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
     };
   }, [isOpen, cardWidthPx]);
 
+  const handleDownloadPdf = useCallback(async () => {
+    const captureEl = cardCaptureRef.current;
+    if (!captureEl || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    const toastId = toast.loading('Menyiapkan PDF kartu...');
+    try {
+      const html2canvas = (await import('html2canvas-pro')).default;
+      const { jsPDF } = await import('jspdf');
+
+      const canvas = await html2canvas(captureEl, {
+        scale: 3,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: null,
+        onclone: (clonedDoc) => {
+          const clonedCapture = clonedDoc.getElementById('universal-digital-card-capture');
+          if (clonedCapture) {
+            clonedCapture.style.transform = 'none';
+          }
+        },
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const cardW = isVertical ? cHeightMm : cWidthMm;
+      const cardH = isVertical ? cWidthMm : cHeightMm;
+      const pdf = new jsPDF({
+        orientation: cardW >= cardH ? 'landscape' : 'portrait',
+        unit: 'mm',
+        format: [cardW, cardH],
+      });
+
+      pdf.addImage(imgData, 'PNG', 0, 0, cardW, cardH);
+
+      const safeName = String(normalizedPerson.nama || 'kartu')
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .slice(0, 40);
+      const sideLabel = cardSide === 'front' ? 'Depan' : 'Belakang';
+      const prefix = roleType === 'GURU' ? 'Kartu_Pegawai' : 'Kartu_Pelajar';
+      pdf.save(`${prefix}_${safeName}_${sideLabel}.pdf`);
+      toast.success('Kartu PDF berhasil diunduh', { id: toastId });
+    } catch (err) {
+      console.error('Gagal mengekspor PDF kartu:', err);
+      toast.error('Gagal mengekspor PDF kartu', { id: toastId });
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  }, [isDownloadingPdf, isVertical, cHeightMm, cWidthMm, normalizedPerson.nama, cardSide, roleType]);
+
   if (!isOpen) return null;
 
   const sekolahData = (sekolahRes as any)?.data || sekolahRes || {};
@@ -186,6 +268,16 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloadingPdf}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-sm"
+            >
+              {isDownloadingPdf ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              <span className="hidden sm:inline">Unduh PDF</span>
+              <span className="sm:hidden">PDF</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setCardSide((prev) => (prev === 'front' ? 'back' : 'front'))}
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
@@ -213,6 +305,8 @@ export const UniversalDigitalCardModal: React.FC<UniversalDigitalCardModalProps>
             className="relative flex items-start justify-center overflow-hidden rounded-xl"
           >
             <div
+              id="universal-digital-card-capture"
+              ref={cardCaptureRef}
               style={{
                 width: `${cardWidthPx}px`,
                 height: `${cardHeightPx}px`,
