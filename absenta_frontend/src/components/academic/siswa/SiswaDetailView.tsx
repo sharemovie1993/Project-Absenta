@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import useConfirm from '../../../hooks/useConfirm';
+import { UniversalDigitalCardModal } from '../shared/UniversalDigitalCardModal';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { useAuthStore } from '../../../store/authStore';
 import { Button, Modal, SearchableSelect, Input, Label, Textarea, Loader } from '../../ui';
@@ -192,6 +193,7 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
   // Local photo upload states
   const [activeViewTab, setActiveViewTab] = useState<'profile' | 'history' | 'timeline' | 'docs'>('profile');
   const [isWebcamOpen, setIsWebcamOpen] = useState(false);
+  const [isQrCardOpen, setIsQrCardOpen] = useState(false);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
@@ -876,7 +878,7 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
           {/* Bottom Full-Width QR Card Digital Button */}
           <Button
             type="button"
-            onClick={() => toast('Membuka Cetak Kartu Pelajar Digital...', { icon: '💳' })}
+            onClick={() => setIsQrCardOpen(true)}
             className="w-full h-10 rounded-2xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white border-none flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-indigo-600/20"
           >
             <QrCode size={16} />
@@ -1395,6 +1397,13 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
           queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
           refetch();
         }}
+      />
+
+      <UniversalDigitalCardModal
+        isOpen={isQrCardOpen}
+        onClose={() => setIsQrCardOpen(false)}
+        roleType="SISWA"
+        profile={siswa}
       />
     </motion.div>
   );

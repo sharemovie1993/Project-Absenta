@@ -26,6 +26,7 @@ import { getRekapBulananGuruMe } from '../../../../api/attendance/rekap.api';
 import { kurikulumApi } from '../../../../api/kurikulum.api';
 import { UniversalEcosystemTopbar } from '@/components/dashboard/roles/common';
 import { normalizeTeacherIdentity } from '../../../../utils/academic/academicIdentityNormalizer';
+import { UniversalDigitalCardModal } from '@/components/academic/shared/UniversalDigitalCardModal';
 
 // ─── Webcam Modal ─────────────────────────────────────────────────────────────
 
@@ -213,6 +214,7 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
 
   // ── Photo state ──────────────────────────────────────────────────────────────
   const [isWebcamOpen, setIsWebcamOpen] = useState(false);
+  const [isQrCardOpen, setIsQrCardOpen] = useState(false);
   const [localPhotoPreview, setLocalPhotoPreview] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -729,7 +731,7 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
           <div className="space-y-2 pt-2">
             <Button
               type="button"
-              onClick={() => toast('Membuka QR Card Digital Guru...', { icon: '💳' })}
+              onClick={() => setIsQrCardOpen(true)}
               className="w-full h-10 rounded-2xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white border-none flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-600/20"
             >
               <QrCode size={16} />
@@ -1193,6 +1195,13 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
         confirmText="Ya, Keluar"
         cancelText="Batal"
         variant="danger"
+      />
+
+      <UniversalDigitalCardModal
+        isOpen={isQrCardOpen}
+        onClose={() => setIsQrCardOpen(false)}
+        roleType="GURU"
+        profile={guruProfile || user}
       />
     </motion.div>
   );

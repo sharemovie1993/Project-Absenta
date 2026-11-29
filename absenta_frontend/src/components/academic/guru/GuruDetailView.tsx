@@ -33,6 +33,7 @@ import { toast } from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { UniversalDigitalCardModal } from '../shared/UniversalDigitalCardModal';
 import { getGuruDetail, updateGuru, guruQueryKeys } from '../../../api/academic/guru.api';
 import { listGuruMapel } from '../../../api/kurikulum/guru-mapel.api';
 import { useProvinsiOptions, useKabupatenOptions, useKecamatanOptions, useKelurahanOptions } from '../../../hooks/useWilayahOptions';
@@ -188,6 +189,7 @@ export const GuruDetailView: React.FC<GuruDetailViewProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isQrCardOpen, setIsQrCardOpen] = useState(false);
 
   // Fetch Guru Detail
   const { data: guru, isLoading, refetch, isFetching } = useQuery({
@@ -722,7 +724,7 @@ export const GuruDetailView: React.FC<GuruDetailViewProps> = ({
           {/* Bottom Full-Width QR Card Digital Button */}
           <Button
             type="button"
-            onClick={() => toast('Membuka Cetak Kartu Digital Guru...', { icon: '💳' })}
+            onClick={() => setIsQrCardOpen(true)}
             className="w-full h-10 rounded-2xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white border-none flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-emerald-600/20"
           >
             <QrCode size={16} />
@@ -1488,6 +1490,13 @@ export const GuruDetailView: React.FC<GuruDetailViewProps> = ({
           </div>
         </form>
       </Modal>
+
+      <UniversalDigitalCardModal
+        isOpen={isQrCardOpen}
+        onClose={() => setIsQrCardOpen(false)}
+        roleType="GURU"
+        profile={guru}
+      />
     </motion.div>
   );
 };
