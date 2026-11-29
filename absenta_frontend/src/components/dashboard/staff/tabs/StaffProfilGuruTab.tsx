@@ -1022,12 +1022,16 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-semibold text-slate-400 block">No. Kartu RFID</span>
-              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{(activeGuru as any)?.no_rfid || '-'}</span>
+              <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
+                {(guruProfile as any)?.no_rfid || (user as any)?.guru_profile?.no_rfid || '-'}
+              </span>
             </div>
             <div>
               <span className="text-[10px] font-semibold text-slate-400 block">Beban Maksimal JP</span>
               <span className="font-mono font-bold text-slate-800 dark:text-slate-200">
-                {(activeGuru as any)?.max_jp != null ? `${(activeGuru as any).max_jp} JP / Minggu` : '24 JP / Minggu'}
+                {((guruProfile as any)?.max_jp ?? (user as any)?.guru_profile?.max_jp) != null
+                  ? `${(guruProfile as any)?.max_jp ?? (user as any)?.guru_profile?.max_jp} JP / Minggu`
+                  : '24 JP / Minggu'}
               </span>
             </div>
             <div className="col-span-2">
