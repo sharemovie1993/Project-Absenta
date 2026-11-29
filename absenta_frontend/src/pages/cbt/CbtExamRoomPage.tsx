@@ -1627,6 +1627,11 @@ export default function CbtExamRoomPage() {
               <Badge variant="default" className="bg-indigo-600 text-white font-mono text-xs font-bold shrink-0">
                 CBT
               </Badge>
+              {examOverview?.nama_event && (
+                <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 text-[11px] font-bold shrink-0">
+                  {examOverview.nama_event}
+                </span>
+              )}
               <span className="hidden sm:inline text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
                 {examOverview?.nama_sesi || 'UAS Semester'}
               </span>
@@ -1675,11 +1680,24 @@ export default function CbtExamRoomPage() {
             </div>
           </div>
 
-          {/* Judul Ujian Penuh Khusus Mode HP (Tanpa Truncate agar terbaca utuh) */}
-          <div className="sm:hidden w-full pt-1 border-t border-slate-100 dark:border-slate-800/80">
+          {/* Judul Ujian Penuh & Identitas Peserta Ringkas Khusus Mode HP (Anti-Joki, 0 Beban Server) */}
+          <div className="sm:hidden w-full pt-1 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
             <p className="text-xs font-bold text-slate-800 dark:text-slate-200 whitespace-normal break-words leading-snug">
               {examOverview?.nama_sesi || 'UAS Semester'}
             </p>
+            <div className="flex items-center justify-between gap-2">
+              <UniversalStudentIdentity
+                id={studentId}
+                data={user?.siswa_profile || (user as any)?.siswa || user}
+                variant="chip"
+                className="min-w-0 max-w-full bg-slate-50/90 dark:bg-slate-800/70 border-slate-200/80 dark:border-slate-700/70"
+              />
+              {examOverview?.nama_event && (
+                <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70 text-[10px] font-bold">
+                  {examOverview.nama_event}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Sisi Kanan Desktop: Status Sinkronisasi, Timer, & Tombol Aksi */}
@@ -1913,6 +1931,14 @@ export default function CbtExamRoomPage() {
           {/* Sidebar Navigasi Nomor Soal (25%) - Desktop Layar Lebar */}
           <aside className="hidden md:flex w-80 bg-slate-50/80 dark:bg-slate-900/80 border-l border-slate-200 dark:border-slate-800 p-4 sm:p-5 flex-col justify-between shrink-0">
             <div className="space-y-4">
+              {/* Kartu Identitas Peserta Aktif (Foto + Nama + Kelas - Anti-Joki, 0 Beban Server) */}
+              <UniversalStudentIdentity
+                id={studentId}
+                data={user?.siswa_profile || (user as any)?.siswa || user}
+                variant="card"
+                className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs rounded-xl p-2.5"
+              />
+
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                   Nomor Soal ({soalList.length})
