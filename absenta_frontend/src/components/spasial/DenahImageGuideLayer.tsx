@@ -1,5 +1,6 @@
 import React, { useRef, useCallback, useState, useEffect } from 'react';
 import { Lock, Move, AlertCircle } from 'lucide-react';
+import { resolveMediaUrl } from '@/lib/utils';
 import type { DenahImageGuideConfig } from '../../types/spasial.types';
 
 export interface DenahImageGuideLayerProps {
@@ -21,10 +22,11 @@ export const DenahImageGuideLayer: React.FC<DenahImageGuideLayerProps> = React.m
     });
     const [hasError, setHasError] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
+    const resolvedImageUrl = resolveMediaUrl(config.url) || config.url;
 
     useEffect(() => {
       setHasError(false);
-    }, [config.url]);
+    }, [resolvedImageUrl]);
 
     // Handle mouse drag to reposition image when unlocked
     const handleMouseDown = useCallback(
@@ -158,7 +160,7 @@ export const DenahImageGuideLayer: React.FC<DenahImageGuideLayerProps> = React.m
             </div>
           ) : (
             <img
-              src={config.url}
+              src={resolvedImageUrl}
               alt={config.file_name || 'Denah Blueprint'}
               draggable={false}
               onError={() => setHasError(true)}

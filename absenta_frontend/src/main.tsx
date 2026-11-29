@@ -28,6 +28,8 @@ try {
     w.Capacitor?.isNativePlatform?.() ||
     w.Capacitor?.getPlatform?.() === 'android' ||
     w.Capacitor?.getPlatform?.() === 'ios' ||
+    (window.location.hostname === 'localhost' && window.location.protocol === 'https:') ||
+    window.location.protocol === 'capacitor:' ||
     /; wv\)|Capacitor/i.test(ua)
   );
   const isStandalone = Boolean(

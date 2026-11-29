@@ -654,7 +654,13 @@ export default function LoginPage() {
         </div>
   
         {/* Right side: Login Form */}
-        <div className="flex-1 flex flex-col bg-gradient-to-tr from-slate-50 via-slate-50/70 to-blue-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 items-center justify-center p-4 sm:p-8 lg:p-12 min-h-screen relative overflow-hidden">
+        <div
+          className="flex-1 flex flex-col bg-gradient-to-tr from-slate-50 via-slate-50/70 to-blue-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 items-center justify-center p-4 sm:p-8 lg:p-12 min-h-screen relative overflow-hidden"
+          style={{
+            paddingTop: 'calc(4.75rem + var(--mobile-top-gap, 0px))',
+            paddingBottom: 'calc(1.5rem + var(--mobile-bottom-gap, 0px))',
+          }}
+        >
            {/* Background gradient spheres */}
            <div className="absolute top-1/4 right-1/4 w-96 h-96 bg-blue-500/10 rounded-full blur-[120px] pointer-events-none dark:bg-blue-600/5" />
            <div className="absolute bottom-1/4 left-1/3 w-80 h-80 bg-indigo-500/10 rounded-full blur-[120px] pointer-events-none dark:bg-indigo-600/5" />
@@ -678,11 +684,13 @@ export default function LoginPage() {
                 scale: 1
               }} src="/logo.png" alt="Absenta Logo" className="w-16 h-16 object-contain mb-4 rounded-xl bg-slate-50 p-2 border border-slate-100 dark:border-slate-800" />}
      
-                   <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+                   <div className="flex items-center justify-center lg:justify-start gap-2 mb-2 flex-wrap">
+                      <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
                          Selamat Datang{tenantName ? `,` : ''}
                       </h1>
-                      <RouteAccessBadge />
+                      <span className="hidden sm:inline-flex">
+                        <RouteAccessBadge />
+                      </span>
                     </div>
                    <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
                       {tenantName ? `Silakan masuk ke portal ${tenantName}` : 'Masukkan kredensial Anda untuk melanjutkan ke portal sekolah.'}
@@ -700,11 +708,11 @@ export default function LoginPage() {
                      <motion.div variants={itemVariants} transition={{
                 delay: 0.1
               }}>
-                       <div className="flex justify-between items-center mb-1.5 ml-1">
-                           <label htmlFor="loginEmail" className="text-xs font-bold text-slate-400 uppercase tracking-widest block">NIP / NISN / Email Sekolah</label>
-                           <button type="button" onClick={() => setIsScannerOpen(true)} className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-2.5 py-1 rounded-lg transition-all">
-                             <QrCode className="w-3.5 h-3.5" />
-                             Scan Kartu (Kamera)
+                       <div className="flex justify-between items-center gap-2 flex-wrap mb-1.5 ml-1">
+                           <label htmlFor="loginEmail" className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider">NIP / NISN / Email Sekolah</label>
+                           <button type="button" onClick={() => setIsScannerOpen(true)} className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-2.5 py-1 rounded-lg transition-all whitespace-nowrap shrink-0">
+                             <QrCode className="w-3.5 h-3.5 shrink-0" />
+                             Scan Kartu
                            </button>
                        </div>
                        <Input id="loginEmail" type="text" required size="auth" leftIcon={<Mail />} value={credentials.email} onChange={e => setCredentials({

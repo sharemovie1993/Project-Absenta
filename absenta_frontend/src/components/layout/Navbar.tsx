@@ -64,9 +64,14 @@ export const Navbar: React.FC = () => {
     <header 
       className={`fixed top-0 left-0 right-0 z-[100] transition-all duration-500 ${
         isScrolled 
-        ? 'py-3 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl shadow-lg shadow-slate-200/20 dark:shadow-none border-b border-slate-100 dark:border-slate-800' 
-        : 'py-6 bg-transparent'
+        ? 'pb-3 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl shadow-lg shadow-slate-200/20 dark:shadow-none border-b border-slate-100 dark:border-slate-800' 
+        : 'pb-4 sm:pb-6 bg-transparent'
       }`}
+      style={{
+        paddingTop: isScrolled
+          ? 'calc(0.75rem + var(--mobile-top-gap, 0px))'
+          : 'calc(1rem + var(--mobile-top-gap, 0px))',
+      }}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center">
