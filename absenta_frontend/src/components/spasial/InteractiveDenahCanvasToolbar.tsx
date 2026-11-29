@@ -107,6 +107,8 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             type="button"
             onClick={onToggleSidebar}
             className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+              isReadOnly ? 'hidden sm:inline-flex' : ''
+            } ${
               isSidebarOpen
                 ? 'bg-slate-100 dark:bg-slate-750 text-indigo-600 dark:text-indigo-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
                 : 'bg-indigo-600 text-white border-indigo-700 shadow-xs hover:bg-indigo-700'
@@ -124,7 +126,9 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
               const sel = denahList.find((d) => d.id === e.target.value);
               if (sel) onSelectDenah(sel);
             }}
-            className="text-xs font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-hidden cursor-pointer max-w-[130px] sm:max-w-none truncate"
+            className={`text-xs font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-hidden cursor-pointer sm:max-w-none truncate ${
+              isReadOnly ? 'max-w-[205px]' : 'max-w-[130px]'
+            }`}
           >
             {denahList.map((d) => (
               <option key={d.id} value={d.id}>
@@ -241,20 +245,22 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onToggleLightMode}
-            className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-              isLightMode
-                ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-            }`}
-            title={isLightMode ? 'Mode Gelap' : 'Mode Terang'}
-          >
-            {isLightMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={onToggleLightMode}
+              className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                isLightMode
+                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+              }`}
+              title={isLightMode ? 'Mode Gelap' : 'Mode Terang'}
+            >
+              {isLightMode ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
+            </button>
+          )}
 
-          {/* Zoom Controls */}
+          {/* Zoom Controls (di HP mode siswa cukup tombol Fit/Pas Layar karena sudah mendukung pinch-to-zoom) */}
           <div
             className={`flex items-center rounded-lg p-0.5 border shrink-0 ${
               isLightMode ? 'bg-slate-100 border-slate-200' : 'bg-slate-800 border-slate-700'
@@ -263,7 +269,9 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             <button
               type="button"
               onClick={onZoomOut}
-              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-pointer"
+              className={`p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-pointer ${
+                isReadOnly ? 'hidden sm:inline-flex' : ''
+              }`}
               title="Perkecil (-)"
             >
               <ZoomOut className="w-3.5 h-3.5" />
@@ -283,7 +291,9 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
                   if (onSetZoomScale) onSetZoomScale(parseInt(val, 10) / 100);
                 }
               }}
-              className="text-[11px] font-mono font-bold px-1 py-0.5 bg-transparent border-0 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-hidden text-center"
+              className={`text-[11px] font-mono font-bold px-1 py-0.5 bg-transparent border-0 text-slate-700 dark:text-slate-200 cursor-pointer focus:outline-hidden text-center ${
+                isReadOnly ? 'hidden sm:inline-block' : ''
+              }`}
               title="Preset Zoom / Pas Layar"
             >
               <option value="fit" className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100">
@@ -304,7 +314,9 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             <button
               type="button"
               onClick={onZoomIn}
-              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-pointer"
+              className={`p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-pointer ${
+                isReadOnly ? 'hidden sm:inline-flex' : ''
+              }`}
               title="Perbesar (+)"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -312,7 +324,9 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             <button
               type="button"
               onClick={onFitToScreen || onResetZoom}
-              className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 border-l border-slate-200 dark:border-slate-700 cursor-pointer"
+              className={`p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-slate-600 dark:text-slate-300 cursor-pointer ${
+                isReadOnly ? 'sm:border-l sm:border-slate-200 sm:dark:border-slate-700' : 'border-l border-slate-200 dark:border-slate-700'
+              }`}
               title="Pas Layar (Fit to Screen)"
             >
               <Maximize className="w-3.5 h-3.5" />

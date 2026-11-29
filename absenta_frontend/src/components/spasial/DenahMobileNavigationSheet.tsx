@@ -49,23 +49,7 @@ export const DenahMobileNavigationSheet: React.FC<DenahMobileNavigationSheetProp
 
   return (
     <>
-      {/* Floating GPS Action Button (Pusatkan Kamera ke Ruang Saya) */}
-      <div className="absolute right-3.5 bottom-24 sm:bottom-28 z-40 flex flex-col items-end gap-2 pointer-events-auto">
-        <button
-          type="button"
-          onClick={onCenterRoom}
-          className="group relative flex items-center gap-2 pl-3.5 pr-4 py-2.5 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-700 hover:to-indigo-700 text-white font-extrabold text-xs shadow-2xl border-2 border-white/90 dark:border-slate-800 shadow-violet-500/40 cursor-pointer transition-all active:scale-95"
-          title="Pusatkan Kamera ke Posisi Ruangan Anda"
-        >
-          {/* Radar Ripple Animation Effect */}
-          <span className="absolute -inset-1 rounded-full bg-violet-500/40 animate-ping pointer-events-none" />
-          <Navigation className="w-4 h-4 shrink-0 -rotate-45 group-hover:scale-110 transition-transform" />
-          <span>Fokus Ruang Saya</span>
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-        </button>
-      </div>
-
-      {/* Shopee-Grade Mobile Floating Bottom Sheet */}
+      {/* Shopee-Grade Mobile Floating Bottom Sheet (Tombol Fokus sudah terintegrasi di dalam kartu) */}
       <div
         className={`absolute inset-x-2 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md bottom-2 z-40 rounded-2xl shadow-2xl border backdrop-blur-md transition-all duration-300 pointer-events-auto ${
           isLightMode

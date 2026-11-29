@@ -1228,8 +1228,8 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
           />
         )}
 
-        {/* Floating Tingkat Legend & Quick Group Selector (Swipeable Horizontal Strip di HP & Desktop) */}
-        {hasAnyTingkat && (
+        {/* Floating Tingkat Legend & Quick Group Selector (Khusus Editor/Panitia) */}
+        {!isReadOnly && hasAnyTingkat && (
           <div className="absolute top-2.5 left-2 sm:left-auto sm:right-3 z-30 max-w-[calc(100vw-24px)] sm:max-w-md flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 text-white backdrop-blur-md border border-slate-700/60 shadow-lg text-xs select-none pointer-events-auto overflow-x-auto no-scrollbar">
             <span className="text-[10px] font-bold text-slate-400 px-1 uppercase tracking-wider shrink-0 hidden xs:inline">
               Kelompok:
