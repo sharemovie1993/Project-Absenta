@@ -403,11 +403,43 @@ interface StatusMeta {
   icon: React.ComponentType<{ size?: number; className?: string }>;
 }
 
+const isMissedSession = (item: CbtStudentExamItem): boolean => {
+  if (item.status_peserta === 'FINISHED' || item.status_peserta === 'DISQUALIFIED') return false;
+  if (item.status_jadwal === 'COMPLETED') return true;
+  if (item.tanggal_selesai && item.status_jadwal !== 'ACTIVE' && item.status_jadwal !== 'PAUSED') {
+    const endMs = new Date(item.tanggal_selesai).getTime();
+    if (!Number.isNaN(endMs) && endMs < Date.now()) return true;
+  }
+  return false;
+};
+
+const getCardSurfaceStyle = (item: CbtStudentExamItem, isFinishedOverride = false): string => {
+  if (isFinishedOverride || item.status_peserta === 'FINISHED') {
+    return 'border-l-4 border-l-teal-500 border-teal-200/90 dark:border-teal-800/70 bg-teal-50/35 dark:bg-teal-950/15';
+  }
+  if (item.status_peserta === 'DISQUALIFIED' || isMissedSession(item)) {
+    return 'border-l-4 border-l-rose-500 border-rose-300/90 dark:border-rose-800/70 bg-rose-50/45 dark:bg-rose-950/20';
+  }
+  if (item.status_jadwal === 'ACTIVE') {
+    if (item.status_peserta === 'IN_PROGRESS') {
+      return 'border-l-4 border-l-amber-500 border-amber-300/90 dark:border-amber-700/70 bg-amber-50/45 dark:bg-amber-950/20';
+    }
+    return 'border-l-4 border-l-emerald-500 border-emerald-300/90 dark:border-emerald-700/70 bg-emerald-50/45 dark:bg-emerald-950/20';
+  }
+  if (item.status_jadwal === 'PAUSED') {
+    return 'border-l-4 border-l-orange-500 border-orange-200 dark:border-orange-800/70 bg-orange-50/35 dark:bg-orange-950/15';
+  }
+  if (item.status_jadwal === 'DRAFT') {
+    return 'border-l-4 border-l-indigo-400 border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900';
+  }
+  return 'border-l-4 border-l-slate-400 border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900';
+};
+
 const getStatusMeta = (item: CbtStudentExamItem): StatusMeta => {
   if (item.status_peserta === 'FINISHED') {
     return {
       label: 'Selesai Dikerjakan',
-      className: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900',
+      className: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800',
       icon: CheckCircle2,
     };
   }
@@ -418,37 +450,44 @@ const getStatusMeta = (item: CbtStudentExamItem): StatusMeta => {
       icon: XCircle,
     };
   }
+  if (isMissedSession(item)) {
+    return {
+      label: 'Sesi Terlewat',
+      className: 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+      icon: Ban,
+    };
+  }
   if (item.status_jadwal === 'PAUSED') {
     return {
       label: 'Dijeda Pengawas',
-      className: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900',
+      className: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-900',
       icon: PauseCircle,
     };
   }
   if (item.status_jadwal === 'ACTIVE') {
     if (item.status_peserta === 'IN_PROGRESS') {
       return {
-        label: 'Sedang Dikerjakan',
-        className: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900',
+        label: 'Sedang Berlangsung',
+        className: 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
         icon: Hourglass,
       };
     }
     return {
-      label: 'Ujian Dibuka',
-      className: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900',
+      label: 'Sesi Berlangsung',
+      className: 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
       icon: PlayCircle,
     };
   }
   if (item.status_jadwal === 'DRAFT') {
     return {
-      label: 'Jadwal Resmi Diterbitkan',
+      label: 'Belum Dimulai',
       className: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-900',
       icon: CalendarClock,
     };
   }
   return {
-    label: 'Tidak Mengikuti',
-    className: 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+    label: 'Sesi Terlewat',
+    className: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900',
     icon: Ban,
   };
 };
@@ -1145,11 +1184,16 @@ export const SiswaCbtTab: React.FC = () => {
                         const actionable = isActionable(item);
                         const isPaused = item.status_jadwal === 'PAUSED';
                         const isResume = item.status_peserta === 'IN_PROGRESS';
+                        const statusMeta = getStatusMeta(item);
+                        const SessionStatusIcon = statusMeta.icon;
 
                         return (
                           <div
                             key={item.id}
-                            className="p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-stretch gap-3.5 sm:gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-all shadow-2xs"
+                            className={cn(
+                              'p-3.5 sm:p-4 rounded-2xl border flex items-stretch gap-3.5 sm:gap-4 transition-all shadow-2xs',
+                              getCardSurfaceStyle(item)
+                            )}
                           >
                             {/* Kolom 1: Foto Pengawas */}
                             <ProctorPhotoColumn item={item} />
@@ -1160,6 +1204,16 @@ export const SiswaCbtTab: React.FC = () => {
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="px-2.5 py-0.5 rounded-lg text-xs font-black bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
                                     {sessionLabel}
+                                  </span>
+
+                                  <span
+                                    className={cn(
+                                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shrink-0',
+                                      statusMeta.className
+                                    )}
+                                  >
+                                    <SessionStatusIcon size={11} />
+                                    <span>{statusMeta.label}</span>
                                   </span>
 
                                   <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
@@ -1356,7 +1410,10 @@ export const SiswaCbtTab: React.FC = () => {
                 return (
                   <li
                     key={item.id}
-                    className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-xs transition-all space-y-2"
+                    className={cn(
+                      'p-3.5 sm:p-4 rounded-2xl border shadow-2xs hover:shadow-xs transition-all space-y-2',
+                      getCardSurfaceStyle(item)
+                    )}
                   >
                     {/* Header: Mapel & Status Hari H */}
                     <div className="flex items-start justify-between gap-2.5">
@@ -1540,7 +1597,10 @@ export const SiswaCbtTab: React.FC = () => {
               return (
                 <li
                   key={item.id}
-                  className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-xs transition-all space-y-2.5"
+                  className={cn(
+                    'p-3.5 sm:p-4 rounded-2xl border shadow-2xs hover:shadow-xs transition-all space-y-2.5',
+                    getCardSurfaceStyle(item, Boolean(hasRemedialChild && isChildFinished))
+                  )}
                 >
                   {/* Baris 1: Nama Mapel (Kiri) & Badge Status (Kanan) */}
                   <div className="flex items-start justify-between gap-2.5">

@@ -49,11 +49,9 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
   // Apakah SEMUA sesi dalam DRAFT (menunggu pengawas)?
   const allDraftWaiting = activeExams.every((e) => e.status_jadwal === 'DRAFT');
 
-  const handleEnterExam = (exam: CbtStudentExamItem) => {
-    const url = `/cbt/ruang-ujian?jadwal_id=${encodeURIComponent(exam.id)}${
-      exam.token_ujian ? `&token=${encodeURIComponent(exam.token_ujian)}` : ''
-    }`;
-    window.location.assign(url);
+  const handleGoToTransitPage = () => {
+    handleDismiss();
+    onGoToCbtTab?.();
   };
 
   const handleDismiss = () => {
@@ -254,7 +252,7 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleEnterExam(exam)}
+                        onClick={handleGoToTransitPage}
                         className={cn(
                           'w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm',
                           isInProgress
@@ -262,7 +260,11 @@ export const SiswaExamDispatchModal: React.FC<SiswaExamDispatchModalProps> = ({
                             : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/20'
                         )}
                       >
-                        <span>{isInProgress ? '⚡ Lanjutkan Pengerjaan Ujian' : 'Mulai Kerjakan Ujian Sekarang'}</span>
+                        <span>
+                          {isInProgress
+                            ? '⚡ Lihat Sesi & Lanjutkan Ujian'
+                            : 'Lihat Jadwal & Sesi Ujian'}
+                        </span>
                         <ArrowRight size={16} />
                       </button>
                     )}
