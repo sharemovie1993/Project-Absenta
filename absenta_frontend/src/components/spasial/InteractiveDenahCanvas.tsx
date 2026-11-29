@@ -380,14 +380,30 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
     const fitScale = Math.min(availW / contentW, availH / contentH);
     const clampedScale = Math.max(0.4, Math.min(1.25, Math.round(fitScale * 100) / 100));
 
-    const offsetX = Math.round((containerW - contentW * clampedScale) / 2 - minX * clampedScale);
-    const offsetY = Math.round((containerH - contentH * clampedScale) / 2 - minY * clampedScale);
+    let offsetX = Math.round((containerW - contentW * clampedScale) / 2 - minX * clampedScale);
+    let offsetY = Math.round((containerH - contentH * clampedScale) / 2 - minY * clampedScale);
+
+    // Jika kanvas memiliki peta/gambar latar, cegah area kosong (void) di sisi kiri/atas/kanan/bawah
+    if (mapGuideConfig.enabled || hasActiveImageGuide) {
+      const scaledCanvasW = (denah.canvas_width || 2400) * clampedScale;
+      const scaledCanvasH = (denah.canvas_height || 1600) * clampedScale;
+      if (scaledCanvasW >= containerW) {
+        offsetX = Math.max(Math.round(containerW - scaledCanvasW), Math.min(0, offsetX));
+      } else {
+        offsetX = Math.round((containerW - scaledCanvasW) / 2);
+      }
+      if (scaledCanvasH >= containerH) {
+        offsetY = Math.max(Math.round(containerH - scaledCanvasH), Math.min(0, offsetY));
+      } else {
+        offsetY = Math.round((containerH - scaledCanvasH) / 2);
+      }
+    }
 
     setScale(clampedScale);
     setPanOffset({ x: offsetX, y: offsetY });
     container.scrollLeft = 0;
     container.scrollTop = 0;
-  }, [nodes]);
+  }, [nodes, mapGuideConfig.enabled, hasActiveImageGuide, denah.canvas_width, denah.canvas_height]);
 
   // Auto-fit on initial render when nodes exist
   useEffect(() => {
