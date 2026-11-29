@@ -1485,108 +1485,136 @@ export const SiswaCbtTab: React.FC = () => {
                 );
               }
 
-              // ── KARTU 1: SESI UJIAN AKTIF / SEDANG BERLANGSUNG (FOKUS: MAPEL & WAKTU PENGERJAAN - ZERO NOISE) ──
+              // ── KARTU 1: SESI UJIAN AKTIF / SEDANG BERLANGSUNG (DISATUKAN DENGAN FORMAT KARTU JADWAL + FOTO PENGAWAS) ──
               if (actionable) {
                 const subjectName = item.mapel && item.mapel !== '-' ? item.mapel : item.nama_sesi;
                 const timeRange = formatExamTimeRange(item.tanggal_mulai, item.tanggal_selesai);
+                const roomInfo = resolveRoomInfo(item);
+                const sessionLabel = resolveSesiLabel(item);
+                const statusMeta = getStatusMeta(item);
+                const SessionStatusIcon = statusMeta.icon;
 
                 return (
                   <li
                     key={item.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border-2 border-violet-200/90 dark:border-violet-900/80 shadow-[0_4px_16px_rgba(124,58,237,0.08)] hover:shadow-lg transition-all space-y-3.5 relative overflow-hidden"
+                    className={cn(
+                      'p-3.5 sm:p-4 rounded-2xl border flex items-stretch gap-3.5 sm:gap-4 transition-all shadow-2xs',
+                      getCardSurfaceStyle(item)
+                    )}
                   >
-                    {/* Pita Aksen Estetik */}
-                    <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-600 via-indigo-600 to-purple-600" />
+                    {/* Kolom 1: Foto Pengawas (Seragam dengan Kartu Jadwal) */}
+                    <ProctorPhotoColumn item={item} />
 
-                    {/* Baris Atas: Status Live & Ruangan */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                          <span>{isResume ? 'SEDANG DIKERJAKAN' : isPaused ? 'DIJEDA PENGAWAS' : 'UJIAN DIBUKA'}</span>
-                        </span>
+                    {/* Kolom 2: Data Sesi & Aksi */}
+                    <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-lg text-xs font-black bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 shrink-0">
+                            {sessionLabel}
+                          </span>
 
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black border shrink-0',
+                              statusMeta.className
+                            )}
+                          >
+                            <SessionStatusIcon size={11} />
+                            <span>{statusMeta.label}</span>
+                          </span>
+
+                          <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            <Clock size={13} className="text-slate-400" />
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">{timeRange}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenDenah(item);
+                            }}
+                            className="px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-all group"
+                            title="Buka Denah Ruang Ujian"
+                          >
+                            <DoorOpen size={12} className="text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform" />
+                            <span>Ruang {roomInfo.display}</span>
+                            <MapPin size={10} className="text-amber-500 animate-pulse ml-0.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100">
+                            {subjectName}
+                          </span>
+                          {(item.kolaborasi_badge || item.is_kolaborasi) && (
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0">
+                              {item.kolaborasi_badge || 'Kolaborasi'}
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-400">• {item.durasi_menit} mnt</span>
+                          {item.total_soal > 0 && (
+                            <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">• {item.total_soal} Soal</span>
+                          )}
+                        </div>
+
+                        {item.pengawas_nama && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 truncate">
+                            <Users size={11} className="shrink-0 text-slate-400" />
+                            <span>Pengawas:</span>
+                            <strong className="text-slate-700 dark:text-slate-200 font-bold truncate">{item.pengawas_nama}</strong>
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex-wrap">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleOpenDenah(item);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] border border-indigo-200/80 dark:border-indigo-800 transition-all cursor-pointer active:scale-95 group"
-                          title="Buka Denah Ruangan Ujian"
+                          className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold border border-indigo-200 dark:border-indigo-800/60 flex items-center gap-1 cursor-pointer transition-all"
+                          title="Denah Lokasi Ruangan"
                         >
-                          <DoorOpen size={11} className="text-indigo-600 dark:text-indigo-400 shrink-0 group-hover:scale-110 transition-transform" />
-                          <span>Ruang: {resolveRoomInfo(item).display}</span>
-                          <MapPin size={10} className="text-indigo-500 animate-pulse ml-0.5" />
+                          <MapPin size={12} className="text-indigo-500" />
+                          <span>Denah Ruang</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDetailItem(item);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 text-xs font-bold flex items-center gap-0.5 cursor-pointer transition-colors"
+                          title="Detail Sesi Ujian"
+                        >
+                          <span>Detail</span>
+                          <ChevronRight size={13} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            goToExamRoom(item);
+                          }}
+                          disabled={isPaused}
+                          className={cn(
+                            'px-4 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95',
+                            isPaused
+                              ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 cursor-not-allowed'
+                              : isResume
+                              ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/20'
+                              : 'bg-violet-600 hover:bg-violet-700 text-white shadow-violet-600/20'
+                          )}
+                        >
+                          {isPaused ? <PauseCircle size={14} /> : isResume ? <RotateCcw size={14} /> : <PlayCircle size={14} />}
+                          <span>{isPaused ? 'Menunggu Pengawas' : isResume ? 'Lanjutkan Ujian' : 'Kerjakan Ujian'}</span>
                         </button>
                       </div>
-
-                      {item.nama_sesi && item.nama_sesi !== subjectName && (
-                        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 truncate max-w-[180px]">
-                          {resolveSesiLabel(item)}
-                        </span>
-                      )}
                     </div>
-
-                    {/* Hero Title: Mata Pelajaran (Fokus Utama Siswa) */}
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-violet-600 dark:text-violet-400">
-                          {item.unit_nama ? 'Kuis / Ujian Unit' : 'Mata Pelajaran'}
-                        </span>
-                        {(item.kolaborasi_badge || item.is_kolaborasi) && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                            {item.kolaborasi_badge || 'Kolaborasi'}
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
-                        {subjectName}
-                      </h4>
-                    </div>
-
-                    {/* Hero Box: Waktu & Durasi Pengerjaan (Fokus Kedua Siswa) */}
-                    <div className="p-3 rounded-xl bg-violet-50/70 dark:bg-violet-950/40 border border-violet-200/80 dark:border-violet-900/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
-                      <div className="flex items-center gap-2 text-violet-950 dark:text-violet-200 font-semibold">
-                        <Clock size={15} className="text-violet-600 dark:text-violet-400 shrink-0" />
-                        <span>
-                          Waktu: <strong className="font-black text-slate-900 dark:text-white">{timeRange}</strong>
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="px-2.5 py-1 rounded-lg bg-violet-600 text-white font-black text-xs shadow-2xs">
-                          Durasi: {item.durasi_menit} Menit
-                        </span>
-                        {item.total_soal > 0 && (
-                          <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 font-bold text-xs border border-violet-200/60 dark:border-violet-900/60">
-                            {item.total_soal} Soal
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Info Pengawas & Foto Pengawas */}
-                    <ProctorInfoStrip item={item} />
-
-                    {/* Tombol Utama: Kerjakan Ujian (Fokus Aksi) */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        goToExamRoom(item);
-                      }}
-                      disabled={isPaused}
-                      className={cn(
-                        'w-full py-3 px-4 rounded-xl text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98',
-                        isPaused
-                          ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 cursor-not-allowed'
-                          : 'bg-violet-600 hover:bg-violet-700 text-white shadow-violet-600/30 hover:shadow-violet-600/50'
-                      )}
-                    >
-                      {isPaused ? <PauseCircle size={16} /> : isResume ? <RotateCcw size={16} /> : <PlayCircle size={16} />}
-                      <span>{isPaused ? 'Menunggu Pengawas' : isResume ? 'Lanjutkan Ujian' : 'Kerjakan Ujian'}</span>
-                    </button>
                   </li>
                 );
               }
