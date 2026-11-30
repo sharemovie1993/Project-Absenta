@@ -360,10 +360,25 @@ export const cbtApi = {
     };
   },
 
+  getEncryptedBundle: async (jadwalId: string) => {
+    const res = await api.get(`/cbt/engine/jadwal/${jadwalId}/bundle`);
+    return res.data?.data as {
+      jadwal_id: string;
+      bank_soal_id: string;
+      nama_sesi: string;
+      total_soal: number;
+      bundle_hash: string;
+      alg: string;
+      iv_b64: string;
+      payload_b64: string;
+    };
+  },
+
   startExamSession: async (payload: {
     jadwal_ujian_id: string;
     token_masuk: string;
     metadata_perangkat?: Record<string, any>;
+    cached_bundle_hash?: string;
   }) => {
     const res = await api.post('/cbt/engine/start', payload);
     return res.data?.data as {
@@ -377,6 +392,12 @@ export const cbtApi = {
       deadline_at?: string;
       setting_keamanan: any;
       soal: CbtSoal[];
+      bundle_unlocked?: boolean;
+      bundle_hash?: string;
+      bundle_key_b64?: string;
+      shuffle_siswa_id?: string;
+      shuffle_questions?: boolean;
+      shuffle_options?: boolean;
       jawaban_tersimpan: CbtStudentAnswerItem[];
     };
   },

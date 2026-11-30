@@ -217,7 +217,7 @@ export default function CbtExamRoomPage() {
             setTokenInput(persisted.token);
             setSignature(persisted.signature);
 
-            const res = await cbtApi.startExamSession({
+            const { res, loadedSoal } = await startAndResolveQuestions({
               jadwal_ujian_id: persisted.jadwalId,
               token_masuk: persisted.token,
               metadata_perangkat: {
@@ -229,7 +229,6 @@ export default function CbtExamRoomPage() {
 
             if (!isMounted) return;
 
-            const loadedSoal = res.soal || [];
             setSoalList(loadedSoal);
             applyServerTiming({
               sisaWaktuDetik: res.sisa_waktu_detik ?? res.durasi_menit * 60,
@@ -326,6 +325,80 @@ export default function CbtExamRoomPage() {
     );
   }, [myExams]);
 
+  const [prefetchedHashes, setPrefetchedHashes] = useState<Record<string, string>>({});
+
+  // Silent Encrypted Pre-Fetch ke IndexedDB untuk semua jadwal ACTIVE yang belum ada di cache
+  useEffect(() => {
+    if (step !== 'TOKEN_GATE' || !cbtOfflineStorage.isEncryptedPrefetchSupported()) return;
+    if (!myExams || myExams.length === 0) return;
+
+    let cancelled = false;
+    (async () => {
+      const nextHashes: Record<string, string> = {};
+      for (const exam of myExams) {
+        if (cancelled) return;
+        if (exam.status_peserta === 'FINISHED') continue;
+        try {
+          const existing = await cbtOfflineStorage.getEncryptedBundle(exam.id);
+          if (existing?.bundle_hash) {
+            nextHashes[exam.id] = existing.bundle_hash;
+            continue;
+          }
+          const bundle = await cbtApi.getEncryptedBundle(exam.id);
+          if (cancelled) return;
+          if (bundle?.payload_b64 && bundle?.bundle_hash) {
+            const saved = await cbtOfflineStorage.saveEncryptedBundle(bundle);
+            if (saved) nextHashes[exam.id] = bundle.bundle_hash;
+          }
+        } catch {
+          // Abaikan diam-diam jika bank soal belum PUBLISHED atau koneksi lemah; akan auto-fallback saat mulai ujian
+        }
+      }
+      if (!cancelled && Object.keys(nextHashes).length > 0) {
+        setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, myExams]);
+
+  const startAndResolveQuestions = async (
+    payload: {
+      jadwal_ujian_id: string;
+      token_masuk: string;
+      metadata_perangkat?: Record<string, any>;
+    },
+    usePrefetchCache = true
+  ) => {
+    let cachedBundle = null;
+    if (usePrefetchCache && cbtOfflineStorage.isEncryptedPrefetchSupported()) {
+      cachedBundle = await cbtOfflineStorage.getEncryptedBundle(payload.jadwal_ujian_id);
+    }
+
+    const res = await cbtApi.startExamSession({
+      ...payload,
+      ...(cachedBundle?.bundle_hash ? { cached_bundle_hash: cachedBundle.bundle_hash } : {}),
+    });
+
+    if (res.bundle_unlocked && res.bundle_key_b64 && cachedBundle) {
+      const decrypted = await cbtOfflineStorage.decryptBundleQuestions(cachedBundle, res.bundle_key_b64, {
+        siswaId: res.shuffle_siswa_id,
+        shuffleQuestions: res.shuffle_questions,
+        shuffleOptions: res.shuffle_options,
+      });
+      if (decrypted && decrypted.length > 0) {
+        return { res, loadedSoal: decrypted };
+      }
+      // Fallback aman jika dekripsi lokal gagal: minta ulang paket soal penuh dari server
+      const fallbackRes = await cbtApi.startExamSession(payload);
+      return { res: fallbackRes, loadedSoal: fallbackRes.soal || [] };
+    }
+
+    return { res, loadedSoal: res.soal || [] };
+  };
+
   const handleStartDirectRemedial = async (remedial: typeof activeRemedial) => {
     if (!remedial) return;
     try {
@@ -401,7 +474,7 @@ export default function CbtExamRoomPage() {
         document.documentElement.requestFullscreen().catch(() => null);
       }
 
-      const res = await cbtApi.startExamSession({
+      const { res, loadedSoal } = await startAndResolveQuestions({
         jadwal_ujian_id: jadwalId,
         token_masuk: tokenInput.trim().toUpperCase(),
         metadata_perangkat: {
@@ -414,7 +487,6 @@ export default function CbtExamRoomPage() {
         },
       });
 
-      const loadedSoal = res.soal || [];
       setSoalList(loadedSoal);
       applyServerTiming({
         sisaWaktuDetik: res.sisa_waktu_detik ?? res.durasi_menit * 60,
@@ -1037,6 +1109,11 @@ export default function CbtExamRoomPage() {
                   ? 'Sesi ujian Anda telah disiapkan oleh guru dan siap untuk dikerjakan'
                   : 'Masukkan 6 digit token ujian resmi dari pengawas ruangan'}
               </p>
+              {Object.keys(prefetchedHashes).length > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold mt-1">
+                  <span>✅ Paket soal terenkripsi siap di perangkat ({Object.keys(prefetchedHashes).length} sesi)</span>
+                </div>
+              )}
             </div>
 
             {/* 1-Click Remedial Entry Card (Bebas Token) */}
