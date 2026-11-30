@@ -931,6 +931,30 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       },
     },
     {
+      key: 'soal_hp',
+      title: 'Soal di HP',
+      label: 'Soal di HP',
+      sortable: true,
+      className: 'min-w-[105px] text-center',
+      render: (_val: unknown, row: CbtPesertaUjian) => {
+        if (row.soal_prefetched) {
+          return (
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+              title="Paket soal terenkripsi sudah tersimpan di perangkat siswa"
+            >
+              ✓ Soal di HP
+            </span>
+          );
+        }
+        return (
+          <span className="text-[10px] font-medium text-slate-400 dark:text-slate-500">
+            {row.status === 'STANDBY' ? 'Belum Unduh' : '-'}
+          </span>
+        );
+      },
+    },
+    {
       key: 'waktu',
       title: 'Waktu',
       label: 'Waktu',
