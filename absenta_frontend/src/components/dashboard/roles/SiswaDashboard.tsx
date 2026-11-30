@@ -340,21 +340,10 @@ export const SiswaDashboard: React.FC = () => {
     }
   }, [hasActiveStudentExam, isExamsLoading, isExamDismissedByUser]);
 
-  // 2. Onboarding auto prompt profil (Hanya jika TIDAK sedang loading dan TIDAK ada ujian aktif)
+  // 2. Onboarding auto prompt profil dinonaktifkan sementara agar tidak mengganggu siswa
   useEffect(() => {
-    // ── GUARD ANTI-FLICKER: Jangan munculkan onboarding jika sedang loading atau ada ujian aktif ──
-    if (isExamsLoading || hasActiveStudentExam) {
-      setShowOnboardingModal(false);
-      return;
-    }
-    if (data.siswaProfile) {
-      const comp = calculateProfileCompleteness(data.siswaProfile);
-      const hasDismissed = sessionStorage.getItem(`onboarding_dismissed_${data.user?.siswa_id || data.user?.id}`);
-      if (!comp.isComplete && !hasDismissed) {
-        setShowOnboardingModal(true);
-      }
-    }
-  }, [data.siswaProfile, data.user, hasActiveStudentExam, isExamsLoading]);
+    setShowOnboardingModal(false);
+  }, []);
 
   // Tab items config & categories (dibatasi penuh ke Ujian CBT saat ada ujian aktif)
   const categories: UniversalSubtabCategory[] = useMemo(() => {
