@@ -2667,14 +2667,35 @@ export class CbtJadwalService {
       }
 
       const dateLabel = fmtDate(new Date(assigned[0].tanggal_mulai));
-      const lines = assigned.map((j, idx) => {
+      // Kelompokkan per ruang, lalu di dalam tiap ruang urutkan per waktu/Sesi
+      const byRoom = new Map<string, typeof assigned>();
+      for (const j of assigned) {
         const sec = (j.setting_keamanan as any) || {};
-        const room = sec.ruang_ujian || sec.ruang_ujian_nama || 'Ruang Ujian';
-        const mapel = j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul || j.nama_sesi;
-        const timeStr = `${fmtTime(new Date(j.tanggal_mulai))}–${fmtTime(new Date(j.tanggal_selesai))}`;
-        const tokenStr = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
-        return `${idx + 1}. *${mapel}*\n   Ruang: *${room}* • Jam: ${timeStr}\n   Token Siswa: *${tokenStr}* (${j.status})`;
-      });
+        const room = (sec.ruang_ujian || sec.ruang_ujian_nama || 'Ruang Ujian').trim();
+        const arr = byRoom.get(room) || [];
+        arr.push(j);
+        byRoom.set(room, arr);
+      }
+      const sortedRooms = Array.from(byRoom.keys()).sort((a, b) =>
+        a.localeCompare(b, 'id', { numeric: true })
+      );
+
+      const lines: string[] = [];
+      for (const room of sortedRooms) {
+        const roomSchedules = [...(byRoom.get(room) || [])].sort(
+          (a, b) => new Date(a.tanggal_mulai).getTime() - new Date(b.tanggal_mulai).getTime()
+        );
+        lines.push(`🏫 *Ruang ${room}*`);
+        roomSchedules.forEach((j, idx) => {
+          const sec = (j.setting_keamanan as any) || {};
+          const mapel = j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul || j.nama_sesi;
+          const timeStr = `${fmtTime(new Date(j.tanggal_mulai))}–${fmtTime(new Date(j.tanggal_selesai))}`;
+          const tokenStr = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
+          lines.push(`  ${idx + 1}. *Sesi ${idx + 1}* (${timeStr}) — ${mapel}`);
+          lines.push(`     Token: *${tokenStr}* (${j.status})`);
+        });
+        lines.push('');
+      }
 
       const msgParts = [
         `*INFO TOKEN PENGAWAS CBT*`,
