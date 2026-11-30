@@ -28,6 +28,7 @@ import { renderApiValue } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { changePassword } from '@/api/auth.api';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
+import { cbtOfflineStorage } from '@/utils/cbtOfflineStorage';
 import type { CbtStudentExamItem } from '@/types/cbt.types';
 import {
   useCbtOperationMode,
@@ -120,6 +121,21 @@ export const SiswaDashboard: React.FC = () => {
     staleTime: 30 * 1000,
     refetchInterval: examPollIntervalMs,
   });
+
+  // Silent Encrypted Pre-Fetch di Beranda Siswa (jalan diam-diam 1.5 detik setelah beranda termuat)
+  useEffect(() => {
+    if (!cbtOfflineStorage.isEncryptedPrefetchSupported() || !studentExams || studentExams.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      cbtOfflineStorage
+        .prefetchEncryptedExamBundles(studentExams, cbtApi.getEncryptedBundle, () => cancelled)
+        .catch(() => null);
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [studentExams]);
 
   const activeStudentExams = useMemo(() => {
     if (!studentExams || studentExams.length === 0) return [];

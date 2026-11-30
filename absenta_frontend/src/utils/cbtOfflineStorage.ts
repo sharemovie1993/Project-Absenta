@@ -274,6 +274,40 @@ export const cbtOfflineStorage = {
       return null;
     }
   },
+
+  /**
+   * Silent background pre-fetch bundel terenkripsi untuk daftar jadwal siswa (shared helper)
+   */
+  async prefetchEncryptedExamBundles(
+    exams: Array<{ id: string; status_peserta?: string | null; status?: string | null; status_jadwal?: string | null }>,
+    fetchBundleFn: (jadwalId: string) => Promise<Omit<EncryptedExamBundleRecord, 'saved_at'>>,
+    shouldCancel?: () => boolean
+  ): Promise<Record<string, string>> {
+    const hashes: Record<string, string> = {};
+    if (!this.isEncryptedPrefetchSupported() || !exams || exams.length === 0) return hashes;
+
+    for (const exam of exams) {
+      if (shouldCancel?.()) break;
+      const st = exam.status || exam.status_jadwal;
+      if (exam.status_peserta === 'FINISHED' || st === 'COMPLETED' || st === 'ARCHIVED') continue;
+      try {
+        const existing = await this.getEncryptedBundle(exam.id);
+        if (existing?.bundle_hash) {
+          hashes[exam.id] = existing.bundle_hash;
+          continue;
+        }
+        const bundle = await fetchBundleFn(exam.id);
+        if (shouldCancel?.()) break;
+        if (bundle?.payload_b64 && bundle?.bundle_hash) {
+          const saved = await this.saveEncryptedBundle(bundle);
+          if (saved) hashes[exam.id] = bundle.bundle_hash;
+        }
+      } catch {
+        // Abaikan diam-diam jika bank soal belum PUBLISHED atau koneksi lemah
+      }
+    }
+    return hashes;
+  },
 };
 
 function base64ToUint8Array(b64: string): Uint8Array {

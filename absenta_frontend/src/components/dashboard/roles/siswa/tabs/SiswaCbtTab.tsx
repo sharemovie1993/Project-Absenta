@@ -631,31 +631,14 @@ export const SiswaCbtTab: React.FC = () => {
   useEffect(() => {
     if (!cbtOfflineStorage.isEncryptedPrefetchSupported() || !exams || exams.length === 0) return;
     let cancelled = false;
-    (async () => {
-      const nextHashes: Record<string, string> = {};
-      for (const exam of exams) {
-        if (cancelled) return;
-        if (exam.status_peserta === 'FINISHED' || exam.status === 'COMPLETED' || exam.status === 'ARCHIVED') continue;
-        try {
-          const existing = await cbtOfflineStorage.getEncryptedBundle(exam.id);
-          if (existing?.bundle_hash) {
-            nextHashes[exam.id] = existing.bundle_hash;
-            continue;
-          }
-          const bundle = await cbtApi.getEncryptedBundle(exam.id);
-          if (cancelled) return;
-          if (bundle?.payload_b64 && bundle?.bundle_hash) {
-            const saved = await cbtOfflineStorage.saveEncryptedBundle(bundle);
-            if (saved) nextHashes[exam.id] = bundle.bundle_hash;
-          }
-        } catch {
-          // Abaikan diam-diam jika bank soal belum siap
+    cbtOfflineStorage
+      .prefetchEncryptedExamBundles(exams, cbtApi.getEncryptedBundle, () => cancelled)
+      .then((nextHashes) => {
+        if (!cancelled && Object.keys(nextHashes).length > 0) {
+          setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
         }
-      }
-      if (!cancelled && Object.keys(nextHashes).length > 0) {
-        setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
-      }
-    })();
+      })
+      .catch(() => null);
     return () => {
       cancelled = true;
     };

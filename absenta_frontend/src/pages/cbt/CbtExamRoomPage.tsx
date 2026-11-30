@@ -327,37 +327,20 @@ export default function CbtExamRoomPage() {
 
   const [prefetchedHashes, setPrefetchedHashes] = useState<Record<string, string>>({});
 
-  // Silent Encrypted Pre-Fetch ke IndexedDB untuk semua jadwal ACTIVE yang belum ada di cache
+  // Silent Encrypted Pre-Fetch ke IndexedDB untuk semua jadwal ACTIVE/DRAFT yang belum ada di cache
   useEffect(() => {
     if (step !== 'TOKEN_GATE' || !cbtOfflineStorage.isEncryptedPrefetchSupported()) return;
     if (!myExams || myExams.length === 0) return;
 
     let cancelled = false;
-    (async () => {
-      const nextHashes: Record<string, string> = {};
-      for (const exam of myExams) {
-        if (cancelled) return;
-        if (exam.status_peserta === 'FINISHED') continue;
-        try {
-          const existing = await cbtOfflineStorage.getEncryptedBundle(exam.id);
-          if (existing?.bundle_hash) {
-            nextHashes[exam.id] = existing.bundle_hash;
-            continue;
-          }
-          const bundle = await cbtApi.getEncryptedBundle(exam.id);
-          if (cancelled) return;
-          if (bundle?.payload_b64 && bundle?.bundle_hash) {
-            const saved = await cbtOfflineStorage.saveEncryptedBundle(bundle);
-            if (saved) nextHashes[exam.id] = bundle.bundle_hash;
-          }
-        } catch {
-          // Abaikan diam-diam jika bank soal belum PUBLISHED atau koneksi lemah; akan auto-fallback saat mulai ujian
+    cbtOfflineStorage
+      .prefetchEncryptedExamBundles(myExams, cbtApi.getEncryptedBundle, () => cancelled)
+      .then((nextHashes) => {
+        if (!cancelled && Object.keys(nextHashes).length > 0) {
+          setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
         }
-      }
-      if (!cancelled && Object.keys(nextHashes).length > 0) {
-        setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
-      }
-    })();
+      })
+      .catch(() => null);
 
     return () => {
       cancelled = true;
