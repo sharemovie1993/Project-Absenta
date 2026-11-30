@@ -209,6 +209,7 @@ export interface CbtPesertaUjian {
   durasi_pengerjaan_detik?: number;
   status: CbtPesertaStatus;
   status_sinkron: string;
+  soal_prefetched?: boolean;
   jawaban_json?: Array<{
     soal_id: string;
     jawaban_siswa: string;

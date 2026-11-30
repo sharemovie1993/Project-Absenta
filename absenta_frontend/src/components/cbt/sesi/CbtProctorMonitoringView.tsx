@@ -702,6 +702,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const inProgress = pesertaList.filter((p) => p.status === 'IN_PROGRESS').length;
   const finished = pesertaList.filter((p) => p.status === 'FINISHED').length;
   const standbyCount = pesertaList.filter((p) => p.status === 'STANDBY').length;
+  const prefetchedCount = pesertaList.filter((p) => p.soal_prefetched).length;
   // Deteksi Seluruh Peserta yang Terindikasi Curang (Baik berstatus DISQUALIFIED maupun memiliki riwayat log pelanggaran)
   const cheatingCount = pesertaList.filter(
     (p) =>
@@ -1379,6 +1380,14 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
               </button>
             ))}
           </div>
+          {totalPeserta > 0 && (
+            <span
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap"
+              title="Jumlah siswa yang sudah mengunduh paket soal terenkripsi ke HP"
+            >
+              📥 Soal di HP: {prefetchedCount}/{totalPeserta}
+            </span>
+          )}
 
           <div className="relative min-w-[150px] sm:w-44 lg:w-56">
             <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1588,6 +1597,18 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                     ) : p.status === 'STANDBY' ? (
                       <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 shrink-0">
                         STANDBY
+                      </span>
+                    ) : null}
+                    {p.soal_prefetched ? (
+                      <span
+                        className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shrink-0"
+                        title="Paket soal terenkripsi sudah tersimpan di perangkat siswa"
+                      >
+                        ✓ Soal di HP
+                      </span>
+                    ) : p.status === 'STANDBY' ? (
+                      <span className="px-1.5 py-0.2 rounded text-[9px] font-medium bg-slate-50 text-slate-400 dark:bg-slate-800/60 dark:text-slate-500 shrink-0">
+                        Belum Unduh
                       </span>
                     ) : null}
                   </div>
