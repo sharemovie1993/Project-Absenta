@@ -1795,17 +1795,37 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
           names.forEach((n) => proctorSessionMap.set(n, (proctorSessionMap.get(n) || 0) + 1));
         });
         const proctorNames = Array.from(proctorSessionMap.keys());
-        const groupSummaryLines = targetJadwals.slice(0, 40).map((j, idx) => {
+        const byRoomMap = new Map<string, typeof targetJadwals>();
+        targetJadwals.forEach((j) => {
           const info = parseRoomAndClass(j);
-          const sec = (j.setting_keamanan as any) || {};
-          const timeStr = `${formatLocalTimeFromISO(j.tanggal_mulai)}–${formatLocalTimeFromISO(j.tanggal_selesai)}`;
-          const proctor = sec.pengawas_1_nama || '-';
-          const tk = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
-          return `${idx + 1}. ${info.roomCode} (${info.rombel}) • ${j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul} (${timeStr})\n   Pengawas: ${proctor} | Token: *${tk}*`;
+          const roomKey = info.roomCode || 'Ruang Ujian';
+          const list = byRoomMap.get(roomKey) || [];
+          list.push(j);
+          byRoomMap.set(roomKey, list);
+        });
+        const sortedRoomKeys = Array.from(byRoomMap.keys()).sort((a, b) =>
+          a.localeCompare(b, 'id', { numeric: true })
+        );
+        const groupSummaryLines: string[] = [];
+        sortedRoomKeys.forEach((roomKey) => {
+          const roomItems = [...(byRoomMap.get(roomKey) || [])].sort(
+            (a, b) => new Date(a.tanggal_mulai).getTime() - new Date(b.tanggal_mulai).getTime()
+          );
+          const firstInfo = parseRoomAndClass(roomItems[0]);
+          const proctor = (roomItems[0].setting_keamanan as any)?.pengawas_1_nama || '-';
+          groupSummaryLines.push(`🏫 *${roomKey}* (${firstInfo.rombel || '-'}) • Pengawas: ${proctor}`);
+          roomItems.forEach((j, idx) => {
+            const sec = (j.setting_keamanan as any) || {};
+            const timeStr = `${formatLocalTimeFromISO(j.tanggal_mulai)}–${formatLocalTimeFromISO(j.tanggal_selesai)}`;
+            const tk = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
+            const mapel = j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul || j.nama_sesi;
+            groupSummaryLines.push(`  • Sesi ${idx + 1} (${timeStr}) ${mapel} → Token: *${tk}*`);
+          });
+          groupSummaryLines.push('');
         });
         const groupDefaultMessage = [
           `*REKAP TOKEN UJIAN CBT (${selectedDayGroup?.dateLabel || effectiveDayKey})*`,
-          `Total ${targetJadwals.length} sesi:`,
+          `Total ${sortedRoomKeys.length} ruang • ${targetJadwals.length} sesi:`,
           '',
           ...groupSummaryLines,
         ].join('\n');
