@@ -1337,8 +1337,8 @@ export class CbtTestEngineService {
       throw err;
     }
 
-    if (jadwal.status !== 'ACTIVE') {
-      const err: any = new Error(`Jadwal ujian berstatus ${jadwal.status}, pra-unduh hanya tersedia untuk jadwal ACTIVE.`);
+    if (jadwal.status !== 'ACTIVE' && jadwal.status !== 'DRAFT') {
+      const err: any = new Error(`Jadwal ujian berstatus ${jadwal.status}, pra-unduh tidak tersedia.`);
       err.statusCode = 400;
       err.code = 'SCHEDULE_NOT_ACTIVE';
       throw err;
