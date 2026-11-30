@@ -449,7 +449,7 @@ async function connectTenant(tenantId: string): Promise<void> {
 
         console.log(`[WA-Chatbot:${tenantId}] Pesan masuk dari ${senderPhone} (JID: ${rawJidPart}): "${text}"`);
 
-        const replyText = await waChatbotResolverService.processIncomingMessage(senderPhone, text.trim());
+        const replyText = await waChatbotResolverService.processIncomingMessage(senderPhone, text.trim(), tenantId);
 
         if (replyText) {
           await sock.sendMessage(fromJid, { text: replyText });

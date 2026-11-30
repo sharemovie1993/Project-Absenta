@@ -174,22 +174,24 @@ export class WaChatbotResolverService {
     return !digits.startsWith('0') && !digits.startsWith('62') && digits.length >= 10;
   }
 
-  /** Cari semua persona di DB secara paralel */
-  private async findPersona(phone: string) {
+  /** Cari semua persona di DB secara paralel, diprioritaskan pada tenantId pengirim WA */
+  private async findPersona(phone: string, sourceTenantId?: string | null) {
     const variations = this.normalizePhoneVariations(phone);
     if (variations.length === 0) return { guru: null, siswa: null, ortu: null };
 
+    const tenantScope = sourceTenantId ? { tenant_id: sourceTenantId } : {};
+
     let [guru, siswa, ortu] = await Promise.all([
       prisma.guru.findFirst({
-        where: { OR: [{ no_hp: { in: variations } }, { User: { no_hp: { in: variations } } }] },
+        where: { ...tenantScope, OR: [{ no_hp: { in: variations } }, { User: { no_hp: { in: variations } } }] },
         include: { User: true },
       }),
       prisma.siswa.findFirst({
-        where: { OR: [{ no_hp: { in: variations } }, { User: { no_hp: { in: variations } } }] },
+        where: { ...tenantScope, OR: [{ no_hp: { in: variations } }, { User: { no_hp: { in: variations } } }] },
         include: { Kelas: true, Jurusan: true, User: true },
       }),
       prisma.orangTua.findFirst({
-        where: { no_hp: { in: variations } },
+        where: { ...tenantScope, no_hp: { in: variations } },
       }),
     ]);
 
@@ -209,6 +211,7 @@ export class WaChatbotResolverService {
       if (!guru) {
         const candidates = await prisma.guru.findMany({
           where: {
+            ...tenantScope,
             OR: [
               { no_hp: { contains: searchSuffix } },
               { User: { no_hp: { contains: searchSuffix } } }
@@ -227,6 +230,7 @@ export class WaChatbotResolverService {
       if (!siswa) {
         const candidates = await prisma.siswa.findMany({
           where: {
+            ...tenantScope,
             OR: [
               { no_hp: { contains: searchSuffix } },
               { User: { no_hp: { contains: searchSuffix } } }
@@ -244,7 +248,7 @@ export class WaChatbotResolverService {
 
       if (!ortu) {
         const candidates = await prisma.orangTua.findMany({
-          where: { no_hp: { contains: searchSuffix } },
+          where: { ...tenantScope, no_hp: { contains: searchSuffix } },
           take: 20,
         });
         ortu = candidates.find(o => {
@@ -285,7 +289,7 @@ export class WaChatbotResolverService {
    * @param rawJid      - JID asli dari Baileys (bisa LID atau nomor HP langsung)
    * @param messageText - teks pesan dari user
    */
-  async processIncomingMessage(rawJid: string, messageText: string): Promise<string> {
+  async processIncomingMessage(rawJid: string, messageText: string, sourceTenantId?: string | null): Promise<string> {
     const rawInput = String(messageText || '').trim();
     const fullJid = rawJid.trim();
 
@@ -370,8 +374,8 @@ export class WaChatbotResolverService {
       }
     }
 
-    // ── Step 3: Cari semua persona di DB ────────────────────────────────────
-    const { guru, siswa, ortu } = await this.findPersona(resolvedPhone);
+    // ── Step 3: Cari semua persona di DB sesuai tenantId pengirim ───────────
+    const { guru, siswa, ortu } = await this.findPersona(resolvedPhone, sourceTenantId);
 
     // ── Step 4: Jika LID/nomor tidak ditemukan di DB → Tampilkan Pesan Verifikasi ──
     if (!guru && !siswa && !ortu) {
@@ -428,7 +432,7 @@ export class WaChatbotResolverService {
     }
 
     // ── Step 7: Construct Context & Dispatch via ChatbotRouter ──────────────
-    const tenantId = guru?.tenant_id ?? siswa?.tenant_id ?? ortu?.tenant_id ?? null;
+    const tenantId = sourceTenantId ?? guru?.tenant_id ?? siswa?.tenant_id ?? ortu?.tenant_id ?? null;
     const namaUser = guru?.nama_guru ?? siswa?.nama_siswa ?? ortu?.nama ?? null;
 
     // ── Log pesan masuk (IN) ─────────────────────────────────────────────────
