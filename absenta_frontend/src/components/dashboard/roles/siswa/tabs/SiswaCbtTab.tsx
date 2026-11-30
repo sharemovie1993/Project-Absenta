@@ -635,7 +635,7 @@ export const SiswaCbtTab: React.FC = () => {
       const nextHashes: Record<string, string> = {};
       for (const exam of exams) {
         if (cancelled) return;
-        if (exam.status_peserta === 'FINISHED' || exam.status === 'COMPLETED' || exam.status === 'DRAFT') continue;
+        if (exam.status_peserta === 'FINISHED' || exam.status === 'COMPLETED' || exam.status === 'ARCHIVED') continue;
         try {
           const existing = await cbtOfflineStorage.getEncryptedBundle(exam.id);
           if (existing?.bundle_hash) {
@@ -1285,6 +1285,12 @@ export const SiswaCbtTab: React.FC = () => {
                                   <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
                                     • {item.durasi_menit} mnt
                                   </span>
+                                  {prefetchedHashes[item.id] && (
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800 shrink-0">
+                                      <CheckCircle2 size={10} />
+                                      <span>Soal Siap</span>
+                                    </span>
+                                  )}
                                 </div>
 
                                 {(item.pengawas_nama || (item.pengawas_list && item.pengawas_list.length > 0)) && (
