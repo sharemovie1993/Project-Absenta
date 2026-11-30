@@ -59,22 +59,47 @@ export const waGatewayService = {
     return callMasterViaRpc('disconnectTenant', tenantId);
   },
   async getParticipatingGroups(tenantId: string, forceRefresh = false) {
-    if (!forceRefresh) {
-      const redis = getRedisConnection();
+    const redis = getRedisConnection();
+    const cacheKey = getGroupsCacheKey(tenantId);
+    const backupKey = `${cacheKey}:backup`;
+
+    if (!forceRefresh && redis) {
+      try {
+        const cached = await redis.get(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+        // Stale-while-revalidate: jika cache utama kedaluwarsa, kembalikan backup langsung (<1ms) & refresh di background
+        const backup = await redis.get(backupKey);
+        if (backup) {
+          const parsedBackup = JSON.parse(backup);
+          if (Array.isArray(parsedBackup) && parsedBackup.length > 0) {
+            callMasterViaRpc('getParticipatingGroups', tenantId, [true]).catch(() => null);
+            return parsedBackup;
+          }
+        }
+      } catch (_) {}
+    }
+
+    try {
+      return await callMasterViaRpc('getParticipatingGroups', tenantId, [forceRefresh]);
+    } catch (rpcErr) {
       if (redis) {
         try {
-          const cached = await redis.get(getGroupsCacheKey(tenantId));
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              console.log(`[WA-Pool:${tenantId}] Groups: Serving ${parsed.length} groups from Redis cache (local process check).`);
-              return parsed;
+          const backup = await redis.get(backupKey);
+          if (backup) {
+            const parsedBackup = JSON.parse(backup);
+            if (Array.isArray(parsedBackup) && parsedBackup.length > 0) {
+              return parsedBackup;
             }
           }
         } catch (_) {}
       }
+      throw rpcErr;
     }
-    return callMasterViaRpc('getParticipatingGroups', tenantId, [forceRefresh]);
   },
   async invalidateGroupsCache(tenantId: string): Promise<void> {
     return callMasterViaRpc('invalidateGroupsCache', tenantId);

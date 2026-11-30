@@ -24,7 +24,7 @@ import { clusterLeaderService } from '@/infra/cluster-leader.service';
 
 // ─── WA Groups Redis Cache ─────────────────────────────────────────────────────
 export { getRedisConnection } from '@/queue/redis';
-const WA_GROUPS_CACHE_TTL_SECONDS = 300; // 5 menit
+const WA_GROUPS_CACHE_TTL_SECONDS = 1800; // 30 menit (stales seamlessly via backup key)
 export function getGroupsCacheKey(tenantId: string): string {
   return `wa:groups:${tenantId}`;
 }
