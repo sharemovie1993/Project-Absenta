@@ -52,10 +52,13 @@ const lastTenantSyncAt = new Map<string, number>();
 const notFoundLicenseKeys = new Map<string, number>();
 const SYNC_COOLDOWN_MS = 60 * 1000;
 const NOT_FOUND_KEY_TTL_MS = 60 * 60 * 1000;
+const UNREACHABLE_COOLDOWN_MS = 15 * 60 * 1000;
+let licenseServerUnreachableUntil = 0;
 
 export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string): Promise<void> {
   try {
     const now = Date.now();
+    if (now < licenseServerUnreachableUntil) return;
     const lastSync = lastTenantSyncAt.get(tenantId) || 0;
     if (now - lastSync < SYNC_COOLDOWN_MS) return;
     lastTenantSyncAt.set(tenantId, now);
@@ -129,7 +132,8 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
           notFoundLicenseKeys.set(trimmedKey, Date.now());
           console.warn(`[SYNC SUBSCRIPTION] Key ${trimmedKey} returned 404 from license server (muted 1h).`);
         } else {
-          console.error(`[SYNC SUBSCRIPTION] Error reaching license server for key ${trimmedKey}: ${fetchErr.message}`);
+          licenseServerUnreachableUntil = Date.now() + UNREACHABLE_COOLDOWN_MS;
+          console.error(`[SYNC SUBSCRIPTION] Error reaching license server for key ${trimmedKey}: ${fetchErr.message} (cooldown 15m)`);
         }
       }
     }
