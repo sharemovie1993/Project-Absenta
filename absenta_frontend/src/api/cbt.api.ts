@@ -315,6 +315,19 @@ export const cbtApi = {
     };
   },
 
+  sendTokensToProctorsWa: async (payload: {
+    jadwal_ids: string[];
+    custom_note?: string;
+  }) => {
+    const res = await api.post('/cbt/jadwal/send-tokens-wa', payload);
+    return res.data?.data as {
+      total_proctors: number;
+      sent_count: number;
+      skipped_no_phone: string[];
+      failed_recipients: string[];
+    };
+  },
+
   getPesertaList: async (jadwalId: string, params?: Record<string, any>) => {
     const res = await api.get(`/cbt/jadwal/${jadwalId}/peserta`, { params });
     return res.data?.data as CbtPesertaUjian[];

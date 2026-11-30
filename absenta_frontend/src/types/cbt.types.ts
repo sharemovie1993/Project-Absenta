@@ -181,6 +181,7 @@ export interface CbtJadwalUjian {
   _count?: {
     Peserta: number;
   };
+  prefetched_count?: number;
   display_mapel?: string;
   kolaborasi_badge?: string | null;
   is_kolaborasi?: boolean;

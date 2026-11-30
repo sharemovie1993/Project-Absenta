@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@/components/ui';
+import { Button, Modal } from '@/components/ui';
+import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
 import {
   Activity,
   Play,
@@ -28,6 +29,8 @@ import {
   SlidersHorizontal,
   ExternalLink,
   Trash2,
+  MessageCircle,
+  Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
@@ -412,6 +415,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
     ).length;
 
     const totalPeserta = effectiveJadwalList.reduce((acc, curr) => acc + (curr._count?.Peserta || 0), 0);
+    const totalPrefetched = effectiveJadwalList.reduce((acc, curr) => acc + (curr.prefetched_count || 0), 0);
 
     return {
       totalRuang,
@@ -420,8 +424,31 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
       paused,
       completed,
       totalPeserta,
+      totalPrefetched,
     };
   }, [effectiveJadwalList]);
+
+  const [isWaTokenModalOpen, setIsWaTokenModalOpen] = useState(false);
+  const [isUniversalWaGroupOpen, setIsUniversalWaGroupOpen] = useState(false);
+  const [waCustomNote, setWaCustomNote] = useState('');
+  const [waSendResult, setWaSendResult] = useState<{
+    total_proctors: number;
+    sent_count: number;
+    skipped_no_phone: string[];
+    failed_recipients: string[];
+  } | null>(null);
+
+  const sendWaTokensMutation = useMutation({
+    mutationFn: (payload: { jadwal_ids: string[]; custom_note?: string }) =>
+      cbtApi.sendTokensToProctorsWa(payload),
+    onSuccess: (res) => {
+      setWaSendResult(res);
+      toast.success(`Token berhasil dikirim ke ${res.sent_count} pengawas via WA`);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim token ke pengawas via WA');
+    },
+  });
 
   // Filter Jadwal Berdasarkan Status & Pencarian & Tingkat
   const filteredJadwal = useMemo(() => {
@@ -545,6 +572,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
           (item) => item.status === 'COMPLETED' || (item.status as string) === 'FINISHED'
         ).length;
         const totalPeserta = s.items.reduce((acc, curr) => acc + (curr._count?.Peserta || 0), 0);
+        const totalPrefetched = s.items.reduce((acc, curr) => acc + (curr.prefetched_count || 0), 0);
 
         return {
           ...s,
@@ -554,6 +582,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
             draft,
             completed,
             totalPeserta,
+            totalPrefetched,
           },
         };
       });
@@ -931,6 +960,32 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
               <Users size={11} />
               <span>{summary.totalPeserta} Peserta</span>
             </span>
+
+            {/* Soal di HP Badge */}
+            <span
+              className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center gap-1 shrink-0"
+              title="Total siswa yang sudah mengunduh paket soal terenkripsi ke HP pada seluruh sesi"
+            >
+              <span>📥 {summary.totalPrefetched} Soal di HP</span>
+            </span>
+
+            {/* Kirim Token ke Pengawas via WA (sesuai filter tanggal/sesi aktif) */}
+            {filteredJadwal.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setWaSendResult(null);
+                  setIsWaTokenModalOpen(true);
+                }}
+                className="text-xs h-7 px-2.5 font-bold text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:text-emerald-300 dark:border-emerald-800 dark:bg-emerald-950/50 cursor-pointer shadow-2xs flex items-center gap-1.5 shrink-0"
+                title="Kirim kode token sesi ujian via WA ke pengawas yang bertugas pada hari/filter terpilih"
+              >
+                <MessageCircle size={12} />
+                <span>Kirim Token WA</span>
+              </Button>
+            )}
 
             {/* Rotasi Token Countdown */}
             {isAutoRotate && (
@@ -1341,7 +1396,10 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                               )}
                             </div>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              {sesi.stats.totalRuang} Ruangan Ujian • {sesi.stats.totalPeserta} Siswa Terdaftar
+                              {sesi.stats.totalRuang} Ruangan Ujian • {sesi.stats.totalPeserta} Siswa Terdaftar •{' '}
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                📥 {sesi.stats.totalPrefetched} Soal di HP
+                              </span>
                             </p>
                           </div>
                         </div>
@@ -1414,7 +1472,17 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                     {j.token_ujian || '-'}
                                   </td>
                                   <td className="py-2 px-3 text-center font-bold">
-                                    {j._count?.Peserta || 0}
+                                    <div className="inline-flex items-center gap-1.5 justify-center">
+                                      <span>{j._count?.Peserta || 0}</span>
+                                      {(j.prefetched_count || 0) > 0 && (
+                                        <span
+                                          className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                          title={`${j.prefetched_count} siswa sudah mengunduh paket soal terenkripsi ke HP`}
+                                        >
+                                          📥 {j.prefetched_count} HP
+                                        </span>
+                                      )}
+                                    </div>
                                   </td>
                                   <td className="py-2 px-3 text-center">
                                     {isLive ? (
@@ -1704,6 +1772,147 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
           isReadOnly={true}
         />
       )}
+
+      {/* ── MODAL KIRIM TOKEN PENGAWAS VIA WA GATEWAY ── */}
+      {isWaTokenModalOpen && (() => {
+        const targetJadwals = filteredJadwal.filter(
+          (j) => j.status !== 'COMPLETED' && (j.status as string) !== 'FINISHED' && j.status !== 'ARCHIVED'
+        );
+        const proctorNames = new Set<string>();
+        targetJadwals.forEach((j) => {
+          const sec = (j.setting_keamanan as any) || {};
+          if (sec.pengawas_1_nama) proctorNames.add(sec.pengawas_1_nama);
+          if (sec.pengawas_2_nama) proctorNames.add(sec.pengawas_2_nama);
+        });
+        const groupSummaryLines = targetJadwals.slice(0, 40).map((j, idx) => {
+          const info = parseRoomAndClass(j);
+          const sec = (j.setting_keamanan as any) || {};
+          const timeStr = `${formatLocalTimeFromISO(j.tanggal_mulai)}–${formatLocalTimeFromISO(j.tanggal_selesai)}`;
+          const proctor = sec.pengawas_1_nama || '-';
+          const tk = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
+          return `${idx + 1}. ${info.roomCode} (${info.rombel}) • ${j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul} (${timeStr})\n   Pengawas: ${proctor} | Token: *${tk}*`;
+        });
+        const groupDefaultMessage = [
+          '*REKAP TOKEN UJIAN CBT*',
+          `Total ${targetJadwals.length} sesi:`,
+          '',
+          ...groupSummaryLines,
+        ].join('\n');
+
+        return (
+          <>
+            <Modal
+              isOpen={isWaTokenModalOpen}
+              onClose={() => setIsWaTokenModalOpen(false)}
+              title="Kirim Token Ujian ke Pengawas (WA Gateway)"
+              size="lg"
+            >
+              <div className="space-y-4">
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                  <div className="font-bold">
+                    📋 Target Pengiriman ({targetJadwals.length} Sesi Terfilter • {proctorNames.size} Pengawas)
+                  </div>
+                  <p className="text-[11px] opacity-90">
+                    Setiap pengawas akan menerima pesan WhatsApp <strong>personal</strong> yang hanya berisi daftar ruang, jam, dan kode token sesi yang diawasinya (mengikuti filter tanggal/sesi yang sedang Anda pilih).
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Catatan Tambahan Panitia (Opsional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={waCustomNote}
+                    onChange={(e) => setWaCustomNote(e.target.value)}
+                    placeholder="Contoh: Mohon token dibagikan ke peserta 5 menit sebelum bel masuk..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                {waSendResult && (
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+                    <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                      ✅ Terkirim ke {waSendResult.sent_count} dari {waSendResult.total_proctors} pengawas
+                    </div>
+                    {waSendResult.skipped_no_phone.length > 0 && (
+                      <div className="text-amber-700 dark:text-amber-300 text-[11px]">
+                        ⚠️ Tidak ada No. HP ({waSendResult.skipped_no_phone.length}): {waSendResult.skipped_no_phone.join(', ')}
+                      </div>
+                    )}
+                    {waSendResult.failed_recipients.length > 0 && (
+                      <div className="text-rose-600 text-[11px]">
+                        ❌ Gagal kirim ({waSendResult.failed_recipients.length}): {waSendResult.failed_recipients.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsUniversalWaGroupOpen(true)}
+                    disabled={targetJadwals.length === 0}
+                    className="text-xs font-bold"
+                  >
+                    👥 Kirim Rekap ke Grup WA
+                  </Button>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsWaTokenModalOpen(false)}
+                      className="text-xs"
+                    >
+                      Tutup
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={targetJadwals.length === 0 || sendWaTokensMutation.isPending}
+                      onClick={() =>
+                        sendWaTokensMutation.mutate({
+                          jadwal_ids: targetJadwals.map((j) => j.id),
+                          custom_note: waCustomNote,
+                        })
+                      }
+                      className="text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+                    >
+                      {sendWaTokensMutation.isPending ? (
+                        <>
+                          <Loader2 size={13} className="animate-spin" />
+                          <span>Mengirim...</span>
+                        </>
+                      ) : (
+                        <>
+                          <MessageCircle size={13} />
+                          <span>Kirim Personal ke {proctorNames.size} Pengawas</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </Modal>
+
+            {isUniversalWaGroupOpen && (
+              <UniversalSendWaModal
+                isOpen={isUniversalWaGroupOpen}
+                onClose={() => setIsUniversalWaGroupOpen(false)}
+                title="Kirim Rekap Token ke Grup WA"
+                subtitle="Kirim daftar rekap seluruh token sesi terfilter ke Grup WA Pengawas / Sekolah"
+                defaultMessage={groupDefaultMessage}
+                defaultRecipientType="GROUP"
+              />
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 };
