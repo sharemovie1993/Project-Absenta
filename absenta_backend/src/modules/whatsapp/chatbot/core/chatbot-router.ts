@@ -10,6 +10,7 @@ import { OrtuHandler } from '../handlers/ortu/ortu.handler';
 import { RoleSelectorHandler } from '../handlers/common/role-selector.handler';
 import { QuickLoginHandler } from '../handlers/common/quick-login.handler';
 import { GuruPiketHandler } from '../handlers/guru/guru-piket.handler';
+import { GuruPengawasCbtHandler, CBT_PENGAWAS_FLOW_ID } from '../handlers/guru/guru-pengawas-cbt.handler';
 import { formatGuruMenu } from '../../services/wa-chatbot-commands';
 
 export class ChatbotRouter {
@@ -93,6 +94,10 @@ export class ChatbotRouter {
       if (pendingSession.flowId === 'SISWA_UPDATE_PHYSICAL') {
         return SiswaHandler.processUpdatePhysical(ctx, pendingSession);
       }
+
+      if (pendingSession.flowId === CBT_PENGAWAS_FLOW_ID && guru) {
+        return GuruPengawasCbtHandler.processPendingSession(ctx, pendingSession);
+      }
     }
 
     // 2. Routing Persona Guru
@@ -136,6 +141,17 @@ export class ChatbotRouter {
     ) {
       return formatGuruMenu(ctx.guru.nama_guru);
     }
+
+    // [10] Pengawas Ujian CBT & sub-menu (101-106)
+    if (choice === '10' || choice === 'PENGAWAS' || choice === 'CBT') {
+      return GuruPengawasCbtHandler.handleSubMenu(ctx);
+    }
+    if (choice === '101') return GuruPengawasCbtHandler.handleLihatTokenHariIni(ctx);
+    if (choice === '102') return GuruPengawasCbtHandler.handlePromptAktifkan(ctx);
+    if (choice === '103') return GuruPengawasCbtHandler.handlePromptSelesaikan(ctx);
+    if (choice === '104') return GuruPengawasCbtHandler.handleStatusSiswa(ctx);
+    if (choice === '105') return GuruPengawasCbtHandler.handlePromptBukaBlokir(ctx);
+    if (choice === '106') return GuruPengawasCbtHandler.handlePromptResetSiswa(ctx);
 
     // [1] Jadwal KBM → masuk sub-menu
     if (choice === '1') return GuruJadwalHandler.handleJadwalKBMMenu(ctx);

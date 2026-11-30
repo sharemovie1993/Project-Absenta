@@ -238,6 +238,7 @@ export function formatGuruMenu(nama: string): string {
     `[7] 📢 Tarik Guru JP\n` +
     `[8] 📍 Posisi Guru\n` +
     `[9] 🟨 Siswa Izin Keluar\n` +
+    `[10] 🛡️ Pengawas Ujian CBT\n` +
     `[0] 🔄 Menu Utama`
   );
 }
