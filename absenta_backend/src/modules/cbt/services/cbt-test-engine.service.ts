@@ -1362,6 +1362,12 @@ export class CbtTestEngineService {
     // Web Crypto AES-GCM expects ciphertext || authTag concatenated
     const payloadB64 = Buffer.concat([encrypted, authTag]).toString('base64');
 
+    if (redis) {
+      const prefetchKey = `cbt:${tenantId}:prefetched:${jadwalId}`;
+      await redis.sadd(prefetchKey, siswaId).catch(() => null);
+      await redis.expire(prefetchKey, 604800).catch(() => null);
+    }
+
     return {
       jadwal_id: jadwal.id,
       bank_soal_id: jadwal.bank_soal_id,

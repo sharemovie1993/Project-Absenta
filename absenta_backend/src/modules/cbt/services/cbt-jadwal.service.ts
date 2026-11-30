@@ -1301,6 +1301,14 @@ export class CbtJadwalService {
     const redis = getRedisConnection();
     const inProgressSiswaIds = items.filter((it) => it.status === 'IN_PROGRESS').map((it) => it.siswa_id);
     const redisSessionMap = new Map<string, { jawaban: any[]; last_sync: number }>();
+    let prefetchedSet = new Set<string>();
+
+    if (redis) {
+      const prefetchedMembers = await redis.smembers(`cbt:${tenantId}:prefetched:${jadwalId}`).catch(() => [] as string[]);
+      if (Array.isArray(prefetchedMembers) && prefetchedMembers.length > 0) {
+        prefetchedSet = new Set(prefetchedMembers);
+      }
+    }
 
     if (redis && inProgressSiswaIds.length > 0) {
       try {
@@ -1505,6 +1513,7 @@ export class CbtJadwalService {
           durasi_pengerjaan_detik: durasiPengerjaanDetik,
           status_sinkron: liveStatusSinkron,
           last_sync_timestamp: lastSyncTimestamp,
+          soal_prefetched: prefetchedSet.has(item.siswa_id),
           jawaban_json: effectiveJawabanJson,
           ...(unitScores ? { unit_scores: unitScores } : {}),
           Siswa: item.Siswa
@@ -1588,6 +1597,7 @@ export class CbtJadwalService {
         sisa_waktu_detik: durasiTotalDetik,
         status: 'STANDBY' as const,
         status_sinkron: 'IDLE',
+        soal_prefetched: prefetchedSet.has(s.id),
         jawaban_json: null,
         jumlah_benar: 0,
         jumlah_salah: 0,
