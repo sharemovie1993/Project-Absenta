@@ -342,6 +342,23 @@ export class CbtJadwalService {
         })
       : [];
 
+    const redis = getRedisConnection();
+    const prefetchCounts = new Map<string, number>();
+    if (redis && rawItems.length > 0) {
+      try {
+        const pipe = redis.pipeline();
+        rawItems.forEach((it) => pipe.scard(`cbt:${tenantId}:prefetched:${it.id}`));
+        const resArr = await pipe.exec();
+        if (Array.isArray(resArr)) {
+          resArr.forEach((r: any, idx: number) => {
+            if (!r[0] && typeof r[1] === 'number') {
+              prefetchCounts.set(rawItems[idx].id, r[1]);
+            }
+          });
+        }
+      } catch {}
+    }
+
     const items = rawItems.map((it) => {
       const bank = it.BankSoal;
       const isCollabMapel = Boolean(
@@ -358,6 +375,7 @@ export class CbtJadwalService {
       const isKolaborasiResmi = !isKuisUnit && isCollabMapel;
       return {
         ...it,
+        prefetched_count: prefetchCounts.get(it.id) || 0,
         is_kolaborasi: isKolaborasiResmi,
         kolaborasi_badge: isKolaborasiResmi ? 'Kolaborasi' : null,
         display_mapel: isKuisUnit && unitNama ? `${baseMapel} — ${unitNama}` : baseMapel,
@@ -2562,6 +2580,127 @@ export class CbtJadwalService {
       updated_count: updatedCount,
       skipped_count: skippedCount,
       items: results,
+    };
+  }
+
+  /**
+   * Kirim token ujian via WhatsApp Gateway secara personal ke masing-masing pengawas
+   * (hanya berisi daftar sesi & token yang menjadi tugas pengawas tersebut pada hari yang dipilih).
+   */
+  static async sendTokensToProctorsWa(tenantId: string, jadwalIds: string[], customNote = '') {
+    const schedules = await prisma.cbtJadwalUjian.findMany({
+      where: {
+        tenant_id: tenantId,
+        id: { in: jadwalIds },
+        status: { notIn: ['COMPLETED', 'ARCHIVED'] },
+      },
+      include: {
+        BankSoal: {
+          select: {
+            judul: true,
+            Mapel: { select: { nama_mapel: true } },
+          },
+        },
+      },
+      orderBy: { tanggal_mulai: 'asc' },
+    });
+
+    if (schedules.length === 0) {
+      throw new Error('Tidak ada jadwal aktif/menunggu untuk dikirim');
+    }
+
+    const proctorIdSet = new Set<string>();
+    const jadwalByProctor = new Map<string, typeof schedules>();
+
+    for (const j of schedules) {
+      const sec = (j.setting_keamanan as any) || {};
+      const ids = [sec.pengawas_1_id, sec.pengawas_2_id, sec.proktor_id].filter(
+        (v): v is string => typeof v === 'string' && v.trim().length > 0
+      );
+      const uniqueIds = Array.from(new Set(ids));
+      for (const pid of uniqueIds) {
+        proctorIdSet.add(pid);
+        const list = jadwalByProctor.get(pid) || [];
+        list.push(j);
+        jadwalByProctor.set(pid, list);
+      }
+    }
+
+    if (proctorIdSet.size === 0) {
+      throw new Error('Belum ada pengawas yang di-plot pada jadwal terpilih');
+    }
+
+    const gurus = await prisma.guru.findMany({
+      where: { tenant_id: tenantId, id: { in: Array.from(proctorIdSet) } },
+      select: { id: true, nama_guru: true, no_hp: true },
+    });
+
+    const tz = await getTenantTimezone(tenantId);
+    const fmtDate = (d: Date) =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: tz,
+        weekday: 'long',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }).format(d);
+    const fmtTime = (d: Date) =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: tz,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).format(d);
+
+    const { waGatewayService } = await import('@/services/wa-gateway.service');
+
+    let sentCount = 0;
+    const skippedNoPhone: string[] = [];
+    const failedRecipients: string[] = [];
+
+    for (const guru of gurus) {
+      const assigned = jadwalByProctor.get(guru.id) || [];
+      if (assigned.length === 0) continue;
+      if (!guru.no_hp || guru.no_hp.trim().length < 8) {
+        skippedNoPhone.push(guru.nama_guru);
+        continue;
+      }
+
+      const dateLabel = fmtDate(new Date(assigned[0].tanggal_mulai));
+      const lines = assigned.map((j, idx) => {
+        const sec = (j.setting_keamanan as any) || {};
+        const room = sec.ruang_ujian || sec.ruang_ujian_nama || 'Ruang Ujian';
+        const mapel = j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul || j.nama_sesi;
+        const timeStr = `${fmtTime(new Date(j.tanggal_mulai))}–${fmtTime(new Date(j.tanggal_selesai))}`;
+        const tokenStr = sec.tokenless ? 'BEBAS TOKEN' : j.token_ujian || '-';
+        return `${idx + 1}. *${mapel}*\n   Ruang: *${room}* • Jam: ${timeStr}\n   Token Siswa: *${tokenStr}* (${j.status})`;
+      });
+
+      const msgParts = [
+        `*INFO TOKEN PENGAWAS CBT*`,
+        `Yth. Bapak/Ibu *${guru.nama_guru}*`,
+        `Jadwal Tugas: *${dateLabel}*`,
+        '',
+        ...lines,
+      ];
+      if (customNote) {
+        msgParts.push('', `Catatan Panitia: ${customNote}`);
+      }
+      msgParts.push('', '_Mohon simpan token ini sebagai cadangan apabila aplikasi pengawas terkendala di ruang ujian._');
+
+      try {
+        await waGatewayService.sendMessageSoft(tenantId, guru.no_hp, msgParts.join('\n'), 'CBT_PROCTOR_TOKEN');
+        sentCount++;
+      } catch {
+        failedRecipients.push(guru.nama_guru);
+      }
+    }
+
+    return {
+      total_proctors: gurus.length,
+      sent_count: sentCount,
+      skipped_no_phone: skippedNoPhone,
+      failed_recipients: failedRecipients,
     };
   }
 }

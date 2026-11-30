@@ -169,6 +169,27 @@ export class CbtJadwalController {
     }
   }
 
+  static async sendTokensToProctorsWa(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const jadwalIds: string[] = Array.isArray(req.body?.jadwal_ids) ? req.body.jadwal_ids : [];
+      const customNote: string = typeof req.body?.custom_note === 'string' ? req.body.custom_note.trim() : '';
+      if (jadwalIds.length === 0) {
+        return sendError(reply, 400, 'Pilih minimal 1 jadwal ujian untuk dikirim ke pengawas');
+      }
+      const result = await CbtJadwalService.sendTokensToProctorsWa(tenant_id, jadwalIds, customNote);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Token berhasil dikirim via WA ke ${result.sent_count} pengawas`,
+        result
+      );
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal mengirim token ke pengawas via WA');
+    }
+  }
+
   static async bulkUpdatePlotting(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
