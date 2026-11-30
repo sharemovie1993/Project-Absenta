@@ -429,6 +429,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
   }, [effectiveJadwalList]);
 
   const [isWaTokenModalOpen, setIsWaTokenModalOpen] = useState(false);
+  const [waTargetDayKey, setWaTargetDayKey] = useState<string>('');
   const [isUniversalWaGroupOpen, setIsUniversalWaGroupOpen] = useState(false);
   const [waCustomNote, setWaCustomNote] = useState('');
   const [waSendResult, setWaSendResult] = useState<{
@@ -977,6 +978,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                 size="sm"
                 onClick={() => {
                   setWaSendResult(null);
+                  setWaTargetDayKey(activeDayKey || daySessionGroups[0]?.dateKey || '');
                   setIsWaTokenModalOpen(true);
                 }}
                 className="text-xs h-7 px-2.5 font-bold text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:text-emerald-300 dark:border-emerald-800 dark:bg-emerald-950/50 cursor-pointer shadow-2xs flex items-center gap-1.5 shrink-0"
@@ -1773,17 +1775,26 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
         />
       )}
 
-      {/* ── MODAL KIRIM TOKEN PENGAWAS VIA WA GATEWAY ── */}
+      {/* ── MODAL KIRIM TOKEN PENGAWAS VIA WA GATEWAY (PER HARI) ── */}
       {isWaTokenModalOpen && (() => {
-        const targetJadwals = filteredJadwal.filter(
+        const effectiveDayKey = waTargetDayKey || activeDayKey || daySessionGroups[0]?.dateKey || '';
+        const selectedDayGroup = daySessionGroups.find((g) => g.dateKey === effectiveDayKey);
+        const dayJadwals = selectedDayGroup
+          ? selectedDayGroup.sessions.flatMap((s) => s.items)
+          : filteredJadwal;
+
+        const targetJadwals = dayJadwals.filter(
           (j) => j.status !== 'COMPLETED' && (j.status as string) !== 'FINISHED' && j.status !== 'ARCHIVED'
         );
-        const proctorNames = new Set<string>();
+        const proctorSessionMap = new Map<string, number>();
         targetJadwals.forEach((j) => {
           const sec = (j.setting_keamanan as any) || {};
-          if (sec.pengawas_1_nama) proctorNames.add(sec.pengawas_1_nama);
-          if (sec.pengawas_2_nama) proctorNames.add(sec.pengawas_2_nama);
+          const names = Array.from(
+            new Set([sec.pengawas_1_nama, sec.pengawas_2_nama].filter((v): v is string => Boolean(v)))
+          );
+          names.forEach((n) => proctorSessionMap.set(n, (proctorSessionMap.get(n) || 0) + 1));
         });
+        const proctorNames = Array.from(proctorSessionMap.keys());
         const groupSummaryLines = targetJadwals.slice(0, 40).map((j, idx) => {
           const info = parseRoomAndClass(j);
           const sec = (j.setting_keamanan as any) || {};
@@ -1793,7 +1804,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
           return `${idx + 1}. ${info.roomCode} (${info.rombel}) • ${j.BankSoal?.Mapel?.nama_mapel || j.BankSoal?.judul} (${timeStr})\n   Pengawas: ${proctor} | Token: *${tk}*`;
         });
         const groupDefaultMessage = [
-          '*REKAP TOKEN UJIAN CBT*',
+          `*REKAP TOKEN UJIAN CBT (${selectedDayGroup?.dateLabel || effectiveDayKey})*`,
           `Total ${targetJadwals.length} sesi:`,
           '',
           ...groupSummaryLines,
@@ -1804,16 +1815,42 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
             <Modal
               isOpen={isWaTokenModalOpen}
               onClose={() => setIsWaTokenModalOpen(false)}
-              title="Kirim Token Ujian ke Pengawas (WA Gateway)"
+              title="Kirim Token Ujian ke Pengawas (Per Hari)"
               size="lg"
             >
               <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Pilih Hari / Tanggal Ujian yang Akan Dikirim:
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {daySessionGroups.map((g) => (
+                      <button
+                        key={g.dateKey}
+                        type="button"
+                        onClick={() => {
+                          setWaTargetDayKey(g.dateKey);
+                          setWaSendResult(null);
+                        }}
+                        className={cn(
+                          'px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer',
+                          effectiveDayKey === g.dateKey
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        )}
+                      >
+                        {g.dateLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
                   <div className="font-bold">
-                    📋 Target Pengiriman ({targetJadwals.length} Sesi Terfilter • {proctorNames.size} Pengawas)
+                    📋 Target: {selectedDayGroup?.dateLabel || effectiveDayKey} ({targetJadwals.length} Sesi • {proctorNames.length} Pengawas)
                   </div>
                   <p className="text-[11px] opacity-90">
-                    Setiap pengawas akan menerima pesan WhatsApp <strong>personal</strong> yang hanya berisi daftar ruang, jam, dan kode token sesi yang diawasinya (mengikuti filter tanggal/sesi yang sedang Anda pilih).
+                    Setiap pengawas hanya menerima pesan WhatsApp <strong>personal</strong> berisi ruang, jam, dan kode token sesi yang diawasinya pada hari <strong>{selectedDayGroup?.dateLabel || effectiveDayKey}</strong> saja.
                   </p>
                 </div>
 
@@ -1891,7 +1928,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                       ) : (
                         <>
                           <MessageCircle size={13} />
-                          <span>Kirim Personal ke {proctorNames.size} Pengawas</span>
+                          <span>Kirim Personal ke {proctorNames.length} Pengawas</span>
                         </>
                       )}
                     </Button>
