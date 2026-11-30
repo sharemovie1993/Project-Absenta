@@ -27,10 +27,12 @@ import {
   Lock,
   Unlock,
   Eye,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/authStore';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtPesertaUjian } from '@/types/cbt.types';
+import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
 import { CbtTransferNilaiModal } from '../jadwal/CbtTransferNilaiModal';
 import { CbtBeritaAcaraPrintModal } from '../jadwal/CbtBeritaAcaraPrintModal';
 import { CbtDaftarHadirPrintModal } from '../jadwal/CbtDaftarHadirPrintModal';
@@ -703,6 +705,52 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const finished = pesertaList.filter((p) => p.status === 'FINISHED').length;
   const standbyCount = pesertaList.filter((p) => p.status === 'STANDBY').length;
   const prefetchedCount = pesertaList.filter((p) => p.soal_prefetched).length;
+  const [classFilter, setClassFilter] = useState<string>('ALL');
+  const [prefetchFilter, setPrefetchFilter] = useState<'ALL' | 'PREFETCHED' | 'NOT_PREFETCHED'>('ALL');
+  const [sortBy, setSortBy] = useState<string>('');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [isWaTokenModalOpen, setIsWaTokenModalOpen] = useState(false);
+
+  const availableClasses = useMemo(() => {
+    const set = new Set<string>();
+    pesertaList.forEach((p) => {
+      const k = p.Siswa?.Kelas?.nama_kelas;
+      if (k) set.add(k);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [pesertaList]);
+
+  const waTokenMessage = useMemo(() => {
+    const targetList = (filteredSchedulesForViewer || []).filter(
+      (j: any) => j.status !== 'COMPLETED' && j.status !== 'ARCHIVED'
+    );
+    const listToSend = targetList.length > 0 ? targetList : activeJadwal ? [activeJadwal] : [];
+    if (listToSend.length === 0) return '';
+
+    const lines = listToSend.map((j: any, idx: number) => {
+      const info = parseSessionLabel(j);
+      const tStart = formatLocalTimeFromISO(j.tanggal_mulai);
+      const tEnd = formatLocalTimeFromISO(j.tanggal_selesai);
+      const sec = (j.setting_keamanan as any) || {};
+      const proctor =
+        sec.pengawas_1_nama ||
+        sec.pengawas_nama ||
+        (Array.isArray(j.pengawas_list) && j.pengawas_list.length > 0
+          ? j.pengawas_list.map((p: any) => p.nama).join(', ')
+          : '-');
+      const tokenStr = sec.tokenless ? 'BEBAS TOKEN' : (j.token_ujian || '-');
+      return `${idx + 1}. *${info.mapel}* (${info.roomCode}${info.rombel ? ` • ${info.rombel}` : ''})\n   Jam: ${tStart}–${tEnd} | Pengawas: ${proctor}\n   Token: *${tokenStr}* [${j.status}]`;
+    });
+
+    return [
+      '*INFO TOKEN UJIAN CBT*',
+      'Berikut daftar kode token untuk sesi ujian yang dijadwalkan:',
+      '',
+      ...lines,
+      '',
+      '_Mohon diumumkan ke peserta setelah sesi berstatus ACTIVE._',
+    ].join('\n');
+  }, [filteredSchedulesForViewer, activeJadwal]);
   // Deteksi Seluruh Peserta yang Terindikasi Curang (Baik berstatus DISQUALIFIED maupun memiliki riwayat log pelanggaran)
   const cheatingCount = pesertaList.filter(
     (p) =>
@@ -747,7 +795,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     (currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId);
 
   const filteredItems = useMemo(() => {
-    return pesertaList.filter((p) => {
+    const filtered = pesertaList.filter((p) => {
       if (statusFilter !== 'ALL') {
         if (statusFilter === 'DISQUALIFIED') {
           const isCheating =
@@ -758,15 +806,67 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           return false;
         }
       }
+      if (classFilter !== 'ALL' && p.Siswa?.Kelas?.nama_kelas !== classFilter) {
+        return false;
+      }
+      if (prefetchFilter === 'PREFETCHED' && !p.soal_prefetched) {
+        return false;
+      }
+      if (prefetchFilter === 'NOT_PREFETCHED' && p.soal_prefetched) {
+        return false;
+      }
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         const matchName = p.Siswa?.nama_lengkap?.toLowerCase().includes(q);
         const matchNis = p.Siswa?.nis?.includes(q);
-        return matchName || matchNis;
+        const matchClass = p.Siswa?.Kelas?.nama_kelas?.toLowerCase().includes(q);
+        return matchName || matchNis || matchClass;
       }
       return true;
     });
-  }, [pesertaList, statusFilter, searchQuery]);
+
+    if (!sortBy) return filtered;
+
+    const dir = sortOrder === 'desc' ? -1 : 1;
+    const statusRank: Record<string, number> = {
+      IN_PROGRESS: 1,
+      STANDBY: 2,
+      FINISHED: 3,
+      DISQUALIFIED: 4,
+    };
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'siswa') {
+        return (a.Siswa?.nama_lengkap || '').localeCompare(b.Siswa?.nama_lengkap || '') * dir;
+      }
+      if (sortBy === 'kelas') {
+        return (a.Siswa?.Kelas?.nama_kelas || '').localeCompare(b.Siswa?.Kelas?.nama_kelas || '') * dir;
+      }
+      if (sortBy === 'status') {
+        return ((statusRank[a.status] || 9) - (statusRank[b.status] || 9)) * dir;
+      }
+      if (sortBy === 'waktu') {
+        return ((a.sisa_waktu_detik ?? 0) - (b.sisa_waktu_detik ?? 0)) * dir;
+      }
+      if (sortBy === 'progres') {
+        const aCnt = Array.isArray(a.jawaban_json) ? a.jawaban_json.filter((j: any) => Boolean(j.jawaban_siswa)).length : 0;
+        const bCnt = Array.isArray(b.jawaban_json) ? b.jawaban_json.filter((j: any) => Boolean(j.jawaban_siswa)).length : 0;
+        return (aCnt - bCnt) * dir;
+      }
+      if (sortBy === 'pelanggaran') {
+        const aV = Array.isArray(a.log_pelanggaran_json) ? a.log_pelanggaran_json.length : 0;
+        const bV = Array.isArray(b.log_pelanggaran_json) ? b.log_pelanggaran_json.length : 0;
+        return (aV - bV) * dir;
+      }
+      if (sortBy === 'nilai') {
+        return ((Number(a.nilai_akhir) || 0) - (Number(b.nilai_akhir) || 0)) * dir;
+      }
+      if (sortBy === 'soal_hp') {
+        return ((a.soal_prefetched ? 1 : 0) - (b.soal_prefetched ? 1 : 0)) * dir;
+      }
+      return 0;
+    });
+  }, [pesertaList, statusFilter, classFilter, prefetchFilter, searchQuery, sortBy, sortOrder]);
 
   const jamMulai = formatLocalTimeFromISO(activeJadwal?.tanggal_mulai);
   const jamSelesai = formatLocalTimeFromISO(activeJadwal?.tanggal_selesai);
@@ -777,6 +877,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'siswa',
       title: 'Siswa',
       label: 'Siswa',
+      sortable: true,
       className: 'min-w-[200px]',
       render: (_val: unknown, row: CbtPesertaUjian) => (
         <div className="space-y-0.5">
@@ -797,6 +898,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'status',
       title: 'Status',
       label: 'Status',
+      sortable: true,
       className: 'min-w-[120px] text-center',
       render: (_val: unknown, row: CbtPesertaUjian) => {
         if (row.status === 'IN_PROGRESS') {
@@ -832,6 +934,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'waktu',
       title: 'Waktu',
       label: 'Waktu',
+      sortable: true,
       className: 'min-w-[105px] text-center',
       render: (_val: unknown, row: CbtPesertaUjian) => {
         if (row.status === 'IN_PROGRESS') {
@@ -876,6 +979,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'progres',
       title: 'Terjawab',
       label: 'Terjawab',
+      sortable: true,
       className: 'min-w-[90px] text-center',
       render: (_val: unknown, row: CbtPesertaUjian) => {
         const jwbCount = Array.isArray(row.jawaban_json)
@@ -892,6 +996,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'pelanggaran',
       title: 'Anti-Curang',
       label: 'Anti-Curang',
+      sortable: true,
       className: 'min-w-[110px] text-center',
       render: (_val: unknown, row: CbtPesertaUjian) => {
         const vCount = Array.isArray(row.log_pelanggaran_json) ? row.log_pelanggaran_json.length : 0;
@@ -910,6 +1015,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       key: 'nilai',
       title: 'Nilai',
       label: 'Nilai',
+      sortable: true,
       className: 'min-w-[80px] text-center',
       render: (_val: unknown, row: CbtPesertaUjian) => {
         if (row.status === 'DISQUALIFIED') {
@@ -1400,6 +1506,72 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
               aria-label="Cari siswa pada sesi"
             />
           </div>
+
+          {availableClasses.length > 1 && (
+            <select
+              value={classFilter}
+              onChange={(e) => setClassFilter(e.target.value)}
+              className="h-7 px-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              aria-label="Filter Kelas"
+            >
+              <option value="ALL">Semua Kelas</option>
+              {availableClasses.map((kls) => (
+                <option key={kls} value={kls}>
+                  {kls}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <select
+            value={prefetchFilter}
+            onChange={(e) => setPrefetchFilter(e.target.value as 'ALL' | 'PREFETCHED' | 'NOT_PREFETCHED')}
+            className="h-7 px-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            aria-label="Filter Status Soal di HP"
+          >
+            <option value="ALL">Soal HP: Semua</option>
+            <option value="PREFETCHED">✓ Sudah di HP</option>
+            <option value="NOT_PREFETCHED">Belum Unduh</option>
+          </select>
+
+          <select
+            value={sortBy ? `${sortBy}:${sortOrder}` : ''}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (!val) {
+                setSortBy('');
+                setSortOrder('asc');
+              } else {
+                const [k, o] = val.split(':');
+                setSortBy(k);
+                setSortOrder((o as 'asc' | 'desc') || 'asc');
+              }
+            }}
+            className="h-7 px-2 text-xs rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500"
+            aria-label="Urutkan peserta"
+          >
+            <option value="">Urutkan: Default</option>
+            <option value="siswa:asc">Nama (A–Z)</option>
+            <option value="siswa:desc">Nama (Z–A)</option>
+            <option value="kelas:asc">Kelas (A–Z)</option>
+            <option value="status:asc">Status</option>
+            <option value="soal_hp:desc">Soal di HP (Sudah dulu)</option>
+            <option value="progres:desc">Terjawab (Terbanyak)</option>
+            <option value="pelanggaran:desc">Curang (Terbanyak)</option>
+            <option value="nilai:desc">Nilai (Tertinggi)</option>
+          </select>
+
+          {waTokenMessage && (
+            <button
+              type="button"
+              onClick={() => setIsWaTokenModalOpen(true)}
+              className="h-7 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-all shrink-0"
+              title="Kirim rekap kode token seluruh jadwal ke pengawas via WhatsApp Gateway"
+            >
+              <MessageCircle size={12} />
+              <span>Kirim Token WA</span>
+            </button>
+          )}
         </div>
 
         {/* Kanan: Action buttons (wrap penuh di HP agar tidak terpotong ke kanan) */}
@@ -1805,10 +1977,28 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           columns={columns}
           loading={isLoading}
           hoverable={true}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          onSort={(key, order) => {
+            setSortBy(key);
+            setSortOrder(order);
+          }}
           emptyMessage="Tidak ada data peserta ujian pada sesi ini"
           className="border-0"
         />
       </div>
+
+      {/* Modal Kirim Kode Token ke Pengawas via WA Gateway */}
+      {isWaTokenModalOpen && (
+        <UniversalSendWaModal
+          isOpen={isWaTokenModalOpen}
+          onClose={() => setIsWaTokenModalOpen(false)}
+          title="Kirim Kode Token Ujian via WhatsApp"
+          subtitle="Kirim rekap kode token seluruh jadwal sesi ujian ke Grup WA Pengawas atau Guru terkait"
+          defaultMessage={waTokenMessage}
+          defaultRecipientType="GROUP"
+        />
+      )}
 
       {/* Modal Transfer Nilai ke e-Rapor */}
       {isTransferModalOpen && activeJadwal && (
