@@ -189,7 +189,7 @@ export const DigitalSignaturePadModal: React.FC<DigitalSignaturePadModalProps> =
   const startDrawing = (
     e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>
   ) => {
-    e.preventDefault();
+    if (!('touches' in e) && e.cancelable) e.preventDefault();
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -211,7 +211,7 @@ export const DigitalSignaturePadModal: React.FC<DigitalSignaturePadModalProps> =
 
   const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     if (!isDrawing) return;
-    e.preventDefault();
+    if (!('touches' in e) && e.cancelable) e.preventDefault();
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -240,7 +240,7 @@ export const DigitalSignaturePadModal: React.FC<DigitalSignaturePadModalProps> =
     e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>
   ) => {
     if (!isDrawing) return;
-    e.preventDefault();
+    if (!('touches' in e) && e.cancelable) e.preventDefault();
     setIsDrawing(false);
     lastPointRef.current = null;
   };
