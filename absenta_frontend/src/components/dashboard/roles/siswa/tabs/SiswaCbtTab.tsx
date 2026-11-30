@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/authStore';
 import { loadPersistedRoomMappings } from '@/components/cbt/jadwal/cbtOrchestratorHelper';
+import { cbtOfflineStorage } from '@/utils/cbtOfflineStorage';
 import {
   PlayCircle,
   RotateCcw,
@@ -624,6 +625,41 @@ export const SiswaCbtTab: React.FC = () => {
     // Cegah mobile wake-up stampede saat siswa HP mengunci/membuka layar
     refetchOnWindowFocus: false,
   });
+
+  const [prefetchedHashes, setPrefetchedHashes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!cbtOfflineStorage.isEncryptedPrefetchSupported() || !exams || exams.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const nextHashes: Record<string, string> = {};
+      for (const exam of exams) {
+        if (cancelled) return;
+        if (exam.status_peserta === 'FINISHED' || exam.status === 'COMPLETED' || exam.status === 'DRAFT') continue;
+        try {
+          const existing = await cbtOfflineStorage.getEncryptedBundle(exam.id);
+          if (existing?.bundle_hash) {
+            nextHashes[exam.id] = existing.bundle_hash;
+            continue;
+          }
+          const bundle = await cbtApi.getEncryptedBundle(exam.id);
+          if (cancelled) return;
+          if (bundle?.payload_b64 && bundle?.bundle_hash) {
+            const saved = await cbtOfflineStorage.saveEncryptedBundle(bundle);
+            if (saved) nextHashes[exam.id] = bundle.bundle_hash;
+          }
+        } catch {
+          // Abaikan diam-diam jika bank soal belum siap
+        }
+      }
+      if (!cancelled && Object.keys(nextHashes).length > 0) {
+        setPrefetchedHashes((prev) => ({ ...prev, ...nextHashes }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [exams]);
 
   // ── PARENT-CHILD STRUCTURE UNTUK RIWAYAT UJIAN (BEST PRACTICE KURIKULUM MERDEKA) ──
   const structuredHistory = useMemo(() => {
@@ -1706,6 +1742,16 @@ export const SiswaCbtTab: React.FC = () => {
                         ? `${jumlahTerjawab}/${totalSoalDisplay} Soal`
                         : `${item.total_soal} Soal`}
                     </span>
+
+                    {!(isFinished || isChildFinished) && prefetchedHashes[item.id] && (
+                      <>
+                        <span>•</span>
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200/80 dark:border-emerald-800">
+                          <CheckCircle2 size={10} />
+                          <span>Soal Siap</span>
+                        </span>
+                      </>
+                    )}
 
                     {/* Peringatan Keamanan: HANYA jika ada pelanggaran > 0 (Zero-Noise jika tertib) */}
                     {(isFinished || isChildFinished) && pelanggaranCount > 0 && (

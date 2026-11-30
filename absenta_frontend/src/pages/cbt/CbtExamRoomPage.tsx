@@ -1111,7 +1111,7 @@ export default function CbtExamRoomPage() {
               </p>
               {Object.keys(prefetchedHashes).length > 0 && (
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold mt-1">
-                  <span>✅ Paket soal terenkripsi siap di perangkat ({Object.keys(prefetchedHashes).length} sesi)</span>
+                  <span>✅ Soal Siap ({Object.keys(prefetchedHashes).length} sesi)</span>
                 </div>
               )}
             </div>
