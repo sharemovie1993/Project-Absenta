@@ -284,6 +284,7 @@ export const startExamSessionSchema = z.object({
     .default('TOKENLESS')
     .transform((v) => (v ? v.toUpperCase().trim() : 'TOKENLESS')),
   metadata_perangkat: z.record(z.any()).optional(),
+  cached_bundle_hash: z.string().max(64).optional(),
 });
 
 export const syncAnswerItemSchema = z.object({

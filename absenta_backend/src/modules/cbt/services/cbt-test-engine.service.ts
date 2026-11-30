@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { getRedisConnection } from '@/infra/redis/redisClient';
 import { Prisma } from '@prisma/client';
@@ -1238,12 +1239,148 @@ export class CbtTestEngineService {
    * Memulai atau Melanjutkan (Resume) Sesi Ujian Siswa
    * Menghasilkan bundle soal dan mengatur sisa waktu dengan isolasi multi-tenant.
    */
+  /**
+   * Derivasi kunci enkripsi AES-256 deterministik per jadwal+bank soal agar konsisten di seluruh node cluster
+   */
+  private static getBundleEncryptionKey(tenantId: string, jadwalId: string, bankSoalId: string): Buffer {
+    const secret = process.env.JWT_SECRET || 'absenta-cbt-fallback-secret-key';
+    return crypto
+      .createHmac('sha256', secret)
+      .update(`cbt-bundle:${tenantId}:${jadwalId}:${bankSoalId}`)
+      .digest();
+  }
+
+  private static computeBundleHash(soalList: any[]): string {
+    return crypto.createHash('sha256').update(JSON.stringify(soalList || [])).digest('hex').slice(0, 16);
+  }
+
+  private static async loadAndCacheBundle(tenantId: string, jadwal: any, redis: any) {
+    let bundleData: any = null;
+    const bundleKey = `cbt:${tenantId}:bundle:${jadwal.id}`;
+
+    if (redis) {
+      const cached = await redis.get(bundleKey).catch(() => null);
+      if (cached) {
+        try {
+          bundleData = JSON.parse(cached);
+        } catch {}
+      }
+    }
+
+    if (!bundleData) {
+      const soalList = await prisma.cbtSoal.findMany({
+        where: { tenant_id: tenantId, bank_soal_id: jadwal.bank_soal_id },
+        orderBy: { nomor_urut: 'asc' },
+        select: {
+          id: true,
+          nomor_urut: true,
+          jenis_soal: true,
+          konten_pertanyaan: true,
+          gambar_stimulus_url: true,
+          bobot: true,
+          opsi_jawaban_json: true,
+        },
+      });
+
+      if (soalList.length === 0) {
+        const mapelName = (jadwal.BankSoal as any)?.judul || jadwal.nama_sesi;
+        const err: any = new Error(
+          `Naskah butir soal untuk sesi ujian "${mapelName}" belum diinput oleh guru pengampu. Silakan laporkan kepada pengawas atau panitia CBT.`
+        );
+        err.statusCode = 400;
+        err.code = 'EXAM_QUESTIONS_EMPTY';
+        throw err;
+      }
+
+      const bundleHash = CbtTestEngineService.computeBundleHash(soalList);
+      bundleData = {
+        jadwal_id: jadwal.id,
+        nama_sesi: jadwal.nama_sesi,
+        durasi_menit: jadwal.durasi_menit,
+        setting_keamanan: jadwal.setting_keamanan,
+        total_soal: soalList.length,
+        bundle_hash: bundleHash,
+        soal: soalList,
+      };
+
+      if (redis) {
+        await redis.set(bundleKey, JSON.stringify(bundleData), 'EX', 86400).catch(() => null);
+      }
+    } else if (!bundleData.bundle_hash) {
+      bundleData.bundle_hash = CbtTestEngineService.computeBundleHash(bundleData.soal || []);
+    }
+
+    return bundleData;
+  }
+
+  /**
+   * Encrypted Pre-Fetch Bundle (AES-256-GCM) untuk diunduh siswa sebelum ujian (tanpa kunci dekripsi)
+   */
+  static async getEncryptedExamBundle(tenantId: string, jadwalId: string, siswaId: string) {
+    const jadwal = await prisma.cbtJadwalUjian.findFirst({
+      where: { id: jadwalId, tenant_id: tenantId },
+      include: { BankSoal: true },
+    });
+
+    if (!jadwal) {
+      const err: any = new Error('Jadwal ujian tidak ditemukan.');
+      err.statusCode = 404;
+      err.code = 'SCHEDULE_NOT_FOUND';
+      throw err;
+    }
+
+    const bankStatus = (jadwal.BankSoal as any)?.status;
+    if (bankStatus !== 'PUBLISHED') {
+      const err: any = new Error('Paket soal belum berstatus PUBLISHED untuk pra-unduh.');
+      err.statusCode = 400;
+      err.code = 'BANK_NOT_PUBLISHED';
+      throw err;
+    }
+
+    if (jadwal.status !== 'ACTIVE') {
+      const err: any = new Error(`Jadwal ujian berstatus ${jadwal.status}, pra-unduh hanya tersedia untuk jadwal ACTIVE.`);
+      err.statusCode = 400;
+      err.code = 'SCHEDULE_NOT_ACTIVE';
+      throw err;
+    }
+
+    const targetSiswa = (jadwal.setting_keamanan as any)?.target_siswa_ids;
+    if (Array.isArray(targetSiswa) && targetSiswa.length > 0 && !targetSiswa.includes(siswaId)) {
+      const err: any = new Error('Anda tidak terdaftar pada jadwal ujian ini.');
+      err.statusCode = 403;
+      err.code = 'REMEDIAL_RESTRICTED';
+      throw err;
+    }
+
+    const redis = getRedisConnection();
+    const bundleData = await CbtTestEngineService.loadAndCacheBundle(tenantId, jadwal, redis);
+    const key = CbtTestEngineService.getBundleEncryptionKey(tenantId, jadwal.id, jadwal.bank_soal_id);
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(bundleData.soal || []), 'utf8'), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    // Web Crypto AES-GCM expects ciphertext || authTag concatenated
+    const payloadB64 = Buffer.concat([encrypted, authTag]).toString('base64');
+
+    return {
+      jadwal_id: jadwal.id,
+      bank_soal_id: jadwal.bank_soal_id,
+      nama_sesi: jadwal.nama_sesi,
+      total_soal: bundleData.total_soal,
+      bundle_hash: bundleData.bundle_hash,
+      alg: 'AES-256-GCM',
+      iv_b64: iv.toString('base64'),
+      payload_b64: payloadB64,
+    };
+  }
+
   static async startOrResumeSession(
     tenantId: string,
     jadwalId: string,
     siswaId: string,
     tokenMasuk: string,
-    metadataPerangkat?: any
+    metadataPerangkat?: any,
+    cachedBundleHash?: string
   ) {
     const cleanToken = (tokenMasuk || '').trim().toUpperCase();
     const entryRedis = getRedisConnection();
@@ -1446,58 +1583,8 @@ export class CbtTestEngineService {
       ).catch(() => null);
       await redis.expire(`cbt:${tenantId}:session:${siswaId}`, 21600).catch(() => null);
     }
-    let bundleData: any = null;
-
-    if (redis) {
-      const cached = await redis.get(`cbt:${tenantId}:bundle:${jadwalId}`).catch(() => null);
-      if (cached) {
-        try {
-          bundleData = JSON.parse(cached);
-        } catch {}
-      }
-    }
-
-    // Jika tidak ada di cache, ambil langsung dari DB
-    if (!bundleData) {
-      const soalList = await prisma.cbtSoal.findMany({
-        where: { tenant_id: tenantId, bank_soal_id: jadwal.bank_soal_id },
-        orderBy: { nomor_urut: 'asc' },
-        select: {
-          id: true,
-          nomor_urut: true,
-          jenis_soal: true,
-          konten_pertanyaan: true,
-          gambar_stimulus_url: true,
-          bobot: true,
-          opsi_jawaban_json: true,
-        },
-      });
-
-      if (soalList.length === 0) {
-        const err: any = new Error(
-          `Naskah butir soal untuk sesi ujian "${mapelName}" belum diinput oleh guru pengampu. Silakan laporkan kepada pengawas atau panitia CBT.`
-        );
-        err.statusCode = 400;
-        err.code = 'EXAM_QUESTIONS_EMPTY';
-        throw err;
-      }
-
-      bundleData = {
-        jadwal_id: jadwal.id,
-        nama_sesi: jadwal.nama_sesi,
-        durasi_menit: jadwal.durasi_menit,
-        setting_keamanan: jadwal.setting_keamanan,
-        total_soal: soalList.length,
-        soal: soalList,
-      };
-
-      // Tulis balik bundle ke Redis dengan TTL 24 jam agar 1.999 siswa berikutnya tidak membebani database
-      if (redis) {
-        await redis
-          .set(`cbt:${tenantId}:bundle:${jadwalId}`, JSON.stringify(bundleData), 'EX', 86400)
-          .catch(() => null);
-      }
-    }
+    const bundleData = await CbtTestEngineService.loadAndCacheBundle(tenantId, jadwal, redis);
+    const bundleHash = bundleData.bundle_hash || CbtTestEngineService.computeBundleHash(bundleData.soal || []);
 
     // Ambil jawaban yang tersimpan (jika resume dari session buffer Redis atau DB)
     let jawabanSaved: any[] = [];
@@ -1523,6 +1610,30 @@ export class CbtTestEngineService {
     const sec = (jadwal.setting_keamanan as any) || {};
     const shouldShuffleQuestions = sec.shuffle_questions !== false;
     const shouldShuffleOptions = sec.shuffle_options !== false;
+
+    const canUnlockCachedBundle = Boolean(cachedBundleHash && cachedBundleHash === bundleHash);
+    if (canUnlockCachedBundle) {
+      const bundleKey = CbtTestEngineService.getBundleEncryptionKey(tenantId, jadwal.id, jadwal.bank_soal_id);
+      return {
+        peserta_id: peserta.id,
+        jadwal_id: jadwal.id,
+        nama_sesi: jadwal.nama_sesi,
+        durasi_menit: jadwal.durasi_menit,
+        sisa_waktu_detik: effectiveSisaDetik,
+        waktu_mulai: peserta.waktu_mulai,
+        server_time: now.toISOString(),
+        deadline_at: new Date(now.getTime() + effectiveSisaDetik * 1000).toISOString(),
+        setting_keamanan: jadwal.setting_keamanan,
+        soal: [],
+        bundle_unlocked: true,
+        bundle_hash: bundleHash,
+        bundle_key_b64: bundleKey.toString('base64'),
+        shuffle_siswa_id: siswaId,
+        shuffle_questions: shouldShuffleQuestions,
+        shuffle_options: shouldShuffleOptions,
+        jawaban_tersimpan: jawabanSaved,
+      };
+    }
 
     let studentQuestions: any[] = bundleData.soal ? [...bundleData.soal] : [];
 
@@ -1559,6 +1670,8 @@ export class CbtTestEngineService {
       deadline_at: new Date(now.getTime() + effectiveSisaDetik * 1000).toISOString(),
       setting_keamanan: jadwal.setting_keamanan,
       soal: studentQuestions,
+      bundle_unlocked: false,
+      bundle_hash: bundleHash,
       jawaban_tersimpan: jawabanSaved,
     };
   }

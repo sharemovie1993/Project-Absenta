@@ -86,6 +86,25 @@ export class CbtTestEngineController {
   }
 
   /**
+   * Unduh paket soal terenkripsi AES-256-GCM sebelum ujian (tanpa kunci dekripsi)
+   */
+  static async getEncryptedBundle(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { jadwalId } = req.params;
+      const siswaId = await CbtTestEngineController.resolveSiswaId(req);
+      const result = await CbtTestEngineService.getEncryptedExamBundle(tenant_id, jadwalId, siswaId);
+      return sendResponse(reply, 200, true, 'Bundel soal terenkripsi berhasil diunduh', result);
+    } catch (error: any) {
+      return reply.status(error.statusCode || 400).send({
+        success: false,
+        message: error.message || 'Gagal mengunduh bundel soal terenkripsi',
+        code: error.code || 'BUNDLE_PREFETCH_FAILED',
+      });
+    }
+  }
+
+  /**
    * Mulai atau lanjutkan sesi ujian
    */
   static async startSession(req: any, reply: any) {
@@ -98,7 +117,8 @@ export class CbtTestEngineController {
         parsed.jadwal_ujian_id,
         siswaId,
         parsed.token_masuk,
-        parsed.metadata_perangkat
+        parsed.metadata_perangkat,
+        parsed.cached_bundle_hash
       );
       return sendResponse(reply, 200, true, 'Sesi ujian berhasil dimulai', result);
     } catch (error: any) {

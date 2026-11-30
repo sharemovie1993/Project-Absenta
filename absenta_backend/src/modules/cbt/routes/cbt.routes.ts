@@ -172,6 +172,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.exam.take', cbtStudentExempt), determineDataScope()],
   }, CbtTestEngineController.getMyExams);
 
+  fastify.get('/engine/jadwal/:jadwalId/bundle', {
+    preHandler: [requireCapability('cbt.exam.take', cbtStudentExempt), determineDataScope()],
+  }, CbtTestEngineController.getEncryptedBundle);
+
   fastify.post('/engine/verify-token', {
     preHandler: [requireCapability('cbt.exam.take', cbtStudentExempt), determineDataScope()],
   }, CbtTestEngineController.verifyToken);
