@@ -31,7 +31,8 @@ import { MobileAcademicList } from '../../../components/academic/shared/MobileAc
 // ─── Subkomponen ─────────────────────────────────────────────────────────────
 import { RekapBulananMapelToolbar } from '../../../components/attendance/rekap/RekapBulananMapelToolbar';
 import { RekapPresensiPrintModal } from '../../../components/attendance/rekap/RekapPresensiPrintModal';
-import { HistoricalBackfillModal } from '../../../components/attendance/backfill/HistoricalBackfillModal';
+import { KbmExceptionBackfillModal } from '../../../components/attendance/staging/KbmExceptionBackfillModal';
+import { attendanceStagingApi } from '../../../api/attendance-staging.api';
 import { useRekapBulananMapelColumns } from '../../../components/attendance/rekap/rekapBulananMapelColumns';
 import type { RekapBulananKelasRow, ViewMode } from '../../../components/attendance/rekap/types';
 
@@ -55,7 +56,14 @@ interface SubscriptionRecord {
 export function RekapBulananMapelContent() {
   const navigate = useNavigate();
   const { user, subscription } = useAuthStore();
-  const { can } = useCapabilities();
+  const { can, isAdmin } = useCapabilities();
+
+  const { data: guardStatusRes } = useQuery({
+    queryKey: ['attendance-staging-guard'],
+    queryFn: () => attendanceStagingApi.getGuardStatus(),
+    staleTime: 60 * 1000,
+  });
+  const canOpenBackfill = Boolean(guardStatusRes?.data?.isEnabled) || isAdmin;
 
   const [tahunOptions, setTahunOptions] = useState<DropdownOption[]>([]);
   const [tahunPelajaranId, setTahunPelajaranId] = useState('');
@@ -549,7 +557,7 @@ export function RekapBulananMapelContent() {
           onSelectAll={handleSelectAll}
           onExportExcel={handleExportExcel}
           onExportPdf={handleExportPdf}
-          onOpenBackfill={() => setIsBackfillModalOpen(true)}
+          onOpenBackfill={canOpenBackfill ? () => setIsBackfillModalOpen(true) : undefined}
         />
       </div>
 
@@ -613,17 +621,13 @@ export function RekapBulananMapelContent() {
         />
       )}
 
-      {/* MODAL BACKFILL PRESENSI HISTORIS SEMESTER GANJIL PER MAPEL */}
+      {/* MODAL BACKFILL UI WIZARD KBM 1 SEMESTER (METODE PENGECUALIAN NON-HADIR) */}
       {isBackfillModalOpen && (
-        <HistoricalBackfillModal
+        <KbmExceptionBackfillModal
           isOpen={isBackfillModalOpen}
           onClose={() => setIsBackfillModalOpen(false)}
-          kelasId={kelasId}
-          kelasNama={selectedKelasLabel || 'Kelas'}
-          mapelId={mapelId}
-          mapelNama={selectedMapelLabel || 'Mata Pelajaran'}
-          guruId={(guruMapelInfo as any)?.guru_id || (user as any)?.guru_id || myGuruId}
-          tahunPelajaranId={tahunPelajaranId}
+          defaultKelasId={kelasId || undefined}
+          defaultMapelId={mapelId || undefined}
           onSuccess={() => {
             fetchData();
           }}

@@ -29,7 +29,8 @@ import { MobileAcademicList } from '../../../components/academic/shared/MobileAc
 // ─── Subkomponent yang diekstrak ──────────────────────────────────────────────
 import { RekapBulananKelasToolbar } from '../../../components/attendance/rekap/RekapBulananKelasToolbar';
 import { RekapPresensiPrintModal } from '../../../components/attendance/rekap/RekapPresensiPrintModal';
-import { HistoricalBackfillModal } from '../../../components/attendance/backfill/HistoricalBackfillModal';
+import { KbmExceptionBackfillModal } from '../../../components/attendance/staging/KbmExceptionBackfillModal';
+import { attendanceStagingApi } from '../../../api/attendance-staging.api';
 import { useRekapBulananKelasColumns } from '../../../components/attendance/rekap/rekapBulananKelasColumns';
 import type { RekapBulananKelasRow, ViewMode } from '../../../components/attendance/rekap/types';
 
@@ -86,8 +87,15 @@ const breadcrumbs = [
 // ─── Content Component ────────────────────────────────────────────────────────
 export function RekapBulananKelasContent({ initialKelasId }: { initialKelasId?: string }) {
   const { user, subscription } = useAuthStore();
-  const { can } = useCapabilities();
+  const { can, isAdmin } = useCapabilities();
   const navigate = useNavigate();
+
+  const { data: guardStatusRes } = useQuery({
+    queryKey: ['attendance-staging-guard'],
+    queryFn: () => attendanceStagingApi.getGuardStatus(),
+    staleTime: 60 * 1000,
+  });
+  const canOpenBackfill = Boolean(guardStatusRes?.data?.isEnabled) || isAdmin;
 
   const customUser = (user as unknown as CustomUser) ?? null;
   const waliKelasId =
@@ -382,7 +390,7 @@ export function RekapBulananKelasContent({ initialKelasId }: { initialKelasId?: 
           setViewMode={setViewMode}
           onExportExcel={handleExportExcel}
           onExportPdf={handleExportPdf}
-          onOpenBackfill={() => setIsBackfillModalOpen(true)}
+          onOpenBackfill={canOpenBackfill ? () => setIsBackfillModalOpen(true) : undefined}
         />
       </div>
 
@@ -446,14 +454,12 @@ export function RekapBulananKelasContent({ initialKelasId }: { initialKelasId?: 
         />
       )}
 
-      {/* MODAL BACKFILL PRESENSI HISTORIS SEMESTER GANJIL */}
+      {/* MODAL BACKFILL UI WIZARD KBM 1 SEMESTER (METODE PENGECUALIAN NON-HADIR) */}
       {isBackfillModalOpen && (
-        <HistoricalBackfillModal
+        <KbmExceptionBackfillModal
           isOpen={isBackfillModalOpen}
           onClose={() => setIsBackfillModalOpen(false)}
-          kelasId={kelasId}
-          kelasNama={(kelasOptions ?? []).find(k => k.value === kelasId)?.label?.replace(/⭐/g, '').trim() ?? 'Kelas'}
-          tahunPelajaranId={tahunPelajaranId}
+          defaultKelasId={kelasId || undefined}
           onSuccess={() => {
             fetchData();
           }}
