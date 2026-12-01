@@ -68,6 +68,87 @@ export default async function siswaRoutes(fastify: any) {
     return siswaController.exportToExcel(request, reply);
   });
 
+  // GET /siswa/kelas-awal-candidates - Multi-jenjang & ProgramKeahlian graph candidates for "Diterima di Kelas"
+  fastify.get('/kelas-awal-candidates', {
+    preHandler: [
+        requireCapability('academic.students.view.list'),
+        organizationalScopeMiddleware,
+        determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    try {
+      const tenantId = request.tenantId || request.user?.tenant_id;
+      const kelasId = (request.query as any)?.kelas_id || null;
+      const { getKelasAwalCandidatesForKelas } = await import('../services/helpers/kelas-awal.helper');
+      const data = await getKelasAwalCandidatesForKelas(tenantId, kelasId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat kandidat kelas awal' });
+    }
+  });
+
+  // PATCH /siswa/bulk-kelas-awal - Set kelas_awal_id (FK -> Kelas) for 1 student or entire rombel
+  fastify.patch('/bulk-kelas-awal', {
+    preHandler: [
+        requireCapability('academic.students.edit.profile'),
+        organizationalScopeMiddleware,
+        determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    try {
+      const tenantId = request.tenantId || request.user?.tenant_id;
+      const body = (request.body as any) || {};
+      const siswaIds: string[] = Array.isArray(body.siswa_ids) ? body.siswa_ids.filter(Boolean) : [];
+      const kelasId: string | null = body.kelas_id || null;
+      const kelasAwalId: string | null = body.kelas_awal_id || null;
+      const onlyEmpty: boolean = Boolean(body.only_empty);
+
+      if (!siswaIds.length && !kelasId) {
+        return reply.status(400).send({ success: false, message: 'siswa_ids atau kelas_id wajib diisi.' });
+      }
+
+      const { prisma } = await import('@/utils/prisma');
+      let resolvedKelasNama: string | null = null;
+      if (kelasAwalId) {
+        const targetKelas = await prisma.kelas.findFirst({
+          where: { id: kelasAwalId, tenant_id: tenantId },
+          select: { id: true, nama_kelas: true },
+        });
+        if (!targetKelas) {
+          return reply.status(404).send({ success: false, message: 'Kelas awal yang dipilih tidak ditemukan.' });
+        }
+        resolvedKelasNama = targetKelas.nama_kelas;
+      }
+
+      const where: any = { tenant_id: tenantId };
+      if (siswaIds.length > 0) {
+        where.id = { in: siswaIds };
+      } else if (kelasId) {
+        where.kelas_id = kelasId;
+      }
+      if (onlyEmpty) {
+        where.kelas_awal_id = null;
+      }
+
+      const updated = await prisma.siswa.updateMany({
+        where,
+        data: { kelas_awal_id: kelasAwalId },
+      });
+
+      return reply.send({
+        success: true,
+        data: {
+          updated_count: updated.count,
+          kelas_awal_id: kelasAwalId,
+          kelas_awal: resolvedKelasNama,
+        },
+        message: `Kelas awal berhasil diperbarui untuk ${updated.count} siswa.`,
+      });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memperbarui kelas awal siswa' });
+    }
+  });
+
   // POST /siswa/normalize-wa-phones - Normalize WA phone numbers mass
   fastify.post('/normalize-wa-phones', {
     preHandler: [

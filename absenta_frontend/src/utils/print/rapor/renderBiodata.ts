@@ -80,6 +80,19 @@ export const renderOfficialBiodataPage = (
   const ttl = identity.ttlFormatted;
   const tglMasuk = identity.tanggalMasuk || formatIndoDate(siswa.tanggal_masuk);
 
+  const rawJenjangKey = String((sekolah as any)?.jenjang || 'SMK').trim().toUpperCase();
+  const jenjangEntry =
+    rawJenjangKey === 'SD' || rawJenjangKey === 'MI'
+      ? { min: 1, roman: 'I' }
+      : rawJenjangKey === 'SMP' || rawJenjangKey === 'MTS'
+      ? { min: 7, roman: 'VII' }
+      : { min: 10, roman: 'X' };
+  const currentTingkatNum = Number(siswa.tingkat ?? siswa.Kelas?.tingkat ?? 0);
+  const resolvedKelasAwal =
+    siswa.kelas_awal ||
+    siswa.KelasAwal?.nama_kelas ||
+    (currentTingkatNum > jenjangEntry.min ? jenjangEntry.roman : identity.namaKelas);
+
   const tableBody: Array<[string, string, string, string]> = [
     ['1.', 'Nama Peserta Didik Lengkap', ':', identity.nama.toUpperCase()],
     ['2.', 'Nomor Induk Siswa / NISN', ':', `${identity.nis} / ${identity.nisn}`],
@@ -92,7 +105,7 @@ export const renderOfficialBiodataPage = (
     ['9.', 'Nomor Telepon Rumah', ':', siswa.no_telepon || identity.kontakOrtu],
     ['10.', 'Sekolah Asal', ':', identity.sekolahAsal],
     ['11.', 'Diterima di sekolah ini', '', ''],
-    ['', 'Di kelas', ':', siswa.kelas_awal || identity.namaKelas],
+    ['', 'Di kelas', ':', resolvedKelasAwal],
     ['', 'Pada tanggal', ':', tglMasuk],
     ['12.', 'Nama Orang Tua', '', ''],
     ['', 'a. Ayah', ':', identity.namaAyah],

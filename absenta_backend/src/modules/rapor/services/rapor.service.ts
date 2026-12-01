@@ -544,6 +544,16 @@ export class RaporService {
       .filter((m: any) => m.is_active !== false)
       .sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
 
+    const { resolveSiswaKelasAwal } = await import(
+      '@/modules/academic/siswa/services/helpers/kelas-awal.helper'
+    );
+    const resolvedKelasAwal = await resolveSiswaKelasAwal({
+      tenantId,
+      kelasAwalId: (siswa as any).kelas_awal_id || null,
+      earliestKelas: (saAwal as any)?.kelas || null,
+      currentKelas: effectiveKelas || null,
+    });
+
     return {
       ekskul: studentEkskuls,
       siswa: {
@@ -552,6 +562,7 @@ export class RaporService {
         nisn: siswa.nisn,
         nama_siswa: siswa.nama_siswa,
         kelas: effectiveKelas.nama_kelas,
+        kelas_id: effectiveKelas.id,
         tingkat: effectiveKelas.tingkat,
         tempat_lahir: (siswa as any).tempat_lahir || null,
         tanggal_lahir: (siswa as any).tanggal_lahir || null,
@@ -592,7 +603,10 @@ export class RaporService {
           (effectiveKelas as any)?.Jurusan?.nama_jurusan ||
           (siswa as any).konsentrasi_keahlian ||
           null,
-        kelas_awal: (saAwal as any)?.kelas?.nama_kelas || effectiveKelas.nama_kelas || null,
+        kelas_awal: resolvedKelasAwal.kelas_awal,
+        kelas_awal_id: resolvedKelasAwal.kelas_awal_id,
+        kelas_awal_source: resolvedKelasAwal.source,
+        kelas_awal_needs_selection: resolvedKelasAwal.needs_selection,
       },
       absensi: {
         sakit: raporSummary?.sakit || 0,

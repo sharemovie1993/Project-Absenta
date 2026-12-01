@@ -325,6 +325,44 @@ export const deleteSiswaDocument = async (id: string, docId: string): Promise<{ 
   return requestWithFallback<{ success: boolean; message: string }>('delete', `/academic/siswa/${id}/documents/${docId}`);
 };
 
+export interface KelasAwalCandidateItem {
+  id: string;
+  nama_kelas: string;
+  tingkat: number;
+  jurusan_id: string | null;
+  jurusan_nama: string | null;
+  program_keahlian_id: string | null;
+  program_keahlian_nama: string | null;
+}
+
+export interface KelasAwalCandidatesResponse {
+  jenjang: string;
+  tingkat_min: number;
+  roman_label: string;
+  program_keahlian_id: string | null;
+  program_keahlian_nama: string | null;
+  candidates: KelasAwalCandidateItem[];
+  other_classes: KelasAwalCandidateItem[];
+}
+
+export const getKelasAwalCandidates = async (kelasId?: string | null): Promise<KelasAwalCandidatesResponse> => {
+  const qs = kelasId ? `?kelas_id=${encodeURIComponent(kelasId)}` : '';
+  const res = await requestWithFallback<{ success: boolean; data: KelasAwalCandidatesResponse }>(
+    'get',
+    `/academic/siswa/kelas-awal-candidates${qs}`
+  );
+  return res.data;
+};
+
+export const bulkUpdateKelasAwal = async (payload: {
+  siswa_ids?: string[];
+  kelas_id?: string;
+  kelas_awal_id: string | null;
+  only_empty?: boolean;
+}): Promise<{ success: boolean; message: string; data?: { updated_count: number; kelas_awal_id: string | null; kelas_awal: string | null } }> => {
+  return requestWithFallback('patch', '/academic/siswa/bulk-kelas-awal', { data: payload });
+};
+
 export const completeSiswaExit = async (
   id: string,
   file: File,

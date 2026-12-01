@@ -856,6 +856,7 @@ model Kelas {
   KelasMapel                KelasMapel[]
   SesiAbsensi               SesiAbsensi[]
   Siswa                     Siswa[]
+  SiswaKelasAwal            Siswa[]                    @relation("SiswaKelasAwal")
   SiswaAkademik             SiswaAkademik[]
   JadwalKBM                 JadwalKBM[]
   JadwalKontrakKbm          JadwalKontrakKbm[]
@@ -1150,6 +1151,7 @@ model Siswa {
   // tahun_pelajaran_id String?
   // semester_id        String?
   kelas_id            String?
+  kelas_awal_id       String?
   jurusan_id          String?
   tahun_pelajaran_id  String?
   semester_id         String?
@@ -1173,6 +1175,7 @@ model Siswa {
   LogAksesGerbang     LogAksesGerbang[]
   OrangTuaSiswa       OrangTuaSiswa[]
   Kelas               Kelas?                @relation(fields: [kelas_id], references: [id])
+  KelasAwal           Kelas?                @relation("SiswaKelasAwal", fields: [kelas_awal_id], references: [id], onDelete: SetNull)
   Jurusan             Jurusan?              @relation(fields: [jurusan_id], references: [id])
   Semester            Semester?             @relation(fields: [semester_id], references: [id])
   TahunPelajaran      TahunPelajaran?       @relation(fields: [tahun_pelajaran_id], references: [id])

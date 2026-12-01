@@ -51,6 +51,13 @@ export async function getSiswaByIdQuery(
           tingkat: true,
         },
       },
+      KelasAwal: {
+        select: {
+          id: true,
+          nama_kelas: true,
+          tingkat: true,
+        },
+      },
       TahunPelajaran: {
         select: {
           id: true,
@@ -139,6 +146,30 @@ export async function getSiswaByIdQuery(
       }
     });
     (formattedSiswa as any).is_anggota_koperasi = Boolean(coopMember);
+  } catch {
+    // Ignore
+  }
+
+  // Hydrate Multi-Jenjang & Relational Kelas Awal ("Diterima di sekolah ini — Di kelas")
+  try {
+    const earliestAkademik = await siswaDb.siswaAkademik.findFirst({
+      where: { siswa_id: formattedSiswa.id },
+      orderBy: [{ tahunPelajaran: { tahun: 'asc' } }, { created_at: 'asc' }],
+      include: {
+        kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+      },
+    });
+    const { resolveSiswaKelasAwal } = await import('../helpers/kelas-awal.helper');
+    const resolvedAwal = await resolveSiswaKelasAwal({
+      tenantId,
+      kelasAwalId: formattedSiswa.kelas_awal_id || null,
+      earliestKelas: (earliestAkademik as any)?.kelas || null,
+      currentKelas: formattedSiswa.Kelas || null,
+    });
+    formattedSiswa.kelas_awal = resolvedAwal.kelas_awal;
+    formattedSiswa.kelas_awal_id = resolvedAwal.kelas_awal_id;
+    formattedSiswa.kelas_awal_source = resolvedAwal.source;
+    formattedSiswa.kelas_awal_needs_selection = resolvedAwal.needs_selection;
   } catch {
     // Ignore
   }

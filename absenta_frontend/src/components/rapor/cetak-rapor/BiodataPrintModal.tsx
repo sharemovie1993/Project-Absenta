@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'react-hot-toast';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -9,7 +10,9 @@ import {
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
 import { siswaApi } from '@/api/academic.api';
+import { getKelasAwalCandidates, bulkUpdateKelasAwal } from '@/api/academic/siswa.api';
 import { raporApi } from '@/api/rapor.api';
+import { useJenjang } from '@/hooks/useJenjang';
 import { generateBiodataSiswaPdf } from '@/utils/print/rapor/renderBiodata';
 import {
   resolveJenjangLines,
@@ -17,7 +20,7 @@ import {
   formatAnakKe,
   formatIndoDate,
 } from '@/utils/print/rapor/raporShared';
-import { Loader2 } from 'lucide-react';
+import { Loader2, GraduationCap, Check, Users } from 'lucide-react';
 import type { LegerStudent } from './LegerStudentTable';
 
 export interface BiodataPrintModalProps {
@@ -53,6 +56,11 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     rawSekolah,
   } = usePrintHeaderData();
 
+  const queryClient = useQueryClient();
+  const { jenjang, config: jenjangConfig, isJenjangSmk } = useJenjang();
+  const [selectedKelasAwalId, setSelectedKelasAwalId] = useState<string>('');
+  const [savingKelasAwal, setSavingKelasAwal] = useState(false);
+
   // Query detail siswa (17 butir lengkap)
   const siswaId = selectedStudent?.id;
   const { data: siswaDetailRes, isLoading: isLoadingDetail } = useQuery({
@@ -60,6 +68,20 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     queryFn: () => siswaApi.getById(siswaId!),
     enabled: isOpen && Boolean(siswaId),
     staleTime: 60 * 1000,
+  });
+
+  const currentKelasIdForLookup =
+    (siswaDetailRes?.data as any)?.kelas_id ||
+    (siswaDetailRes?.data as any)?.Kelas?.id ||
+    (selectedStudent as any)?.kelas_id ||
+    null;
+
+  // Query kandidat Kelas Awal berbasis graf Jurusan -> ProgramKeahlian & Multi-Jenjang
+  const { data: kelasAwalCandidatesRes } = useQuery({
+    queryKey: ['siswa-kelas-awal-candidates', currentKelasIdForLookup],
+    queryFn: () => getKelasAwalCandidates(currentKelasIdForLookup),
+    enabled: isOpen && Boolean(currentKelasIdForLookup),
+    staleTime: 5 * 60 * 1000,
   });
 
   // Query Pengaturan Titimangsa & Pejabat Rapor Resmi
@@ -87,6 +109,46 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
       ...(detailSiswa || {}),
     };
   }, [selectedStudent, detailSiswa]);
+
+  useEffect(() => {
+    setSelectedKelasAwalId(String((siswa as any)?.kelas_awal_id || ''));
+  }, [siswaId, (siswa as any)?.kelas_awal_id]);
+
+  const currentTingkatSiswa = Number((siswa as any)?.Kelas?.tingkat ?? (siswa as any)?.tingkat ?? 0);
+  const entryRomanLabel =
+    jenjangConfig.tingkatMin === 1 ? 'I' : jenjangConfig.tingkatMin === 7 ? 'VII' : 'X';
+
+  const resolvedKelasAwalLabel = useMemo(() => {
+    const explicitOrResolved = (siswa as any)?.kelas_awal || (siswa as any)?.KelasAwal?.nama_kelas;
+    if (explicitOrResolved) return explicitOrResolved;
+    if (currentTingkatSiswa > jenjangConfig.tingkatMin) return entryRomanLabel;
+    return (siswa as any)?.Kelas?.nama_kelas || (siswa as any)?.nama_kelas || entryRomanLabel;
+  }, [siswa, currentTingkatSiswa, jenjangConfig.tingkatMin, entryRomanLabel]);
+
+  const handleSaveKelasAwal = useCallback(async (mode: 'single' | 'rombel') => {
+    if (!selectedKelasAwalId) {
+      toast.error('Pilih kelas awal masuk terlebih dahulu.');
+      return;
+    }
+    setSavingKelasAwal(true);
+    try {
+      const payload =
+        mode === 'rombel' && currentKelasIdForLookup
+          ? { kelas_id: currentKelasIdForLookup, kelas_awal_id: selectedKelasAwalId, only_empty: false }
+          : { siswa_ids: siswaId ? [siswaId] : [], kelas_awal_id: selectedKelasAwalId };
+      const res = await bulkUpdateKelasAwal(payload);
+      if (res.success) {
+        toast.success(res.message || 'Kelas awal masuk berhasil disimpan.');
+        await queryClient.invalidateQueries({ queryKey: ['siswa-detail-biodata'], exact: false });
+      } else {
+        toast.error(res.message || 'Gagal menyimpan kelas awal.');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan kelas awal.');
+    } finally {
+      setSavingKelasAwal(false);
+    }
+  }, [selectedKelasAwalId, currentKelasIdForLookup, siswaId, queryClient]);
 
   // Index siswa untuk navigasi batch di header modal
   const currentIndex = useMemo(() => {
@@ -225,7 +287,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     { no: '9.', label: 'Nomor Telepon Rumah', titik: ':', val: (siswa as any).no_telepon || (siswa as any).no_hp || studentIdentity.kontakOrtu },
     { no: '10.', label: 'Sekolah Asal', titik: ':', val: studentIdentity.sekolahAsal },
     { no: '11.', label: 'Diterima di sekolah ini', titik: '', val: '', isHeader: true },
-    { no: '', label: 'Di kelas', titik: ':', val: (siswa as any).kelas_awal || studentIdentity.namaKelas, isIndent: true },
+    { no: '', label: 'Di kelas', titik: ':', val: resolvedKelasAwalLabel, isIndent: true },
     { no: '', label: 'Pada tanggal', titik: ':', val: tglMasuk, isIndent: true },
     { no: '12.', label: 'Nama Orang Tua', titik: '', val: '', isHeader: true },
     { no: '', label: 'a. Ayah', titik: ':', val: studentIdentity.namaAyah, isIndent: true },
@@ -267,6 +329,96 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
           <div className="flex items-center gap-2 p-3 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-medium text-indigo-700 dark:text-indigo-300 w-full max-w-[210mm]">
             <Loader2 size={16} className="animate-spin shrink-0" />
             <span>Memuat rincian data diri dan keluarga dari database...</span>
+          </div>
+        )}
+
+        {/* Bar Penetapan Kelas Awal Masuk (Multi-Jenjang & Relasional Program Keahlian — print:hidden) */}
+        {(currentTingkatSiswa > jenjangConfig.tingkatMin || (siswa as any)?.kelas_awal_needs_selection) && kelasAwalCandidatesRes && (
+          <div className="print:hidden w-full max-w-[210mm] p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+                <GraduationCap size={16} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    Diterima di Kelas (Butir 11)
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/50">
+                    {resolvedKelasAwalLabel}
+                  </span>
+                  {(siswa as any)?.kelas_awal_needs_selection && (
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50">
+                      Pilih Rombel Spesifik
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isJenjangSmk && kelasAwalCandidatesRes.program_keahlian_nama
+                    ? `Kandidat kelas tingkat ${jenjangConfig.tingkatMin} (${entryRomanLabel}) untuk Program Keahlian ${kelasAwalCandidatesRes.program_keahlian_nama}.`
+                    : `Kandidat kelas tingkat awal (${entryRomanLabel}) untuk jenjang ${jenjang}.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              <select
+                value={selectedKelasAwalId}
+                onChange={(e) => setSelectedKelasAwalId(e.target.value)}
+                disabled={savingKelasAwal}
+                className="h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">-- Pilih Kelas Awal ({entryRomanLabel}) --</option>
+                {kelasAwalCandidatesRes.candidates.length > 0 && (
+                  <optgroup
+                    label={
+                      isJenjangSmk && kelasAwalCandidatesRes.program_keahlian_nama
+                        ? `Kelas ${entryRomanLabel} — ${kelasAwalCandidatesRes.program_keahlian_nama}`
+                        : `Kelas Tingkat Awal (${entryRomanLabel} — ${jenjang})`
+                    }
+                  >
+                    {kelasAwalCandidatesRes.candidates.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.nama_kelas}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {kelasAwalCandidatesRes.other_classes.length > 0 && (
+                  <optgroup label="Kelas Lain (Khusus Siswa Pindahan / Mutasi)">
+                    {kelasAwalCandidatesRes.other_classes.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.nama_kelas}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => handleSaveKelasAwal('single')}
+                disabled={savingKelasAwal || !selectedKelasAwalId}
+                className="h-8 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                title="Simpan kelas awal khusus untuk siswa ini"
+              >
+                <Check size={12} />
+                <span>Siswa Ini</span>
+              </button>
+
+              {currentKelasIdForLookup && (
+                <button
+                  type="button"
+                  onClick={() => handleSaveKelasAwal('rombel')}
+                  disabled={savingKelasAwal || !selectedKelasAwalId}
+                  className="h-8 px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  title="Terapkan kelas awal yang dipilih ke seluruh siswa di rombel ini"
+                >
+                  <Users size={12} />
+                  <span>1 Rombel</span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
