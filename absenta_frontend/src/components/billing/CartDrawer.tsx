@@ -128,12 +128,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
 
     const schoolName = user?.tenant?.name || shippingAddress.recipient || user?.full_name || 'Sekolah Client';
     const tenantId = user?.tenant_id || user?.tenant?.id || 'absenta-client';
+    const tenantSlug = (user?.tenant as any)?.subdomain || (user?.tenant as any)?.slug || undefined;
     const customerPhone = shippingAddress.phone || '087779937341';
     const customerEmail = user?.email || 'admin@sekolah.id';
 
     const payload = {
       school_name: schoolName,
       tenant_id: tenantId,
+      tenant_slug: tenantSlug,
       customer_email: customerEmail,
       customer_name: schoolName,
       items: items.map(item => ({ 
@@ -148,8 +150,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
     };
 
     try {
-      // Primary API Request to Backend / CLS
-      const response = await axios.post('/api/public/checkout-multi', payload);
+      // Primary API Request via local backend proxy (attaches host_license_key & tenant_slug)
+      const response = await axios.post('/api/billing/subscriptions/checkout-multi', payload);
 
       if (response.data && response.data.success) {
         toast.success('Invoice pembayaran berhasil dibuat!', { id: toastId });
@@ -191,29 +193,35 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
     toast.success(`${label} berhasil disalin!`);
   };
 
+  const baseTotal = getTotalAmount();
+  const selectedChannelObj = paymentChannels.find((c) => c.code === selectedChannelCode);
+  const estimatedChannelFee = selectedChannelObj
+    ? Math.round(Number(selectedChannelObj.fee_flat || 0) + (baseTotal * Number(selectedChannelObj.fee_percent || 0)) / 100)
+    : 0;
+
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-sm transition-opacity animate-in fade-in duration-200">
       <div className="absolute inset-0" onClick={() => setCartOpen(false)} />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-lg bg-slate-900 text-slate-100 shadow-2xl border-l border-slate-800 flex flex-col">
+        <div className="w-screen max-w-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col">
           
           {/* Header */}
-          <div className="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/80 backdrop-blur">
+          <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white/90 dark:bg-slate-900/90 backdrop-blur">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
-                {createdInvoice ? <CheckCircle2 className="w-5 h-5 text-emerald-400" /> : <ShoppingBag className="w-5 h-5" />}
+              <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-600/20 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30">
+                {createdInvoice ? <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" /> : <ShoppingBag className="w-5 h-5" />}
               </div>
               <div>
-                <h3 className="font-bold text-lg text-white flex items-center gap-2">
+                <h3 className="font-bold text-lg text-slate-900 dark:text-white flex items-center gap-2">
                   {createdInvoice ? 'Instruksi Pembayaran' : 'Keranjang Belanja'}
                   {!createdInvoice && items.length > 0 && (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 font-medium">
                       {items.reduce((sum, i) => sum + i.qty, 0)} Item
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {createdInvoice ? 'Selesaikan pembayaran untuk aktivasi otomatis lisensi & pesanan' : 'Pembelian multi-produk & hardware sekolah'}
                 </p>
               </div>
@@ -221,7 +229,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
 
             <button
               onClick={handleClose}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -230,18 +238,18 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
           {/* Cart Content / Invoice View */}
           <div className="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar">
             {createdInvoice ? (
-              /* Tampilan Invoice / Payment Gateway Gateway Result */
+              /* Tampilan Invoice / Payment Gateway Result */
               <div className="space-y-5 animate-in fade-in zoom-in-95 duration-200">
                 <div className="text-center py-2 space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-1">
+                  <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-1">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <h4 className="font-bold text-base text-white">Invoice Berhasil Diterbitkan</h4>
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-mono text-slate-300">
+                  <h4 className="font-bold text-base text-slate-900 dark:text-white">Invoice Berhasil Diterbitkan</h4>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-300">
                     <span>No: {createdInvoice.invoice_number || createdInvoice.invoice_id || 'INV-ABSENTA'}</span>
                     <button
                       onClick={() => copyToClipboard(createdInvoice.invoice_number || createdInvoice.invoice_id, 'Nomor Invoice')}
-                      className="text-slate-400 hover:text-white"
+                      className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                       title="Salin Nomor Invoice"
                     >
                       <Copy className="w-3 h-3" />
@@ -250,34 +258,39 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                 </div>
 
                 {/* Total Bayar Card */}
-                <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-500/30 text-center space-y-1">
-                  <span className="text-[11px] font-semibold text-indigo-300 uppercase tracking-wider block">Total Tagihan Pembayaran</span>
-                  <div className="text-2xl font-bold text-white font-mono">
+                <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-center space-y-1">
+                  <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider block">Total Tagihan Pembayaran</span>
+                  <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">
                     Rp {Number(createdInvoice.amount || createdInvoice.total_amount || 0).toLocaleString('id-ID')}
                   </div>
-                  <span className="text-[11px] text-slate-400 block">
-                    Metode: <strong className="text-slate-200">{createdInvoice.payment_method || selectedChannelCode}</strong>
+                  {Number(createdInvoice.admin_fee || 0) > 0 && (
+                    <span className="text-[11px] text-slate-600 dark:text-slate-400 block">
+                      (Subtotal Rp {Number(createdInvoice.base_amount || createdInvoice.subtotal || 0).toLocaleString('id-ID')} + Biaya Channel Rp {Number(createdInvoice.admin_fee).toLocaleString('id-ID')})
+                    </span>
+                  )}
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400 block">
+                    Metode: <strong className="text-slate-900 dark:text-slate-200">{createdInvoice.payment_method || selectedChannelCode}</strong>
                   </span>
                 </div>
 
                 {/* QRIS / VA Code Display */}
                 {createdInvoice.qr_url ? (
-                  <div className="p-4 rounded-2xl bg-white text-center space-y-2 shadow-xl max-w-xs mx-auto">
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-lg max-w-xs mx-auto">
                     <img src={resolveProfilePhotoUrl(createdInvoice.qr_url)} alt="QRIS Code Pembayaran" className="w-48 h-48 mx-auto object-contain block" />
                     <p className="text-[11px] font-semibold text-slate-800">
                       Pindai QRIS di atas dengan BCA Mobile, GoPay, OVO, ShopeePay, atau m-Banking
                     </p>
                   </div>
                 ) : (createdInvoice.pay_code || createdInvoice.payment_code) ? (
-                  <div className="p-4 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2 text-center">
-                    <span className="text-xs text-slate-400 font-medium block">Nomor Virtual Account / Kode Bayar:</span>
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 text-center">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium block">Nomor Virtual Account / Kode Bayar:</span>
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl font-mono font-bold text-white tracking-widest">
+                      <span className="text-xl font-mono font-bold text-slate-900 dark:text-white tracking-widest">
                         {createdInvoice.pay_code || createdInvoice.payment_code}
                       </span>
                       <button
                         onClick={() => copyToClipboard(createdInvoice.pay_code || createdInvoice.payment_code, 'Kode Bayar')}
-                        className="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition-colors"
+                        className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors"
                         title="Salin Kode Bayar"
                       >
                         <Copy className="w-4 h-4" />
@@ -302,12 +315,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                 )}
 
                 {/* Instruksi Pengiriman / Aktivasi */}
-                <div className="p-4 rounded-xl bg-slate-800/50 border border-slate-700/60 space-y-2 text-xs text-slate-300">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-                    <Sparkles className="w-4 h-4 text-indigo-400" />
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-200">
+                    <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     <span>Aktivasi Otomatis & Logistik:</span>
                   </div>
-                  <ul className="list-disc list-inside space-y-1 text-slate-400 text-[11px] leading-relaxed">
+                  <ul className="list-disc list-inside space-y-1 text-slate-600 dark:text-slate-400 text-[11px] leading-relaxed">
                     <li>Setelah pembayaran terverifikasi oleh Tripay, lisensi digital langsung aktif otomatis.</li>
                     <li>Jika pesanan Anda menyertakan hardware atau Easy Tunnel domain, tim teknis kami akan menghubungi nomor WA Anda untuk proses konfigurasi & pengiriman fisik.</li>
                   </ul>
@@ -315,11 +328,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
               </div>
             ) : items.length === 0 ? (
               <div className="text-center py-16 px-4">
-                <div className="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/50 flex items-center justify-center mx-auto mb-4 text-slate-500">
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/50 flex items-center justify-center mx-auto mb-4 text-slate-400 dark:text-slate-500">
                   <ShoppingBag className="w-8 h-8" />
                 </div>
-                <h4 className="text-base font-semibold text-slate-200 mb-1">Keranjang Masih Kosong</h4>
-                <p className="text-xs text-slate-400 max-w-xs mx-auto mb-6">
+                <h4 className="text-base font-semibold text-slate-900 dark:text-slate-200 mb-1">Keranjang Masih Kosong</h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto mb-6">
                   Pilih lisensi sekali beli, server node, access point Wi-Fi 6, atau hardware fingerprint & RFID dari katalog solusi.
                 </p>
                 <button
@@ -333,11 +346,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
               <>
                 {/* Item List */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium">
                     <span>DAFTAR ITEM DIPILIH</span>
                     <button
                       onClick={clearCart}
-                      className="text-rose-400 hover:text-rose-300 transition-colors"
+                      className="text-rose-600 dark:text-rose-400 hover:text-rose-500 dark:hover:text-rose-300 transition-colors"
                     >
                       Kosongkan
                     </button>
@@ -346,16 +359,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                   {items.map((item) => (
                     <div
                       key={item.plan_id}
-                      className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60 hover:border-slate-600 transition-all flex flex-col gap-3"
+                      className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 transition-all flex flex-col gap-3"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1">
                           <span className={`inline-block text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full mb-1.5 ${
                             item.type === 'HARDWARE_PERIPHERAL'
-                              ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                              ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30'
                               : item.type === 'PHYSICAL_SERVICE'
-                              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/30'
+                              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
+                              : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30'
                           }`}>
                             {item.type === 'HARDWARE_PERIPHERAL'
                               ? 'Hardware Fisik'
@@ -363,15 +376,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                               ? 'Jasa & Kartu'
                               : 'Lisensi Digital'}
                           </span>
-                          <h4 className="font-semibold text-sm text-slate-100 leading-snug">{item.name}</h4>
-                          <div className="text-xs text-indigo-400 font-bold mt-1">
+                          <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 leading-snug">{item.name}</h4>
+                          <div className="text-xs text-indigo-600 dark:text-indigo-400 font-bold mt-1">
                             Rp {(item.price ?? 0).toLocaleString('id-ID')}
                           </div>
                         </div>
 
                         <button
                           onClick={() => removeItem(item.plan_id)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-700/50 transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/50 transition-colors"
                           title="Hapus Item"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -379,25 +392,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                       </div>
 
                       {/* Quantity Controls */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-700/40 text-xs">
-                        <div className="flex items-center gap-2 bg-slate-900/60 rounded-lg p-1 border border-slate-700/50">
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-700/40 text-xs">
+                        <div className="flex items-center gap-2 bg-white dark:bg-slate-900/60 rounded-lg p-1 border border-slate-200 dark:border-slate-700/50">
                           <button
                             onClick={() => updateQuantity(item.plan_id, item.qty - 1)}
-                            className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                            className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="w-8 text-center font-bold text-white text-xs">{item.qty}</span>
+                          <span className="w-8 text-center font-bold text-slate-900 dark:text-white text-xs">{item.qty}</span>
                           <button
                             onClick={() => updateQuantity(item.plan_id, item.qty + 1)}
-                            className="p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                            className="p-1 rounded text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
                         </div>
 
-                        <div className="text-slate-300 font-semibold">
-                          Subtotal: <span className="text-white">Rp {((item.price ?? 0) * item.qty).toLocaleString('id-ID')}</span>
+                        <div className="text-slate-600 dark:text-slate-300 font-semibold">
+                          Subtotal: <span className="text-slate-900 dark:text-white">Rp {((item.price ?? 0) * item.qty).toLocaleString('id-ID')}</span>
                         </div>
                       </div>
                     </div>
@@ -406,65 +419,65 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
 
                 {/* Form Alamat Pengiriman Sekolah (Jika Keranjang Berisi Barang Fisik) */}
                 {physicalNeeded && (
-                  <div className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-3">
-                    <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
+                  <div className="p-4 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 space-y-3">
+                    <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-semibold text-xs">
                       <Truck className="w-4 h-4" />
                       <span>ALAMAT PENGIRIMAN LOGISTIK HARDWARE</span>
                     </div>
 
                     <div className="space-y-2.5 text-xs">
                       <div>
-                        <label className="block text-slate-400 mb-1">Nama Penerima / PJ Sarpras Sekolah *</label>
+                        <label className="block text-slate-600 dark:text-slate-400 mb-1">Nama Penerima / PJ Sarpras Sekolah *</label>
                         <input
                           type="text"
                           placeholder="e.g. Pak Budi (Waka Sarpras)"
                           value={shippingAddress.recipient}
                           onChange={(e) => setShippingAddress({ recipient: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-400 mb-1">No. WhatsApp Operasional Penerima *</label>
+                        <label className="block text-slate-600 dark:text-slate-400 mb-1">No. WhatsApp Operasional Penerima *</label>
                         <input
                           type="text"
                           placeholder="e.g. 08123456789"
                           value={shippingAddress.phone}
                           onChange={(e) => setShippingAddress({ phone: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-400 mb-1">Alamat Lengkap Pengiriman Sekolah *</label>
+                        <label className="block text-slate-600 dark:text-slate-400 mb-1">Alamat Lengkap Pengiriman Sekolah *</label>
                         <textarea
                           rows={2}
                           placeholder="Jl. Pendidikan No. 45, RT 02/RW 05, Kel. Pasirkaliki, Kec. Cicendo"
                           value={shippingAddress.address}
                           onChange={(e) => setShippingAddress({ address: e.target.value })}
-                          className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                          className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                         />
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-slate-400 mb-1">Kota / Kabupaten</label>
+                          <label className="block text-slate-600 dark:text-slate-400 mb-1">Kota / Kabupaten</label>
                           <input
                             type="text"
                             placeholder="Kota Bandung"
                             value={shippingAddress.city}
                             onChange={(e) => setShippingAddress({ city: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                         <div>
-                          <label className="block text-slate-400 mb-1">Kode Pos</label>
+                          <label className="block text-slate-600 dark:text-slate-400 mb-1">Kode Pos</label>
                           <input
                             type="text"
                             placeholder="40123"
                             value={shippingAddress.postal_code}
                             onChange={(e) => setShippingAddress({ postal_code: e.target.value })}
-                            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                            className="w-full px-3 py-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                       </div>
@@ -475,12 +488,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                 {/* Metode Pembayaran Dinamis dari Server Lisensi / Tripay */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-400 font-medium block">PILIH METODE PEMBAYARAN (TRIPAY GATEWAY)</span>
-                    <span className="text-[10px] text-indigo-400 font-semibold">{paymentChannels.length} Channel Aktif</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium block">PILIH METODE PEMBAYARAN (TRIPAY GATEWAY)</span>
+                    <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">{paymentChannels.length} Channel Aktif</span>
                   </div>
 
                   {paymentChannels.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-slate-800/40 border border-slate-700/60 text-center text-xs text-slate-400">
+                    <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 text-center text-xs text-slate-500 dark:text-slate-400">
                       Memuat daftar saluran pembayaran...
                     </div>
                   ) : (
@@ -488,7 +501,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                       {/* E-Wallet & QRIS Group */}
                       {paymentChannels.filter(c => c.group === 'E-Wallet').length > 0 && (
                         <div className="space-y-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                             QRIS & E-Wallet
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -499,8 +512,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                                 onClick={() => setSelectedChannelCode(ch.code)}
                                 className={`p-2.5 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 ${
                                   selectedChannelCode === ch.code
-                                    ? 'bg-indigo-600/20 border-indigo-500 text-white font-semibold ring-1 ring-indigo-500/50'
-                                    : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800/80'
+                                    ? 'bg-indigo-50 dark:bg-indigo-600/20 border-indigo-500 text-indigo-900 dark:text-white font-semibold ring-1 ring-indigo-500/50'
+                                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800/80'
                                 }`}
                               >
                                 {ch.icon_url ? (
@@ -525,7 +538,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                       {/* Virtual Account Group */}
                       {paymentChannels.filter(c => c.group === 'Virtual Account').length > 0 && (
                         <div className="space-y-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                             Virtual Account Bank (BCA / BNI / BRI / Mandiri / Permata)
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -536,8 +549,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                                 onClick={() => setSelectedChannelCode(ch.code)}
                                 className={`p-2.5 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 ${
                                   selectedChannelCode === ch.code
-                                    ? 'bg-indigo-600/20 border-indigo-500 text-white font-semibold ring-1 ring-indigo-500/50'
-                                    : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800/80'
+                                    ? 'bg-indigo-50 dark:bg-indigo-600/20 border-indigo-500 text-indigo-900 dark:text-white font-semibold ring-1 ring-indigo-500/50'
+                                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800/80'
                                 }`}
                               >
                                 {ch.icon_url ? (
@@ -604,32 +617,39 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
 
           {/* Footer Summary / Footer Action */}
           {createdInvoice ? (
-            <div className="p-5 border-t border-slate-800 bg-slate-900/90 backdrop-blur space-y-3">
+            <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 backdrop-blur space-y-3">
               <button
                 onClick={handleClose}
-                className="w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition-all text-center border border-slate-700"
+                className="w-full py-3 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-sm transition-all text-center border border-slate-300 dark:border-slate-700"
               >
                 Tutup & Selesaikan Pembayaran Nanti
               </button>
             </div>
           ) : items.length > 0 ? (
-            <div className="p-5 border-t border-slate-800 bg-slate-900/90 backdrop-blur space-y-4">
+            <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 backdrop-blur space-y-4">
               <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-400">
+                <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Subtotal Produk ({items.length} item)</span>
-                  <span className="text-slate-200 font-medium">Rp {getCartSubtotal().toLocaleString('id-ID')}</span>
+                  <span className="text-slate-900 dark:text-slate-200 font-medium">Rp {getCartSubtotal().toLocaleString('id-ID')}</span>
                 </div>
 
                 {physicalNeeded && (
-                  <div className="flex justify-between text-slate-400">
+                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
                     <span>Estimasi Ongkos Kirim Logistik</span>
-                    <span className="text-emerald-400 font-medium">Rp {getShippingCost().toLocaleString('id-ID')}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">Rp {getShippingCost().toLocaleString('id-ID')}</span>
                   </div>
                 )}
 
-                <div className="flex justify-between text-sm font-bold text-white pt-2 border-t border-slate-800">
+                {estimatedChannelFee > 0 && (
+                  <div className="flex justify-between text-slate-500 dark:text-slate-400">
+                    <span>Biaya Channel ({selectedChannelObj?.name || selectedChannelCode})</span>
+                    <span className="text-slate-700 dark:text-slate-300 font-medium">± Rp {estimatedChannelFee.toLocaleString('id-ID')} (sesuai aturan channel)</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
                   <span>Total Tagihan Pembayaran</span>
-                  <span className="text-indigo-400 text-base">Rp {getTotalAmount().toLocaleString('id-ID')}</span>
+                  <span className="text-indigo-600 dark:text-indigo-400 text-base">Rp {baseTotal.toLocaleString('id-ID')}</span>
                 </div>
               </div>
 
@@ -642,8 +662,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                 <ArrowRight className="w-4 h-4" />
               </button>
 
-              <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 text-center">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Transaksi Terenkripsi & Otomatis Terhubung ke Server Lisensi Central</span>
               </div>
             </div>

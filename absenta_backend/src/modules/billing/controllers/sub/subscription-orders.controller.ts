@@ -352,6 +352,8 @@ export const subscriptionOrdersController = {
       const response = await axios.post(`${LICENSE_SERVER_URL}/api/public/checkout-multi`, {
         school_name: schoolName,
         tenant_id: user.tenant_id,
+        tenant_slug: tenant?.subdomain ? String(tenant.subdomain).trim().toLowerCase() : undefined,
+        host_license_key: process.env.LICENSE_KEY || undefined,
         items,
         payment_method: payment_method || 'QRIS',
         shipping_address,
