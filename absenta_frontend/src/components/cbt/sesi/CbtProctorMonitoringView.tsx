@@ -527,14 +527,58 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     }
 
     const finishedCount = pesertaList.filter((p) => p.status === 'FINISHED').length;
-    const inProgressCount = pesertaList.filter((p) => p.status === 'IN_PROGRESS').length;
-    const standbyCount = pesertaList.filter((p) => p.status === 'STANDBY').length;
+    const inProgressList = pesertaList.filter((p) => p.status === 'IN_PROGRESS');
+    const inProgressCount = inProgressList.length;
+    const inProgressWithTime = inProgressList.filter((p) => Number(p.sisa_waktu_detik ?? 0) > 0);
+
+    const standbyWithAnswersList = pesertaList.filter((p) => {
+      if (p.status !== 'STANDBY') return false;
+      const hasAnswers = Array.isArray(p.jawaban_json) && p.jawaban_json.length > 0;
+      return hasAnswers || Boolean(p.waktu_mulai);
+    });
+    const standbyWithAnswersCount = standbyWithAnswersList.length;
+    const standbyCount = pesertaList.filter((p) => {
+      if (p.status !== 'STANDBY') return false;
+      const hasAnswers = Array.isArray(p.jawaban_json) && p.jawaban_json.length > 0;
+      return !hasAnswers && !p.waktu_mulai;
+    }).length;
     const totalCount = pesertaList.length;
 
+    // 2. STRICT GUARD HAK WAKTU SISWA (Khusus Pengawas Ruang non-Panitia)
+    if (!isPanitia && inProgressWithTime.length > 0) {
+      const sampleNames = inProgressWithTime
+        .slice(0, 3)
+        .map((p) => p.Siswa?.nama_lengkap || (p.Siswa as any)?.nama_siswa || 'Siswa')
+        .join(', ');
+      const extra = inProgressWithTime.length > 3 ? ` (+${inProgressWithTime.length - 3} lainnya)` : '';
+      toast.error(
+        `Tidak dapat menyelesaikan sesi: masih ada ${inProgressWithTime.length} siswa sedang mengerjakan dengan hak waktu aktif (${sampleNames}${extra}). Tunggu hingga seluruh siswa selesai atau waktunya habis.`,
+        { duration: 7000 }
+      );
+      return;
+    }
+
+    // 3. STRICT GUARD MASA TOLERANSI KETERLAMBATAN (Khusus Pengawas Ruang non-Panitia)
+    const toleransiMenit = Number((activeJadwal as any)?.toleransi_terlambat_menit ?? 0);
+    if (!isPanitia && (activeJadwal as any)?.waktu_diaktifkan && toleransiMenit > 0 && standbyCount > 0) {
+      const toleranceEndMs =
+        new Date((activeJadwal as any).waktu_diaktifkan).getTime() + toleransiMenit * 60 * 1000;
+      if (Date.now() < toleranceEndMs) {
+        const sisaMenit = Math.max(1, Math.ceil((toleranceEndMs - Date.now()) / 60000));
+        toast.error(
+          `Masa toleransi keterlambatan siswa masih berlaku (${sisaMenit} menit tersisa) dan masih ada ${standbyCount} siswa belum hadir. Tunggu hingga masa toleransi selesai agar siswa terlambat tidak terputus hak ujiannya.`,
+          { duration: 7000 }
+        );
+        return;
+      }
+    }
+
+    const hasPendingWork = inProgressCount > 0 || standbyWithAnswersCount > 0;
+
     const isConfirmed = await confirm({
-      title: inProgressCount > 0 ? 'Peringatan: Selesaikan Sesi Ujian?' : 'Konfirmasi Selesaikan Sesi',
+      title: hasPendingWork ? 'Peringatan: Selesaikan Sesi Ujian?' : 'Konfirmasi Selesaikan Sesi',
       style: inProgressCount > 0 ? 'danger' : 'warning',
-      confirmText: inProgressCount > 0 ? 'Tetap Selesaikan Sesi' : 'Ya, Selesaikan Sesi',
+      confirmText: hasPendingWork ? 'Selesaikan & Finalisasi Jawaban' : 'Ya, Selesaikan Sesi',
       cancelText: 'Batal',
       message: (
         <div className="space-y-3 pt-1 text-xs">
@@ -547,8 +591,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             </div>
           </div>
 
-          {/* Stat Cards Ringkas */}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Stat Cards Ringkas (4 Status Terpisah Jelas) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-center">
               <div className="text-base font-black text-emerald-700 dark:text-emerald-300">
                 {finishedCount}
@@ -587,6 +631,32 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <div
               className={cn(
                 'p-2 rounded-xl border text-center',
+                standbyWithAnswersCount > 0
+                  ? 'bg-indigo-50 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/50'
+                  : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
+              )}
+            >
+              <div
+                className={cn(
+                  'text-base font-black',
+                  standbyWithAnswersCount > 0 ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-400'
+                )}
+              >
+                {standbyWithAnswersCount}
+              </div>
+              <div
+                className={cn(
+                  'text-[10px] font-bold',
+                  standbyWithAnswersCount > 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
+                )}
+              >
+                Punya Jawaban
+              </div>
+            </div>
+
+            <div
+              className={cn(
+                'p-2 rounded-xl border text-center',
                 standbyCount > 0
                   ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50'
                   : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800'
@@ -610,6 +680,17 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
               </div>
             </div>
           </div>
+
+          {standbyWithAnswersCount > 0 && (
+            <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-900 dark:text-indigo-200 space-y-1">
+              <div className="font-bold text-[11px] text-indigo-800 dark:text-indigo-300">
+                Auto-Finalisasi Peserta Terputus / STANDBY ({standbyWithAnswersCount} Siswa)
+              </div>
+              <p className="text-[11px] text-indigo-700 dark:text-indigo-300/90 leading-relaxed">
+                Terdapat <strong>{standbyWithAnswersCount} siswa</strong> berstatus STANDBY/terputus yang <strong>sudah memiliki jawaban tersimpan</strong> ({standbyWithAnswersList.slice(0, 3).map((p) => p.Siswa?.nama_lengkap || (p.Siswa as any)?.nama_siswa || 'Siswa').join(', ')}{standbyWithAnswersCount > 3 ? ` +${standbyWithAnswersCount - 3} lainnya` : ''}). Nilai mereka akan <strong>otomatis dihitung dan difinalisasi (FINISHED)</strong> saat sesi ditutup.
+              </p>
+            </div>
+          )}
 
           {/* Conditional Alert Boxes */}
           {inProgressCount > 0 ? (

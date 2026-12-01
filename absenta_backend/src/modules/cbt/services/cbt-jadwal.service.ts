@@ -747,6 +747,25 @@ export class CbtJadwalService {
   }
 
   /**
+   * Cek apakah pengguna adalah Panitia CBT / Kurikulum / Admin (memiliki hak override sesi)
+   */
+  private static async isPanitiaOrAdmin(currentUser?: any): Promise<boolean> {
+    if (!currentUser) return true; // System / internal call
+    const role = String(currentUser.role || '').toUpperCase();
+    if (['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'KEPSEK', 'WAKAKUR'].includes(role)) {
+      return true;
+    }
+    const effectiveUserId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
+    if (!effectiveUserId) return false;
+    const authRes = await authorizationService.isUserAuthorized(
+      effectiveUserId,
+      ['cbt.jadwal.manage'],
+      { user: currentUser }
+    );
+    return Boolean(authRes.allowed);
+  }
+
+  /**
    * Mengaktifkan Sesi Ujian & Pre-heating Redis Cache Bundle
    * Memastikan 3000 user dapat mengambil bundle soal secara instan tanpa query database berulang.
    *
@@ -759,18 +778,7 @@ export class CbtJadwalService {
     await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     if (jadwal.status === 'COMPLETED' && currentUser) {
-      const role = String(currentUser.role || '').toUpperCase();
-      const isAdminRole = ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'KEPSEK', 'WAKAKUR'].includes(role);
-      const effectiveUserId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
-      let isPanitia = isAdminRole;
-      if (!isPanitia && effectiveUserId) {
-        const authRes = await authorizationService.isUserAuthorized(
-          effectiveUserId,
-          ['cbt.jadwal.manage'],
-          { user: currentUser }
-        );
-        isPanitia = Boolean(authRes.allowed);
-      }
+      const isPanitia = await this.isPanitiaOrAdmin(currentUser);
       if (!isPanitia) {
         throw new Error(
           'Sesi yang sudah selesai (COMPLETED) hanya dapat direaktivasi oleh Panitia CBT atau Admin.'
@@ -856,6 +864,10 @@ export class CbtJadwalService {
 
   /**
    * Menyelesaikan Jadwal Ujian:
+   * 0. STRICT GUARD (Khusus Pengawas Ruang non-Panitia/Admin):
+   *    - DILARANG menutup sesi jika masih ada siswa `IN_PROGRESS` yang memiliki hak waktu ujian > 0.
+   *    - DILARANG menutup sesi selama masa toleransi keterlambatan (`waktu_diaktifkan + toleransi_terlambat_menit`)
+   *      masih aktif dan masih ada siswa target yang belum hadir/selesai.
    * 1. Auto-finalisasi seluruh peserta IN_PROGRESS / STANDBY yang sudah memiliki jawaban tersimpan
    *    (atau sudah memulai ujian) agar nilai tidak nyangkut & langsung masuk rekap / e-Rapor.
    * 2. Ubah status sesi menjadi COMPLETED & bersihkan bundle Redis.
@@ -865,23 +877,89 @@ export class CbtJadwalService {
     const jadwal = await this.getById(tenantId, id);
     await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
+    const isPanitia = await this.isPanitiaOrAdmin(currentUser);
+    const nowMs = Date.now();
+
+    const pendingPeserta = await prisma.cbtPesertaUjian.findMany({
+      where: {
+        tenant_id: tenantId,
+        jadwal_ujian_id: id,
+        status: { in: ['IN_PROGRESS', 'STANDBY'] },
+      },
+      select: {
+        id: true,
+        siswa_id: true,
+        status: true,
+        waktu_mulai: true,
+        sisa_waktu_detik: true,
+        updated_at: true,
+        jawaban_json: true,
+        Siswa: { select: { nama_siswa: true } },
+      },
+    });
+
+    // 0. STRICT GUARD HAK WAKTU SISWA (Pengawas Ruang tidak boleh memotong waktu siswa aktif / telat dalam toleransi)
+    if (!isPanitia) {
+      const durasiMs = (Number(jadwal.durasi_menit) || 60) * 60 * 1000;
+      const scheduleEndMs = jadwal.tanggal_selesai ? new Date(jadwal.tanggal_selesai).getTime() : 0;
+
+      const activeWithRemainingTime = pendingPeserta.filter((p) => {
+        if (p.status !== 'IN_PROGRESS') return false;
+        const sisaDetik = Number(p.sisa_waktu_detik ?? 0);
+        if (sisaDetik <= 0) return false;
+        const endFromStart = p.waktu_mulai ? new Date(p.waktu_mulai).getTime() + durasiMs : 0;
+        const endFromSync = p.updated_at ? new Date(p.updated_at).getTime() + sisaDetik * 1000 : 0;
+        const effectiveDeadlineMs = Math.max(endFromStart, endFromSync, scheduleEndMs);
+        return effectiveDeadlineMs > nowMs;
+      });
+
+      if (activeWithRemainingTime.length > 0) {
+        const sampleNames = activeWithRemainingTime
+          .slice(0, 3)
+          .map((p) => p.Siswa?.nama_siswa || 'Siswa')
+          .join(', ');
+        const extra = activeWithRemainingTime.length > 3 ? ` (+${activeWithRemainingTime.length - 3} lainnya)` : '';
+        const err: any = new Error(
+          `Tidak dapat menyelesaikan sesi: masih ada ${activeWithRemainingTime.length} siswa sedang mengerjakan dengan hak waktu ujian aktif (${sampleNames}${extra}). Tunggu hingga seluruh siswa selesai atau hak waktunya berakhir.`
+        );
+        err.statusCode = 400;
+        throw err;
+      }
+
+      // Guard hak siswa yang datang terlambat selama masa toleransi keterlambatan masih terbuka
+      const toleransiMenit = Number(jadwal.toleransi_terlambat_menit ?? 0);
+      if (jadwal.waktu_diaktifkan && toleransiMenit > 0) {
+        const toleranceEndMs = new Date(jadwal.waktu_diaktifkan).getTime() + toleransiMenit * 60 * 1000;
+        if (nowMs < toleranceEndMs) {
+          const targetKelasIds = Array.isArray(jadwal.target_kelas_ids)
+            ? (jadwal.target_kelas_ids as string[]).filter(Boolean)
+            : [];
+          const [totalTargetSiswa, finishedCount] = await Promise.all([
+            targetKelasIds.length > 0
+              ? prisma.siswa.count({
+                  where: { tenant_id: tenantId, kelas_id: { in: targetKelasIds }, status: 'AKTIF' },
+                })
+              : Promise.resolve(0),
+            prisma.cbtPesertaUjian.count({
+              where: { tenant_id: tenantId, jadwal_ujian_id: id, status: 'FINISHED' },
+            }),
+          ]);
+          const hasUnfinishedStudents = totalTargetSiswa > 0 ? finishedCount < totalTargetSiswa : pendingPeserta.length > 0;
+          if (hasUnfinishedStudents) {
+            const sisaMenitToleransi = Math.max(1, Math.ceil((toleranceEndMs - nowMs) / 60000));
+            const err: any = new Error(
+              `Tidak dapat menyelesaikan sesi: masa toleransi keterlambatan siswa masih berlaku (${sisaMenitToleransi} menit tersisa) dan masih ada siswa yang belum menyelesaikan ujian.`
+            );
+            err.statusCode = 400;
+            throw err;
+          }
+        }
+      }
+    }
+
     // 1. Auto-finalisasi peserta tertinggal (IN_PROGRESS / STANDBY dengan jawaban tersimpan)
     let autoFinalizedCount = 0;
     try {
-      const pendingPeserta = await prisma.cbtPesertaUjian.findMany({
-        where: {
-          tenant_id: tenantId,
-          jadwal_ujian_id: id,
-          status: { in: ['IN_PROGRESS', 'STANDBY'] },
-        },
-        select: {
-          id: true,
-          siswa_id: true,
-          waktu_mulai: true,
-          jawaban_json: true,
-        },
-      });
-
       const eligibleToFinalize = pendingPeserta.filter((p) => {
         const hasAnswers = Array.isArray(p.jawaban_json) && p.jawaban_json.length > 0;
         return hasAnswers || p.waktu_mulai !== null;
