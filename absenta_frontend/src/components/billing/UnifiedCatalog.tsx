@@ -50,6 +50,8 @@ interface UnifiedCatalogProps {
   isLicenseServerOffline?: boolean;
   /** Kunci kategori katalog (misal 'KOPERASI') saat didistribusikan ke Dashboard Role */
   lockedCategory?: string;
+  /** Handler inline checkout (saat embedded di dashboard modul agar tidak keluar ke halaman standalone) */
+  onDirectCheckout?: (planId: string, cycle: 'MONTH' | 'YEAR') => void;
 }
 
 const CATEGORY_TABS = [
@@ -75,6 +77,7 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
   activeAcademicTier = 'Micro',
   isLicenseServerOffline,
   lockedCategory,
+  onDirectCheckout,
 }) => {
   const navigate = useNavigate();
   const [selectedGroup, setSelectedGroup] = useState<any | null>(null);
@@ -208,9 +211,13 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
         toast.error('Server lisensi cloud sedang offline / pemeliharaan. Pemesanan modul baru sementara ditangguhkan sampai server pusat pulih kembali.', { duration: 6000 });
         return;
       }
-      // Direct navigate to Absenta's Checkout Wizard Page
+      // Direct inline checkout if embedded, else navigate to Absenta's Checkout Wizard Page
       const cycle = payload.period === 'YEAR' ? 'YEAR' : 'MONTH';
-      navigate(`/billing/checkout?plan_id=${encodeURIComponent(payload.id)}&cycle=${cycle}`);
+      if (onDirectCheckout) {
+        onDirectCheckout(payload.id, cycle);
+      } else {
+        navigate(`/billing/checkout?plan_id=${encodeURIComponent(payload.id)}&cycle=${cycle}`);
+      }
     }
   };
 

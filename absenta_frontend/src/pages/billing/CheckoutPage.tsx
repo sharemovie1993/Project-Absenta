@@ -44,23 +44,40 @@ interface PaymentChannelItem {
   };
 }
 
-function CheckoutContent() {
+export interface CheckoutViewProps {
+  embedded?: boolean;
+  initialPlanId?: string;
+  initialCycleProp?: 'MONTH' | 'YEAR';
+  initialTokenProp?: string;
+  onBack?: () => void;
+}
+
+function CheckoutContent({
+  embedded = false,
+  initialPlanId,
+  initialCycleProp,
+  initialTokenProp,
+  onBack,
+}: CheckoutViewProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // URL Query Params
+  // URL Query Params (atau props saat mode embedded inline)
   const planId = useMemo(() => {
+    if (initialPlanId) return initialPlanId;
     const q = new URLSearchParams(location.search);
     return q.get('plan_id') || q.get('planId') || '';
-  }, [location.search]);
+  }, [initialPlanId, location.search]);
 
   const initialCycle = useMemo(() => {
+    if (initialCycleProp) return initialCycleProp;
     const q = new URLSearchParams(location.search);
     const c = q.get('cycle') || q.get('period') || 'MONTH';
     return c === 'YEAR' || c === 'YEARLY' ? 'YEAR' : 'MONTH';
-  }, [location.search]);
+  }, [initialCycleProp, location.search]);
 
   const initialToken = useMemo(() => {
+    if (embedded) return initialTokenProp || '';
     const q = new URLSearchParams(location.search);
     const paramToken = q.get('token') || q.get('invoice_token') || q.get('invoiceToken') || q.get('invoice_id') || q.get('invoiceId');
     if (paramToken) return paramToken;
@@ -69,7 +86,7 @@ function CheckoutContent() {
     } catch {
       return '';
     }
-  }, [location.search]);
+  }, [embedded, initialTokenProp, location.search]);
 
   // States
   const [error, setError] = useState<string | null>(null);
@@ -292,7 +309,9 @@ function CheckoutContent() {
         try {
           sessionStorage.setItem('active_checkout_token', token);
         } catch {}
-        navigate(`/billing/checkout?plan_id=${plan.id}&token=${token}&cycle=${cycle}${isCoopContext ? '&from=cooperative' : ''}`, { replace: true });
+        if (!embedded) {
+          navigate(`/billing/checkout?plan_id=${plan.id}&token=${token}&cycle=${cycle}${isCoopContext ? '&from=cooperative' : ''}`, { replace: true });
+        }
         const resolvedInst = invData.payment_instructions || invData.instructions || invData.active_transaction?.payment_instructions || invData.active_transaction?.instructions;
         setInvoiceDetails({
           success: true,
@@ -454,8 +473,37 @@ function CheckoutContent() {
     ];
   }, [isCoopContext]);
 
+  const handleExitCheckout = useCallback(() => {
+    if (embedded && onBack) {
+      onBack();
+    } else {
+      navigate(activeReturnUrl);
+    }
+  }, [embedded, onBack, navigate, activeReturnUrl]);
+
   const isDirectInvoice = Boolean(initialToken);
   if (!isDirectInvoice && (!planId || isPlanError)) {
+    const notFoundCard = (
+      <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
+        <div className="max-w-md mx-auto text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-8">
+          <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
+          <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+            {isCoopContext ? "Paket koperasi tidak ditemukan. Silakan kembali ke katalog langganan koperasi." : "Paket tidak ditemukan. Silakan kembali ke katalog layanan."}
+          </h3>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExitCheckout}
+            className="mt-6 font-bold rounded-xl"
+          >
+            {embedded ? "Kembali ke Katalog Paket" : (isCoopContext ? "Kembali ke Dashboard Koperasi" : "Kembali ke Katalog")}
+          </Button>
+        </div>
+      </SectionCard>
+    );
+
+    if (embedded) return notFoundCard;
+
     return (
       <AcademicPageLayout
         title={isCoopContext ? "Checkout Paket Langganan Koperasi" : "Checkout Layanan"}
@@ -468,65 +516,43 @@ function CheckoutContent() {
           items: [{ text: isCoopContext ? "Pilih paket melalui menu Paket Langganan Koperasi." : "Pilih paket melalui menu Katalog Layanan." }]
         }}
       >
-        <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
-          <div className="max-w-md mx-auto text-center py-16 bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-8">
-            <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
-              {isCoopContext ? "Paket koperasi tidak ditemukan. Silakan kembali ke katalog langganan koperasi." : "Paket tidak ditemukan. Silakan kembali ke katalog layanan."}
-            </h3>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate(activeReturnUrl)}
-              className="mt-6 font-bold rounded-xl"
-            >
-              {isCoopContext ? "Kembali ke Dashboard Koperasi" : "Kembali ke Katalog"}
-            </Button>
-          </div>
-        </SectionCard>
+        {notFoundCard}
       </AcademicPageLayout>
     );
   }
 
-  return (
-    <AcademicPageLayout
-      title={isCoopContext ? "Checkout Paket Langganan Koperasi" : "Checkout & Aktivasi Layanan"}
-      description={isCoopContext ? "Selesaikan transaksi pemesanan modul koperasi dan nikmati aktivasi instan otomatis." : "Selesaikan transaksi pemesanan modul dan dapatkan aktivasi hak akses instan otomatis."}
-      breadcrumbs={breadcrumbs}
-      hardeningModuleKey={isCoopContext ? "coop_checkout" : "billing_checkout"}
-      backButtonText={step === 'payment' ? 'Kembali ke Detail' : (isCoopContext ? 'Kembali ke Koperasi' : 'Kembali')}
-      onBack={() => {
-        if (step === 'payment') {
-          setStep('detail');
-        } else {
-          navigate(activeReturnUrl);
-        }
-      }}
-      topSlot={
-        <div className="flex items-center justify-end gap-2">
-          <Button
-            variant="toolbarOutline"
-            size="toolbar"
-            onClick={() => navigate(activeReturnUrl)}
-            className="flex items-center gap-1.5 font-bold rounded-xl"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {isCoopContext ? 'Kembali ke Dashboard Koperasi' : 'Kembali ke Katalog'}
-          </Button>
-        </div>
-      }
-      instruction={{
-        title: isCoopContext ? "Panduan Checkout Lisensi Koperasi" : "Panduan Checkout & Aktivasi Modul",
-        description: isCoopContext ? "Proses pembelian atau perpanjangan lisensi koperasi dengan aktivasi instan." : "Proses pembelian lisensi modul Absenta dengan aktivasi instan otomatis.",
-        items: [
-          { text: "Pilih paket dan saluran pembayaran yang Anda kehendaki." },
-          { text: "Lakukan pembayaran tepat sesuai jumlah hingga digit terakhir." },
-          { text: "Sistem akan mendeteksi webhook secara instan dan mengaktifkan hak akses modul." }
-        ]
-      }}
-    >
+  const wizardBody = (
+    <>
       <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
-        <div className="max-w-6xl mx-auto w-full space-y-8">
+        <div className="max-w-6xl mx-auto w-full space-y-6">
+          {embedded && (
+            <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                  Checkout & Aktivasi Layanan
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Selesaikan seluruh tahap pemesanan langsung di dalam modul ini
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (step === 'payment') {
+                    setStep('detail');
+                  } else {
+                    handleExitCheckout();
+                  }
+                }}
+                className="rounded-xl font-bold text-xs shrink-0 flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {step === 'payment' ? 'Kembali ke Detail' : 'Kembali ke Paket Langganan'}
+              </Button>
+            </div>
+          )}
           <Suspense fallback={<div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />}>
             <CheckoutWizardHeader step={step} />
           </Suspense>
@@ -585,7 +611,7 @@ function CheckoutContent() {
                   processing={processing}
                   hasPendingUpgrade={hasPendingUpgrade}
                   handleProceedToPayment={handleProceedToPayment}
-                  onCancel={() => navigate(activeReturnUrl)}
+                  onCancel={handleExitCheckout}
                   setError={setError}
                 />
               </Suspense>
@@ -646,16 +672,63 @@ function CheckoutContent() {
           executeProceedToPayment();
         }}
       />
+    </>
+  );
+
+  if (embedded) {
+    return wizardBody;
+  }
+
+  return (
+    <AcademicPageLayout
+      title={isCoopContext ? "Checkout Paket Langganan Koperasi" : "Checkout & Aktivasi Layanan"}
+      description={isCoopContext ? "Selesaikan transaksi pemesanan modul koperasi dan nikmati aktivasi instan otomatis." : "Selesaikan transaksi pemesanan modul dan dapatkan aktivasi hak akses instan otomatis."}
+      breadcrumbs={breadcrumbs}
+      hardeningModuleKey={isCoopContext ? "coop_checkout" : "billing_checkout"}
+      backButtonText={step === 'payment' ? 'Kembali ke Detail' : (isCoopContext ? 'Kembali ke Koperasi' : 'Kembali')}
+      onBack={() => {
+        if (step === 'payment') {
+          setStep('detail');
+        } else {
+          handleExitCheckout();
+        }
+      }}
+      topSlot={
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            variant="toolbarOutline"
+            size="toolbar"
+            onClick={handleExitCheckout}
+            className="flex items-center gap-1.5 font-bold rounded-xl"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {isCoopContext ? 'Kembali ke Dashboard Koperasi' : 'Kembali ke Katalog'}
+          </Button>
+        </div>
+      }
+      instruction={{
+        title: isCoopContext ? "Panduan Checkout Lisensi Koperasi" : "Panduan Checkout & Aktivasi Modul",
+        description: isCoopContext ? "Proses pembelian atau perpanjangan lisensi koperasi dengan aktivasi instan." : "Proses pembelian lisensi modul Absenta dengan aktivasi instan otomatis.",
+        items: [
+          { text: "Pilih paket dan saluran pembayaran yang Anda kehendaki." },
+          { text: "Lakukan pembayaran tepat sesuai jumlah hingga digit terakhir." },
+          { text: "Sistem akan mendeteksi webhook secara instan dan mengaktifkan hak akses modul." }
+        ]
+      }}
+    >
+      {wizardBody}
     </AcademicPageLayout>
   );
 }
 
-export const CheckoutPage: React.FC = React.memo(() => {
+export const CheckoutView: React.FC<CheckoutViewProps> = React.memo((props) => {
   return (
     <ErrorBoundary>
-      <CheckoutContent />
+      <CheckoutContent {...props} />
     </ErrorBoundary>
   );
 });
+
+export const CheckoutPage: React.FC = React.memo(() => <CheckoutView />);
 
 export default CheckoutPage;

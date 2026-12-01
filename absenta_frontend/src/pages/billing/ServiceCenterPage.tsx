@@ -66,6 +66,7 @@ const PackageComparisonModal = lazy(() => import('@/components/billing/service-c
 const SubscriptionCycleHistoryModal = lazy(() => import('@/components/billing/service-center/SubscriptionCycleHistoryModal').then(m => ({ default: m.SubscriptionCycleHistoryModal })));
 const ServiceCardsGrid = lazy(() => import('@/components/billing/service-center/ServiceCardsGrid').then(m => ({ default: m.ServiceCardsGrid })));
 const UnifiedCatalog = lazy(() => import('@/components/billing/UnifiedCatalog').then(m => ({ default: m.UnifiedCatalog })));
+const CheckoutView = lazy(() => import('@/pages/billing/CheckoutPage').then(m => ({ default: m.CheckoutView })));
 
 /**
  * Pemetaan kategori katalog -> moduleKey layanan yang relevan.
@@ -113,6 +114,11 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
   const [activeTab, setActiveTab] = useState<ServiceCenterTabId>(activeTabParam);
   const [selectedOrder, setSelectedOrder] = useState<OrderPayload | null>(null);
   const [isOrdering, setIsOrdering] = useState(false);
+  const [inlineCheckout, setInlineCheckout] = useState<{
+    planId?: string;
+    cycle?: 'MONTH' | 'YEAR';
+    invoiceId?: string;
+  } | null>(null);
 
   // Sinkronisasi activeTab saat URL param berubah (misal dari checkout navigasi ke inner_tab=invoices)
   useEffect(() => {
@@ -457,9 +463,13 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
   }, [filteredInvoicesData]);
 
   const handleExtend = useCallback((planId: string) => {
+    if (hideLayout) {
+      setInlineCheckout({ planId, cycle: 'MONTH' });
+      return;
+    }
     const fromCoop = lockedCategory === 'KOPERASI' ? '&from=cooperative' : '';
     navigate(`/billing/checkout?plan_id=${planId}${fromCoop}`);
-  }, [navigate, lockedCategory]);
+  }, [hideLayout, navigate, lockedCategory]);
 
   const handleViewInvoice = useCallback((invoiceId: string, forceDocument?: boolean) => {
     if (forceDocument) {
@@ -467,9 +477,13 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
       window.open(`/api/invoice/${cleanId}/print`, '_blank');
       return;
     }
+    if (hideLayout) {
+      setInlineCheckout({ invoiceId });
+      return;
+    }
     const fromCoop = lockedCategory === 'KOPERASI' ? '&from=cooperative' : '';
     navigate(`/billing/checkout?invoice_id=${invoiceId}${fromCoop}`);
-  }, [navigate, lockedCategory]);
+  }, [hideLayout, navigate, lockedCategory]);
 
   const [cancellingInvoiceId, setCancellingInvoiceId] = useState<string | null>(null);
 
@@ -626,11 +640,13 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
               </div>
             )}
             {/* Reusable TabSwitcher (Pilar 27 & Pilar 30) */}
-            <TabSwitcher
-              tabs={tabs}
-              activeTab={activeTab === 'catalog' && !hideLayout ? 'services' : activeTab}
-              onChange={handleTabChange}
-            />
+            {!inlineCheckout && (
+              <TabSwitcher
+                tabs={tabs}
+                activeTab={activeTab === 'catalog' && !hideLayout ? 'services' : activeTab}
+                onChange={handleTabChange}
+              />
+            )}
 
             {/* Cloud Server Status Banner */}
             {isLicenseServerOffline && (
@@ -648,7 +664,7 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
             )}
 
             {/* Pending Invoice Notification Banner */}
-            {pendingInvoice && (
+            {!inlineCheckout && pendingInvoice && (
               <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs w-full max-w-full min-w-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="p-2 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 shrink-0">
@@ -676,6 +692,13 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
                   <Button
                     size="sm"
                     onClick={() => {
+                      if (hideLayout) {
+                        setInlineCheckout({
+                          invoiceId: pendingInvoice.invoice_number,
+                          planId: pendingInvoice.plan_id || undefined
+                        });
+                        return;
+                      }
                       const fromCoop = lockedCategory === 'KOPERASI' ? '&from=cooperative' : '';
                       navigate(`/billing/checkout?token=${pendingInvoice.invoice_number}&plan_id=${pendingInvoice.plan_id || ''}${fromCoop}`);
                     }}
@@ -688,7 +711,7 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
             )}
 
             {/* Tab: Services (Option A: Interactive Card Grid) */}
-            {((activeTab === 'services') || (activeTab === 'catalog' && !hideLayout)) && (
+            {!inlineCheckout && ((activeTab === 'services') || (activeTab === 'catalog' && !hideLayout)) && (
               <div className="space-y-5 w-full max-w-full min-w-0">
                 {/* Unified Compact Capacity & Sync Control Banner */}
                 <Suspense fallback={<div className="p-4 text-center text-xs text-slate-400">Memuat kapasitas...</div>}>
@@ -742,7 +765,7 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
             )}
 
             {/* Tab: Katalog Paket (Inline, Mode Dashboard Role) */}
-            {activeTab === 'catalog' && hideLayout && (
+            {activeTab === 'catalog' && hideLayout && !inlineCheckout && (
               <div className="w-full max-w-full min-w-0">
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat katalog paket...</div>}>
                   <UnifiedCatalog
@@ -751,13 +774,33 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
                     ownedServices={(subQuery.data?.services || subQuery.data?.all_subscriptions || []) as any[]}
                     isLicenseServerOffline={isLicenseServerOffline}
                     lockedCategory={lockedCategory}
+                    onDirectCheckout={(planId, cycle) => setInlineCheckout({ planId, cycle })}
+                  />
+                </Suspense>
+              </div>
+            )}
+
+            {/* Inline Checkout Wizard (Seluruh Step Beli Langsung di dalam Tab Modul) */}
+            {hideLayout && inlineCheckout && (
+              <div className="w-full max-w-full min-w-0">
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat halaman checkout...</div>}>
+                  <CheckoutView
+                    embedded
+                    initialPlanId={inlineCheckout.planId}
+                    initialCycleProp={inlineCheckout.cycle}
+                    initialTokenProp={inlineCheckout.invoiceId}
+                    onBack={() => {
+                      setInlineCheckout(null);
+                      subQuery.refetch();
+                      invoicesQuery.refetch();
+                    }}
                   />
                 </Suspense>
               </div>
             )}
 
             {/* Tab: Invoices */}
-            {activeTab === 'invoices' && (
+            {!inlineCheckout && activeTab === 'invoices' && (
               <div className="w-full max-w-full min-w-0">
                 <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat riwayat tagihan...</div>}>
                   <BillingInvoicesSection
