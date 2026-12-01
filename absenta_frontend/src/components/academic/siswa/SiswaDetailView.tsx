@@ -747,6 +747,11 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
                   <Shield size={11} />
                   <span>{editStatus || 'AKTIF'}</span>
                 </span>
+                {String((siswa as any)?.jenis_pendaftaran || '').toUpperCase() === 'PINDAHAN' && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-xl border text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30">
+                    <span>Siswa Pindahan</span>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1235,6 +1240,24 @@ export const SiswaDetailView: React.FC<SiswaDetailViewProps> = ({
               <p className="text-[10px] font-bold text-slate-400 uppercase">Tanggal Masuk</p>
               <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{editTanggalMasuk || '-'}</p>
             </div>
+            {String((siswa as any)?.jenis_pendaftaran || '').toUpperCase() === 'PINDAHAN' && (
+              <>
+                <div>
+                  <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">Status Pendaftaran</p>
+                  <p className="font-extrabold text-amber-700 dark:text-amber-300 mt-0.5">Siswa Pindahan (Mutasi Masuk)</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">No. Surat Pindah</p>
+                  <p className="font-mono font-bold text-slate-800 dark:text-slate-200 mt-0.5">{(siswa as any)?.no_surat_pindah || '-'}</p>
+                </div>
+                {(siswa as any)?.alasan_pindah && (
+                  <div className="col-span-2">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">Alasan Pindah</p>
+                    <p className="font-bold text-slate-800 dark:text-slate-200 mt-0.5">{(siswa as any).alasan_pindah}</p>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
 

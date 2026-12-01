@@ -232,6 +232,7 @@ const WebcamModal: React.FC<WebcamModalProps> = ({ isOpen, onClose, onCapture })
 
 export { calculateProfileCompleteness, type SectionEditType } from './profileCompleteness';
 import { calculateProfileCompleteness, type SectionEditType } from './profileCompleteness';
+import { useJenjang } from '@/hooks/useJenjang';
 
 export interface SiswaOnboardingModalProps {
   isOpen: boolean;
@@ -240,6 +241,7 @@ export interface SiswaOnboardingModalProps {
   siswaData?: any;
   siswaId?: string;
   mode?: 'create' | 'edit';
+  initialRegistrationType?: 'BARU' | 'PINDAHAN';
   onSuccess?: () => void;
   initialStep?: number;
   activeSection?: SectionEditType;
@@ -252,11 +254,13 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
   siswaData,
   siswaId: siswaIdProp,
   mode = 'edit',
+  initialRegistrationType = 'BARU',
   onSuccess,
   initialStep = 1,
   activeSection = 'all',
 }) => {
   const queryClient = useQueryClient();
+  const { jenjang } = useJenjang();
   const [step, setStep] = useState<number>(initialStep);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -316,6 +320,10 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     no_rfid: '',
     email: '',
     kelas_id: '',
+    kelas_awal_id: '',
+    jenis_pendaftaran: initialRegistrationType || 'BARU',
+    no_surat_pindah: '',
+    alasan_pindah: '',
     status: 'AKTIF',
     tanggal_masuk: '',
     tanggal_keluar: '',
@@ -437,7 +445,11 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
 // Populate data when modal opens
   useEffect(() => {
     if (isCreateMode) {
-      setFormData(initialEmptyForm);
+      setFormData({
+        ...initialEmptyForm,
+        jenis_pendaftaran: initialRegistrationType || 'BARU',
+        tanggal_masuk: initialRegistrationType === 'PINDAHAN' ? new Date().toISOString().split('T')[0] : '',
+      });
       setSelectedPhotoFile(null);
       setPhotoPreview(null);
       return;
@@ -455,6 +467,13 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
         no_rfid: (siswa as any).no_rfid || '',
         email: (siswa as any).User?.email || (siswa as any).email || '',
         kelas_id: siswa.kelas_id || (siswa as any).Kelas?.id || '',
+        kelas_awal_id: (siswa as any).kelas_awal_id || '',
+        jenis_pendaftaran:
+          String((siswa as any).jenis_pendaftaran || 'BARU').toUpperCase() === 'PINDAHAN'
+            ? 'PINDAHAN'
+            : 'BARU',
+        no_surat_pindah: (siswa as any).no_surat_pindah || '',
+        alasan_pindah: (siswa as any).alasan_pindah || '',
         status: siswa.status || 'AKTIF',
         tanggal_masuk: (siswa as any).tanggal_masuk ? String((siswa as any).tanggal_masuk).split('T')[0] : '',
         tanggal_keluar: (siswa as any).tanggal_keluar ? String((siswa as any).tanggal_keluar).split('T')[0] : '',
@@ -561,6 +580,10 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
       delete basePayload.nama_siswa;
       delete basePayload.nis;
       delete basePayload.kelas_id;
+      delete basePayload.kelas_awal_id;
+      delete basePayload.jenis_pendaftaran;
+      delete basePayload.no_surat_pindah;
+      delete basePayload.alasan_pindah;
       delete basePayload.status;
       delete basePayload.no_rfid;
       delete basePayload.email;
@@ -568,11 +591,17 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
       delete basePayload.tanggal_keluar;
       delete basePayload.alasan_keluar;
     } else {
+      const isPindahan = String(formData.jenis_pendaftaran || 'BARU').toUpperCase() === 'PINDAHAN';
       basePayload.nama_siswa = formData.nama_siswa?.trim() || undefined;
       basePayload.nis = formData.nis?.trim() || undefined;
       basePayload.no_rfid = formData.no_rfid?.trim() || null;
       basePayload.email = formData.email?.trim() || undefined;
       basePayload.kelas_id = formData.kelas_id || undefined;
+      basePayload.jenis_pendaftaran = isPindahan ? 'PINDAHAN' : 'BARU';
+      basePayload.kelas_awal_id =
+        formData.kelas_awal_id || (isPindahan ? (formData.kelas_id || null) : null);
+      basePayload.no_surat_pindah = isPindahan ? (formData.no_surat_pindah?.trim() || null) : null;
+      basePayload.alasan_pindah = isPindahan ? (formData.alasan_pindah?.trim() || null) : null;
       basePayload.status = formData.status || 'AKTIF';
       basePayload.tanggal_masuk = formData.tanggal_masuk || null;
       basePayload.tanggal_keluar = formData.status !== 'AKTIF' ? (formData.tanggal_keluar || null) : null;
@@ -903,12 +932,125 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
               {/* STAFF-ONLY BLOCK: Nama Lengkap, Rombel Kelas, NIS, Status, No. RFID, Email (Disembunyikan jika role Siswa) */}
               {isStaffEditor && (
                 <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-3.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                       <ShieldCheck size={13} />
-                      <span>Administrasi & Penempatan Akademik</span>
+                      <span>Administrasi &amp; Penempatan Akademik</span>
                     </span>
+
+                    {/* Segmented Switcher: Siswa Baru (Reguler) vs Siswa Pindahan (Mutasi Masuk) */}
+                    <div className="inline-flex p-0.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-slate-700 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, jenis_pendaftaran: 'BARU' })}
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold transition-all cursor-pointer',
+                          formData.jenis_pendaftaran !== 'PINDAHAN'
+                            ? 'bg-indigo-600 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        )}
+                      >
+                        Siswa Baru (Reguler)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            jenis_pendaftaran: 'PINDAHAN',
+                            kelas_awal_id: prev.kelas_awal_id || prev.kelas_id,
+                            tanggal_masuk: prev.tanggal_masuk || new Date().toISOString().split('T')[0],
+                          }))
+                        }
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold transition-all cursor-pointer',
+                          formData.jenis_pendaftaran === 'PINDAHAN'
+                            ? 'bg-amber-500 text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        )}
+                      >
+                        Siswa Pindahan (Mutasi Masuk)
+                      </button>
+                    </div>
                   </div>
+
+                  {/* Panel Khusus Mutasi Masuk (hanya tampil saat varian PINDAHAN aktif) */}
+                  {formData.jenis_pendaftaran === 'PINDAHAN' && (
+                    <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-[10.5px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                          Data Mutasi Masuk (Siswa Pindahan — {jenjang})
+                        </span>
+                        <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                          Kelas Awal Rapor otomatis mengikuti kelas diterima
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                            Sekolah Asal Pindahan ({jenjang} Sebelumnya)
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.sekolah_asal}
+                            onChange={e => setFormData({ ...formData, sekolah_asal: e.target.value })}
+                            placeholder={`Contoh: ${jenjang} Negeri 2 ...`}
+                            className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                            Tanggal Diterima / Masuk <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            value={formData.tanggal_masuk}
+                            onChange={e => setFormData({ ...formData, tanggal_masuk: e.target.value })}
+                            className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                            No. Surat Pindah / Mutasi (Opsional)
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.no_surat_pindah}
+                            onChange={e => setFormData({ ...formData, no_surat_pindah: e.target.value })}
+                            placeholder="Contoh: 421.5/128/SMKN2/2026"
+                            className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                            Alasan Pindah (Opsional)
+                          </label>
+                          <input
+                            type="text"
+                            value={formData.alasan_pindah}
+                            onChange={e => setFormData({ ...formData, alasan_pindah: e.target.value })}
+                            placeholder="Contoh: Ikut Orang Tua / Pindah Domisili"
+                            className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                        </div>
+                        <div className="space-y-1 sm:col-span-2">
+                          <label className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                            Diterima di Kelas (Untuk Butir 11 Rapor — Otomatis Ikut Rombel Penempatan)
+                          </label>
+                          <select
+                            value={formData.kelas_awal_id || formData.kelas_id}
+                            onChange={e => setFormData({ ...formData, kelas_awal_id: e.target.value })}
+                            className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          >
+                            <option value="">-- Otomatis Sama dengan Rombel Penempatan --</option>
+                            {kelasOptions.map(k => (
+                              <option key={k.value} value={k.value}>{(k as any).nama_kelas || k.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="space-y-1.5 sm:col-span-2">
                       <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center justify-between gap-1.5">

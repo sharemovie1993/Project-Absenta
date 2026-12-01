@@ -1143,6 +1143,9 @@ model Siswa {
   no_kip              String?
   sekolah_asal        String?
   no_ijazah_smp       String?
+  jenis_pendaftaran   String                @default("BARU") // BARU | PINDAHAN
+  no_surat_pindah     String?
+  alasan_pindah       String?
   // NOTE:
   // Field berikut adalah current academic pointer (denormalized).
   // BUKAN sumber histori akademik.

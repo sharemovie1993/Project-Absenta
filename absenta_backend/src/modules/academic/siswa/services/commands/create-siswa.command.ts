@@ -363,6 +363,11 @@ export async function createSiswaCommand(
       penerima_kip: input.penerima_kip || null,
       no_kip: input.no_kip || null,
       kelas_id: input.kelas_id || null,
+      kelas_awal_id:
+        (input as any).kelas_awal_id ||
+        (String((input as any).jenis_pendaftaran || 'BARU').toUpperCase() === 'PINDAHAN'
+          ? (input.kelas_id || null)
+          : null),
       jurusan_id: input.jurusan_id || null,
       tahun_pelajaran_id: resolvedTpId || null,
       semester_id: resolvedSemId || null,
@@ -375,6 +380,12 @@ export async function createSiswaCommand(
       foto: input.foto || null,
       sekolah_asal: input.sekolah_asal || null,
       no_ijazah_smp: input.no_ijazah_smp || null,
+      jenis_pendaftaran:
+        String((input as any).jenis_pendaftaran || 'BARU').toUpperCase() === 'PINDAHAN'
+          ? 'PINDAHAN'
+          : 'BARU',
+      no_surat_pindah: (input as any).no_surat_pindah || null,
+      alasan_pindah: (input as any).alasan_pindah || null,
     } as any,
   });
 

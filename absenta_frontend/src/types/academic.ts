@@ -138,7 +138,11 @@ export interface Siswa {
   no_kip?: string;
   sekolah_asal?: string;
   no_ijazah_smp?: string;
+  jenis_pendaftaran?: 'BARU' | 'PINDAHAN' | string;
+  no_surat_pindah?: string | null;
+  alasan_pindah?: string | null;
   kelas_id: string;
+  kelas_awal_id?: string | null;
   jurusan_id?: string;
   tahun_pelajaran_id?: string;
   semester_id?: string;

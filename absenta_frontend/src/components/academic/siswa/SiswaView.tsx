@@ -89,6 +89,7 @@ interface ModalState {
   mode: ModalMode;
   siswaId?: string;
   isOpen: boolean;
+  registrationType?: 'BARU' | 'PINDAHAN';
 }
 
 interface ImportConfig {
@@ -391,7 +392,8 @@ export const SiswaView: React.FC<UniversalSiswaViewProps> = React.memo(({
   ]);
 
   // Action Handlers
-  const handleCreateSiswa = useCallback(() => setModalState({ mode: 'create', isOpen: true }), []);
+  const handleCreateSiswa = useCallback(() => setModalState({ mode: 'create', isOpen: true, registrationType: 'BARU' }), []);
+  const handleCreateSiswaPindahan = useCallback(() => setModalState({ mode: 'create', isOpen: true, registrationType: 'PINDAHAN' }), []);
   const handleEditSiswa = useCallback((s: Siswa | string) => {
     const id = typeof s === 'string' ? s : s.id;
     setSelectedSiswaIdForDetail(id);
@@ -779,6 +781,7 @@ export const SiswaView: React.FC<UniversalSiswaViewProps> = React.memo(({
             onEdit={canEdit ? handleEditSiswa : undefined}
             onView={handleViewSiswa}
             onAdd={canCreate ? handleCreateSiswa : undefined}
+            onAddPindahan={canCreate ? handleCreateSiswaPindahan : undefined}
             onImport={canImport ? handleOpenImport : undefined}
             onExport={canExport ? handleExport : undefined}
             isExporting={isExporting}
@@ -869,6 +872,7 @@ export const SiswaView: React.FC<UniversalSiswaViewProps> = React.memo(({
             onClose={handleCloseModal}
             siswaId={modalState.siswaId}
             mode={modalState.mode === 'create' ? 'create' : 'edit'}
+            initialRegistrationType={modalState.registrationType || 'BARU'}
             activeSection="all"
             onSuccess={handleFormSuccess}
           />
