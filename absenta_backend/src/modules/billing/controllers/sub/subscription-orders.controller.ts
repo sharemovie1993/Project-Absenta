@@ -290,7 +290,9 @@ export const subscriptionOrdersController = {
           payment_instructions: resolvedInstructions,
           instructions: resolvedInstructions,
           expired_time: remoteInvoice.expired_time || null,
-          total_amount: remoteInvoice.amount || targetPrice,
+          base_amount: remoteInvoice.base_amount ?? targetPrice,
+          admin_fee: remoteInvoice.admin_fee ?? Math.max(0, Number(remoteInvoice.amount || targetPrice) - targetPrice),
+          total_amount: remoteInvoice.total_amount || remoteInvoice.amount || targetPrice,
           payment_method: remoteInvoice.payment_method || payment_method || 'QRIS2',
           active_transaction: {
             qr_url: remoteInvoice.qr_url,
