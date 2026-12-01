@@ -612,8 +612,8 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
     <>
         <SectionCard fullWidth className="flex flex-col w-full max-w-full min-w-0 border-none shadow-none bg-transparent p-0">
           <div className={hideLayout ? "space-y-4 w-full max-w-full min-w-0" : "space-y-6 w-full max-w-full min-w-0"}>
-            {/* Embedded Header (Mode Dashboard Role) */}
-            {hideLayout && (
+            {/* Embedded Header (Mode Dashboard Role, disembunyikan saat inline checkout aktif) */}
+            {hideLayout && !inlineCheckout && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-200/60 dark:border-indigo-800/60">

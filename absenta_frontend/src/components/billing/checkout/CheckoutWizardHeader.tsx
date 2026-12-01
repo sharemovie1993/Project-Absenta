@@ -6,6 +6,7 @@ export type Step = 'detail' | 'payment' | 'activate';
 
 interface CheckoutWizardHeaderProps {
   step: Step;
+  compact?: boolean;
 }
 
 const STEPS_DATA = [
@@ -35,7 +36,7 @@ const STEPS_DATA = [
   }
 ];
 
-export const CheckoutWizardHeader: React.FC<CheckoutWizardHeaderProps> = React.memo(({ step }) => {
+export const CheckoutWizardHeader: React.FC<CheckoutWizardHeaderProps> = React.memo(({ step, compact = false }) => {
   const getStepStatus = (itemStep: Step) => {
     if (step === 'activate') {
       return itemStep === 'activate' ? 'active' : 'completed';
@@ -48,6 +49,49 @@ export const CheckoutWizardHeader: React.FC<CheckoutWizardHeaderProps> = React.m
     // step === 'detail'
     return itemStep === 'detail' ? 'active' : 'pending';
   };
+
+  if (compact) {
+    return (
+      <div className="flex items-center justify-between gap-2 bg-slate-50/90 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-xl px-3 py-2 mb-3 overflow-x-auto">
+        {STEPS_DATA.map((s, idx) => {
+          const status = getStepStatus(s.key);
+          const isCompleted = status === 'completed';
+          const isActive = status === 'active';
+          return (
+            <React.Fragment key={s.key}>
+              <div className="flex items-center gap-2 shrink-0">
+                <div
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center font-black text-[11px] border transition-all ${
+                    isCompleted
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : isActive
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {isCompleted ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : s.stepNum}
+                </div>
+                <span
+                  className={`text-xs font-bold whitespace-nowrap ${
+                    isActive
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : isCompleted
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {s.titleDesktop}
+                </span>
+              </div>
+              {idx < STEPS_DATA.length - 1 && (
+                <div className={`flex-1 h-0.5 min-w-4 rounded-full ${isCompleted ? 'bg-emerald-500' : 'bg-slate-200 dark:bg-slate-700'}`} />
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    );
+  }
 
   const progressPercentage = step === 'detail' ? '0%' : step === 'payment' ? '50%' : '100%';
 

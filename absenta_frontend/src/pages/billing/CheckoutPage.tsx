@@ -524,16 +524,16 @@ function CheckoutContent({
   const wizardBody = (
     <>
       <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
-        <div className="max-w-6xl mx-auto w-full space-y-6">
+        <div className={`max-w-6xl mx-auto w-full ${embedded ? 'space-y-3' : 'space-y-8'}`}>
           {embedded && (
-            <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+            <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
                   Checkout & Aktivasi Layanan
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Selesaikan seluruh tahap pemesanan langsung di dalam modul ini
-                </p>
+                <span className="hidden md:inline text-[11px] text-slate-400 truncate">
+                  • Proses langsung di dalam modul
+                </span>
               </div>
               <Button
                 type="button"
@@ -546,15 +546,15 @@ function CheckoutContent({
                     handleExitCheckout();
                   }
                 }}
-                className="rounded-xl font-bold text-xs shrink-0 flex items-center gap-1.5"
+                className="rounded-lg font-bold text-xs h-7 px-2.5 shrink-0 flex items-center gap-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 {step === 'payment' ? 'Kembali ke Detail' : 'Kembali ke Paket Langganan'}
               </Button>
             </div>
           )}
-          <Suspense fallback={<div className="h-14 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />}>
-            <CheckoutWizardHeader step={step} />
+          <Suspense fallback={<div className="h-10 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />}>
+            <CheckoutWizardHeader step={step} compact={embedded} />
           </Suspense>
 
           {/* Overlap Alert Banner in Checkout Step (Hanya untuk konteks non-koperasi) */}

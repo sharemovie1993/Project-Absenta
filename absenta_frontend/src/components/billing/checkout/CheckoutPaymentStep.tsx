@@ -186,13 +186,13 @@ export const CheckoutPaymentStep: React.FC<CheckoutPaymentStepProps> = React.mem
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -15 }}
-      className="max-w-2xl mx-auto w-full px-2 sm:px-0 pb-24 lg:pb-0"
+      className="max-w-2xl mx-auto w-full px-2 sm:px-0 pb-10 lg:pb-0"
     >
-      <Card className="p-5 sm:p-8 border-none shadow-2xl shadow-blue-500/5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 rounded-3xl relative overflow-hidden">
+      <Card className="p-4 sm:p-6 border-none shadow-2xl shadow-blue-500/5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 rounded-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 w-36 h-36 bg-blue-500/5 rounded-full blur-3xl -z-10 pointer-events-none" />
 
         {/* Top Status */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-5 mb-6 gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 mb-4 gap-2">
           <div>
             <span className="text-[10px] font-black uppercase text-blue-600 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-0.5 rounded-full">
               Menunggu Pembayaran
