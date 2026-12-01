@@ -749,10 +749,34 @@ export class CbtJadwalService {
   /**
    * Mengaktifkan Sesi Ujian & Pre-heating Redis Cache Bundle
    * Memastikan 3000 user dapat mengambil bundle soal secara instan tanpa query database berulang.
+   *
+   * Proteksi Integritas:
+   * - Jika sesi berstatus `COMPLETED` (reaktivasi darurat), hanya Panitia CBT / Kurikulum / Admin
+   *   (`cbt.jadwal.manage`) yang diizinkan mengaktifkan kembali agar keabsahan Berita Acara Pengawas terjaga.
    */
   static async activateJadwal(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
     await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
+
+    if (jadwal.status === 'COMPLETED' && currentUser) {
+      const role = String(currentUser.role || '').toUpperCase();
+      const isAdminRole = ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'KEPSEK', 'WAKAKUR'].includes(role);
+      const effectiveUserId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
+      let isPanitia = isAdminRole;
+      if (!isPanitia && effectiveUserId) {
+        const authRes = await authorizationService.isUserAuthorized(
+          effectiveUserId,
+          ['cbt.jadwal.manage'],
+          { user: currentUser }
+        );
+        isPanitia = Boolean(authRes.allowed);
+      }
+      if (!isPanitia) {
+        throw new Error(
+          'Sesi yang sudah selesai (COMPLETED) hanya dapat direaktivasi oleh Panitia CBT atau Admin.'
+        );
+      }
+    }
 
     // Ambil butir soal lengkap
     const soalList = await prisma.cbtSoal.findMany({
@@ -831,11 +855,58 @@ export class CbtJadwalService {
   }
 
   /**
-   * Menyelesaikan Jadwal Ujian & Menjalankan Auto-Transfer ke e-Rapor jika diaktifkan
+   * Menyelesaikan Jadwal Ujian:
+   * 1. Auto-finalisasi seluruh peserta IN_PROGRESS / STANDBY yang sudah memiliki jawaban tersimpan
+   *    (atau sudah memulai ujian) agar nilai tidak nyangkut & langsung masuk rekap / e-Rapor.
+   * 2. Ubah status sesi menjadi COMPLETED & bersihkan bundle Redis.
+   * 3. Jalankan Auto-Transfer ke e-Rapor jika diaktifkan.
    */
   static async completeJadwal(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await this.getById(tenantId, id);
     await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
+
+    // 1. Auto-finalisasi peserta tertinggal (IN_PROGRESS / STANDBY dengan jawaban tersimpan)
+    let autoFinalizedCount = 0;
+    try {
+      const pendingPeserta = await prisma.cbtPesertaUjian.findMany({
+        where: {
+          tenant_id: tenantId,
+          jadwal_ujian_id: id,
+          status: { in: ['IN_PROGRESS', 'STANDBY'] },
+        },
+        select: {
+          id: true,
+          siswa_id: true,
+          waktu_mulai: true,
+          jawaban_json: true,
+        },
+      });
+
+      const eligibleToFinalize = pendingPeserta.filter((p) => {
+        const hasAnswers = Array.isArray(p.jawaban_json) && p.jawaban_json.length > 0;
+        return hasAnswers || p.waktu_mulai !== null;
+      });
+
+      if (eligibleToFinalize.length > 0) {
+        const { CbtTestEngineService } = await import('./cbt-test-engine.service');
+        for (const p of eligibleToFinalize) {
+          try {
+            const savedAnswers = Array.isArray(p.jawaban_json) ? (p.jawaban_json as any[]) : [];
+            await CbtTestEngineService.submitFinal(tenantId, id, p.siswa_id, {
+              jawaban_final: savedAnswers,
+            });
+            autoFinalizedCount += 1;
+          } catch (finalizeErr: any) {
+            console.warn(
+              `[CBT Complete Auto-Finalize Warn] siswa=${p.siswa_id}:`,
+              finalizeErr?.message || finalizeErr
+            );
+          }
+        }
+      }
+    } catch (scanErr: any) {
+      console.warn('[CBT Complete Scan Pending Warn]', scanErr?.message || scanErr);
+    }
 
     const redis = getRedisConnection();
     if (redis) {
@@ -868,7 +939,10 @@ export class CbtJadwalService {
       });
     }
 
-    return updated;
+    return {
+      ...updated,
+      auto_finalized_count: autoFinalizedCount,
+    };
   }
 
   /**

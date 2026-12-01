@@ -347,8 +347,13 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
   const completeMutation = useMutation({
     mutationFn: (id: string) => cbtApi.completeJadwal(id),
-    onSuccess: async () => {
-      toast.success('Sesi ujian resmi diselesaikan.');
+    onSuccess: async (res: any) => {
+      const autoCount = Number(res?.auto_finalized_count ?? res?.data?.auto_finalized_count ?? 0);
+      toast.success(
+        autoCount > 0
+          ? `Sesi ujian resmi diselesaikan (${autoCount} peserta dengan jawaban tersimpan otomatis difinalisasi).`
+          : 'Sesi ujian resmi diselesaikan.'
+      );
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
       await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
     },
@@ -1657,6 +1662,42 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                 <span>Selesaikan</span>
               </button>
             </>
+          )}
+
+          {/* 1c. Reaktivasi Sesi Darurat (KHUSUS PANITIA / ADMIN saat sesi sudah COMPLETED) */}
+          {isPanitiaView && activeJadwal?.status === 'COMPLETED' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await confirm({
+                  title: 'Reaktivasi Sesi Ujian?',
+                  style: 'primary',
+                  confirmText: 'Ya, Aktifkan Kembali',
+                  cancelText: 'Batal',
+                  message: (
+                    <div className="space-y-2 text-xs">
+                      <p className="font-bold text-slate-800 dark:text-slate-200">
+                        {activeJadwal.nama_sesi}
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Sesi yang sudah <strong>COMPLETED</strong> ini akan dibuka kembali ke status{' '}
+                        <strong>ACTIVE</strong> khusus oleh Panitia CBT. Seluruh jawaban &amp; nilai
+                        peserta yang sudah <strong>FINISHED</strong> tetap aman dan tidak akan terhapus.
+                      </p>
+                    </div>
+                  ),
+                });
+                if (ok) {
+                  activateMutation.mutate(activeJadwal.id);
+                }
+              }}
+              disabled={activateMutation.isPending}
+              className="h-7 px-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 font-bold text-xs flex items-center gap-1 cursor-pointer transition-all active:scale-95 shrink-0 shadow-2xs disabled:opacity-50"
+              title="Buka kembali sesi yang sudah selesai (Khusus Panitia CBT / Admin)"
+            >
+              <RotateCcw size={12} />
+              <span>Reaktivasi Sesi</span>
+            </button>
           )}
 
           {/* 2. TTD Digital Pengawas (Hanya jika dibuka oleh Pengawas Resmi Ruangan, bukan di posko Panitia atau Guru Mapel) */}

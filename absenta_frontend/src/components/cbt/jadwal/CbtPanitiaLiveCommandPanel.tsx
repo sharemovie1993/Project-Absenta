@@ -1322,6 +1322,26 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                               >
                                 <Pause size={12} />
                               </button>
+                            ) : j.status === 'COMPLETED' ? (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: 'Reaktivasi Sesi Ujian?',
+                                    style: 'primary',
+                                    confirmText: 'Ya, Reaktivasi',
+                                    cancelText: 'Batal',
+                                    message: `Sesi "${j.nama_sesi}" akan dibuka kembali ke status ACTIVE (khusus wewenang Panitia). Seluruh nilai peserta yang sudah FINISHED tetap aman dan tidak berubah.`,
+                                  });
+                                  if (ok) activateMutation.mutate(j.id);
+                                }}
+                                disabled={activateMutation.isPending}
+                                className="px-2 py-1 rounded-lg border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                                title="Buka kembali sesi yang sudah selesai (Khusus Panitia)"
+                              >
+                                <RotateCcw size={10} />
+                                <span>Reaktivasi</span>
+                              </button>
                             ) : null}
 
                             <button
