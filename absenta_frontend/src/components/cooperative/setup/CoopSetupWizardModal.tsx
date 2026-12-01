@@ -660,8 +660,8 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-2xl sm:rounded-2xl w-full max-w-5xl h-[94vh] sm:h-auto sm:max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-[10000] bg-white dark:bg-slate-900 flex flex-col animate-in fade-in duration-200">
+      <div className="bg-white dark:bg-slate-900 w-full h-full flex flex-col overflow-hidden">
         
         {/* Header - Compact di HP */}
         <div className="px-3.5 sm:px-6 py-2.5 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/40 shrink-0">
@@ -1008,7 +1008,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
               </div>
 
               {/* Preview Tabel Akun Hierarki - Nyaman & Ringan di HP */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[50vh] sm:max-h-[380px] overflow-y-auto touch-pan-x shadow-2xs">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto touch-pan-x shadow-2xs">
                 <table className="w-full text-left text-xs min-w-full sm:min-w-[480px]">
                   <thead className="bg-slate-50 dark:bg-slate-800/80 sticky top-0 border-b border-slate-200 dark:border-slate-700/80 z-10">
                     <tr>
@@ -1204,7 +1204,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
               </div>
 
               {/* Table Input Jurnal Saldo Awal - Bersih, Luas & Fokus Fungsi */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[56vh] sm:max-h-[420px] overflow-y-auto touch-pan-x shadow-2xs">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[calc(100vh-310px)] overflow-y-auto touch-pan-x shadow-2xs">
                 <table className="w-full text-left text-xs min-w-full sm:min-w-[480px]">
                   <thead className="bg-slate-50 dark:bg-slate-800/80 sticky top-0 border-b border-slate-200 dark:border-slate-700/80 z-10">
                     <tr>
@@ -1424,7 +1424,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
               </div>
 
               {/* Subledger Rows Input Table - Touch & Mobile Scrollable */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[350px] overflow-y-auto touch-pan-x">
+              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[calc(100vh-370px)] overflow-y-auto touch-pan-x">
                 <table className="w-full text-left text-xs min-w-[720px]">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0 border-b border-slate-200 dark:border-slate-800">
                     <tr>
