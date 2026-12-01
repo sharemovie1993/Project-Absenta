@@ -70,6 +70,46 @@ export default async function attendanceStagingRoutes(fastify: any) {
     }
   });
 
+  // GET /attendance/staging/kbm-guru-dates - Daftar guru & tanggal efektif KBM untuk Backfill Guru oleh Kurikulum
+  fastify.get('/kbm-guru-dates', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const q = (req.query as any) || {};
+      const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
+      const data = await KbmGuruBackfillService.getScheduledDates(tenantId, req.user, {
+        start_date: q.start_date,
+        end_date: q.end_date,
+        guru_id: q.guru_id || undefined,
+      });
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        message: err?.message || 'Gagal memuat jadwal guru KBM',
+      });
+    }
+  });
+
+  // POST /attendance/staging/kbm-guru-backfill - Commit Backfill Kehadiran Guru KBM (Kurikulum / Admin)
+  fastify.post('/kbm-guru-backfill', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
+      const data = await KbmGuruBackfillService.commitGuruBackfill(tenantId, req.user, req.body || {});
+      return reply.send({
+        success: true,
+        data,
+        message: `Backfill Guru KBM berhasil: ${data.created_absen_guru} sesi guru diproses (${data.total_hadir} Hadir / ${data.total_jp_recorded} JP, ${data.total_exceptions} Non-Hadir).`,
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        code: err?.code,
+        message: err?.message || 'Gagal menyimpan backfill kehadiran guru KBM',
+      });
+    }
+  });
+
   // POST /attendance/staging/existing-matrix - Cek & tarik data presensi fisik yang sudah ada di DB untuk recheck
   fastify.post('/existing-matrix', AttendanceStagingController.getExistingMatrix);
 

@@ -17,14 +17,17 @@ import {
   ShieldCheck,
   Building2,
   Printer,
+  History,
 } from 'lucide-react';
 import { AcademicPageLayout } from '../../academic/AcademicPageLayout';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { Modal } from '../../ui/Modal';
 import { kurikulumApi } from '../../../api/kurikulum.api';
+import { attendanceStagingApi } from '../../../api/attendance-staging.api';
 import { AcademicFilterToolbar, useAcademicFilter } from '../../common/academic-filter';
 import { RekapSesiKbmPrintModal } from './RekapSesiKbmPrintModal';
+import { KbmGuruExceptionBackfillModal } from '../../attendance/staging/KbmGuruExceptionBackfillModal';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { cn } from '../../../lib/utils';
@@ -144,6 +147,16 @@ export const RekapKBMView: React.FC<UniversalRekapKBMViewProps> = React.memo(({
   const [expandedGuruIds, setExpandedGuruIds] = useState<Set<string>>(new Set());
   const [selectedGuruDetail, setSelectedGuruDetail] = useState<RekapKBMRecord | null>(null);
   const [isPrintSesiModalOpen, setIsPrintSesiModalOpen] = useState(false);
+  const [isGuruBackfillModalOpen, setIsGuruBackfillModalOpen] = useState(false);
+
+  const { data: guardStatusRes } = useQuery({
+    queryKey: ['attendance-staging-guard'],
+    queryFn: () => attendanceStagingApi.getGuardStatus(),
+    enabled: !readOnly && (isKurikulum || isAdmin),
+    staleTime: 60 * 1000,
+  });
+  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.isEnabled);
+  const canOpenGuruBackfill = !readOnly && ((isKurikulum && isBackfillGuardEnabled) || isAdmin);
 
   // ── Konteks Akademik Terpusat (AcademicFilterToolbar SSOT) ──
   const academicFilter = useAcademicFilter({
@@ -373,6 +386,29 @@ export const RekapKBMView: React.FC<UniversalRekapKBMViewProps> = React.memo(({
                   <List size={14} />
                 </button>
               </div>
+            )}
+
+            {canOpenGuruBackfill && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsGuruBackfillModalOpen(true)}
+                className={cn(
+                  'h-8 gap-1.5 text-xs font-bold rounded-xl shadow-xs cursor-pointer',
+                  isBackfillGuardEnabled
+                    ? 'text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 dark:bg-emerald-950/40'
+                    : 'text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40'
+                )}
+                title={
+                  isBackfillGuardEnabled
+                    ? 'Backfill Kehadiran Guru KBM 1 Semester (Metode Pengecualian Non-Hadir)'
+                    : 'Izin Backfill sedang dikunci Admin (Klik untuk membuka pengaturan toggle)'
+                }
+              >
+                <History size={13} />
+                <span className="hidden sm:inline">Backfill Guru KBM</span>
+                <span className="sm:hidden">Backfill</span>
+              </Button>
             )}
 
             <Button
@@ -674,6 +710,18 @@ export const RekapKBMView: React.FC<UniversalRekapKBMViewProps> = React.memo(({
         tahunPelajaranId={academicFilter.values.selectedTpId || propTpId}
         semesterId={academicFilter.values.selectedSemesterId || propSemId}
       />
+
+      {/* Modal Backfill Kehadiran Guru KBM 1 Semester (Kurikulum / Admin) */}
+      {isGuruBackfillModalOpen && (
+        <KbmGuruExceptionBackfillModal
+          isOpen={isGuruBackfillModalOpen}
+          onClose={() => setIsGuruBackfillModalOpen(false)}
+          defaultGuruId={propGuruId}
+          onSuccess={() => {
+            refetch();
+          }}
+        />
+      )}
     </div>
   );
 

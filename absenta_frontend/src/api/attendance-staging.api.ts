@@ -238,7 +238,77 @@ export const attendanceStagingApi = {
     const response = await api.post('/attendance/staging/kbm-manual-backfill', payload, { timeout: 180000 });
     return response.data;
   },
+
+  getKbmGuruDates: async (params: {
+    start_date: string;
+    end_date: string;
+    guru_id?: string;
+  }): Promise<{
+    success: boolean;
+    data: {
+      tahun_pelajaran: { id: string; tahun: string } | null;
+      semester: { id: string; nama_semester: string } | null;
+      teachers: KbmGuruOption[];
+      dates: KbmGuruDateCandidate[];
+      skipped_holidays: number;
+      skipped_operational: number;
+    };
+  }> => {
+    const response = await api.get('/attendance/staging/kbm-guru-dates', { params });
+    return response.data;
+  },
+
+  commitKbmGuruBackfill: async (payload: KbmGuruBackfillPayload): Promise<{
+    success: boolean;
+    message: string;
+    data: {
+      created_sessions: number;
+      reconciled_sessions: number;
+      created_absen_guru: number;
+      skipped_existing: number;
+      total_hadir: number;
+      total_exceptions: number;
+      total_jp_recorded: number;
+    };
+  }> => {
+    const response = await api.post('/attendance/staging/kbm-guru-backfill', payload, { timeout: 180000 });
+    return response.data;
+  },
 };
+
+export interface KbmGuruOption {
+  guru_id: string;
+  nama_guru: string;
+  nip: string | null;
+  total_slot_per_minggu: number;
+  hari_list: string[];
+}
+
+export interface KbmGuruDateCandidate {
+  tanggal: string;
+  hari: string;
+  total_scheduled_teachers: number;
+  total_scheduled_sessions: number;
+  total_scheduled_jp: number;
+  existing_absen_guru_count: number;
+  fully_filled: boolean;
+  scheduled_guru_ids: string[];
+  guru_session_counts: Record<string, { sessions: number; jp: number }>;
+}
+
+export interface KbmGuruBackfillException {
+  tanggal: string;
+  guru_id: string;
+  status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+  catatan?: string;
+}
+
+export interface KbmGuruBackfillPayload {
+  dates: string[];
+  guru_ids?: string[];
+  exceptions: KbmGuruBackfillException[];
+  skip_existing?: boolean;
+}
 
 export interface KbmAssignmentOption {
   key: string;
