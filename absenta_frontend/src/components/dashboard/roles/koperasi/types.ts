@@ -22,7 +22,8 @@ export type KoperasiTabId =
   | 'tiket'
   | 'langganan'
   | 'pengaturan'
-  | 'delegasi_ketua';
+  | 'delegasi_ketua'
+  | 'audit_log';
 
 export interface KoperasiNavTabItem {
   id: KoperasiTabId;

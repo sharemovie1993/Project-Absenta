@@ -49,6 +49,9 @@ const ChartOfAccountsPage = lazy(() => import('@/pages/cooperative/ChartOfAccoun
 const AnnouncementsPage = lazy(() => import('@/pages/cooperative/Announcements').then((m) => ({ default: m.default })));
 const SettingsPage = lazy(() => import('@/pages/cooperative/Settings').then((m) => ({ default: m.default })));
 const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView })));
+const KoperasiAuditLogTab = lazy(() =>
+  import('./koperasi/tabs/KoperasiAuditLogTab').then((m) => ({ default: m.KoperasiAuditLogTab }))
+);
 
 const SubtabFallbackSkeleton: React.FC = () => (
   <div className="space-y-4 w-full animate-pulse p-4">
@@ -325,8 +328,8 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
   );
 
   const navTabs = useMemo(
-    () => getKoperasiNavTabs(navBadges, canCoopCap, { isKoperasiHead }),
-    [navBadges, canCoopCap, isKoperasiHead]
+    () => getKoperasiNavTabs(navBadges, canCoopCap, { isKoperasiHead, isKoperasiAuditor, isAdmin }),
+    [navBadges, canCoopCap, isKoperasiHead, isKoperasiAuditor, isAdmin]
   );
 
   const visibleCategories = useMemo(
@@ -879,6 +882,19 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
               >
                 <Suspense fallback={<SubtabFallbackSkeleton />}>
                   <SettingsPage hideLayout={true} initialTab="delegation" />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB 21: LOG AKTIVITAS & AUDIT MUTASI KOPERASI */}
+            {allowedTabIds.has('audit_log') && visitedTabs.has('audit_log') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'audit_log'}
+                className={cn('w-full min-w-0', activeTab === 'audit_log' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<SubtabFallbackSkeleton />}>
+                  <KoperasiAuditLogTab />
                 </Suspense>
               </div>
             )}

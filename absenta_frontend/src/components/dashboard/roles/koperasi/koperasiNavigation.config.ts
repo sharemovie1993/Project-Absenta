@@ -20,6 +20,7 @@ import {
   Settings,
   ShieldCheck,
   CreditCard,
+  History,
   type LucideIcon,
 } from 'lucide-react';
 import type { KoperasiTabId, KoperasiNavTabItem } from './types';
@@ -38,6 +39,8 @@ export interface KoperasiTabDefinition {
   dividerBefore?: boolean;
   /** Hanya tampil untuk pemegang jabatan KETUA_KOPERASI */
   chairmanOnly?: boolean;
+  /** Hanya tampil untuk Ketua Koperasi, Pengawas Koperasi, atau Admin */
+  auditLogOnly?: boolean;
   /** Jika diisi, user wajib memiliki minimal salah satu capability berikut */
   anyOfCapabilities?: string[];
 }
@@ -381,6 +384,16 @@ export const KOPERASI_SUBTABS_BASE: KoperasiTabDefinition[] = [
       'cooperative.members.manage',
     ],
   },
+  {
+    id: 'audit_log',
+    label: 'Log Aktivitas',
+    shortLabel: 'Log',
+    category: 'organisasi',
+    icon: History,
+    targetPath: '/dashboard?tab=koperasi&subtab=audit_log',
+    color: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+    auditLogOnly: true,
+  },
 ];
 
 export interface KoperasiTabBadges {
@@ -390,12 +403,24 @@ export interface KoperasiTabBadges {
   openTickets?: number;
 }
 
+export interface KoperasiAccessOptions {
+  isKoperasiHead?: boolean;
+  isKoperasiAuditor?: boolean;
+  isAdmin?: boolean;
+}
+
 export function hasKoperasiTabAccess(
   tab: KoperasiTabDefinition,
   canFn?: (capability: string) => boolean,
-  options?: { isKoperasiHead?: boolean }
+  options?: KoperasiAccessOptions
 ): boolean {
   if (tab.chairmanOnly && !options?.isKoperasiHead) {
+    return false;
+  }
+  if (
+    tab.auditLogOnly &&
+    !(options?.isKoperasiHead || options?.isKoperasiAuditor || options?.isAdmin)
+  ) {
     return false;
   }
   if (!canFn || !tab.anyOfCapabilities || tab.anyOfCapabilities.length === 0) {
@@ -407,7 +432,7 @@ export function hasKoperasiTabAccess(
 export function getKoperasiNavTabs(
   badges?: KoperasiTabBadges,
   canFn?: (capability: string) => boolean,
-  options?: { isKoperasiHead?: boolean }
+  options?: KoperasiAccessOptions
 ): (KoperasiNavTabItem & { category: KoperasiTabCategory })[] {
   return KOPERASI_SUBTABS_BASE.filter((tab) => hasKoperasiTabAccess(tab, canFn, options))?.map((tab) => {
     let badge: string | undefined;
@@ -449,7 +474,7 @@ export function getVisibleKoperasiCategories(
 
 export function getKoperasiMobileChildren(
   canFn?: (capability: string) => boolean,
-  options?: { isKoperasiHead?: boolean }
+  options?: KoperasiAccessOptions
 ): KoperasiMobileChildItem[] {
   return KOPERASI_SUBTABS_BASE.filter((tab) => hasKoperasiTabAccess(tab, canFn, options))?.map((tab) => ({
     id: tab.id,

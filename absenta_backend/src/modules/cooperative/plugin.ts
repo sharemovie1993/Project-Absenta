@@ -25,6 +25,8 @@ import ratMinuteRoutes from './rat/rat.minute.fastify';
 import ratClosureRoutes from './rat/rat.closure.fastify';
 import accountRoutes from './laporan/account.fastify';
 import setupRoutes from './setup/setup.fastify';
+import cooperativeAuditRoutes from './audit/cooperative-audit.fastify';
+import { CooperativeAuditService } from './audit/cooperative-audit.service';
 
 export interface CooperativePluginOptions {
     prefix?: string;
@@ -43,7 +45,38 @@ const cooperativePlugin: FastifyPluginAsync<CooperativePluginOptions> = async (f
         }
     });
 
+    // Automatic Mutation Audit Hook: seluruh POST/PUT/PATCH/DELETE yang sukses di modul Koperasi
+    // otomatis dicatat ke ActivityLog (termasuk penandaan aksi via Mandat Delegasi Ketua)
+    fastify.addHook('onResponse', (request: any, reply: any, done: any) => {
+        try {
+            const method = String(request.method || '').toUpperCase();
+            if (
+                ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
+                reply.statusCode >= 200 &&
+                reply.statusCode < 400
+            ) {
+                const tenantId = request.tenantId || request.user?.tenant_id;
+                const userId = request.user?.id || request.user?.userId || request.user?.user_id;
+                if (tenantId && userId) {
+                    void CooperativeAuditService.recordMutation({
+                        tenantId: String(tenantId),
+                        userId: String(userId),
+                        method,
+                        url: request.url,
+                        statusCode: reply.statusCode,
+                        body: request.body,
+                        ip: request.ip,
+                    }).catch(() => null);
+                }
+            }
+        } catch {
+            // Never block HTTP response lifecycle
+        }
+        done();
+    });
+
     // Register Modules
+    fastify.register(cooperativeAuditRoutes, { prefix: '/audit-logs' });
     fastify.register(memberRoutes, { prefix: '/members' });
     fastify.register(savingRoutes, { prefix: '/savings' });
     fastify.register(savingCategoryRoutes, { prefix: '' });  // /cooperative/saving-categories
