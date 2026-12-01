@@ -72,10 +72,12 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     const startOfYearStr = `${currentYear}-01-01`;
     const midYearSemester1Str = `${currentYear}-06-30`;
 
-    // Hari terakhir bulan lalu (End of previous month)
-    const firstDayThisMonth = new Date(currentYear, now.getMonth(), 1);
-    const lastDayPrevMonth = new Date(firstDayThisMonth.getTime() - 86400000);
-    const lastMonthEndStr = lastDayPrevMonth.toISOString().split('T')[0];
+    const pad2 = (n: number) => String(n).padStart(2, '0');
+    const toLocalIsoDate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+    // Hari terakhir bulan lalu (End of previous month, zona waktu lokal agar tidak bergeser H-1 oleh UTC)
+    const lastDayPrevMonth = new Date(currentYear, now.getMonth(), 0);
+    const lastMonthEndStr = toLocalIsoDate(lastDayPrevMonth);
 
     return {
       todayStr,
@@ -395,8 +397,8 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     { number: 1, title: 'Mode Operasional' },
     { number: 2, title: 'Bagan Akun (COA)' },
     { number: 3, title: 'Saldo Awal Neraca' },
-    { number: 4, title: 'Sub-Ledger Anggota' },
-    { number: 5, title: 'Aktivasi Konsolidasi' },
+    { number: 4, title: 'Anggota & Saldo' },
+    { number: 5, title: 'Aktivasi' },
   ];
 
   const isStepAccessible = (stepNumber: number) => {
@@ -584,16 +586,11 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
               <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <h2 className="text-xs sm:text-base font-bold text-slate-900 dark:text-white line-clamp-1">
-                  Panduan Setup Koperasi
-                </h2>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
-                  Accurate Standard
-                </span>
-              </div>
+              <h2 className="text-xs sm:text-base font-bold text-slate-900 dark:text-white line-clamp-1">
+                Panduan Setup Koperasi
+              </h2>
               <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                Pondasi akuntansi konsolidasi 360&deg; untuk koperasi baru dan migrasi pembukuan berjalan
+                Atur pembukuan awal, saldo neraca, serta saldo simpanan &amp; pinjaman anggota
               </p>
             </div>
           </div>
@@ -705,121 +702,85 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                 </div>
               )}
 
-              {/* 3 Interactive Cards - Ringkas & Tidak Terpotong */}
+              {/* 3 Interactive Cards - Bersih & Bebas Noise */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {/* Mode 1: Baru Berdiri */}
-                <div
+                <button
+                  type="button"
                   onClick={() => handleSelectMode('NEW_COOP')}
-                  className={`cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between ${
+                  className={`text-left cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between gap-2 ${
                     selectedMode === 'NEW_COOP'
-                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/30'
+                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/20'
                       : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800/40'
                   }`}
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-                        <Sparkles className="w-4 h-4" />
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
-                        Fresh Start
-                      </span>
+                  <div className="flex items-center justify-between w-full">
+                    <div className="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                      <Sparkles className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                        1. Koperasi Baru Berdiri
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                        Mulai dari awal legalitas baru. Buku dibuka dari modal pendiri (simpanan pokok/wajib perintis) tanpa utang atau piutang masa lalu.
-                      </p>
-                    </div>
+                    <CheckCircle2 className={`w-4 h-4 ${selectedMode === 'NEW_COOP' ? 'text-indigo-600' : 'text-slate-300 dark:text-slate-700'}`} />
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${selectedMode === 'NEW_COOP' ? 'text-indigo-600' : 'text-slate-400'}`} />
-                      <span>Saldo modal perintis</span>
-                    </div>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300">
-                      Otomatis Hari Ini
-                    </span>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                      1. Koperasi Baru Berdiri
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      Mulai pembukuan dari nol tanpa saldo simpanan atau pinjaman anggota sebelumnya.
+                    </p>
                   </div>
-                </div>
+                </button>
 
                 {/* Mode 2: Migrasi Awal Tahun */}
-                <div
+                <button
+                  type="button"
                   onClick={() => handleSelectMode('MIGRATION_START_YEAR')}
-                  className={`cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between ${
+                  className={`text-left cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between gap-2 ${
                     selectedMode === 'MIGRATION_START_YEAR'
-                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/30'
+                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/20'
                       : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800/40'
                   }`}
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                        <Calendar className="w-4 h-4" />
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                        Cut-Off 1 Januari
-                      </span>
+                  <div className="flex items-center justify-between w-full">
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                      <Calendar className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                        2. Koperasi Berjalan (Awal Tahun)
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                        Migrasi tepat di awal tahun fiskal. Memindahkan Neraca Saldo Akhir (Trial Balance 31 Des) setelah tutup buku tahunan selesai.
-                      </p>
-                    </div>
+                    <CheckCircle2 className={`w-4 h-4 ${selectedMode === 'MIGRATION_START_YEAR' ? 'text-indigo-600' : 'text-slate-300 dark:text-slate-700'}`} />
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${selectedMode === 'MIGRATION_START_YEAR' ? 'text-indigo-600' : 'text-slate-400'}`} />
-                      <span>Neraca awal periode</span>
-                    </div>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
-                      Otomatis 1 Jan
-                    </span>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                      2. Koperasi Berjalan (Awal Tahun)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      Pindahkan saldo neraca, simpanan, dan pinjaman anggota per awal tahun (1 Januari).
+                    </p>
                   </div>
-                </div>
+                </button>
 
                 {/* Mode 3: Migrasi Tengah Tahun */}
-                <div
+                <button
+                  type="button"
                   onClick={() => handleSelectMode('MIGRATION_MID_YEAR')}
-                  className={`cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between ${
+                  className={`text-left cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between gap-2 ${
                     selectedMode === 'MIGRATION_MID_YEAR'
-                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/30'
+                      ? 'border-indigo-600 bg-indigo-50/40 dark:bg-indigo-950/20 shadow-xs ring-1 ring-indigo-600/20'
                       : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-white dark:bg-slate-800/40'
                   }`}
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                        <TrendingUp className="w-4 h-4" />
-                      </div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                        Konsolidasi YTD
-                      </span>
+                  <div className="flex items-center justify-between w-full">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <TrendingUp className="w-4 h-4" />
                     </div>
-                    <div>
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
-                        3. Koperasi Berjalan (Tengah Tahun)
-                      </h4>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                        Migrasi di pertengahan tahun (misal Juni/Sept). Membawa Neraca + Pendapatan/Beban YTD agar SHU membaca tahunan penuh 12 bulan.
-                      </p>
-                    </div>
+                    <CheckCircle2 className={`w-4 h-4 ${selectedMode === 'MIGRATION_MID_YEAR' ? 'text-indigo-600' : 'text-slate-300 dark:text-slate-700'}`} />
                   </div>
-                  <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-700/60 text-[10px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <CheckCircle2 className={`w-3.5 h-3.5 ${selectedMode === 'MIGRATION_MID_YEAR' ? 'text-indigo-600' : 'text-slate-400'}`} />
-                      <span>Akumulasi Laba Rugi YTD</span>
-                    </div>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
-                      Otomatis Akhir Bln
-                    </span>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                      3. Koperasi Berjalan (Tengah Tahun)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                      Pindahkan saldo neraca, simpanan, dan pinjaman anggota per akhir bulan terakhir.
+                    </p>
                   </div>
-                </div>
+                </button>
               </div>
 
               {/* Tanggal Cut-Off - Bersifat Cerdas & Anti-Human Error */}
