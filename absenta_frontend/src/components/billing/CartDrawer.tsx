@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCartStore } from '../../store/useCartStore';
 import { useAuthStore } from '../../store/authStore';
 import { 
@@ -17,7 +18,9 @@ import {
   AlertCircle,
   Copy,
   ExternalLink,
-  QrCode
+  QrCode,
+  RefreshCw,
+  Loader2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import axios from 'axios';
@@ -28,7 +31,8 @@ interface CartDrawerProps {
 }
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => {
-  const { user } = useAuthStore();
+  const { user, refreshSubscription } = useAuthStore();
+  const queryClient = useQueryClient();
   const {
     items,
     isCartOpen,
@@ -48,6 +52,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
   const [selectedChannelCode, setSelectedChannelCode] = useState<string>('QRIS2');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [createdInvoice, setCreatedInvoice] = useState<any | null>(null);
+  const [isInvoicePaid, setIsInvoicePaid] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
   // Fetch live payment channels from License Server / Tripay
   useEffect(() => {
@@ -101,6 +107,44 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
     }
   }, [user]);
 
+  const checkInvoiceStatus = useCallback(async (silent = true) => {
+    const invNumber = createdInvoice?.invoice_number || createdInvoice?.invoice_id;
+    if (!invNumber || isInvoicePaid) return false;
+    if (!silent) setIsCheckingStatus(true);
+    try {
+      const res = await axios.get(`https://api.absenta.id/api/license/invoice-status/${encodeURIComponent(invNumber)}`);
+      const data = res.data?.data;
+      if (res.data?.success && (data?.is_paid || String(data?.status || '').toLowerCase() === 'paid')) {
+        setIsInvoicePaid(true);
+        toast.success('Pembayaran berhasil dikonfirmasi! Lisensi & pesanan Anda telah aktif.');
+        refreshSubscription?.().catch(() => {});
+        queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
+        queryClient.invalidateQueries({ queryKey: ['subscription-overview'] });
+        queryClient.invalidateQueries({ queryKey: ['service-center'] });
+        queryClient.invalidateQueries({ queryKey: ['academic-tier-plans'] });
+        return true;
+      } else if (!silent) {
+        toast('Pembayaran belum diterima. Menunggu konfirmasi Tripay...', { icon: '⏳' });
+      }
+    } catch {
+      if (!silent) {
+        toast.error('Gagal memeriksa status pembayaran.');
+      }
+    } finally {
+      if (!silent) setIsCheckingStatus(false);
+    }
+    return false;
+  }, [createdInvoice, isInvoicePaid, refreshSubscription, queryClient]);
+
+  // Auto-polling status pembayaran otomatis ke server lisensi setiap 4 detik saat invoice tampil
+  useEffect(() => {
+    if (!isCartOpen || !createdInvoice || isInvoicePaid) return;
+    const intervalId = setInterval(() => {
+      checkInvoiceStatus(true);
+    }, 4000);
+    return () => clearInterval(intervalId);
+  }, [isCartOpen, createdInvoice, isInvoicePaid, checkInvoiceStatus]);
+
   if (!isCartOpen) return null;
 
   const physicalNeeded = hasPhysicalItems();
@@ -108,6 +152,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
   const handleClose = () => {
     setCartOpen(false);
     setCreatedInvoice(null);
+    setIsInvoicePaid(false);
   };
 
   const handleProcessCheckout = async () => {
@@ -156,6 +201,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
       if (response.data && response.data.success) {
         toast.success('Invoice pembayaran berhasil dibuat!', { id: toastId });
         const invoiceData = response.data.data;
+        setIsInvoicePaid(false);
         setCreatedInvoice(invoiceData);
         clearCart();
         if (onCheckoutSuccess) {
@@ -171,6 +217,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
         if (fallbackRes.data && fallbackRes.data.success) {
           toast.success('Invoice pembayaran berhasil dibuat!', { id: toastId });
           const invoiceData = fallbackRes.data.data;
+          setIsInvoicePaid(false);
           setCreatedInvoice(invoiceData);
           clearCart();
           if (onCheckoutSuccess) {
@@ -241,10 +288,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
               /* Tampilan Invoice / Payment Gateway Result */
               <div className="space-y-5 animate-in fade-in zoom-in-95 duration-200">
                 <div className="text-center py-2 space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-1">
+                  <div className={`w-12 h-12 rounded-full border flex items-center justify-center mx-auto mb-1 ${
+                    isInvoicePaid
+                      ? 'bg-emerald-100 dark:bg-emerald-500/30 border-emerald-300 dark:border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-200 dark:border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                  }`}>
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <h4 className="font-bold text-base text-slate-900 dark:text-white">Invoice Berhasil Diterbitkan</h4>
+                  <h4 className="font-bold text-base text-slate-900 dark:text-white">
+                    {isInvoicePaid ? 'Pembayaran Lunas & Aktif!' : 'Invoice Berhasil Diterbitkan'}
+                  </h4>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-300">
                     <span>No: {createdInvoice.invoice_number || createdInvoice.invoice_id || 'INV-ABSENTA'}</span>
                     <button
@@ -255,11 +308,25 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                       <Copy className="w-3 h-3" />
                     </button>
                   </div>
+                  {!isInvoicePaid && (
+                    <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Menunggu pembayaran • Cek status otomatis aktif</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Total Bayar Card */}
-                <div className="p-4 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 text-center space-y-1">
-                  <span className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 uppercase tracking-wider block">Total Tagihan Pembayaran</span>
+                <div className={`p-4 rounded-2xl border text-center space-y-1 ${
+                  isInvoicePaid
+                    ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-500/40'
+                    : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-500/30'
+                }`}>
+                  <span className={`text-[11px] font-semibold uppercase tracking-wider block ${
+                    isInvoicePaid ? 'text-emerald-700 dark:text-emerald-300' : 'text-indigo-700 dark:text-indigo-300'
+                  }`}>
+                    {isInvoicePaid ? 'Total Pembayaran Terverifikasi' : 'Total Tagihan Pembayaran'}
+                  </span>
                   <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">
                     Rp {Number(createdInvoice.amount || createdInvoice.total_amount || 0).toLocaleString('id-ID')}
                   </div>
@@ -273,45 +340,70 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                   </span>
                 </div>
 
-                {/* QRIS / VA Code Display */}
-                {createdInvoice.qr_url ? (
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-lg max-w-xs mx-auto">
-                    <img src={resolveProfilePhotoUrl(createdInvoice.qr_url)} alt="QRIS Code Pembayaran" className="w-48 h-48 mx-auto object-contain block" />
-                    <p className="text-[11px] font-semibold text-slate-800">
-                      Pindai QRIS di atas dengan BCA Mobile, GoPay, OVO, ShopeePay, atau m-Banking
+                {isInvoicePaid ? (
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-center space-y-2">
+                    <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                      Terima kasih! Pembayaran Anda sudah dikonfirmasi oleh Tripay dan paket/produk langsung diaktifkan.
                     </p>
+                    <button
+                      onClick={handleClose}
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all"
+                    >
+                      Selesai & Kembali ke Dashboard
+                    </button>
                   </div>
-                ) : (createdInvoice.pay_code || createdInvoice.payment_code) ? (
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 text-center">
-                    <span className="text-xs text-slate-500 dark:text-slate-400 font-medium block">Nomor Virtual Account / Kode Bayar:</span>
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-xl font-mono font-bold text-slate-900 dark:text-white tracking-widest">
-                        {createdInvoice.pay_code || createdInvoice.payment_code}
-                      </span>
+                ) : (
+                  <>
+                    {/* QRIS / VA Code Display */}
+                    {createdInvoice.qr_url ? (
+                      <div className="p-4 rounded-2xl bg-white border border-slate-200 text-center space-y-2 shadow-lg max-w-xs mx-auto">
+                        <img src={resolveProfilePhotoUrl(createdInvoice.qr_url)} alt="QRIS Code Pembayaran" className="w-48 h-48 mx-auto object-contain block" />
+                        <p className="text-[11px] font-semibold text-slate-800">
+                          Pindai QRIS di atas dengan BCA Mobile, GoPay, OVO, ShopeePay, atau m-Banking
+                        </p>
+                      </div>
+                    ) : (createdInvoice.pay_code || createdInvoice.payment_code) ? (
+                      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 text-center">
+                        <span className="text-xs text-slate-500 dark:text-slate-400 font-medium block">Nomor Virtual Account / Kode Bayar:</span>
+                        <div className="flex items-center justify-center gap-2">
+                          <span className="text-xl font-mono font-bold text-slate-900 dark:text-white tracking-widest">
+                            {createdInvoice.pay_code || createdInvoice.payment_code}
+                          </span>
+                          <button
+                            onClick={() => copyToClipboard(createdInvoice.pay_code || createdInvoice.payment_code, 'Kode Bayar')}
+                            className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors"
+                            title="Salin Kode Bayar"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {/* Link Pembayaran Tripay / Checkout URL & Cek Status Manual */}
+                    <div className="space-y-2 pt-1">
+                      {createdInvoice.pay_url && (
+                        <a
+                          href={createdInvoice.pay_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all"
+                        >
+                          <span>Buka Halaman Pembayaran Tripay</span>
+                          <ExternalLink className="w-4 h-4" />
+                        </a>
+                      )}
                       <button
-                        onClick={() => copyToClipboard(createdInvoice.pay_code || createdInvoice.payment_code, 'Kode Bayar')}
-                        className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 transition-colors"
-                        title="Salin Kode Bayar"
+                        type="button"
+                        onClick={() => checkInvoiceStatus(false)}
+                        disabled={isCheckingStatus}
+                        className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs border border-slate-200 dark:border-slate-700 transition-all disabled:opacity-60"
                       >
-                        <Copy className="w-4 h-4" />
+                        <RefreshCw className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                        <span>{isCheckingStatus ? 'Memeriksa Status...' : 'Cek Status Pembayaran Sekarang'}</span>
                       </button>
                     </div>
-                  </div>
-                ) : null}
-
-                {/* Link Pembayaran Tripay / Checkout URL */}
-                {createdInvoice.pay_url && (
-                  <div className="text-center pt-1">
-                    <a
-                      href={createdInvoice.pay_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all"
-                    >
-                      <span>Buka Halaman Pembayaran Tripay</span>
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </div>
+                  </>
                 )}
 
                 {/* Instruksi Pengiriman / Aktivasi */}
