@@ -233,6 +233,14 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         return code.includes('KOPERASI') || code.includes('COOPERATIVE') || name.includes('KOPERASI') || id.includes('KOPERASI');
       });
     }
+    if (lockedCategory === 'HUBIN') {
+      return invoicesData.filter((inv: any) => {
+        const code = String(inv.service_code || inv.serviceCode || '').toUpperCase();
+        const name = String(inv.plan_name || inv.planTitle || inv.product_name || inv.Plan?.name || '').toUpperCase();
+        const id = String(inv.plan_id || inv.planId || '').toUpperCase();
+        return code.includes('HUBIN') || code.includes('PAKET_LENGKAP') || name.includes('HUBUNGAN INDUSTRI') || name.includes('HUBIN') || name.includes('PKL') || id.includes('HUBIN') || id.includes('PAKET_LENGKAP');
+      });
+    }
     return invoicesData;
   }, [invoicesData, lockedCategory]);
 

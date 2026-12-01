@@ -136,6 +136,10 @@ export default function PremiumFeatureGate({
       }
       return;
     }
+    if (['HUBIN', 'PKL', 'HUBUNGAN_INDUSTRI'].includes(targetModule)) {
+      navigate('/dashboard?tab=hubin&subtab=langganan&inner_tab=catalog');
+      return;
+    }
     const categoryParam = targetModule ? `&cat=${targetModule}` : '';
     navigate(`/service-center?tab=catalog${categoryParam}`);
   };

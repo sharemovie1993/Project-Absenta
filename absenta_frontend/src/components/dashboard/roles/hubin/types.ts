@@ -8,7 +8,8 @@ export type HubinTabId =
   | 'nilai'
   | 'rekap'
   | 'pengaturan'
-  | 'struktur_organisasi';
+  | 'struktur_organisasi'
+  | 'langganan';
 
 export interface HubinNavTabItem {
   id: HubinTabId;

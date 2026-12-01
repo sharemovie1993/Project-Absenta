@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -46,6 +46,8 @@ import {
   getHubinNavTabs,
 } from './hubin/hubinNavigation.config';
 
+const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView })));
+
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
   'mitra',
@@ -55,6 +57,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'rekap',
   'pengaturan',
   'struktur_organisasi',
+  'langganan',
 ] as const;
 
 export interface HubinDashboardProps {
@@ -457,6 +460,23 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                   divisionTitle="Struktur Organisasi Hubin"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB: PAKET LANGGANAN HUBIN */}
+            {visitedTabs.has('langganan') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'langganan'}
+                className={cn('w-full min-w-0', activeTab === 'langganan' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat paket langganan...</div>}>
+                  <ServiceCenterView
+                    hideLayout={true}
+                    lockedCategory="HUBIN"
+                    embeddedTitle="Paket Langganan Hubungan Industri"
+                  />
+                </Suspense>
               </div>
             )}
           </main>
