@@ -244,7 +244,17 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         const code = String(inv.service_code || inv.serviceCode || '').toUpperCase();
         const name = String(inv.plan_name || inv.planTitle || inv.product_name || inv.Plan?.name || '').toUpperCase();
         const id = String(inv.plan_id || inv.planId || '').toUpperCase();
-        return code.includes('HUBIN') || code.includes('PAKET_LENGKAP') || name.includes('HUBUNGAN INDUSTRI') || name.includes('HUBIN') || name.includes('PKL') || id.includes('HUBIN') || id.includes('PAKET_LENGKAP');
+        return (
+          code.includes('HUBIN') ||
+          code.includes('HUBUNGAN') ||
+          code.includes('PAKET_LENGKAP') ||
+          name.includes('HUBUNGAN INDUSTRI') ||
+          name.includes('HUBIN') ||
+          name.includes('PKL') ||
+          id.includes('HUBIN') ||
+          id.includes('HUBUNGAN') ||
+          id.includes('PAKET_LENGKAP')
+        );
       });
     }
     return invoicesData;
@@ -293,6 +303,7 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
     list.forEach((svc) => {
       const fullPlanName = svc.Plan?.name || svc.plan_snapshot?.name || svc.plan_name || 'Layanan Absenta';
       const sCode = String(svc.service_code || svc.plan_snapshot?.service_code || svc.Plan?.service_code || '').toUpperCase();
+      const pIdUpper = String(svc.plan_id || svc.Plan?.id || '').toUpperCase();
       const upperRaw = fullPlanName.toUpperCase();
 
       let variantName = 'Standar';
@@ -320,7 +331,18 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
       } else if (sCode === 'KESISWAAN' || upperRaw.includes('KESISWAAN') || upperRaw.includes('BPBK')) {
         mainTitle = 'Aplikasi Kesiswaan & BP/BK';
         moduleKey = 'KESISWAAN';
-      } else if (sCode === 'HUBIN' || upperRaw.includes('HUBUNGAN INDUSTRI') || upperRaw.includes('PKL')) {
+      } else if (
+        sCode === 'HUBIN' ||
+        sCode === 'HUBUNGAN_INDUSTRI' ||
+        sCode === 'HUBUNGAN' ||
+        sCode === 'PKL' ||
+        upperRaw.includes('HUBUNGAN INDUSTRI') ||
+        upperRaw.includes('HUBUNGAN_INDUSTRI') ||
+        upperRaw.includes('HUBIN') ||
+        upperRaw.includes('PKL') ||
+        pIdUpper.includes('HUBUNGAN_INDUSTRI') ||
+        pIdUpper.includes('HUBIN')
+      ) {
         mainTitle = 'Aplikasi Hubin & PKL';
         moduleKey = 'HUBIN';
       } else if (sCode === 'SARPRAS' || upperRaw.includes('SARANA PRASARANA') || upperRaw.includes('INVENTORY')) {

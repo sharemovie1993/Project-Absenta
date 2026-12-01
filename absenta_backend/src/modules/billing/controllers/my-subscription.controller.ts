@@ -59,7 +59,7 @@ export const mySubscriptionController = {
     }
 
     try {
-      await syncLocalSubscriptionsWithLicensingServer(tenantId);
+      await syncLocalSubscriptionsWithLicensingServer(tenantId, true);
     } catch (err: any) {
       console.error('[syncSubscription] Sync error:', err.message);
     }

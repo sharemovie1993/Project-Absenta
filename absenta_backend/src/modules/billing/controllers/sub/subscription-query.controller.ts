@@ -55,12 +55,12 @@ const NOT_FOUND_KEY_TTL_MS = 60 * 60 * 1000;
 const UNREACHABLE_COOLDOWN_MS = 15 * 60 * 1000;
 let licenseServerUnreachableUntil = 0;
 
-export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string): Promise<void> {
+export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string, force = false): Promise<void> {
   try {
     const now = Date.now();
-    if (now < licenseServerUnreachableUntil) return;
+    if (!force && now < licenseServerUnreachableUntil) return;
     const lastSync = lastTenantSyncAt.get(tenantId) || 0;
-    if (now - lastSync < SYNC_COOLDOWN_MS) return;
+    if (!force && now - lastSync < SYNC_COOLDOWN_MS) return;
     lastTenantSyncAt.set(tenantId, now);
 
     const licenseKey = process.env.LICENSE_KEY;
@@ -174,7 +174,8 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
         String(p.id).toLowerCase() === rSubPlanId || 
         String(p.code).toLowerCase() === rSubPlanId
       );
-      const modId = (planData?.module_id || rSub.plan_id?.split('_')[0] || 'ABSENSI').toUpperCase();
+      const rawModPrefix = (planData?.module_id || rSub.plan_id?.split('_')[0] || 'ABSENSI').toUpperCase();
+      const modId = rawModPrefix === 'HUBUNGAN' || rSubPlanId.includes('hubungan_industri') ? 'HUBIN' : rawModPrefix;
       const serviceCode = (planData?.service_code || (modId === 'PAKET_LENGKAP' ? 'PAKET_LENGKAP' : modId)).toUpperCase();
 
       const existing = serviceGroupMap.get(serviceCode) || [];
