@@ -172,7 +172,7 @@ export class HolisticAnalyticsRepository {
           COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-') AS kelas_nama,
           COALESCE(k.tingkat, a.tingkat_snapshot) AS tingkat,
           k.jurusan_id,
-          j.nama_jurusan AS jurusan_nama,
+          j.nama AS jurusan_nama,
 
           COUNT(*) FILTER (WHERE s.jenis_kegiatan = 'KBM' AND a.status IN ('HADIR', 'TERLAMBAT'))::int AS kbm_hadir,
           COUNT(*) FILTER (WHERE s.jenis_kegiatan = 'KBM' AND a.status = 'SAKIT')::int AS kbm_sakit,
@@ -193,7 +193,7 @@ export class HolisticAnalyticsRepository {
         WHERE ${whereSql} AND a.siswa_id IS NOT NULL
         GROUP BY a.siswa_id, st.nama_siswa, st.nis, COALESCE(a.kelas_id_snapshot, st.kelas_id),
                  COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-'), COALESCE(k.tingkat, a.tingkat_snapshot),
-                 k.jurusan_id, j.nama_jurusan
+                 k.jurusan_id, j.nama
       `),
       // Hanya tarik tanggal ALPA unik per siswa (sangat kecil & cepat untuk hitung Alpa Streak)
       prisma.$queryRaw<any[]>(Prisma.sql`
@@ -303,7 +303,7 @@ export class HolisticAnalyticsRepository {
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
           COALESCE(j.id, 'umum') AS unit_id,
-          COALESCE(j.nama_jurusan, 'Umum / Tanpa Jurusan') AS unit_nama,
+          COALESCE(j.nama, 'Umum / Tanpa Jurusan') AS unit_nama,
           COUNT(*)::int AS total_records,
           COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
           COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_count,
