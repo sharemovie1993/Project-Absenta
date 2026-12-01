@@ -288,15 +288,16 @@ export class SetupService {
     const reference = `SETUP-OPENING-${dateFormatted}`;
 
     const journalResult = await prisma.$transaction(async (tx) => {
-      // Hapus jurnal saldo awal lama jika ada (idempotent re-run)
-      const existingOpening = await tx.journal.findFirst({
-        where: { tenantId, reference },
-        include: { items: true },
+      // Hapus jurnal saldo awal lama jika ada (idempotent re-run, termasuk jika tanggal cut-off diubah)
+      const existingOpenings = await tx.journal.findMany({
+        where: { tenantId, reference: { startsWith: 'SETUP-OPENING-' } },
+        select: { id: true },
       });
 
-      if (existingOpening) {
-        await tx.journalItem.deleteMany({ where: { journalId: existingOpening.id } });
-        await tx.journal.delete({ where: { id: existingOpening.id } });
+      if (existingOpenings.length > 0) {
+        const openingIds = existingOpenings.map((j) => j.id);
+        await tx.journalItem.deleteMany({ where: { journalId: { in: openingIds } } });
+        await tx.journal.deleteMany({ where: { id: { in: openingIds } } });
       }
 
       // Buat jurnal saldo awal resmi
@@ -373,6 +374,27 @@ export class SetupService {
       },
       errors: [] as { row: number; memberNo: string; error: string }[],
     };
+
+    // Precheck seluruh baris sebelum menulis ke database agar tidak terjadi partial write pada input tidak valid
+    for (let i = 0; i < members.length; i++) {
+      const item = members[i];
+      const memberNo = String(item.memberNo || '').trim();
+      const identityNo = String(item.identityNo || '').trim();
+      if (!memberNo) {
+        results.failCount++;
+        results.errors.push({ row: i + 1, memberNo: '-', error: 'Nomor Anggota (memberNo) wajib diisi.' });
+      } else if (!identityNo) {
+        results.failCount++;
+        results.errors.push({ row: i + 1, memberNo, error: 'Nomor Identitas (NIS/NIP/NIK) wajib diisi.' });
+      } else if (item.activeLoan && Number(item.activeLoan.remainingPrincipal) < 0) {
+        results.failCount++;
+        results.errors.push({ row: i + 1, memberNo, error: 'Sisa pinjaman tidak boleh bernilai negatif.' });
+      }
+    }
+
+    if (results.failCount > 0) {
+      return results;
+    }
 
     for (let i = 0; i < members.length; i++) {
       const item = members[i];
@@ -495,51 +517,111 @@ export class SetupService {
               if (catCode === 'POKOK') results.reconciliation.totalSimpananPokok += amount;
               else if (catCode === 'WAJIB') results.reconciliation.totalSimpananWajib += amount;
               else if (catCode === 'SUKARELA') results.reconciliation.totalSimpananSukarela += amount;
+            } else {
+              // Idempotent cleanup jika user bolak-balik wizard dan mengembalikan saldo simpanan menjadi 0
+              const existingSaving = await prisma.saving.findUnique({
+                where: { memberId_categoryId: { memberId: member.id, categoryId: cat.id } },
+              });
+              if (existingSaving) {
+                const existingSetupTx = await prisma.savingTransaction.findFirst({
+                  where: {
+                    savingId: existingSaving.id,
+                    description: { contains: '[Saldo Awal Setup]' },
+                  },
+                });
+                if (existingSetupTx) {
+                  const otherTxCount = await prisma.savingTransaction.count({
+                    where: {
+                      savingId: existingSaving.id,
+                      id: { not: existingSetupTx.id },
+                    },
+                  });
+                  await prisma.savingTransaction.delete({ where: { id: existingSetupTx.id } });
+                  if (otherTxCount === 0) {
+                    await prisma.saving.update({
+                      where: { id: existingSaving.id },
+                      data: { amount: 0 },
+                    });
+                  }
+                }
+              }
             }
           }
         }
 
         // 4. Masukkan Pinjaman Aktif Berjalan (Jika ada sisa pokok pinjaman)
+        const existingMigratedLoan = await prisma.loan.findFirst({
+          where: {
+            memberId: member.id,
+            status: 'APPROVED',
+            notes: { contains: '[Migrasi Setup]' },
+          },
+          include: { installments: true },
+        });
+
         if (item.activeLoan && Number(item.activeLoan.remainingPrincipal) > 0) {
           const remPrincipal = Math.round(Number(item.activeLoan.remainingPrincipal));
           const remMonths = Math.max(1, Number(item.activeLoan.remainingMonths || 1));
           const monthlyInstallment = Math.round(Number(item.activeLoan.monthlyInstallment || (remPrincipal / remMonths)));
           const interestRate = Number(item.activeLoan.interestRate || 0);
 
-          // Cek apakah sudah ada pinjaman aktif untuk member ini
-          const existingLoan = await prisma.loan.findFirst({
-            where: { memberId: member.id, status: 'APPROVED' },
-          });
+          const buildInstallmentsData = (loanId: string) => {
+            const now = new Date();
+            return Array.from({ length: remMonths }, (_, idx) => ({
+              loanId,
+              amount: monthlyInstallment,
+              dueDate: new Date(now.getFullYear(), now.getMonth() + (idx + 1), 10),
+              status: 'UNPAID' as const,
+            }));
+          };
 
-          if (!existingLoan) {
-            const loan = await prisma.loan.create({
-              data: {
-                memberId: member.id,
-                amount: remPrincipal,
-                interestRate,
-                duration: remMonths,
-                status: 'APPROVED',
-                notes: '[Migrasi Setup] Sisa pinjaman aktif berjalan saat migrasi sistem',
-              },
+          if (!existingMigratedLoan) {
+            const existingNonMigratedLoan = await prisma.loan.findFirst({
+              where: { memberId: member.id, status: 'APPROVED' },
             });
 
-            // Buat cicilan berjalan
-            const installmentsData = [];
-            const now = new Date();
-
-            for (let m = 1; m <= remMonths; m++) {
-              const dueDate = new Date(now.getFullYear(), now.getMonth() + m, 10);
-              installmentsData.push({
-                loanId: loan.id,
-                installmentNo: m,
-                amount: monthlyInstallment,
-                dueDate,
-                status: 'PENDING',
+            if (!existingNonMigratedLoan) {
+              const loan = await prisma.loan.create({
+                data: {
+                  memberId: member.id,
+                  amount: remPrincipal,
+                  interestRate,
+                  duration: remMonths,
+                  status: 'APPROVED',
+                  notes: '[Migrasi Setup] Sisa pinjaman aktif berjalan saat migrasi sistem',
+                },
               });
-            }
 
-            await prisma.installment.createMany({ data: installmentsData });
+              await prisma.installment.createMany({ data: buildInstallmentsData(loan.id) });
+              results.reconciliation.totalPinjamanAktif += remPrincipal;
+            }
+          } else {
+            // Idempotent update jika user bolak-balik wizard dan mengubah sisa pinjaman
+            const hasPaidInstallment = existingMigratedLoan.installments.some((inst) => inst.status === 'PAID');
+            if (!hasPaidInstallment) {
+              await prisma.$transaction([
+                prisma.loan.update({
+                  where: { id: existingMigratedLoan.id },
+                  data: {
+                    amount: remPrincipal,
+                    interestRate,
+                    duration: remMonths,
+                  },
+                }),
+                prisma.installment.deleteMany({ where: { loanId: existingMigratedLoan.id } }),
+                prisma.installment.createMany({ data: buildInstallmentsData(existingMigratedLoan.id) }),
+              ]);
+            }
             results.reconciliation.totalPinjamanAktif += remPrincipal;
+          }
+        } else if (existingMigratedLoan) {
+          // Idempotent cleanup jika user mengembalikan sisa pinjaman menjadi 0
+          const hasPaidInstallment = existingMigratedLoan.installments.some((inst) => inst.status === 'PAID');
+          if (!hasPaidInstallment) {
+            await prisma.$transaction([
+              prisma.installment.deleteMany({ where: { loanId: existingMigratedLoan.id } }),
+              prisma.loan.delete({ where: { id: existingMigratedLoan.id } }),
+            ]);
           }
         }
 
