@@ -73,8 +73,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [isBackfillModalOpen, setIsBackfillModalOpen] = useState<boolean>(false);
 
-  const { hasRole } = useCapabilities();
-  const isAdmin = hasRole('ADMIN') || hasRole('SUPERADMIN');
+  const { isAdmin } = useCapabilities();
 
   // Guard Status Backfill (Toggle Admin di Attendance Staging)
   const { data: guardStatusRes } = useQuery({

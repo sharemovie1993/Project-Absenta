@@ -68,8 +68,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   onSuccess,
 }) => {
   const queryClient = useQueryClient();
-  const { hasRole } = useCapabilities();
-  const isAdmin = hasRole('ADMIN') || hasRole('SUPERADMIN');
+  const { isAdmin } = useCapabilities();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedGuruId, setSelectedGuruId] = useState<string>(defaultGuruId || '');
