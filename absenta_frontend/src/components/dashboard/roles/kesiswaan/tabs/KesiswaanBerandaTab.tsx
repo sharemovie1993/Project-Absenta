@@ -44,6 +44,11 @@ const CatatPelanggaranModal = lazy(() =>
 const TindakMasalPelanggaranModal = lazy(() =>
   import('@/components/kesiswaan/modals/TindakMasalPelanggaranModal').then((m) => ({ default: m.TindakMasalPelanggaranModal }))
 );
+const StudentHolisticAnalyticsView = lazy(() =>
+  import('@/components/dashboard/analytics/StudentHolisticAnalyticsView').then((m) => ({
+    default: m.StudentHolisticAnalyticsView,
+  }))
+);
 
 export interface KesiswaanBerandaTabProps {
   stats: {
@@ -397,6 +402,11 @@ export const KesiswaanBerandaTab: React.FC<KesiswaanBerandaTabProps> = React.mem
           </Suspense>
         </div>
       </div>
+
+      {/* === ZONE 6: ANALITIK KONDISI SISWA HOLISTIK (AKADEMIK & NON-AKADEMIK) === */}
+      <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
+        <StudentHolisticAnalyticsView defaultScope="1M" />
+      </Suspense>
 
       {/* Modal Pencatatan Kilat Pelanggaran (Quick Entry) */}
       <Suspense fallback={null}>

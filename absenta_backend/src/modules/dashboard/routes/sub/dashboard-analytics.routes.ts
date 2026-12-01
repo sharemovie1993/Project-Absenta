@@ -166,6 +166,50 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   }, dashboardController.getGuruCapabilities.bind(dashboardController));
 
+  // 🔟 Executive Holistic Analytics — Objek Siswa (Akademik KBM + Non-Akademik)
+  fastify.get('/analytics/student-holistic', {
+    preHandler: [determineDataScope()],
+  }, async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const data = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
+        tenantId,
+        req.query || {},
+        req.dataScope
+      );
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat analitik holistik siswa.' });
+    }
+  });
+
+  // 1️⃣1️⃣ Executive Holistic Analytics — Objek Guru (KBM Mengajar + Kedisiplinan)
+  fastify.get('/analytics/teacher-holistic', {
+    preHandler: [determineDataScope()],
+  }, async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const data = await DashboardHolisticAnalyticsService.getTeacherHolisticAnalytics(
+        tenantId,
+        req.query || {},
+        req.dataScope
+      );
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat analitik holistik guru.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }

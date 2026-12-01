@@ -1,0 +1,282 @@
+import { cacheService } from '@/utils/cache.service';
+import type { DataScope } from '@/types/fastify';
+import {
+  type AnalyticsScope,
+  resolveAnalyticsWindow,
+  computeAttendanceRate,
+  calculateDelta,
+  computeLivePunctuality,
+  computeAbsenceMix,
+  evaluateStudentsHolistic,
+  evaluateTeachersHolistic,
+  buildTeacherImpactMap,
+  round1,
+} from './holistic-analytics.engine';
+import { HolisticAnalyticsRepository } from './holistic-analytics.repository';
+
+const DAY_NAMES_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+function normalizeScope(raw?: string): AnalyticsScope {
+  const s = String(raw || '1M').toUpperCase();
+  if (s === '1W' || s === '1M' || s === '1S' || s === '1Y') return s;
+  return '1M';
+}
+
+export class DashboardHolisticAnalyticsService {
+  /**
+   * Executive Holistic Analytics — Objek Siswa (Akademik KBM + Non-Akademik Ketarunaan/Kegiatan)
+   */
+  static async getStudentHolisticAnalytics(
+    tenantId: string,
+    query: {
+      scope?: string;
+      tingkat?: string | number;
+      jurusan_id?: string;
+      kelas_id?: string;
+    },
+    dataScope?: DataScope
+  ) {
+    const scope = normalizeScope(query.scope);
+    const window = resolveAnalyticsWindow(scope);
+    const tingkat = query.tingkat ? Number(query.tingkat) : undefined;
+    const jurusanId = query.jurusan_id || undefined;
+    const kelasId = query.kelas_id || undefined;
+    const allowedKelasIds =
+      dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
+        ? dataScope.kelasIds
+        : null;
+
+    const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
+    const cacheKey = `dashboard:holistic:student:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+
+    return cacheService.getOrSet(
+      cacheKey,
+      async () => {
+        const baseFilter = {
+          tenantId,
+          startDate: window.startDate,
+          endDate: window.endDate,
+          tingkat,
+          jurusanId,
+          kelasId,
+          allowedKelasIds,
+        };
+        const prevFilter = {
+          ...baseFilter,
+          startDate: window.prevStartDate,
+          endDate: window.prevEndDate,
+        };
+
+        const [currentSummary, prevSummary, studentRows, breakdowns] = await Promise.all([
+          HolisticAnalyticsRepository.fetchStudentPeriodSummary(baseFilter),
+          HolisticAnalyticsRepository.fetchStudentPeriodSummary(prevFilter),
+          HolisticAnalyticsRepository.fetchStudentAggregates(baseFilter),
+          HolisticAnalyticsRepository.fetchStudentBreakdowns(baseFilter, window.bucketGranularity),
+        ]);
+
+        const kbmRate = computeAttendanceRate(currentSummary.kbm);
+        const nonKbmRate = computeAttendanceRate(currentSummary.non_kbm);
+        const prevKbmRate = computeAttendanceRate(prevSummary.kbm);
+        const prevNonKbmRate = computeAttendanceRate(prevSummary.non_kbm);
+
+        const combinedCounts = {
+          hadir: currentSummary.kbm.hadir + currentSummary.non_kbm.hadir,
+          sakit: currentSummary.kbm.sakit + currentSummary.non_kbm.sakit,
+          izin: currentSummary.kbm.izin + currentSummary.non_kbm.izin,
+          alpa: currentSummary.kbm.alpa + currentSummary.non_kbm.alpa,
+          dispen: currentSummary.kbm.dispen + currentSummary.non_kbm.dispen,
+        };
+
+        const punctuality = computeLivePunctuality({
+          totalRecords: currentSummary.total_records,
+          liveRecords: currentSummary.live_records,
+          liveLateRecords: currentSummary.live_late_records,
+          totalLateMinutes: currentSummary.total_late_minutes,
+        });
+
+        const absenceMix = computeAbsenceMix(combinedCounts);
+        const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows);
+
+        const trend = breakdowns.trend.map((b) => ({
+          bucket: b.bucket,
+          kbm_pct: b.kbm_total > 0 ? round1((b.kbm_hadir / b.kbm_total) * 100) : null,
+          non_kbm_pct: b.non_kbm_total > 0 ? round1((b.non_kbm_hadir / b.non_kbm_total) * 100) : null,
+          kbm_total: b.kbm_total,
+          non_kbm_total: b.non_kbm_total,
+        }));
+
+        const mapDisparity = (list: typeof breakdowns.byKelas) =>
+          list.map((u) => ({
+            ...u,
+            hadir_pct: u.total_records > 0 ? round1((u.hadir_count / u.total_records) * 100) : 0,
+            alpa_pct: u.total_records > 0 ? round1((u.alpa_count / u.total_records) * 100) : 0,
+          }));
+
+        const mapelRisk = breakdowns.byMapel.map((m) => ({
+          ...m,
+          hadir_pct: m.total_records > 0 ? round1((m.hadir_count / m.total_records) * 100) : 0,
+          alpa_pct: m.total_records > 0 ? round1((m.alpa_count / m.total_records) * 100) : 0,
+        }));
+
+        const dayRisk = breakdowns.byDay
+          .filter((d) => d.day_of_week >= 1 && d.day_of_week <= 6)
+          .map((d) => ({
+            day_of_week: d.day_of_week,
+            day_name: DAY_NAMES_ID[d.day_of_week] || '-',
+            total_records: d.total_records,
+            alpa_count: d.alpa_count,
+            alpa_pct: d.total_records > 0 ? round1((d.alpa_count / d.total_records) * 100) : 0,
+          }))
+          .sort((a, b) => b.alpa_pct - a.alpa_pct);
+
+        return {
+          meta: {
+            scope,
+            label: window.label,
+            start_date: window.startDate.toISOString().slice(0, 10),
+            end_date: window.endDate.toISOString().slice(0, 10),
+            total_students_evaluated: studentRows.length,
+            total_records: currentSummary.total_records,
+          },
+          kpi: {
+            kbm_hadir_pct: kbmRate,
+            kbm_delta_pct: calculateDelta(kbmRate, prevKbmRate),
+            non_kbm_hadir_pct: nonKbmRate,
+            non_kbm_delta_pct: calculateDelta(nonKbmRate, prevNonKbmRate),
+            at_risk_count: quadrants.Q4_AT_RISK,
+            bolos_indication_count: quadrants.Q3_INDIKASI_BOLOS,
+            streak_alert_count: streakAlertCount,
+          },
+          punctuality,
+          absence_mix: absenceMix,
+          quadrants,
+          ews: ewsList.slice(0, 100),
+          trend,
+          disparity: {
+            by_kelas: mapDisparity(breakdowns.byKelas),
+            by_jurusan: mapDisparity(breakdowns.byJurusan),
+          },
+          mapel_risk: mapelRisk,
+          day_risk: dayRisk,
+        };
+      },
+      window.ttlSeconds
+    );
+  }
+
+  /**
+   * Executive Holistic Analytics — Objek Guru (KBM Mengajar + Kedisiplinan Gerbang)
+   */
+  static async getTeacherHolisticAnalytics(
+    tenantId: string,
+    query: {
+      scope?: string;
+      jurusan_id?: string;
+    },
+    dataScope?: DataScope
+  ) {
+    const scope = normalizeScope(query.scope);
+    const window = resolveAnalyticsWindow(scope);
+    const jurusanId = query.jurusan_id || undefined;
+    const allowedKelasIds =
+      dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
+        ? dataScope.kelasIds
+        : null;
+
+    const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
+    const cacheKey = `dashboard:holistic:teacher:${tenantId}:${scope}:${jurusanId || ''}:${scopeFingerprint}`;
+
+    return cacheService.getOrSet(
+      cacheKey,
+      async () => {
+        const baseFilter = {
+          tenantId,
+          startDate: window.startDate,
+          endDate: window.endDate,
+          jurusanId,
+          allowedKelasIds,
+        };
+        const prevFilter = {
+          ...baseFilter,
+          startDate: window.prevStartDate,
+          endDate: window.prevEndDate,
+        };
+
+        const [currentRaw, prevRaw] = await Promise.all([
+          HolisticAnalyticsRepository.fetchTeacherHolisticRaw(baseFilter, window.bucketGranularity),
+          HolisticAnalyticsRepository.fetchTeacherHolisticRaw(prevFilter, window.bucketGranularity),
+        ]);
+
+        const totalJpRencana = currentRaw.teachers.reduce((acc, t) => acc + t.jp_rencana, 0);
+        const totalJpTerlaksana = currentRaw.teachers.reduce((acc, t) => acc + t.jp_terlaksana, 0);
+        const totalJpMissed = Math.max(0, totalJpRencana - totalJpTerlaksana);
+        const realisasiJpPct = totalJpRencana > 0 ? round1((totalJpTerlaksana / totalJpRencana) * 100) : null;
+
+        const prevJpRencana = prevRaw.teachers.reduce((acc, t) => acc + t.jp_rencana, 0);
+        const prevJpTerlaksana = prevRaw.teachers.reduce((acc, t) => acc + t.jp_terlaksana, 0);
+        const prevRealisasiJpPct = prevJpRencana > 0 ? round1((prevJpTerlaksana / prevJpRencana) * 100) : null;
+
+        const kbmHadirPct = computeAttendanceRate(currentRaw.totals.kbm);
+        const prevKbmHadirPct = computeAttendanceRate(prevRaw.totals.kbm);
+
+        const punctuality = computeLivePunctuality({
+          totalRecords: currentRaw.totals.total_records,
+          liveRecords: currentRaw.totals.live_records,
+          liveLateRecords: currentRaw.totals.live_late_records,
+          totalLateMinutes: currentRaw.totals.total_late_minutes,
+        });
+
+        const absenceMix = computeAbsenceMix(currentRaw.totals.kbm);
+        const { quadrants, teachers } = evaluateTeachersHolistic(currentRaw.teachers);
+        const impactMap = buildTeacherImpactMap(currentRaw.impactMap, 15);
+
+        const trend = currentRaw.trend.map((b) => ({
+          bucket: b.bucket,
+          jp_terlaksana: b.jp_terlaksana,
+          jp_missed: b.jp_missed,
+          hadir_pct: b.total_count > 0 ? round1((b.hadir_count / b.total_count) * 100) : 0,
+        }));
+
+        const dayRisk = currentRaw.byDay
+          .filter((d) => d.day_of_week >= 1 && d.day_of_week <= 6)
+          .map((d) => ({
+            day_of_week: d.day_of_week,
+            day_name: DAY_NAMES_ID[d.day_of_week] || '-',
+            total_records: d.total_records,
+            non_hadir_count: d.non_hadir_count,
+            non_hadir_pct: d.total_records > 0 ? round1((d.non_hadir_count / d.total_records) * 100) : 0,
+          }))
+          .sort((a, b) => b.non_hadir_pct - a.non_hadir_pct);
+
+        return {
+          meta: {
+            scope,
+            label: window.label,
+            start_date: window.startDate.toISOString().slice(0, 10),
+            end_date: window.endDate.toISOString().slice(0, 10),
+            total_teachers_evaluated: teachers.length,
+            total_records: currentRaw.totals.total_records,
+          },
+          kpi: {
+            realisasi_jp_pct: realisasiJpPct,
+            realisasi_jp_delta_pct: calculateDelta(realisasiJpPct, prevRealisasiJpPct),
+            total_jp_rencana: totalJpRencana,
+            total_jp_terlaksana: totalJpTerlaksana,
+            total_jp_missed: totalJpMissed,
+            kbm_hadir_pct: kbmHadirPct,
+            kbm_delta_pct: calculateDelta(kbmHadirPct, prevKbmHadirPct),
+            affected_classes_count: new Set(impactMap.map((i) => i.kelas_id)).size,
+          },
+          punctuality,
+          absence_mix: absenceMix,
+          quadrants,
+          teachers,
+          impact_map: impactMap,
+          trend,
+          day_risk: dayRisk,
+        };
+      },
+      window.ttlSeconds
+    );
+  }
+}

@@ -1,0 +1,207 @@
+import api from './axios';
+
+export type HolisticScope = '1W' | '1M' | '1S' | '1Y';
+
+export type StudentQuadrantCode =
+  | 'Q1_TELADAN'
+  | 'Q2_AKADEMIK_KUAT'
+  | 'Q3_INDIKASI_BOLOS'
+  | 'Q4_AT_RISK'
+  | 'UNCLASSIFIED';
+
+export type TeacherQuadrantCode =
+  | 'Q1_KONSISTEN'
+  | 'Q2_KBM_TERTUNDA'
+  | 'Q3_RENTAN_SI'
+  | 'Q4_PRIORITAS_SUPERVISI';
+
+export interface LivePunctualitySummary {
+  live_records: number;
+  backfill_records: number;
+  live_coverage_pct: number;
+  backfill_coverage_pct: number;
+  late_count: number;
+  late_pct: number | null;
+  on_time_pct: number | null;
+  avg_late_minutes: number | null;
+}
+
+export interface AbsenceMixSummary {
+  total_non_hadir: number;
+  sakit: { count: number; pct: number };
+  izin: { count: number; pct: number };
+  alpa: { count: number; pct: number };
+  dispen: { count: number; pct: number };
+}
+
+export interface StudentEwsItem {
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string | null;
+  kelas_nama: string;
+  jurusan_nama: string | null;
+  kbm_pct: number | null;
+  non_kbm_pct: number | null;
+  total_alpa: number;
+  total_sakit: number;
+  total_izin: number;
+  alpa_streak: number;
+  quadrant: StudentQuadrantCode;
+  risk_level: 'HIGH' | 'MEDIUM' | 'LOW';
+  recommended_action: string;
+}
+
+export interface StudentHolisticAnalyticsResponse {
+  meta: {
+    scope: HolisticScope;
+    label: string;
+    start_date: string;
+    end_date: string;
+    total_students_evaluated: number;
+    total_records: number;
+  };
+  kpi: {
+    kbm_hadir_pct: number | null;
+    kbm_delta_pct: number | null;
+    non_kbm_hadir_pct: number | null;
+    non_kbm_delta_pct: number | null;
+    at_risk_count: number;
+    bolos_indication_count: number;
+    streak_alert_count: number;
+  };
+  punctuality: LivePunctualitySummary;
+  absence_mix: AbsenceMixSummary;
+  quadrants: Record<StudentQuadrantCode, number>;
+  ews: StudentEwsItem[];
+  trend: Array<{
+    bucket: string;
+    kbm_pct: number | null;
+    non_kbm_pct: number | null;
+    kbm_total: number;
+    non_kbm_total: number;
+  }>;
+  disparity: {
+    by_kelas: Array<{
+      unit_id: string;
+      unit_nama: string;
+      tingkat?: number | null;
+      total_records: number;
+      hadir_count: number;
+      alpa_count: number;
+      sakit_count: number;
+      izin_count: number;
+      hadir_pct: number;
+      alpa_pct: number;
+    }>;
+    by_jurusan: Array<{
+      unit_id: string;
+      unit_nama: string;
+      total_records: number;
+      hadir_count: number;
+      alpa_count: number;
+      sakit_count: number;
+      izin_count: number;
+      hadir_pct: number;
+      alpa_pct: number;
+    }>;
+  };
+  mapel_risk: Array<{
+    mapel_id: string;
+    mapel_nama: string;
+    total_records: number;
+    hadir_count: number;
+    alpa_count: number;
+    hadir_pct: number;
+    alpa_pct: number;
+  }>;
+  day_risk: Array<{
+    day_of_week: number;
+    day_name: string;
+    total_records: number;
+    alpa_count: number;
+    alpa_pct: number;
+  }>;
+}
+
+export interface TeacherAnalyticsRow {
+  guru_id: string;
+  nama_guru: string;
+  nip: string | null;
+  jp_rencana: number;
+  jp_terlaksana: number;
+  realisasi_jp_pct: number;
+  kbm_hadir_pct: number;
+  gerbang_hadir_pct: number | null;
+  total_alpa: number;
+  total_sakit: number;
+  total_izin: number;
+  total_dispen: number;
+  quadrant: TeacherQuadrantCode;
+  recommended_action: string;
+}
+
+export interface TeacherHolisticAnalyticsResponse {
+  meta: {
+    scope: HolisticScope;
+    label: string;
+    start_date: string;
+    end_date: string;
+    total_teachers_evaluated: number;
+    total_records: number;
+  };
+  kpi: {
+    realisasi_jp_pct: number | null;
+    realisasi_jp_delta_pct: number | null;
+    total_jp_rencana: number;
+    total_jp_terlaksana: number;
+    total_jp_missed: number;
+    kbm_hadir_pct: number | null;
+    kbm_delta_pct: number | null;
+    affected_classes_count: number;
+  };
+  punctuality: LivePunctualitySummary;
+  absence_mix: AbsenceMixSummary;
+  quadrants: Record<TeacherQuadrantCode, number>;
+  teachers: TeacherAnalyticsRow[];
+  impact_map: Array<{
+    kelas_id: string;
+    kelas_nama: string;
+    mapel_id: string | null;
+    mapel_nama: string;
+    missed_sessions: number;
+    missed_jp: number;
+  }>;
+  trend: Array<{
+    bucket: string;
+    jp_terlaksana: number;
+    jp_missed: number;
+    hadir_pct: number;
+  }>;
+  day_risk: Array<{
+    day_of_week: number;
+    day_name: string;
+    total_records: number;
+    non_hadir_count: number;
+    non_hadir_pct: number;
+  }>;
+}
+
+export const dashboardHolisticApi = {
+  getStudentHolistic: async (params: {
+    scope: HolisticScope;
+    tingkat?: number | string;
+    jurusan_id?: string;
+    kelas_id?: string;
+  }): Promise<{ success: boolean; data: StudentHolisticAnalyticsResponse }> => {
+    const res = await api.get('/dashboard/analytics/student-holistic', { params });
+    return res.data;
+  },
+
+  getTeacherHolistic: async (params: {
+    scope: HolisticScope;
+    jurusan_id?: string;
+  }): Promise<{ success: boolean; data: TeacherHolisticAnalyticsResponse }> => {
+    const res = await api.get('/dashboard/analytics/teacher-holistic', { params });
+    return res.data;
+  },
+};
