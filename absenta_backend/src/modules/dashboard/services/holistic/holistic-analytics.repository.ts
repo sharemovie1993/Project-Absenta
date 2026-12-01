@@ -61,22 +61,32 @@ export interface DayRiskRaw {
 }
 
 /**
- * SQL Pushdown Exclusion untuk Periode Operasional KBM (PKL / NON_KBM).
- * Memastikan kelas yang sedang PKL (misal Kelas XII) atau periode NON_KBM
+ * SQL Pushdown Exclusion untuk Periode Operasional KBM (PKL / NON_KBM) & Hari Libur KalenderAkademik.
+ * Memastikan kelas yang sedang PKL (misal Kelas XII), periode NON_KBM, atau hari libur resmi
  * TIDAK pernah dihitung sebagai Alpa Siswa maupun Jam Kosong Guru di Analitik Holistik.
  */
 function buildOperationalExclusionSql() {
   return Prisma.sql`NOT (
     s.jenis_kegiatan = 'KBM'
-    AND EXISTS (
-      SELECT 1
-      FROM "PeriodeOperasionalKbm" p
-      WHERE p.tenant_id = s.tenant_id
-        AND p.aktif = true
-        AND p.tipe IN ('PKL', 'NON_KBM')
-        AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
-        AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
-        AND (p.target_semua_kelas = true OR s.kelas_id = ANY(p.target_kelas_ids))
+    AND (
+      EXISTS (
+        SELECT 1
+        FROM "PeriodeOperasionalKbm" p
+        WHERE p.tenant_id = s.tenant_id
+          AND p.aktif = true
+          AND p.tipe IN ('PKL', 'NON_KBM')
+          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
+          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
+          AND (p.target_semua_kelas = true OR s.kelas_id = ANY(p.target_kelas_ids))
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM "KalenderAkademik" ka
+        WHERE ka.tenant_id = s.tenant_id
+          AND ka.jenis ILIKE '%LIBUR%'
+          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= ka.tanggal_mulai
+          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= ka.tanggal_selesai
+      )
     )
   )`;
 }
@@ -422,42 +432,88 @@ export class HolisticAnalyticsRepository {
         ? Prisma.sql`AND k.jurusan_id = ${f.jurusanId}`
         : Prisma.empty;
 
-    const truncExpr =
-      granularity === 'month'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', s.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM')`
-        : granularity === 'week'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', s.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD')`
-        : Prisma.sql`TO_CHAR(s.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
-
     const opExclusionSql = buildOperationalExclusionSql();
+
+    // SSOT CTE untuk Sesi KBM Guru Efektif:
+    // - Dimulai dari "SesiAbsensi" (bukan hanya AbsenGuru) agar guru yang tidak membuka sesi tetap terdeteksi jujur.
+    // - Mengecualikan PKL, NON_KBM, Hari Libur KalenderAkademik, dan sesi masa depan (waktu_mulai > NOW()).
+    // - Menggabungkan AbsenGuru + PermohonanIzinGuru (DISETUJUI) + status SesiAbsensi (SELESAI/CLOSED).
+    const effectiveSessionsCte = Prisma.sql`
+      WITH effective_sessions AS (
+        SELECT
+          s.id AS sesi_id,
+          COALESCE(s.guru_pelaksana_id, s.guru_id) AS eff_guru_id,
+          s.kelas_id,
+          s.mapel_id,
+          s.tanggal,
+          COALESCE(s.slot_kbm, 1)::int AS slot_jp,
+          (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AS is_live,
+          COALESCE(ag.is_terlambat, false) OR UPPER(COALESCE(ag.status, '')) = 'TERLAMBAT' AS is_late,
+          COALESCE(ag.menit_keterlambatan, 0)::int AS late_minutes,
+          CASE
+            WHEN UPPER(COALESCE(ag.status, '')) IN ('HADIR', 'TERLAMBAT') THEN 'HADIR'
+            WHEN UPPER(COALESCE(ag.status, '')) = 'SAKIT' THEN 'SAKIT'
+            WHEN UPPER(COALESCE(ag.status, '')) = 'IZIN' THEN 'IZIN'
+            WHEN UPPER(COALESCE(ag.status, '')) IN ('DISPEN', 'PENUGASAN', 'DINAS_LUAR') THEN 'DISPEN'
+            WHEN UPPER(COALESCE(ag.status, '')) IN ('ALPA', 'TIDAK_HADIR') THEN 'ALPA'
+            WHEN izin.tipe_izin = 'SAKIT' THEN 'SAKIT'
+            WHEN izin.tipe_izin IN ('DINAS_LUAR') THEN 'DISPEN'
+            WHEN izin.tipe_izin IS NOT NULL THEN 'IZIN'
+            WHEN s.status IN ('SELESAI', 'CLOSED') THEN 'HADIR'
+            ELSE 'ALPA'
+          END AS resolved_status
+        FROM "SesiAbsensi" s
+        LEFT JOIN "AbsenGuru" ag
+          ON ag.sesi_id = s.id
+         AND ag.guru_id = COALESCE(s.guru_pelaksana_id, s.guru_id)
+        LEFT JOIN LATERAL (
+          SELECT p.tipe_izin
+          FROM "PermohonanIzinGuru" p
+          WHERE p.tenant_id = s.tenant_id
+            AND p.guru_id = COALESCE(s.guru_pelaksana_id, s.guru_id)
+            AND p.status = 'DISETUJUI'
+            AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
+            AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
+          LIMIT 1
+        ) izin ON true
+        LEFT JOIN "Kelas" k ON k.id = s.kelas_id
+        WHERE s.tenant_id = ${f.tenantId}
+          AND s.jenis_kegiatan = 'KBM'
+          AND COALESCE(s.guru_pelaksana_id, s.guru_id) IS NOT NULL
+          AND s.tanggal >= ${f.startDate}
+          AND s.tanggal <= ${f.endDate}
+          AND COALESCE(s.waktu_mulai, s.tanggal) <= NOW()
+          AND ${opExclusionSql}
+          ${kelasScopeSql}
+      )
+    `;
+
+    const truncEffExpr =
+      granularity === 'month'
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', es.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM')`
+        : granularity === 'week'
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', es.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD')`
+        : Prisma.sql`TO_CHAR(es.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
 
     const [agRows, gerbangRows, impactRows, trendRows, dayRows] = await Promise.all([
       prisma.$queryRaw<any[]>(Prisma.sql`
+        ${effectiveSessionsCte}
         SELECT
           g.id AS guru_id,
           g.nama_guru,
           g.nip,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)), 0)::int AS jp_rencana,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT'))::int AS kbm_hadir,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) = 'SAKIT')::int AS kbm_sakit,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) = 'IZIN')::int AS kbm_izin,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('ALPA', 'TIDAK_HADIR', 'BELUM HADIR', 'BELUM_HADIR'))::int AS kbm_alpa,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('DISPEN', 'PENUGASAN', 'DINAS_LUAR'))::int AS kbm_dispen,
-          COUNT(*) FILTER (WHERE s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%'))::int AS live_records,
-          COUNT(*) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND (ag.is_terlambat = true OR UPPER(ag.status) = 'TERLAMBAT'))::int AS live_late_records,
-          COALESCE(SUM(ag.menit_keterlambatan) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND ag.is_terlambat = true), 0)::int AS total_late_minutes
-        FROM "AbsenGuru" ag
-        INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
-        INNER JOIN "Guru" g ON g.id = ag.guru_id
-        LEFT JOIN "Kelas" k ON k.id = s.kelas_id
-        WHERE ag.tenant_id = ${f.tenantId}
-          AND s.jenis_kegiatan = 'KBM'
-          AND s.status <> 'MENDATANG'
-          AND s.tanggal >= ${f.startDate}
-          AND s.tanggal <= ${f.endDate}
-          AND ${opExclusionSql}
-          ${kelasScopeSql}
+          COALESCE(SUM(es.slot_jp), 0)::int AS jp_rencana,
+          COALESCE(SUM(es.slot_jp) FILTER (WHERE es.resolved_status = 'HADIR'), 0)::int AS jp_terlaksana,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'HADIR')::int AS kbm_hadir,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'SAKIT')::int AS kbm_sakit,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'IZIN')::int AS kbm_izin,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'ALPA')::int AS kbm_alpa,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'DISPEN')::int AS kbm_dispen,
+          COUNT(*) FILTER (WHERE es.is_live)::int AS live_records,
+          COUNT(*) FILTER (WHERE es.is_live AND es.is_late)::int AS live_late_records,
+          COALESCE(SUM(es.late_minutes) FILTER (WHERE es.is_live AND es.is_late), 0)::int AS total_late_minutes
+        FROM effective_sessions es
+        INNER JOIN "Guru" g ON g.id = es.eff_guru_id
         GROUP BY g.id, g.nama_guru, g.nip
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
@@ -474,67 +530,44 @@ export class HolisticAnalyticsRepository {
         GROUP BY guru_id
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
+        ${effectiveSessionsCte}
         SELECT
-          s.kelas_id,
+          es.kelas_id,
           COALESCE(k.nama_kelas, '-') AS kelas_nama,
-          s.mapel_id,
+          es.mapel_id,
           COALESCE(m.nama_mapel, '-') AS mapel_nama,
           COUNT(*)::int AS missed_sessions,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)), 0)::int AS missed_jp
-        FROM "AbsenGuru" ag
-        INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
-        LEFT JOIN "Kelas" k ON k.id = s.kelas_id
-        LEFT JOIN "Mapel" m ON m.id = s.mapel_id
-        WHERE ag.tenant_id = ${f.tenantId}
-          AND s.jenis_kegiatan = 'KBM'
-          AND s.status <> 'MENDATANG'
-          AND s.tanggal >= ${f.startDate}
-          AND s.tanggal <= ${f.endDate}
-          AND UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT')
-          AND ${opExclusionSql}
-          ${kelasScopeSql}
-        GROUP BY s.kelas_id, k.nama_kelas, s.mapel_id, m.nama_mapel
+          COALESCE(SUM(es.slot_jp), 0)::int AS missed_jp
+        FROM effective_sessions es
+        LEFT JOIN "Kelas" k ON k.id = es.kelas_id
+        LEFT JOIN "Mapel" m ON m.id = es.mapel_id
+        WHERE es.resolved_status <> 'HADIR'
+        GROUP BY 1, 2, 3, 4
         ORDER BY missed_jp DESC
         LIMIT 20
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
+        ${effectiveSessionsCte}
         SELECT
-          ${truncExpr} AS bucket,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_missed,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
+          ${truncEffExpr} AS bucket,
+          COALESCE(SUM(es.slot_jp) FILTER (WHERE es.resolved_status = 'HADIR'), 0)::int AS jp_terlaksana,
+          COALESCE(SUM(es.slot_jp) FILTER (WHERE es.resolved_status <> 'HADIR'), 0)::int AS jp_missed,
+          COUNT(*) FILTER (WHERE es.resolved_status = 'HADIR')::int AS hadir_count,
           COUNT(*)::int AS total_count
-        FROM "AbsenGuru" ag
-        INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
-        LEFT JOIN "Kelas" k ON k.id = s.kelas_id
-        WHERE ag.tenant_id = ${f.tenantId}
-          AND s.jenis_kegiatan = 'KBM'
-          AND s.status <> 'MENDATANG'
-          AND s.tanggal >= ${f.startDate}
-          AND s.tanggal <= ${f.endDate}
-          AND ${opExclusionSql}
-          ${kelasScopeSql}
-        GROUP BY bucket
-        ORDER BY bucket ASC
+        FROM effective_sessions es
+        GROUP BY 1
+        ORDER BY 1 ASC
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
+        ${effectiveSessionsCte}
         SELECT
-          EXTRACT(DOW FROM (s.tanggal AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_week,
+          EXTRACT(DOW FROM (es.tanggal AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_week,
           COUNT(*)::int AS total_records,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('ALPA', 'TIDAK_HADIR', 'BELUM HADIR', 'BELUM_HADIR'))::int AS alpa_count,
-          COUNT(*) FILTER (WHERE UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT'))::int AS non_hadir_count
-        FROM "AbsenGuru" ag
-        INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
-        LEFT JOIN "Kelas" k ON k.id = s.kelas_id
-        WHERE ag.tenant_id = ${f.tenantId}
-          AND s.jenis_kegiatan = 'KBM'
-          AND s.status <> 'MENDATANG'
-          AND s.tanggal >= ${f.startDate}
-          AND s.tanggal <= ${f.endDate}
-          AND ${opExclusionSql}
-          ${kelasScopeSql}
-        GROUP BY day_of_week
-        ORDER BY day_of_week ASC
+          COUNT(*) FILTER (WHERE es.resolved_status = 'ALPA')::int AS alpa_count,
+          COUNT(*) FILTER (WHERE es.resolved_status <> 'HADIR')::int AS non_hadir_count
+        FROM effective_sessions es
+        GROUP BY 1
+        ORDER BY 1 ASC
       `),
     ]);
 
