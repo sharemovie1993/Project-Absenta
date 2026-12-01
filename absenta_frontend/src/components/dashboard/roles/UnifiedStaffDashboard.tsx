@@ -204,6 +204,19 @@ export const UnifiedStaffDashboard: React.FC = () => {
   const isFasilitatorP5Actual = isFasilitatorP5 || Boolean(myP5ProjectsRes?.data && myP5ProjectsRes.data.length > 0);
   const p5ProjectCount = Math.max(fasilitatorP5Count || 0, myP5ProjectsRes?.data?.length || 0);
 
+  // Query Mandat Delegasi Ketua Koperasi (Real-time agar role non-koperasi langsung dapat akses Dashboard Koperasi)
+  const { data: myCoopDelegation } = useQuery({
+    queryKey: ['cooperative-my-delegation', user?.id],
+    queryFn: async () => {
+      const { default: api } = await import('@/lib/axiosInstance');
+      const res = await api.get('/cooperative/settings/my-delegation').catch(() => null);
+      return res?.data?.data || null;
+    },
+    enabled: !!user?.id && !isAdmin && !isKoperasiHead,
+    staleTime: 60 * 1000,
+  });
+  const isDelegatedChairman = Boolean(myCoopDelegation?.isDelegated);
+
   const guruId = teacherIdentity.id || user?.guru_profile?.id || guruProfile?.id;
   const [isScanSosialisasiOpen, setIsScanSosialisasiOpen] = useState(false);
 
@@ -1082,12 +1095,15 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 4.6 Koperasi (Pengurus: Dashboard Koperasi, Non-Pengurus: Koperasi Saya)
-    const isPengurusKoperasi = Boolean((isKoperasi || isKoperasiHead || isKoperasiFinance || isKoperasiSecretary || isKoperasiAuditor || isKoperasiStore || (isAdminRole && !isKepsek) || can('coop.pos.access') || can('coop.manage')) && !isKepsek);
+    // 4.6 Koperasi (Pengurus / Penerima Delegasi Ketua: Dashboard Koperasi, Non-Pengurus: Koperasi Saya)
+    const isPengurusKoperasi = Boolean(
+      isDelegatedChairman ||
+      ((isKoperasi || isKoperasiHead || isKoperasiFinance || isKoperasiSecretary || isKoperasiAuditor || isKoperasiStore || (isAdminRole && !isKepsek) || can('coop.pos.access') || can('coop.manage')) && !isKepsek)
+    );
     if (isPengurusKoperasi) {
       list.push({ 
         id: 'koperasi', 
-        label: 'Dashboard Koperasi', 
+        label: isDelegatedChairman && !isKoperasiHead ? 'Koperasi (Delegasi)' : 'Dashboard Koperasi', 
         icon: ShoppingCart, 
       });
     } else if (!isKepsek) {
@@ -1227,6 +1243,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isSarpras,
     isHubin,
     isKoperasi,
+    isDelegatedChairman,
     isKoperasiHead,
     isKoperasiFinance,
     isKoperasiSecretary,
@@ -1299,7 +1316,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (activeTab === 'bkk' && (isBkk || isHubin || isAdminRole || can('bkk.view') || can('bkk.manage') || can('hubin.view'))) return;
     if (activeTab === 'toolman' && (isToolman || isKabeng || isAdminRole || can('sarpras.view') || can('sarpras.manage'))) return;
     if (activeTab === 'ekskul' && (isPembinaEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
-    if (activeTab === 'koperasi' && (isKoperasi || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
+    if (activeTab === 'koperasi' && (isKoperasi || isDelegatedChairman || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
     if (activeTab === 'satpam' && (hasGerbangDuty || isGerbang || isPureGerbangStaff || isAdminRole || can('attendance.gate.scan'))) return;
 
     // Tunggu sampai tabs siap sebelum melakukan fallback

@@ -77,6 +77,15 @@ export function useCapabilities() {
     const isKoperasiStore = userPositions.includes('MANAJER_TOKO_KOPERASI');
     const isKoperasiAuditor = userPositions.includes('PENGAWAS_KOPERASI');
 
+    const hasCoopManagementCap = caps.some((c) => {
+      const s = String(c || '');
+      return (
+        (s.startsWith('cooperative.') && !s.startsWith('cooperative.member.self')) ||
+        s === 'coop.pos.access' ||
+        s === 'coop.manage'
+      );
+    });
+
     const isKoperasi =
       userPositions.includes('KOPERASI') ||
       userPositions.some(p => p.includes('KOPERASI')) ||
@@ -85,6 +94,7 @@ export function useCapabilities() {
       isKoperasiSecretary ||
       isKoperasiStore ||
       isKoperasiAuditor ||
+      hasCoopManagementCap ||
       can('cooperative.dashboard.view') ||
       can('cooperative.members.view') ||
       can('cooperative.pos.access');

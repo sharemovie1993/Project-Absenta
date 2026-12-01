@@ -13,6 +13,7 @@ import {
     CHAIRMAN_DELEGATION_GROUPS,
     CHAIRMAN_CAPABILITY_SET,
     parseChairmanDelegationConfig,
+    resolveDelegatedChairmanCapabilities,
 } from './chairman-delegation';
 
 export default async function settingsRoutes(fastify: any) {
@@ -226,6 +227,65 @@ export default async function settingsRoutes(fastify: any) {
         }
         return true;
     };
+
+    // GET /cooperative/settings/my-delegation
+    // Ringan & tanpa requireCapability khusus agar user penerima delegasi (termasuk role non-koperasi)
+    // langsung memperoleh daftar capability & status Mandat Delegasi Ketua secara real-time di sidebar.
+    fastify.get('/my-delegation', async (req: any, reply: any) => {
+        try {
+            const tenantId = getTenantId(req);
+            const userId = req.user?.id || req.user?.userId || req.user?.user_id;
+            if (!tenantId || !userId) {
+                return reply.send({
+                    success: true,
+                    data: { isDelegated: false, mode: 'ALL', delegatedCapabilities: [], notes: '' },
+                });
+            }
+
+            const now = new Date();
+            const [cfg, assignments] = await Promise.all([
+                prisma.config.findFirst({
+                    where: { tenant_id: tenantId, key: CHAIRMAN_DELEGATION_CONFIG_KEY },
+                    select: { value: true },
+                }),
+                prisma.organizationalAssignment.findMany({
+                    where: {
+                        tenant_id: tenantId,
+                        user_id: String(userId),
+                        is_active: true,
+                        AND: [
+                            { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+                            { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+                        ],
+                    },
+                    include: { Position: { select: { code: true } } },
+                }),
+            ]);
+
+            const parsed = parseChairmanDelegationConfig(cfg?.value);
+            const userPosCodes = assignments
+                .map((a: any) => String(a.Position?.code || '').trim().toUpperCase())
+                .filter(Boolean);
+
+            const delegatedCapabilities = resolveDelegatedChairmanCapabilities(parsed, userPosCodes);
+            return reply.send({
+                success: true,
+                data: {
+                    isDelegated: delegatedCapabilities.length > 0,
+                    mode: parsed.mode,
+                    delegatedCapabilities,
+                    notes: parsed.notes || '',
+                    updatedByName: parsed.updatedByName,
+                    updatedAt: parsed.updatedAt,
+                },
+            });
+        } catch {
+            return reply.send({
+                success: true,
+                data: { isDelegated: false, mode: 'ALL', delegatedCapabilities: [], notes: '' },
+            });
+        }
+    });
 
     // GET /cooperative/settings/delegation
     fastify.get(

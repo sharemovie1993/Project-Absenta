@@ -86,7 +86,34 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
     isKoperasiAuditor,
   } = useCapabilities();
 
-  const canCoopCap = useCallback(
+  // Layer Khusus Delegasi Ketua Koperasi (Real-time tanpa wajib logout/login ulang)
+  const { data: myDelegation } = useQuery<{
+    isDelegated: boolean;
+    mode: 'ALL' | 'CUSTOM';
+    delegatedCapabilities: string[];
+    notes?: string;
+    updatedByName?: string;
+  } | null>({
+    queryKey: ['cooperative-my-delegation'],
+    queryFn: async () => {
+      try {
+        const res = await api.get('/cooperative/settings/my-delegation');
+        return res.data?.data || null;
+      } catch {
+        return null;
+      }
+    },
+    enabled: !isAdmin && !isKoperasiHead,
+    staleTime: 60 * 1000,
+  });
+
+  const isDelegatedChairman = Boolean(myDelegation?.isDelegated && !isKoperasiHead);
+  const delegatedCapSet = useMemo(
+    () => new Set<string>(myDelegation?.delegatedCapabilities || []),
+    [myDelegation?.delegatedCapabilities]
+  );
+
+  const canBaseCoopCap = useCallback(
     (capability: string) => {
       if (isAdmin) return true;
       if (can(capability)) return true;
@@ -129,6 +156,15 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
     [isAdmin, can, isKoperasiHead, isKoperasiFinance, isKoperasiSecretary, isKoperasiStore]
   );
 
+  const canCoopCap = useCallback(
+    (capability: string) => {
+      if (canBaseCoopCap(capability)) return true;
+      if (delegatedCapSet.has(capability)) return true;
+      return false;
+    },
+    [canBaseCoopCap, delegatedCapSet]
+  );
+
   // Identitas Jabatan Koperasi Dinamis (1 Unified Capability-Driven Shell)
   const koperasiIdentity = useMemo(() => {
     const activeRoles: string[] = [];
@@ -142,6 +178,7 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
       isKoperasiAuditor &&
       !isAdmin &&
       !isKoperasiHead &&
+      !isDelegatedChairman &&
       !isKoperasiFinance &&
       !isKoperasiSecretary &&
       !isKoperasiStore;
@@ -492,10 +529,25 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
               <div className="pt-2 border-t border-white/20 flex items-center justify-between text-[11px] text-white/80 relative z-10">
                 <span className="font-medium text-emerald-100">Jabatan</span>
                 <span className="font-bold text-white font-mono text-[10px] bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-md truncate max-w-[120px]">
-                  {koperasiIdentity.sidebarCode}
+                  {isDelegatedChairman ? 'DELEGASI KETUA' : koperasiIdentity.sidebarCode}
                 </span>
               </div>
             </div>
+
+            {/* Layer Khusus Banner Mandat Delegasi Ketua */}
+            {isDelegatedChairman && (
+              <div className="p-2.5 rounded-2xl bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 space-y-1">
+                <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Mandat Delegasi Ketua</span>
+                </div>
+                <p className="text-[10px] text-indigo-600/85 dark:text-indigo-300/80 leading-relaxed">
+                  {myDelegation?.mode === 'ALL'
+                    ? 'Akses penuh seluruh menu manajemen Ketua Koperasi aktif.'
+                    : `${myDelegation?.delegatedCapabilities?.length || 0} wewenang khusus Ketua Koperasi aktif.`}
+                </p>
+              </div>
+            )}
 
             {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
             <AcademicFilterToolbar
