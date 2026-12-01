@@ -689,6 +689,18 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'academic.teachers.view.list',
     'academic.teaching.view',
     'academic.teaching.rekap',
+
+    // Pengelolaan Langganan & Tagihan Modul Hubin
+    'billing.my.subscription.view',
+    'billing.my.subscription.create',
+    'billing.my.subscription.upgrade',
+    'billing.subscriptions.view.active',
+    'billing.subscriptions.view.available',
+    'billing.subscriptions.choose.plan',
+    'billing.invoices.view.list',
+    'billing.invoices.view.detail',
+    'billing.invoices.view',
+    'billing.invoices.pay',
   ],
 
   // BKK (Ketua Bursa Kerja Khusus)

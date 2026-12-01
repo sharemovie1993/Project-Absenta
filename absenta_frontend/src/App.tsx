@@ -1319,7 +1319,7 @@ function App() {
                     } />
                     {/* Billing & Service Center Canonical Routes */}
                     <Route path="/billing/checkout" element={
-                      <ProtectedRoute requiredCapability="billing.my.subscription.create">
+                      <ProtectedRoute requiredCapability={['billing.my.subscription.create', 'billing.my.subscription.upgrade', 'billing.subscriptions.choose.plan', 'billing.invoices.pay']}>
                         <CheckoutPage />
                       </ProtectedRoute>
                     } />
