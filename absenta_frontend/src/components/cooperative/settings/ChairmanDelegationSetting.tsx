@@ -82,9 +82,11 @@ export const ChairmanDelegationSetting: React.FC = () => {
   }, [data]);
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (overrideEnabled?: boolean) => {
+      const effectiveEnabled =
+        typeof overrideEnabled === 'boolean' ? overrideEnabled : enabled;
       const res = await api.put('/cooperative/settings/delegation', {
-        enabled,
+        enabled: effectiveEnabled,
         targetPositions,
         mode,
         capabilities: selectedCaps,
@@ -95,6 +97,7 @@ export const ChairmanDelegationSetting: React.FC = () => {
     onSuccess: (res) => {
       toast.success(res?.message || 'Konfigurasi delegasi Ketua Koperasi berhasil disimpan.');
       queryClient.invalidateQueries({ queryKey: ['coop-chairman-delegation'] });
+      queryClient.invalidateQueries({ queryKey: ['cooperative-my-delegation'] });
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal menyimpan konfigurasi delegasi.');
@@ -140,18 +143,26 @@ export const ChairmanDelegationSetting: React.FC = () => {
     });
   };
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitWithState = (forceEnable?: boolean) => {
     if (!isChairman) return;
-    if (enabled && targetPositions.length === 0) {
+    const effectiveEnabled = typeof forceEnable === 'boolean' ? forceEnable : enabled;
+    if (effectiveEnabled && targetPositions.length === 0) {
       toast.error('Pilih minimal satu posisi penerima delegasi.');
       return;
     }
-    if (enabled && mode === 'CUSTOM' && selectedCaps.length === 0) {
+    if (effectiveEnabled && mode === 'CUSTOM' && selectedCaps.length === 0) {
       toast.error('Pilih minimal satu hak akses pada mode Kustomisasi.');
       return;
     }
-    saveMutation.mutate();
+    if (typeof forceEnable === 'boolean') {
+      setEnabled(forceEnable);
+    }
+    saveMutation.mutate(effectiveEnabled);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitWithState();
   };
 
   if (isLoading) {
@@ -497,16 +508,67 @@ export const ChairmanDelegationSetting: React.FC = () => {
           />
         </div>
 
-        {isChairman && (
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="inline-flex items-center gap-2"
+        {isChairman && targetPositions.length > 0 && !enabled && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <div>
+                <p className="font-bold">Saklar Delegasi Masih NONAKTIF</p>
+                <p className="mt-0.5 opacity-90">
+                  Anda sudah memilih <strong>{targetPositions.length} posisi penerima</strong>, tetapi
+                  menu Ketua belum akan tampil pada penerima sebelum delegasi diaktifkan.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEnabled(true)}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0 transition cursor-pointer"
             >
-              <Save className="w-4 h-4" />
-              <span>{saveMutation.isPending ? 'Menyimpan...' : 'Simpan Pengaturan Delegasi'}</span>
-            </Button>
+              Nyalakan Saklar
+            </button>
+          </div>
+        )}
+
+        {isChairman && (
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
+            {targetPositions.length > 0 && !enabled ? (
+              <>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={saveMutation.isPending}
+                  className="inline-flex items-center gap-2"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saveMutation.isPending ? 'Menyimpan...' : 'Simpan (Tetap Nonaktif)'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  disabled={saveMutation.isPending}
+                  onClick={() => submitWithState(true)}
+                  className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{saveMutation.isPending ? 'Mengaktifkan...' : 'Aktifkan & Simpan Delegasi'}</span>
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="submit"
+                disabled={saveMutation.isPending}
+                className="inline-flex items-center gap-2"
+              >
+                <Save className="w-4 h-4" />
+                <span>
+                  {saveMutation.isPending
+                    ? 'Menyimpan...'
+                    : enabled
+                      ? 'Simpan & Aktifkan Delegasi'
+                      : 'Simpan Pengaturan Delegasi'}
+                </span>
+              </Button>
+            )}
           </div>
         )}
       </div>
