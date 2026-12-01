@@ -158,8 +158,9 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
     let applicableSubs = remoteSubs;
     if (slug) {
       const matched = remoteSubs.filter((s: any) => {
-        const sn = String(s.school_name || '').toLowerCase();
-        return sn.includes(`|${slug}`) || sn.endsWith(`|${slug}`) || sn === slug;
+        const sn = String(s.school_name || '').toLowerCase().trim();
+        const pipeParts = sn.split('|').map((part: string) => part.trim());
+        return sn === slug || pipeParts.includes(slug);
       });
       if (matched.length > 0) {
         applicableSubs = matched;

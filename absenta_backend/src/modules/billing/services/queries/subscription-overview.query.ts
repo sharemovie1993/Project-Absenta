@@ -349,9 +349,9 @@ export async function getInvoicesByTenantQuery(_tenantId: string) {
           .map((l: any) => l.id);
 
         rawInvoices = rawInvoices.filter((inv: any) => {
-          const invSchool = String(inv.school_name || inv.schoolName || '').toLowerCase();
+          const invSchool = String(inv.school_name || inv.schoolName || '').toLowerCase().trim();
           const matchLicense = tenantLicenses.includes(inv.license_id);
-          const matchSlug = slug && (invSchool === slug || invSchool.includes(`|${slug}`) || invSchool.endsWith(`|${slug}`));
+          const matchSlug = slug && (invSchool === slug || invSchool.split('|').map((p: string) => p.trim()).includes(slug));
           const matchName = tenantName && (invSchool === tenantName || invSchool.includes(tenantName));
           return matchLicense || matchSlug || matchName;
         });
@@ -443,9 +443,9 @@ export async function getPaymentsByTenantQuery(_tenantId: string) {
           .map((l: any) => l.id);
 
         rawInvoices = rawInvoices.filter((inv: any) => {
-          const invSchool = String(inv.school_name || inv.schoolName || '').toLowerCase();
+          const invSchool = String(inv.school_name || inv.schoolName || '').toLowerCase().trim();
           const matchLicense = tenantLicenses.includes(inv.license_id);
-          const matchSlug = slug && (invSchool === slug || invSchool.includes(`|${slug}`) || invSchool.endsWith(`|${slug}`));
+          const matchSlug = slug && (invSchool === slug || invSchool.split('|').map((p: string) => p.trim()).includes(slug));
           const matchName = tenantName && (invSchool === tenantName || invSchool.includes(tenantName));
           return matchLicense || matchSlug || matchName;
         });
