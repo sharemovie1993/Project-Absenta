@@ -241,13 +241,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
   };
 
   const baseTotal = getTotalAmount();
+  const totalQty = items.reduce((sum, i) => sum + i.qty, 0);
   const selectedChannelObj = paymentChannels.find((c) => c.code === selectedChannelCode);
   const estimatedChannelFee = selectedChannelObj
     ? Math.round(Number(selectedChannelObj.fee_flat || 0) + (baseTotal * Number(selectedChannelObj.fee_percent || 0)) / 100)
     : 0;
+  const estimatedGrandTotal = baseTotal + estimatedChannelFee;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-sm transition-opacity animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[70] overflow-hidden bg-slate-900/50 dark:bg-slate-950/70 backdrop-blur-sm transition-opacity animate-in fade-in duration-200">
       <div className="absolute inset-0" onClick={() => setCartOpen(false)} />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
@@ -455,22 +457,40 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex-1">
-                          <span className={`inline-block text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full mb-1.5 ${
-                            item.type === 'HARDWARE_PERIPHERAL'
-                              ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30'
-                              : item.type === 'PHYSICAL_SERVICE'
-                              ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
-                              : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30'
-                          }`}>
-                            {item.type === 'HARDWARE_PERIPHERAL'
-                              ? 'Hardware Fisik'
-                              : item.type === 'PHYSICAL_SERVICE'
-                              ? 'Jasa & Kartu'
-                              : 'Lisensi Digital'}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                            <span className={`inline-block text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full ${
+                              item.type === 'HARDWARE_PERIPHERAL'
+                                ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-500/30'
+                                : item.type === 'PHYSICAL_SERVICE'
+                                ? 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
+                                : 'bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-500/30'
+                            }`}>
+                              {item.type === 'HARDWARE_PERIPHERAL'
+                                ? 'Hardware Fisik'
+                                : item.type === 'PHYSICAL_SERVICE'
+                                ? 'Jasa & Kartu'
+                                : 'Lisensi Digital'}
+                            </span>
+                            {(item.billingPeriod || item.type === 'SOFTWARE_ONETIME' || item.type === 'SOFTWARE_SUBSCRIPTION') && (
+                              <span className="inline-block text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-700/70 text-slate-600 dark:text-slate-300">
+                                {item.billingPeriod || (item.type === 'SOFTWARE_ONETIME' ? 'Sekali Beli' : 'Langganan Aktif')}
+                              </span>
+                            )}
+                          </div>
                           <h4 className="font-semibold text-sm text-slate-900 dark:text-slate-100 leading-snug">{item.name}</h4>
-                          <div className="text-xs text-indigo-600 dark:text-indigo-400 font-bold mt-1">
+                          {item.features && item.features.length > 0 && (
+                            <ul className="mt-1.5 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                              {item.features.slice(0, 3).map((feat, idx) => (
+                                <li key={idx} className="flex items-start gap-1.5 leading-snug">
+                                  <span className="text-indigo-500 dark:text-indigo-400 mt-0.5">•</span>
+                                  <span>{feat}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <div className="text-xs text-indigo-600 dark:text-indigo-400 font-bold mt-1.5">
                             Rp {(item.price ?? 0).toLocaleString('id-ID')}
+                            {item.billingPeriod ? <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400"> / {item.billingPeriod}</span> : null}
                           </div>
                         </div>
 
@@ -667,7 +687,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                       {/* Convenience Store / Retail Group */}
                       {paymentChannels.filter(c => c.group === 'Convenience Store').length > 0 && (
                         <div className="space-y-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
                             Gerai Retail (Alfamart / Indomaret)
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -678,8 +698,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                                 onClick={() => setSelectedChannelCode(ch.code)}
                                 className={`p-2.5 rounded-xl border text-left text-xs transition-all flex items-center gap-2.5 ${
                                   selectedChannelCode === ch.code
-                                    ? 'bg-indigo-600/20 border-indigo-500 text-white font-semibold ring-1 ring-indigo-500/50'
-                                    : 'bg-slate-800/40 border-slate-700/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800/80'
+                                    ? 'bg-indigo-50 dark:bg-indigo-600/20 border-indigo-500 text-indigo-900 dark:text-white font-semibold ring-1 ring-indigo-500/50'
+                                    : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800/80'
                                 }`}
                               >
                                 {ch.icon_url ? (
@@ -693,7 +713,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                                 )}
                                 <div className="min-w-0 flex-1">
                                   <div className="truncate font-medium">{ch.name}</div>
-                                  <div className="text-[10px] text-slate-400">Kasir Toko Terdekat</div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">Kasir Toko Terdekat</div>
                                 </div>
                               </button>
                             ))}
@@ -721,7 +741,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
             <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90 backdrop-blur space-y-4">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                  <span>Subtotal Produk ({items.length} item)</span>
+                  <span>Subtotal Produk ({totalQty} Item)</span>
                   <span className="text-slate-900 dark:text-slate-200 font-medium">Rp {getCartSubtotal().toLocaleString('id-ID')}</span>
                 </div>
 
@@ -735,13 +755,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onCheckoutSuccess }) => 
                 {estimatedChannelFee > 0 && (
                   <div className="flex justify-between text-slate-500 dark:text-slate-400">
                     <span>Biaya Channel ({selectedChannelObj?.name || selectedChannelCode})</span>
-                    <span className="text-slate-700 dark:text-slate-300 font-medium">± Rp {estimatedChannelFee.toLocaleString('id-ID')} (sesuai aturan channel)</span>
+                    <span className="text-slate-700 dark:text-slate-300 font-medium">± Rp {estimatedChannelFee.toLocaleString('id-ID')}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-sm font-bold text-slate-900 dark:text-white pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <span>Total Tagihan Pembayaran</span>
-                  <span className="text-indigo-600 dark:text-indigo-400 text-base">Rp {baseTotal.toLocaleString('id-ID')}</span>
+                  <span>{estimatedChannelFee > 0 ? 'Estimasi Total Tagihan' : 'Total Tagihan Pembayaran'}</span>
+                  <span className="text-indigo-600 dark:text-indigo-400 text-base">Rp {estimatedGrandTotal.toLocaleString('id-ID')}</span>
                 </div>
               </div>
 
