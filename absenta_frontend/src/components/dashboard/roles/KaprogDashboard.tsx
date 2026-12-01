@@ -78,6 +78,12 @@ import {
   getKaprogNavTabs
 } from './kaprog/kaprogNavigation.config';
 
+const HolisticAnalyticsDualTab = React.lazy(() =>
+  import('@/components/dashboard/analytics/HolisticAnalyticsDualTab').then((m) => ({
+    default: m.HolisticAnalyticsDualTab,
+  }))
+);
+
 export interface KaprogDashboardProps {
   user?: {
     id?: string;
@@ -104,7 +110,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
   // Active Tab State (beranda | siswa | pkl | ploting_pkl | presensi_pkl | nilai_pkl | ploting_penguji | sidang_pkl | kehadiran | pelanggaran | prestasi | guru | sarana | ukk | rapor)
   const [activeTab, setActiveTab] = useState<KaprogTabId>(() => {
     if (subtabParam === 'sidang_pkl') return 'nilai_pkl';
-    if (subtabParam && ['beranda', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(subtabParam)) {
+    if (subtabParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(subtabParam)) {
       return subtabParam;
     }
     return 'beranda';
@@ -117,7 +123,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
 
   useEffect(() => {
     const effectiveParam = subtabParam === 'sidang_pkl' ? 'nilai_pkl' : subtabParam;
-    if (effectiveParam && ['beranda', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(effectiveParam)) {
+    if (effectiveParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(effectiveParam)) {
       setActiveTab((curr) => {
         if (curr !== effectiveParam) return effectiveParam;
         return curr;
@@ -569,6 +575,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'beranda': return 'Pusat Kendali';
+      case 'analitik': return 'Analitik Jurusan';
       case 'siswa': return 'Data Siswa';
       case 'pkl': return 'Formulasi TP DUDI';
       case 'ploting_pkl': return 'Ploting Siswa PKL';
@@ -1011,6 +1018,17 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                   tahunAjaran={academic.activeYear}
                   semesterId={academic.selectedSemester}
                 />
+              </div>
+            )}
+
+            {visitedTabs.has('analitik') && (
+              <div
+                key="tab-analitik"
+                className={cn('w-full', activeTab === 'analitik' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                  <HolisticAnalyticsDualTab defaultScope="1M" fixedJurusanId={resolvedJurusan?.id} />
+                </React.Suspense>
               </div>
             )}
 

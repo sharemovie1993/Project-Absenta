@@ -62,6 +62,7 @@ export const WALAS_CATEGORIES: UniversalSubtabCategory[] = [
 export const WALAS_SUBTABS_BASE: WalasTabDefinition[] = [
   // 👥 KATEGORI 1: ROMBEL & AKADEMIK
   { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', category: 'akademik', icon: LayoutDashboard, targetPath: '/dashboard?tab=binaan&subtab=ringkasan', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
+  { id: 'analitik', label: 'Analitik Kelas', shortLabel: 'Analitik', category: 'akademik', icon: Award, targetPath: '/dashboard?tab=binaan&subtab=analitik', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'siswa', label: 'Siswa', shortLabel: 'Siswa', category: 'akademik', icon: Users, targetPath: '/dashboard?tab=binaan&subtab=siswa', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'cek-dapodik', label: 'Cek Dapodik', shortLabel: 'Dapodik', category: 'akademik', icon: GitCompare, targetPath: '/dashboard?tab=binaan&subtab=cek-dapodik', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
   { id: 'struktur', label: 'Struktur', shortLabel: 'Struktur', category: 'akademik', icon: Shield, targetPath: '/dashboard?tab=binaan&subtab=struktur', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },

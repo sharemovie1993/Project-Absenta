@@ -36,16 +36,6 @@ import type { KepsekTabId } from '../types';
 const DailyExecutiveBriefingModal = lazy(
   () => import('@/components/reporting/daily-briefing/DailyExecutiveBriefingModal')
 );
-const StudentHolisticAnalyticsView = lazy(() =>
-  import('@/components/dashboard/analytics/StudentHolisticAnalyticsView').then((m) => ({
-    default: m.StudentHolisticAnalyticsView,
-  }))
-);
-const TeacherHolisticAnalyticsView = lazy(() =>
-  import('@/components/dashboard/analytics/TeacherHolisticAnalyticsView').then((m) => ({
-    default: m.TeacherHolisticAnalyticsView,
-  }))
-);
 
 export interface KepsekRingkasanTabProps {
   stats: any;
@@ -72,7 +62,6 @@ export const KepsekRingkasanTab: React.FC<KepsekRingkasanTabProps> = React.memo(
 }) => {
   const navigate = useNavigate();
   const [isBriefingOpen, setIsBriefingOpen] = useState(false);
-  const [holisticMode, setHolisticMode] = useState<'student' | 'teacher'>('student');
 
   const guruAttendance = useMemo(
     () => (stats?.total_guru ? Math.round((stats.guru_hadir / stats.total_guru) * 100) : 0),
@@ -314,44 +303,6 @@ export const KepsekRingkasanTab: React.FC<KepsekRingkasanTabProps> = React.memo(
           </div>
         )}
       </HubCard>
-
-      {/* ─── ANALITIK HOLISTIK SEKOLAH (OBJEK SISWA & OBJEK GURU) ─── */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 w-fit shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setHolisticMode('student')}
-            className={cn(
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-              holisticMode === 'student'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            )}
-          >
-            Analitik Kondisi Siswa
-          </button>
-          <button
-            type="button"
-            onClick={() => setHolisticMode('teacher')}
-            className={cn(
-              'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-              holisticMode === 'teacher'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-            )}
-          >
-            Analitik Kondisi Guru
-          </button>
-        </div>
-
-        <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
-          {holisticMode === 'student' ? (
-            <StudentHolisticAnalyticsView defaultScope="1M" />
-          ) : (
-            <TeacherHolisticAnalyticsView defaultScope="1M" />
-          )}
-        </Suspense>
-      </div>
     </div>
   );
 });

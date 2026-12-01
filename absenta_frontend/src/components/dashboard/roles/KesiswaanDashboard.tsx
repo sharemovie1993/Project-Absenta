@@ -45,6 +45,11 @@ import { KesiswaanRekapTab } from './kesiswaan/tabs/KesiswaanRekapTab';
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
 const TenantAttendanceForm = React.lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
 const JadwalKegiatanView = React.lazy(() => import('@/components/attendance/kegiatan/JadwalKegiatanView'));
+const StudentHolisticAnalyticsView = React.lazy(() =>
+  import('@/components/dashboard/analytics/StudentHolisticAnalyticsView').then((m) => ({
+    default: m.StudentHolisticAnalyticsView,
+  }))
+);
 
 export interface KesiswaanDashboardProps {
   user?: {
@@ -62,6 +67,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
 
   const validTabs: KesiswaanTabId[] = [
     'ringkasan',
+    'analitik',
     'pelanggaran',
     'prestasi',
     'dhuha',
@@ -488,6 +494,26 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
                 }
               >
                 <TenantAttendanceForm hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: ANALITIK HOLISTIK SISWA (AKADEMIK & NON-AKADEMIK) */}
+          {visitedTabs.has('analitik') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'analitik'}
+              className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Analitik Kondisi Siswa...</span>
+                  </div>
+                }
+              >
+                <StudentHolisticAnalyticsView defaultScope="1M" />
               </Suspense>
             </div>
           )}

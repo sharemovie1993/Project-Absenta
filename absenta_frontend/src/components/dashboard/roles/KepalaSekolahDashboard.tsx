@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   LayoutDashboard,
   Settings2,
+  BarChart3,
 } from 'lucide-react';
 import { Loader } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -52,6 +53,11 @@ import { KepsekSarprasTab } from './kepsek/tabs/KepsekSarprasTab';
 import { KepsekHubinTab } from './kepsek/tabs/KepsekHubinTab';
 import { KepsekTuTab } from './kepsek/tabs/KepsekTuTab';
 const TenantAttendanceForm = lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
+const HolisticAnalyticsDualTab = lazy(() =>
+  import('@/components/dashboard/analytics/HolisticAnalyticsDualTab').then((m) => ({
+    default: m.HolisticAnalyticsDualTab,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -70,7 +76,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'kbm', 'kesiswaan', 'bk', 'sarpras', 'hubin', 'tu', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'bk', 'sarpras', 'hubin', 'tu', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -251,6 +257,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         icon: Award,
       },
       {
+        id: 'analitik',
+        label: 'Analitik Holistik',
+        shortLabel: 'Analitik',
+        icon: BarChart3,
+        badge: '360°',
+        badgeColor: 'bg-indigo-600 text-white',
+      },
+      {
         id: 'kbm',
         label: 'KBM',
         shortLabel: 'KBM',
@@ -334,6 +348,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Pengawasan Eksekutif';
+      case 'analitik': return 'Analitik Holistik Siswa & Guru';
       case 'kbm': return 'Pengawasan KBM';
       case 'kesiswaan': return 'Pengawasan Kesiswaan';
       case 'bk': return 'Pengawasan Konseling';
@@ -571,6 +586,26 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
               className={cn('w-full min-w-0', activeTab === 'tu' ? 'block' : 'hidden')}
             >
               <KepsekTuTab tuData={tuData} stats={stats} />
+            </div>
+          )}
+
+          {/* TAB: ANALITIK HOLISTIK (SISWA & GURU) */}
+          {visitedTabs.has('analitik') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'analitik'}
+              className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Analitik Holistik Sekolah...</span>
+                  </div>
+                }
+              >
+                <HolisticAnalyticsDualTab defaultScope="1M" />
+              </Suspense>
             </div>
           )}
 

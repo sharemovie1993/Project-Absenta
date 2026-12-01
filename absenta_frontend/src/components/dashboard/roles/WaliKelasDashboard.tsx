@@ -48,6 +48,11 @@ import { cn } from '@/lib/utils';
 const SessionManagerModule = React.lazy(() =>
   import('@/pages/attendance/ops/components/SessionManagerModule').then((m) => ({ default: m.SessionManagerModule }))
 );
+const StudentHolisticAnalyticsView = React.lazy(() =>
+  import('@/components/dashboard/analytics/StudentHolisticAnalyticsView').then((m) => ({
+    default: m.StudentHolisticAnalyticsView,
+  }))
+);
 
 export interface WaliKelasDashboardProps {
   waliKelasNama?: string;
@@ -69,7 +74,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const subtabParam = searchParams.get('subtab') as WaliKelasTabId | null;
 
   const validTabs: WaliKelasTabId[] = [
-    'ringkasan', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'rapor'
+    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'rapor'
   ];
 
   // Mobile Filter Collapsible State
@@ -212,6 +217,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Ringkasan Rombel';
+      case 'analitik': return 'Analitik Kelas Binaan';
       case 'siswa': return 'Data Siswa';
       case 'struktur': return 'Struktur Kelas';
       case 'presensi': return 'Presensi Rombel';
@@ -581,6 +587,17 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
               )}
 
 
+
+              {visitedTabs.has('analitik') && (
+                <div
+                  key="tab-analitik"
+                  className={cn('w-full', activeTab === 'analitik' ? 'block animate-in fade-in duration-100' : 'hidden')}
+                >
+                  <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                    <StudentHolisticAnalyticsView defaultScope="1M" fixedKelasId={activeKelasId} />
+                  </React.Suspense>
+                </div>
+              )}
 
               {visitedTabs.has('rapor') && (
                 <div

@@ -3,6 +3,7 @@ import type { BpbkDashboardStats } from '@/api/bpbk.api';
 
 export type BpbkTabId =
   | 'ringkasan'
+  | 'analitik'
   | 'cases'
   | 'konseling'
   | 'pemanggilan'

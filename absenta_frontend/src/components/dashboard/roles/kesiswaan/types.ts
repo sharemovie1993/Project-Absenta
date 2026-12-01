@@ -2,6 +2,7 @@ import React from 'react';
 
 export type KesiswaanTabId =
   | 'ringkasan'
+  | 'analitik'
   | 'pelanggaran'
   | 'prestasi'
   | 'dhuha'

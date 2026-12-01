@@ -67,6 +67,7 @@ export const KAPROG_CATEGORIES: UniversalSubtabCategory[] = [
 export const KAPROG_SUBTABS_BASE: KaprogTabDefinition[] = [
   // Kategori 1: MANAJEMEN JURUSAN
   { id: 'beranda', label: 'Ringkasan', shortLabel: 'Ringkasan', category: 'jurusan', icon: LayoutDashboard, targetPath: '/dashboard?tab=kaprog&subtab=beranda', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
+  { id: 'analitik', label: 'Analitik', shortLabel: 'Analitik', category: 'jurusan', icon: Award, targetPath: '/dashboard?tab=kaprog&subtab=analitik', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'siswa', label: 'Siswa', shortLabel: 'Siswa', category: 'jurusan', icon: GraduationCap, targetPath: '/dashboard?tab=kaprog&subtab=siswa', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'guru', label: 'Guru', shortLabel: 'Guru', category: 'jurusan', icon: Users, targetPath: '/dashboard?tab=kaprog&subtab=guru', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'sarana', label: 'Sarana', shortLabel: 'Sarana', category: 'jurusan', icon: Wrench, targetPath: '/dashboard?tab=kaprog&subtab=sarana', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },

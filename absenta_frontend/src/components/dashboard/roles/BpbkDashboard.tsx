@@ -53,6 +53,11 @@ const PelanggaranPage = lazy(() => import('@/pages/kesiswaan/PelanggaranPage'));
 const PrestasiView = lazy(() =>
   import('@/components/kesiswaan/prestasi').then((m) => ({ default: m.PrestasiView }))
 );
+const StudentHolisticAnalyticsView = lazy(() =>
+  import('@/components/dashboard/analytics/StudentHolisticAnalyticsView').then((m) => ({
+    default: m.StudentHolisticAnalyticsView,
+  }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -70,6 +75,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
 
   const validTabs: BpbkTabId[] = [
     'ringkasan',
+    'analitik',
     'cases',
     'konseling',
     'pemanggilan',
@@ -217,6 +223,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Pusat Kendali';
+      case 'analitik': return 'Analitik Kondisi Siswa';
       case 'cases': return 'Kasus Siswa';
       case 'konseling': return 'Layanan Konseling';
       case 'pemanggilan': return 'Pemanggilan Ortu';
@@ -516,6 +523,19 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'rekap' ? 'block' : 'hidden')}
               >
                 <BpbkRekapTab />
+              </div>
+            )}
+
+            {/* TAB: ANALITIK HOLISTIK SISWA (EWS & KUADRAN) */}
+            {visitedTabs.has('analitik') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'analitik'}
+                className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                  <StudentHolisticAnalyticsView defaultScope="1M" />
+                </Suspense>
               </div>
             )}
 
