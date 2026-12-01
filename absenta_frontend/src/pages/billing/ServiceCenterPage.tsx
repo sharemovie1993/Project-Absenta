@@ -578,8 +578,12 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         if (checkoutUrl && (checkoutUrl.startsWith('http://') || checkoutUrl.startsWith('https://'))) {
           window.location.href = checkoutUrl;
         } else if (invId) {
-          const fromCoop = lockedCategory === 'KOPERASI' ? '&from=cooperative' : '';
-          navigate(`/billing/checkout?invoice_id=${invId}${fromCoop}`);
+          if (hideLayout) {
+            setInlineCheckout({ invoiceId: invId });
+          } else {
+            const fromCoop = lockedCategory === 'KOPERASI' ? '&from=cooperative' : '';
+            navigate(`/billing/checkout?invoice_id=${invId}${fromCoop}`);
+          }
         } else if (hideLayout) {
           handleTabChange('invoices');
         } else {
@@ -775,6 +779,9 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
                     isLicenseServerOffline={isLicenseServerOffline}
                     lockedCategory={lockedCategory}
                     onDirectCheckout={(planId, cycle) => setInlineCheckout({ planId, cycle })}
+                    onDirectInvoice={(invoiceId) => setInlineCheckout({ invoiceId })}
+                    onGoToServices={() => handleTabChange('services')}
+                    onGoToInvoices={() => handleTabChange('invoices')}
                   />
                 </Suspense>
               </div>
@@ -791,6 +798,18 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
                     initialTokenProp={inlineCheckout.invoiceId}
                     onBack={() => {
                       setInlineCheckout(null);
+                      subQuery.refetch();
+                      invoicesQuery.refetch();
+                    }}
+                    onGoToService={() => {
+                      setInlineCheckout(null);
+                      handleTabChange('services');
+                      subQuery.refetch();
+                      invoicesQuery.refetch();
+                    }}
+                    onGoToInvoices={() => {
+                      setInlineCheckout(null);
+                      handleTabChange('invoices');
                       subQuery.refetch();
                       invoicesQuery.refetch();
                     }}

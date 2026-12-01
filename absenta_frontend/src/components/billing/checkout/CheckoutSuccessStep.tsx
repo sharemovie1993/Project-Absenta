@@ -23,12 +23,16 @@ interface CheckoutSuccessStepProps {
   invoiceDetails?: any;
   plan?: Plan | null;
   cycle?: 'MONTH' | 'YEAR';
+  onGoToService?: () => void;
+  onGoToInvoices?: () => void;
 }
 
 export const CheckoutSuccessStep: React.FC<CheckoutSuccessStepProps> = React.memo(({ 
   invoiceDetails,
   plan,
-  cycle = 'MONTH'
+  cycle = 'MONTH',
+  onGoToService,
+  onGoToInvoices,
 }) => {
   const navigate = useNavigate();
   const inv = invoiceDetails?.data || invoiceDetails;
@@ -62,6 +66,10 @@ export const CheckoutSuccessStep: React.FC<CheckoutSuccessStepProps> = React.mem
   };
 
   const handleGoToService = () => {
+    if (onGoToService) {
+      onGoToService();
+      return;
+    }
     if (isKoperasi) {
       navigate('/cooperative/dashboard?subtab=langganan');
     } else {
@@ -70,6 +78,10 @@ export const CheckoutSuccessStep: React.FC<CheckoutSuccessStepProps> = React.mem
   };
 
   const handleGoToInvoices = () => {
+    if (onGoToInvoices) {
+      onGoToInvoices();
+      return;
+    }
     if (isKoperasi) {
       navigate('/cooperative/dashboard?subtab=langganan&inner_tab=invoices');
     } else {

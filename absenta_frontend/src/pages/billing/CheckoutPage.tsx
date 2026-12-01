@@ -50,6 +50,8 @@ export interface CheckoutViewProps {
   initialCycleProp?: 'MONTH' | 'YEAR';
   initialTokenProp?: string;
   onBack?: () => void;
+  onGoToService?: () => void;
+  onGoToInvoices?: () => void;
 }
 
 function CheckoutContent({
@@ -58,6 +60,8 @@ function CheckoutContent({
   initialCycleProp,
   initialTokenProp,
   onBack,
+  onGoToService,
+  onGoToInvoices,
 }: CheckoutViewProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -582,7 +586,7 @@ function CheckoutContent({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => navigate('/services/SAAS_GROUP_PAKET_LENGKAP')}
+                onClick={() => embedded ? handleExitCheckout() : navigate('/services/SAAS_GROUP_PAKET_LENGKAP')}
                 className="rounded-xl border-amber-400 dark:border-amber-600 text-amber-900 dark:text-amber-100 hover:bg-amber-100/70 font-bold text-xs h-8 px-3 shrink-0"
               >
                 <Sparkles size={13} className="mr-1 text-amber-600" />
@@ -641,6 +645,8 @@ function CheckoutContent({
                   invoiceDetails={invoiceDetails} 
                   plan={plan}
                   cycle={cycle}
+                  onGoToService={onGoToService || (embedded ? handleExitCheckout : undefined)}
+                  onGoToInvoices={onGoToInvoices || (embedded ? handleExitCheckout : undefined)}
                 />
               </Suspense>
             )}
@@ -665,7 +671,7 @@ function CheckoutContent({
         onClose={() => setShowOverlapWarning(false)}
         activeBundle={activeBundle}
         targetModuleName={plan?.name || 'Modul Satuan'}
-        onExtendBundle={() => navigate('/services/SAAS_GROUP_PAKET_LENGKAP')}
+        onExtendBundle={() => embedded ? handleExitCheckout() : navigate('/services/SAAS_GROUP_PAKET_LENGKAP')}
         onProceedSingle={() => {
           setShowOverlapWarning(false);
           setHasConfirmedOverlap(true);

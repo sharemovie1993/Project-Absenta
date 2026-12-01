@@ -52,6 +52,9 @@ interface UnifiedCatalogProps {
   lockedCategory?: string;
   /** Handler inline checkout (saat embedded di dashboard modul agar tidak keluar ke halaman standalone) */
   onDirectCheckout?: (planId: string, cycle: 'MONTH' | 'YEAR') => void;
+  onDirectInvoice?: (invoiceId: string) => void;
+  onGoToServices?: () => void;
+  onGoToInvoices?: () => void;
 }
 
 const CATEGORY_TABS = [
@@ -78,6 +81,9 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
   isLicenseServerOffline,
   lockedCategory,
   onDirectCheckout,
+  onDirectInvoice,
+  onGoToServices,
+  onGoToInvoices,
 }) => {
   const navigate = useNavigate();
   const [selectedGroup, setSelectedGroup] = useState<any | null>(null);
@@ -174,7 +180,13 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
         if (checkoutUrl && (checkoutUrl.startsWith('http://') || checkoutUrl.startsWith('https://'))) {
           window.location.href = checkoutUrl;
         } else if (invId) {
-          navigate(`/billing/checkout?invoice_id=${invId}`);
+          if (onDirectInvoice) {
+            onDirectInvoice(invId);
+          } else {
+            navigate(`/billing/checkout?invoice_id=${invId}`);
+          }
+        } else if (onGoToInvoices) {
+          onGoToInvoices();
         } else {
           navigate('/service-center?tab=invoices');
         }
@@ -538,7 +550,7 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
             <Button
               type="button"
               variant="default"
-              onClick={() => navigate('/service-center')}
+              onClick={() => (onGoToServices ? onGoToServices() : navigate('/service-center'))}
               className="w-full sm:flex-1 rounded-xl font-bold text-xs h-9 bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs"
             >
               Lihat Modul Aktif
