@@ -34,12 +34,12 @@ export interface ProductDetailProps {
 const SIZE_ORDER = ['Micro', 'Small', 'Medium', 'Large', 'Enterprise'];
 
 const TIER_CAPACITY_INFO: Record<string, { maxUsers: number; capacityLabel: string; suitableFor: string }> = {
-  MICRO: { maxUsers: 200, capacityLabel: 's.d 200 Siswa', suitableFor: 'SD / SMP Kecil' },
-  SMALL: { maxUsers: 500, capacityLabel: 's.d 500 Siswa', suitableFor: 'SMP / SMA Sedang' },
-  MEDIUM: { maxUsers: 1000, capacityLabel: 's.d 1.000 Siswa', suitableFor: 'SMA / SMK Standar' },
-  LARGE: { maxUsers: 1500, capacityLabel: 's.d 1.500 Siswa', suitableFor: 'SMKN / SMAN Besar' },
-  ENTERPRISE: { maxUsers: 2500, capacityLabel: 's.d 2.500 Siswa', suitableFor: 'SMKN / Kampus Terbesar' },
-  ULTRA: { maxUsers: 5000, capacityLabel: 's.d 5.000 Siswa', suitableFor: 'Yayasan / Multi-Kampus' },
+  MICRO: { maxUsers: 100, capacityLabel: 's.d 100 Siswa', suitableFor: 'SD / SMP Kecil' },
+  SMALL: { maxUsers: 300, capacityLabel: 's.d 300 Siswa', suitableFor: 'SMP / SMA Sedang' },
+  MEDIUM: { maxUsers: 600, capacityLabel: 's.d 600 Siswa', suitableFor: 'SMA / SMK Standar' },
+  LARGE: { maxUsers: 1200, capacityLabel: 's.d 1.200 Siswa', suitableFor: 'SMKN / SMAN Besar' },
+  ENTERPRISE: { maxUsers: 0, capacityLabel: 'Unlimited Siswa', suitableFor: 'SMKN / Kampus Terbesar' },
+  ULTRA: { maxUsers: 0, capacityLabel: 'Unlimited Siswa', suitableFor: 'Yayasan / Multi-Kampus' },
 };
 
 const extractSizeLabel = (v: any): string => {
@@ -162,9 +162,20 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
     ? Math.max(0, (regularMonthlyPrice * 12) - displayPrice)
     : 0;
 
-  // Unit Cost Calculation per student
+  // Unit Cost Calculation per student/member (SSOT from plan device_limit / max_user)
   const currentTierKey = selectedSize.toUpperCase();
-  const currentTierInfo = TIER_CAPACITY_INFO[currentTierKey] || TIER_CAPACITY_INFO['ENTERPRISE'];
+  const fallbackTierInfo = TIER_CAPACITY_INFO[currentTierKey] || TIER_CAPACITY_INFO['ENTERPRISE'];
+  const liveSelectedLimit = selectedPlan?.device_limit ?? selectedPlan?.max_user;
+  const resolvedMaxUsers = liveSelectedLimit !== undefined && liveSelectedLimit !== null
+    ? Number(liveSelectedLimit)
+    : fallbackTierInfo.maxUsers;
+  const currentTierInfo = {
+    maxUsers: resolvedMaxUsers,
+    capacityLabel: resolvedMaxUsers > 0
+      ? `s.d ${resolvedMaxUsers.toLocaleString('id-ID')} Siswa`
+      : 'Unlimited Siswa',
+    suitableFor: fallbackTierInfo.suitableFor,
+  };
   const effectiveMonthlyPrice = selectedPeriod === 'YEAR'
     ? Math.round(displayPrice / 12)
     : displayPrice;
@@ -617,14 +628,21 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap gap-2">
-                {groupedVariants.map(([sizeLabel]) => {
+                {groupedVariants.map(([sizeLabel, sizeVariants]) => {
                   const isSelected = selectedSize.toLowerCase() === sizeLabel.toLowerCase();
                   const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
                   let academicIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
                   if (academicIdx === -1) academicIdx = 0;
                   const sizeIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === sizeLabel.toLowerCase());
                   const isLocked = group.service_code !== 'KOPERASI' && sizeIdx !== -1 && sizeIdx < academicIdx;
-                  const tierMeta = TIER_CAPACITY_INFO[sizeLabel.toUpperCase()] || { capacityLabel: 'Siswa', suitableFor: '' };
+                  const fallbackMeta = TIER_CAPACITY_INFO[sizeLabel.toUpperCase()] || { maxUsers: 0, capacityLabel: 'Siswa', suitableFor: '' };
+                  const sampleVar = sizeVariants?.[0];
+                  const rawLimit = sampleVar?.device_limit ?? sampleVar?.max_user;
+                  const limitNum = rawLimit !== undefined && rawLimit !== null ? Number(rawLimit) : fallbackMeta.maxUsers;
+                  const unitWord = isKoperasi ? 'Anggota' : 'Siswa';
+                  const capacityChipText = limitNum > 0
+                    ? `≤ ${limitNum.toLocaleString('id-ID')} ${unitWord}`
+                    : `Unlimited ${unitWord}`;
 
                   return (
                     <button
@@ -645,9 +663,7 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-black tracking-wide truncate">{sizeLabel}</div>
                         <div className={"text-[9.5px] sm:text-[10px] truncate " + (isSelected ? "text-indigo-100 font-medium" : "text-slate-400 dark:text-slate-500")}>
-                          {isKoperasi 
-                            ? tierMeta.capacityLabel.replace('s.d ', '≤ ').replace('Siswa', 'Anggota') 
-                            : tierMeta.capacityLabel.replace('s.d ', '≤ ')}
+                          {capacityChipText}
                         </div>
                       </div>
                       {isSelected && <CheckCircle2 size={13} className="text-white shrink-0" />}

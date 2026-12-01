@@ -548,7 +548,9 @@ export function ServiceDetailContent() {
                   <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 shadow-sm">
                     <div className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-2">Kapasitas Maksimal</div>
                     <div className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">
-                      {currentVariant?.max_user ? `${currentVariant.max_user} Siswa` : 'Tak Terbatas'}
+                      {currentVariant?.max_user
+                        ? `${Number(currentVariant.max_user).toLocaleString('id-ID')} ${String(currentVariant?.service_code || currentVariant?.id || '').toUpperCase().includes('KOPERASI') ? 'Anggota' : 'Siswa'}`
+                        : 'Tak Terbatas'}
                     </div>
                   </div>
                   <div className="p-6 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 shadow-sm">

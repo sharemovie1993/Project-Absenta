@@ -155,7 +155,9 @@ export const ServiceCardsGrid: React.FC<ServiceCardsGridProps> = ({
                   <div className="flex items-center gap-1 min-w-0">
                     <span className="text-[9.5px] font-bold text-slate-400 uppercase tracking-wider">Kuota:</span>
                     <span className="font-bold text-slate-900 dark:text-white truncate">
-                      {maxUser ? `${maxUser.toLocaleString('id-ID')} Siswa` : 'Unlimited'}
+                      {maxUser
+                        ? `${maxUser.toLocaleString('id-ID')} ${group.moduleKey === 'KOPERASI' || String(svc.service_code || '').toUpperCase().includes('KOPERASI') ? 'Anggota' : 'Siswa'}`
+                        : 'Unlimited'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">

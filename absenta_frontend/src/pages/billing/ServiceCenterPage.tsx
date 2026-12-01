@@ -244,16 +244,17 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         const code = String(inv.service_code || inv.serviceCode || '').toUpperCase();
         const name = String(inv.plan_name || inv.planTitle || inv.product_name || inv.Plan?.name || '').toUpperCase();
         const id = String(inv.plan_id || inv.planId || '').toUpperCase();
+        if (code.includes('PAKET_LENGKAP') || id.includes('PAKET_LENGKAP') || name.includes('PAKET LENGKAP')) {
+          return false;
+        }
         return (
           code.includes('HUBIN') ||
           code.includes('HUBUNGAN') ||
-          code.includes('PAKET_LENGKAP') ||
           name.includes('HUBUNGAN INDUSTRI') ||
           name.includes('HUBIN') ||
           name.includes('PKL') ||
           id.includes('HUBIN') ||
-          id.includes('HUBUNGAN') ||
-          id.includes('PAKET_LENGKAP')
+          id.includes('HUBUNGAN')
         );
       });
     }
