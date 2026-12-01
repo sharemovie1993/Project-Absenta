@@ -1,0 +1,642 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Calendar,
+  Users,
+  CheckCircle2,
+  ShieldAlert,
+  Lock,
+  Unlock,
+  ArrowRight,
+  ArrowLeft,
+  Search,
+  Sparkles,
+  Loader2,
+  Check,
+} from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import { Modal } from '@/components/ui/Modal';
+import { Button } from '@/components/ui/Button';
+import { useCapabilities } from '@/hooks/useCapabilities';
+import {
+  attendanceStagingApi,
+  type KbmAssignmentOption,
+  type KbmDateCandidate,
+  type KbmManualBackfillException,
+  type ClassStudentOption,
+} from '@/api/attendance-staging.api';
+
+export interface KbmExceptionBackfillModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  defaultKelasId?: string;
+  defaultMapelId?: string;
+  onSuccess?: () => void;
+}
+
+type ExceptionStatus = 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+
+const STATUS_BUTTONS: Array<{
+  code: ExceptionStatus;
+  short: string;
+  label: string;
+  activeClass: string;
+}> = [
+  { code: 'SAKIT', short: 'S', label: 'Sakit', activeClass: 'bg-amber-500 text-white border-amber-500' },
+  { code: 'IZIN', short: 'I', label: 'Izin', activeClass: 'bg-blue-600 text-white border-blue-600' },
+  { code: 'ALPA', short: 'A', label: 'Alpa', activeClass: 'bg-rose-600 text-white border-rose-600' },
+  { code: 'DISPEN', short: 'D', label: 'Dispen', activeClass: 'bg-purple-600 text-white border-purple-600' },
+];
+
+function formatIndoDateShort(dateStr: string) {
+  if (!dateStr) return '-';
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  return d.toLocaleDateString('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps> = React.memo(({
+  isOpen,
+  onClose,
+  defaultKelasId,
+  defaultMapelId,
+  onSuccess,
+}) => {
+  const queryClient = useQueryClient();
+  const { isAdmin } = useCapabilities();
+
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [selectedAssignmentKey, setSelectedAssignmentKey] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>(() => {
+    const now = new Date();
+    const year = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${year}-07-14`;
+  });
+  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
+  const [exceptionMap, setExceptionMap] = useState<Record<string, ExceptionStatus>>({});
+  const [studentSearch, setStudentSearch] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isTogglingGuard, setIsTogglingGuard] = useState(false);
+
+  // 1. Cek Status Guard Admin
+  const { data: guardRes, isLoading: loadingGuard, refetch: refetchGuard } = useQuery({
+    queryKey: ['attendance-staging-guard'],
+    queryFn: () => attendanceStagingApi.getGuardStatus(),
+    enabled: isOpen,
+    staleTime: 15_000,
+  });
+  const isGuardEnabled = Boolean(guardRes?.data?.isEnabled);
+
+  // 2. Ambil Daftar Penugasan (Kelas + Mapel) dari JadwalKBM
+  const { data: assignRes, isLoading: loadingAssignments } = useQuery({
+    queryKey: ['kbm-backfill-assignments'],
+    queryFn: () => attendanceStagingApi.getKbmAssignments(),
+    enabled: isOpen,
+    staleTime: 60_000,
+  });
+
+  const assignments: KbmAssignmentOption[] = assignRes?.data?.assignments || [];
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setStep(1);
+    setExceptionMap({});
+    setStudentSearch('');
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || assignments.length === 0) return;
+    if (defaultKelasId && defaultMapelId) {
+      const exact = assignments.find((a) => a.kelas_id === defaultKelasId && a.mapel_id === defaultMapelId);
+      if (exact) {
+        setSelectedAssignmentKey(exact.key);
+        return;
+      }
+    }
+    if (!selectedAssignmentKey || !assignments.some((a) => a.key === selectedAssignmentKey)) {
+      setSelectedAssignmentKey(assignments[0].key);
+    }
+  }, [isOpen, assignments, defaultKelasId, defaultMapelId, selectedAssignmentKey]);
+
+  const activeAssignment = useMemo(
+    () => assignments.find((a) => a.key === selectedAssignmentKey) || null,
+    [assignments, selectedAssignmentKey]
+  );
+
+  // 3. Ambil Tanggal Pertemuan Efektif KBM (Auto-filter jadwal, libur, PKL/CBT, & sesi eksisting)
+  const { data: datesRes, isLoading: loadingDates } = useQuery({
+    queryKey: ['kbm-backfill-dates', activeAssignment?.kelas_id, activeAssignment?.mapel_id, startDate, endDate],
+    queryFn: () =>
+      attendanceStagingApi.getKbmDates({
+        kelas_id: activeAssignment!.kelas_id,
+        mapel_id: activeAssignment!.mapel_id,
+        start_date: startDate,
+        end_date: endDate,
+      }),
+    enabled: Boolean(isOpen && activeAssignment && startDate && endDate && startDate <= endDate),
+    staleTime: 30_000,
+  });
+
+  const dateCandidates: KbmDateCandidate[] = datesRes?.data?.dates || [];
+
+  useEffect(() => {
+    // Secara default pilih hanya tanggal yang BELUM memiliki sesi eksisting
+    const selectable = dateCandidates.filter((d) => !d.has_existing_session).map((d) => d.tanggal);
+    setSelectedDates(selectable);
+    setActiveExceptionDate(selectable[0] || '');
+  }, [datesRes]);
+
+  // 4. Ambil Daftar Siswa Kelas
+  const { data: studentsRes, isLoading: loadingStudents } = useQuery({
+    queryKey: ['kbm-backfill-class-students', activeAssignment?.kelas_id],
+    queryFn: () => attendanceStagingApi.getClassStudents(activeAssignment!.kelas_id),
+    enabled: Boolean(isOpen && activeAssignment?.kelas_id),
+    staleTime: 60_000,
+  });
+
+  const students: ClassStudentOption[] = studentsRes?.data || [];
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter(
+      (s) =>
+        s.nama_siswa.toLowerCase().includes(q) ||
+        (s.nis || '').toLowerCase().includes(q)
+    );
+  }, [students, studentSearch]);
+
+  const toggleDate = (tgl: string) => {
+    setSelectedDates((prev) =>
+      prev.includes(tgl) ? prev.filter((x) => x !== tgl) : [...prev, tgl].sort()
+    );
+  };
+
+  const toggleException = (tanggal: string, siswaId: string, status: ExceptionStatus) => {
+    const key = `${tanggal}::${siswaId}`;
+    setExceptionMap((prev) => {
+      const next = { ...prev };
+      if (next[key] === status) {
+        delete next[key]; // Kembali ke HADIR
+      } else {
+        next[key] = status;
+      }
+      return next;
+    });
+  };
+
+  const exceptionsList = useMemo<KbmManualBackfillException[]>(() => {
+    const selectedSet = new Set(selectedDates);
+    return Object.entries(exceptionMap)
+      .filter(([key]) => selectedSet.has(key.split('::')[0]))
+      .map(([key, status]) => {
+        const [tanggal, siswa_id] = key.split('::');
+        return { tanggal, siswa_id, status };
+      });
+  }, [exceptionMap, selectedDates]);
+
+  const exceptionCountByDate = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const ex of exceptionsList) {
+      counts[ex.tanggal] = (counts[ex.tanggal] || 0) + 1;
+    }
+    return counts;
+  }, [exceptionsList]);
+
+  const handleToggleGuard = async () => {
+    setIsTogglingGuard(true);
+    try {
+      await attendanceStagingApi.updateGuardStatus({ isEnabled: !isGuardEnabled });
+      await refetchGuard();
+      toast.success(!isGuardEnabled ? 'Izin Backfill Presensi diaktifkan.' : 'Izin Backfill Presensi dikunci kembali.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengubah status Guard Admin.');
+    } finally {
+      setIsTogglingGuard(false);
+    }
+  };
+
+  const handleCommit = async () => {
+    if (!activeAssignment || selectedDates.length === 0) return;
+    setIsSubmitting(true);
+    const tid = toast.loading(`Menyimpan ${selectedDates.length} sesi backfill KBM...`);
+    try {
+      const res = await attendanceStagingApi.commitKbmManualBackfill({
+        kelas_id: activeAssignment.kelas_id,
+        mapel_id: activeAssignment.mapel_id,
+        guru_id: activeAssignment.guru_id,
+        dates: selectedDates,
+        exceptions: exceptionsList,
+        skip_existing: true,
+      });
+      if (res.success) {
+        toast.success(res.message || 'Backfill presensi KBM berhasil disimpan!', { id: tid });
+        queryClient.invalidateQueries({ queryKey: ['rekap-bulanan'], exact: false });
+        queryClient.invalidateQueries({ queryKey: ['rekap-semester'], exact: false });
+        queryClient.invalidateQueries({ queryKey: ['kbm-backfill-dates'], exact: false });
+        onSuccess?.();
+        onClose();
+      } else {
+        toast.error(res.message || 'Gagal menyimpan backfill KBM.', { id: tid });
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan backfill KBM.', { id: tid });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const totalHadirEstimate = Math.max(0, selectedDates.length * students.length - exceptionsList.length);
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)"
+      size="4xl"
+    >
+      <div className="space-y-4">
+        {/* Guard Banner */}
+        {loadingGuard ? (
+          <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs flex items-center gap-2 text-slate-500">
+            <Loader2 size={14} className="animate-spin" />
+            <span>Memeriksa status izin Backfill Admin...</span>
+          </div>
+        ) : !isGuardEnabled ? (
+          <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert size={18} className="text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <p className="font-extrabold text-rose-800 dark:text-rose-200">
+                  Izin Input Backfill Sedang Dikunci oleh Admin
+                </p>
+                <p className="text-rose-700/90 dark:text-rose-300/90 mt-0.5 leading-relaxed">
+                  Fitur Backfill Presensi KBM hanya dapat dijalankan ketika Admin mengaktifkan <strong>Toggle Guard Event Resmi Staging &amp; Backfill</strong>.
+                </p>
+              </div>
+            </div>
+            {isAdmin && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleToggleGuard}
+                disabled={isTogglingGuard}
+                className="shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+              >
+                <Unlock size={13} />
+                <span>{isTogglingGuard ? 'Mengaktifkan...' : 'Aktifkan Izin Backfill'}</span>
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-bold">
+              <Sparkles size={14} className="text-emerald-600" />
+              <span>Izin Backfill Aktif — Semua siswa otomatis dicatat <strong>HADIR</strong> kecuali yang Anda tandai S/I/A/D.</span>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handleToggleGuard}
+                disabled={isTogglingGuard}
+                className="px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-700 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 flex items-center gap-1 cursor-pointer"
+              >
+                <Lock size={11} />
+                <span>Kunci Guard</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Step Indicator */}
+        <div className="grid grid-cols-3 gap-2 text-[11px] font-extrabold">
+          {[
+            { num: 1 as const, label: '1. Kelas, Mapel & Tanggal' },
+            { num: 2 as const, label: '2. Tandai Non-Hadir (S/I/A)' },
+            { num: 3 as const, label: '3. Konfirmasi & Simpan' },
+          ].map((s) => (
+            <div
+              key={s.num}
+              className={`px-3 py-2 rounded-xl border text-center transition-all ${
+                step === s.num
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                  : step > s.num
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  : 'bg-slate-50 dark:bg-slate-900 text-slate-400 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              {s.label}
+            </div>
+          ))}
+        </div>
+
+        {/* STEP 1 */}
+        {step === 1 && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-3 space-y-1">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Kelas &amp; Mata Pelajaran Ampuan
+                </label>
+                {loadingAssignments ? (
+                  <div className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center gap-2 text-xs text-slate-400">
+                    <Loader2 size={14} className="animate-spin" /> Memuat jadwal mengajar...
+                  </div>
+                ) : assignments.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+                    Belum ada jadwal KBM aktif yang ditugaskan kepada Anda pada semester berjalan.
+                  </div>
+                ) : (
+                  <select
+                    value={selectedAssignmentKey}
+                    onChange={(e) => setSelectedAssignmentKey(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100"
+                  >
+                    {assignments.map((a) => (
+                      <option key={a.key} value={a.key}>
+                        {a.kelas_nama} — {a.mapel_nama} ({a.hari_list.join(', ')})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Dari Tanggal
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Sampai Tanggal
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                />
+              </div>
+              <div className="flex items-end">
+                <div className="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+                  <div className="font-extrabold text-slate-700 dark:text-slate-200">
+                    {selectedDates.length} / {dateCandidates.length} Pertemuan Dipilih
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Otomatis skip {datesRes?.data?.skipped_holidays || 0} libur &amp; {datesRes?.data?.skipped_operational || 0} PKL/CBT
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Daftar Tanggal Pertemuan */}
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <Calendar size={14} className="text-indigo-500" />
+                  <span>Tanggal Pertemuan Sesuai Jadwal KBM</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDates(dateCandidates.filter((d) => !d.has_existing_session).map((d) => d.tanggal))}
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                  >
+                    Pilih Semua Kosong
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDates([])}
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-500 cursor-pointer"
+                  >
+                    Kosongkan
+                  </button>
+                </div>
+              </div>
+
+              {loadingDates ? (
+                <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                  <Loader2 size={14} className="animate-spin" /> Menghitung tanggal pertemuan efektif...
+                </div>
+              ) : dateCandidates.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  Tidak ditemukan tanggal jadwal KBM pada rentang ini.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
+                  {dateCandidates.map((d) => {
+                    const checked = selectedDates.includes(d.tanggal);
+                    return (
+                      <button
+                        key={d.tanggal}
+                        type="button"
+                        disabled={d.has_existing_session}
+                        onClick={() => toggleDate(d.tanggal)}
+                        className={`p-2 rounded-xl border text-left text-[11px] transition-all ${
+                          d.has_existing_session
+                            ? 'bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed'
+                            : checked
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 cursor-pointer'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer hover:border-indigo-300'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-extrabold">{formatIndoDateShort(d.tanggal)}</span>
+                          {checked && !d.has_existing_session && <Check size={12} className="text-indigo-600 shrink-0" />}
+                        </div>
+                        <div className="text-[10px] mt-0.5 text-slate-400 font-mono">
+                          {d.has_existing_session ? '✓ Sudah ada sesi' : `${d.jam_mulai}–${d.jam_selesai}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 2: TANDAI PENGECUALIAN NON-HADIR */}
+        {step === 2 && (
+          <div className="space-y-3">
+            {/* Pill Tanggal */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {selectedDates.map((tgl) => {
+                const cnt = exceptionCountByDate[tgl] || 0;
+                const isActive = activeExceptionDate === tgl;
+                return (
+                  <button
+                    key={tgl}
+                    type="button"
+                    onClick={() => setActiveExceptionDate(tgl)}
+                    className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold shrink-0 flex items-center gap-1.5 cursor-pointer transition-all ${
+                      isActive
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                    }`}
+                  >
+                    <span>{formatIndoDateShort(tgl)}</span>
+                    {cnt > 0 && (
+                      <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${isActive ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                        {cnt}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Search Siswa */}
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={studentSearch}
+                onChange={(e) => setStudentSearch(e.target.value)}
+                placeholder="Cari nama / NIS siswa yang TIDAK HADIR pada tanggal ini..."
+                className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+              />
+            </div>
+
+            {/* Daftar Siswa */}
+            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {loadingStudents ? (
+                <div className="p-6 text-center text-xs text-slate-400">Memuat daftar siswa...</div>
+              ) : filteredStudents.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
+              ) : (
+                filteredStudents.map((st, idx) => {
+                  const currentEx = exceptionMap[`${activeExceptionDate}::${st.siswa_id}`] || null;
+                  return (
+                    <div key={st.siswa_id} className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {idx + 1}. {st.nama_siswa}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400">
+                          NIS: {st.nis || '-'} • Status:{' '}
+                          <span className={currentEx ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                            {currentEx || 'HADIR (Default)'}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {STATUS_BUTTONS.map((btn) => {
+                          const active = currentEx === btn.code;
+                          return (
+                            <button
+                              key={btn.code}
+                              type="button"
+                              onClick={() => toggleException(activeExceptionDate, st.siswa_id, btn.code)}
+                              title={`Tandai ${btn.label} (klik lagi untuk kembali ke Hadir)`}
+                              className={`w-7 h-7 rounded-lg border text-[11px] font-black cursor-pointer transition-all ${
+                                active
+                                  ? btn.activeClass
+                                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-400'
+                              }`}
+                            >
+                              {btn.short}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3: KONFIRMASI */}
+        {step === 3 && (
+          <div className="space-y-3">
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+              <div className="font-extrabold text-slate-800 dark:text-slate-100">
+                Ringkasan Backfill KBM: {activeAssignment?.kelas_nama} — {activeAssignment?.mapel_nama}
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800">
+                  <div className="text-lg font-black text-indigo-700 dark:text-indigo-300">{selectedDates.length}</div>
+                  <div className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">Pertemuan KBM</div>
+                </div>
+                <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+                  <div className="text-lg font-black text-emerald-700 dark:text-emerald-300">{totalHadirEstimate}</div>
+                  <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Auto HADIR</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
+                  <div className="text-lg font-black text-amber-700 dark:text-amber-300">{exceptionsList.length}</div>
+                  <div className="text-[10px] font-bold text-amber-600 dark:text-amber-400">Pengecualian S/I/A/D</div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Sesi yang sudah pernah dibuat secara live pada tanggal tersebut otomatis <strong>dilewati (tidak ditimpa)</strong>. Seluruh data presensi langsung tersinkron ke Rekap Mapel &amp; Rapor.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Footer Navigasi */}
+        <div className="flex items-center justify-between pt-3 border-t border-slate-200 dark:border-slate-800">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => (step > 1 ? setStep((step - 1) as 1 | 2 | 3) : onClose())}
+            className="rounded-xl text-xs font-bold flex items-center gap-1.5"
+          >
+            <ArrowLeft size={13} />
+            <span>{step > 1 ? 'Kembali' : 'Tutup'}</span>
+          </Button>
+
+          {step < 3 ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={
+                !isGuardEnabled ||
+                (step === 1 && (!activeAssignment || selectedDates.length === 0))
+              }
+              onClick={() => {
+                if (step === 1 && !activeExceptionDate && selectedDates.length > 0) {
+                  setActiveExceptionDate(selectedDates[0]);
+                }
+                setStep((step + 1) as 1 | 2 | 3);
+              }}
+              className="rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center gap-1.5"
+            >
+              <span>Lanjut</span>
+              <ArrowRight size={13} />
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!isGuardEnabled || isSubmitting || selectedDates.length === 0}
+              onClick={handleCommit}
+              className="rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+            >
+              {isSubmitting ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+              <span>{isSubmitting ? 'Menyimpan...' : `Simpan ${selectedDates.length} Sesi Backfill`}</span>
+            </Button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+});
+
+KbmExceptionBackfillModal.displayName = 'KbmExceptionBackfillModal';

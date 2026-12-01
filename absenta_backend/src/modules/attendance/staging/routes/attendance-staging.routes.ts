@@ -20,6 +20,56 @@ export default async function attendanceStagingRoutes(fastify: any) {
   // POST /attendance/staging/manual-backfill - Buat sesi & presensi via input UI manual multi-tanggal
   fastify.post('/manual-backfill', AttendanceStagingController.createManualBackfill);
 
+  // GET /attendance/staging/kbm-assignments - Daftar penugasan (Kelas, Mapel) guru untuk Backfill KBM
+  fastify.get('/kbm-assignments', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
+      const data = await KbmManualBackfillService.getAssignments(tenantId, req.user);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 500).send({ success: false, message: err?.message || 'Gagal memuat penugasan KBM' });
+    }
+  });
+
+  // GET /attendance/staging/kbm-dates - Tanggal pertemuan KBM efektif (filter jadwal, libur, PKL/CBT, & sesi eksisting)
+  fastify.get('/kbm-dates', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const q = (req.query as any) || {};
+      const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
+      const data = await KbmManualBackfillService.getKbmDates(tenantId, req.user, {
+        kelas_id: q.kelas_id,
+        mapel_id: q.mapel_id,
+        start_date: q.start_date,
+        end_date: q.end_date,
+      });
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err?.message || 'Gagal memuat tanggal pertemuan KBM' });
+    }
+  });
+
+  // POST /attendance/staging/kbm-manual-backfill - Commit Backfill Presensi KBM Siswa berbasis pengecualian non-hadir
+  fastify.post('/kbm-manual-backfill', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
+      const data = await KbmManualBackfillService.commitManualBackfill(tenantId, req.user, req.body || {});
+      return reply.send({
+        success: true,
+        data,
+        message: `Backfill KBM berhasil: ${data.created_sessions} sesi dibuat (${data.total_hadir} Hadir, ${data.total_exceptions} Non-Hadir).`,
+      });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        code: err?.code,
+        message: err?.message || 'Gagal menyimpan backfill KBM',
+      });
+    }
+  });
+
   // POST /attendance/staging/existing-matrix - Cek & tarik data presensi fisik yang sudah ada di DB untuk recheck
   fastify.post('/existing-matrix', AttendanceStagingController.getExistingMatrix);
 

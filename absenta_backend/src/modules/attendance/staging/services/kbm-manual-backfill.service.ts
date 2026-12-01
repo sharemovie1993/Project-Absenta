@@ -1,0 +1,547 @@
+import { prisma } from '@/utils/prisma';
+import { AttendanceStagingService } from './attendance-staging.service';
+import { resolveKbmOperationalFilter } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import type { Hari } from '@prisma/client';
+
+const JS_DAY_TO_HARI: Hari[] = [
+  'MINGGU',
+  'SENIN',
+  'SELASA',
+  'RABU',
+  'KAMIS',
+  'JUMAT',
+  'SABTU',
+];
+
+export interface KbmAssignmentOption {
+  key: string;
+  kelas_id: string;
+  kelas_nama: string;
+  tingkat: number;
+  mapel_id: string;
+  mapel_nama: string;
+  guru_id: string | null;
+  guru_nama: string | null;
+  hari_list: Hari[];
+  total_slot_per_minggu: number;
+}
+
+export interface KbmDateCandidate {
+  tanggal: string; // YYYY-MM-DD
+  hari: Hari;
+  jam_mulai: string;
+  jam_selesai: string;
+  jadwal_kbm_id: string;
+  has_existing_session: boolean;
+  existing_sesi_id?: string | null;
+  suspended?: boolean;
+  suspended_reason?: string;
+}
+
+export interface KbmManualBackfillException {
+  tanggal: string; // YYYY-MM-DD
+  siswa_id: string;
+  status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+  catatan?: string;
+}
+
+export interface KbmManualBackfillPayload {
+  kelas_id: string;
+  mapel_id: string;
+  guru_id?: string | null;
+  dates: string[];
+  exceptions: KbmManualBackfillException[];
+  skip_existing?: boolean;
+}
+
+function isPrivilegedBackfillRole(user: any): boolean {
+  const role = String(user?.role || '').toUpperCase();
+  return ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'KEPSEK', 'WAKAKUR'].includes(role);
+}
+
+async function resolveActorGuruId(tenantId: string, user: any): Promise<string | null> {
+  const direct = user?.guru_profile?.id || user?.guru_id;
+  if (direct) return String(direct);
+  const userId = user?.id || user?.userId || user?.user_id;
+  if (!userId) return null;
+  const guru = await prisma.guru.findFirst({
+    where: { tenant_id: tenantId, user_id: String(userId) },
+    select: { id: true },
+  });
+  return guru?.id || null;
+}
+
+function parseTimeOnDateWib(dateStr: string, hhmm: string): Date {
+  const [h, m] = String(hhmm || '07:00')
+    .split(':')
+    .map((v) => Number(v) || 0);
+  const hh = String(Math.min(23, Math.max(0, h))).padStart(2, '0');
+  const mm = String(Math.min(59, Math.max(0, m))).padStart(2, '0');
+  return new Date(`${dateStr}T${hh}:${mm}:00+07:00`);
+}
+
+export class KbmManualBackfillService {
+  /**
+   * Ambil daftar kombinasi (Kelas, Mapel) dari JadwalKBM aktif yang berhak di-backfill oleh aktor.
+   * - Guru biasa: hanya kelas & mapel ampuannya (guru_id / guru_pelaksana_id).
+   * - Admin / Kurikulum: seluruh penugasan KBM aktif di tenant.
+   */
+  static async getAssignments(tenantId: string, user: any): Promise<{
+    tahun_pelajaran: { id: string; tahun: string; tanggal_mulai?: Date | null; tanggal_selesai?: Date | null } | null;
+    semester: { id: string; nama_semester: string } | null;
+    assignments: KbmAssignmentOption[];
+  }> {
+    const [activeTp, activeSem] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      }),
+      prisma.semester.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, nama_semester: true },
+      }),
+    ]);
+
+    if (!activeTp || !activeSem) {
+      return { tahun_pelajaran: activeTp, semester: activeSem, assignments: [] };
+    }
+
+    const isPrivileged = isPrivilegedBackfillRole(user);
+    const actorGuruId = await resolveActorGuruId(tenantId, user);
+
+    if (!isPrivileged && !actorGuruId) {
+      return { tahun_pelajaran: activeTp, semester: activeSem, assignments: [] };
+    }
+
+    const where: any = {
+      tenant_id: tenantId,
+      tahun_pelajaran_id: activeTp.id,
+      semester_id: activeSem.id,
+      jenis_kegiatan: 'KBM',
+      mapel_id: { not: null },
+    };
+
+    if (!isPrivileged && actorGuruId) {
+      where.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+    }
+
+    const jadwals = await prisma.jadwalKBM.findMany({
+      where,
+      include: {
+        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+        Mapel: { select: { id: true, nama_mapel: true } },
+        Guru: { select: { id: true, nama_guru: true } },
+      },
+      orderBy: [{ Kelas: { tingkat: 'asc' } }, { Kelas: { nama_kelas: 'asc' } }],
+    });
+
+    const map = new Map<string, KbmAssignmentOption>();
+    for (const j of jadwals) {
+      if (!j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
+      const key = `${j.kelas_id}::${j.mapel_id}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          key,
+          kelas_id: j.kelas_id,
+          kelas_nama: j.Kelas.nama_kelas,
+          tingkat: j.Kelas.tingkat,
+          mapel_id: j.mapel_id,
+          mapel_nama: j.Mapel.nama_mapel,
+          guru_id: j.guru_pelaksana_id || j.guru_id || actorGuruId || null,
+          guru_nama: j.Guru?.nama_guru || null,
+          hari_list: [j.hari],
+          total_slot_per_minggu: 1,
+        });
+      } else {
+        existing.total_slot_per_minggu += 1;
+        if (!existing.hari_list.includes(j.hari)) {
+          existing.hari_list.push(j.hari);
+        }
+      }
+    }
+
+    return {
+      tahun_pelajaran: activeTp,
+      semester: activeSem,
+      assignments: Array.from(map.values()),
+    };
+  }
+
+  /**
+   * Generate tanggal pertemuan KBM efektif dalam rentang [start_date, end_date]
+   * berdasarkan hari di JadwalKBM, otomatis mengecualikan hari libur kalender &
+   * PeriodeOperasionalKbm (PKL / KBM Blok / Event CBT), serta menandai sesi eksisting.
+   */
+  static async getKbmDates(
+    tenantId: string,
+    user: any,
+    params: { kelas_id: string; mapel_id: string; start_date: string; end_date: string }
+  ): Promise<{
+    dates: KbmDateCandidate[];
+    skipped_holidays: number;
+    skipped_operational: number;
+  }> {
+    const { kelas_id, mapel_id, start_date, end_date } = params;
+    const startUtc = new Date(`${start_date.slice(0, 10)}T00:00:00.000Z`);
+    const endUtc = new Date(`${end_date.slice(0, 10)}T00:00:00.000Z`);
+    if (Number.isNaN(startUtc.getTime()) || Number.isNaN(endUtc.getTime()) || startUtc > endUtc) {
+      throw new Error('Rentang tanggal tidak valid.');
+    }
+
+    // Batasi maksimal 210 hari (~1 semester penuh) agar query tetap ringan
+    const diffDays = Math.floor((endUtc.getTime() - startUtc.getTime()) / 86400000);
+    if (diffDays > 210) {
+      throw new Error('Rentang tanggal maksimal 210 hari (1 semester).');
+    }
+
+    const [activeTp, activeSem] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+      prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+    ]);
+
+    const isPrivileged = isPrivilegedBackfillRole(user);
+    const actorGuruId = await resolveActorGuruId(tenantId, user);
+
+    const jadwalWhere: any = {
+      tenant_id: tenantId,
+      kelas_id,
+      mapel_id,
+      jenis_kegiatan: 'KBM',
+      ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+      ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+    };
+    if (!isPrivileged && actorGuruId) {
+      jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+    }
+
+    const jadwals = await prisma.jadwalKBM.findMany({
+      where: jadwalWhere,
+      orderBy: [{ slot_index: 'asc' }],
+      select: {
+        id: true,
+        hari: true,
+        jam_mulai: true,
+        jam_selesai: true,
+        kelas_id: true,
+        mapel_id: true,
+      },
+    });
+
+    if (jadwals.length === 0) {
+      return { dates: [], skipped_holidays: 0, skipped_operational: 0 };
+    }
+
+    // Kelompokkan 1 sesi gabungan per hari (jam mulai terawal -> jam selesai terakhir)
+    const dayScheduleMap = new Map<Hari, { id: string; jam_mulai: string; jam_selesai: string }>();
+    for (const j of jadwals) {
+      const cur = dayScheduleMap.get(j.hari);
+      if (!cur) {
+        dayScheduleMap.set(j.hari, { id: j.id, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai });
+      } else {
+        if (j.jam_mulai < cur.jam_mulai) cur.jam_mulai = j.jam_mulai;
+        if (j.jam_selesai > cur.jam_selesai) cur.jam_selesai = j.jam_selesai;
+      }
+    }
+
+    // Ambil hari libur & sesi eksisting dalam rentang
+    const endInclusive = new Date(`${end_date.slice(0, 10)}T23:59:59.999Z`);
+    const [existingSessions, holidayList] = await Promise.all([
+      prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id,
+          mapel_id,
+          jenis_kegiatan: 'KBM',
+          tanggal: { gte: startUtc, lte: endInclusive },
+        },
+        select: { id: true, tanggal: true },
+      }),
+      (prisma as any).kalenderPendidikan
+        ? (prisma as any).kalenderPendidikan
+            .findMany({
+              where: {
+                tenant_id: tenantId,
+                is_libur: true,
+                tanggal_mulai: { lte: endInclusive },
+                tanggal_selesai: { gte: startUtc },
+              },
+              select: { tanggal_mulai: true, tanggal_selesai: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const existingByDate = new Map<string, string>();
+    for (const s of existingSessions) {
+      const wibDate = new Date(s.tanggal.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      if (!existingByDate.has(wibDate)) existingByDate.set(wibDate, s.id);
+    }
+
+    const isHolidayDate = (dateStr: string): boolean => {
+      const dMs = new Date(`${dateStr}T00:00:00.000Z`).getTime();
+      for (const h of holidayList || []) {
+        const sMs = new Date(new Date(h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
+        const eMs = new Date(new Date(h.tanggal_selesai || h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
+        if (dMs >= sMs && dMs <= eMs) return true;
+      }
+      return false;
+    };
+
+    const dates: KbmDateCandidate[] = [];
+    let skippedHolidays = 0;
+    let skippedOperational = 0;
+
+    for (let cursor = new Date(startUtc); cursor <= endUtc; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+      const dateStr = cursor.toISOString().slice(0, 10);
+      const hari = JS_DAY_TO_HARI[cursor.getUTCDay()];
+      const sched = dayScheduleMap.get(hari);
+      if (!sched) continue;
+
+      if (isHolidayDate(dateStr)) {
+        skippedHolidays += 1;
+        continue;
+      }
+
+      const opFilter = await resolveKbmOperationalFilter(tenantId, dateStr);
+      const opCheck = opFilter.checkSchedule({ kelas_id, mapel_id });
+      if (opCheck.suspended) {
+        skippedOperational += 1;
+        continue;
+      }
+
+      const existingId = existingByDate.get(dateStr) || null;
+      dates.push({
+        tanggal: dateStr,
+        hari,
+        jam_mulai: sched.jam_mulai,
+        jam_selesai: sched.jam_selesai,
+        jadwal_kbm_id: sched.id,
+        has_existing_session: Boolean(existingId),
+        existing_sesi_id: existingId,
+      });
+    }
+
+    return {
+      dates,
+      skipped_holidays: skippedHolidays,
+      skipped_operational: skippedOperational,
+    };
+  }
+
+  /**
+   * Commit Backfill KBM Siswa Berbasis Pengecualian (Non-Hadir S/I/A/D -> selainnya otomatis HADIR).
+   * Wajib patuh Guard Event Resmi Admin (`assertGuardEnabled`).
+   */
+  static async commitManualBackfill(
+    tenantId: string,
+    user: any,
+    payload: KbmManualBackfillPayload
+  ) {
+    // 1. Wajib lolos Toggle Guard Admin
+    await AttendanceStagingService.assertGuardEnabled(tenantId);
+
+    const { kelas_id, mapel_id, dates, exceptions = [], skip_existing = true } = payload;
+    if (!kelas_id || !mapel_id || !Array.isArray(dates) || dates.length === 0) {
+      throw new Error('kelas_id, mapel_id, dan minimal 1 tanggal pertemuan wajib diisi.');
+    }
+
+    const [activeTp, activeSem, kelasRecord] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+      prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+      prisma.kelas.findFirst({ where: { id: kelas_id, tenant_id: tenantId }, select: { id: true, nama_kelas: true, tingkat: true } }),
+    ]);
+
+    if (!activeTp || !activeSem || !kelasRecord) {
+      throw new Error('Tahun pelajaran, semester aktif, atau kelas tidak ditemukan.');
+    }
+
+    const isPrivileged = isPrivilegedBackfillRole(user);
+    const actorGuruId = await resolveActorGuruId(tenantId, user);
+
+    // 2. Verifikasi otorisasi pengampu mapel
+    const jadwalWhere: any = {
+      tenant_id: tenantId,
+      kelas_id,
+      mapel_id,
+      jenis_kegiatan: 'KBM',
+      tahun_pelajaran_id: activeTp.id,
+      semester_id: activeSem.id,
+    };
+    if (!isPrivileged && actorGuruId) {
+      jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+    }
+
+    const jadwals = await prisma.jadwalKBM.findMany({
+      where: jadwalWhere,
+      orderBy: [{ slot_index: 'asc' }],
+    });
+
+    if (!isPrivileged && jadwals.length === 0) {
+      const err: any = new Error('Akses ditolak: Anda bukan guru pengampu mapel untuk kelas ini.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    const effectiveGuruId =
+      payload.guru_id ||
+      jadwals[0]?.guru_pelaksana_id ||
+      jadwals[0]?.guru_id ||
+      actorGuruId ||
+      null;
+
+    // 3. Ambil seluruh siswa aktif di kelas + pastikan SiswaAkademik tersedia
+    const students = await prisma.siswa.findMany({
+      where: { tenant_id: tenantId, kelas_id, status: 'AKTIF' },
+      select: { id: true, nama_siswa: true },
+    });
+
+    if (students.length === 0) {
+      throw new Error('Tidak ada siswa aktif di kelas ini.');
+    }
+
+    const existingSaList = await prisma.siswaAkademik.findMany({
+      where: {
+        siswa_id: { in: students.map((s) => s.id) },
+        tahun_pelajaran_id: activeTp.id,
+        semester_id: activeSem.id,
+      },
+      select: { id: true, siswa_id: true },
+    });
+    const saMap = new Map<string, string>(existingSaList.map((sa) => [sa.siswa_id, sa.id]));
+
+    // Buat SiswaAkademik yang belum ada (idempoten)
+    for (const st of students) {
+      if (!saMap.has(st.id)) {
+        const createdSa = await prisma.siswaAkademik.create({
+          data: {
+            siswa_id: st.id,
+            kelas_id,
+            tahun_pelajaran_id: activeTp.id,
+            semester_id: activeSem.id,
+            status: 'AKTIF',
+          },
+          select: { id: true },
+        });
+        saMap.set(st.id, createdSa.id);
+      }
+    }
+
+    // Index pengecualian non-hadir per (tanggal::siswa_id)
+    const exceptionMap = new Map<string, { status: string; catatan?: string }>();
+    for (const ex of exceptions) {
+      const cleanTgl = String(ex.tanggal || '').slice(0, 10);
+      const cleanStatus = String(ex.status || '').toUpperCase();
+      if (cleanTgl && ex.siswa_id && ['SAKIT', 'IZIN', 'ALPA', 'DISPEN'].includes(cleanStatus)) {
+        exceptionMap.set(`${cleanTgl}::${ex.siswa_id}`, {
+          status: cleanStatus,
+          catatan: ex.catatan,
+        });
+      }
+    }
+
+    const dayScheduleMap = new Map<Hari, { id: string; jam_mulai: string; jam_selesai: string }>();
+    for (const j of jadwals) {
+      const cur = dayScheduleMap.get(j.hari);
+      if (!cur) {
+        dayScheduleMap.set(j.hari, { id: j.id, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai });
+      } else {
+        if (j.jam_mulai < cur.jam_mulai) cur.jam_mulai = j.jam_mulai;
+        if (j.jam_selesai > cur.jam_selesai) cur.jam_selesai = j.jam_selesai;
+      }
+    }
+
+    const uniqueDates = Array.from(new Set(dates.map((d) => String(d).slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+
+    let createdSessions = 0;
+    let skippedSessions = 0;
+    let totalAbsenRows = 0;
+    let totalHadir = 0;
+    let totalExceptions = 0;
+
+    for (const dateStr of uniqueDates) {
+      const dayStart = new Date(`${dateStr}T00:00:00+07:00`);
+      const dayEnd = new Date(`${dateStr}T23:59:59+07:00`);
+
+      if (skip_existing) {
+        const alreadyExists = await prisma.sesiAbsensi.findFirst({
+          where: {
+            tenant_id: tenantId,
+            kelas_id,
+            mapel_id,
+            jenis_kegiatan: 'KBM',
+            tanggal: { gte: dayStart, lte: dayEnd },
+          },
+          select: { id: true },
+        });
+        if (alreadyExists) {
+          skippedSessions += 1;
+          continue;
+        }
+      }
+
+      const hari = JS_DAY_TO_HARI[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
+      const sched = dayScheduleMap.get(hari) || jadwals[0] || null;
+      const waktuMulai = parseTimeOnDateWib(dateStr, sched?.jam_mulai || '07:30');
+      const waktuSelesai = parseTimeOnDateWib(dateStr, sched?.jam_selesai || '09:00');
+
+      await prisma.$transaction(async (tx) => {
+        const sesi = await tx.sesiAbsensi.create({
+          data: {
+            tenant_id: tenantId,
+            guru_id: effectiveGuruId,
+            guru_pelaksana_id: effectiveGuruId,
+            kelas_id,
+            mapel_id,
+            semester_id: activeSem.id,
+            tahun_pelajaran_id: activeTp.id,
+            tanggal: waktuMulai,
+            waktu_mulai: waktuMulai,
+            waktu_selesai: waktuSelesai,
+            jenis_kegiatan: 'KBM',
+            status: 'SELESAI',
+            sumber_sesi: 'MANUAL',
+            jadwal_kbm_id: sched?.id || null,
+            keterangan: 'Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)',
+          },
+          select: { id: true },
+        });
+
+        const rows = students.map((st) => {
+          const ex = exceptionMap.get(`${dateStr}::${st.id}`);
+          const finalStatus = ex ? ex.status : 'HADIR';
+          if (ex) totalExceptions += 1;
+          else totalHadir += 1;
+          return {
+            tenant_id: tenantId,
+            sesi_id: sesi.id,
+            siswa_id: st.id,
+            siswa_akademik_id: saMap.get(st.id)!,
+            status: finalStatus,
+            waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
+            kelas_id_snapshot: kelasRecord.id,
+            kelas_nama_snapshot: kelasRecord.nama_kelas,
+            tingkat_snapshot: kelasRecord.tingkat,
+            tahun_pelajaran_id_snapshot: activeTp.id,
+            catatan: ex?.catatan || (ex ? 'Backfill KBM (Pengecualian)' : null),
+          };
+        });
+
+        await tx.absenSiswa.createMany({ data: rows });
+        createdSessions += 1;
+        totalAbsenRows += rows.length;
+      });
+    }
+
+    await cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => null);
+
+    return {
+      created_sessions: createdSessions,
+      skipped_sessions: skippedSessions,
+      total_absen_rows: totalAbsenRows,
+      total_hadir: totalHadir,
+      total_exceptions: totalExceptions,
+    };
+  }
+}

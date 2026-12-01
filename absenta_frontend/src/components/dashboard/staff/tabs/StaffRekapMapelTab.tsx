@@ -16,7 +16,8 @@ import {
   Layers,
   GraduationCap,
   Clock,
-  CheckCircle2
+  CheckCircle2,
+  History
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -25,12 +26,15 @@ import { Card } from '@/components/ui/Card';
 import { Button, Input, Badge, Loader } from '@/components/ui';
 import { dropdownApi, type DropdownOption } from '@/api/dropdown.api';
 import { getRekapBulananMapel, getRekapSemesterMapel } from '@/api/attendanceGerbang.api';
+import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { guruApi } from '@/api/academic.api';
 import { listGuruMapel } from '@/api/kurikulum/guru-mapel.api';
 import { toLocalMonth } from '@/utils/attendance/time';
 import { exportDataToExcel } from '@/utils/export.utils';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import type { RekapBulananKelasRow, ViewMode } from '@/components/attendance/rekap/types';
 import { RekapPresensiPrintModal } from '@/components/attendance/rekap/RekapPresensiPrintModal';
+import { KbmExceptionBackfillModal } from '@/components/attendance/staging/KbmExceptionBackfillModal';
 
 const Table = lazy(() => import('@/components/ui/Table').then(m => ({ default: m.Table })));
 const SearchableSelect = lazy(() => import('@/components/ui/SearchableSelect').then(m => ({ default: m.SearchableSelect })));
@@ -67,6 +71,19 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('MATRIX');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [isBackfillModalOpen, setIsBackfillModalOpen] = useState<boolean>(false);
+
+  const { hasRole } = useCapabilities();
+  const isAdmin = hasRole('ADMIN') || hasRole('SUPERADMIN');
+
+  // Guard Status Backfill (Toggle Admin di Attendance Staging)
+  const { data: guardStatusRes } = useQuery({
+    queryKey: ['attendance-staging-guard'],
+    queryFn: () => attendanceStagingApi.getGuardStatus(),
+    staleTime: 60 * 1000,
+  });
+  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.isEnabled);
+  const canOpenKbmBackfill = isBackfillGuardEnabled || isAdmin;
 
   // Pagination
   const [page, setPage] = useState<number>(1);
@@ -674,8 +691,29 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
             </div>
           </div>
 
-          {/* Tombol Ekspor Excel & Cetak PDF */}
+          {/* Tombol Backfill Semester, Ekspor Excel & Cetak PDF */}
           <div className="flex items-center gap-1.5 self-end md:self-auto">
+            {canOpenKbmBackfill && (
+              <Button
+                onClick={() => setIsBackfillModalOpen(true)}
+                variant="outline"
+                size="sm"
+                title={
+                  isBackfillGuardEnabled
+                    ? 'Input Backfill Kehadiran KBM 1 Semester (Metode Pengecualian Non-Hadir)'
+                    : 'Izin Backfill sedang dikunci Admin (Klik untuk mengatur toggle)'
+                }
+                className={cn(
+                  'h-7.5 rounded-lg font-semibold text-xs px-2.5 shadow-2xs cursor-pointer',
+                  isBackfillGuardEnabled
+                    ? 'border-indigo-200 dark:border-indigo-800/80 text-indigo-700 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40'
+                    : 'border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/70'
+                )}
+              >
+                <History className="w-3.5 h-3.5 mr-1" />
+                <span>Backfill Semester</span>
+              </Button>
+            )}
             <Button
               onClick={handleExportExcel}
               disabled={!rawRows.length}
@@ -922,6 +960,22 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
           viewMode={viewMode}
           rows={rawRows}
           dayNumbers={fullMonthDays}
+        />
+      )}
+
+      {/* ────────────────────────────────────────────────────────────────── */}
+      {/* 6. MODAL BACKFILL KEHADIRAN KBM 1 SEMESTER (METODE PENGECUALIAN)   */}
+      {/* ────────────────────────────────────────────────────────────────── */}
+      {isBackfillModalOpen && (
+        <KbmExceptionBackfillModal
+          isOpen={isBackfillModalOpen}
+          onClose={() => setIsBackfillModalOpen(false)}
+          defaultKelasId={kelasId || undefined}
+          defaultMapelId={mapelId || undefined}
+          onSuccess={() => {
+            rekapQuery.refetch();
+            semesterRekapQuery.refetch();
+          }}
         />
       )}
     </div>

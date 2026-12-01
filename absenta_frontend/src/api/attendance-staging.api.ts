@@ -194,7 +194,90 @@ export const attendanceStagingApi = {
     const response = await api.post('/attendance/staging/existing-matrix', payload);
     return response.data;
   },
+
+  getKbmAssignments: async (): Promise<{
+    success: boolean;
+    data: {
+      tahun_pelajaran: { id: string; tahun: string; tanggal_mulai?: string | null; tanggal_selesai?: string | null } | null;
+      semester: { id: string; nama_semester: string } | null;
+      assignments: KbmAssignmentOption[];
+    };
+  }> => {
+    const response = await api.get('/attendance/staging/kbm-assignments');
+    return response.data;
+  },
+
+  getKbmDates: async (params: {
+    kelas_id: string;
+    mapel_id: string;
+    start_date: string;
+    end_date: string;
+  }): Promise<{
+    success: boolean;
+    data: {
+      dates: KbmDateCandidate[];
+      skipped_holidays: number;
+      skipped_operational: number;
+    };
+  }> => {
+    const response = await api.get('/attendance/staging/kbm-dates', { params });
+    return response.data;
+  },
+
+  commitKbmManualBackfill: async (payload: KbmManualBackfillPayload): Promise<{
+    success: boolean;
+    message: string;
+    data: {
+      created_sessions: number;
+      skipped_sessions: number;
+      total_absen_rows: number;
+      total_hadir: number;
+      total_exceptions: number;
+    };
+  }> => {
+    const response = await api.post('/attendance/staging/kbm-manual-backfill', payload, { timeout: 180000 });
+    return response.data;
+  },
 };
+
+export interface KbmAssignmentOption {
+  key: string;
+  kelas_id: string;
+  kelas_nama: string;
+  tingkat: number;
+  mapel_id: string;
+  mapel_nama: string;
+  guru_id: string | null;
+  guru_nama: string | null;
+  hari_list: string[];
+  total_slot_per_minggu: number;
+}
+
+export interface KbmDateCandidate {
+  tanggal: string;
+  hari: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  jadwal_kbm_id: string;
+  has_existing_session: boolean;
+  existing_sesi_id?: string | null;
+}
+
+export interface KbmManualBackfillException {
+  tanggal: string;
+  siswa_id: string;
+  status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+  catatan?: string;
+}
+
+export interface KbmManualBackfillPayload {
+  kelas_id: string;
+  mapel_id: string;
+  guru_id?: string | null;
+  dates: string[];
+  exceptions: KbmManualBackfillException[];
+  skip_existing?: boolean;
+}
 
 export interface ManualBackfillException {
   siswa_id: string;

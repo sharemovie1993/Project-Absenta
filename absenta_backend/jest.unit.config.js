@@ -13,6 +13,7 @@ module.exports = {
   },
   testMatch: [
     '<rootDir>/src/modules/attendance/helpers/__tests__/**/*.test.ts',
+    '<rootDir>/src/modules/attendance/staging/services/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/academic/shared/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/academic/siswa/services/helpers/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/cbt/services/__tests__/cbt-complete-session-guard.test.ts',
