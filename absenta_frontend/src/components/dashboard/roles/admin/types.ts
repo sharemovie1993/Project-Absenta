@@ -2,6 +2,7 @@ import React from 'react';
 
 export type AdminTabId =
   | 'ringkasan'
+  | 'analitik'
   | 'audit'
   | 'kepatuhan'
   | 'kepatuhan_sistem'

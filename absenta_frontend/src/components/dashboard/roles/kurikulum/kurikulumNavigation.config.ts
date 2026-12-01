@@ -62,6 +62,7 @@ export const KURIKULUM_CATEGORIES: UniversalSubtabCategory[] = [
 export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   // ⚡ KATEGORI 1: OPERASIONAL
   { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', category: 'operasional', icon: LayoutDashboard, targetPath: '/dashboard?tab=kurikulum&subtab=ringkasan', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
+  { id: 'analitik', label: 'Analitik Guru', shortLabel: 'Analitik', category: 'operasional', icon: BarChart2, targetPath: '/dashboard?tab=kurikulum&subtab=analitik', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'monitoring_kbm', label: 'Live KBM', shortLabel: 'Live KBM', category: 'operasional', icon: Activity, targetPath: '/dashboard?tab=kurikulum&subtab=monitoring_kbm', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'delegasi', label: 'Delegasi', shortLabel: 'Delegasi', category: 'operasional', icon: ArrowRightLeft, targetPath: '/dashboard?tab=kurikulum&subtab=delegasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'rekap_kbm', label: 'Realisasi', shortLabel: 'Realisasi', category: 'operasional', icon: BarChart2, targetPath: '/dashboard?tab=kurikulum&subtab=rekap_kbm', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },

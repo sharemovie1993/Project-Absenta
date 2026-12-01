@@ -74,6 +74,11 @@ const KurikulumJamKbmTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJa
 const KurikulumDelegasiTab = React.lazy(() => import('./kurikulum/tabs/KurikulumDelegasiTab').then((m) => ({ default: m.KurikulumDelegasiTab })));
 const KurikulumCetakTab = React.lazy(() => import('./kurikulum/tabs/KurikulumCetakTab').then((m) => ({ default: m.KurikulumCetakTab })));
 const KurikulumRekapKbmTab = React.lazy(() => import('./kurikulum/tabs/KurikulumRekapKbmTab').then((m) => ({ default: m.KurikulumRekapKbmTab })));
+const TeacherHolisticAnalyticsView = React.lazy(() =>
+  import('@/components/dashboard/analytics/TeacherHolisticAnalyticsView').then((m) => ({
+    default: m.TeacherHolisticAnalyticsView,
+  }))
+);
 const KurikulumWaliKelasTab = React.lazy(() => import('./kurikulum/tabs/KurikulumWaliKelasTab').then((m) => ({ default: m.KurikulumWaliKelasTab })));
 const KurikulumCbtTab = React.lazy(() => import('./kurikulum/tabs/KurikulumCbtTab').then((m) => ({ default: m.KurikulumCbtTab })));
 const DivisiStrukturOrganisasiView = React.lazy(() =>
@@ -115,6 +120,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
 
   const validTabs: KurikulumTabId[] = [
     'ringkasan',
+    'analitik',
     'monitoring_kbm',
     'delegasi',
     'rekap_kbm',
@@ -446,6 +452,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Pusat Kendali';
+      case 'analitik': return 'Analitik Kondisi Guru';
       case 'delegasi': return 'Delegasi Inval';
       case 'rekap_kbm': return 'Realisasi KBM';
       case 'perangkat': return 'Perangkat Ajar';
@@ -910,6 +917,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Pengaturan Rapor..." />}>
                 <KurikulumRaporTab />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: ANALITIK KONDISI GURU (HOLISTIK) */}
+          {visitedTabs.has('analitik') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'analitik'}
+              className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Analitik Kondisi Guru..." />}>
+                <TeacherHolisticAnalyticsView defaultScope="1M" />
               </Suspense>
             </div>
           )}

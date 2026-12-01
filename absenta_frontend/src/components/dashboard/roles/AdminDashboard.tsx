@@ -86,6 +86,11 @@ const TenantSettingsView = lazy(() => import('@/components/tenant/TenantSettings
 const TenantAttendanceForm = lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
 const PlatformComplianceView = lazy(() => import('@/components/management/compliance/PlatformComplianceView').then((m) => ({ default: m.PlatformComplianceView || m.default })));
 const WhatsappSettingsView = lazy(() => import('@/components/whatsapp/WhatsappSettingsView').then((m) => ({ default: m.WhatsappSettingsView || m.default })));
+const HolisticAnalyticsDualTab = lazy(() =>
+  import('@/components/dashboard/analytics/HolisticAnalyticsDualTab').then((m) => ({
+    default: m.HolisticAnalyticsDualTab,
+  }))
+);
 
 export interface AdminDashboardProps {
   user?: {
@@ -109,6 +114,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
 
   const validTabs: AdminTabId[] = [
     'ringkasan',
+    'analitik',
     'audit',
     'kepatuhan',
     'kepatuhan_sistem',
@@ -310,6 +316,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Ringkasan',
         category: 'kontrol',
         icon: LayoutDashboard,
+      },
+      {
+        id: 'analitik',
+        label: 'Analitik Holistik',
+        shortLabel: 'Analitik',
+        category: 'kontrol',
+        icon: LayoutDashboard,
+        badge: '360°',
       },
       {
         id: 'audit',
@@ -1247,6 +1261,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <WhatsappSettingsView hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: ANALITIK HOLISTIK (SISWA & GURU) */}
+          {visitedTabs.has('analitik') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'analitik'}
+              className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Analitik Holistik Sekolah...</span>
+                  </div>
+                }
+              >
+                <HolisticAnalyticsDualTab defaultScope="1M" />
               </Suspense>
             </div>
           )}
