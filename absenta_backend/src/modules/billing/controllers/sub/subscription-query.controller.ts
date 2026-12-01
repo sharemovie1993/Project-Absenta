@@ -212,12 +212,14 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
 
       if (plan) {
         const correctMode = resolvePlanAbsensiMode(planData || plan);
-        if (plan.absensi_mode !== correctMode) {
+        const remoteMaxUser = planData?.device_limit !== undefined ? (planData.device_limit || null) : plan.max_user;
+        if (plan.absensi_mode !== correctMode || plan.max_user !== remoteMaxUser) {
           await prisma.plan.update({
             where: { id: plan.id },
-            data: { absensi_mode: correctMode }
+            data: { absensi_mode: correctMode, max_user: remoteMaxUser }
           }).catch(() => {});
           plan.absensi_mode = correctMode;
+          plan.max_user = remoteMaxUser;
         }
       }
 
