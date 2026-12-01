@@ -1,4 +1,4 @@
-import api from './axios';
+import api from '../lib/axiosInstance';
 
 export type HolisticScope = '1W' | '1M' | '1S' | '1Y';
 
