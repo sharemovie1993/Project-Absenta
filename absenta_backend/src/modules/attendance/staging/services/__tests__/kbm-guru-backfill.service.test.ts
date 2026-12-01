@@ -149,10 +149,10 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
       total_jp_recorded: 2,
     });
 
-    // Block 1 updated existing sesi's slot_kbm=2 & attached AbsenGuru HADIR
+    // Block 1 updated existing sesi's slot_kbm=2 & status=SELESAI & attached AbsenGuru HADIR
     expect(txSesiUpdate).toHaveBeenCalledWith({
       where: { id: 'sesi-existing-1' },
-      data: { slot_kbm: 2 },
+      data: { slot_kbm: 2, status: 'SELESAI' },
     });
     expect(txAgCreate.mock.calls[0][0].data.status).toBe('HADIR');
 

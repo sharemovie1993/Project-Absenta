@@ -60,11 +60,34 @@ export interface DayRiskRaw {
   non_hadir_count: number;
 }
 
+/**
+ * SQL Pushdown Exclusion untuk Periode Operasional KBM (PKL / NON_KBM).
+ * Memastikan kelas yang sedang PKL (misal Kelas XII) atau periode NON_KBM
+ * TIDAK pernah dihitung sebagai Alpa Siswa maupun Jam Kosong Guru di Analitik Holistik.
+ */
+function buildOperationalExclusionSql() {
+  return Prisma.sql`NOT (
+    s.jenis_kegiatan = 'KBM'
+    AND EXISTS (
+      SELECT 1
+      FROM "PeriodeOperasionalKbm" p
+      WHERE p.tenant_id = s.tenant_id
+        AND p.aktif = true
+        AND p.tipe IN ('PKL', 'NON_KBM')
+        AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
+        AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
+        AND (p.target_semua_kelas = true OR s.kelas_id = ANY(p.target_kelas_ids))
+    )
+  )`;
+}
+
 function buildStudentWhereSql(f: HolisticFilterParams) {
   const clauses: Prisma.Sql[] = [
     Prisma.sql`a.tenant_id = ${f.tenantId}`,
     Prisma.sql`s.tanggal >= ${f.startDate}`,
     Prisma.sql`s.tanggal <= ${f.endDate}`,
+    Prisma.sql`s.status <> 'MENDATANG'`,
+    buildOperationalExclusionSql(),
   ];
   if (f.kelasId) {
     clauses.push(Prisma.sql`COALESCE(a.kelas_id_snapshot, st.kelas_id) = ${f.kelasId}`);
@@ -406,6 +429,8 @@ export class HolisticAnalyticsRepository {
         ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', s.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD')`
         : Prisma.sql`TO_CHAR(s.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
 
+    const opExclusionSql = buildOperationalExclusionSql();
+
     const [agRows, gerbangRows, impactRows, trendRows, dayRows] = await Promise.all([
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
@@ -413,14 +438,14 @@ export class HolisticAnalyticsRepository {
           g.nama_guru,
           g.nip,
           COALESCE(SUM(COALESCE(s.slot_kbm, 1)), 0)::int AS jp_rencana,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE ag.status IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
-          COUNT(*) FILTER (WHERE ag.status IN ('HADIR', 'TERLAMBAT'))::int AS kbm_hadir,
-          COUNT(*) FILTER (WHERE ag.status = 'SAKIT')::int AS kbm_sakit,
-          COUNT(*) FILTER (WHERE ag.status = 'IZIN')::int AS kbm_izin,
-          COUNT(*) FILTER (WHERE ag.status = 'ALPA')::int AS kbm_alpa,
-          COUNT(*) FILTER (WHERE ag.status = 'DISPEN')::int AS kbm_dispen,
+          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT'))::int AS kbm_hadir,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) = 'SAKIT')::int AS kbm_sakit,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) = 'IZIN')::int AS kbm_izin,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('ALPA', 'TIDAK_HADIR', 'BELUM HADIR', 'BELUM_HADIR'))::int AS kbm_alpa,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('DISPEN', 'PENUGASAN', 'DINAS_LUAR'))::int AS kbm_dispen,
           COUNT(*) FILTER (WHERE s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%'))::int AS live_records,
-          COUNT(*) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND (ag.is_terlambat = true OR ag.status = 'TERLAMBAT'))::int AS live_late_records,
+          COUNT(*) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND (ag.is_terlambat = true OR UPPER(ag.status) = 'TERLAMBAT'))::int AS live_late_records,
           COALESCE(SUM(ag.menit_keterlambatan) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND ag.is_terlambat = true), 0)::int AS total_late_minutes
         FROM "AbsenGuru" ag
         INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
@@ -428,8 +453,10 @@ export class HolisticAnalyticsRepository {
         LEFT JOIN "Kelas" k ON k.id = s.kelas_id
         WHERE ag.tenant_id = ${f.tenantId}
           AND s.jenis_kegiatan = 'KBM'
+          AND s.status <> 'MENDATANG'
           AND s.tanggal >= ${f.startDate}
           AND s.tanggal <= ${f.endDate}
+          AND ${opExclusionSql}
           ${kelasScopeSql}
         GROUP BY g.id, g.nama_guru, g.nip
       `),
@@ -437,8 +464,8 @@ export class HolisticAnalyticsRepository {
         SELECT
           guru_id,
           COUNT(*)::int AS total_gerbang,
-          COUNT(*) FILTER (WHERE status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_gerbang,
-          COUNT(*) FILTER (WHERE is_terlambat = true OR status = 'TERLAMBAT')::int AS late_gerbang
+          COUNT(*) FILTER (WHERE UPPER(status) IN ('HADIR', 'TERLAMBAT'))::int AS hadir_gerbang,
+          COUNT(*) FILTER (WHERE is_terlambat = true OR UPPER(status) = 'TERLAMBAT')::int AS late_gerbang
         FROM "AbsenGerbangGuru"
         WHERE tenant_id = ${f.tenantId}
           AND arah = 'GERBANG_DATANG'
@@ -460,9 +487,11 @@ export class HolisticAnalyticsRepository {
         LEFT JOIN "Mapel" m ON m.id = s.mapel_id
         WHERE ag.tenant_id = ${f.tenantId}
           AND s.jenis_kegiatan = 'KBM'
+          AND s.status <> 'MENDATANG'
           AND s.tanggal >= ${f.startDate}
           AND s.tanggal <= ${f.endDate}
-          AND ag.status NOT IN ('HADIR', 'TERLAMBAT')
+          AND UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT')
+          AND ${opExclusionSql}
           ${kelasScopeSql}
         GROUP BY s.kelas_id, k.nama_kelas, s.mapel_id, m.nama_mapel
         ORDER BY missed_jp DESC
@@ -471,17 +500,19 @@ export class HolisticAnalyticsRepository {
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
           ${truncExpr} AS bucket,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE ag.status IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
-          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE ag.status NOT IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_missed,
-          COUNT(*) FILTER (WHERE ag.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
+          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_terlaksana,
+          COALESCE(SUM(COALESCE(s.slot_kbm, 1)) FILTER (WHERE UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT')), 0)::int AS jp_missed,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
           COUNT(*)::int AS total_count
         FROM "AbsenGuru" ag
         INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
         LEFT JOIN "Kelas" k ON k.id = s.kelas_id
         WHERE ag.tenant_id = ${f.tenantId}
           AND s.jenis_kegiatan = 'KBM'
+          AND s.status <> 'MENDATANG'
           AND s.tanggal >= ${f.startDate}
           AND s.tanggal <= ${f.endDate}
+          AND ${opExclusionSql}
           ${kelasScopeSql}
         GROUP BY bucket
         ORDER BY bucket ASC
@@ -490,15 +521,17 @@ export class HolisticAnalyticsRepository {
         SELECT
           EXTRACT(DOW FROM (s.tanggal AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_week,
           COUNT(*)::int AS total_records,
-          COUNT(*) FILTER (WHERE ag.status = 'ALPA')::int AS alpa_count,
-          COUNT(*) FILTER (WHERE ag.status NOT IN ('HADIR', 'TERLAMBAT'))::int AS non_hadir_count
+          COUNT(*) FILTER (WHERE UPPER(ag.status) IN ('ALPA', 'TIDAK_HADIR', 'BELUM HADIR', 'BELUM_HADIR'))::int AS alpa_count,
+          COUNT(*) FILTER (WHERE UPPER(ag.status) NOT IN ('HADIR', 'TERLAMBAT'))::int AS non_hadir_count
         FROM "AbsenGuru" ag
         INNER JOIN "SesiAbsensi" s ON s.id = ag.sesi_id
         LEFT JOIN "Kelas" k ON k.id = s.kelas_id
         WHERE ag.tenant_id = ${f.tenantId}
           AND s.jenis_kegiatan = 'KBM'
+          AND s.status <> 'MENDATANG'
           AND s.tanggal >= ${f.startDate}
           AND s.tanggal <= ${f.endDate}
+          AND ${opExclusionSql}
           ${kelasScopeSql}
         GROUP BY day_of_week
         ORDER BY day_of_week ASC

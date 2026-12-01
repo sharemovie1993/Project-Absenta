@@ -461,21 +461,25 @@ export class KbmGuruBackfillService {
                 guru_id: block.guru_id,
               },
             },
-            select: { id: true },
+            select: { id: true, status: true },
           });
 
-          if (existingAg && skip_existing) {
+          const existingStatusNorm = String(existingAg?.status || '').trim().toUpperCase();
+          const isPlaceholderStatus = ['BELUM HADIR', 'BELUM_HADIR', 'BELUM_ABSEN', 'PENDING', ''].includes(existingStatusNorm);
+
+          if (existingAg && !isPlaceholderStatus && skip_existing) {
             skippedExisting += 1;
             continue;
           }
 
           await prisma.$transaction(async (tx) => {
-            if (!existingSesi.slot_kbm) {
-              await tx.sesiAbsensi.update({
-                where: { id: existingSesi.id },
-                data: { slot_kbm: block.slot_count },
-              });
-            }
+            await tx.sesiAbsensi.update({
+              where: { id: existingSesi.id },
+              data: {
+                ...(existingSesi.slot_kbm ? {} : { slot_kbm: block.slot_count }),
+                status: finalStatus === 'HADIR' ? 'SELESAI' : 'BATAL',
+              },
+            });
 
             if (existingAg) {
               await tx.absenGuru.update({
