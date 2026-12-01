@@ -190,9 +190,16 @@ export async function registerRoutes(fastify: any, prisma: any) {
           try {
             const response = await axios.get(`${LICENSE_SERVER_URL}/api/license/print-invoice/${encodeURIComponent(cleanId)}`, {
               timeout: 10000,
-              responseType: 'text'
+              responseType: 'arraybuffer'
             });
-            return reply.type('text/html').send(response.data);
+            const contentType = String(response.headers['content-type'] || 'application/pdf');
+            if (contentType.includes('application/pdf')) {
+              return reply
+                .header('Content-Type', 'application/pdf')
+                .header('Content-Disposition', `inline; filename="Invoice-${cleanId}.pdf"`)
+                .send(Buffer.from(response.data));
+            }
+            return reply.type(contentType).send(Buffer.from(response.data).toString('utf-8'));
           } catch (err: any) {
             console.error('[Invoice Print Proxy Error]:', err.message);
             return reply.status(err.response?.status || 500).type('text/html').send(
