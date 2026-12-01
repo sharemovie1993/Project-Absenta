@@ -289,12 +289,34 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     }
   });
 
+  const syncSubledgerTotalsToNeraca = (totals: { pokok: number; wajib: number; sukarela: number; pinjaman: number }) => {
+    setJournalEntries((prev) =>
+      prev.map((entry) => {
+        const acc = accountList.find((a) => a.id === entry.account_id);
+        const code = String(acc?.code || '').trim();
+        if (code === '1020' && totals.pinjaman > 0) {
+          return { ...entry, debit: totals.pinjaman, credit: 0 };
+        }
+        if (code === '2011' && totals.pokok > 0) {
+          return { ...entry, credit: totals.pokok, debit: 0 };
+        }
+        if (code === '2012' && totals.wajib > 0) {
+          return { ...entry, credit: totals.wajib, debit: 0 };
+        }
+        if ((code === '2013' || code === '2010') && totals.sukarela > 0) {
+          return { ...entry, credit: totals.sukarela, debit: 0 };
+        }
+        return entry;
+      })
+    );
+  };
+
   const postBalanceMutation = useMutation({
     mutationFn: coopSetupApi.postOpeningBalance,
     onSuccess: () => {
       toast.success('Jurnal saldo awal neraca berhasil diposting dan seimbang!');
       refetchStatus();
-      setCurrentStep(4);
+      setCurrentStep(5);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal memposting saldo awal');
@@ -310,13 +332,14 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
         const firstErr = res.data?.errors?.[0]?.error || 'Beberapa anggota gagal diproses';
         toast.error(`Perhatian: ${failCount} baris gagal. ${firstErr}`);
       } else {
-        toast.success(`Berhasil mengimpor & merekonsiliasi ${successCount} saldo subledger anggota!`);
+        toast.success(`Berhasil menyimpan ${successCount} saldo anggota & mengisi otomatis akun Neraca terkait!`);
       }
       queryClient.invalidateQueries({ queryKey: ['koperasi-savings-list'] });
       queryClient.invalidateQueries({ queryKey: ['koperasi-members'] });
       queryClient.invalidateQueries({ queryKey: ['cooperative-members-for-wizard-setup'] });
+      syncSubledgerTotalsToNeraca(subledgerTotals);
       refetchStatus();
-      setCurrentStep(5);
+      setCurrentStep(4);
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal mengimpor sub-ledger anggota');
@@ -396,8 +419,8 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
   const steps = [
     { number: 1, title: 'Mode Operasional' },
     { number: 2, title: 'Bagan Akun (COA)' },
-    { number: 3, title: 'Saldo Awal Neraca' },
-    { number: 4, title: 'Anggota & Saldo' },
+    { number: 3, title: 'Anggota & Saldo' },
+    { number: 4, title: 'Saldo Awal Neraca' },
     { number: 5, title: 'Aktivasi' },
   ];
 
@@ -405,8 +428,8 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     if (stepNumber === 1) return true;
     if (stepNumber === 2) return true; // Skenario mode selalu bisa lanjut ke COA
     if (stepNumber === 3) return accountList.length > 0 || Boolean(status?.coaInitialized);
-    if (stepNumber === 4) return (accountList.length > 0) && (Boolean(status?.hasOpeningJournal) || selectedMode === 'NEW_COOP');
-    if (stepNumber === 5) return Boolean(status?.memberCount && status.memberCount > 0);
+    if (stepNumber === 4) return accountList.length > 0 || Boolean(status?.coaInitialized);
+    if (stepNumber === 5) return Boolean(status?.hasOpeningJournal) || selectedMode === 'NEW_COOP';
     return false;
   };
 
@@ -1037,16 +1060,16 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
             </div>
           )}
 
-          {/* ================= STEP 3: SALDO AWAL NERACA (DOUBLE ENTRY) ================= */}
-          {currentStep === 3 && (
+          {/* ================= STEP 4: SALDO AWAL NERACA (DOUBLE ENTRY) ================= */}
+          {currentStep === 4 && (
             <div className="space-y-2.5 sm:space-y-4 animate-in fade-in">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    Langkah 3: Input Saldo Awal Neraca
+                    Langkah 4: Input Saldo Awal Neraca
                   </h3>
                   <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                    Cut-off: <span className="font-semibold text-slate-700 dark:text-slate-300">{cutoffDate}</span> • 1 Akun = 1 Sisi Terisi
+                    Cut-off: <span className="font-semibold text-slate-700 dark:text-slate-300">{cutoffDate}</span> • Akun simpanan &amp; pinjaman anggota terisi otomatis dari Langkah 3
                   </p>
                 </div>
                 <button
@@ -1196,16 +1219,16 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
             </div>
           )}
 
-          {/* ================= STEP 4: SUB-LEDGER ANGGOTA ================= */}
-          {currentStep === 4 && (
+          {/* ================= STEP 3: ANGGOTA & SALDO SUB-LEDGER ================= */}
+          {currentStep === 3 && (
             <div className="space-y-6 animate-in fade-in">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                    Langkah 4: Impor Anggota & Saldo Sub-Ledger (Simpanan & Pinjaman)
+                    Langkah 3: Input Anggota &amp; Saldo Awal (Simpanan &amp; Pinjaman)
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                    Pastikan total simpanan & pinjaman anggota cocok dengan saldo akun buku besar (GL) pada Langkah 3.
+                    Masukkan saldo simpanan &amp; pinjaman per anggota. Totalnya akan otomatis mengisi akun Piutang &amp; Simpanan pada Neraca di Langkah 4.
                   </p>
                 </div>
 
@@ -1602,6 +1625,26 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
             {currentStep === 3 && (
               <button
                 type="button"
+                disabled={importSubledgerMutation.isPending}
+                onClick={() => {
+                  const validMembers = subledgerMembers.filter(m => m.nama.trim().length > 0);
+                  if (validMembers.length === 0) {
+                    syncSubledgerTotalsToNeraca(subledgerTotals);
+                    setCurrentStep(4);
+                    return;
+                  }
+                  importSubledgerMutation.mutate({ members: validMembers });
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-all"
+              >
+                <span>{importSubledgerMutation.isPending ? 'Menyimpan...' : 'Simpan Saldo & Lanjut Neraca'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {currentStep === 4 && (
+              <button
+                type="button"
                 disabled={!isBalanced || postBalanceMutation.isPending}
                 onClick={() => {
                   const filteredEntries = journalEntries
@@ -1626,27 +1669,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                     : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
                 }`}
               >
-                <span>{postBalanceMutation.isPending ? 'Memposting...' : 'Posting & Lanjut Subledger'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {currentStep === 4 && (
-              <button
-                type="button"
-                disabled={importSubledgerMutation.isPending}
-                onClick={() => {
-                  const validMembers = subledgerMembers.filter(m => m.nama.trim().length > 0);
-                  if (validMembers.length === 0) {
-                    // Skip jika koperasi baru belum ada anggota
-                    setCurrentStep(5);
-                    return;
-                  }
-                  importSubledgerMutation.mutate({ members: validMembers });
-                }}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 sm:px-5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-all"
-              >
-                <span>{importSubledgerMutation.isPending ? 'Mengimpor...' : 'Simpan & Lanjut Aktivasi'}</span>
+                <span>{postBalanceMutation.isPending ? 'Memposting...' : 'Posting Neraca & Lanjut Aktivasi'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
