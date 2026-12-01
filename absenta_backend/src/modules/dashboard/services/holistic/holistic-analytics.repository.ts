@@ -277,14 +277,14 @@ export class HolisticAnalyticsRepository {
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
         LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
         WHERE ${whereSql}
-        GROUP BY bucket
-        ORDER BY bucket ASC
+        GROUP BY 1
+        ORDER BY 1 ASC
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
           COALESCE(k.id, a.kelas_id_snapshot, 'unknown') AS unit_id,
           COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-') AS unit_nama,
-          COALESCE(k.tingkat, a.tingkat_snapshot) AS tingkat,
+          COALESCE(k.tingkat, a.tingkat_snapshot) AS unit_tingkat,
           COUNT(*)::int AS total_records,
           COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
           COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_count,
@@ -295,7 +295,7 @@ export class HolisticAnalyticsRepository {
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
         LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
         WHERE ${whereSql}
-        GROUP BY unit_id, unit_nama, tingkat
+        GROUP BY 1, 2, 3
         HAVING COUNT(*) > 0
         ORDER BY (COUNT(*) FILTER (WHERE a.status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
         LIMIT 20
@@ -315,7 +315,7 @@ export class HolisticAnalyticsRepository {
         LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
         LEFT JOIN "Jurusan" j ON j.id = k.jurusan_id
         WHERE ${whereSql}
-        GROUP BY unit_id, unit_nama
+        GROUP BY 1, 2
         HAVING COUNT(*) > 0
         ORDER BY (COUNT(*) FILTER (WHERE a.status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
       `),
@@ -364,7 +364,7 @@ export class HolisticAnalyticsRepository {
       byKelas: kelasRows.map((r) => ({
         unit_id: String(r.unit_id),
         unit_nama: String(r.unit_nama),
-        tingkat: r.tingkat !== null && r.tingkat !== undefined ? Number(r.tingkat) : null,
+        tingkat: r.unit_tingkat !== null && r.unit_tingkat !== undefined ? Number(r.unit_tingkat) : null,
         total_records: Number(r.total_records || 0),
         hadir_count: Number(r.hadir_count || 0),
         alpa_count: Number(r.alpa_count || 0),
