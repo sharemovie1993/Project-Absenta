@@ -80,6 +80,7 @@ export interface SubledgerMemberImport {
   simpanan_pokok?: number;
   simpanan_wajib?: number;
   simpanan_sukarela?: number;
+  savingsByCategory?: Record<string, number>;
   pinjaman_pokok_berjalan?: number;
   pinjaman_sisa_bunga?: number;
   pinjaman_sisa_tenor_bulan?: number;
@@ -225,6 +226,7 @@ export const coopSetupApi = {
         pokok: Number(m.simpanan_pokok) || 0,
         wajib: Number(m.simpanan_wajib) || 0,
         sukarela: Number(m.simpanan_sukarela) || 0,
+        ...(m.savingsByCategory || {}),
       },
       activeLoan: Number(m.pinjaman_pokok_berjalan) > 0 ? {
         remainingPrincipal: Number(m.pinjaman_pokok_berjalan),

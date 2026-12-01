@@ -151,7 +151,34 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
 
   const [isBulkAddMemberOpen, setIsBulkAddMemberOpen] = useState<boolean>(false);
 
-  // Step 4: Ambil master anggota koperasi yang sudah terdaftar di tenant ini
+  // Step 3: Ambil master anggota & kategori simpanan aktif di tenant ini
+  const { data: savingCategoriesData } = useQuery({
+    queryKey: ['koperasi-saving-categories'],
+    queryFn: async () => {
+      const res = await api.get('/cooperative/saving-categories');
+      const list = res.data?.data || res.data || [];
+      return Array.isArray(list) ? list : [];
+    },
+    enabled: isOpen && currentStep >= 3,
+  });
+
+  const activeSavingCategories = useMemo(() => {
+    const list = Array.isArray(savingCategoriesData) ? savingCategoriesData : [];
+    if (list.length > 0) {
+      return list.map((c: any) => ({
+        id: String(c.id || c.code),
+        code: String(c.code || '').toUpperCase(),
+        name: String(c.name || c.code || 'Simpanan'),
+        accountCode: String(c.accountCode || '').trim(),
+      }));
+    }
+    return [
+      { id: 'POKOK', code: 'POKOK', name: 'Simpanan Pokok', accountCode: '2011' },
+      { id: 'WAJIB', code: 'WAJIB', name: 'Simpanan Wajib', accountCode: '2012' },
+      { id: 'SUKARELA', code: 'SUKARELA', name: 'Simpanan Sukarela', accountCode: '2013' },
+    ];
+  }, [savingCategoriesData]);
+
   const { data: existingMembersData, isLoading: loadingExistingMembers } = useQuery({
     queryKey: ['cooperative-members-for-wizard-setup'],
     queryFn: async () => {
@@ -159,7 +186,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
       const list = res.data?.data || res.data || [];
       return Array.isArray(list) ? list : [];
     },
-    enabled: isOpen && currentStep >= 4,
+    enabled: isOpen && currentStep >= 3,
   });
 
   const existingMemberList = useMemo(() => {
@@ -289,22 +316,39 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     }
   });
 
-  const syncSubledgerTotalsToNeraca = (totals: { pokok: number; wajib: number; sukarela: number; pinjaman: number }) => {
+  const getRowSavingVal = (row: SubledgerMemberImport, catCode: string): number => {
+    const upper = catCode.toUpperCase();
+    if (row.savingsByCategory && row.savingsByCategory[upper] !== undefined) {
+      return Number(row.savingsByCategory[upper]) || 0;
+    }
+    if (upper === 'POKOK') return Number(row.simpanan_pokok) || 0;
+    if (upper === 'WAJIB') return Number(row.simpanan_wajib) || 0;
+    if (upper === 'SUKARELA') return Number(row.simpanan_sukarela) || 0;
+    return 0;
+  };
+
+  const syncSubledgerTotalsToNeraca = (summary: { totalsByCategory: Record<string, number>; totPinjaman: number }) => {
     setJournalEntries((prev) =>
       prev.map((entry) => {
         const acc = accountList.find((a) => a.id === entry.account_id);
         const code = String(acc?.code || '').trim();
-        if (code === '1020' && totals.pinjaman > 0) {
-          return { ...entry, debit: totals.pinjaman, credit: 0 };
+        if (code === '1020' && summary.totPinjaman > 0) {
+          return { ...entry, debit: summary.totPinjaman, credit: 0 };
         }
-        if (code === '2011' && totals.pokok > 0) {
-          return { ...entry, credit: totals.pokok, debit: 0 };
-        }
-        if (code === '2012' && totals.wajib > 0) {
-          return { ...entry, credit: totals.wajib, debit: 0 };
-        }
-        if ((code === '2013' || code === '2010') && totals.sukarela > 0) {
-          return { ...entry, credit: totals.sukarela, debit: 0 };
+        const matchedCat = activeSavingCategories.find((c) => {
+          if (c.accountCode && c.accountCode === code) return true;
+          if (!c.accountCode) {
+            if (c.code === 'POKOK' && code === '2011') return true;
+            if (c.code === 'WAJIB' && code === '2012') return true;
+            if (c.code === 'SUKARELA' && (code === '2013' || code === '2010')) return true;
+          }
+          return false;
+        });
+        if (matchedCat) {
+          const catTotal = summary.totalsByCategory[matchedCat.code] || 0;
+          if (catTotal > 0) {
+            return { ...entry, credit: catTotal, debit: 0 };
+          }
         }
         return entry;
       })
@@ -337,7 +381,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
       queryClient.invalidateQueries({ queryKey: ['koperasi-savings-list'] });
       queryClient.invalidateQueries({ queryKey: ['koperasi-members'] });
       queryClient.invalidateQueries({ queryKey: ['cooperative-members-for-wizard-setup'] });
-      syncSubledgerTotalsToNeraca(subledgerTotals);
+      syncSubledgerTotalsToNeraca(subledgerSummary);
       refetchStatus();
       setCurrentStep(4);
     },
@@ -393,26 +437,25 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
     };
   }, [journalEntries, selectedMode]);
 
-  // Perhitungan Subledger Anggota
+  // Perhitungan Subledger Anggota (Dinamis sesuai Saving Category aktif)
   const subledgerSummary = useMemo(() => {
-    let totPokok = 0;
-    let totWajib = 0;
-    let totSukarela = 0;
+    const totalsByCategory: Record<string, number> = {};
+    activeSavingCategories.forEach((c) => {
+      totalsByCategory[c.code] = 0;
+    });
     let totPinjaman = 0;
-    subledgerMembers.forEach(m => {
-      totPokok += Number(m.simpanan_pokok) || 0;
-      totWajib += Number(m.simpanan_wajib) || 0;
-      totSukarela += Number(m.simpanan_sukarela) || 0;
+    subledgerMembers.forEach((m) => {
+      activeSavingCategories.forEach((c) => {
+        totalsByCategory[c.code] = (totalsByCategory[c.code] || 0) + getRowSavingVal(m, c.code);
+      });
       totPinjaman += Number(m.pinjaman_pokok_berjalan) || 0;
     });
     return {
-      totPokok,
-      totWajib,
-      totSukarela,
+      totalsByCategory,
       totPinjaman,
-      count: subledgerMembers.filter(m => m.nama.trim().length > 0).length
+      count: subledgerMembers.filter((m) => m.nama.trim().length > 0).length,
     };
-  }, [subledgerMembers]);
+  }, [subledgerMembers, activeSavingCategories]);
 
   if (!isOpen) return null;
 
@@ -460,6 +503,24 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
       }
       return entry;
     }));
+  };
+
+  const handleSubledgerSavingChange = (index: number, catCode: string, val: number) => {
+    const upper = catCode.toUpperCase();
+    const numVal = Math.max(0, Number(val) || 0);
+    setSubledgerMembers((prev) =>
+      prev.map((row, idx) => {
+        if (idx !== index) return row;
+        const nextSavings = { ...(row.savingsByCategory || {}), [upper]: numVal };
+        return {
+          ...row,
+          savingsByCategory: nextSavings,
+          ...(upper === 'POKOK' ? { simpanan_pokok: numVal } : {}),
+          ...(upper === 'WAJIB' ? { simpanan_wajib: numVal } : {}),
+          ...(upper === 'SUKARELA' ? { simpanan_sukarela: numVal } : {}),
+        };
+      })
+    );
   };
 
   const handleSubledgerRowChange = (index: number, field: keyof SubledgerMemberImport, val: any) => {
@@ -1344,26 +1405,16 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                 ))}
               </datalist>
 
-              {/* Subledger Totals Summary Box */}
+              {/* Subledger Totals Summary Box (Dinamis sesuai Saving Category aktif) */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-500 font-semibold block uppercase">Simpanan Pokok</span>
-                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
-                    Rp {subledgerSummary.totPokok.toLocaleString('id-ID')}
-                  </span>
-                </div>
-                <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-500 font-semibold block uppercase">Simpanan Wajib</span>
-                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
-                    Rp {subledgerSummary.totWajib.toLocaleString('id-ID')}
-                  </span>
-                </div>
-                <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-500 font-semibold block uppercase">Simpanan Sukarela</span>
-                  <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
-                    Rp {subledgerSummary.totSukarela.toLocaleString('id-ID')}
-                  </span>
-                </div>
+                {activeSavingCategories.map((cat) => (
+                  <div key={cat.code} className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <span className="text-[10px] text-slate-500 font-semibold block uppercase truncate" title={cat.name}>{cat.name}</span>
+                    <span className="text-xs font-mono font-bold text-slate-900 dark:text-white">
+                      Rp {(subledgerSummary.totalsByCategory[cat.code] || 0).toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                ))}
                 <div className="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
                   <span className="text-[10px] text-slate-500 font-semibold block uppercase">Pinjaman Berjalan</span>
                   <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
@@ -1380,9 +1431,11 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                       <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">NIK / ID</th>
                       <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">Nama Anggota</th>
                       <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">No HP</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">Simp. Pokok</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">Simp. Wajib</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">Simp. Sukarela</th>
+                      {activeSavingCategories.map((cat) => (
+                        <th key={cat.code} className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28 truncate" title={cat.name}>
+                          {cat.name}
+                        </th>
+                      ))}
                       <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">Sisa Pinjaman</th>
                       <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
                     </tr>
@@ -1419,33 +1472,20 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                             className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
                           />
                         </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            placeholder="0"
-                            value={row.simpanan_pokok === 0 ? '' : row.simpanan_pokok}
-                            onChange={(e) => handleSubledgerRowChange(idx, 'simpanan_pokok', Number(e.target.value))}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            placeholder="0"
-                            value={row.simpanan_wajib === 0 ? '' : row.simpanan_wajib}
-                            onChange={(e) => handleSubledgerRowChange(idx, 'simpanan_wajib', Number(e.target.value))}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            placeholder="0"
-                            value={row.simpanan_sukarela === 0 ? '' : row.simpanan_sukarela}
-                            onChange={(e) => handleSubledgerRowChange(idx, 'simpanan_sukarela', Number(e.target.value))}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono"
-                          />
-                        </td>
+                        {activeSavingCategories.map((cat) => {
+                          const catVal = getRowSavingVal(row, cat.code);
+                          return (
+                            <td key={cat.code} className="p-2">
+                              <input
+                                type="number"
+                                placeholder="0"
+                                value={catVal === 0 ? '' : catVal}
+                                onChange={(e) => handleSubledgerSavingChange(idx, cat.code, Number(e.target.value))}
+                                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono"
+                              />
+                            </td>
+                          );
+                        })}
                         <td className="p-2">
                           <input
                             type="number"
@@ -1629,7 +1669,7 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                 onClick={() => {
                   const validMembers = subledgerMembers.filter(m => m.nama.trim().length > 0);
                   if (validMembers.length === 0) {
-                    syncSubledgerTotalsToNeraca(subledgerTotals);
+                    syncSubledgerTotalsToNeraca(subledgerSummary);
                     setCurrentStep(4);
                     return;
                   }
