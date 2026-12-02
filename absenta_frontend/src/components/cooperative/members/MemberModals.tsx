@@ -1,4 +1,7 @@
 import React from 'react';
+import { Trash2 } from 'lucide-react';
+import { Button } from '../../ui';
+import { Modal } from '../ui/Modal';
 import type { Member, CoopProfile } from './types';
 import { MemberAddModal } from './MemberAddModal';
 import { MemberDetailModal } from './MemberDetailModal';
@@ -34,6 +37,7 @@ interface MemberModalsProps {
   handleDownloadCardPdf: (m: Member) => Promise<void>;
   handleExportSinglePdf: (m: Member) => Promise<void>;
   handleInitiateTerminate: (m: Member) => void;
+  handleInitiateDelete?: (m: Member) => void;
   handleChangePin: (m: Member) => void;
 
   isImportModalOpen: boolean;
@@ -51,6 +55,13 @@ interface MemberModalsProps {
   setTerminatingMember: (val: Member | null) => void;
   handleTerminateSubmit: () => Promise<void>;
   terminateLoading: boolean;
+
+  isDeleteConfirmOpen?: boolean;
+  setIsDeleteConfirmOpen?: (val: boolean) => void;
+  deletingMember?: Member | null;
+  setDeletingMember?: (val: Member | null) => void;
+  handleDeleteSubmit?: () => Promise<void>;
+  deleteLoading?: boolean;
 
   isBulkAddOpen: boolean;
   setIsBulkAddOpen: (val: boolean) => void;
@@ -91,6 +102,7 @@ export const MemberModals: React.FC<MemberModalsProps> = React.memo(({
   handleDownloadCardPdf,
   handleExportSinglePdf,
   handleInitiateTerminate,
+  handleInitiateDelete,
   handleChangePin,
 
   isImportModalOpen,
@@ -108,6 +120,13 @@ export const MemberModals: React.FC<MemberModalsProps> = React.memo(({
   setTerminatingMember,
   handleTerminateSubmit,
   terminateLoading,
+
+  isDeleteConfirmOpen = false,
+  setIsDeleteConfirmOpen,
+  deletingMember = null,
+  setDeletingMember,
+  handleDeleteSubmit,
+  deleteLoading = false,
 
   isBulkAddOpen,
   setIsBulkAddOpen,
@@ -157,6 +176,7 @@ export const MemberModals: React.FC<MemberModalsProps> = React.memo(({
         onDownloadCardPdf={handleDownloadCardPdf}
         onExportSinglePdf={handleExportSinglePdf}
         onInitiateTerminate={handleInitiateTerminate}
+        onInitiateDelete={handleInitiateDelete}
         onChangePin={handleChangePin}
         canUpdate={canUpdate}
         canDelete={canDelete}
@@ -187,6 +207,52 @@ export const MemberModals: React.FC<MemberModalsProps> = React.memo(({
         onSubmit={handleTerminateSubmit}
         loading={terminateLoading}
       />
+
+      {/* Modal Konfirmasi Hapus Permanen Anggota + Akun Simpanan */}
+      {deletingMember && setIsDeleteConfirmOpen && setDeletingMember && handleDeleteSubmit && (
+        <Modal
+          isOpen={isDeleteConfirmOpen}
+          onClose={() => {
+            setIsDeleteConfirmOpen(false);
+            setDeletingMember(null);
+          }}
+          title="Hapus Anggota & Akun Simpanan"
+          size="md"
+        >
+          <div className="space-y-4">
+            <div className="p-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs space-y-2 text-rose-800 dark:text-rose-200">
+              <p className="font-bold flex items-center gap-2">
+                <Trash2 size={16} />
+                PERINGATAN: Hapus Permanen!
+              </p>
+              <p>
+                Anda akan menghapus anggota <strong>{deletingMember.name}</strong> ({deletingMember.memberNo}) beserta <strong>seluruh rekening/akun simpanan</strong> dan riwayat mutasi simpanannya secara permanen.
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsDeleteConfirmOpen(false);
+                  setDeletingMember(null);
+                }}
+                className="h-9 text-xs rounded-xl"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                isLoading={deleteLoading}
+                onClick={handleDeleteSubmit}
+                className="h-9 text-xs rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/15"
+              >
+                Ya, Hapus Permanen
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Modal Tambah Massal Wizard */}
       <MemberBulkAddModal

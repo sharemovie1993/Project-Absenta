@@ -67,6 +67,8 @@ export const useMembersState = (subscription: any) => {
   } | null>(null);
   const [isTerminateConfirmOpen, setIsTerminateConfirmOpen] = useState(false);
   const [terminatingMember, setTerminatingMember] = useState<Member | null>(null);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
+  const [deletingMember, setDeletingMember] = useState<Member | null>(null);
   const [isBulkPrinting, setIsBulkPrinting] = useState(false);
 
   // Filters state
@@ -594,6 +596,41 @@ export const useMembersState = (subscription: any) => {
     }
   }, [terminatingMember, terminateMutation]);
 
+  const handleInitiateDelete = useCallback((m: Member) => {
+    setDeletingMember(m);
+    setIsDeleteConfirmOpen(true);
+  }, []);
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.delete(`/cooperative/members/${id}`);
+      return res.data;
+    },
+    onSuccess: (_data, id) => {
+      toast.success('Anggota beserta seluruh akun simpanannya berhasil dihapus permanen.');
+      if (isMountedRef.current) {
+        setIsDeleteConfirmOpen(false);
+        setIsDetailOpen(false);
+        setDeletingMember(null);
+      }
+      invalidateMembersCaches(queryClient, id);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal menghapus anggota.');
+    }
+  });
+
+  const deleteLoading = deleteMutation.isPending;
+
+  const handleDeleteSubmit = useCallback(async () => {
+    if (!deletingMember) return;
+    try {
+      await deleteMutation.mutateAsync(deletingMember.id);
+    } catch {
+      // Handled by onError in deleteMutation
+    }
+  }, [deletingMember, deleteMutation]);
+
   const handleSort = useCallback((key: string, order: 'asc' | 'desc') => {
     setPage(1);
     setSortBy(key);
@@ -704,6 +741,11 @@ export const useMembersState = (subscription: any) => {
     terminatingMember,
     setTerminatingMember,
     terminateLoading,
+    isDeleteConfirmOpen,
+    setIsDeleteConfirmOpen,
+    deletingMember,
+    setDeletingMember,
+    deleteLoading,
     isBulkPrinting,
     setIsBulkPrinting,
     filterType,
@@ -748,6 +790,8 @@ export const useMembersState = (subscription: any) => {
     handleImportExcelSubmit,
     handleInitiateTerminate,
     handleTerminateSubmit,
+    handleInitiateDelete,
+    handleDeleteSubmit,
     handleSort,
     filteredMembers,
     sortedMembers,

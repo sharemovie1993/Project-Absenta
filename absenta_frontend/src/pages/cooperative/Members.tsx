@@ -111,6 +111,13 @@ const Members: React.FC<MembersProps> = React.memo(({ hideLayout = false }) => {
     handleImportExcelSubmit,
     handleInitiateTerminate,
     handleTerminateSubmit,
+    isDeleteConfirmOpen,
+    setIsDeleteConfirmOpen,
+    deletingMember,
+    setDeletingMember,
+    deleteLoading,
+    handleInitiateDelete,
+    handleDeleteSubmit,
     handleSort,
     filteredMembers,
     sortedMembers,
@@ -447,6 +454,13 @@ const Members: React.FC<MembersProps> = React.memo(({ hideLayout = false }) => {
                 setTerminatingMember={setTerminatingMember}
                 handleTerminateSubmit={handleTerminateSubmit}
                 terminateLoading={terminateLoading}
+                isDeleteConfirmOpen={isDeleteConfirmOpen}
+                setIsDeleteConfirmOpen={setIsDeleteConfirmOpen}
+                deletingMember={deletingMember}
+                setDeletingMember={setDeletingMember}
+                handleInitiateDelete={handleInitiateDelete}
+                handleDeleteSubmit={handleDeleteSubmit}
+                deleteLoading={deleteLoading}
                 isBulkAddOpen={isBulkAddOpen}
                 setIsBulkAddOpen={setIsBulkAddOpen}
                 fetchMembers={fetchMembers}

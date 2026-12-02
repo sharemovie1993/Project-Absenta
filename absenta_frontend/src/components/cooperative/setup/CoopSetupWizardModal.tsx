@@ -201,14 +201,16 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
 
   const existingMemberList = useMemo(() => {
     if (!existingMembersData || !Array.isArray(existingMembersData)) return [];
-    return existingMembersData.map((m: any) => ({
-      id: m.id,
-      memberNo: m.memberNo || '',
-      identityNo: m.identityNo || m.Siswa?.nis || m.Guru?.nip || m.memberNo || '',
-      name: m.name || m.Siswa?.nama_siswa || m.Guru?.nama_guru || 'Anggota',
-      phone: (m.phone && m.phone !== '-') ? m.phone : (m.Siswa?.no_hp || m.Guru?.no_hp || ''),
-      type: m.type || 'GENERAL',
-    }));
+    return existingMembersData
+      .filter((m: any) => String(m.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+      .map((m: any) => ({
+        id: m.id,
+        memberNo: m.memberNo || '',
+        identityNo: m.identityNo || m.Siswa?.nis || m.Guru?.nip || m.memberNo || '',
+        name: m.name || m.Siswa?.nama_siswa || m.Guru?.nama_guru || 'Anggota',
+        phone: (m.phone && m.phone !== '-') ? m.phone : (m.Siswa?.no_hp || m.Guru?.no_hp || ''),
+        type: m.type || 'GENERAL',
+      }));
   }, [existingMembersData]);
 
   // Normalisasi daftar akun dari flat/nodes agar tahan format respon API
@@ -1477,79 +1479,120 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                 </div>
               </div>
 
-              {/* Subledger Rows Input Table - Touch & Mobile Scrollable */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto max-h-[calc(100vh-370px)] overflow-y-auto touch-pan-x">
-                <table className="w-full text-left text-xs min-w-[720px]">
-                  <thead className="bg-slate-50 dark:bg-slate-800/60 sticky top-0 border-b border-slate-200 dark:border-slate-800">
+              {/* Subledger Rows Input Table - Excel-Style Zebra & Colored Saving Columns */}
+              <div className="border border-slate-300 dark:border-slate-700 rounded-xl overflow-x-auto max-h-[calc(100vh-370px)] overflow-y-auto touch-pan-x shadow-2xs">
+                <table className="w-full text-left text-xs min-w-[760px] border-collapse">
+                  <thead className="bg-slate-100 dark:bg-slate-800 sticky top-0 z-10 border-b-2 border-slate-300 dark:border-slate-700">
                     <tr>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">NIK / ID</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">Nama Anggota</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">No HP</th>
-                      {activeSavingCategories.map((cat) => (
-                        <th key={cat.code} className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28 truncate" title={cat.name}>
-                          {cat.name}
-                        </th>
-                      ))}
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">Sisa Pinjaman</th>
-                      <th className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
+                      <th className="px-2 py-2.5 font-bold text-slate-600 dark:text-slate-300 w-10 text-center border-r border-slate-200 dark:border-slate-700">#</th>
+                      <th className="px-2.5 py-2.5 font-bold text-slate-700 dark:text-slate-200 w-28 border-r border-slate-200 dark:border-slate-700">NIK / ID</th>
+                      <th className="px-2.5 py-2.5 font-bold text-slate-700 dark:text-slate-200 min-w-[170px] border-r border-slate-200 dark:border-slate-700">Nama Anggota</th>
+                      <th className="px-2.5 py-2.5 font-bold text-slate-700 dark:text-slate-200 w-28 border-r border-slate-200 dark:border-slate-700">No HP</th>
+                      {activeSavingCategories.map((cat, cIdx) => {
+                        const code = cat.code.toUpperCase();
+                        const headerTint =
+                          code === 'POKOK'
+                            ? 'bg-emerald-100/90 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
+                            : code === 'WAJIB'
+                            ? 'bg-sky-100/90 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200'
+                            : code === 'SUKARELA'
+                            ? 'bg-amber-100/90 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200'
+                            : cIdx % 2 === 0
+                            ? 'bg-violet-100/90 text-violet-900 dark:bg-violet-950/60 dark:text-violet-200'
+                            : 'bg-teal-100/90 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200';
+                        return (
+                          <th
+                            key={cat.code}
+                            className={`px-2.5 py-2.5 font-bold w-28 truncate border-r border-slate-200 dark:border-slate-700 ${headerTint}`}
+                            title={cat.name}
+                          >
+                            {cat.name}
+                          </th>
+                        );
+                      })}
+                      <th className="px-2.5 py-2.5 font-bold w-28 bg-rose-100/90 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700">
+                        Sisa Pinjaman
+                      </th>
+                      <th className="px-2 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody>
                     {subledgerMembers.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
-                        <td className="p-2">
+                      <tr
+                        key={idx}
+                        className={`border-b border-slate-200 dark:border-slate-800 transition-colors hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 ${
+                          idx % 2 === 0
+                            ? 'bg-white dark:bg-slate-900'
+                            : 'bg-slate-100/75 dark:bg-slate-800/50'
+                        }`}
+                      >
+                        <td className="px-2 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700">
+                          {idx + 1}
+                        </td>
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="3201..."
                             value={row.nik}
                             list="subledger-nik-options"
                             onChange={(e) => handleSubledgerRowChange(idx, 'nik', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono"
+                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs font-mono focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="Nama Lengkap"
                             value={row.nama}
                             list="subledger-member-options"
                             onChange={(e) => handleSubledgerRowChange(idx, 'nama', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium"
+                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs font-medium focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                           />
                         </td>
-                        <td className="p-2">
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="0812..."
                             value={row.phone || ''}
                             onChange={(e) => handleSubledgerRowChange(idx, 'phone', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                           />
                         </td>
-                        {activeSavingCategories.map((cat) => {
+                        {activeSavingCategories.map((cat, cIdx) => {
                           const catVal = getRowSavingVal(row, cat.code);
+                          const code = cat.code.toUpperCase();
+                          const cellTint =
+                            code === 'POKOK'
+                              ? 'bg-emerald-50/65 dark:bg-emerald-950/20'
+                              : code === 'WAJIB'
+                              ? 'bg-sky-50/65 dark:bg-sky-950/20'
+                              : code === 'SUKARELA'
+                              ? 'bg-amber-50/65 dark:bg-amber-950/20'
+                              : cIdx % 2 === 0
+                              ? 'bg-violet-50/65 dark:bg-violet-950/20'
+                              : 'bg-teal-50/65 dark:bg-teal-950/20';
                           return (
-                            <td key={cat.code} className="p-2">
+                            <td key={cat.code} className={`p-1.5 border-r border-slate-200 dark:border-slate-700 ${cellTint}`}>
                               <input
                                 type="number"
                                 placeholder="0"
                                 value={catVal === 0 ? '' : catVal}
                                 onChange={(e) => handleSubledgerSavingChange(idx, cat.code, Number(e.target.value))}
-                                className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono"
+                                className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                               />
                             </td>
                           );
                         })}
-                        <td className="p-2">
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/60 dark:bg-rose-950/20">
                           <input
                             type="number"
                             placeholder="0"
                             value={row.pinjaman_pokok_berjalan === 0 ? '' : row.pinjaman_pokok_berjalan}
                             onChange={(e) => handleSubledgerRowChange(idx, 'pinjaman_pokok_berjalan', Number(e.target.value))}
-                            className="w-full px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-right font-mono text-indigo-600 font-semibold"
+                            className="w-full px-2 py-1 rounded border border-rose-300/80 dark:border-rose-800/70 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono text-rose-700 dark:text-rose-300 font-semibold focus:ring-1 focus:ring-rose-500 focus:border-rose-500 outline-none"
                           />
                         </td>
-                        <td className="p-2 text-center">
+                        <td className="p-1.5 text-center">
                           <button
                             type="button"
                             onClick={() => removeSubledgerRow(idx)}

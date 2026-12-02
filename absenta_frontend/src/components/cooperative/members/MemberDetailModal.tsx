@@ -1,5 +1,5 @@
 import React from 'react';
-import { Mail, Phone, MapPin, PowerOff, Download, FileText, CreditCard } from 'lucide-react';
+import { Mail, Phone, MapPin, PowerOff, Download, FileText, CreditCard, Trash2 } from 'lucide-react';
 import { Button } from '../../ui';
 import { Modal } from '../ui/Modal';
 import type { Member, CoopProfile } from './types';
@@ -16,6 +16,7 @@ interface MemberDetailModalProps {
   onDownloadCardPdf: (m: Member) => void;
   onExportSinglePdf: (m: Member) => void;
   onInitiateTerminate: (m: Member) => void;
+  onInitiateDelete?: (m: Member) => void;
   onChangePin?: (m: Member) => void;
   canUpdate?: boolean;
   canDelete?: boolean;
@@ -31,6 +32,7 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = React.memo(({
   onDownloadCardPdf,
   onExportSinglePdf,
   onInitiateTerminate,
+  onInitiateDelete,
   onChangePin,
   canUpdate = false,
   canDelete = false
@@ -159,6 +161,17 @@ export const MemberDetailModal: React.FC<MemberDetailModalProps> = React.memo(({
               >
                 <PowerOff size={13} />
                 Berhentikan
+              </Button>
+            )}
+            {canDelete && onInitiateDelete && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onInitiateDelete(member)}
+                className="min-h-[38px] text-xs font-bold rounded-xl border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5 transition-all duration-300"
+              >
+                <Trash2 size={13} />
+                Hapus (+ Simpanan)
               </Button>
             )}
             {member.status === 'ACTIVE' && onChangePin && canUpdate && (

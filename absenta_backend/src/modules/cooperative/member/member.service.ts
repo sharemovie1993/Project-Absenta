@@ -507,13 +507,38 @@ export class MemberService {
     // Delete member
     static async deleteMember(id: string, tenantId: string) {
         const member = await this.getMemberById(id, { tenantId });
-        if (!member) throw new Error('Member not found');
+        if (!member) throw new Error('Anggota tidak ditemukan');
 
-        const deleted = await prisma.member.delete({
-            where: { id }
-        });
-        this.invalidateCache(tenantId);
-        return deleted;
+        try {
+            const deleted = await prisma.$transaction(async (tx) => {
+                const savings = await tx.saving.findMany({
+                    where: { memberId: id },
+                    select: { id: true }
+                });
+                const savingIds = savings.map((s) => s.id);
+
+                if (savingIds.length > 0) {
+                    await tx.savingTransaction.deleteMany({
+                        where: { savingId: { in: savingIds } }
+                    });
+                    await tx.saving.deleteMany({
+                        where: { memberId: id }
+                    });
+                }
+
+                return await tx.member.delete({
+                    where: { id }
+                });
+            });
+
+            this.invalidateCache(tenantId);
+            return deleted;
+        } catch (err: any) {
+            if (err?.code === 'P2003') {
+                throw new Error('Anggota tidak dapat dihapus permanen karena memiliki riwayat pinjaman atau transaksi POS. Gunakan fitur Berhentikan/Nonaktifkan Anggota.');
+            }
+            throw err;
+        }
     }
 
     // Import bulk members from Excel data rows
