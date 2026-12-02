@@ -118,6 +118,10 @@ export default function CbtExamRoomPage() {
   const [sisaWaktuDetik, setSisaWaktuDetik] = useState(0);
   const [violationsCount, setViolationsCount] = useState(0);
   const [maxViolations, setMaxViolations] = useState(3);
+  const [isSplitScreenBlocked, setIsSplitScreenBlocked] = useState(false);
+  const isSplitScreenBlockedRef = useRef(false);
+  const lastSplitViolationAtRef = useRef(0);
+  const nativeMultiWindowRef = useRef(Boolean((window as any).__ABSENTA_MULTI_WINDOW__));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finalResult, setFinalResult] = useState<any>(null);
   const [examStartTime, setExamStartTime] = useState<number | null>(() => {
@@ -747,9 +751,83 @@ export default function CbtExamRoomPage() {
     return () => clearInterval(syncInterval);
   }, [step, jadwalId, studentId, flushCurrentQuestionTime, applyServerTiming]);
 
-  // 5. Anti-Cheat Security Watchers (Tab Switch & Fullscreen Exit)
+  // 5. Anti-Cheat Security Watchers (Tab Switch, Split-Screen / Floating Window & Fullscreen Exit)
   useEffect(() => {
-    if (step !== 'EXAM_ROOM') return;
+    if (step !== 'EXAM_ROOM') {
+      isSplitScreenBlockedRef.current = false;
+      setIsSplitScreenBlocked(false);
+      return;
+    }
+
+    const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+    const recordSplitViolationWithCooldown = async (reason: string) => {
+      const nowMs = Date.now();
+      if (nowMs - lastSplitViolationAtRef.current < 5000) return;
+      lastSplitViolationAtRef.current = nowMs;
+      await triggerViolation('SPLIT_SCREEN', reason);
+    };
+
+    const evaluateSplitOrFloatingWindow = () => {
+      // 1. Sinyal langsung dari Native Android (MainActivity.onMultiWindowModeChanged)
+      if (nativeMultiWindowRef.current || Boolean((window as any).__ABSENTA_MULTI_WINDOW__)) {
+        isSplitScreenBlockedRef.current = true;
+        setIsSplitScreenBlocked(true);
+        void recordSplitViolationWithCooldown('Terdeteksi mode Split-Screen / Floating Window Android');
+        return;
+      }
+
+      // 2. Deteksi geometri layar untuk HP/Tablet (WebView OTA maupun Mobile Browser)
+      if (isTouchDevice) {
+        const scrW = Math.max(window.screen?.width || 0, 1);
+        const scrH = Math.max(window.screen?.height || 0, 1);
+        const winW = window.innerWidth || 0;
+        const winH = window.innerHeight || 0;
+
+        if (winW > 0 && winH > 0 && scrW > 200 && scrH > 200) {
+          const isLandscape = winW > winH;
+          const refLong = Math.max(scrW, scrH);
+          const refShort = Math.min(scrW, scrH);
+          const refW = isLandscape ? refLong : refShort;
+          const refH = isLandscape ? refShort : refLong;
+
+          const activeTag = (document.activeElement?.tagName || '').toUpperCase();
+          const isTypingInput =
+            activeTag === 'INPUT' ||
+            activeTag === 'TEXTAREA' ||
+            (document.activeElement as HTMLElement | null)?.isContentEditable === true;
+          const vv = window.visualViewport;
+          const keyboardOpen = isTypingInput || (vv ? vv.height < winH * 0.85 : false);
+
+          const widthRatio = winW / refW;
+          const heightRatio = winH / refH;
+
+          // Split kiri-kanan / Floating Window selalu menyusutkan lebar (<78%),
+          // sedangkan Split atas-bawah menyusutkan tinggi (<68%) saat keyboard TIDAK terbuka.
+          const isSplitDetected = widthRatio < 0.78 || (!keyboardOpen && heightRatio < 0.68);
+
+          if (isSplitDetected) {
+            isSplitScreenBlockedRef.current = true;
+            setIsSplitScreenBlocked(true);
+            void recordSplitViolationWithCooldown(
+              `Terdeteksi layar terbagi (Split-Screen / Floating Window: ${Math.round(widthRatio * 100)}% x ${Math.round(heightRatio * 100)}%)`
+            );
+            return;
+          }
+        }
+      }
+
+      if (isSplitScreenBlockedRef.current) {
+        isSplitScreenBlockedRef.current = false;
+        setIsSplitScreenBlocked(false);
+      }
+    };
+
+    const handleNativeMultiWindow = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ active?: boolean }>).detail;
+      nativeMultiWindowRef.current = Boolean(detail?.active);
+      evaluateSplitOrFloatingWindow();
+    };
 
     const handleVisibilityChange = async () => {
       if (document.hidden) {
@@ -758,9 +836,10 @@ export default function CbtExamRoomPage() {
     };
 
     const handleWindowBlur = async () => {
-      const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
       if (!isTouchDevice) {
         await triggerViolation('BLUR_WINDOW', 'Kursor keluar dari jendela aplikasi ujian');
+      } else if (isSplitScreenBlockedRef.current) {
+        await recordSplitViolationWithCooldown('Terdeteksi mengetuk aplikasi lain pada mode Split-Screen / Floating Window');
       }
     };
 
@@ -770,9 +849,16 @@ export default function CbtExamRoomPage() {
       }
     };
 
+    // Evaluasi segera saat masuk ruang ujian (tangkap siswa yang sudah split-screen sejak sebelum masuk!)
+    evaluateSplitOrFloatingWindow();
+    const splitCheckInterval = window.setInterval(evaluateSplitOrFloatingWindow, 1500);
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('resize', evaluateSplitOrFloatingWindow);
+    window.addEventListener('orientationchange', evaluateSplitOrFloatingWindow);
+    window.addEventListener('absenta:multiwindow', handleNativeMultiWindow);
 
     // ── 5b. Anti-Stampede Keyboard & Navigation Interceptor (Cegah Ledakan F5 / Hot Reload) ──
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -806,9 +892,13 @@ export default function CbtExamRoomPage() {
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
+      window.clearInterval(splitCheckInterval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('resize', evaluateSplitOrFloatingWindow);
+      window.removeEventListener('orientationchange', evaluateSplitOrFloatingWindow);
+      window.removeEventListener('absenta:multiwindow', handleNativeMultiWindow);
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
@@ -2463,6 +2553,36 @@ export default function CbtExamRoomPage() {
           </div>
         </div>
       </Modal>
+
+      {/* Hard-Lock Anti-Split-Screen / Floating Window Barrier */}
+      {step === 'EXAM_ROOM' && isSplitScreenBlocked && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-950/98 backdrop-blur-2xl flex items-center justify-center p-6 select-none"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Layar Terbagi Terdeteksi"
+        >
+          <div className="max-w-sm w-full rounded-2xl bg-slate-900 border-2 border-rose-500/80 shadow-2xl p-6 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center">
+              <ShieldAlert size={30} />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-black text-white tracking-tight">
+                Mode Layar Terbagi Diblokir!
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Sistem mendeteksi perangkat Anda menggunakan <strong>Split-Screen</strong> atau{' '}
+                <strong>Floating Window</strong>. Kejadian ini telah dicatat ke log pengawas
+                ({violationsCount}/{maxViolations}).
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/60 text-[11px] font-semibold text-rose-200">
+              Tutup aplikasi lain dan kembalikan Absenta ke tampilan <strong>Layar Penuh</strong>{' '}
+              untuk melanjutkan pengerjaan soal.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

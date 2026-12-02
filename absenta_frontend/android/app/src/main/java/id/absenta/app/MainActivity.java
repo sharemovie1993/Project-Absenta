@@ -1,5 +1,7 @@
 package id.absenta.app;
 
+import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebSettings;
@@ -10,6 +12,18 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private void notifyWebViewMultiWindow(boolean active) {
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            final WebView webView = this.bridge.getWebView();
+            webView.post(() -> {
+                String js = "try{window.__ABSENTA_MULTI_WINDOW__=" + (active ? "true" : "false")
+                          + ";window.dispatchEvent(new CustomEvent('absenta:multiwindow',{detail:{active:"
+                          + (active ? "true" : "false") + "}}));}catch(e){}";
+                webView.evaluateJavascript(js, null);
+            });
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -41,5 +55,26 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            notifyWebViewMultiWindow(isInMultiWindowMode());
+        }
+    }
+
+    @Override
+    public void onMultiWindowModeChanged(boolean isInMultiWindowMode, Configuration newConfig) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig);
+        notifyWebViewMultiWindow(isInMultiWindowMode);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onMultiWindowModeChanged(boolean isInMultiWindowMode) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode);
+        notifyWebViewMultiWindow(isInMultiWindowMode);
     }
 }
