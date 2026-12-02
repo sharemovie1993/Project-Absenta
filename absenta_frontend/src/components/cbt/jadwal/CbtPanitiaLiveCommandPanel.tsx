@@ -31,11 +31,13 @@ import {
   Trash2,
   MessageCircle,
   Loader2,
+  Pencil,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import type { CbtJadwalUjian, CbtEventItem } from '@/types/cbt.types';
 import { CbtDenahModal } from './CbtDenahModal';
+import { CbtJadwalFormModal } from './CbtJadwalFormModal';
 import { CbtProctorMonitoringView } from '../sesi/CbtProctorMonitoringView';
 import { detectNodeTingkat, TINGKAT_STYLES } from '@/components/spasial/denahTingkatHelper';
 import useConfirm from '@/hooks/useConfirm';
@@ -71,6 +73,7 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
 
   // ── 1. STATE LENSA MONITORING (DRIVEN-CENTRIC) ──
   const [lensMode, setLensMode] = useState<CbtMonitoringLensMode>('ruangan');
+  const [editingJadwal, setEditingJadwal] = useState<CbtJadwalUjian | null>(null);
 
   // State Inspeksi Ruang Individual (Drill-Down Meja Pengawas)
   const [selectedInspectJadwalId, setSelectedInspectJadwalId] = useState<string | null>(null);
@@ -1356,6 +1359,15 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
 
                             <button
                               type="button"
+                              onClick={() => setEditingJadwal(j)}
+                              className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer transition-all active:scale-95"
+                              title="Edit Tanggal, Jam, Bank Soal & Pengawas Sesi Ini"
+                            >
+                              <Pencil size={12} />
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => handleDeleteSesi(j)}
                               disabled={deleteJadwalMutation.isPending}
                               className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
@@ -1529,6 +1541,14 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                         className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs cursor-pointer"
                                       >
                                         Pantau
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingJadwal(j)}
+                                        className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+                                        title="Edit Tanggal, Jam, Bank Soal & Pengawas Sesi Ini"
+                                      >
+                                        <Pencil size={12} />
                                       </button>
                                       <button
                                         type="button"
@@ -1754,6 +1774,14 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                             className="flex-1 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px] text-center cursor-pointer"
                                           >
                                             Pantau
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingJadwal(roomJadwal)}
+                                            className="p-1 rounded-lg border border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+                                            title="Edit Tanggal, Jam, Bank Soal & Pengawas Sesi Ini"
+                                          >
+                                            <Pencil size={10} />
                                           </button>
                                           <button
                                             type="button"
@@ -1990,6 +2018,18 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
           </>
         );
       })()}
+      {editingJadwal && (
+        <CbtJadwalFormModal
+          isOpen={Boolean(editingJadwal)}
+          onClose={() => setEditingJadwal(null)}
+          jadwalToEdit={editingJadwal}
+          onSuccess={() => {
+            setEditingJadwal(null);
+            queryClient.invalidateQueries({ queryKey: cbtQueryKeys.jadwal() });
+            refetchJadwal();
+          }}
+        />
+      )}
     </div>
   );
 };
