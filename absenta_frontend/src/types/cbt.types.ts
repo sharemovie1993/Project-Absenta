@@ -182,6 +182,11 @@ export interface CbtJadwalUjian {
     Peserta: number;
   };
   prefetched_count?: number;
+  target_siswa_count?: number;
+  finished_count?: number;
+  in_progress_count?: number;
+  disqualified_count?: number;
+  remaining_count?: number;
   display_mapel?: string;
   kolaborasi_badge?: string | null;
   is_kolaborasi?: boolean;

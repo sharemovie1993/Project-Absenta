@@ -1271,12 +1271,49 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                           </div>
                         </td>
 
-                        {/* Peserta */}
+                        {/* Peserta (Selesai / Total Terdaftar + Sisa Belum) */}
                         <td className="py-2.5 px-3 text-center">
-                          <span className="font-bold text-slate-800 dark:text-slate-200">
-                            {j._count?.Peserta || 0}
-                          </span>
-                          <span className="text-[10px] text-slate-400 block">Siswa</span>
+                          {(() => {
+                            const finished = j.finished_count ?? 0;
+                            const totalTarget = j.target_siswa_count ?? (j._count?.Peserta || 0);
+                            const remaining = j.remaining_count ?? Math.max(0, totalTarget - finished);
+                            const isCompleteAll = totalTarget > 0 && remaining === 0;
+                            return (
+                              <div className="inline-flex flex-col items-center gap-0.5">
+                                <div className="inline-flex items-baseline gap-0.5 font-mono">
+                                  <span
+                                    className={cn(
+                                      'font-black text-xs',
+                                      isCompleteAll
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : finished > 0
+                                          ? 'text-indigo-700 dark:text-indigo-300'
+                                          : 'text-slate-700 dark:text-slate-300'
+                                    )}
+                                  >
+                                    {finished}
+                                  </span>
+                                  <span className="text-[11px] text-slate-400 font-bold">
+                                    /{totalTarget}
+                                  </span>
+                                </div>
+                                {remaining > 0 && !isDraft ? (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded text-[9.5px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 whitespace-nowrap"
+                                    title={`${remaining} siswa dari ${totalTarget} terdaftar belum selesai (${j.in_progress_count || 0} sedang ujian)`}
+                                  >
+                                    -{remaining} belum
+                                  </span>
+                                ) : isCompleteAll ? (
+                                  <span className="text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                                    Lengkap ✓
+                                  </span>
+                                ) : (
+                                  <span className="text-[9.5px] text-slate-400">Selesai</span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         {/* Status */}
@@ -1429,8 +1466,30 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                              {sesi.stats.totalRuang} Ruangan Ujian • {sesi.stats.totalPeserta} Siswa Terdaftar •{' '}
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                              <span>{sesi.stats.totalRuang} Ruangan Ujian</span>
+                              <span>•</span>
+                              {(() => {
+                                const totFin = sesi.items.reduce((acc, it) => acc + (it.finished_count ?? 0), 0);
+                                const totTgt = sesi.items.reduce(
+                                  (acc, it) => acc + (it.target_siswa_count ?? (it._count?.Peserta || 0)),
+                                  0
+                                );
+                                const totRem = Math.max(0, totTgt - totFin);
+                                return (
+                                  <>
+                                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                                      {totFin}/{totTgt} Selesai
+                                    </span>
+                                    {totRem > 0 && (
+                                      <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                        -{totRem} belum
+                                      </span>
+                                    )}
+                                  </>
+                                );
+                              })()}
+                              <span>•</span>
                               <span className="font-bold text-emerald-600 dark:text-emerald-400">
                                 📥 {sesi.stats.totalPrefetched} Soal di HP
                               </span>
@@ -1506,17 +1565,53 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                     {j.token_ujian || '-'}
                                   </td>
                                   <td className="py-2 px-3 text-center font-bold">
-                                    <div className="inline-flex items-center gap-1.5 justify-center">
-                                      <span>{j._count?.Peserta || 0}</span>
-                                      {(j.prefetched_count || 0) > 0 && (
-                                        <span
-                                          className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                                          title={`${j.prefetched_count} siswa sudah mengunduh paket soal terenkripsi ke HP`}
-                                        >
-                                          📥 {j.prefetched_count} HP
-                                        </span>
-                                      )}
-                                    </div>
+                                    {(() => {
+                                      const finished = j.finished_count ?? 0;
+                                      const totalTarget = j.target_siswa_count ?? (j._count?.Peserta || 0);
+                                      const remaining = j.remaining_count ?? Math.max(0, totalTarget - finished);
+                                      const isCompleteAll = totalTarget > 0 && remaining === 0;
+                                      return (
+                                        <div className="inline-flex items-center gap-1.5 justify-center flex-wrap">
+                                          <span className="font-mono">
+                                            <span
+                                              className={cn(
+                                                'font-black',
+                                                isCompleteAll
+                                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                                  : finished > 0
+                                                    ? 'text-indigo-700 dark:text-indigo-300'
+                                                    : 'text-slate-700 dark:text-slate-300'
+                                              )}
+                                            >
+                                              {finished}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400 font-bold">
+                                              /{totalTarget}
+                                            </span>
+                                          </span>
+                                          {remaining > 0 && !isDraft ? (
+                                            <span
+                                              className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 whitespace-nowrap"
+                                              title={`${remaining} siswa dari ${totalTarget} terdaftar belum selesai`}
+                                            >
+                                              -{remaining} belum
+                                            </span>
+                                          ) : isCompleteAll ? (
+                                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                              Lengkap ✓
+                                            </span>
+                                          ) : null}
+                                          {(j.prefetched_count || 0) > 0 && (
+                                            <span
+                                              className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+                                              title={`${j.prefetched_count} siswa sudah mengunduh paket soal terenkripsi ke HP`}
+                                            >
+                                              📥 {j.prefetched_count} HP
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    })()}
                                   </td>
                                   <td className="py-2 px-3 text-center">
                                     {isLive ? (

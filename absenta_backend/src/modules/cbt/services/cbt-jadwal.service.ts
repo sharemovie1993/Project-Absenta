@@ -359,6 +359,65 @@ export class CbtJadwalService {
       } catch {}
     }
 
+    // Hitung jumlah siswa terdaftar (target_siswa_count) & status peserta (finished/in_progress/disqualified) per jadwal
+    const jadwalIds = rawItems.map((it) => it.id);
+    const allTargetKelasIds = Array.from(
+      new Set(
+        rawItems.flatMap((it) =>
+          Array.isArray(it.target_kelas_ids) ? (it.target_kelas_ids as string[]).filter(Boolean) : []
+        )
+      )
+    );
+
+    const statusCountsByJadwal = new Map<
+      string,
+      { finished: number; inProgress: number; disqualified: number }
+    >();
+    const activeSiswaByKelas = new Map<string, number>();
+
+    if (jadwalIds.length > 0) {
+      const [pesertaGroups, kelasGroups] = await Promise.all([
+        prisma.cbtPesertaUjian.groupBy({
+          by: ['jadwal_ujian_id', 'status'],
+          where: {
+            tenant_id: tenantId,
+            jadwal_ujian_id: { in: jadwalIds },
+          },
+          _count: { _all: true },
+        }),
+        allTargetKelasIds.length > 0
+          ? prisma.siswa.groupBy({
+              by: ['kelas_id'],
+              where: {
+                tenant_id: tenantId,
+                kelas_id: { in: allTargetKelasIds },
+                status: 'AKTIF',
+              },
+              _count: { _all: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      for (const row of pesertaGroups) {
+        const cur = statusCountsByJadwal.get(row.jadwal_ujian_id) || {
+          finished: 0,
+          inProgress: 0,
+          disqualified: 0,
+        };
+        const c = row._count._all || 0;
+        if (row.status === 'FINISHED') cur.finished += c;
+        else if (row.status === 'IN_PROGRESS') cur.inProgress += c;
+        else if (row.status === 'DISQUALIFIED') cur.disqualified += c;
+        statusCountsByJadwal.set(row.jadwal_ujian_id, cur);
+      }
+
+      for (const row of kelasGroups as any[]) {
+        if (row.kelas_id) {
+          activeSiswaByKelas.set(row.kelas_id, row._count._all || 0);
+        }
+      }
+    }
+
     const items = rawItems.map((it) => {
       const bank = it.BankSoal;
       const isCollabMapel = Boolean(
@@ -373,9 +432,24 @@ export class CbtJadwalService {
       const unitNama = bank?.UnitPengajaran?.nama_unit || null;
       const baseMapel = bank?.Mapel?.nama_mapel || '-';
       const isKolaborasiResmi = !isKuisUnit && isCollabMapel;
+
+      const sec = (it.setting_keamanan as any) || {};
+      const explicitTargetSiswa = Array.isArray(sec.target_siswa_ids) ? sec.target_siswa_ids.length : 0;
+      const kelasList = Array.isArray(it.target_kelas_ids) ? (it.target_kelas_ids as string[]) : [];
+      const enrolledFromKelas = kelasList.reduce((acc, kid) => acc + (activeSiswaByKelas.get(kid) || 0), 0);
+      const targetSiswaCount = explicitTargetSiswa > 0 ? explicitTargetSiswa : enrolledFromKelas;
+      const st = statusCountsByJadwal.get(it.id) || { finished: 0, inProgress: 0, disqualified: 0 };
+      const effectiveTarget = Math.max(targetSiswaCount, st.finished + st.inProgress + st.disqualified);
+      const remainingCount = Math.max(0, effectiveTarget - st.finished);
+
       return {
         ...it,
         prefetched_count: prefetchCounts.get(it.id) || 0,
+        target_siswa_count: effectiveTarget,
+        finished_count: st.finished,
+        in_progress_count: st.inProgress,
+        disqualified_count: st.disqualified,
+        remaining_count: remainingCount,
         is_kolaborasi: isKolaborasiResmi,
         kolaborasi_badge: isKolaborasiResmi ? 'Kolaborasi' : null,
         display_mapel: isKuisUnit && unitNama ? `${baseMapel} — ${unitNama}` : baseMapel,
