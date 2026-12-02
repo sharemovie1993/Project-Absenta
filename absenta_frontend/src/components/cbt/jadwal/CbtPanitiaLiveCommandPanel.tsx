@@ -1564,15 +1564,15 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                   <td className="py-2 px-3 font-mono font-bold">
                                     {j.token_ujian || '-'}
                                   </td>
-                                  <td className="py-2 px-3 text-center font-bold">
+                                  <td className="py-2 px-3 whitespace-nowrap">
                                     {(() => {
                                       const finished = j.finished_count ?? 0;
                                       const totalTarget = j.target_siswa_count ?? (j._count?.Peserta || 0);
                                       const remaining = j.remaining_count ?? Math.max(0, totalTarget - finished);
                                       const isCompleteAll = totalTarget > 0 && remaining === 0;
                                       return (
-                                        <div className="inline-flex items-center gap-1.5 justify-center flex-wrap">
-                                          <span className="font-mono">
+                                        <div className="mx-auto inline-grid grid-cols-[48px_76px_58px] items-center gap-1.5 text-left">
+                                          <span className="font-mono tabular-nums text-right text-xs">
                                             <span
                                               className={cn(
                                                 'font-black',
@@ -1589,26 +1589,36 @@ export const CbtPanitiaLiveCommandPanel: React.FC<CbtPanitiaLiveCommandPanelProp
                                               /{totalTarget}
                                             </span>
                                           </span>
-                                          {remaining > 0 && !isDraft ? (
-                                            <span
-                                              className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 whitespace-nowrap"
-                                              title={`${remaining} siswa dari ${totalTarget} terdaftar belum selesai`}
-                                            >
-                                              -{remaining} belum
-                                            </span>
-                                          ) : isCompleteAll ? (
-                                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                              Lengkap ✓
-                                            </span>
-                                          ) : null}
-                                          {(j.prefetched_count || 0) > 0 && (
-                                            <span
-                                              className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                                              title={`${j.prefetched_count} siswa sudah mengunduh paket soal terenkripsi ke HP`}
-                                            >
-                                              📥 {j.prefetched_count} HP
-                                            </span>
-                                          )}
+
+                                          <span className="flex justify-center">
+                                            {remaining > 0 && !isDraft ? (
+                                              <span
+                                                className="w-full text-center px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 tabular-nums"
+                                                title={`${remaining} siswa dari ${totalTarget} terdaftar belum selesai`}
+                                              >
+                                                -{remaining} belum
+                                              </span>
+                                            ) : isCompleteAll ? (
+                                              <span className="w-full text-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                                Lengkap ✓
+                                              </span>
+                                            ) : (
+                                              <span className="w-full text-center text-[10px] text-slate-400 font-medium">
+                                                Menunggu
+                                              </span>
+                                            )}
+                                          </span>
+
+                                          <span className="flex justify-start">
+                                            {(j.prefetched_count || 0) > 0 ? (
+                                              <span
+                                                className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 tabular-nums"
+                                                title={`${j.prefetched_count} siswa sudah mengunduh paket soal terenkripsi ke HP`}
+                                              >
+                                                📥 {j.prefetched_count} HP
+                                              </span>
+                                            ) : null}
+                                          </span>
                                         </div>
                                       );
                                     })()}
