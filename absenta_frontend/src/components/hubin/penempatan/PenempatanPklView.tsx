@@ -387,26 +387,30 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
     );
   }, [rawPenempatan, searchTerm, activeTab, activeGuruId, selectedMitraFilter, selectedKelasFilter, propGuruId]);
 
-  // Overdue Students calculation
-  const overdueStudents = useMemo(() => {
-    if (!rawPenempatan) return [];
+  // Overdue Students — SSOT langsung dari backend stats (lintas semua halaman & sesuai filter TP/jurusan/kelas)
+  const overdueStudentIds = useMemo<string[]>(() => {
+    const backendIds = (penempatanData as any)?.stats?.overdueIds;
+    if (Array.isArray(backendIds)) return backendIds;
+    const sourceList = allActiveList.length > 0 ? allActiveList : (rawPenempatan || []);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    return sourceList
+      .filter((p: SiswaPkl) => {
+        if (p.status !== 'AKTIF' || !p.tanggal_selesai) return false;
+        return new Date(p.tanggal_selesai) < today;
+      })
+      .map((p: SiswaPkl) => p.id);
+  }, [penempatanData, allActiveList, rawPenempatan]);
 
-    return rawPenempatan.filter((p: SiswaPkl) => {
-      if (p.status !== 'AKTIF' || !p.tanggal_selesai) return false;
-      const endDate = new Date(p.tanggal_selesai);
-      return endDate < today;
-    });
-  }, [rawPenempatan]);
+  const overdueCount = (penempatanData as any)?.stats?.overdueCount ?? overdueStudentIds.length;
 
   const [isBatchCheckingOut, setIsBatchCheckingOut] = useState(false);
   const handleBatchCheckoutOverdue = useCallback(async () => {
-    if (overdueStudents.length === 0) return;
+    if (overdueStudentIds.length === 0) return;
 
     const isConfirmed = await confirm({
       title: 'Konfirmasi Penarikan Massal',
-      description: `Apakah Anda yakin ingin menandai status SELESAI untuk ${overdueStudents.length} siswa yang jadwal PKL-nya telah berakhir?`,
+      description: `Apakah Anda yakin ingin menandai status SELESAI untuk ${overdueStudentIds.length} siswa yang jadwal PKL-nya telah berakhir?`,
       confirmText: 'Ya, Tandai Selesai',
       cancelText: 'Batal',
       style: 'warning'
@@ -416,25 +420,22 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
       setIsBatchCheckingOut(true);
       try {
         const todayStr = new Date().toISOString().substring(0, 10);
-        await Promise.all(
-          (overdueStudents ?? [])?.map(s =>
-            hubinApi.updatePenempatan(s.id, {
-              status: 'SELESAI',
-              tanggal_selesai: s.tanggal_selesai ? s.tanggal_selesai.substring(0, 10) : todayStr
-            })
-          )
-        );
+        await hubinApi.bulkUpdateStatus({
+          ids: overdueStudentIds,
+          status: 'SELESAI',
+          tanggal_selesai_aktual: todayStr,
+        });
         queryClient.invalidateQueries({ queryKey: ['penempatan-pkl'] });
         queryClient.invalidateQueries({ queryKey: ['pkl-rekap'] });
         queryClient.invalidateQueries({ queryKey: ['hubin-dashboard-stats'] });
-        toast.success(`Berhasil menyelesaikan ${overdueStudents.length} penempatan siswa`);
+        toast.success(`Berhasil menyelesaikan ${overdueStudentIds.length} penempatan siswa`);
       } catch {
         toast.error('Gagal menyelesaikan penempatan siswa');
       } finally {
         setIsBatchCheckingOut(false);
       }
     }
-  }, [overdueStudents, confirm, queryClient]);
+  }, [overdueStudentIds, confirm, queryClient]);
 
   const paginationProps = useMemo(() => {
     if (!pagination) return undefined;
@@ -797,13 +798,13 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
           </div>
         )}
 
-        {/* Banner Aksi Cepat: Siswa Periode Berakhir */}
-        {overdueStudents?.length > 0 && canManage && (
+        {/* Banner Aksi Cepat: Siswa Periode Berakhir (SSOT Backend lintas halaman) */}
+        {overdueCount > 0 && canManage && (
           <div className="mx-3 sm:mx-4 mt-3 flex items-center justify-between gap-2.5 p-2.5 sm:p-3 bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/40 rounded-xl animate-in fade-in duration-200">
             <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200 min-w-0">
               <Clock size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
               <span className="truncate">
-                <strong>{overdueStudents.length} siswa</strong> habis masa PKL
+                <strong>{overdueCount} siswa</strong> habis masa PKL
               </span>
             </div>
             <Button
@@ -814,7 +815,7 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
               disabled={isBatchCheckingOut}
               className="shrink-0 h-7 px-2.5 text-[11px] font-bold rounded-lg shadow-2xs cursor-pointer"
             >
-              {isBatchCheckingOut ? 'Memproses...' : `Selesaikan (${overdueStudents.length})`}
+              {isBatchCheckingOut ? 'Memproses...' : `Selesaikan (${overdueCount})`}
             </Button>
           </div>
         )}

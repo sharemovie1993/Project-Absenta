@@ -185,7 +185,7 @@ export class HubinPenempatanService extends HubinCommonHelper {
     });
     const targetTpId = params?.tahun_pelajaran_id || activeTp?.id;
 
-    const [total, activeCount, finishedCount, mitraGroup, overdueCount, data] = await Promise.all([
+    const [total, activeCount, finishedCount, mitraGroup, overdueRows, data] = await Promise.all([
       prisma.siswaPkl.count({ where }),
       prisma.siswaPkl.count({ where: { ...where, status: 'AKTIF' } }),
       prisma.siswaPkl.count({ where: { ...where, status: 'SELESAI' } }),
@@ -193,12 +193,13 @@ export class HubinPenempatanService extends HubinCommonHelper {
         by: ['mitra_id'],
         where,
       }),
-      prisma.siswaPkl.count({
+      prisma.siswaPkl.findMany({
         where: {
           ...where,
           status: 'AKTIF',
           tanggal_selesai: { lt: todayStart },
         },
+        select: { id: true },
       }),
       prisma.siswaPkl.findMany({
         where,
@@ -335,7 +336,8 @@ export class HubinPenempatanService extends HubinCommonHelper {
         active: activeCount,
         finished: finishedCount,
         mitraCount: mitraGroup.length,
-        overdueCount
+        overdueCount: overdueRows.length,
+        overdueIds: overdueRows.map((r: { id: string }) => r.id)
       }
     };
   }
