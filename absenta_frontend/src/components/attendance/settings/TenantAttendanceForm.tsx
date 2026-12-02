@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../../store/authStore';
+import { useCapabilities } from '../../../hooks/useCapabilities';
 import { getTenantById, updateTenant, type UpdateTenantRequest } from '../../../api/tenants.api';
+import { attendanceStagingApi } from '../../../api/attendance-staging.api';
 import { Button, Input, Label, Loader, Alert, Switch } from '../../ui';
 import { toast } from 'react-hot-toast';
 import { Settings2, Save, RefreshCw, CalendarDays, GraduationCap, Briefcase, Clock, ShieldCheck, Lock, ShieldAlert } from 'lucide-react';
@@ -26,7 +28,9 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
 }) => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
+  const { isAdmin } = useCapabilities();
   const [loading, setLoading] = useState(false);
+  const [togglingGuard, setTogglingGuard] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -85,6 +89,31 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
       loadTenantData();
     }
   }, [user?.tenant_id, loadTenantData]);
+
+  const handleInstantGuardToggle = useCallback(async (checked: boolean) => {
+    if (readOnly || !isAdmin || togglingGuard) return;
+    const prevValue = formData.allow_attendance_staging_backfill;
+    setFormData((prev) => ({ ...prev, allow_attendance_staging_backfill: checked }));
+    setTogglingGuard(true);
+    try {
+      const res = await attendanceStagingApi.updateGuardStatus({ enabled: checked });
+      if (res.success) {
+        toast.success(res.message || (checked ? 'Mode Event Resmi diaktifkan' : 'Guard dikunci kembali'));
+        queryClient.invalidateQueries({ queryKey: ['attendance-staging-guard'] });
+        queryClient.invalidateQueries({ queryKey: ['tenant-info'] });
+        queryClient.invalidateQueries({ queryKey: ['tenant'] });
+        queryClient.invalidateQueries({ queryKey: ['my-tenant'] });
+      } else {
+        setFormData((prev) => ({ ...prev, allow_attendance_staging_backfill: prevValue }));
+        toast.error(res.message || 'Gagal memperbarui status Guard');
+      }
+    } catch (err: any) {
+      setFormData((prev) => ({ ...prev, allow_attendance_staging_backfill: prevValue }));
+      toast.error(err?.response?.data?.message || 'Gagal memperbarui status Guard');
+    } finally {
+      setTogglingGuard(false);
+    }
+  }, [readOnly, isAdmin, togglingGuard, formData.allow_attendance_staging_backfill, queryClient]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,6 +202,34 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
             </span>
           </div>
         )}
+
+        {/* ── QUICK TOGGLE GUARD EVENT RESMI (ATAS HALAMAN, AUTO-SAVE) ── */}
+        <div className="flex items-start justify-between gap-4 p-4 sm:p-5 bg-amber-50/70 dark:bg-amber-950/25 rounded-2xl border border-amber-200/90 dark:border-amber-900/60 shadow-xs">
+          <div className="flex items-start gap-3 pr-2">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <ShieldAlert size={20} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Label htmlFor="allow-staging-backfill-field" className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 cursor-pointer">
+                  Mode Event Resmi Staging &amp; Backfill Presensi (Guard Anti-Manipulasi)
+                </Label>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${formData.allow_attendance_staging_backfill ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'}`}>
+                  {formData.allow_attendance_staging_backfill ? 'EVENT RESMI AKTIF (TERBUKA)' : 'GUARD TERKUNCI (AMAN)'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                Untuk mencegah manipulasi presensi ke belakang, eksekusi <strong>Staging Spreadsheet</strong>, <strong>Backfill KBM (Siswa/Guru)</strong>, dan <strong>Backfill Ketarunaan</strong> dikunci default. Geser sakelar ini untuk membuka/mengunci secara langsung (tersimpan otomatis, khusus Admin).
+              </p>
+            </div>
+          </div>
+          <Switch
+            id="allow-staging-backfill-field"
+            disabled={readOnly || !isAdmin || togglingGuard}
+            checked={formData.allow_attendance_staging_backfill}
+            onCheckedChange={handleInstantGuardToggle}
+          />
+        </div>
 
         {/* ── CARD 1: ATURAN PRESENSI SISWA ── */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden transition-all">
@@ -468,31 +525,6 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
 
             <div className="pt-1">
               <KegiatanWajibPolicyPanel readOnly={readOnly} compact />
-            </div>
-
-            <div className="flex items-start justify-between gap-4 p-3.5 sm:p-4 bg-amber-50/50 dark:bg-amber-950/20 rounded-xl border border-amber-200/80 dark:border-amber-900/50">
-              <div className="space-y-1 pr-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Label htmlFor="allow-staging-backfill-field" className="text-xs font-bold text-slate-900 dark:text-slate-200 cursor-pointer">
-                    Aktifkan Mode Event Resmi Staging &amp; Backfill Presensi (Guard Anti-Manipulasi)
-                  </Label>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${formData.allow_attendance_staging_backfill ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'}`}>
-                    {formData.allow_attendance_staging_backfill ? 'EVENT RESMI AKTIF (TERBUKA)' : 'GUARD TERKUNCI (AMAN)'}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Untuk mencegah manipulasi data presensi ke belakang, fitur <strong>Staging Presensi Spreadsheet</strong> dan <strong>Rekap Backfill Historis</strong> dikunci secara default. Aktifkan sakelar ini hanya saat <strong>Event Resmi Rekonsiliasi Presensi</strong> berlangsung.
-                </p>
-              </div>
-              <Switch
-                id="allow-staging-backfill-field"
-                disabled={readOnly}
-                checked={formData.allow_attendance_staging_backfill}
-                onCheckedChange={(checked) => {
-                  if (readOnly) return;
-                  setFormData(prev => ({ ...prev, allow_attendance_staging_backfill: checked }));
-                }}
-              />
             </div>
           </div>
         </div>
