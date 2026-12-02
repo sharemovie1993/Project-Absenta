@@ -4,6 +4,7 @@ import { login, getCurrentUser, refreshToken, impersonateGuru, impersonateSiswa 
 import { completeOnboarding } from '../api/user.api';
 import { getMyTenant } from '../api/tenants.api';
 import { getMySubscription } from '../api/subscription.api';
+import { syncMySubscription } from '../api/mySubscription.api';
 import { queryClient } from '../lib/queryClient';
 import type { Subscription } from '../types/subscription';
 
@@ -107,7 +108,7 @@ interface AuthState {
   markOnboardingCompleted: () => void;
   openSubscriptionIssueModal: (message?: string) => void;
   closeSubscriptionIssueModal: () => void;
-  refreshSubscription: () => Promise<void>;
+  refreshSubscription: (options?: { forceSync?: boolean }) => Promise<void>;
   impersonateGuruAction: (guruId: string) => Promise<boolean>;
   impersonateSiswaAction: (siswaId: string) => Promise<boolean>;
   revertImpersonationAction: () => Promise<void>;
@@ -774,8 +775,12 @@ export const useAuthStore = create<AuthState>()(
           subscriptionIssueModalOpen: false
         });
       },
-      refreshSubscription: async () => {
+      refreshSubscription: async (options?: { forceSync?: boolean }) => {
         try {
+          if (options?.forceSync) {
+            await syncMySubscription().catch(() => null);
+          }
+
           const [userRes, subRes] = await Promise.allSettled([
             getCurrentUser(),
             getMySubscription()
@@ -792,6 +797,10 @@ export const useAuthStore = create<AuthState>()(
           if (subRes.status === 'fulfilled' && subRes.value.success) {
             set({ subscription: subRes.value.data as any });
           }
+
+          queryClient.invalidateQueries({ queryKey: ['my-subscription'] }).catch(() => null);
+          queryClient.invalidateQueries({ queryKey: ['subscription-overview'] }).catch(() => null);
+          queryClient.invalidateQueries({ queryKey: ['service-center'] }).catch(() => null);
         } catch (error) {
           console.error('Failed to refresh subscription data:', error);
         }

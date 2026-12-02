@@ -118,8 +118,8 @@ export default function PremiumFeatureGate({
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await refreshSubscription();
-      toast.success('Status langganan diperbarui');
+      await refreshSubscription({ forceSync: true });
+      toast.success('Status langganan berhasil disinkronkan');
     } catch {
       toast.error('Gagal memperbarui status');
     } finally {

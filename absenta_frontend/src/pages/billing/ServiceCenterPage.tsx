@@ -280,7 +280,8 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         await Promise.all([
           subQuery.refetch(),
           invoicesQuery.refetch(),
-          paymentsQuery.refetch()
+          paymentsQuery.refetch(),
+          useAuthStore.getState().refreshSubscription()
         ]);
       })();
       await toast.promise(promise, {

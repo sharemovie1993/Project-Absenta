@@ -8,7 +8,8 @@ import { Button, SectionCard, Badge } from '@/components/ui';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { cancelPendingUpgrade, orderSubscriptionPlan } from '@/api/subscription.api';
-import { getPublicInvoiceLink, getPaymentChannels, getMySubscription } from '@/api/mySubscription.api';
+import { getPublicInvoiceLink, getPaymentChannels, getMySubscription, syncMySubscription } from '@/api/mySubscription.api';
+import { useAuthStore } from '@/store/authStore';
 import { getPublicPlans } from '@/api/plans.api';
 import type { Plan } from '@/types/plans';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
@@ -369,6 +370,12 @@ function CheckoutContent({
         const invStatus = String(invData.status || invData.data?.status || '').toUpperCase();
         if (invStatus === 'PAID') {
           setStep('activate');
+          // Sinkronkan lisensi terbaru & perbarui authStore agar PREVIEW MODE langsung hilang
+          syncMySubscription()
+            .catch(() => null)
+            .finally(() => {
+              useAuthStore.getState().refreshSubscription().catch(() => null);
+            });
         } else {
           setStep('payment');
         }
@@ -410,11 +417,15 @@ function CheckoutContent({
           toast.success('Pembayaran berhasil dikonfirmasi!');
           setInvoiceDetails(res);
           setStep('activate');
-          // Sinkronisasi data lisensi dan modul di cache frontend
+          // Sinkronisasi data lisensi dari Server Lisensi + perbarui Zustand authStore agar PREVIEW MODE langsung hilang
+          await syncMySubscription().catch(() => null);
+          await useAuthStore.getState().refreshSubscription().catch(() => null);
           queryClient.invalidateQueries({ queryKey: ['my-subscription'] });
           queryClient.invalidateQueries({ queryKey: ['subscription-overview'] });
           queryClient.invalidateQueries({ queryKey: ['academic-tier-plans'] });
           queryClient.invalidateQueries({ queryKey: ['service-center'] });
+          queryClient.invalidateQueries({ queryKey: ['my-invoices-list'] });
+          queryClient.invalidateQueries({ queryKey: ['my-payments-list'] });
           return true;
         } else if (!silent) {
           toast('Menunggu konfirmasi pembayaran...', { icon: '⏳' });
