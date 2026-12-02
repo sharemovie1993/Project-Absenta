@@ -296,6 +296,38 @@ export async function registerRoutes(fastify: any, prisma: any) {
 
           return reply.status(404).send({ success: false, message: 'Tagihan tidak ditemukan atau sudah kedaluwarsa.' });
         });
+
+        // Public proxy route to fetch active Tripay payment channels from the Server Lisensi centrally
+        fastify.get('/billing/payment-channels', async (request: any, reply: any) => {
+          const axios = require('axios');
+          const LICENSE_SERVER_URL = process.env.LICENSE_SERVER_URL || 'https://api.absenta.id';
+          const productId = request.query?.productId || request.query?.product_id || 'cakola';
+          try {
+            const response = await axios.get(`${LICENSE_SERVER_URL}/api/license/payment-channels?productId=${encodeURIComponent(productId)}`, { timeout: 5000 });
+            if (response.data?.success) {
+              return reply.send({
+                success: true,
+                message: 'Payment channels retrieved',
+                data: response.data.data
+              });
+            }
+          } catch (err: any) {
+            console.error('[Public payment-channels proxy failed]:', err.message);
+          }
+
+          // Offline Fallback list
+          return reply.send({
+            success: true,
+            message: 'Payment channels retrieved (offline fallback)',
+            data: [
+              { code: 'QRIS2', name: 'QRIS (Gopay/OVO/Dana/BCA/dll)', group: 'E-Wallet', fee_flat: 0, fee_percent: 0.7, icon_url: 'https://img.icons8.com/fluency/96/qr-code.png' },
+              { code: 'MANDIRIVA', name: 'Mandiri Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
+              { code: 'BCAVA', name: 'BCA Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
+              { code: 'BRIVA', name: 'BRI Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
+              { code: 'BNIVA', name: 'BNI Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
+            ]
+          });
+        });
       });
 
       // Protected API routes (user/admin/etc) with auth + tenant middleware
@@ -511,40 +543,6 @@ export async function registerRoutes(fastify: any, prisma: any) {
           console.error('[Fallback public-link route] Failed to resolve:', err.message);
         }
         return reply.status(404).send({ success: false, message: 'Invoice tidak ditemukan di Server Lisensi.' });
-      });
-
-      // Proxy route to fetch active Tripay payment channels from the Server Lisensi centrally
-      fastify.get('/billing/payment-channels', {
-        preHandler: [requireCapability('billing.my.subscription.view')]
-      }, async (request: any, reply: any) => {
-        const axios = require('axios');
-        const LICENSE_SERVER_URL = process.env.LICENSE_SERVER_URL || 'https://api.absenta.id';
-        const productId = request.query?.productId || request.query?.product_id || 'cakola';
-        try {
-          const response = await axios.get(`${LICENSE_SERVER_URL}/api/license/payment-channels?productId=${encodeURIComponent(productId)}`, { timeout: 5000 });
-          if (response.data?.success) {
-            return reply.send({
-              success: true,
-              message: 'Payment channels retrieved',
-              data: response.data.data
-            });
-          }
-        } catch (err: any) {
-          console.error('[Fallback payment-channels failed]:', err.message);
-        }
-
-        // Offline Fallback list
-        return reply.send({
-          success: true,
-          message: 'Payment channels retrieved (offline fallback)',
-          data: [
-            { code: 'QRIS2', name: 'QRIS (Gopay/OVO/Dana/BCA/dll)', group: 'E-Wallet', fee_flat: 0, fee_percent: 0.7, icon_url: 'https://img.icons8.com/fluency/96/qr-code.png' },
-            { code: 'MANDIRIVA', name: 'Mandiri Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
-            { code: 'BCAVA', name: 'BCA Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
-            { code: 'BRIVA', name: 'BRI Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
-            { code: 'BNIVA', name: 'BNI Virtual Account', group: 'Virtual Account', fee_flat: 3000, fee_percent: 0, icon_url: 'https://img.icons8.com/color/96/bank.png' },
-          ]
-        });
       });
 
       await fastify.register(subscriptionCheckRoutes, { prefix: '/subscriptions' });

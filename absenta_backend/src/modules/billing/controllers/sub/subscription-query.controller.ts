@@ -167,6 +167,14 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
       }
     }
 
+    const resolveServiceAndModule = (rSubPlanIdRaw: string, planData: any) => {
+      const rSubPlanId = String(rSubPlanIdRaw || '').toLowerCase();
+      const rawModPrefix = (planData?.module_id || rSubPlanIdRaw?.split('_')[0] || 'ABSENSI').toUpperCase();
+      const modId = rawModPrefix === 'HUBUNGAN' || rSubPlanId.includes('hubungan_industri') ? 'HUBIN' : rawModPrefix;
+      const serviceCode = (planData?.service_code || (modId === 'PAKET_LENGKAP' ? 'PAKET_LENGKAP' : modId)).toUpperCase();
+      return { modId, serviceCode };
+    };
+
     // Kelompokkan subscriptions per service_code untuk memisahkan siklus aktif utama dan riwayat siklus
     const serviceGroupMap = new Map<string, any[]>();
     for (const rSub of applicableSubs) {
@@ -175,12 +183,10 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
         String(p.id).toLowerCase() === rSubPlanId || 
         String(p.code).toLowerCase() === rSubPlanId
       );
-      const rawModPrefix = (planData?.module_id || rSub.plan_id?.split('_')[0] || 'ABSENSI').toUpperCase();
-      const modId = rawModPrefix === 'HUBUNGAN' || rSubPlanId.includes('hubungan_industri') ? 'HUBIN' : rawModPrefix;
-      const serviceCode = (planData?.service_code || (modId === 'PAKET_LENGKAP' ? 'PAKET_LENGKAP' : modId)).toUpperCase();
+      const { modId, serviceCode } = resolveServiceAndModule(rSub.plan_id, planData);
 
       const existing = serviceGroupMap.get(serviceCode) || [];
-      existing.push({ ...rSub, serviceCode, planData });
+      existing.push({ ...rSub, modId, serviceCode, planData });
       serviceGroupMap.set(serviceCode, existing);
     }
 
@@ -199,7 +205,7 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
 
       const primaryCycle = cycles[0];
       const planData = primaryCycle.planData;
-      const modId = (planData?.module_id || primaryCycle.plan_id?.split('_')[0] || 'ABSENSI').toUpperCase();
+      const modId = primaryCycle.modId || resolveServiceAndModule(primaryCycle.plan_id, planData).modId;
 
       let plan = await prisma.plan.findFirst({
         where: {
@@ -360,8 +366,7 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
           String(p.id).toLowerCase() === rSubPlanId || 
           String(p.code).toLowerCase() === rSubPlanId
         );
-        const mid = (pData?.module_id || rSub.plan_id?.split('_')[0] || '').toUpperCase();
-        const sCode = (pData?.service_code || (mid === 'PAKET_LENGKAP' ? 'PAKET_LENGKAP' : mid)).toUpperCase();
+        const { serviceCode: sCode } = resolveServiceAndModule(rSub.plan_id, pData);
         if (sCode) remoteActiveCommercialCodes.add(sCode);
       }
     }
