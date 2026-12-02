@@ -1574,10 +1574,14 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                           return (
                             <td key={cat.code} className={`p-1.5 border-r border-slate-200 dark:border-slate-700 ${cellTint}`}>
                               <input
-                                type="number"
+                                type="text"
+                                inputMode="numeric"
                                 placeholder="0"
-                                value={catVal === 0 ? '' : catVal}
-                                onChange={(e) => handleSubledgerSavingChange(idx, cat.code, Number(e.target.value))}
+                                value={catVal > 0 ? catVal.toLocaleString('id-ID') : ''}
+                                onChange={(e) => {
+                                  const digits = e.target.value.replace(/[^0-9]/g, '');
+                                  handleSubledgerSavingChange(idx, cat.code, digits ? Number(digits) : 0);
+                                }}
                                 className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                               />
                             </td>
@@ -1585,10 +1589,14 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                         })}
                         <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/60 dark:bg-rose-950/20">
                           <input
-                            type="number"
+                            type="text"
+                            inputMode="numeric"
                             placeholder="0"
-                            value={row.pinjaman_pokok_berjalan === 0 ? '' : row.pinjaman_pokok_berjalan}
-                            onChange={(e) => handleSubledgerRowChange(idx, 'pinjaman_pokok_berjalan', Number(e.target.value))}
+                            value={(row.pinjaman_pokok_berjalan || 0) > 0 ? Number(row.pinjaman_pokok_berjalan).toLocaleString('id-ID') : ''}
+                            onChange={(e) => {
+                              const digits = e.target.value.replace(/[^0-9]/g, '');
+                              handleSubledgerRowChange(idx, 'pinjaman_pokok_berjalan', digits ? Number(digits) : 0);
+                            }}
                             className="w-full px-2 py-1 rounded border border-rose-300/80 dark:border-rose-800/70 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono text-rose-700 dark:text-rose-300 font-semibold focus:ring-1 focus:ring-rose-500 focus:border-rose-500 outline-none"
                           />
                         </td>
