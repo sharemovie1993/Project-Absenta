@@ -2463,6 +2463,17 @@ export class CbtJadwalService {
    */
   static async bulkCreate(tenantId: string, items: any[]) {
     const bankIds = Array.from(new Set(items.map((i) => i.bank_soal_id)));
+    const validStartMs = items
+      .map((i) => new Date(i.tanggal_mulai).getTime())
+      .filter((t) => Number.isFinite(t));
+    const validEndMs = items
+      .map((i) => new Date(i.tanggal_selesai).getTime())
+      .filter((t) => Number.isFinite(t));
+    const minWindowStart =
+      validStartMs.length > 0 ? new Date(Math.min(...validStartMs) - 24 * 60 * 60 * 1000) : null;
+    const maxWindowEnd =
+      validEndMs.length > 0 ? new Date(Math.max(...validEndMs) + 24 * 60 * 60 * 1000) : null;
+
     const [tenantTz, banks, existingJadwal] = await Promise.all([
       getTenantTimezone(tenantId),
       prisma.cbtBankSoal.findMany({
@@ -2472,11 +2483,17 @@ export class CbtJadwalService {
         },
         include: { _count: { select: { Soal: true } } },
       }),
-      // 1. Ambil jadwal yang sudah ada untuk bank soal terkait di tenant ini agar IDEMPOTEN & terisolasi event/periode
+      // 1. Ambil jadwal eksisting berdasarkan bank soal ATAU irisan jendela waktu batch
+      //    agar penggantian Bank Soal tidak pernah menciptakan jadwal duplikat di kelas/ruang/sesi yang sama.
       prisma.cbtJadwalUjian.findMany({
         where: {
           tenant_id: tenantId,
-          bank_soal_id: { in: bankIds },
+          OR: [
+            { bank_soal_id: { in: bankIds } },
+            ...(minWindowStart && maxWindowEnd
+              ? [{ tanggal_mulai: { lte: maxWindowEnd }, tanggal_selesai: { gte: minWindowStart } }]
+              : []),
+          ],
         },
         select: {
           id: true,
@@ -2519,6 +2536,13 @@ export class CbtJadwalService {
     const operations: any[] = [];
     const affectedForCache: Array<{ id?: string; token_ujian?: string | null; target_kelas_ids?: any }> = [];
     const claimedExistingIds = new Set<string>();
+    const claimedNewSlots: Array<{
+      startMs: number;
+      endMs: number;
+      eventId: string | null;
+      ruang: string;
+      kelasIds: string[];
+    }> = [];
     const updatedBankSoalIds = new Set<string>();
     let skippedCount = 0;
     let updatedCount = 0;
@@ -2591,6 +2615,40 @@ export class CbtJadwalService {
         });
       }
 
+      // Prioritas 3 (Anti-Duplikat Ruang/Kelas/Sesi):
+      // Jika Bank Soal diganti ke ID baru pada event/periode & jam yang sama, cocokkan berdasarkan
+      // irisan waktu + rombel target (atau ruang ujian yang sama) agar tidak pernah lahir 2 jadwal
+      // dan 2 pengawas berbeda di ruang & sesi yang sama!
+      const itemStartMsForMatch = itemStartDate.getTime();
+      const itemEndMsForMatch = new Date(data.tanggal_selesai).getTime();
+      const itemRuangForMatch = String((data.setting_keamanan as any)?.ruang_ujian || '')
+        .trim()
+        .toUpperCase();
+
+      if (!matchedExisting) {
+        matchedExisting = existingJadwal.find((exist) => {
+          if (claimedExistingIds.has(exist.id)) return false;
+          if (!matchesEventAndPeriod(exist)) return false;
+          if (Boolean((exist.setting_keamanan as any)?.is_remedial)) return false;
+
+          const existStartMs = new Date(exist.tanggal_mulai).getTime();
+          const existEndMs = new Date(exist.tanggal_selesai).getTime();
+          const overlapsTime = existStartMs < itemEndMsForMatch && existEndMs > itemStartMsForMatch;
+          if (!overlapsTime) return false;
+
+          const existTargetKelas: string[] = Array.isArray(exist.target_kelas_ids)
+            ? (exist.target_kelas_ids as string[])
+            : [];
+          const hasOverlapClass = itemTargetKelas.some((kId: string) => existTargetKelas.includes(kId));
+          const existRuang = String((exist.setting_keamanan as any)?.ruang_ujian || '')
+            .trim()
+            .toUpperCase();
+          const sameRoom = Boolean(itemRuangForMatch && existRuang && itemRuangForMatch === existRuang);
+
+          return hasOverlapClass || sameRoom;
+        });
+      }
+
       if (matchedExisting) {
         claimedExistingIds.add(matchedExisting.id);
 
@@ -2605,6 +2663,7 @@ export class CbtJadwalService {
         const existEndMs = new Date(matchedExisting.tanggal_selesai).getTime();
         const itemEndMs = new Date(data.tanggal_selesai).getTime();
         const targetDuration = data.durasi_menit ?? bankSoal.alokasi_menit;
+        const isBankDiff = matchedExisting.bank_soal_id !== data.bank_soal_id;
         const isDurationDiff = (matchedExisting.durasi_menit || 0) !== targetDuration;
         const isNameDiff = (matchedExisting.nama_sesi || '').trim() !== (data.nama_sesi || '').trim();
         const existDateStr = this.formatLocalDateKey(matchedExisting.tanggal_mulai, tenantTz);
@@ -2622,8 +2681,9 @@ export class CbtJadwalService {
         const newKelasJson = JSON.stringify(itemTargetKelas);
         const isTargetKelasDiff = existKelasJson !== newKelasJson;
 
-        // Jika jam mulai/selesai (selisih > 60 detik), tanggal, durasi, nama sesi, target kelas, atau pemetaan ruang diedit:
+        // Jika bank soal, jam mulai/selesai (selisih > 60 detik), tanggal, durasi, nama sesi, target kelas, atau pemetaan ruang diedit:
         if (
+          isBankDiff ||
           Math.abs(existStartMs - itemStartMs) > 60000 ||
           Math.abs(existEndMs - itemEndMs) > 60000 ||
           isDateDiff ||
@@ -2657,6 +2717,7 @@ export class CbtJadwalService {
             prisma.cbtJadwalUjian.update({
               where: { id: matchedExisting.id },
               data: {
+                bank_soal_id: data.bank_soal_id,
                 tanggal_mulai: new Date(data.tanggal_mulai),
                 tanggal_selesai: new Date(data.tanggal_selesai),
                 durasi_menit: targetDuration,
@@ -2677,6 +2738,27 @@ export class CbtJadwalService {
         }
         continue;
       }
+
+      // Guard Intra-Batch: cegah duplikasi slot (kelas/ruang + irisan waktu) di dalam satu payload bulkCreate yang sama
+      const hasInBatchCollision = claimedNewSlots.some((slot) => {
+        if (itemEventId && slot.eventId && slot.eventId !== itemEventId) return false;
+        const overlaps = slot.startMs < itemEndMsForMatch && slot.endMs > itemStartMsForMatch;
+        if (!overlaps) return false;
+        const sameRoom = Boolean(itemRuangForMatch && slot.ruang && itemRuangForMatch === slot.ruang);
+        const sameClass = itemTargetKelas.some((kId: string) => slot.kelasIds.includes(kId));
+        return sameRoom || sameClass;
+      });
+      if (hasInBatchCollision) {
+        skippedCount++;
+        continue;
+      }
+      claimedNewSlots.push({
+        startMs: itemStartMsForMatch,
+        endMs: itemEndMsForMatch,
+        eventId: itemEventId,
+        ruang: itemRuangForMatch,
+        kelasIds: itemTargetKelas,
+      });
 
       // Jika belum ada jadwal pada hari dan rombel tersebut, buat jadwal baru
       const customEvToken = itemEventId ? customTokenByEventId.get(String(itemEventId)) : undefined;
