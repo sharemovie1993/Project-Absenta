@@ -166,6 +166,59 @@ export default async function setupRoutes(fastify: FastifyInstance) {
   );
 
   /**
+   * GET /cooperative/setup/draft
+   * Mengambil draft wizard setup koperasi yang tersimpan (sistem tunda)
+   */
+  fastify.get(
+    '/draft',
+    {
+      preHandler: [
+        requireCapability([
+          'cooperative.setup.view',
+          'cooperative.setup.manage',
+          'cooperative.dashboard.view.overview',
+          'cooperative.settings.view',
+        ]),
+      ],
+    },
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const tenantId = getTenantId(req);
+        const draft = await SetupService.getDraft(tenantId);
+        return reply.send({ success: true, data: draft });
+      } catch (error: any) {
+        return reply.status(500).send({ success: false, message: error.message });
+      }
+    }
+  );
+
+  /**
+   * PUT /cooperative/setup/draft
+   * Menyimpan draft wizard setup koperasi agar dapat dilanjutkan lain waktu
+   */
+  fastify.put(
+    '/draft',
+    {
+      preHandler: [requireCapability(['cooperative.setup.manage', 'cooperative.members.manage'])],
+    },
+    async (req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const tenantId = getTenantId(req);
+        const operatorId = getOperatorId(req);
+        const body = (req.body as any) || {};
+        const draft = await SetupService.saveDraft(tenantId, body, operatorId);
+        return reply.send({
+          success: true,
+          data: draft,
+          message: 'Draft saldo awal berhasil disimpan. Anda dapat melanjutkannya kapan saja.',
+        });
+      } catch (error: any) {
+        return reply.status(500).send({ success: false, message: error.message });
+      }
+    }
+  );
+
+  /**
    * POST /cooperative/setup/complete
    * Menyelesaikan seluruh tahapan setup & mengaktifkan status operasional koperasi
    */

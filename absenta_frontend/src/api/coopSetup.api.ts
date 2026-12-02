@@ -252,6 +252,22 @@ export const coopSetupApi = {
   },
 
   /**
+   * Mengambil draft wizard setup koperasi yang tersimpan (sistem tunda)
+   */
+  getDraft: async (): Promise<{ success: boolean; data: SetupDraftData | null }> => {
+    const res = await api.get<{ success: boolean; data: SetupDraftData | null }>('/cooperative/setup/draft');
+    return res.data;
+  },
+
+  /**
+   * Menyimpan draft wizard setup koperasi agar dapat dilanjutkan lain waktu
+   */
+  saveDraft: async (payload: SetupDraftPayload): Promise<{ success: boolean; data: SetupDraftData; message: string }> => {
+    const res = await api.put<{ success: boolean; data: SetupDraftData; message: string }>('/cooperative/setup/draft', payload);
+    return res.data;
+  },
+
+  /**
    * Menyelesaikan setup wizard & mengaktifkan operasional penuh koperasi
    */
   completeSetup: async (): Promise<{ success: boolean; message: string }> => {
@@ -275,6 +291,20 @@ export const coopSetupApi = {
     return res.data;
   },
 };
+
+export interface SetupDraftPayload {
+  currentStep: number;
+  selectedMode: SetupMode;
+  cutoffDate?: string | null;
+  subledgerMembers: SubledgerMemberImport[];
+  journalEntries: OpeningBalanceRawEntry[];
+  journalNotes?: string;
+}
+
+export interface SetupDraftData extends SetupDraftPayload {
+  updatedAt: string;
+  updatedBy: string;
+}
 
 export interface ResetSimulationPayload {
   purgeTransactions?: boolean;

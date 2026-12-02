@@ -77,6 +77,7 @@ export class SetupService {
     CUTOFF_DATE: 'coop_cutoff_date',
     COMPLETED_AT: 'coop_setup_completed_at',
     COMPLETED_BY: 'coop_setup_completed_by',
+    DRAFT: 'coop_setup_draft',
   };
 
   /**
@@ -659,6 +660,54 @@ export class SetupService {
   /**
    * Langkah 5: Finalisasi Setup Koperasi
    */
+  /**
+   * Mengambil draft wizard setup koperasi yang tersimpan (untuk sistem tunda / lanjut besok)
+   */
+  static async getDraft(tenantId: string) {
+    const row = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: this.CONFIG_KEYS.DRAFT },
+    });
+    if (!row?.value) return null;
+    try {
+      return JSON.parse(row.value);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Menyimpan draft wizard setup koperasi ke database secara aman (sistem tunda multi-sesi)
+   */
+  static async saveDraft(
+    tenantId: string,
+    draftPayload: Record<string, any>,
+    operatorId?: string
+  ) {
+    const nowIso = new Date().toISOString();
+    const enrichedDraft = {
+      currentStep: Number(draftPayload?.currentStep) || 1,
+      selectedMode: draftPayload?.selectedMode || 'NEW_COOP',
+      cutoffDate: draftPayload?.cutoffDate || null,
+      subledgerMembers: Array.isArray(draftPayload?.subledgerMembers) ? draftPayload.subledgerMembers : [],
+      journalEntries: Array.isArray(draftPayload?.journalEntries) ? draftPayload.journalEntries : [],
+      journalNotes: draftPayload?.journalNotes || '',
+      updatedAt: nowIso,
+      updatedBy: operatorId || 'OPERATOR',
+    };
+
+    await prisma.$transaction(async (tx) => {
+      await this.upsertTenantConfig(tx, tenantId, this.CONFIG_KEYS.DRAFT, JSON.stringify(enrichedDraft));
+      const statusCfg = await tx.config.findFirst({
+        where: { tenant_id: tenantId, key: this.CONFIG_KEYS.STATUS },
+      });
+      if (!statusCfg || statusCfg.value === 'NOT_STARTED') {
+        await this.upsertTenantConfig(tx, tenantId, this.CONFIG_KEYS.STATUS, 'IN_PROGRESS');
+      }
+    });
+
+    return enrichedDraft;
+  }
+
   static async completeSetup(tenantId: string, operatorId?: string) {
     const nowIso = new Date().toISOString();
 
@@ -666,6 +715,9 @@ export class SetupService {
       await this.upsertTenantConfig(tx, tenantId, this.CONFIG_KEYS.STATUS, 'COMPLETED');
       await this.upsertTenantConfig(tx, tenantId, this.CONFIG_KEYS.COMPLETED_AT, nowIso);
       await this.upsertTenantConfig(tx, tenantId, this.CONFIG_KEYS.COMPLETED_BY, operatorId || 'SYSTEM');
+      await tx.config.deleteMany({
+        where: { tenant_id: tenantId, key: this.CONFIG_KEYS.DRAFT },
+      });
     });
 
     appLogger.info({ action: 'COOP_SETUP_COMPLETED', tenantId, operatorId, timestamp: nowIso });
