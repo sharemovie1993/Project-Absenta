@@ -663,42 +663,91 @@ export function buildMassSchedulePayloads(params: BuildMassScheduleParams): any[
           const defaultFallbackBank = directBank || candidateBanks[0];
 
           const resolveBankForClass = (cls: (typeof classesInTingkat)[number]): CbtBankSoal | null => {
-            // 1. Prioritas tertinggi: Bank soal milik guru pengampu rombel ini (atau yang eksplisit dibagikan kepadanya via Kontributor)
-            if (rawGuruMapel && Array.isArray(rawGuruMapel)) {
-              const gmAssignment = rawGuruMapel.find(
-                (gm: any) => gm.kelas_id === cls.kelas_id && gm.mapel_id === targetMapelId
-              );
-              if (gmAssignment?.guru_id) {
-                const ownGuruBank = candidateBanks.find((b) => b.guru_id === gmAssignment.guru_id);
-                if (ownGuruBank) return ownGuruBank;
-                const sharedToGuruBank = candidateBanks.find(
-                  (b) =>
-                    b.Kontributor &&
-                    b.Kontributor.some((c) => c.guru_id === gmAssignment.guru_id && c.can_edit_soal !== false)
-                );
-                if (sharedToGuruBank) return sharedToGuruBank;
-              }
-            }
-
-            // 2. Bank soal spesifik jurusan (id mutlak atau kode jurusan)
             const clsJurId = cls.jurusan_id;
             const clsJurCode = (cls.kode_jurusan || '').toUpperCase().trim();
-            const specificBank = candidateBanks.find((b) => {
+
+            const getSoalCount = (b: CbtBankSoal) => Number(b.jumlah_soal || b._count?.Soal || 0);
+
+            const hasExplicitKelas = (b: CbtBankSoal) =>
+              Array.isArray((b as any).target_kelas_ids) && (b as any).target_kelas_ids.length > 0;
+
+            const matchesExplicitKelas = (b: CbtBankSoal) =>
+              hasExplicitKelas(b) && (b as any).target_kelas_ids.includes(cls.kelas_id);
+
+            const matchesJurusan = (b: CbtBankSoal) => {
               if (clsJurId) {
                 if (b.jurusan_id && b.jurusan_id === clsJurId) return true;
                 if (Array.isArray(b.target_jurusan_ids) && b.target_jurusan_ids.includes(clsJurId)) return true;
               }
               if (!b.jurusan || !clsJurCode) return false;
               const bJurUpper = b.jurusan.toUpperCase().trim();
-              return bJurUpper === clsJurCode || bJurUpper.includes(clsJurCode) || clsJurCode.includes(bJurUpper);
-            });
-            if (specificBank) return specificBank;
+              if (bJurUpper === 'SEMUA' || bJurUpper === 'UMUM') return false;
+              const tokens = bJurUpper.split(/[,/|;\s]+/).map((t) => t.trim()).filter(Boolean);
+              return bJurUpper === clsJurCode || tokens.includes(clsJurCode);
+            };
 
-            // 3. Fallback ke bank soal kandidat pertama yang paling siap (jumlah soal terbanyak)
-            if (candidateBanks.length > 0) {
-              const sorted = [...candidateBanks].sort(
-                (a, b) => (b.jumlah_soal || b._count?.Soal || 0) - (a.jumlah_soal || a._count?.Soal || 0)
+            const isUniversalBank = (b: CbtBankSoal) => {
+              if (hasExplicitKelas(b)) return false;
+              if (b.jurusan_id) return false;
+              if (Array.isArray(b.target_jurusan_ids) && b.target_jurusan_ids.length > 0) return false;
+              const bJurUpper = (b.jurusan || '').toUpperCase().trim();
+              return !bJurUpper || bJurUpper === 'SEMUA' || bJurUpper === 'UMUM';
+            };
+
+            // Hard Guard: Bank Soal yang eksplisit dikunci untuk kelas/jurusan LAIN dilarang keras dipilih
+            const isCompatibleWithClass = (b: CbtBankSoal) => {
+              if (hasExplicitKelas(b)) return matchesExplicitKelas(b);
+              if (matchesJurusan(b)) return true;
+              return isUniversalBank(b);
+            };
+
+            const pickBestBank = (list: CbtBankSoal[]): CbtBankSoal | null => {
+              if (list.length === 0) return null;
+              const rank = (b: CbtBankSoal) => {
+                if (matchesExplicitKelas(b)) return 3;
+                if (matchesJurusan(b)) return 2;
+                if (isUniversalBank(b)) return 1;
+                return 0;
+              };
+              const sorted = [...list].sort((a, b) => {
+                const rDiff = rank(b) - rank(a);
+                if (rDiff !== 0) return rDiff;
+                return getSoalCount(b) - getSoalCount(a);
+              });
+              return sorted[0];
+            };
+
+            const compatibleBanks = candidateBanks.filter(isCompatibleWithClass);
+
+            // 1. Prioritas tertinggi: Bank soal milik guru pengampu rombel ini yang COCOK kelas/jurusannya
+            if (rawGuruMapel && Array.isArray(rawGuruMapel)) {
+              const gmAssignment = rawGuruMapel.find(
+                (gm: any) => gm.kelas_id === cls.kelas_id && gm.mapel_id === targetMapelId
               );
+              if (gmAssignment?.guru_id) {
+                const ownCompatible = pickBestBank(
+                  compatibleBanks.filter((b) => b.guru_id === gmAssignment.guru_id)
+                );
+                if (ownCompatible) return ownCompatible;
+
+                const sharedCompatible = pickBestBank(
+                  compatibleBanks.filter(
+                    (b) =>
+                      b.Kontributor &&
+                      b.Kontributor.some((c) => c.guru_id === gmAssignment.guru_id && c.can_edit_soal !== false)
+                  )
+                );
+                if (sharedCompatible) return sharedCompatible;
+              }
+            }
+
+            // 2. Bank soal lain yang kompatibel (spesifik kelas > spesifik jurusan > umum, jumlah soal terbanyak)
+            const bestCompatible = pickBestBank(compatibleBanks);
+            if (bestCompatible) return bestCompatible;
+
+            // 3. Fallback terakhir hanya jika tidak ada bank kompatibel sama sekali
+            if (candidateBanks.length > 0) {
+              const sorted = [...candidateBanks].sort((a, b) => getSoalCount(b) - getSoalCount(a));
               return sorted[0];
             }
 
