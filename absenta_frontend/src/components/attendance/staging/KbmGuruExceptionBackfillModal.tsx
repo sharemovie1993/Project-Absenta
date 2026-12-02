@@ -92,7 +92,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     enabled: isOpen,
     staleTime: 15_000,
   });
-  const isGuardEnabled = Boolean(guardRes?.data?.isEnabled);
+  const isGuardEnabled = Boolean(guardRes?.data?.enabled);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -156,7 +156,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     if (!isAdmin) return;
     setIsTogglingGuard(true);
     try {
-      await attendanceStagingApi.updateGuardStatus(!isGuardEnabled);
+      await attendanceStagingApi.updateGuardStatus({ enabled: !isGuardEnabled });
       await refetchGuard();
       queryClient.invalidateQueries({ queryKey: ['attendance-staging-guard'] });
       toast.success(

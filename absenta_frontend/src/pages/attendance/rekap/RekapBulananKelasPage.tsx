@@ -95,7 +95,7 @@ export function RekapBulananKelasContent({ initialKelasId }: { initialKelasId?: 
     queryFn: () => attendanceStagingApi.getGuardStatus(),
     staleTime: 60 * 1000,
   });
-  const canOpenBackfill = Boolean(guardStatusRes?.data?.isEnabled) || isAdmin;
+  const canOpenBackfill = Boolean(guardStatusRes?.data?.enabled) || isAdmin;
 
   const customUser = (user as unknown as CustomUser) ?? null;
   const waliKelasId =

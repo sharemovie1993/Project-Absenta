@@ -81,7 +81,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
     queryFn: () => attendanceStagingApi.getGuardStatus(),
     staleTime: 60 * 1000,
   });
-  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.isEnabled);
+  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.enabled);
   const canOpenKbmBackfill = isBackfillGuardEnabled || isAdmin;
 
   // Pagination

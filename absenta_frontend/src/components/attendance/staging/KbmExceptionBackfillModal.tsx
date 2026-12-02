@@ -92,7 +92,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
     enabled: isOpen,
     staleTime: 15_000,
   });
-  const isGuardEnabled = Boolean(guardRes?.data?.isEnabled);
+  const isGuardEnabled = Boolean(guardRes?.data?.enabled);
 
   // 2. Ambil Daftar Penugasan (Kelas + Mapel) dari JadwalKBM
   const { data: assignRes, isLoading: loadingAssignments } = useQuery({
@@ -213,7 +213,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
   const handleToggleGuard = async () => {
     setIsTogglingGuard(true);
     try {
-      await attendanceStagingApi.updateGuardStatus({ isEnabled: !isGuardEnabled });
+      await attendanceStagingApi.updateGuardStatus({ enabled: !isGuardEnabled });
       await refetchGuard();
       toast.success(!isGuardEnabled ? 'Izin Backfill Presensi diaktifkan.' : 'Izin Backfill Presensi dikunci kembali.');
     } catch (err: any) {

@@ -63,7 +63,7 @@ export function RekapBulananMapelContent() {
     queryFn: () => attendanceStagingApi.getGuardStatus(),
     staleTime: 60 * 1000,
   });
-  const canOpenBackfill = Boolean(guardStatusRes?.data?.isEnabled) || isAdmin;
+  const canOpenBackfill = Boolean(guardStatusRes?.data?.enabled) || isAdmin;
 
   const [tahunOptions, setTahunOptions] = useState<DropdownOption[]>([]);
   const [tahunPelajaranId, setTahunPelajaranId] = useState('');

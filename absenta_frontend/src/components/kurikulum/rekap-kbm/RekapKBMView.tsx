@@ -155,7 +155,7 @@ export const RekapKBMView: React.FC<UniversalRekapKBMViewProps> = React.memo(({
     enabled: !readOnly && (isKurikulum || isAdmin),
     staleTime: 60 * 1000,
   });
-  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.isEnabled);
+  const isBackfillGuardEnabled = Boolean(guardStatusRes?.data?.enabled);
   const canOpenGuruBackfill = !readOnly && ((isKurikulum && isBackfillGuardEnabled) || isAdmin);
 
   // ── Konteks Akademik Terpusat (AcademicFilterToolbar SSOT) ──
