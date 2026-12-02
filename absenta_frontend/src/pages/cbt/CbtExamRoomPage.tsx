@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Card,
@@ -41,7 +41,7 @@ import {
   FileText,
   BookOpen,
 } from 'lucide-react';
-import { cbtApi } from '@/api/cbt.api';
+import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import { cbtOfflineStorage, LocalAnswerRecord } from '@/utils/cbtOfflineStorage';
 import type { CbtSoal, CbtStudentAnswerItem } from '@/types/cbt.types';
 import { CbtContentRenderer } from '@/components/cbt/common/CbtContentRenderer';
@@ -86,6 +86,7 @@ const clearSessionStorage = () => {
 
 export default function CbtExamRoomPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const studentId = user?.siswa_id || (user as any)?.siswa?.id || user?.id;
@@ -923,9 +924,36 @@ export default function CbtExamRoomPage() {
         revisit_count: currentTiming[s.id]?.revisitCount ?? 1,
       }));
 
-      const res = await cbtApi.submitFinal(jadwalId, {
-        jawaban_final: answersArray,
-      });
+      const submitPayload = { jawaban_final: answersArray };
+      const retryDelaysMs = [1500, 3000];
+      let res: any = null;
+      let lastSubmitErr: any = null;
+
+      for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+        try {
+          res = await cbtApi.submitFinal(jadwalId, submitPayload);
+          lastSubmitErr = null;
+          break;
+        } catch (attemptErr: any) {
+          lastSubmitErr = attemptErr;
+          const status = attemptErr?.response?.status;
+          const isTransientNetworkError =
+            !attemptErr?.response ||
+            attemptErr?.code === 'ECONNABORTED' ||
+            attemptErr?.code === 'ERR_NETWORK' ||
+            (typeof status === 'number' && status >= 500);
+
+          if (!isTransientNetworkError || attempt === retryDelaysMs.length) {
+            throw attemptErr;
+          }
+
+          await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+        }
+      }
+
+      if (lastSubmitErr || !res) {
+        throw lastSubmitErr || new Error('Gagal menerima konfirmasi penyerahan ujian dari server.');
+      }
 
       // Bersihkan IndexedDB lokal dan Session Storage
       const elapsedMins = examStartTime
@@ -936,6 +964,10 @@ export default function CbtExamRoomPage() {
 
       await cbtOfflineStorage.clearSession(jadwalId, user?.id || 'siswa');
       clearSessionStorage();
+
+      // Segera invalidasi daftar ujian siswa agar tab "Berlangsung" langsung berpindah ke "Selesai"
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.myExams() }).catch(() => null);
+      queryClient.invalidateQueries({ queryKey: ['cbt-my-exams-remedial'] }).catch(() => null);
 
       // Keluar dari Fullscreen
       if (document.exitFullscreen && document.fullscreenElement) {

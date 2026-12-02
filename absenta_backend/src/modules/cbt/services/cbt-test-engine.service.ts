@@ -1544,12 +1544,17 @@ export class CbtTestEngineService {
         );
 
         if (sisaWaktu <= 0) {
-          // Waktu habis otomatis
-          await prisma.cbtPesertaUjian.update({
-            where: { id: peserta.id },
-            data: { status: 'FINISHED', sisa_waktu_detik: 0, waktu_selesai: now },
+          // Waktu habis otomatis: tarik jawaban tersimpan (Redis + DB) lalu skor via submitFinal agar nilai tidak 0
+          const bufferedAnswers = await CbtTestEngineService.getBufferedSessionAnswers(
+            tenantId,
+            jadwalId,
+            siswaId,
+            peserta.jawaban_json
+          );
+          await CbtTestEngineService.submitFinal(tenantId, jadwalId, siswaId, {
+            jawaban_final: bufferedAnswers,
           });
-          throw new Error('Waktu pengerjaan ujian Anda telah habis.');
+          throw new Error('Waktu pengerjaan ujian Anda telah habis. Jawaban tersimpan Anda telah otomatis diserahkan.');
         }
 
         peserta = await prisma.cbtPesertaUjian.update({
@@ -1846,6 +1851,56 @@ export class CbtTestEngineService {
       violation_count: newLogs.length,
       is_disqualified: isDisqualified,
     };
+  }
+
+  /**
+   * Ambil & gabungkan jawaban tersimpan siswa dari buffer Redis (autosave) + fallback PostgreSQL.
+   * Menjamin auto-finalisasi saat waktu habis / sesi selesai tidak pernah kehilangan jawaban
+   * yang baru tersimpan di Redis.
+   */
+  static async getBufferedSessionAnswers(
+    tenantId: string,
+    jadwalId: string,
+    siswaId: string,
+    dbFallback?: unknown
+  ): Promise<any[]> {
+    const dbAnswers = Array.isArray(dbFallback) ? (dbFallback as any[]) : [];
+    const redis = getRedisConnection();
+    let redisAnswers: any[] = [];
+
+    if (redis) {
+      try {
+        const sessionKey = `cbt:${tenantId}:session:${siswaId}`;
+        const vals = await redis.hmget(sessionKey, 'jadwal_id', 'jawaban');
+        if (vals && vals[0] === jadwalId && vals[1]) {
+          const parsed = JSON.parse(vals[1]);
+          if (Array.isArray(parsed)) {
+            redisAnswers = parsed;
+          }
+        }
+      } catch {
+        // Fallback aman ke dbAnswers jika Redis tidak tersedia / JSON rusak
+      }
+    }
+
+    if (redisAnswers.length === 0) return dbAnswers;
+    if (dbAnswers.length === 0) return redisAnswers;
+
+    // Gabungkan berdasarkan soal_id: buffer Redis yang non-kosong memprioritaskan jawaban terbaru
+    const mergedBySoal = new Map<string, any>();
+    for (const item of dbAnswers) {
+      if (item?.soal_id) mergedBySoal.set(String(item.soal_id), item);
+    }
+    for (const item of redisAnswers) {
+      if (!item?.soal_id) continue;
+      const key = String(item.soal_id);
+      const existing = mergedBySoal.get(key);
+      const incomingFilled = Boolean(String(item.jawaban_siswa || '').trim());
+      if (!existing || incomingFilled) {
+        mergedBySoal.set(key, item);
+      }
+    }
+    return Array.from(mergedBySoal.values());
   }
 
   /**

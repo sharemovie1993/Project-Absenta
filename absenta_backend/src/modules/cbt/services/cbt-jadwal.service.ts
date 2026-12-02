@@ -957,21 +957,25 @@ export class CbtJadwalService {
       }
     }
 
-    // 1. Auto-finalisasi peserta tertinggal (IN_PROGRESS / STANDBY dengan jawaban tersimpan)
+    // 1. Auto-finalisasi peserta tertinggal (IN_PROGRESS / STANDBY dengan jawaban tersimpan di Redis atau PostgreSQL)
     let autoFinalizedCount = 0;
     try {
-      const eligibleToFinalize = pendingPeserta.filter((p) => {
-        const hasAnswers = Array.isArray(p.jawaban_json) && p.jawaban_json.length > 0;
-        return hasAnswers || p.waktu_mulai !== null;
-      });
-
-      if (eligibleToFinalize.length > 0) {
+      if (pendingPeserta.length > 0) {
         const { CbtTestEngineService } = await import('./cbt-test-engine.service');
-        for (const p of eligibleToFinalize) {
+        for (const p of pendingPeserta) {
           try {
-            const savedAnswers = Array.isArray(p.jawaban_json) ? (p.jawaban_json as any[]) : [];
+            const mergedAnswers = await CbtTestEngineService.getBufferedSessionAnswers(
+              tenantId,
+              id,
+              p.siswa_id,
+              p.jawaban_json
+            );
+            const hasAnswers = Array.isArray(mergedAnswers) && mergedAnswers.length > 0;
+            if (!hasAnswers && p.waktu_mulai === null) {
+              continue;
+            }
             await CbtTestEngineService.submitFinal(tenantId, id, p.siswa_id, {
-              jawaban_final: savedAnswers,
+              jawaban_final: mergedAnswers,
             });
             autoFinalizedCount += 1;
           } catch (finalizeErr: any) {
@@ -1871,6 +1875,7 @@ export class CbtJadwalService {
             data: {
               status: 'STANDBY',
               status_sinkron: 'IDLE',
+              waktu_selesai: null,
               ...(peserta.status === 'DISQUALIFIED' ? { log_pelanggaran_json: [] } : {}),
             },
           });

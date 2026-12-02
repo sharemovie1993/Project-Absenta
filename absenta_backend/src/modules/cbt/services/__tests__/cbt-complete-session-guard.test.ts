@@ -45,6 +45,8 @@ jest.mock('@/modules/auth/services/authorization.service', () => ({
 jest.mock('../cbt-test-engine.service', () => ({
   CbtTestEngineService: {
     submitFinal: (...args: any[]) => mockSubmitFinal(...args),
+    getBufferedSessionAnswers: async (_t: string, _j: string, _s: string, dbFallback?: unknown) =>
+      Array.isArray(dbFallback) ? dbFallback : [],
   },
 }));
 
