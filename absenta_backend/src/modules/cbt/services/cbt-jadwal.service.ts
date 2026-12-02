@@ -1795,6 +1795,114 @@ export class CbtJadwalService {
     const shouldIncludeStandby = !query?.status || query.status === 'ALL' || query.status === 'STANDBY';
     const combined = shouldIncludeStandby ? [...processedItems, ...standbyItems] : processedItems;
 
+    // ── ENRICH PRESENSI HARI INI (Gerbang & Izin/Sakit) untuk Deteksi Anomali Ujian dari Rumah ──
+    const allSiswaIds = Array.from(new Set(combined.map((it: any) => it.siswa_id).filter(Boolean)));
+    if (allSiswaIds.length > 0) {
+      try {
+        const examRefDate = jadwal?.tanggal_mulai ? new Date(jadwal.tanggal_mulai) : now;
+        const tenantTz = await getTenantTimezone(tenantId);
+        const dateStr = this.formatLocalDateKey(examRefDate, tenantTz); // YYYY-MM-DD
+        const dayStart = new Date(`${dateStr}T00:00:00.000Z`);
+        const dayEnd = new Date(`${dateStr}T23:59:59.999Z`);
+        const tapWindowStart = new Date(dayStart.getTime() - 12 * 60 * 60 * 1000);
+        const tapWindowEnd = new Date(dayEnd.getTime() + 12 * 60 * 60 * 1000);
+
+        const [gateLogs, leaveLogs] = await Promise.all([
+          prisma.absenGerbangSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: allSiswaIds },
+              arah: 'MASUK',
+              created_at: { gte: tapWindowStart, lte: tapWindowEnd },
+            },
+            select: {
+              siswa_id: true,
+              status: true,
+              waktu_tap: true,
+              created_at: true,
+            },
+            orderBy: { created_at: 'desc' },
+          }),
+          prisma.permohonanIzinSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: allSiswaIds },
+              status: { in: ['DISETUJUI', 'PENDING'] },
+              tanggal_mulai: { lte: dayEnd },
+              tanggal_selesai: { gte: dayStart },
+            },
+            select: {
+              siswa_id: true,
+              tipe_izin: true,
+              alasan: true,
+              status: true,
+            },
+          }),
+        ]);
+
+        const gateBySiswa = new Map<string, { status: string; waktu_tap: string | null }>();
+        for (const g of gateLogs) {
+          const tapDateKey = this.formatLocalDateKey(g.waktu_tap || g.created_at, tenantTz);
+          if (tapDateKey !== dateStr) continue;
+          if (!gateBySiswa.has(g.siswa_id)) {
+            gateBySiswa.set(g.siswa_id, {
+              status: String(g.status || 'HADIR').toUpperCase(),
+              waktu_tap: (g.waktu_tap || g.created_at).toISOString(),
+            });
+          }
+        }
+
+        const leaveBySiswa = new Map<string, { tipe_izin: string; alasan: string }>();
+        for (const lv of leaveLogs) {
+          if (!leaveBySiswa.has(lv.siswa_id)) {
+            leaveBySiswa.set(lv.siswa_id, {
+              tipe_izin: String(lv.tipe_izin || 'IZIN').toUpperCase(),
+              alasan: lv.alasan || '',
+            });
+          }
+        }
+
+        const anyGateTapInRoom = gateBySiswa.size > 0;
+
+        return combined.map((it: any) => {
+          const gate = gateBySiswa.get(it.siswa_id);
+          const leave = leaveBySiswa.get(it.siswa_id);
+
+          let attStatus: 'HADIR' | 'SAKIT' | 'IZIN' | 'BELUM_TAP' = 'BELUM_TAP';
+          let waktuTap: string | null = null;
+          let keterangan: string | null = null;
+
+          if (gate && gate.status === 'HADIR') {
+            attStatus = 'HADIR';
+            waktuTap = gate.waktu_tap;
+          } else if (leave) {
+            attStatus = leave.tipe_izin === 'SAKIT' ? 'SAKIT' : 'IZIN';
+            keterangan = leave.alasan || leave.tipe_izin;
+          } else if (gate) {
+            attStatus = gate.status === 'SAKIT' ? 'SAKIT' : gate.status === 'IZIN' ? 'IZIN' : 'BELUM_TAP';
+          }
+
+          const isWorkingOrDone = it.status === 'IN_PROGRESS' || it.status === 'FINISHED';
+          const isAnomaliFisik =
+            isWorkingOrDone &&
+            (attStatus === 'SAKIT' || attStatus === 'IZIN' || (attStatus === 'BELUM_TAP' && anyGateTapInRoom));
+
+          return {
+            ...it,
+            kehadiran_hari_ini: {
+              status: attStatus,
+              waktu_tap: waktuTap,
+              keterangan,
+              gate_active_in_room: anyGateTapInRoom,
+              is_anomali_fisik: isAnomaliFisik,
+            },
+          };
+        });
+      } catch (attErr: any) {
+        console.warn('[CBT Attendance Enrich Warn]', attErr?.message || attErr);
+      }
+    }
+
     return combined;
   }
 
@@ -1854,6 +1962,12 @@ export class CbtJadwalService {
       });
     }
 
+    const existingMeta = ((peserta.metadata_perangkat as Record<string, any>) || {});
+    const cleanedMeta = {
+      ...existingMeta,
+      blocked_absent: false,
+    };
+
     const updatedPeserta =
       mode === 'retake'
         ? await prisma.cbtPesertaUjian.update({
@@ -1868,6 +1982,7 @@ export class CbtJadwalService {
               jumlah_salah: 0,
               nilai_akhir: 0,
               log_pelanggaran_json: [],
+              metadata_perangkat: cleanedMeta,
             },
           })
         : await prisma.cbtPesertaUjian.update({
@@ -1876,7 +1991,7 @@ export class CbtJadwalService {
               status: 'STANDBY',
               status_sinkron: 'IDLE',
               waktu_selesai: null,
-              ...(peserta.status === 'DISQUALIFIED' ? { log_pelanggaran_json: [] } : {}),
+              ...(peserta.status === 'DISQUALIFIED' ? { log_pelanggaran_json: [], metadata_perangkat: cleanedMeta } : {}),
             },
           });
 
@@ -1886,6 +2001,108 @@ export class CbtJadwalService {
     });
 
     return updatedPeserta;
+  }
+
+  /**
+   * Tandai Siswa Tidak Hadir Fisik di Ruang Ujian & Blokir Akses Token (Anti Ujian dari Rumah via WA)
+   * - Bisa dilakukan sejak siswa masih STANDBY (belum punya record CbtPesertaUjian) maupun saat IN_PROGRESS/FINISHED.
+   * - Pengawas/Panitia dapat membuka blokir kembali kapan saja melalui resetPeserta() bila siswa hadir fisik.
+   */
+  static async blockAbsentPeserta(
+    tenantId: string,
+    jadwalId: string,
+    siswaId: string,
+    reason?: string,
+    currentUser?: any
+  ) {
+    const jadwal = await prisma.cbtJadwalUjian.findFirst({
+      where: { id: jadwalId, tenant_id: tenantId },
+      select: {
+        id: true,
+        token_ujian: true,
+        target_kelas_ids: true,
+        setting_keamanan: true,
+        BankSoal: { select: { guru_id: true } },
+      },
+    });
+    if (!jadwal) {
+      throw new Error('Jadwal ujian tidak ditemukan');
+    }
+    await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
+
+    const blockedReason =
+      reason && reason.length > 0
+        ? reason
+        : 'Tidak hadir fisik di ruang ujian (diblokir Pengawas/Panitia untuk mencegah ujian dari luar ruang)';
+    const now = new Date();
+    const blockedByName =
+      currentUser?.guru_profile?.nama_guru || currentUser?.full_name || currentUser?.name || 'Pengawas/Panitia';
+
+    const existing = await prisma.cbtPesertaUjian.findFirst({
+      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+    });
+
+    const violationEntry = {
+      tipe_pelanggaran: 'ABSENT_BLOCKED',
+      detail: blockedReason,
+      waktu: now.toISOString(),
+      oleh: blockedByName,
+    };
+
+    let result: any;
+    if (existing) {
+      const prevMeta = (existing.metadata_perangkat as Record<string, any>) || {};
+      const prevLogs = Array.isArray(existing.log_pelanggaran_json) ? (existing.log_pelanggaran_json as any[]) : [];
+      result = await prisma.cbtPesertaUjian.update({
+        where: { id: existing.id },
+        data: {
+          status: 'DISQUALIFIED',
+          status_sinkron: 'BLOCKED',
+          sisa_waktu_detik: 0,
+          nilai_akhir: 0,
+          metadata_perangkat: {
+            ...prevMeta,
+            blocked_absent: true,
+            blocked_reason: blockedReason,
+            blocked_at: now.toISOString(),
+            blocked_by: blockedByName,
+          },
+          log_pelanggaran_json: [...prevLogs, violationEntry],
+        },
+      });
+    } else {
+      result = await prisma.cbtPesertaUjian.create({
+        data: {
+          tenant_id: tenantId,
+          jadwal_ujian_id: jadwalId,
+          siswa_id: siswaId,
+          token_masuk: jadwal.token_ujian || '-',
+          status: 'DISQUALIFIED',
+          status_sinkron: 'BLOCKED',
+          sisa_waktu_detik: 0,
+          nilai_akhir: 0,
+          metadata_perangkat: {
+            blocked_absent: true,
+            blocked_reason: blockedReason,
+            blocked_at: now.toISOString(),
+            blocked_by: blockedByName,
+          },
+          log_pelanggaran_json: [violationEntry],
+        },
+      });
+    }
+
+    const redis = getRedisConnection();
+    if (redis) {
+      await redis.del(`cbt:${tenantId}:session:${siswaId}`).catch(() => null);
+    }
+
+    await this.invalidateScheduleCaches(tenantId, [jadwal], {
+      preserveBundles: true,
+      reason: 'participant_absent_blocked',
+    });
+
+    return result;
   }
 
   /**

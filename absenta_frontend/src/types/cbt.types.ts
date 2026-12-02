@@ -211,6 +211,13 @@ export interface CbtPesertaUjian {
   status: CbtPesertaStatus;
   status_sinkron: string;
   soal_prefetched?: boolean;
+  kehadiran_hari_ini?: {
+    status: 'HADIR' | 'SAKIT' | 'IZIN' | 'BELUM_TAP';
+    waktu_tap?: string | null;
+    keterangan?: string | null;
+    gate_active_in_room?: boolean;
+    is_anomali_fisik?: boolean;
+  };
   jawaban_json?: Array<{
     soal_id: string;
     jawaban_siswa: string;

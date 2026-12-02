@@ -338,6 +338,11 @@ export const cbtApi = {
     return res.data?.data;
   },
 
+  blockAbsentPeserta: async (jadwalId: string, siswaId: string, reason?: string) => {
+    const res = await api.post(`/cbt/jadwal/${jadwalId}/peserta/${siswaId}/block-absent`, { reason });
+    return res.data?.data;
+  },
+
   grantDispensasiTerlambat: async (jadwalId: string, siswaId: string) => {
     const res = await api.post(`/cbt/jadwal/${jadwalId}/peserta/${siswaId}/dispensasi`);
     return res.data?.data;

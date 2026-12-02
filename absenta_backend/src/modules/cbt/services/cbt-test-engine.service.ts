@@ -1089,14 +1089,19 @@ export class CbtTestEngineService {
     }
 
     if (existingPeserta && existingPeserta.status === 'DISQUALIFIED') {
+      const isAbsentBlocked = Boolean((existingPeserta.metadata_perangkat as any)?.blocked_absent);
       const err: any = new Error(
-        `Sesi ujian Anda untuk mata pelajaran "${mapelName}" telah didiskualifikasi oleh pengawas karena pelanggaran tata tertib.`
+        isAbsentBlocked
+          ? `Akses ujian "${mapelName}" diblokir: Anda tercatat TIDAK HADIR fisik di ruang ujian oleh Pengawas.`
+          : `Sesi ujian Anda untuk mata pelajaran "${mapelName}" telah didiskualifikasi oleh pengawas karena pelanggaran tata tertib.`
       );
       err.statusCode = 403;
-      err.code = 'DISQUALIFIED';
+      err.code = isAbsentBlocked ? 'ABSENT_BLOCKED' : 'DISQUALIFIED';
       err.details = {
         mapel: mapelName,
-        hint: 'Silakan melapor langsung ke panitia ujian CBT di ruang panitia.',
+        hint: isAbsentBlocked
+          ? 'Jika Anda sudah hadir secara fisik di ruang ujian, silakan melapor ke Pengawas Ruang agar blokir dibuka.'
+          : 'Silakan melapor langsung ke panitia ujian CBT di ruang panitia.',
       };
       throw err;
     }
@@ -1530,7 +1535,12 @@ export class CbtTestEngineService {
         throw new Error('Ujian sudah selesai diserahkan.');
       }
       if (peserta.status === 'DISQUALIFIED') {
-        throw new Error('Ujian didiskualifikasi.');
+        const isAbsentBlocked = Boolean((peserta.metadata_perangkat as any)?.blocked_absent);
+        throw new Error(
+          isAbsentBlocked
+            ? 'Akses ujian diblokir karena Anda tercatat TIDAK HADIR fisik di ruang ujian oleh Pengawas.'
+            : 'Ujian didiskualifikasi.'
+        );
       }
 
       // Hitung sisa waktu aktual jika sudah berjalan

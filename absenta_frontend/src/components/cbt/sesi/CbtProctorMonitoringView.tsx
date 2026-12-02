@@ -785,6 +785,94 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     }
   };
 
+  const handleBlockAbsent = async (peserta: CbtPesertaUjian) => {
+    const isAlreadyWorking = peserta.status === 'IN_PROGRESS' || peserta.status === 'FINISHED';
+    const isConfirmed = await confirm({
+      title: isAlreadyWorking
+        ? 'Gugurkan & Blokir Siswa (Tidak Hadir Fisik)?'
+        : 'Tandai Tidak Hadir & Blokir Akses Token?',
+      message: isAlreadyWorking
+        ? `Siswa "${peserta.Siswa?.nama_lengkap || 'Siswa'}" saat ini berstatus ${peserta.status === 'FINISHED' ? 'SELESAI' : 'SEDANG UJIAN'}, tetapi tidak hadir secara fisik di ruang ujian.\n\n` +
+          `• Akses ujian siswa akan LANGSUNG DIBLOKIR (nilai digugurkan menjadi 0).\n` +
+          `• Kejadian dicatat sebagai ABSENT_BLOCKED pada log forensik & Berita Acara.\n` +
+          `• Blokir tetap dapat dibuka kembali jika siswa hadir fisik.`
+        : `Blokir akses ujian untuk "${peserta.Siswa?.nama_lengkap || 'Siswa'}" karena tidak hadir di ruang ujian?\n\n` +
+          `• Meskipun siswa memperoleh token dari teman lewat WA, sistem akan MENOLAK akses masuknya.\n` +
+          `• Jika siswa ternyata datang terlambat secara fisik, Anda tinggal klik "Buka Blokir".`,
+      confirmText: isAlreadyWorking ? 'Ya, Gugurkan & Blokir' : 'Ya, Blokir Tidak Hadir',
+      cancelText: 'Batal',
+      style: 'danger',
+    });
+    if (!isConfirmed) return;
+
+    try {
+      await cbtApi.blockAbsentPeserta(
+        selectedJadwalId,
+        peserta.siswa_id,
+        isAlreadyWorking
+          ? 'Terdeteksi mengerjakan ujian dari luar ruang (tidak hadir fisik — diblokir Pengawas)'
+          : 'Tidak hadir fisik di ruang ujian (diblokir Pengawas untuk cegah token WA)'
+      );
+      toast.success(`${peserta.Siswa?.nama_lengkap || 'Siswa'} ditandai tidak hadir & diblokir.`);
+      await queryClient.invalidateQueries({
+        queryKey: cbtQueryKeys.all,
+        exact: false,
+        refetchType: 'all',
+      });
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal memblokir siswa tidak hadir');
+    }
+  };
+
+  const renderKehadiranBadge = (row: CbtPesertaUjian) => {
+    const k = row.kehadiran_hari_ini;
+    if (!k) return null;
+    const tapJam = k.waktu_tap ? formatLocalTimeFromISO(k.waktu_tap) : '';
+
+    return (
+      <div className="flex items-center gap-1 flex-wrap mt-0.5">
+        {k.status === 'HADIR' ? (
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800"
+            title="Tercatat hadir di presensi gerbang hari ini"
+          >
+            🟢 Tap {tapJam || 'Hadir'}
+          </span>
+        ) : k.status === 'SAKIT' ? (
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800"
+            title={k.keterangan || 'Tercatat Sakit hari ini'}
+          >
+            🔴 Sakit
+          </span>
+        ) : k.status === 'IZIN' ? (
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+            title={k.keterangan || 'Tercatat Izin hari ini'}
+          >
+            🟠 Izin
+          </span>
+        ) : k.gate_active_in_room ? (
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700"
+            title="Belum melakukan tap kehadiran gerbang hari ini"
+          >
+            ⚪ Belum Tap
+          </span>
+        ) : null}
+
+        {k.is_anomali_fisik && (
+          <span
+            className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9.5px] font-black bg-rose-600 text-white animate-pulse shadow-xs"
+            title="ANOMALI: Siswa tercatat tidak hadir/belum tap gerbang tetapi sedang/sudah mengerjakan CBT. Periksa keberadaan fisik di ruang!"
+          >
+            ⚠️ Cek Fisik!
+          </span>
+        )}
+      </div>
+    );
+  };
+
   // Metrik Ringkas
   const totalPeserta = pesertaList.length;
   const inProgress = pesertaList.filter((p) => p.status === 'IN_PROGRESS').length;
@@ -977,6 +1065,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
               {row.Siswa?.Kelas?.nama_kelas || '-'}
             </span>
           </div>
+          {renderKehadiranBadge(row)}
         </div>
       ),
     },
@@ -1003,9 +1092,10 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           );
         }
         if (row.status === 'DISQUALIFIED') {
+          const isAbsentBlocked = Boolean((row.metadata_perangkat as any)?.blocked_absent);
           return (
             <Badge variant="danger" className="text-[10px] font-bold">
-              DISKUALIFIKASI
+              {isAbsentBlocked ? 'TDK HADIR (BLOKIR)' : 'DISKUALIFIKASI'}
             </Badge>
           );
         }
@@ -1229,6 +1319,15 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                   <span>Izin Telat</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => handleBlockAbsent(row)}
+                className="text-[10px] h-6 px-2 rounded-lg border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-950/40 hover:bg-rose-100 font-bold transition-all cursor-pointer inline-flex items-center gap-1 active:scale-95"
+                title="Tandai siswa tidak hadir fisik & blokir akses token (cegah ujian dari rumah via WA)"
+              >
+                <ShieldAlert size={10} />
+                <span>Tdk Hadir</span>
+              </button>
             </div>
           );
         }
@@ -1242,6 +1341,17 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                 <Check size={11} className="text-emerald-600" />
                 <span>Tuntas</span>
               </span>
+              {row.kehadiran_hari_ini?.is_anomali_fisik && (
+                <button
+                  type="button"
+                  onClick={() => handleBlockAbsent(row)}
+                  className="text-[10px] h-6 px-1.5 rounded-md border border-rose-300 text-rose-700 bg-rose-50 hover:bg-rose-100 font-bold transition-all cursor-pointer inline-flex items-center gap-1"
+                  title="Gugurkan nilai & blokir karena tidak hadir fisik di ruang ujian"
+                >
+                  <ShieldAlert size={10} />
+                  <span>Gugurkan</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleRetake(row)}
@@ -1282,7 +1392,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           );
         }
 
-        // 3. Siswa SEDANG UJIAN (IN_PROGRESS): Tombol Bukti + Izinkan Masuk jika HP mati/logout
+        // 3. Siswa SEDANG UJIAN (IN_PROGRESS): Tombol Bukti + Izinkan Masuk + Blokir Tidak Hadir
         return (
           <div className="inline-flex items-center gap-1.5 justify-end">
             {forensicButton}
@@ -1294,6 +1404,15 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             >
               <RotateCw size={11} className="text-amber-700 dark:text-amber-400" />
               <span>Izinkan Masuk</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleBlockAbsent(row)}
+              className="text-[11px] h-7 px-2 rounded-lg border border-rose-300 text-rose-700 bg-rose-50/70 hover:bg-rose-100 dark:border-rose-800 dark:text-rose-300 dark:bg-rose-950/50 font-bold transition-all cursor-pointer inline-flex items-center gap-1 active:scale-95 shrink-0"
+              title="Gugurkan & blokir siswa karena tidak hadir fisik di ruang ujian (mengerjakan dari luar ruang)"
+            >
+              <ShieldAlert size={11} />
+              <span>Blokir</span>
             </button>
           </div>
         );
@@ -1965,6 +2084,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                       </span>
                     )}
                   </div>
+                  {renderKehadiranBadge(p)}
                   {p.status === 'FINISHED' && Array.isArray(p.unit_scores) && p.unit_scores.length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-1">
                       {p.unit_scores.map((u) => (
@@ -1980,28 +2100,39 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                 </div>
 
                 {!isSpectatorOnly ? (
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
                     {p.status === 'STANDBY' ? (
-                      (() => {
-                        const isDispensasi =
-                          Array.isArray((activeJadwal?.setting_keamanan as any)?.dispensasi_terlambat_siswa_ids) &&
-                          (activeJadwal.setting_keamanan as any).dispensasi_terlambat_siswa_ids.includes(p.siswa_id);
-                        return isDispensasi ? (
-                          <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200">
-                            Izin Telat ✓
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleGrantDispensasi(p)}
-                            className="text-[10px] h-6 px-2 border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 font-bold rounded-lg cursor-pointer flex items-center gap-1"
-                            title="Beri izin masuk jika siswa terlambat"
-                          >
-                            <Clock size={10} />
-                            <span>Izin Telat</span>
-                          </button>
-                        );
-                      })()
+                      <>
+                        {(() => {
+                          const isDispensasi =
+                            Array.isArray((activeJadwal?.setting_keamanan as any)?.dispensasi_terlambat_siswa_ids) &&
+                            (activeJadwal.setting_keamanan as any).dispensasi_terlambat_siswa_ids.includes(p.siswa_id);
+                          return isDispensasi ? (
+                            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200">
+                              Izin Telat ✓
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleGrantDispensasi(p)}
+                              className="text-[10px] h-6 px-2 border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                              title="Beri izin masuk jika siswa terlambat"
+                            >
+                              <Clock size={10} />
+                              <span>Izin Telat</span>
+                            </button>
+                          );
+                        })()}
+                        <button
+                          type="button"
+                          onClick={() => handleBlockAbsent(p)}
+                          className="text-[10px] h-6 px-2 border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                          title="Tandai tidak hadir fisik & blokir akses token WA"
+                        >
+                          <ShieldAlert size={10} />
+                          <span>Tdk Hadir</span>
+                        </button>
+                      </>
                     ) : p.status === 'FINISHED' ? (
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button

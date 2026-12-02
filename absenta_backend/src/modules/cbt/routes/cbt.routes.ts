@@ -161,6 +161,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.sesi.monitor', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.resetPeserta);
 
+  fastify.post('/jadwal/:id/peserta/:siswaId/block-absent', {
+    preHandler: [requireCapability('cbt.sesi.monitor', cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.blockAbsentPeserta);
+
   fastify.post('/jadwal/:id/peserta/:siswaId/dispensasi', {
     preHandler: [requireCapability('cbt.sesi.monitor', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.grantDispensasiTerlambat);

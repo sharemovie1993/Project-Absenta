@@ -136,6 +136,24 @@ export class CbtJadwalController {
     }
   }
 
+  static async blockAbsentPeserta(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id, siswaId } = req.params;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+      const result = await CbtJadwalService.blockAbsentPeserta(tenant_id, id, siswaId, reason, req.user);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        'Peserta berhasil ditandai tidak hadir dan diblokir dari sesi ujian ini',
+        result
+      );
+    } catch (error: any) {
+      return sendError(reply, error.statusCode || 400, error.message || 'Gagal memblokir peserta tidak hadir');
+    }
+  }
+
   static async grantDispensasiTerlambat(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
