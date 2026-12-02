@@ -1,0 +1,658 @@
+import React from 'react';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas-pro';
+import {
+  SertifikatPklPrintData,
+  formatTanggalIndonesia,
+  getPredikatHuruf,
+  getPredikatLabel,
+} from '../../utils/print/modules/pdfSertifikatPkl';
+import { SertifikatPklPrintSettings } from './PengaturanCetakSertifikatModal';
+
+export interface ModernSheetTenantInfo {
+  name?: string;
+  logo_url?: string;
+  logo_daerah_url?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  nama_dinas_atas?: string;
+  nama_dinas_bawah?: string;
+  nama_cabang_dinas?: string;
+  kode_pos?: string;
+  kota?: string;
+}
+
+export interface SertifikatModernRenderProps {
+  certData: SertifikatPklPrintData;
+  settings: SertifikatPklPrintSettings;
+  tenantInfo: ModernSheetTenantInfo;
+  periodeMulai?: string | Date | null;
+  periodeSelesai?: string | Date | null;
+}
+
+const formatPredikatModern = (score: number | null | undefined, customLabel?: string | null): string => {
+  if (customLabel) return customLabel.toUpperCase();
+  if (score === null || score === undefined || isNaN(score)) return 'BAIK';
+  if (score >= 90) return 'SANGAT BAIK';
+  if (score >= 80) return 'BAIK';
+  if (score >= 70) return 'CUKUP';
+  return 'KURANG';
+};
+
+const formatScoreClean = (val: number): string => {
+  const rounded = Math.round(val * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace('.', ',');
+};
+
+/**
+ * Decorative Navy-Gold double-line frame + corner circles + center diamonds + subtle wave
+ */
+const ModernFrameDecoration: React.FC<{
+  primary: string;
+  gold: string;
+  secondary: string;
+}> = ({ primary, gold, secondary }) => (
+  <svg
+    viewBox="0 0 1050 742"
+    preserveAspectRatio="none"
+    className="absolute inset-0 w-full h-full pointer-events-none select-none"
+    aria-hidden="true"
+  >
+    {/* Subtle bottom decorative waves */}
+    <path
+      d="M 24 610 C 260 540, 480 680, 1026 550 L 1026 718 L 24 718 Z"
+      fill={secondary}
+      fillOpacity="0.045"
+    />
+    <path
+      d="M 24 650 C 310 580, 620 710, 1026 600 L 1026 718 L 24 718 Z"
+      fill={primary}
+      fillOpacity="0.04"
+    />
+    <path
+      d="M 24 585 Q 320 670 680 590 T 1026 575"
+      fill="none"
+      stroke={primary}
+      strokeOpacity="0.08"
+      strokeWidth="2"
+    />
+
+    {/* Outer navy frame */}
+    <rect x="20" y="20" width="1010" height="702" fill="none" stroke={primary} strokeWidth="2.4" />
+    {/* Middle gold hairline */}
+    <rect x="27" y="27" width="996" height="688" fill="none" stroke={gold} strokeWidth="1.2" />
+    {/* Inner faint navy frame */}
+    <rect x="33" y="33" width="984" height="676" fill="none" stroke={primary} strokeOpacity="0.35" strokeWidth="0.9" />
+
+    {/* Corner ornaments (circles) */}
+    {[
+      [27, 27],
+      [1023, 27],
+      [27, 715],
+      [1023, 715],
+    ].map(([cx, cy], idx) => (
+      <g key={idx}>
+        <circle cx={cx} cy={cy} r="9" fill="#ffffff" stroke={primary} strokeWidth="1.6" />
+        <circle cx={cx} cy={cy} r="4.5" fill={gold} fillOpacity="0.85" />
+      </g>
+    ))}
+
+    {/* Top & Bottom center diamonds */}
+    <g>
+      <polygon points="525,18 538,27 525,36 512,27" fill="#ffffff" stroke={primary} strokeWidth="1.3" />
+      <polygon points="525,21 533,27 525,33 517,27" fill={gold} />
+    </g>
+    <g>
+      <polygon points="525,706 538,715 525,724 512,715" fill="#ffffff" stroke={primary} strokeWidth="1.3" />
+      <polygon points="525,709 533,715 525,721 517,715" fill={gold} />
+    </g>
+  </svg>
+);
+
+export const SertifikatPklModernFrontSheet: React.FC<SertifikatModernRenderProps> = ({
+  certData,
+  settings,
+  tenantInfo,
+  periodeMulai,
+  periodeSelesai,
+}) => {
+  const primary = settings.accentPrimary || '#16325C';
+  const secondary = settings.accentSecondary || '#0284C7';
+  const gold = settings.accentGold || '#A6863B';
+  const isCustomBlanko = settings.templateVariant === 'CUSTOM_BLANKO';
+  const customBg = isCustomBlanko ? settings.customFrontBg : '';
+
+  const hardScores = [
+    certData.penilaian.hard_kompetensi_teknis ?? 88,
+    certData.penilaian.hard_sop_k3lh ?? 89,
+    certData.penilaian.hard_alur_bisnis ?? 87,
+  ];
+  const softScores = [
+    certData.penilaian.soft_kedisiplinan ?? 83,
+    certData.penilaian.soft_kerajinan_inisiatif ?? 84,
+    certData.penilaian.soft_kerjasama ?? 86,
+    certData.penilaian.soft_kejujuran ?? 88,
+    certData.penilaian.soft_tanggung_jawab ?? 85,
+  ];
+  const allScores = [...hardScores, ...softScores];
+  const avg = certData.penilaian.nilai_akhir_pkl ?? allScores.reduce((a, b) => a + b, 0) / allScores.length;
+  const predikatText = formatPredikatModern(avg, certData.penilaian.predikat_pkl);
+
+  const tglMulaiText = periodeMulai ? formatTanggalIndonesia(periodeMulai) : null;
+  const tglSelesaiText = periodeSelesai ? formatTanggalIndonesia(periodeSelesai) : null;
+  const hasPeriode = Boolean(tglMulaiText && tglMulaiText !== '-' && tglSelesaiText && tglSelesaiText !== '-');
+
+  const paddingTopMm = isCustomBlanko ? (settings.customPaddingTop ?? 12) : 12;
+  const paddingXMm = isCustomBlanko ? (settings.customPaddingX ?? 14) : 15;
+
+  const schoolDisplayName = tenantInfo.name || certData.sekolah?.nama || 'SEKOLAH MENENGAH KEJURUAN';
+  const schoolShortTitle = schoolDisplayName
+    .replace(/^SEKOLAH MENENGAH KEJURUAN/i, 'SMK')
+    .replace(/\b\w+/g, (w) => (w.toUpperCase() === 'SMK' ? 'SMK' : w[0].toUpperCase() + w.slice(1).toLowerCase()));
+
+  return (
+    <div
+      className="cert-modern-page w-[1050px] h-[742px] bg-white text-slate-900 shadow-2xl relative overflow-hidden box-border flex flex-col justify-between"
+      style={{
+        paddingTop: `${paddingTopMm}mm`,
+        paddingBottom: `${Math.max(10, paddingTopMm)}mm`,
+        paddingLeft: `${paddingXMm}mm`,
+        paddingRight: `${paddingXMm}mm`,
+      }}
+    >
+      {/* Background: Custom Blanko OR Modern Frame */}
+      {customBg ? (
+        <img
+          src={customBg}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+        />
+      ) : (
+        <ModernFrameDecoration primary={primary} gold={gold} secondary={secondary} />
+      )}
+
+      {/* Center Watermark Logo */}
+      {settings.showWatermark && tenantInfo.logo_url && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+          <img
+            src={tenantInfo.logo_url}
+            alt=""
+            className="w-[330px] h-[330px] object-contain opacity-[0.075]"
+          />
+        </div>
+      )}
+
+      {/* Content Layer */}
+      <div className="relative z-10 flex flex-col justify-between h-full">
+        {/* Kop Surat Resmi */}
+        {settings.showDefaultKop !== false ? (
+          <div>
+            <div className="flex items-center justify-between gap-4 px-2">
+              <div className="w-[82px] h-[82px] flex items-center justify-center shrink-0">
+                {settings.showLogoKiri !== false && tenantInfo.logo_daerah_url && (
+                  <img
+                    src={tenantInfo.logo_daerah_url}
+                    alt="Logo Daerah"
+                    className="max-w-full max-h-full object-contain"
+                  />
+                )}
+              </div>
+
+              <div className="flex-1 text-center leading-tight">
+                {tenantInfo.nama_dinas_atas && (
+                  <div className="text-[12.5px] font-bold tracking-wide uppercase font-serif" style={{ color: primary }}>
+                    {tenantInfo.nama_dinas_atas}
+                  </div>
+                )}
+                {tenantInfo.nama_dinas_bawah && (
+                  <div className="text-[12.5px] font-bold tracking-wide uppercase font-serif" style={{ color: primary }}>
+                    {tenantInfo.nama_dinas_bawah}
+                  </div>
+                )}
+                {tenantInfo.nama_cabang_dinas && (
+                  <div className="text-[12px] font-bold tracking-wide uppercase font-serif" style={{ color: primary }}>
+                    {tenantInfo.nama_cabang_dinas}
+                  </div>
+                )}
+                <div
+                  className="text-[17.5px] font-extrabold tracking-wide uppercase font-serif mt-0.5"
+                  style={{ color: secondary }}
+                >
+                  {schoolDisplayName}
+                </div>
+                <div className="text-[10.5px] text-slate-600 font-sans mt-0.5 leading-snug">
+                  {tenantInfo.address || certData.sekolah?.alamat}
+                  {(tenantInfo.website || tenantInfo.email) && (
+                    <div>
+                      {tenantInfo.website ? `Website : ${tenantInfo.website}` : ''}
+                      {tenantInfo.website && tenantInfo.email ? ', ' : ''}
+                      {tenantInfo.email ? `email: ${tenantInfo.email}` : ''}
+                    </div>
+                  )}
+                  {(certData.sekolah?.kota || tenantInfo.kode_pos) && (
+                    <div>
+                      {[certData.sekolah?.kota, tenantInfo.kode_pos].filter(Boolean).join(' - ')}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="w-[82px] h-[82px] flex items-center justify-center shrink-0">
+                {settings.showLogoKanan && tenantInfo.logo_url && (
+                  <img
+                    src={tenantInfo.logo_url}
+                    alt="Logo Sekolah"
+                    className="max-w-full max-h-full object-contain"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Navy + Gold Double Divider */}
+            <div className="mt-2.5 space-y-[3px]">
+              <div className="h-[3px] w-full" style={{ backgroundColor: primary }} />
+              <div className="h-[1px] w-full" style={{ backgroundColor: gold }} />
+            </div>
+          </div>
+        ) : (
+          <div className="h-8" />
+        )}
+
+        {/* Title Block */}
+        <div className="text-center mt-2">
+          <h1
+            className="text-[38px] font-bold font-serif tracking-[0.22em] leading-none"
+            style={{ color: primary }}
+          >
+            SERTIFIKAT
+          </h1>
+          <div
+            className="text-[15px] font-bold font-serif tracking-[0.16em] uppercase mt-1.5"
+            style={{ color: gold }}
+          >
+            PRAKTIK KERJA LAPANGAN (PKL)
+          </div>
+          <div className="text-[12px] font-sans text-slate-700 mt-1">
+            Nomor: {certData.nomor_sertifikat}
+          </div>
+        </div>
+
+        {/* Recipient & Narrative */}
+        <div className="text-center px-6">
+          <div className="text-[13px] italic font-sans text-slate-700">
+            {settings.customIntroText || 'Diberikan dengan bangga kepada:'}
+          </div>
+          <div
+            className="text-[30px] font-extrabold font-serif uppercase tracking-wide mt-1 leading-tight"
+            style={{ color: secondary }}
+          >
+            {certData.siswa.nama_siswa}
+          </div>
+          <div className="w-[82%] mx-auto h-[1px] bg-slate-400/70 my-1.5" />
+
+          <div className="text-[12.5px] font-sans text-slate-800 flex items-center justify-center gap-3 flex-wrap">
+            <span>NISN: <strong>{certData.siswa.nisn || certData.siswa.nis || '-'}</strong></span>
+            <span className="text-slate-400">|</span>
+            <span>Kelas: <strong>{certData.siswa.nama_kelas || '-'}</strong></span>
+            <span className="text-slate-400">|</span>
+            <span>
+              Kompetensi Keahlian:{' '}
+              <strong className="uppercase">
+                {certData.siswa.konsentrasi_keahlian || certData.siswa.program_keahlian || '-'}
+              </strong>
+            </span>
+          </div>
+
+          <p className="text-[13.5px] font-sans text-slate-800 leading-relaxed mt-3.5 max-w-[840px] mx-auto">
+            telah melaksanakan Praktik Kerja Lapangan (PKL) di{' '}
+            <strong className="uppercase">{certData.mitra.nama}</strong>
+            {certData.mitra.alamat ? (
+              <>
+                <br />
+                beralamat di <strong>{certData.mitra.alamat}</strong>,
+              </>
+            ) : (
+              ', '
+            )}
+            <br />
+            {hasPeriode ? (
+              <>
+                pada tanggal <strong>{tglMulaiText} sampai dengan {tglSelesaiText}</strong> dan telah memenuhi{' '}
+              </>
+            ) : (
+              <>dan telah memenuhi </>
+            )}
+            <strong>{certData.durasi_jp} Jam Pelajaran (JP)</strong> dengan hasil{' '}
+            <strong>{predikatText}</strong>.
+          </p>
+
+          <div className="text-[12px] italic font-sans text-slate-600 mt-3">
+            {settings.customFooterNote ||
+              'Sertifikat ini merupakan bagian yang tidak terpisahkan dari Ijazah siswa yang bersangkutan.'}
+          </div>
+        </div>
+
+        {/* Bottom Signature (Right-aligned) */}
+        <div className="flex justify-end pr-12 pb-1">
+          <div className="text-center font-sans text-[12.5px] leading-snug min-w-[260px]">
+            <div className="text-slate-800">{certData.tanggal_terbit}</div>
+            <div className="text-slate-800 mt-0.5">Kepala {schoolShortTitle},</div>
+            <div className="h-16" />
+            <div className="font-bold text-slate-950 text-[13px]">
+              {certData.sekolah?.kepala_sekolah}
+            </div>
+            <div className="text-[12px] text-slate-700">
+              NIP {certData.sekolah?.nip_kepala}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps> = ({
+  certData,
+  settings,
+  tenantInfo,
+  periodeMulai,
+  periodeSelesai,
+}) => {
+  const primary = settings.accentPrimary || '#16325C';
+  const secondary = settings.accentSecondary || '#0284C7';
+  const gold = settings.accentGold || '#A6863B';
+  const isCustomBlanko = settings.templateVariant === 'CUSTOM_BLANKO';
+  const customBg = isCustomBlanko ? (settings.customBackBg || settings.customFrontBg || '') : '';
+
+  const hardScores = [
+    certData.penilaian.hard_kompetensi_teknis ?? 88,
+    certData.penilaian.hard_sop_k3lh ?? 89,
+    certData.penilaian.hard_alur_bisnis ?? 87,
+  ];
+  const softScores = [
+    certData.penilaian.soft_kedisiplinan ?? 83,
+    certData.penilaian.soft_kerajinan_inisiatif ?? 84,
+    certData.penilaian.soft_kerjasama ?? 86,
+    certData.penilaian.soft_kejujuran ?? 88,
+    certData.penilaian.soft_tanggung_jawab ?? 85,
+  ];
+
+  const hardAvg = hardScores.reduce((a, b) => a + b, 0) / hardScores.length;
+  const softAvg = softScores.reduce((a, b) => a + b, 0) / softScores.length;
+  const dudiAvg = (hardScores.reduce((a, b) => a + b, 0) + softScores.reduce((a, b) => a + b, 0)) / 8;
+
+  const isComposite = certData.assessment_mode === 'COMPOSITE';
+  const isDudiSidang = certData.assessment_mode === 'DUDI_SIDANG';
+  const hasSchoolEval = isComposite || isDudiSidang;
+  const finalScore = certData.penilaian.nilai_akhir_pkl ?? dudiAvg;
+
+  const tglMulaiText = periodeMulai ? formatTanggalIndonesia(periodeMulai) : null;
+  const tglSelesaiText = periodeSelesai ? formatTanggalIndonesia(periodeSelesai) : null;
+  const periodeDisplay =
+    tglMulaiText && tglMulaiText !== '-' && tglSelesaiText && tglSelesaiText !== '-'
+      ? `${tglMulaiText} – ${tglSelesaiText}`
+      : `${certData.durasi_jp || '792'} JP`;
+
+  const paddingTopMm = isCustomBlanko ? (settings.customPaddingTop ?? 12) : 12;
+  const paddingXMm = isCustomBlanko ? (settings.customPaddingX ?? 14) : 16;
+
+  return (
+    <div
+      className="cert-modern-page w-[1050px] h-[742px] bg-white text-slate-900 shadow-2xl relative overflow-hidden box-border flex flex-col justify-between"
+      style={{
+        paddingTop: `${paddingTopMm}mm`,
+        paddingBottom: `${Math.max(10, paddingTopMm)}mm`,
+        paddingLeft: `${paddingXMm}mm`,
+        paddingRight: `${paddingXMm}mm`,
+      }}
+    >
+      {/* Background: Custom Blanko OR Modern Frame */}
+      {customBg ? (
+        <img
+          src={customBg}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+        />
+      ) : (
+        <ModernFrameDecoration primary={primary} gold={gold} secondary={secondary} />
+      )}
+
+      {/* Center Watermark Logo */}
+      {settings.showWatermark && tenantInfo.logo_url && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none">
+          <img
+            src={tenantInfo.logo_url}
+            alt=""
+            className="w-[330px] h-[330px] object-contain opacity-[0.075]"
+          />
+        </div>
+      )}
+
+      {/* Content Layer */}
+      <div className="relative z-10 flex flex-col justify-between h-full">
+        <div>
+          {/* Header Title */}
+          <div className="text-center">
+            <h1
+              className="text-[24px] font-bold font-serif tracking-[0.18em] leading-none"
+              style={{ color: primary }}
+            >
+              DAFTAR NILAI
+            </h1>
+            <div
+              className="text-[13px] font-bold font-serif tracking-[0.16em] uppercase mt-1"
+              style={{ color: gold }}
+            >
+              PRAKTIK KERJA LAPANGAN (PKL)
+            </div>
+            <div className="h-[1px] w-full mt-2.5" style={{ backgroundColor: gold, opacity: 0.7 }} />
+          </div>
+
+          {/* 2-Column Identity Grid */}
+          <div className="grid grid-cols-2 gap-x-8 text-[11.5px] font-sans mt-3 mb-3 px-1">
+            <div className="grid grid-cols-[155px_12px_1fr] gap-y-1">
+              <div className="text-slate-700">Nama Siswa</div>
+              <div>:</div>
+              <div className="font-bold uppercase text-slate-950">{certData.siswa.nama_siswa}</div>
+
+              <div className="text-slate-700">NISN</div>
+              <div>:</div>
+              <div className="font-bold text-slate-900">{certData.siswa.nisn || certData.siswa.nis || '-'}</div>
+
+              <div className="text-slate-700">Kelas / Kompetensi Keahlian</div>
+              <div>:</div>
+              <div className="font-bold uppercase text-slate-900">
+                {[certData.siswa.nama_kelas, certData.siswa.konsentrasi_keahlian || certData.siswa.program_keahlian]
+                  .filter(Boolean)
+                  .join(' / ')}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-[110px_12px_1fr] gap-y-1">
+              <div className="text-slate-700">Tempat PKL</div>
+              <div>:</div>
+              <div className="font-bold uppercase text-slate-950">{certData.mitra.nama}</div>
+
+              <div className="text-slate-700">Periode PKL</div>
+              <div>:</div>
+              <div className="font-bold text-slate-900">{periodeDisplay}</div>
+
+              <div className="text-slate-700">Nomor Sertifikat</div>
+              <div>:</div>
+              <div className="font-bold text-slate-900">{certData.nomor_sertifikat}</div>
+            </div>
+          </div>
+
+          {/* Styled Score Table */}
+          <table className="w-full border-collapse font-sans text-[11.5px]" style={{ borderColor: '#94A3B8' }}>
+            <thead>
+              <tr style={{ backgroundColor: primary, color: '#ffffff' }}>
+                <th className="w-12 py-1.5 px-2 text-center font-bold border border-slate-400/60">No</th>
+                <th className="py-1.5 px-3 text-center font-bold border border-slate-400/60">Komponen yang Dinilai</th>
+                <th className="w-36 py-1.5 px-2 text-center font-bold border border-slate-400/60">Nilai (Angka)</th>
+                <th className="w-36 py-1.5 px-2 text-center font-bold border border-slate-400/60">Predikat</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* A. HARD SKILLS */}
+              <tr style={{ backgroundColor: `${secondary}16` }}>
+                <td colSpan={4} className="py-1 px-3 font-bold uppercase border border-slate-300" style={{ color: primary }}>
+                  A. HARD SKILLS
+                </td>
+              </tr>
+              {[
+                ['1', 'Kompetensi teknis', hardScores[0]],
+                ['2', 'Penerapan SOP dan K3LH', hardScores[1]],
+                ['3', 'Memahami alur pekerjaan', hardScores[2]],
+              ].map(([no, label, val]) => (
+                <tr key={String(no)}>
+                  <td className="py-1 px-2 text-center border border-slate-300">{no}</td>
+                  <td className="py-1 px-3 border border-slate-300">{label}</td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">{val}</td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                    {getPredikatHuruf(Number(val))}
+                  </td>
+                </tr>
+              ))}
+              <tr className="font-bold bg-slate-50/80">
+                <td colSpan={2} className="py-1 px-3 text-right border border-slate-300">
+                  Rata-rata Hard skills
+                </td>
+                <td className="py-1 px-2 text-center border border-slate-300">{formatScoreClean(hardAvg)}</td>
+                <td className="py-1 px-2 text-center border border-slate-300">{getPredikatHuruf(hardAvg)}</td>
+              </tr>
+
+              {/* B. SOFT SKILLS */}
+              <tr style={{ backgroundColor: `${secondary}16` }}>
+                <td colSpan={4} className="py-1 px-3 font-bold uppercase border border-slate-300" style={{ color: primary }}>
+                  B. SOFT SKILLS
+                </td>
+              </tr>
+              {[
+                ['1', 'Kedisiplinan', softScores[0]],
+                ['2', 'Kerajinan, Inisiatif, dan Kreatifitas', softScores[1]],
+                ['3', 'Kerjasama (Team Work)', softScores[2]],
+                ['4', 'Kejujuran', softScores[3]],
+                ['5', 'Tanggungjawab', softScores[4]],
+              ].map(([no, label, val]) => (
+                <tr key={String(no)}>
+                  <td className="py-1 px-2 text-center border border-slate-300">{no}</td>
+                  <td className="py-1 px-3 border border-slate-300">{label}</td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">{val}</td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                    {getPredikatHuruf(Number(val))}
+                  </td>
+                </tr>
+              ))}
+              <tr className="font-bold bg-slate-50/80">
+                <td colSpan={2} className="py-1 px-3 text-right border border-slate-300">
+                  Rata-rata Soft skills
+                </td>
+                <td className="py-1 px-2 text-center border border-slate-300">{formatScoreClean(softAvg)}</td>
+                <td className="py-1 px-2 text-center border border-slate-300">{getPredikatHuruf(softAvg)}</td>
+              </tr>
+
+              {/* C. EVALUASI SEKOLAH (Jika mode DUDI_SIDANG / COMPOSITE) */}
+              {hasSchoolEval && certData.penilaian.nilai_sidang != null && (
+                <tr>
+                  <td className="py-1 px-2 text-center border border-slate-300">C</td>
+                  <td className="py-1 px-3 border border-slate-300 font-semibold">
+                    Ujian / Sidang Presentasi PKL (Bobot {certData.weight_sidang ?? 30}%)
+                  </td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                    {certData.penilaian.nilai_sidang}
+                  </td>
+                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                    {getPredikatHuruf(certData.penilaian.nilai_sidang)}
+                  </td>
+                </tr>
+              )}
+
+              {/* NILAI AKHIR */}
+              <tr className="font-bold" style={{ backgroundColor: `${secondary}1F` }}>
+                <td colSpan={2} className="py-1.5 px-3 text-right uppercase border border-slate-300" style={{ color: primary }}>
+                  NILAI AKHIR ({hasSchoolEval ? 'Gabungan DUDI & Sidang' : 'Rata-rata Hard skills dan Soft skills'})
+                </td>
+                <td className="py-1.5 px-2 text-center border border-slate-300 font-extrabold">
+                  {formatScoreClean(finalScore)}
+                </td>
+                <td className="py-1.5 px-2 text-center border border-slate-300 font-extrabold">
+                  {getPredikatHuruf(finalScore)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          {/* Predikat Legend */}
+          <div className="text-center font-sans text-[11px] text-slate-700 mt-2.5">
+            <strong style={{ color: primary }}>Keterangan Predikat:</strong>{' '}
+            90 – 100 = Sangat Baik &nbsp;|&nbsp; 80 – 89 = Baik &nbsp;|&nbsp; 70 – 79 = Cukup &nbsp;|&nbsp; &lt; 70 = Kurang
+          </div>
+        </div>
+
+        {/* Bottom DUDI Signature */}
+        <div className="flex justify-end pr-12 pb-1">
+          <div className="text-center font-sans text-[12px] leading-snug min-w-[270px]">
+            <div className="text-slate-800">{certData.tanggal_terbit}</div>
+            <div className="text-slate-800 mt-0.5">Pimpinan Perusahaan / Instansi,</div>
+            {settings.showDudiName && (
+              <div className="text-[11px] font-semibold text-slate-700 uppercase mt-0.5">
+                {certData.mitra.nama}
+              </div>
+            )}
+            <div className="h-14" />
+            {settings.showPicName ? (
+              <div className="font-bold text-slate-950 text-[12.5px]">
+                {certData.mitra.penanggung_jawab_nama || certData.mitra.instruktur_nama || '................................................'}
+              </div>
+            ) : (
+              <div className="font-bold text-slate-950 text-[12.5px]">
+                ( ................................................ )
+              </div>
+            )}
+            <div className="text-[11.5px] text-slate-700">
+              {settings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan || 'Pimpinan / Pembimbing Lapangan'}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * True WYSIWYG 300-DPI PDF Exporter for Modern & Custom Blanko certificate sheets.
+ * Captures every `.cert-modern-page` inside `containerEl` into an A4 Landscape PDF.
+ */
+export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promise<jsPDF> {
+  const pages = Array.from(containerEl.querySelectorAll<HTMLElement>('.cert-modern-page'));
+  if (pages.length === 0) {
+    throw new Error('Elemen halaman sertifikat tidak ditemukan untuk ekspor PDF.');
+  }
+
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+    compress: true,
+  });
+
+  for (let i = 0; i < pages.length; i++) {
+    if (i > 0) doc.addPage('a4', 'landscape');
+    const canvas = await html2canvas(pages[i], {
+      scale: 2.5,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
+      logging: false,
+    });
+    const imgData = canvas.toDataURL('image/jpeg', 0.94);
+    doc.addImage(imgData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+  }
+
+  return doc;
+}
+
+export { getPredikatLabel };

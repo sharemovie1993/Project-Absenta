@@ -133,6 +133,11 @@ export class HubinPenilaianService extends HubinCommonHelper {
       visitRequirePhoto: resolvedRequirePhoto,
       visitRequireSignature: resolvedRequireSignature,
       visitRequireJournal: resolvedRequireJournal,
+      sertifikatTemplateConfig: (() => {
+        const raw = configMap.get('HUBIN_PKL_CERT_TEMPLATE_CONFIG');
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch { return null; }
+      })(),
     };
   }
 
@@ -223,6 +228,13 @@ export class HubinPenilaianService extends HubinCommonHelper {
     const data = payload?.data || payload || {};
     if (data.folderUrl !== undefined) await this.updateConfig(tenantId, 'HUBIN_GOOGLE_DRIVE_FOLDER_URL', data.folderUrl);
     if (data.driveMode !== undefined) await this.updateConfig(tenantId, 'HUBIN_GOOGLE_DRIVE_MODE', data.driveMode);
+    if (data.sertifikatTemplateConfig !== undefined) {
+      await this.updateConfig(
+        tenantId,
+        'HUBIN_PKL_CERT_TEMPLATE_CONFIG',
+        data.sertifikatTemplateConfig ? JSON.stringify(data.sertifikatTemplateConfig) : ''
+      );
+    }
 
     // Scoped Academic Year settings (Terisolasi per Tahun Pelajaran, Zero Global Leak)
     const tpId = data.tahun_pelajaran_id;
@@ -2028,9 +2040,9 @@ export class HubinPenilaianService extends HubinCommonHelper {
       where: { tenant_id: tenantId },
     });
 
-    // --- Fetch assessment mode & bobot for adaptive halaman 2 sertifikat ---
+    // --- Fetch assessment mode, bobot & tenant certificate template config ---
     const [assessmentModeCfg, assessmentModeTpCfg, weightDudiCfg, weightLaporanCfg, weightSidangCfg,
-           weightDudiTpCfg, weightLaporanTpCfg, weightSidangTpCfg] = await Promise.all([
+           weightDudiTpCfg, weightLaporanTpCfg, weightSidangTpCfg, certTemplateCfg] = await Promise.all([
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_ASSESSMENT_MODE' } }),
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_ASSESSMENT_MODE_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_WEIGHT_DUDI' } }),
@@ -2039,7 +2051,13 @@ export class HubinPenilaianService extends HubinCommonHelper {
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_DUDI_${tpId}` } }) : null,
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_LAPORAN_${tpId}` } }) : null,
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_SIDANG_${tpId}` } }) : null,
+      prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_CERT_TEMPLATE_CONFIG' } }),
     ]);
+
+    let parsedTemplateConfig: Record<string, any> | null = null;
+    if (certTemplateCfg?.value) {
+      try { parsedTemplateConfig = JSON.parse(certTemplateCfg.value); } catch { parsedTemplateConfig = null; }
+    }
 
     const assessmentMode = (hubinCertRow?.assessment_mode || assessmentModeTpCfg?.value || assessmentModeCfg?.value || 'DUDI_ONLY') as 'DUDI_ONLY' | 'DUDI_SIDANG' | 'COMPOSITE';
     const weightDudi = Number(hubinCertRow?.weight_dudi ?? weightDudiTpCfg?.value ?? weightDudiCfg?.value ?? 70);
@@ -2064,6 +2082,7 @@ export class HubinPenilaianService extends HubinCommonHelper {
       // Pembimbing sekolah for bipartit signature block
       pembimbing_nama: pkl.Pembimbing?.nama_guru || null,
       pembimbing_nip: pkl.Pembimbing?.nip || null,
+      template_config: parsedTemplateConfig,
       referensi_sertifikat: {
         nomor_surat: pkl.nomor_sertifikat || officialNomor,
         tanggal_terbit: hubinCertRow?.tanggal_terbit || certTanggalConfig?.value || null,

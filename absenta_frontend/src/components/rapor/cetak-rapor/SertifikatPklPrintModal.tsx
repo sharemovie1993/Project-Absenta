@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   UniversalDocumentModal,
@@ -12,7 +12,12 @@ import {
 import { hubinApi } from '@/api/hubin.api';
 import { siswaApi } from '@/api/academic.api';
 import { generateSertifikatSinglePdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
-import { getStoredSertifikatSettings } from '@/components/hubin/PengaturanCetakSertifikatModal';
+import { getStoredSertifikatSettings, mergeSertifikatSettings } from '@/components/hubin/PengaturanCetakSertifikatModal';
+import {
+  SertifikatPklModernFrontSheet,
+  SertifikatPklModernBackSheet,
+  exportSertifikatDomToPdf,
+} from '@/components/hubin/SertifikatPklModernSheets';
 import { Loader2, AlertCircle } from 'lucide-react';
 import type { LegerStudent } from './LegerStudentTable';
 
@@ -43,6 +48,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(showLogoKananInitial);
+  const modernContainerRef = useRef<HTMLDivElement>(null);
 
   const { tenantInfo, rawSekolah, logoDaerahBase64, logoSekolahBase64 } = usePrintHeaderData();
 
@@ -260,11 +266,29 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     };
   }, [selectedStudent, placement, certDetail, detailSiswa, rawSekolah, tenantInfo]);
 
+  const effectiveSettings = useMemo(() => {
+    const merged = mergeSertifikatSettings(certDetail?.template_config);
+    return {
+      ...merged,
+      showLogoKiri: showLogoDaerah,
+      showLogoKanan: showLogoSekolah,
+    };
+  }, [certDetail?.template_config, showLogoDaerah, showLogoSekolah]);
+
+  const isModernOrCustom =
+    effectiveSettings.templateVariant === 'MODERN_NAVY_GOLD' ||
+    effectiveSettings.templateVariant === 'CUSTOM_BLANKO';
+
   // Handler Download PDF Resmi True WYSIWYG
   const handleDownloadPdf = useCallback(async () => {
     if (!certData || isExportingPdf) return;
     setIsExportingPdf(true);
     try {
+      if (isModernOrCustom && modernContainerRef.current) {
+        const doc = await exportSertifikatDomToPdf(modernContainerRef.current);
+        doc.save(`Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`);
+        return;
+      }
       const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
         logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
         logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
@@ -281,7 +305,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     } finally {
       setIsExportingPdf(false);
     }
-  }, [certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
+  }, [certData, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
 
   if (!isOpen || !selectedStudent) return null;
 
@@ -341,6 +365,62 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           </div>
         )}
 
+        {isModernOrCustom && certData ? (
+          <div ref={modernContainerRef} className="flex flex-col gap-10 items-center w-full print:gap-0">
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatPklModernFrontSheet
+                certData={certData}
+                settings={effectiveSettings}
+                tenantInfo={{
+                  name: tenantInfo?.name || certData.sekolah?.nama,
+                  logo_url: tenantInfo?.logo_url || certData.sekolah?.logo_url,
+                  logo_daerah_url: tenantInfo?.logo_daerah_url || certData.sekolah?.logo_daerah,
+                  address: tenantInfo?.address || certData.sekolah?.alamat,
+                  phone: tenantInfo?.phone || certData.sekolah?.telepon,
+                  email: tenantInfo?.email || certData.sekolah?.email,
+                  website: tenantInfo?.website || certData.sekolah?.website,
+                  nama_dinas_atas: tenantInfo?.nama_dinas_atas,
+                  nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
+                  nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
+                  kode_pos: tenantInfo?.kode_pos || certData.sekolah?.kode_pos,
+                }}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatPklModernBackSheet
+                certData={certData}
+                settings={effectiveSettings}
+                tenantInfo={{
+                  name: tenantInfo?.name || certData.sekolah?.nama,
+                  logo_url: tenantInfo?.logo_url || certData.sekolah?.logo_url,
+                  logo_daerah_url: tenantInfo?.logo_daerah_url || certData.sekolah?.logo_daerah,
+                  address: tenantInfo?.address || certData.sekolah?.alamat,
+                  phone: tenantInfo?.phone || certData.sekolah?.telepon,
+                  email: tenantInfo?.email || certData.sekolah?.email,
+                  website: tenantInfo?.website || certData.sekolah?.website,
+                  nama_dinas_atas: tenantInfo?.nama_dinas_atas,
+                  nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
+                  nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
+                  kode_pos: tenantInfo?.kode_pos || certData.sekolah?.kode_pos,
+                }}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+          </div>
+        ) : (
+        <>
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* LEMBAR 1: PIAGAM SERTIFIKAT PKL MUKA DEPAN (A4 LANDSCAPE)     */}
         {/* ═════════════════════════════════════════════════════════════ */}
@@ -589,6 +669,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             </div>
           </div>
         </PrintDocumentSheet>
+        </>
+        )}
       </div>
     </UniversalDocumentModal>
   );

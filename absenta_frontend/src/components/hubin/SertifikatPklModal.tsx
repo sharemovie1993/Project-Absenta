@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { 
@@ -33,8 +33,14 @@ import {
   PengaturanCetakSertifikatModal, 
   SertifikatPklPrintSettings, 
   getStoredSertifikatSettings, 
+  mergeSertifikatSettings,
   saveStoredSertifikatSettings 
 } from './PengaturanCetakSertifikatModal';
+import {
+  SertifikatPklModernFrontSheet,
+  SertifikatPklModernBackSheet,
+  exportSertifikatDomToPdf,
+} from './SertifikatPklModernSheets';
 import { toast } from 'sonner';
 
 interface SertifikatPklModalProps {
@@ -54,6 +60,10 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<SertifikatPklPrintSettings>(() => getStoredSertifikatSettings());
+  const modernPreviewRef = useRef<HTMLDivElement>(null);
+
+  const isModernOrCustom =
+    settings.templateVariant === 'MODERN_NAVY_GOLD' || settings.templateVariant === 'CUSTOM_BLANKO';
 
   const showDudiName = settings.showDudiName;
   const showPicName = settings.showPicName;
@@ -90,6 +100,14 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   });
 
   const pklData = certResponse?.data || certResponse || defaultData;
+
+  useEffect(() => {
+    if (pklData?.template_config && typeof pklData.template_config === 'object') {
+      const merged = mergeSertifikatSettings(pklData.template_config);
+      setSettings(merged);
+      saveStoredSertifikatSettings(merged);
+    }
+  }, [pklData?.template_config]);
 
   // Centralized Tenant Kop Configuration
   const tenantInfoForKop = useMemo(() => {
@@ -271,6 +289,9 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   };
 
   const buildSertifikatDoc = async () => {
+    if (isModernOrCustom && modernPreviewRef.current) {
+      return exportSertifikatDomToPdf(modernPreviewRef.current);
+    }
     const pdfMode = activeTab === 'FRONT' ? 'front_only' : activeTab === 'BACK' ? 'back_only' : 'all';
     const [logoDaerahBase64, logoSekolahBase64] = await Promise.all([
       resolveCoverImageBase64(tenantInfoForKop.logo_daerah_url),
@@ -499,6 +520,40 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
           </div>
         )}
 
+        {isModernOrCustom ? (
+          <div ref={modernPreviewRef} className="flex flex-col items-center gap-8">
+            {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 1: Depan ({settings.templateVariant === 'CUSTOM_BLANKO' ? 'Blangko Custom Sekolah' : 'Modern Navy-Gold'})
+                </span>
+                <SertifikatPklModernFrontSheet
+                  certData={certData}
+                  settings={settings}
+                  tenantInfo={tenantInfoForKop}
+                  periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                  periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                />
+              </div>
+            )}
+
+            {(activeTab === 'ALL' || activeTab === 'BACK') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 2: Belakang (Daftar Nilai Praktik Kerja Lapangan)
+                </span>
+                <SertifikatPklModernBackSheet
+                  certData={certData}
+                  settings={settings}
+                  tenantInfo={tenantInfoForKop}
+                  periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                  periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         {/* ============================================================ */}
         {/* HALAMAN DEPAN (SERTIFIKAT RESMI LANDSCAPE A4) */}
         {/* ============================================================ */}
@@ -814,6 +869,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
             </div>
           </div>
         )}
+        </>
+        )}
       </div>
 
       {/* ============================================================ */}
@@ -821,6 +878,33 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       {/* ============================================================ */}
       {createPortal(
         <div id="print-sertifikat-portal" className="hidden">
+          {isModernOrCustom ? (
+            <>
+              {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+                <div className="sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden flex items-center justify-center bg-white">
+                  <SertifikatPklModernFrontSheet
+                    certData={certData}
+                    settings={settings}
+                    tenantInfo={tenantInfoForKop}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+              {(activeTab === 'ALL' || activeTab === 'BACK') && (
+                <div className="sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden flex items-center justify-center bg-white">
+                  <SertifikatPklModernBackSheet
+                    certData={certData}
+                    settings={settings}
+                    tenantInfo={tenantInfoForKop}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+          <>
           {/* HALAMAN 1 DEPAN */}
           <div className="sertifikat-print-page w-[297mm] h-[210mm] p-[15mm] box-border flex flex-col justify-between font-serif bg-white text-black">
             {/* Kop Surat Resmi Tenant */}
@@ -1011,6 +1095,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
               </div>
             </div>
           </div>
+          </>
+          )}
         </div>,
         document.body
       )}
@@ -1021,6 +1107,10 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
           @page {
             size: A4 landscape;
             margin: 0;
+          }
+          * {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           #root {
             display: none !important;

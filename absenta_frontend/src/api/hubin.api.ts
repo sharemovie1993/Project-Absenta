@@ -382,6 +382,7 @@ export const hubinApi = {
     visitRequirePhoto?: boolean;
     visitRequireSignature?: boolean;
     visitRequireJournal?: boolean;
+    sertifikatTemplateConfig?: Record<string, any> | null;
   }>('get', '/hubin/settings', { params, unwrapData: true }),
   updateSettings: (data: { 
     folderUrl?: string; 
@@ -402,6 +403,7 @@ export const hubinApi = {
     visitRequirePhoto?: boolean;
     visitRequireSignature?: boolean;
     visitRequireJournal?: boolean;
+    sertifikatTemplateConfig?: Record<string, any> | null;
   }) => requestWithFallback<any>('put', '/hubin/settings', { data, unwrapData: true }),
   deletePhoto: (url: string) => requestWithFallback<any>('delete', '/hubin/upload', { data: { url } }),
 
