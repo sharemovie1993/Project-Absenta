@@ -422,12 +422,19 @@ export class AttendanceStagingService {
 
     await prisma.$transaction(async (tx) => {
       for (const sess of rawData.sessions) {
-        const sessionDate = new Date(`${sess.dateIso}T00:00:00.000Z`);
+        const normalizedIso = AttendanceStagingParserService.normalizeDateToIso(sess.dateIso || sess.dateStr);
+        if (!normalizedIso) {
+          throw new Error(
+            `Format tanggal sesi "${sess.dateStr || sess.dateIso || '-'}" (${sess.day || '-'} ${sess.sessionCode || ''}) tidak valid. Gunakan format DD-MM-YYYY atau YYYY-MM-DD.`
+          );
+        }
+
+        const sessionDate = new Date(`${normalizedIso}T00:00:00.000Z`);
         const sessionType = sess.defaultType;
         const jadwalKegiatanId = jadwalMap[sessionType];
 
-        const dayStart = new Date(`${sess.dateIso}T00:00:00.000+07:00`);
-        const dayEnd = new Date(`${sess.dateIso}T23:59:59.999+07:00`);
+        const dayStart = new Date(`${normalizedIso}T00:00:00.000+07:00`);
+        const dayEnd = new Date(`${normalizedIso}T23:59:59.999+07:00`);
 
         // Cari atau buat SesiAbsensi (Cari sesi yang cocok atau gunakan placeholder template yang sudah ada)
         let sesi = await tx.sesiAbsensi.findFirst({
@@ -444,8 +451,8 @@ export class AttendanceStagingService {
         });
 
         if (!sesi) {
-          const startTime = new Date(`${sess.dateIso}T${sessionType === 'APEL_SORE' ? '15:30:00' : '06:30:00'}Z`);
-          const endTime = new Date(`${sess.dateIso}T${sessionType === 'APEL_SORE' ? '16:00:00' : '07:30:00'}Z`);
+          const startTime = new Date(`${normalizedIso}T${sessionType === 'APEL_SORE' ? '15:30:00' : '06:30:00'}Z`);
+          const endTime = new Date(`${normalizedIso}T${sessionType === 'APEL_SORE' ? '16:00:00' : '07:30:00'}Z`);
 
           sesi = await tx.sesiAbsensi.create({
             data: {
@@ -517,7 +524,10 @@ export class AttendanceStagingService {
             (student.nama ? studentMapByName.get(student.nama.toUpperCase().replace(/[^A-Z0-9]/g, '')) : undefined);
           if (!studentInfo) continue; // Lewati siswa yang tidak terdaftar di database
 
-          const rawCellStatus = student.attendance[`${sess.dateIso}_${sess.sessionCode}`] || 'ALPA';
+          const rawCellStatus =
+            student.attendance[`${sess.dateIso}_${sess.sessionCode}`] ??
+            student.attendance[`${normalizedIso}_${sess.sessionCode}`] ??
+            'ALPA';
           const isLateCell = rawCellStatus === 'TERLAMBAT';
           const status = isLateCell ? 'HADIR' : rawCellStatus;
 

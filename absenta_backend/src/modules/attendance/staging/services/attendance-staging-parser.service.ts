@@ -76,17 +76,92 @@ export class AttendanceStagingParserService {
   }
 
   /**
+   * Normalisasi berbagai format tanggal (DD-MM-YYYY, DD/MM/YYYY, YYYY-MM-DD, serial Excel, nama bulan ID/EN) ke YYYY-MM-DD
+   */
+  static normalizeDateToIso(rawInput: unknown): string | null {
+    if (rawInput === null || rawInput === undefined) return null;
+
+    if (rawInput instanceof Date && !isNaN(rawInput.getTime())) {
+      return rawInput.toISOString().slice(0, 10);
+    }
+
+    // Excel / Google Sheets serial number (mis. 46307)
+    if (typeof rawInput === 'number' && Number.isFinite(rawInput) && rawInput > 20000 && rawInput < 100000) {
+      const utcMs = Date.UTC(1899, 11, 30) + Math.floor(rawInput) * 86400000;
+      const d = new Date(utcMs);
+      if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+
+    const raw = String(rawInput).trim();
+    if (!raw) return null;
+
+    if (/^\d{4,5}(\.\d+)?$/.test(raw)) {
+      const num = Number(raw);
+      if (num > 20000 && num < 100000) {
+        const utcMs = Date.UTC(1899, 11, 30) + Math.floor(num) * 86400000;
+        const d = new Date(utcMs);
+        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      }
+    }
+
+    // Sudah YYYY-MM-DD (atau YYYY/MM/DD)
+    const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\b|T)/);
+    if (isoMatch) {
+      const y = isoMatch[1];
+      const m = isoMatch[2].padStart(2, '0');
+      const d = isoMatch[3].padStart(2, '0');
+      const check = new Date(`${y}-${m}-${d}T00:00:00.000Z`);
+      if (!isNaN(check.getTime()) && Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+        return `${y}-${m}-${d}`;
+      }
+    }
+
+    // DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, atau DD-MM-YY
+    const dmyMatch = raw.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
+    if (dmyMatch) {
+      const d = dmyMatch[1].padStart(2, '0');
+      const m = dmyMatch[2].padStart(2, '0');
+      const y = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+      const check = new Date(`${y}-${m}-${d}T00:00:00.000Z`);
+      if (!isNaN(check.getTime()) && Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31) {
+        return `${y}-${m}-${d}`;
+      }
+    }
+
+    // DD MMM YYYY / DD MMMM YYYY (Indonesia & Inggris)
+    const monthMap: Record<string, string> = {
+      JAN: '01', JANUARI: '01', JANUARY: '01',
+      FEB: '02', FEBRUARI: '02', FEBRUARY: '02',
+      MAR: '03', MARET: '03', MARCH: '03',
+      APR: '04', APRIL: '04',
+      MEI: '05', MAY: '05',
+      JUN: '06', JUNI: '06', JUNE: '06',
+      JUL: '07', JULI: '07', JULY: '07',
+      AGU: '08', AGS: '08', AGUSTUS: '08', AUG: '08', AUGUST: '08',
+      SEP: '09', SEPT: '09', SEPTEMBER: '09',
+      OKT: '10', OKTOBER: '10', OCT: '10', OCTOBER: '10',
+      NOV: '11', NOVEMBER: '11',
+      DES: '12', DESEMBER: '12', DEC: '12', DECEMBER: '12',
+    };
+    const textMatch = raw.match(/^(\d{1,2})[\s-]+([A-Za-z]+)[\s-]+(\d{2,4})$/);
+    if (textMatch) {
+      const d = textMatch[1].padStart(2, '0');
+      const mon = monthMap[textMatch[2].toUpperCase()];
+      const y = textMatch[3].length === 2 ? `20${textMatch[3]}` : textMatch[3];
+      if (mon) {
+        const check = new Date(`${y}-${mon}-${d}T00:00:00.000Z`);
+        if (!isNaN(check.getTime())) return `${y}-${mon}-${d}`;
+      }
+    }
+
+    return null;
+  }
+
+  /**
    * Konversi format tanggal DD-MM-YYYY ke YYYY-MM-DD
    */
   static convertDateToIso(rawDate: string): string {
-    const parts = rawDate.split('-');
-    if (parts.length === 3) {
-      const d = parts[0].padStart(2, '0');
-      const m = parts[1].padStart(2, '0');
-      const y = parts[2];
-      return `${y}-${m}-${d}`;
-    }
-    return rawDate;
+    return this.normalizeDateToIso(rawDate) || rawDate;
   }
 
   /**
@@ -160,8 +235,14 @@ export class AttendanceStagingParserService {
 
       for (let col = 4; col <= 15; col++) {
         const rawDate = dateRow[col];
-        if (rawDate) {
-          currentDateStr = String(rawDate).trim();
+        if (rawDate !== undefined && rawDate !== null && String(rawDate).trim() !== '') {
+          const isoCheck = this.normalizeDateToIso(rawDate);
+          if (typeof rawDate === 'number' && isoCheck) {
+            const [yy, mm, dd] = isoCheck.split('-');
+            currentDateStr = `${dd}-${mm}-${yy}`;
+          } else {
+            currentDateStr = String(rawDate).trim();
+          }
           if (!collectedDates.includes(currentDateStr)) {
             collectedDates.push(currentDateStr);
           }
