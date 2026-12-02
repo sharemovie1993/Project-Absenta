@@ -27,6 +27,7 @@ export class HubinController {
 
   // Penempatan
   async getPenempatan(...args: any[]) { return (this.penempatan as any).getPenempatan(...args); }
+  async getUnplacedStudents(...args: any[]) { return (this.penempatan as any).getUnplacedStudents(...args); }
   async getMyPenempatan(...args: any[]) { return (this.penempatan as any).getMyPenempatan(...args); }
   async createPenempatan(...args: any[]) { return (this.penempatan as any).createPenempatan(...args); }
   async updatePenempatan(...args: any[]) { return (this.penempatan as any).updatePenempatan(...args); }

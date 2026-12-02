@@ -1164,4 +1164,243 @@ export class HubinPenempatanService extends HubinCommonHelper {
       updated_existing: updatedCount
     };
   }
+
+  /**
+   * Daftar siswa aktif yang BELUM memiliki penempatan PKL (non-BATAL) pada Tahun Pelajaran terpilih.
+   * Mendukung isolasi penuh Hubin (global / per jurusan/kelas) & Kaprog (otomatis scoped ke unit jurusannya).
+   */
+  async getUnplacedStudents(
+    tenantId: string,
+    userId?: string,
+    params?: {
+      tahun_pelajaran_id?: string;
+      jurusan_id?: string;
+      kelas_id?: string;
+      tingkat?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    },
+    org?: any
+  ) {
+    const page = Math.max(1, Number(params?.page) || 1);
+    const limit = Math.min(200, Math.max(1, Number(params?.limit) || 50));
+    const skip = (page - 1) * limit;
+
+    // 1. Resolve Tahun Pelajaran
+    let targetTpId = params?.tahun_pelajaran_id;
+    if (!targetTpId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true }
+      });
+      targetTpId = activeTp?.id;
+    }
+
+    // 2. Enterprise Scoping (Hubin / Admin / Kaprog / Wali Kelas)
+    let isGlobalHubin = false;
+    let kaprogUnitIds: string[] = [];
+    let walikelasKelasIds: string[] = [];
+
+    if (userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        include: {
+          Role: { include: { rolePermissions: { include: { Permission: true } } } },
+          organizationalAssignments: { where: { is_active: true }, include: { Position: true } }
+        }
+      });
+      if (user) {
+        const roleName = user.Role?.name;
+        const isGlobalAdmin = roleName === 'ADMIN' || roleName === 'SUPERADMIN';
+        const positions = (user.organizationalAssignments || []).map(a => a.Position?.code).filter(Boolean);
+        const isHubinLeader = positions.includes('HUBIN') || positions.includes('KEPALA_SEKOLAH');
+        const perms = (user.Role?.rolePermissions || []).map(rp => rp.Permission?.id || (rp as any).permission_id).filter(Boolean);
+        const hasHubinManage = perms.includes('hubin.pkl.manage') || perms.includes('hubin.partners.manage');
+        isGlobalHubin = isGlobalAdmin || isHubinLeader || hasHubinManage;
+
+        kaprogUnitIds = (user.organizationalAssignments || [])
+          .filter(a => a.Position?.code === 'KAPROG' && a.unit_id)
+          .map(a => a.unit_id!);
+
+        walikelasKelasIds = (user.organizationalAssignments || [])
+          .filter(a => (a.Position?.code === 'WALIKELAS' || a.Position?.code === 'WALI_KELAS') && a.kelas_id)
+          .map(a => a.kelas_id!);
+      }
+    }
+
+    // 3. Kumpulkan seluruh siswa_id yang SUDAH punya penempatan PKL valid (status != BATAL) pada TP ini
+    const placedWhere: any = {
+      tenant_id: tenantId,
+      status: { not: 'BATAL' }
+    };
+    if (targetTpId) {
+      placedWhere.OR = [
+        { SiswaAkademik: { tahun_pelajaran_id: targetTpId } },
+        { siswa_akademik_id: null }
+      ];
+    }
+    const placedRows = await prisma.siswaPkl.findMany({
+      where: placedWhere,
+      select: { siswa_id: true }
+    });
+    const placedSiswaIds = Array.from(new Set(placedRows.map(r => r.siswa_id).filter(Boolean)));
+
+    // 4. Susun where SiswaAkademik untuk siswa aktif yang belum diploting
+    const baseAnd: any[] = [
+      { tenant_id: tenantId },
+      { siswa: { status_aktif: true } }
+    ];
+    if (targetTpId) {
+      baseAnd.push({ tahun_pelajaran_id: targetTpId });
+    }
+    if (placedSiswaIds.length > 0) {
+      baseAnd.push({ siswa_id: { notIn: placedSiswaIds } });
+    }
+
+    // Scope jurusan / kelas
+    if (params?.jurusan_id) {
+      baseAnd.push({
+        OR: [
+          { kelas: { jurusan_id: params.jurusan_id } },
+          { siswa: { jurusan_id: params.jurusan_id } }
+        ]
+      });
+    } else if (!isGlobalHubin) {
+      if (kaprogUnitIds.length > 0 || (org?.is_unit_restricted && Array.isArray(org.unit_ids) && org.unit_ids.length > 0)) {
+        const unitIds = kaprogUnitIds.length > 0 ? kaprogUnitIds : org.unit_ids;
+        baseAnd.push({
+          OR: [
+            { kelas: { jurusan_id: { in: unitIds } } },
+            { siswa: { jurusan_id: { in: unitIds } } }
+          ]
+        });
+      } else if (walikelasKelasIds.length > 0 || (Array.isArray(org?.kelas_ids) && org.kelas_ids.length > 0)) {
+        const kelasIds = walikelasKelasIds.length > 0 ? walikelasKelasIds : org.kelas_ids;
+        baseAnd.push({ kelas_id: { in: kelasIds } });
+      }
+    }
+
+    if (params?.kelas_id) {
+      baseAnd.push({ kelas_id: params.kelas_id });
+    }
+
+    if (params?.search && params.search.trim()) {
+      const q = params.search.trim();
+      baseAnd.push({
+        OR: [
+          { siswa: { nama_siswa: { contains: q, mode: 'insensitive' } } },
+          { siswa: { nis: { contains: q, mode: 'insensitive' } } },
+          { siswa: { nisn: { contains: q, mode: 'insensitive' } } },
+          { kelas: { nama_kelas: { contains: q, mode: 'insensitive' } } }
+        ]
+      });
+    }
+
+    // Ambil seluruh kandidat (deduplicate per siswa_id karena 1 TP bisa punya 2 semester)
+    const allCandidates = await prisma.siswaAkademik.findMany({
+      where: { AND: baseAnd },
+      select: {
+        id: true,
+        siswa_id: true,
+        kelas_id: true,
+        tahun_pelajaran_id: true,
+        semester_id: true,
+        siswa: {
+          select: {
+            id: true,
+            nama_siswa: true,
+            nis: true,
+            nisn: true,
+            foto: true,
+            no_hp_siswa: true,
+            no_hp_ortu: true,
+            jurusan_id: true,
+            Jurusan: { select: { id: true, nama: true, singkatan: true } }
+          }
+        },
+        kelas: {
+          select: {
+            id: true,
+            nama_kelas: true,
+            tingkat: true,
+            jurusan_id: true,
+            Jurusan: { select: { id: true, nama: true, singkatan: true } }
+          }
+        }
+      },
+      orderBy: [
+        { kelas: { nama_kelas: 'asc' } },
+        { siswa: { nama_siswa: 'asc' } }
+      ]
+    });
+
+    // Deduplicate by siswa_id (keep latest/first record per siswa)
+    const uniqueBySiswa = new Map<string, any>();
+    for (const row of allCandidates) {
+      if (!row.siswa_id || uniqueBySiswa.has(row.siswa_id)) continue;
+      uniqueBySiswa.set(row.siswa_id, row);
+    }
+
+    const normalizeTingkat = (raw?: string | null, namaKelas?: string | null): string => {
+      const val = String(raw || '').trim().toUpperCase();
+      if (val === '12' || val === 'XII') return 'XII';
+      if (val === '11' || val === 'XI') return 'XI';
+      if (val === '10' || val === 'X') return 'X';
+      const nk = String(namaKelas || '').trim().toUpperCase();
+      if (/^(XII|12)\b/.test(nk)) return 'XII';
+      if (/^(XI|11)\b/.test(nk)) return 'XI';
+      if (/^(X|10)\b/.test(nk)) return 'X';
+      return val || 'LAINNYA';
+    };
+
+    const dedupedRows = Array.from(uniqueBySiswa.values()).map((row) => {
+      const tingkatNorm = normalizeTingkat(row.kelas?.tingkat, row.kelas?.nama_kelas);
+      const jur = row.kelas?.Jurusan || row.siswa?.Jurusan || null;
+      return {
+        id: row.siswa_id,
+        siswa_id: row.siswa_id,
+        siswa_akademik_id: row.id,
+        nama_siswa: row.siswa?.nama_siswa || '-',
+        nis: row.siswa?.nis || '-',
+        nisn: row.siswa?.nisn || '-',
+        foto: row.siswa?.foto || null,
+        no_hp_siswa: row.siswa?.no_hp_siswa || null,
+        no_hp_ortu: row.siswa?.no_hp_ortu || null,
+        kelas_id: row.kelas_id,
+        nama_kelas: row.kelas?.nama_kelas || '-',
+        tingkat: tingkatNorm,
+        jurusan_id: row.kelas?.jurusan_id || row.siswa?.jurusan_id || null,
+        nama_jurusan: jur?.nama || jur?.singkatan || '-',
+        singkatan_jurusan: jur?.singkatan || '-'
+      };
+    });
+
+    // Hitung summary per tingkat sebelum filter tingkat
+    const tingkatCounts: Record<string, number> = { XII: 0, XI: 0, X: 0, ALL: dedupedRows.length };
+    for (const item of dedupedRows) {
+      if (tingkatCounts[item.tingkat] !== undefined) {
+        tingkatCounts[item.tingkat]++;
+      }
+    }
+
+    // Filter tingkat (default: jika tidak ada kelas_id eksplisit dan tingkat tidak diisi, default 'XII')
+    const requestedTingkat = String(params?.tingkat || (params?.kelas_id ? 'ALL' : 'XII')).trim().toUpperCase();
+    const filtered = requestedTingkat === 'ALL'
+      ? dedupedRows
+      : dedupedRows.filter((item) => item.tingkat === requestedTingkat);
+
+    const total = filtered.length;
+    const paginated = filtered.slice(skip, skip + limit);
+
+    return {
+      list: paginated,
+      total,
+      tingkat: requestedTingkat,
+      tingkat_counts: tingkatCounts,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit))
+    };
+  }
 }

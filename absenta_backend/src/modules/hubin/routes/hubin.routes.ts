@@ -16,6 +16,7 @@ export async function hubinRoutes(fastify: any) {
 
   // --- PENEMPATAN ---
   fastify.get('/penempatan', { preHandler: [requireCapability(['hubin.pkl.view.list', 'hubin.guidance.manage']), organizationalScopeMiddleware, determineDataScope()] }, (req: any, reply: any) => controller.getPenempatan(req, reply));
+  fastify.get('/penempatan/belum-ploting', { preHandler: [requireCapability(['hubin.pkl.view.list', 'hubin.pkl.manage', 'hubin.guidance.manage']), organizationalScopeMiddleware, determineDataScope()] }, (req: any, reply: any) => controller.getUnplacedStudents(req, reply));
   fastify.get('/penempatan/me', { preHandler: [requireCapability('hubin.self.pkl'), organizationalScopeMiddleware, determineDataScope()] }, (req: any, reply: any) => controller.getMyPenempatan(req, reply));
   fastify.post('/penempatan', { preHandler: [requireCapability('hubin.pkl.manage'), organizationalScopeMiddleware, determineDataScope()] }, (req: any, reply: any) => controller.createPenempatan(req, reply));
   fastify.post('/penempatan/bulk', { preHandler: [requireCapability('hubin.pkl.manage'), organizationalScopeMiddleware, determineDataScope()] }, (req: any, reply: any) => controller.bulkCreatePenempatan(req, reply));

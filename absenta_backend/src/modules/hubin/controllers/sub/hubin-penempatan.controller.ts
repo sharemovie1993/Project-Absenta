@@ -40,6 +40,29 @@ export class HubinPenempatanController {
     }
   }
 
+  async getUnplacedStudents(request: AuthenticatedRequest, reply: any) {
+    try {
+      const { search, page, limit, tahun_pelajaran_id, jurusan_id, kelas_id, tingkat } = request.query || {};
+      const data = await this.hubinService.getUnplacedStudents(
+        request.tenantId!,
+        request.user.id,
+        {
+          search: search || undefined,
+          page: page ? parseInt(page) : undefined,
+          limit: limit ? parseInt(limit) : undefined,
+          tahun_pelajaran_id: tahun_pelajaran_id || undefined,
+          jurusan_id: jurusan_id || undefined,
+          kelas_id: kelas_id || undefined,
+          tingkat: tingkat || undefined
+        },
+        request.organizationalScope
+      );
+      return reply.status(200).send({ success: true, ...data });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
   async getMyPenempatan(request: AuthenticatedRequest, reply: any) {
     try {
       const data = await this.hubinService.getPenempatanBySiswa(request.tenantId!, request.user.id);

@@ -244,6 +244,33 @@ export const hubinApi = {
   // Penempatan
   getPenempatan: (params?: { search?: string; page?: number; limit?: number; tahun_pelajaran_id?: string; semester_id?: string; status?: string; mitra_id?: string; pembimbing_id?: string; kelas_id?: string; jurusan_id?: string; penguji_id?: string }) => 
     requestWithFallback<any>('get', '/hubin/penempatan', { params }),
+  getUnplacedStudents: (params?: { search?: string; page?: number; limit?: number; tahun_pelajaran_id?: string; jurusan_id?: string; kelas_id?: string; tingkat?: string }) =>
+    requestWithFallback<{
+      success: boolean;
+      list: Array<{
+        id: string;
+        siswa_id: string;
+        siswa_akademik_id: string;
+        nama_siswa: string;
+        nis: string;
+        nisn: string;
+        foto?: string | null;
+        no_hp_siswa?: string | null;
+        no_hp_ortu?: string | null;
+        kelas_id: string;
+        nama_kelas: string;
+        tingkat: string;
+        jurusan_id?: string | null;
+        nama_jurusan: string;
+        singkatan_jurusan: string;
+      }>;
+      total: number;
+      tingkat: string;
+      tingkat_counts: Record<string, number>;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>('get', '/hubin/penempatan/belum-ploting', { params }),
   getMyPenempatan: () => requestWithFallback<any>('get', '/hubin/penempatan/me'),
   createPenempatan: (data: any) => requestWithFallback<any>('post', '/hubin/penempatan', { data }),
   updatePenempatan: (id: string, data: any) => requestWithFallback<any>('put', `/hubin/penempatan/${id}`, { data }),

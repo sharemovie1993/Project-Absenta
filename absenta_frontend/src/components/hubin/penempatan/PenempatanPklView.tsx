@@ -13,7 +13,8 @@ import {
   FileSpreadsheet,
   Trash2,
   Clock,
-  ShieldCheck
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
@@ -33,6 +34,7 @@ import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/ac
 import { HubCard } from '@/components/ui/hub';
 
 import { PenempatanMobileCard } from './PenempatanMobileCard';
+import { UnplacedStudentsSection, type UnplacedStudentItem } from './UnplacedStudentsSection';
 import { usePenempatanActions } from './usePenempatanActions';
 import { cn } from '@/lib/utils';
 
@@ -59,7 +61,7 @@ export interface UniversalPenempatanPklViewProps {
   tahunPelajaranId?: string;
   tahunAjaran?: string;
   semesterId?: string;
-  initialTab?: 'ALL' | 'MY_GUIDANCE';
+  initialTab?: 'ALL' | 'MY_GUIDANCE' | 'UNPLACED';
   initialKelasId?: string;
   initialTpId?: string;
 
@@ -73,7 +75,8 @@ export interface UniversalPenempatanPklViewProps {
   siswaList?: any[];
   mitraOptions?: { value: string; label: string }[];
   readOnly?: boolean;      // True jika user hanya memiliki hak pantau (misal: Kepsek / Pengawas)
-  hideTabs?: boolean;      // True untuk menyembunyikan tab switcher (misal: Kaprog Ploting konteks)
+  hideTabs?: boolean;      // True untuk menyembunyikan tab switcher
+  hideGuidanceTab?: boolean; // True untuk menyembunyikan tab Bimbingan Saya (misal: Kaprog Ploting konteks)
 
   // 3. Event Callbacks
   onClose?: () => void;    // Callback penutup jika dipanggil dalam modal
@@ -102,6 +105,7 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
   hideTpFilter = false,
   hideKelasFilter = false,
   hideTabs = false,
+  hideGuidanceTab = false,
   siswaList: propSiswaList,
   mitraOptions: propMitraOptions,
   initialKelasId,
@@ -134,9 +138,11 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
     return isAdmin || isHubin || isKaprog || can('hubin.partners.manage') || can('hubin.pkl.manage');
   }, [readOnly, isAdmin, isHubin, isKaprog, can]);
 
-  const [activeTab, setActiveTab] = useState<'ALL' | 'MY_GUIDANCE'>(
+  const [activeTab, setActiveTab] = useState<'ALL' | 'MY_GUIDANCE' | 'UNPLACED'>(
     initialTab || (propGuruId ? 'MY_GUIDANCE' : (canManage || isWaliKelas) ? 'ALL' : 'MY_GUIDANCE')
   );
+  const [unplacedTingkat, setUnplacedTingkat] = useState<string>('XII');
+  const [unplacedPage, setUnplacedPage] = useState<number>(1);
   
   const isEnabled = subscription !== undefined;
 
@@ -241,6 +247,43 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
     enabled: isEnabled
   });
 
+  // Query Siswa Belum Diploting PKL (aktif untuk Hubin, Admin, dan Kaprog)
+  const { data: unplacedRes, isLoading: isLoadingUnplaced } = useQuery({
+    queryKey: [
+      'penempatan-pkl',
+      'unplaced',
+      {
+        tahun_pelajaran_id: selectedTpFilter,
+        jurusan_id: effectiveJurusanId,
+        kelas_id: selectedKelasFilter,
+        tingkat: selectedKelasFilter ? 'ALL' : unplacedTingkat,
+        search: searchTerm,
+        page: unplacedPage,
+      },
+    ],
+    queryFn: () =>
+      hubinApi.getUnplacedStudents({
+        tahun_pelajaran_id: selectedTpFilter || undefined,
+        jurusan_id: effectiveJurusanId || undefined,
+        kelas_id: selectedKelasFilter || undefined,
+        tingkat: selectedKelasFilter ? 'ALL' : unplacedTingkat,
+        search: searchTerm || undefined,
+        page: unplacedPage,
+        limit: 50,
+      }),
+    enabled: isEnabled && canManage && !propGuruId,
+    staleTime: 30 * 1000,
+  });
+
+  const unplacedList = (unplacedRes?.list || []) as UnplacedStudentItem[];
+  const unplacedCount = unplacedRes?.total ?? 0;
+  const unplacedTingkatCounts = unplacedRes?.tingkat_counts || { XII: 0, XI: 0, X: 0, ALL: 0 };
+  const unplacedTotalPages = unplacedRes?.totalPages ?? 1;
+
+  useEffect(() => {
+    setUnplacedPage(1);
+  }, [selectedTpFilter, effectiveJurusanId, selectedKelasFilter, unplacedTingkat, searchTerm]);
+
   const rawPenempatan = useMemo(() => {
     return Array.isArray(penempatanData?.data) ? penempatanData.data : (penempatanData as { data?: SiswaPkl[] })?.data || [];
   }, [penempatanData]);
@@ -309,7 +352,8 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
   const showTabs = useMemo(() => {
     if (hideTabs) return false;
     if (propGuruId) return false;
-    return (canManage || isWaliKelas) && isActuallyPembimbing;
+    if (canManage) return true;
+    return isWaliKelas && isActuallyPembimbing;
   }, [hideTabs, canManage, isWaliKelas, isActuallyPembimbing, propGuruId]);
 
   // Sync activeTab if tabs are hidden or propGuruId is injected
@@ -576,22 +620,49 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
 
   const tabOptions = useMemo((): TabOption[] => {
     const allLabel = isJurusanScoped 
-      ? `Semua Siswa ${effectiveJurusanNama}` 
-      : (isWaliKelas ? `Semua Siswa ${walikelasKelas?.nama_kelas || 'Kelas'}` : 'Semua Penempatan');
+      ? `Sudah Diploting ${effectiveJurusanNama}` 
+      : (isWaliKelasRestricted ? `Semua Siswa ${walikelasKelas?.nama_kelas || 'Kelas'}` : 'Semua Penempatan');
 
     const guidanceLabel = `Bimbingan Saya (${myGuidanceCount})`;
     const fullAllLabel = `${allLabel} (${allCount})`;
+    const unplacedLabel = `Belum Diploting (${unplacedCount})`;
 
-    return isGuru 
-      ? [
-          { id: 'MY_GUIDANCE', label: guidanceLabel, icon: User, colorClass: 'text-amber-600 dark:text-amber-400' },
-          { id: 'ALL', label: fullAllLabel, icon: ClipboardList, colorClass: 'text-amber-600 dark:text-amber-400' }
-        ]
-      : [
-          { id: 'ALL', label: fullAllLabel, icon: ClipboardList, colorClass: 'text-amber-600 dark:text-amber-400' },
-          { id: 'MY_GUIDANCE', label: guidanceLabel, icon: User, colorClass: 'text-amber-600 dark:text-amber-400' }
-        ];
-  }, [isGuru, isJurusanScoped, effectiveJurusanNama, isWaliKelas, walikelasKelas, allCount, myGuidanceCount]);
+    const tabs: TabOption[] = [
+      { id: 'ALL', label: fullAllLabel, icon: ClipboardList, colorClass: 'text-amber-600 dark:text-amber-400' },
+    ];
+
+    if (canManage && !propGuruId) {
+      tabs.push({
+        id: 'UNPLACED',
+        label: unplacedLabel,
+        icon: AlertCircle,
+        colorClass: 'text-rose-600 dark:text-rose-400',
+      });
+    }
+
+    if (!hideGuidanceTab && isActuallyPembimbing) {
+      tabs.push({
+        id: 'MY_GUIDANCE',
+        label: guidanceLabel,
+        icon: User,
+        colorClass: 'text-amber-600 dark:text-amber-400',
+      });
+    }
+
+    return tabs;
+  }, [
+    isJurusanScoped,
+    effectiveJurusanNama,
+    isWaliKelasRestricted,
+    walikelasKelas,
+    allCount,
+    unplacedCount,
+    myGuidanceCount,
+    canManage,
+    propGuruId,
+    hideGuidanceTab,
+    isActuallyPembimbing,
+  ]);
 
   const renderMobileCard = useCallback((row: SiswaPkl) => (
     <PenempatanMobileCard
@@ -635,7 +706,10 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
       {/* 1. Header KPI Stats 1-Baris Hairline Strip (Shopee-Grade High-Density) */}
       {!hideHeaderStats && (
         <HubCard noPadding className="w-full">
-          <div className="grid grid-cols-4 divide-x divide-slate-100 dark:divide-slate-800/80 py-2 sm:py-2.5 text-center">
+          <div className={cn(
+            'grid divide-x divide-slate-100 dark:divide-slate-800/80 py-2 sm:py-2.5 text-center',
+            canManage && !propGuruId ? 'grid-cols-5' : 'grid-cols-4'
+          )}>
             <div className="px-1 min-w-0">
               <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-none">
                 {statsList.totalCount}
@@ -668,6 +742,21 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
                 Mitra
               </div>
             </div>
+            {canManage && !propGuruId && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('UNPLACED')}
+                className="px-1 min-w-0 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors cursor-pointer rounded-r-xl"
+                title="Klik untuk melihat daftar siswa yang belum diploting PKL"
+              >
+                <div className="text-sm sm:text-base font-black text-rose-600 dark:text-rose-400 leading-none">
+                  {unplacedCount}
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold text-rose-600/80 dark:text-rose-400/90 mt-1 truncate">
+                  Belum Plot
+                </div>
+              </button>
+            )}
           </div>
         </HubCard>
       )}
@@ -730,14 +819,14 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
           </div>
         )}
 
-        {/* Tab Filters (Semua Penempatan / Bimbingan Saya) */}
+        {/* Tab Filters (Semua Penempatan / Belum Diploting / Bimbingan Saya) */}
         {showTabs && (
           <div className="px-4 pt-4 w-full flex justify-start overflow-x-auto no-scrollbar flex-nowrap">
             <div className="whitespace-nowrap">
               <TabSwitcher
                 options={tabOptions}
                 activeTab={activeTab}
-                onChange={(id) => setActiveTab(id as 'ALL' | 'MY_GUIDANCE')}
+                onChange={(id) => setActiveTab(id as 'ALL' | 'MY_GUIDANCE' | 'UNPLACED')}
               />
             </div>
           </div>
@@ -747,14 +836,39 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
         <div className="p-3 sm:p-4 border-b border-gray-100 dark:border-gray-800">
           <AcademicFilterToolbar
             {...academicFilter.toolbarProps}
-            mitraOptions={scopedMitraOptions || academicFilter.toolbarProps.mitraOptions}
+            mitraOptions={activeTab === 'UNPLACED' ? undefined : (scopedMitraOptions || academicFilter.toolbarProps.mitraOptions)}
+            enableMitra={activeTab !== 'UNPLACED'}
             variant={isMobile ? 'mini' : 'plain'}
             className="!p-0 !border-0 !shadow-none !bg-transparent"
           />
         </div>
 
         <div className="bg-transparent overflow-hidden">
-          {isMobile ? (
+          {activeTab === 'UNPLACED' ? (
+            <UnplacedStudentsSection
+              list={unplacedList}
+              total={unplacedCount}
+              isLoading={isLoadingUnplaced}
+              tingkat={selectedKelasFilter ? 'ALL' : unplacedTingkat}
+              tingkatCounts={unplacedTingkatCounts}
+              onChangeTingkat={(t) => {
+                if (selectedKelasFilter) academicFilter.setKelasId('');
+                setUnplacedTingkat(t);
+              }}
+              page={unplacedPage}
+              totalPages={unplacedTotalPages}
+              onPageChange={setUnplacedPage}
+              canManage={canManage}
+              onQuickPlot={(student) => {
+                actions.setSelectedPkl(null);
+                actions.setSelectedSiswaId(student.siswa_id);
+                actions.setSelectedMitraId('');
+                actions.setSelectedPembimbingId('');
+                actions.setIsPlottingOpen(true);
+              }}
+              onOpenBulkPlot={() => actions.setIsBulkPlottingOpen(true)}
+            />
+          ) : isMobile ? (
             <div className="p-3 sm:p-4 space-y-3">
               {/* Responsive Mobile Action Toolbar */}
               {canManage && (
