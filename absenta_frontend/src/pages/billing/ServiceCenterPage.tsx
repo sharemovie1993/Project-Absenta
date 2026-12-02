@@ -23,6 +23,7 @@ import {
   cancelMyInvoice
 } from '@/api/mySubscription.api';
 import { orderSubscriptionPlan } from '@/api/subscription.api';
+import { useAuthStore } from '@/store/authStore';
 import useConfirm from '@/hooks/useConfirm';
 import { 
   formatCurrency, 
