@@ -22,6 +22,11 @@ import {
   attendanceStagingApi,
   type AttendanceStagingItem,
 } from '@/api/attendance-staging.api';
+import {
+  formatStagingDateFull,
+  formatStagingDateRange,
+  formatStagingDateShort,
+} from '@/utils/stagingDateHelper';
 
 export interface AttendanceStagingDetailModalProps {
   isOpen: boolean;
@@ -178,7 +183,7 @@ export const AttendanceStagingDetailModal: React.FC<AttendanceStagingDetailModal
           </Button>
         </div>
       }
-      description={`Periode: ${item.rentang_tanggal || '1 Minggu'} • Total: ${item.total_siswa} Siswa (${currentMatched} Cocok di Absenta) • ${sessions.length} Sesi Terdeteksi`}
+      description={`Periode: ${item.rentang_tanggal ? formatStagingDateRange(item.rentang_tanggal) : '1 Minggu'} • Total: ${item.total_siswa} Siswa (${currentMatched} Cocok di Absenta) • ${sessions.length} Sesi Terdeteksi`}
     >
       <div className="p-4 sm:p-6 pt-2 max-h-[75vh] overflow-y-auto space-y-4 w-full min-w-0">
         {/* Smart Day & Column Dispatcher Preview Chips */}
@@ -263,10 +268,17 @@ export const AttendanceStagingDetailModal: React.FC<AttendanceStagingDetailModal
                   <th className="p-2.5 font-bold text-slate-700 dark:text-slate-300 w-28">NIS / NISN</th>
                   <th className="p-2.5 font-bold text-slate-700 dark:text-slate-300 min-w-[200px]">Nama Siswa & Status DB</th>
                   {sessions.map((sess, sIdx) => (
-                    <th key={sIdx} className="p-2 font-bold text-center border-l border-slate-200 dark:border-slate-700 whitespace-nowrap min-w-[48px]">
+                    <th
+                      key={sIdx}
+                      title={`${sess.day} • ${formatStagingDateFull(sess.dateIso || sess.dateStr)} (${sess.sessionCode})`}
+                      className="p-2 font-bold text-center border-l border-slate-200 dark:border-slate-700 whitespace-nowrap min-w-[54px]"
+                    >
                       <div className="text-[9px] text-slate-400 font-semibold">{sess.day.slice(0, 3)}</div>
+                      <div className="text-[9px] text-slate-500 dark:text-slate-400 font-mono leading-tight">
+                        {formatStagingDateShort(sess.dateIso, sess.dateStr)}
+                      </div>
                       <div className={cn(
-                        'text-[10px] font-black',
+                        'text-[10px] font-black mt-0.5',
                         sess.sessionCode === 'UP' ? 'text-blue-600' : sess.sessionCode === 'AS' ? 'text-purple-600' : 'text-slate-700 dark:text-slate-200'
                       )}>
                         {sess.sessionCode}

@@ -24,6 +24,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { cn } from '@/lib/utils';
+import { formatStagingDateRange } from '@/utils/stagingDateHelper';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
@@ -830,7 +831,7 @@ export const AttendanceStagingView: React.FC<UniversalAttendanceStagingViewProps
 
                       {/* Rentang Tanggal & Konteks TP */}
                       <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-300">
-                        <div>{item.rentang_tanggal || '-'}</div>
+                        <div>{formatStagingDateRange(item.rentang_tanggal)}</div>
                         <div className="text-[10px] font-sans font-medium text-indigo-600 dark:text-indigo-400 mt-0.5">
                           TP: {item.tahun_pelajaran_nama || 'TP Aktif'}
                         </div>
