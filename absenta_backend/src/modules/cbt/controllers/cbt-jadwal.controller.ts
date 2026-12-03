@@ -241,6 +241,22 @@ export class CbtJadwalController {
     }
   }
 
+  static async getSessionsForRaporPull(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id } = req.query || {};
+      const result = await CbtJadwalService.getSessionsForRaporPull(tenant_id, {
+        kelas_id,
+        mapel_id,
+        tahun_pelajaran_id,
+        semester_id,
+      });
+      return sendResponse(reply, 200, true, 'Berhasil memuat daftar sesi CBT untuk tarik nilai', result);
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal memuat sesi CBT');
+    }
+  }
+
   static async sendTokensToProctorsWa(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;

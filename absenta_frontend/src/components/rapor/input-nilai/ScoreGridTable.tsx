@@ -14,6 +14,7 @@ import {
   Zap,
   ClipboardPaste,
   ArrowRightLeft,
+  DownloadCloud,
 } from 'lucide-react';
 import { Card } from '../../ui/Card';
 import { Button } from '../../ui/Button';
@@ -46,6 +47,7 @@ interface ScoreGridTableProps {
   onDownloadTemplate?: () => void;
   onExportEraporKemendikbud?: () => void;
   onUploadSubmit?: (file: File) => void;
+  onOpenPullCbt?: () => void;
   onNavigateCetakRapor?: () => void;
   isSaving: boolean;
   isLoading: boolean;
@@ -74,6 +76,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   onDownloadTemplate,
   onExportEraporKemendikbud,
   onUploadSubmit,
+  onOpenPullCbt,
   onNavigateCetakRapor,
   isSaving,
   isLoading,
@@ -495,6 +498,20 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Tombol Tarik Nilai CBT (Jalur ke-2 selain Transfer dari CBT) */}
+          {!isReadOnly && entryMode === 'sumatif' && onOpenPullCbt && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onOpenPullCbt}
+              className="border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 rounded-xl font-bold text-xs h-[36px] px-3 flex items-center gap-1.5 cursor-pointer shadow-2xs"
+              title="Tarik nilai hasil ujian CBT untuk kelas & mapel ini langsung ke grid"
+            >
+              <DownloadCloud className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Tarik CBT</span>
+            </Button>
           )}
 
           {/* Tombol Simpan */}

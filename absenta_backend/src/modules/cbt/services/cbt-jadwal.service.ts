@@ -3298,6 +3298,84 @@ export class CbtJadwalService {
   }
 
   /**
+   * Tarik daftar sesi CBT & nilai FINISHED untuk 1 kelas & mapel tertentu langsung dari halaman Input Nilai e-Rapor.
+   */
+  static async getSessionsForRaporPull(
+    tenantId: string,
+    params: {
+      kelas_id: string;
+      mapel_id: string;
+      tahun_pelajaran_id?: string;
+      semester_id?: string;
+    }
+  ) {
+    if (!params.kelas_id || !params.mapel_id) {
+      throw new Error('Parameter kelas_id dan mapel_id wajib diisi.');
+    }
+
+    const sessions = await prisma.cbtJadwalUjian.findMany({
+      where: {
+        tenant_id: tenantId,
+        BankSoal: { mapel_id: params.mapel_id },
+        ...(params.tahun_pelajaran_id ? { tahun_pelajaran_id: params.tahun_pelajaran_id } : {}),
+        ...(params.semester_id ? { semester_id: params.semester_id } : {}),
+      },
+      orderBy: { tanggal_mulai: 'desc' },
+      include: {
+        BankSoal: {
+          select: {
+            id: true,
+            judul: true,
+            kode_bank: true,
+            Mapel: { select: { id: true, nama_mapel: true } },
+          },
+        },
+        Peserta: {
+          where: {
+            tenant_id: tenantId,
+            Siswa: { kelas_id: params.kelas_id },
+          },
+          select: {
+            siswa_id: true,
+            status: true,
+            nilai_akhir: true,
+            waktu_selesai: true,
+          },
+        },
+      },
+    });
+
+    const filtered = sessions.filter((s) => {
+      const targetKelas = Array.isArray(s.target_kelas_ids) ? (s.target_kelas_ids as string[]) : [];
+      return targetKelas.includes(params.kelas_id) || s.Peserta.length > 0;
+    });
+
+    return filtered.map((s) => {
+      const sec = (s.setting_keamanan as Record<string, any>) || {};
+      const isRemedial = Boolean(sec.is_remedial) || s.nama_sesi.toUpperCase().startsWith('[REMEDIAL');
+      const finishedPeserta = s.Peserta.filter((p) => p.status === 'FINISHED');
+      return {
+        id: s.id,
+        nama_sesi: s.nama_sesi,
+        bank_soal_id: s.bank_soal_id,
+        bank_soal_judul: s.BankSoal?.judul || '-',
+        mapel_nama: s.BankSoal?.Mapel?.nama_mapel || '-',
+        status: s.status,
+        is_remedial: isRemedial,
+        tanggal_mulai: s.tanggal_mulai,
+        tanggal_selesai: s.tanggal_selesai,
+        finished_count: finishedPeserta.length,
+        total_peserta_kelas: s.Peserta.length,
+        scores: finishedPeserta.map((p) => ({
+          siswa_id: p.siswa_id,
+          nilai_akhir: Number(p.nilai_akhir ?? 0),
+          status: p.status,
+        })),
+      };
+    });
+  }
+
+  /**
    * Ploting massal Ruang, Pengawas Ruang, dan Proktor pada banyak Jadwal Ujian sekaligus (Oleh Kurikulum / Panitia)
    */
   static async bulkUpdatePlotting(tenantId: string, items: any[]) {

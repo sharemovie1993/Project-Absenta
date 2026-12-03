@@ -100,6 +100,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.jadwal.view', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.list);
 
+  fastify.get('/jadwal/for-rapor-pull', {
+    preHandler: [requireCapability('cbt.jadwal.view', cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.getSessionsForRaporPull);
+
   fastify.get('/jadwal/:id', {
     preHandler: [requireCapability('cbt.jadwal.view', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.getById);

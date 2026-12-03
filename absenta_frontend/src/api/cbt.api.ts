@@ -419,6 +419,33 @@ export const cbtApi = {
     };
   },
 
+  getSessionsForRaporPull: async (params: {
+    kelas_id: string;
+    mapel_id: string;
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
+  }) => {
+    const res = await api.get('/cbt/jadwal/for-rapor-pull', { params });
+    return (res.data?.data || []) as Array<{
+      id: string;
+      nama_sesi: string;
+      bank_soal_id: string;
+      bank_soal_judul: string;
+      mapel_nama: string;
+      status: string;
+      is_remedial: boolean;
+      tanggal_mulai: string;
+      tanggal_selesai: string;
+      finished_count: number;
+      total_peserta_kelas: number;
+      scores: Array<{
+        siswa_id: string;
+        nilai_akhir: number;
+        status: string;
+      }>;
+    }>;
+  },
+
   // ==========================================
   // 4. STUDENT EXAM ENGINE
   // ==========================================

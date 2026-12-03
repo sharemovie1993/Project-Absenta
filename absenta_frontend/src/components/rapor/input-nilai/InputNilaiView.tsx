@@ -36,6 +36,7 @@ import { TeacherTaskItem, ClassItem, SubjectItem } from '../../../types/inputNil
 // Subcomponents & Custom Hook
 import { TeacherProgressCard } from './TeacherProgressCard';
 import { ScoreGridTable } from './ScoreGridTable';
+import { CbtPullNilaiModal } from './CbtPullNilaiModal';
 import { useScoreSheetManager, ApiSiswaRecord, ApiGradeRecord } from './useScoreSheetManager';
 import { ClassSubjectProgressData, ClassSubjectItem } from '../cetak-rapor/ClassSubjectProgressCard';
 import { MonitoringMapelRombelModal } from './MonitoringMapelRombelModal';
@@ -164,6 +165,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
 
   const [showProgressDetail, setShowProgressDetail] = useState<boolean>(false);
   const [showMonitoringModal, setShowMonitoringModal] = useState<boolean>(false);
+  const [isPullCbtModalOpen, setIsPullCbtModalOpen] = useState<boolean>(false);
 
   const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
   const [taskStatusFilter, setTaskStatusFilter] = useState<'all' | 'empty' | 'partial' | 'completed'>('all');
@@ -711,6 +713,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             onDownloadTemplate={handleDownloadTemplate}
             onExportEraporKemendikbud={handleExportEraporKemendikbud}
             onUploadSubmit={handleUploadSubmit}
+            onOpenPullCbt={() => setIsPullCbtModalOpen(true)}
             onNavigateCetakRapor={canPrintRapor ? handleNavigateCetakRapor : undefined}
             isUploading={isUploading}
             isSaving={isSaving}
@@ -719,6 +722,22 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             readOnlyReason={readOnlyReason}
           />
         </div>
+      )}
+
+      {/* Modal Tarik Nilai CBT Langsung ke Grid */}
+      {isPullCbtModalOpen && selectedKelas && selectedMapel && (
+        <CbtPullNilaiModal
+          isOpen={isPullCbtModalOpen}
+          onClose={() => setIsPullCbtModalOpen(false)}
+          kelasId={selectedKelas}
+          mapelId={selectedMapel}
+          tahunPelajaranId={activeYear?.id}
+          semesterId={activeSemester?.id}
+          kelasNama={selectedKelasNama || selectedKelasObj?.nama_kelas || undefined}
+          mapelNama={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel || undefined}
+          scores={scores}
+          onApplyScores={setScores}
+        />
       )}
 
       {/* Modal Monitoring */}
