@@ -3211,29 +3211,32 @@ export class CbtJadwalService {
         const isSusulan = beforeScore === null;
 
         const afterStatus = rem?.status || 'NOT_STARTED';
-        const afterScore =
+        const remMeta = (rem?.metadata_perangkat as Record<string, any>) || {};
+        const remAudit = remMeta.remedial_audit || null;
+        const afterFinalFromDb =
           rem && rem.status === 'FINISHED' ? round1(Number(rem.nilai_akhir ?? 0)) : null;
+
+        // Jejak digital skor murni asli hasil pengerjaan remedial (sebelum disesuaikan ke KKTP)
+        const rawFromAudit =
+          remAudit?.raw_remedial_score !== undefined && remAudit?.raw_remedial_score !== null
+            ? Number(remAudit.raw_remedial_score)
+            : remAudit?.raw_score !== undefined && remAudit?.raw_score !== null
+              ? Number(remAudit.raw_score)
+              : null;
+        const afterRawScore =
+          rem && rem.status === 'FINISHED'
+            ? round1(rawFromAudit !== null && !isNaN(rawFromAudit) ? rawFromAudit : Number(rem.nilai_akhir ?? 0))
+            : null;
+
+        const afterScore = afterFinalFromDb;
 
         const delta =
           beforeScore !== null && afterScore !== null
             ? round1(afterScore - beforeScore)
             : null;
 
-        // Hitung nilai final sesuai kebijakan remedial (Susulan selalu pakai nilai murni)
-        let finalScore: number | null = beforeScore;
-        if (afterScore !== null) {
-          if (isSusulan) {
-            finalScore = afterScore;
-          } else if (scorePolicy === 'max_kktp') {
-            finalScore = afterScore >= kktp ? kktp : Math.max(beforeScore ?? 0, afterScore);
-          } else if (scorePolicy === 'highest') {
-            finalScore = Math.max(beforeScore ?? 0, afterScore);
-          } else {
-            finalScore = afterScore;
-          }
-          finalScore = round1(finalScore);
-        }
-
+        // Nilai final mengikuti nilai_akhir yang sudah diputuskan saat submit ujian
+        const finalScore: number | null = afterScore !== null ? afterScore : beforeScore;
         const isTuntas = finalScore !== null && finalScore >= kktp;
 
         return {
@@ -3245,8 +3248,11 @@ export class CbtJadwalService {
           is_susulan: isSusulan,
           before_score: beforeScore,
           before_status: before?.status || 'NOT_TAKEN',
+          after_raw_score: afterRawScore,
           after_score: afterScore,
           after_status: afterStatus,
+          jumlah_benar: rem?.status === 'FINISHED' ? (rem.jumlah_benar ?? null) : null,
+          jumlah_salah: rem?.status === 'FINISHED' ? (rem.jumlah_salah ?? null) : null,
           delta,
           final_score: finalScore,
           is_tuntas: isTuntas,

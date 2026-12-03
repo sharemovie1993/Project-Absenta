@@ -90,9 +90,13 @@ export const CbtRemedialHistoryModal: React.FC<CbtRemedialHistoryModalProps> = (
       Kelas: r.nama_kelas,
       Kategori: r.is_susulan ? 'Susulan' : 'Remedial',
       'Nilai Awal (Before)': r.before_score !== null ? r.before_score : 'Belum Ikut',
-      'Nilai Remedial (After)': r.after_score !== null ? r.after_score : 'Belum Selesai',
-      'Selisih (Δ)': r.delta !== null ? (r.delta > 0 ? `+${r.delta}` : String(r.delta)) : '-',
+      'Skor Murni Remedial': r.after_raw_score !== null ? r.after_raw_score : 'Belum Selesai',
+      'Benar / Salah':
+        r.jumlah_benar !== null && r.jumlah_salah !== null
+          ? `${r.jumlah_benar}B / ${r.jumlah_salah}S`
+          : '-',
       [`Nilai Final (${policyLabel(data.score_policy)})`]: r.final_score !== null ? r.final_score : '-',
+      'Selisih Final (Δ)': r.delta !== null ? (r.delta > 0 ? `+${r.delta}` : String(r.delta)) : '-',
       Status:
         r.after_score === null
           ? 'Belum Mengerjakan'
@@ -282,7 +286,7 @@ export const CbtRemedialHistoryModal: React.FC<CbtRemedialHistoryModalProps> = (
                     <th className="py-2.5 px-3 text-center w-10">No</th>
                     <th className="py-2.5 px-3">Siswa &amp; Kelas</th>
                     <th className="py-2.5 px-3 text-center">Before (Utama)</th>
-                    <th className="py-2.5 px-3 text-center">After (Remedial)</th>
+                    <th className="py-2.5 px-3 text-center">Murni Remedial</th>
                     <th className="py-2.5 px-3 text-center">Selisih (Δ)</th>
                     <th className="py-2.5 px-3 text-center">Nilai Final</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
@@ -324,10 +328,23 @@ export const CbtRemedialHistoryModal: React.FC<CbtRemedialHistoryModalProps> = (
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono font-bold">
-                          {r.after_score !== null ? (
-                            <span className={r.after_score >= data.kktp ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                              {r.after_score}
-                            </span>
+                          {r.after_raw_score !== null ? (
+                            <div className="flex flex-col items-center leading-tight">
+                              <span
+                                className={
+                                  r.after_raw_score >= data.kktp
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }
+                              >
+                                {r.after_raw_score}
+                              </span>
+                              {r.jumlah_benar !== null && r.jumlah_salah !== null && (
+                                <span className="text-[9.5px] font-sans font-medium text-slate-400">
+                                  {r.jumlah_benar}B / {r.jumlah_salah}S
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span className="text-[10px] font-sans font-semibold text-slate-400 inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
@@ -360,7 +377,23 @@ export const CbtRemedialHistoryModal: React.FC<CbtRemedialHistoryModalProps> = (
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono font-black text-sm text-indigo-700 dark:text-indigo-300">
-                          {r.final_score !== null ? r.final_score : '—'}
+                          {r.final_score !== null ? (
+                            <div className="flex flex-col items-center leading-tight">
+                              <span>{r.final_score}</span>
+                              {!r.is_susulan &&
+                                r.after_raw_score !== null &&
+                                r.after_raw_score !== r.final_score && (
+                                  <span
+                                    className="text-[9px] font-sans font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                    title={`Disesuaikan dari skor murni ${r.after_raw_score} sesuai kebijakan ${policyLabel(data.score_policy)}`}
+                                  >
+                                    {data.score_policy === 'max_kktp' ? 'KKTP' : 'Kebijakan'}
+                                  </span>
+                                )}
+                            </div>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           {r.after_score === null ? (

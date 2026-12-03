@@ -409,8 +409,11 @@ export const cbtApi = {
         is_susulan: boolean;
         before_score: number | null;
         before_status: string;
+        after_raw_score: number | null;
         after_score: number | null;
         after_status: string;
+        jumlah_benar: number | null;
+        jumlah_salah: number | null;
         delta: number | null;
         final_score: number | null;
         is_tuntas: boolean;
