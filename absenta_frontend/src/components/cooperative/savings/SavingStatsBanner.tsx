@@ -85,13 +85,9 @@ export const SavingStatsBanner = React.memo<SavingStatsBannerProps>(({
       if (code.includes('WAJIB') && amt > 0) memberMap[memKey].hasWajib = true;
     });
 
-    const getShortLabel = (cat: SavingCategory) => {
-      const c = String(cat.code || '').toUpperCase();
-      if (c.includes('POKOK')) return 'Pokok';
-      if (c.includes('WAJIB')) return 'Wajib';
-      if (c.includes('SUKARELA')) return 'Sukarela';
-      if (c.includes('RAYA') || c.includes('THR')) return 'Raya';
-      return String(cat.name || cat.code).replace(/^Simpanan\s+/i, '').trim().split(' ')[0];
+    const getCategoryLabel = (cat: SavingCategory) => {
+      const cleanName = String(cat.name || '').trim();
+      return cleanName || String(cat.code || 'Simpanan');
     };
 
     const getTextColorClass = (code: string, idx: number) => {
@@ -99,7 +95,7 @@ export const SavingStatsBanner = React.memo<SavingStatsBannerProps>(({
       if (c.includes('POKOK')) return 'text-indigo-600 dark:text-indigo-400';
       if (c.includes('WAJIB')) return 'text-sky-600 dark:text-sky-400';
       if (c.includes('SUKARELA')) return 'text-emerald-600 dark:text-emerald-400';
-      if (c.includes('RAYA') || c.includes('THR')) return 'text-amber-600 dark:text-amber-400';
+      if (c.includes('RAYA') || c.includes('THR') || c === 'SHR') return 'text-amber-600 dark:text-amber-400';
       const palette = [
         'text-indigo-600 dark:text-indigo-400',
         'text-sky-600 dark:text-sky-400',
@@ -116,16 +112,17 @@ export const SavingStatsBanner = React.memo<SavingStatsBannerProps>(({
             const c = String(cat.code || '').toUpperCase();
             return {
               key: cat.id || c,
-              label: getShortLabel(cat),
+              label: getCategoryLabel(cat),
               amount: categoryTotals[c] || 0,
               colorClass: getTextColorClass(c, idx),
+              customColor: cat.color || undefined,
             };
           })
       : [
-          { key: 'POKOK', label: 'Pokok', amount: totalPokok, colorClass: 'text-indigo-600 dark:text-indigo-400' },
-          { key: 'WAJIB', label: 'Wajib', amount: totalWajib, colorClass: 'text-sky-600 dark:text-sky-400' },
-          { key: 'SUKARELA', label: 'Sukarela', amount: totalSukarela, colorClass: 'text-emerald-600 dark:text-emerald-400' },
-          { key: 'RAYA', label: 'Raya', amount: totalLainnya, colorClass: 'text-amber-600 dark:text-amber-400' },
+          { key: 'POKOK', label: 'Simpanan Pokok', amount: totalPokok, colorClass: 'text-indigo-600 dark:text-indigo-400', customColor: undefined },
+          { key: 'WAJIB', label: 'Simpanan Wajib', amount: totalWajib, colorClass: 'text-sky-600 dark:text-sky-400', customColor: undefined },
+          { key: 'SUKARELA', label: 'Simpanan Sukarela', amount: totalSukarela, colorClass: 'text-emerald-600 dark:text-emerald-400', customColor: undefined },
+          { key: 'RAYA', label: 'Simpanan Lainnya', amount: totalLainnya, colorClass: 'text-amber-600 dark:text-amber-400', customColor: undefined },
         ];
 
     const membersList = Object.values(memberMap);
@@ -268,14 +265,20 @@ export const SavingStatsBanner = React.memo<SavingStatsBannerProps>(({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 my-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 my-2">
               {stats.compositionItems.map((item) => (
                 <div
                   key={item.key}
-                  className="px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between"
+                  title={`${item.label}: ${fmt(item.amount)}`}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 min-w-0"
                 >
-                  <span className={`text-[11px] font-bold ${item.colorClass}`}>{item.label}</span>
-                  <span className="font-mono font-black text-xs text-slate-800 dark:text-slate-200">
+                  <span
+                    className={`text-[11px] font-bold truncate min-w-0 ${item.customColor ? '' : item.colorClass}`}
+                    style={item.customColor ? { color: item.customColor } : undefined}
+                  >
+                    {item.label}
+                  </span>
+                  <span className="font-mono font-black text-xs text-slate-800 dark:text-slate-200 shrink-0">
                     {fmtShort(item.amount)}
                   </span>
                 </div>
