@@ -3002,9 +3002,11 @@ model SavingCategory {
 
 // --- SIMPANAN ---
 model Saving {
-  id         String  @id @default(uuid())
-  categoryId String
-  amount     Decimal @default(0)
+  id                String    @id @default(uuid())
+  categoryId        String
+  amount            Decimal   @default(0)
+  monthlyCommitment Decimal?  // Komitmen potongan gaji bulanan (Standing Instruction untuk SHR / non-mandatori)
+  enrolledAt        DateTime? // Tanggal pendaftaran keikutsertaan program potongan gaji
 
   memberId String
   member   Member         @relation(fields: [memberId], references: [id], onDelete: Cascade)

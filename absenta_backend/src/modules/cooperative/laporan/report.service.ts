@@ -690,11 +690,27 @@ export class ReportService {
             const savings: Record<string, number> = {};
             let savingsTotal = 0;
             categories.forEach(cat => {
-                let amount = Number(cat.defaultAmount || 0);
+                const existingSaving = member.savings?.find(s => s.category?.code === cat.code || s.categoryId === cat.id);
+                const memberCommitment = existingSaving?.monthlyCommitment ? Number(existingSaving.monthlyCommitment) : 0;
 
-                // Conditional POKOK logic: Only deduct if the member has not paid it yet (historical calculation)
+                // Hitung transaksi potongan gaji aktual pada bulan/tahun ini (untuk histori periode yang sudah POSTED)
+                let payrollDepositedDuringPeriod = 0;
+                if (existingSaving?.transactions?.length) {
+                    existingSaving.transactions.forEach(tx => {
+                        if (tx.type === 'DEPOSIT' && tx.description?.startsWith('Setoran Potongan Gaji')) {
+                            const txDate = new Date(tx.date);
+                            if (txDate.getFullYear() === year && (txDate.getMonth() + 1) === month) {
+                                payrollDepositedDuringPeriod += Number(tx.amount);
+                            }
+                        }
+                    });
+                }
+
+                let amount = 0;
+
+                // 1. Conditional POKOK logic: Only deduct if the member has not paid it yet (historical calculation)
                 if (cat.code === 'POKOK') {
-                    const existingSaving = member.savings?.find(s => s.category?.code === 'POKOK');
+                    amount = Number(cat.defaultAmount || 0);
                     if (existingSaving) {
                         const deposits = existingSaving.transactions || [];
                         let depositedBefore = 0;
@@ -755,6 +771,15 @@ export class ReportService {
                             amount = joinedOnOrBefore ? Number(cat.defaultAmount || 0) : 0;
                         }
                     }
+                } else if (cat.isMandatory) {
+                    // 2. Kategori Mandatori Bulanan (mis. WAJIB): pakai komitmen override anggota jika ada, default ke nominal kategori
+                    amount = isPosted
+                        ? payrollDepositedDuringPeriod
+                        : (memberCommitment > 0 ? memberCommitment : Number(cat.defaultAmount || 0));
+                } else {
+                    // 3. Kategori Non-Mandatori / Program Khusus (mis. SHR, SUKARELA):
+                    // HANYA memotong anggota yang secara resmi terdaftar (monthlyCommitment > 0)!
+                    amount = isPosted ? payrollDepositedDuringPeriod : memberCommitment;
                 }
 
                 savings[cat.code] = amount;

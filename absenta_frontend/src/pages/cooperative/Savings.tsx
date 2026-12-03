@@ -3,7 +3,7 @@ import { generateImportTemplate } from '@/utils/export.utils';
 import { formatDate } from '@/utils/date.utils';
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Wallet, Clock, BookOpen, AlertCircle, Printer, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Users, Zap } from 'lucide-react';
+import { Wallet, Clock, BookOpen, AlertCircle, Printer, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Users, Zap, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -29,6 +29,7 @@ const SavingExportModal = lazy(() => import('../../components/cooperative/saving
 const QuickTxConfirmModal = lazy(() => import('../../components/cooperative/savings/QuickTxConfirmModal').then(module => ({ default: module.QuickTxConfirmModal })));
 const QuickTransactionPanel = lazy(() => import('../../components/cooperative/savings/QuickTransactionPanel').then(module => ({ default: module.QuickTransactionPanel })));
 const SavingsPassbookModal = lazy(() => import('../../components/cooperative/savings/SavingsPassbookModal').then(module => ({ default: module.SavingsPassbookModal })));
+const SavingProgramEnrollmentPanel = lazy(() => import('../../components/cooperative/savings/SavingProgramEnrollmentPanel').then(module => ({ default: module.SavingProgramEnrollmentPanel })));
 
 export interface SavingsProps {
   hideLayout?: boolean;
@@ -109,11 +110,12 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
 
   const tabOptions: TabOption[] = useMemo(() => [
     { id: 'manage', label: 'Kelola Simpanan Anggota', icon: Users },
+    { id: 'programs', label: 'Program Simpanan (SHR)', icon: Sparkles },
     { id: 'personal', label: 'Tabungan Saya', icon: Wallet },
   ], []);
 
   const handleTabChange = useCallback((id: string) => {
-    setActiveTab(id as 'manage' | 'personal');
+    setActiveTab(id as 'manage' | 'programs' | 'personal');
   }, [setActiveTab]);
 
   const breadcrumbs = useMemo(() => {
@@ -274,9 +276,15 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
               </div>
             )}
 
-            <SavingStatsBanner savings={savings} categories={categories} loading={loading} />
+            {activeTab !== 'programs' && (
+              <SavingStatsBanner savings={savings} categories={categories} loading={loading} />
+            )}
 
-            {isPersonalMode ? (
+            {activeTab === 'programs' ? (
+              <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat panel pendaftaran program simpanan...</div>}>
+                <SavingProgramEnrollmentPanel categories={categories} />
+              </Suspense>
+            ) : isPersonalMode ? (
               <div className="space-y-4">
                 {memberStatus === 'loading' ? (
                   <div className="flex justify-center items-center h-64">

@@ -48,18 +48,21 @@ export const useSavingsState = () => {
   const tabParamKey = isDashboardEmbedded ? 'inner_tab' : 'tab';
   const tabParam = searchParams.get(tabParamKey);
 
-  const activeTab: 'manage' | 'personal' = useMemo(() => {
+  const activeTab: 'manage' | 'programs' | 'personal' = useMemo(() => {
     if (!isOperator) return 'personal';
     if (tabParam === 'personal') return 'personal';
+    if (tabParam === 'programs') return 'programs';
     if (tabParam === 'manage' || isManageMode) return 'manage';
     return 'manage';
   }, [isOperator, tabParam, isManageMode]);
 
-  const setActiveTab = useCallback((tab: 'manage' | 'personal') => {
+  const setActiveTab = useCallback((tab: 'manage' | 'programs' | 'personal') => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (tab === 'personal') {
         next.set(tabParamKey, 'personal');
+      } else if (tab === 'programs') {
+        next.set(tabParamKey, 'programs');
       } else {
         next.delete(tabParamKey);
       }

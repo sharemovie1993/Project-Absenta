@@ -213,4 +213,206 @@ export class SavingCategoryService {
             where: { id },
         });
     }
+
+    /**
+     * Ambil daftar peserta terdaftar (monthlyCommitment > 0) dan kandidat anggota belum terdaftar
+     * untuk suatu kategori program simpanan (mis. SHR / Sukarela).
+     */
+    static async getProgramEnrollments(categoryId: string, tenantId: string) {
+        const category = await prisma.savingCategory.findFirst({
+            where: { id: categoryId, tenantId },
+        });
+        if (!category) throw new Error('Kategori simpanan tidak ditemukan.');
+
+        const members = await prisma.member.findMany({
+            where: { tenantId, status: 'ACTIVE' },
+            include: {
+                Guru: { select: { nama_guru: true } },
+                Siswa: { select: { nama_siswa: true } },
+                User: { select: { full_name: true } },
+                savings: {
+                    where: { categoryId },
+                    select: {
+                        id: true,
+                        amount: true,
+                        monthlyCommitment: true,
+                        enrolledAt: true,
+                    },
+                },
+            },
+            orderBy: { memberNo: 'asc' },
+        });
+
+        const enrolled: Array<{
+            memberId: string;
+            memberNo: string;
+            name: string;
+            memberType: string;
+            savingId: string;
+            balance: number;
+            monthlyCommitment: number;
+            enrolledAt: string | null;
+        }> = [];
+
+        const availableMembers: Array<{
+            memberId: string;
+            memberNo: string;
+            name: string;
+            memberType: string;
+            balance: number;
+        }> = [];
+
+        for (const m of members) {
+            const resolvedName =
+                m.Guru?.nama_guru || m.User?.full_name || m.Siswa?.nama_siswa || m.memberNo;
+            const resolvedType =
+                m.type || (m.guruId ? 'TEACHER' : m.siswaId ? 'STUDENT' : 'GENERAL');
+            const saving = m.savings[0];
+            const commitment = saving?.monthlyCommitment ? Number(saving.monthlyCommitment) : 0;
+
+            if (saving && commitment > 0) {
+                enrolled.push({
+                    memberId: m.id,
+                    memberNo: m.memberNo,
+                    name: resolvedName,
+                    memberType: resolvedType,
+                    savingId: saving.id,
+                    balance: Number(saving.amount || 0),
+                    monthlyCommitment: commitment,
+                    enrolledAt: saving.enrolledAt ? saving.enrolledAt.toISOString() : null,
+                });
+            } else {
+                availableMembers.push({
+                    memberId: m.id,
+                    memberNo: m.memberNo,
+                    name: resolvedName,
+                    memberType: resolvedType,
+                    balance: Number(saving?.amount || 0),
+                });
+            }
+        }
+
+        const totalMonthlyCommitment = enrolled.reduce((acc, item) => acc + item.monthlyCommitment, 0);
+
+        return {
+            category: {
+                id: category.id,
+                code: category.code,
+                name: category.name,
+                color: category.color,
+                isMandatory: category.isMandatory,
+                defaultAmount: category.defaultAmount ? Number(category.defaultAmount) : 0,
+            },
+            summary: {
+                enrolledCount: enrolled.length,
+                availableCount: availableMembers.length,
+                totalMonthlyCommitment,
+            },
+            enrolled,
+            availableMembers,
+        };
+    }
+
+    /**
+     * Daftarkan atau perbarui komitmen potongan gaji bulanan (1 atau banyak anggota sekaligus)
+     * pada program simpanan tertentu (mis. SHR).
+     */
+    static async upsertProgramEnrollments(
+        categoryId: string,
+        tenantId: string,
+        items: Array<{ memberId: string; monthlyCommitment: number }>
+    ) {
+        const category = await prisma.savingCategory.findFirst({
+            where: { id: categoryId, tenantId },
+        });
+        if (!category) throw new Error('Kategori simpanan tidak ditemukan.');
+        if (!items || items.length === 0) throw new Error('Minimal pilih 1 anggota untuk didaftarkan.');
+
+        const memberIds = Array.from(new Set(items.map((i) => i.memberId)));
+        const validMembers = await prisma.member.findMany({
+            where: { id: { in: memberIds }, tenantId, status: 'ACTIVE' },
+            select: { id: true },
+        });
+        const validSet = new Set(validMembers.map((m) => m.id));
+
+        const now = new Date();
+        let processedCount = 0;
+
+        await prisma.$transaction(async (tx) => {
+            for (const item of items) {
+                if (!validSet.has(item.memberId)) continue;
+                const amount = Math.max(0, Math.round(Number(item.monthlyCommitment) || 0));
+                if (amount <= 0) continue;
+
+                const existing = await tx.saving.findUnique({
+                    where: {
+                        memberId_categoryId: {
+                            memberId: item.memberId,
+                            categoryId,
+                        },
+                    },
+                });
+
+                if (existing) {
+                    await tx.saving.update({
+                        where: { id: existing.id },
+                        data: {
+                            monthlyCommitment: amount,
+                            enrolledAt: existing.enrolledAt || now,
+                        },
+                    });
+                } else {
+                    await tx.saving.create({
+                        data: {
+                            memberId: item.memberId,
+                            categoryId,
+                            amount: 0,
+                            monthlyCommitment: amount,
+                            enrolledAt: now,
+                        },
+                    });
+                }
+                processedCount++;
+            }
+        });
+
+        return {
+            processedCount,
+            categoryCode: category.code,
+            categoryName: category.name,
+        };
+    }
+
+    /**
+     * Hentikan keikutsertaan potongan gaji rutin anggota dari program simpanan ini.
+     * Saldo simpanan yang sudah terkumpul TIDAK dihapus (tetap aman di rekening anggota).
+     */
+    static async removeProgramEnrollment(categoryId: string, memberId: string, tenantId: string) {
+        const category = await prisma.savingCategory.findFirst({
+            where: { id: categoryId, tenantId },
+        });
+        if (!category) throw new Error('Kategori simpanan tidak ditemukan.');
+
+        const member = await prisma.member.findFirst({
+            where: { id: memberId, tenantId },
+            select: { id: true },
+        });
+        if (!member) throw new Error('Anggota tidak ditemukan.');
+
+        const existing = await prisma.saving.findUnique({
+            where: {
+                memberId_categoryId: { memberId, categoryId },
+            },
+        });
+        if (!existing) {
+            return { removed: false };
+        }
+
+        await prisma.saving.update({
+            where: { id: existing.id },
+            data: { monthlyCommitment: null },
+        });
+
+        return { removed: true };
+    }
 }
