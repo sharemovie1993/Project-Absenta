@@ -1522,40 +1522,48 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
                 </th>
 
                 {/* Col B: SAMAPTA */}
-                <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
-                  <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                    <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">B</span>
-                    <span>{skema?.bobot_samapta ?? 25}%</span>
-                  </div>
-                  <span className="text-slate-800 dark:text-slate-100 font-bold">SAMAPTA</span>
-                </th>
+                {(skema?.bobot_samapta ?? 25) > 0 && (
+                  <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
+                      <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">B</span>
+                      <span>{skema?.bobot_samapta ?? 25}%</span>
+                    </div>
+                    <span className="text-slate-800 dark:text-slate-100 font-bold">SAMAPTA</span>
+                  </th>
+                )}
 
                 {/* Col C: PBB */}
-                <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
-                  <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                    <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">C</span>
-                    <span>{skema?.bobot_pbb ?? 20}%</span>
-                  </div>
-                  <span className="text-slate-800 dark:text-slate-100 font-bold">PBB</span>
-                </th>
+                {(skema?.bobot_pbb ?? 20) > 0 && (
+                  <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
+                      <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">C</span>
+                      <span>{skema?.bobot_pbb ?? 20}%</span>
+                    </div>
+                    <span className="text-slate-800 dark:text-slate-100 font-bold">PBB</span>
+                  </th>
+                )}
 
                 {/* Col D: DISIPLIN */}
-                <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
-                  <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                    <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">D</span>
-                    <span>{skema?.bobot_disiplin ?? 30}%</span>
-                  </div>
-                  <span className="text-slate-800 dark:text-slate-100 font-bold">DISIPLIN</span>
-                </th>
+                {(skema?.bobot_disiplin ?? 30) > 0 && (
+                  <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
+                      <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">D</span>
+                      <span>{skema?.bobot_disiplin ?? 30}%</span>
+                    </div>
+                    <span className="text-slate-800 dark:text-slate-100 font-bold">DISIPLIN</span>
+                  </th>
+                )}
 
                 {/* Col E: MENTAL */}
-                <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
-                  <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                    <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">E</span>
-                    <span>{skema?.bobot_mental ?? 25}%</span>
-                  </div>
-                  <span className="text-slate-800 dark:text-slate-100 font-bold">MENTAL</span>
-                </th>
+                {(skema?.bobot_mental ?? 25) > 0 && (
+                  <th className="py-2 px-1 text-center w-22 min-w-[78px] border-r border-slate-300 dark:border-slate-700">
+                    <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
+                      <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">E</span>
+                      <span>{skema?.bobot_mental ?? 25}%</span>
+                    </div>
+                    <span className="text-slate-800 dark:text-slate-100 font-bold">MENTAL</span>
+                  </th>
+                )}
 
                 {/* Col F: PREDIKAT (Computed fx) */}
                 <th className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700 bg-slate-200/40 dark:bg-slate-800/60">
@@ -1717,8 +1725,17 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
                       </div>
                     </td>
 
-                    {/* Col 0..3: Samapta (B), PBB (C), Disiplin (D), Mental (E) */}
+                    {/* Col 0..3: Samapta (B), PBB (C), Disiplin (D), Mental (E) — hanya tampilkan aspek berbobot > 0 */}
                     {(['samapta', 'pbb', 'disiplin', 'mental'] as const).map((aspect, colIdx) => {
+                      const aspectBobot =
+                        aspect === 'samapta'
+                          ? (skema?.bobot_samapta ?? 25)
+                          : aspect === 'pbb'
+                            ? (skema?.bobot_pbb ?? 20)
+                            : aspect === 'disiplin'
+                              ? (skema?.bobot_disiplin ?? 30)
+                              : (skema?.bobot_mental ?? 25);
+                      if (aspectBobot <= 0) return null;
                       const colLetter = COL_LETTERS[colIdx];
                       const active = isCellActive(idx, colIdx);
                       return (

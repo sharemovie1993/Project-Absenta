@@ -246,8 +246,17 @@ export const generateSertifikatKetarunaanPdf = (
     doc.setFontSize(9.5);
     doc.setTextColor(30, 41, 59);
     const predikatText = getPredikatLabel(data.penilaian.predikat);
+    const activeFrontLabels: string[] = [];
+    if (data.penilaian.bobot_samapta > 0) activeFrontLabels.push('Kesamaptaan Jasmani');
+    if (data.penilaian.bobot_pbb > 0) activeFrontLabels.push('Peraturan Baris-Berbaris');
+    if (data.penilaian.bobot_disiplin > 0) activeFrontLabels.push('Kedisiplinan 5 Siklus');
+    if (data.penilaian.bobot_mental > 0) activeFrontLabels.push('Pembiasaan Dhuha & Mental Karakter');
+    const joinedFrontLabels =
+      activeFrontLabels.length > 1
+        ? `${activeFrontLabels.slice(0, -1).join(', ')} & ${activeFrontLabels[activeFrontLabels.length - 1]}`
+        : activeFrontLabels[0] || 'Pembinaan Karakter Ketarunaan';
     const narasi1 = `Telah mengikuti dan dinyatakan LULUS dalam seluruh rangkaian Program Pendidikan Ketarunaan`;
-    const narasi2 = `(Pembinaan Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Pembiasaan Dhuha & Kedisiplinan 5 Siklus)`;
+    const narasi2 = `(${joinedFrontLabels})`;
     const narasi3 = `Tahun Pelajaran ${data.tahun_pelajaran || '2026/2027'} dengan predikat: ${predikatText} (Nilai Akhir: ${data.penilaian.nilai_akhir || 0})`;
 
     doc.text(narasi1, pageWidth / 2, narasiY, { align: 'center' });
@@ -351,39 +360,41 @@ export const generateSertifikatKetarunaanPdf = (
     const p = data.penilaian;
     const pres = data.presensi_summary;
 
+    const allAspectRows = [
+      {
+        bobot: p.bobot_samapta,
+        desc: 'KESAMAPTAAN JASMANI (SAMAPTA)\n• Lari 12 Menit & Daya Tahan Kardiovaskular\n• Push-up, Sit-up, & Shuttle Run Kelincahan',
+        nilai: p.nilai_samapta || 0,
+      },
+      {
+        bobot: p.bobot_pbb,
+        desc: 'PERATURAN BARIS-BERBARIS (PBB)\n• PBB di Tempat, Langkah Tegap & Defile\n• Disiplin Barisan & Sikap Penghormatan',
+        nilai: p.nilai_pbb || 0,
+      },
+      {
+        bobot: p.bobot_disiplin,
+        desc: `KEDISIPLINAN TARUNA (PRESENSI 5 SIKLUS)\n• Kehadiran Upacara Bendera, Apel & Latihan Ketarunaan Pagi\n• Apel Sore Pulang & Kepatuhan Atribut Seragam${pres ? `\n• Rekap Presensi Riil: ${pres.hadir_disiplin}/${pres.total_sesi_disiplin} Sesi (${pres.persen_disiplin}%)` : ''}`,
+        nilai: p.nilai_disiplin || 0,
+      },
+      {
+        bobot: p.bobot_mental,
+        desc: `MENTAL, KARAKTER & SPIRITUAL\n• Pembiasaan Ibadah Dhuha Jum'at Pagi & Kultum Karakter\n• Jiwa Korsa, Etos Kerja 5R & Ketangguhan Moral${pres && pres.total_sesi_duha > 0 ? `\n• Rekap Ibadah Dhuha: ${pres.hadir_duha}/${pres.total_sesi_duha} Sesi (${pres.persen_duha}%)` : ''}`,
+        nilai: p.nilai_mental || 0,
+      },
+    ];
+
+    const activeAspectRows = allAspectRows.filter((row) => row.bobot > 0);
+    const displayRows = activeAspectRows.length > 0 ? activeAspectRows : allAspectRows;
+
     const tableBody = [
-      [
-        '1',
-        'KESAMAPTAAN JASMANI (SAMAPTA)\n• Lari 12 Menit & Daya Tahan Kardiovaskular\n• Push-up, Sit-up, & Shuttle Run Kelincahan',
-        `${p.bobot_samapta}%`,
-        String(p.nilai_samapta || 0),
-        getPredikatHuruf(p.nilai_samapta),
-        getPredikatLabel(p.nilai_samapta)
-      ],
-      [
-        '2',
-        'PERATURAN BARIS-BERBARIS (PBB)\n• PBB di Tempat, Langkah Tegap & Defile\n• Disiplin Barisan & Sikap Penghormatan',
-        `${p.bobot_pbb}%`,
-        String(p.nilai_pbb || 0),
-        getPredikatHuruf(p.nilai_pbb),
-        getPredikatLabel(p.nilai_pbb)
-      ],
-      [
-        '3',
-        `KEDISIPLINAN TARUNA (PRESENSI 5 SIKLUS)\n• Kehadiran Upacara Bendera, Apel & Latihan Ketarunaan Pagi\n• Apel Sore Pulang & Kepatuhan Atribut Seragam${pres ? `\n• Rekap Presensi Riil: ${pres.hadir_disiplin}/${pres.total_sesi_disiplin} Sesi (${pres.persen_disiplin}%)` : ''}`,
-        `${p.bobot_disiplin}%`,
-        String(p.nilai_disiplin || 0),
-        getPredikatHuruf(p.nilai_disiplin),
-        getPredikatLabel(p.nilai_disiplin)
-      ],
-      [
-        '4',
-        `MENTAL, KARAKTER & SPIRITUAL\n• Pembiasaan Ibadah Dhuha Jum'at Pagi & Kultum Karakter\n• Jiwa Korsa, Etos Kerja 5R & Ketangguhan Moral${pres && pres.total_sesi_duha > 0 ? `\n• Rekap Ibadah Dhuha: ${pres.hadir_duha}/${pres.total_sesi_duha} Sesi (${pres.persen_duha}%)` : ''}`,
-        `${p.bobot_mental}%`,
-        String(p.nilai_mental || 0),
-        getPredikatHuruf(p.nilai_mental),
-        getPredikatLabel(p.nilai_mental)
-      ],
+      ...displayRows.map((row, idx) => [
+        String(idx + 1),
+        row.desc,
+        `${row.bobot}%`,
+        String(row.nilai),
+        getPredikatHuruf(row.nilai),
+        getPredikatLabel(row.nilai),
+      ]),
       [
         '',
         'NILAI AKHIR KOMPOSIT (RATA-RATA BERBOBOT)',

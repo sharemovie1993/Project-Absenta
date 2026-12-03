@@ -47,19 +47,81 @@ export const KetarunaanSkemaSettingsModal: React.FC<KetarunaanSkemaSettingsModal
   const totalBobot = bobotSamapta + bobotPbb + bobotDisiplin + bobotMental;
   const isBobotValid = totalBobot === 100;
 
-  const applyPreset = (presetMode: 'FULL_TARUNA' | 'SEMI_TARUNA') => {
-    setMode(presetMode);
+  const applyPreset = (presetMode: 'FULL_TARUNA' | 'SEMI_TARUNA' | 'THREE_ASPECTS') => {
     if (presetMode === 'FULL_TARUNA') {
+      setMode('FULL_TARUNA');
       setBobotSamapta(40);
       setBobotPbb(30);
       setBobotDisiplin(15);
       setBobotMental(15);
+    } else if (presetMode === 'THREE_ASPECTS') {
+      setMode('SEMI_TARUNA');
+      setBobotSamapta(0);
+      setBobotPbb(30);
+      setBobotDisiplin(40);
+      setBobotMental(30);
     } else {
+      setMode('SEMI_TARUNA');
       setBobotSamapta(25);
       setBobotPbb(20);
       setBobotDisiplin(30);
       setBobotMental(25);
     }
+  };
+
+  const handleToggleAspect = (
+    key: 'samapta' | 'pbb' | 'disiplin' | 'mental',
+    enabled: boolean
+  ) => {
+    const setters = {
+      samapta: setBobotSamapta,
+      pbb: setBobotPbb,
+      disiplin: setBobotDisiplin,
+      mental: setBobotMental,
+    };
+    const values = {
+      samapta: bobotSamapta,
+      pbb: bobotPbb,
+      disiplin: bobotDisiplin,
+      mental: bobotMental,
+    };
+
+    // Minimal 1 aspek harus aktif
+    if (!enabled) {
+      const activeCount = Object.values(values).filter((v) => v > 0).length;
+      if (activeCount <= 1) return;
+      setters[key](0);
+    } else {
+      setters[key](20);
+    }
+  };
+
+  const handleAutoBalance = () => {
+    const entries: Array<{ key: 'samapta' | 'pbb' | 'disiplin' | 'mental'; val: number }> = [
+      { key: 'samapta', val: bobotSamapta },
+      { key: 'pbb', val: bobotPbb },
+      { key: 'disiplin', val: bobotDisiplin },
+      { key: 'mental', val: bobotMental },
+    ];
+    const active = entries.filter((e) => e.val > 0);
+    if (active.length === 0) return;
+
+    const sum = active.reduce((acc, e) => acc + e.val, 0);
+    const nextMap: Record<string, number> = { samapta: 0, pbb: 0, disiplin: 0, mental: 0 };
+    let assigned = 0;
+    active.forEach((e, idx) => {
+      if (idx === active.length - 1) {
+        nextMap[e.key] = Math.max(0, 100 - assigned);
+      } else {
+        const scaled = Math.round(((e.val / sum) * 100) / 5) * 5;
+        nextMap[e.key] = scaled;
+        assigned += scaled;
+      }
+    });
+    setBobotSamapta(nextMap.samapta);
+    setBobotPbb(nextMap.pbb);
+    setBobotDisiplin(nextMap.disiplin);
+    setBobotMental(nextMap.mental);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -113,133 +175,175 @@ export const KetarunaanSkemaSettingsModal: React.FC<KetarunaanSkemaSettingsModal
           {/* 1. Pemilihan Mode Pelatihan */}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">
-              Pilih Karakteristik Mode Pelatihan
+              Pilih Karakteristik Mode &amp; Preset Aspek Penilaian
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div
                 onClick={() => applyPreset('SEMI_TARUNA')}
-                className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${
-                  mode === 'SEMI_TARUNA'
+                className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                  mode === 'SEMI_TARUNA' && bobotSamapta > 0
                     ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/40 text-indigo-950 dark:text-indigo-200 ring-2 ring-indigo-500/20'
                     : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Shield className="w-4 h-4 text-indigo-500" />
-                  <span className="font-bold text-xs">Semi Ketarunaan</span>
+                <div className="flex items-center gap-1.5 mb-1">
+                  <Shield className="w-4 h-4 text-indigo-500 shrink-0" />
+                  <span className="font-bold text-xs">Semi (4 Aspek)</span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Fokus karakter kerja industri, 5R/5S, kedisiplinan apel &amp; kebugaran berkala.
+                  Samapta 25%, PBB 20%, Disiplin 30%, Mental 25%.
+                </p>
+              </div>
+
+              <div
+                onClick={() => applyPreset('THREE_ASPECTS')}
+                className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                  bobotSamapta === 0 && bobotPbb > 0 && bobotDisiplin > 0 && bobotMental > 0
+                    ? 'border-amber-500 bg-amber-50/60 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200 ring-2 ring-amber-500/20'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 mb-1">
+                  <Sliders className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="font-bold text-xs">3 Aspek (Non-Samapta)</span>
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  PBB 30%, Disiplin 40%, Mental 30% (Samapta nonaktif).
                 </p>
               </div>
 
               <div
                 onClick={() => applyPreset('FULL_TARUNA')}
-                className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${
-                  mode === 'FULL_TARUNA'
+                className={`p-3 rounded-2xl border cursor-pointer transition-all ${
+                  mode === 'FULL_TARUNA' && bobotSamapta > 0
                     ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 ring-2 ring-emerald-500/20'
                     : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                 }`}
               >
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Award className="w-4 h-4 text-emerald-500" />
-                  <span className="font-bold text-xs">Murni Ketarunaan</span>
+                <div className="flex items-center gap-1.5 mb-1">
+                  <Award className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="font-bold text-xs">Murni (4 Aspek)</span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Fokus fisik militer/kedinasan (Samapta A&amp;B intensif, PBB defile, hierarki korsa).
+                  Samapta 40%, PBB 30%, Disiplin 15%, Mental 15%.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* 2. Slider 4 Pilar Bobot */}
+          {/* 2. Slider & Toggle Aktif/Nonaktif 4 Pilar Bobot */}
           <div className="bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                Distribusi Persentase Bobot (Wajib 100%)
-              </span>
-              <span
-                className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded-full ${
-                  isBobotValid
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
-                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
-                }`}
-              >
-                Total: {totalBobot}%
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Aspek Aktif &amp; Distribusi Bobot (Wajib 100%)
+                </span>
+                <span className="text-[10px] text-slate-400">
+                  Aspek yang dinonaktifkan (0%) otomatis disembunyikan di tabel nilai &amp; sertifikat.
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {!isBobotValid && (
+                  <button
+                    type="button"
+                    onClick={handleAutoBalance}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+                  >
+                    Ratakan 100%
+                  </button>
+                )}
+                <span
+                  className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded-full ${
+                    isBobotValid
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                  }`}
+                >
+                  Total: {totalBobot}%
+                </span>
+              </div>
             </div>
 
-            {/* Aspek 1: Kesamaptaan Jasmani */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-400">1. Kesamaptaan Jasmani (Fisik)</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{bobotSamapta}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={bobotSamapta}
-                onChange={(e) => setBobotSamapta(Number(e.target.value))}
-                className="w-full accent-indigo-600 cursor-pointer"
-              />
-              <p className="text-[10px] text-slate-400">Lari 12 menit, push-up, sit-up, pull-up, shuttle run.</p>
-            </div>
-
-            {/* Aspek 2: PBB & Tata Upacara */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-400">2. PBB &amp; Tata Upacara Lapangan</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{bobotPbb}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={bobotPbb}
-                onChange={(e) => setBobotPbb(Number(e.target.value))}
-                className="w-full accent-indigo-600 cursor-pointer"
-              />
-              <p className="text-[10px] text-slate-400">PBB di tempat, langkah tegap, danton, ketertiban apel.</p>
-            </div>
-
-            {/* Aspek 3: Kedisiplinan & Atribut */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-400">3. Kedisiplinan &amp; Atribut Seragam</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{bobotDisiplin}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={bobotDisiplin}
-                onChange={(e) => setBobotDisiplin(Number(e.target.value))}
-                className="w-full accent-indigo-600 cursor-pointer"
-              />
-              <p className="text-[10px] text-slate-400">Kelengkapan atribut, potongan rambut, presensi, tata tertib.</p>
-            </div>
-
-            {/* Aspek 4: Karakter & Mental Kerja */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between text-xs">
-                <span className="text-slate-600 dark:text-slate-400">4. Karakter, Sikap &amp; Budaya Kerja</span>
-                <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{bobotMental}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={bobotMental}
-                onChange={(e) => setBobotMental(Number(e.target.value))}
-                className="w-full accent-indigo-600 cursor-pointer"
-              />
-              <p className="text-[10px] text-slate-400">Respek hierarki, budaya 5S/5R, jiwa korsa, integritas.</p>
-            </div>
+            {(
+              [
+                {
+                  key: 'samapta' as const,
+                  title: '1. Kesamaptaan Jasmani (Fisik)',
+                  desc: 'Lari 12 menit, push-up, sit-up, pull-up, shuttle run.',
+                  val: bobotSamapta,
+                  setter: setBobotSamapta,
+                },
+                {
+                  key: 'pbb' as const,
+                  title: '2. PBB & Tata Upacara Lapangan',
+                  desc: 'PBB di tempat, langkah tegap, danton, ketertiban apel.',
+                  val: bobotPbb,
+                  setter: setBobotPbb,
+                },
+                {
+                  key: 'disiplin' as const,
+                  title: '3. Kedisiplinan & Atribut Seragam',
+                  desc: 'Kelengkapan atribut, potongan rambut, presensi, tata tertib.',
+                  val: bobotDisiplin,
+                  setter: setBobotDisiplin,
+                },
+                {
+                  key: 'mental' as const,
+                  title: '4. Karakter, Sikap & Budaya Kerja',
+                  desc: 'Respek hierarki, budaya 5S/5R, jiwa korsa, integritas.',
+                  val: bobotMental,
+                  setter: setBobotMental,
+                },
+              ] as const
+            ).map((item) => {
+              const isActive = item.val > 0;
+              return (
+                <div
+                  key={item.key}
+                  className={`space-y-1.5 transition-opacity ${!isActive ? 'opacity-55' : ''}`}
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isActive}
+                        onChange={(e) => handleToggleAspect(item.key, e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      />
+                      <span
+                        className={`font-medium ${
+                          isActive
+                            ? 'text-slate-700 dark:text-slate-200'
+                            : 'text-slate-400 line-through'
+                        }`}
+                      >
+                        {item.title}
+                      </span>
+                    </label>
+                    <span
+                      className={`font-mono font-bold ${
+                        isActive
+                          ? 'text-slate-800 dark:text-slate-200'
+                          : 'text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500'
+                      }`}
+                    >
+                      {isActive ? `${item.val}%` : 'NONAKTIF'}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    disabled={!isActive}
+                    value={item.val}
+                    onChange={(e) => item.setter(Number(e.target.value))}
+                    className="w-full accent-indigo-600 cursor-pointer disabled:cursor-not-allowed"
+                  />
+                  <p className="text-[10px] text-slate-400">{item.desc}</p>
+                </div>
+              );
+            })}
           </div>
 
           {!isBobotValid && (

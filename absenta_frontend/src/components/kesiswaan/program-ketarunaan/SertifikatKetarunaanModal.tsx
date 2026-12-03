@@ -338,11 +338,14 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
     const bDisiplin = skema?.bobot_disiplin ?? 30;
     const bMental = skema?.bobot_mental ?? 25;
 
+    const totalWeight = bSamapta + bPbb + bDisiplin + bMental;
     const rawFinal =
-      (samapta * bSamapta + pbb * bPbb + disiplin * bDisiplin + mental * bMental) / 100;
-    const finalScore = s?.nilai_akhir || Math.round(rawFinal * 10) / 10;
-    const finalPredikat =
-      s?.predikat && s.predikat !== '-' ? s.predikat : getPredikatHuruf(finalScore);
+      totalWeight > 0
+        ? (samapta * bSamapta + pbb * bPbb + disiplin * bDisiplin + mental * bMental) / totalWeight
+        : 0;
+    const computedFinal = Math.round(rawFinal * 10) / 10;
+    const finalScore = computedFinal > 0 || s?.nilai_akhir === undefined ? computedFinal : s.nilai_akhir;
+    const finalPredikat = getPredikatHuruf(finalScore);
 
     const tempat = signers.city || (rawSekolah as any)?.kota || 'Purwakarta';
     const tanggalTerbit = customOverrides.titimangsa || signers.titimangsa || `${tempat}, ${formatTanggalIndonesia(new Date())}`;
@@ -896,9 +899,26 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                   <div className="text-[9pt] leading-[1.45] text-left text-black mb-[1.5mm]">
                     Telah mengikuti serta dinyatakan <span className="font-bold">LULUS</span> dalam seluruh rangkaian{' '}
                     <span className="font-bold">
-                      {certData.mode_pelatihan === 'FULL_TARUNA'
-                        ? 'Pendidikan & Pembinaan Murni Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembinaan Mental Karakter)'
-                        : 'Pendidikan Karakter & Pembinaan Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembiasaan Etos Kerja)'}
+                      {(() => {
+                        const parts: string[] = [];
+                        if (certData.penilaian.bobot_samapta > 0) parts.push('Kesamaptaan Jasmani');
+                        if (certData.penilaian.bobot_pbb > 0) parts.push('Peraturan Baris-Berbaris');
+                        if (certData.penilaian.bobot_disiplin > 0) parts.push('Kedisiplinan 5 Siklus');
+                        if (certData.penilaian.bobot_mental > 0) {
+                          parts.push(
+                            certData.mode_pelatihan === 'FULL_TARUNA'
+                              ? 'Pembinaan Mental Karakter'
+                              : 'Pembiasaan Etos Kerja'
+                          );
+                        }
+                        const listStr =
+                          parts.length > 1
+                            ? `${parts.slice(0, -1).join(', ')}, dan ${parts[parts.length - 1]}`
+                            : parts[0] || 'Pembinaan Ketarunaan';
+                        return certData.mode_pelatihan === 'FULL_TARUNA'
+                          ? `Pendidikan & Pembinaan Murni Ketarunaan (${listStr})`
+                          : `Pendidikan Karakter & Pembinaan Ketarunaan (${listStr})`;
+                      })()}
                     </span>{' '}
                     pada Tahun Pelajaran <span className="font-bold">{certData.tahun_pelajaran}</span> Semester{' '}
                     <span className="font-bold">{certData.semester}</span> dengan Nilai Akhir{' '}
@@ -1114,111 +1134,89 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                       </tr>
                     </thead>
                     <tbody>
-                      <tr className="border-b border-black">
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">1</td>
-                        <td className="py-[1.6mm] px-[2.5mm] border-r border-black">
-                          <div className="font-bold">KESAMAPTAAN JASMANI (SAMAPTA)</div>
-                          <div className="text-[7.5pt] text-slate-700">
-                            Uji Ketahanan Lari 12 Menit, Push-up, Sit-up, &amp; Shuttle Run
-                          </div>
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-semibold">
-                          {certData.penilaian.bobot_samapta}%
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold font-mono">
-                          {certData.penilaian.nilai_samapta}
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">
-                          {getPredikatHuruf(certData.penilaian.nilai_samapta)}
-                        </td>
-                        <td className="py-[1.6mm] text-center font-semibold">
-                          {getPredikatLabel(certData.penilaian.nilai_samapta)}
-                        </td>
-                      </tr>
-
-                      <tr className="border-b border-black">
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">2</td>
-                        <td className="py-[1.6mm] px-[2.5mm] border-r border-black">
-                          <div className="font-bold">PERATURAN BARIS-BERBARIS (PBB)</div>
-                          <div className="text-[7.5pt] text-slate-700">
-                            Gerakan di Tempat, Langkah Tegap, Defile, &amp; Tata Penghormatan
-                          </div>
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-semibold">
-                          {certData.penilaian.bobot_pbb}%
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold font-mono">
-                          {certData.penilaian.nilai_pbb}
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">
-                          {getPredikatHuruf(certData.penilaian.nilai_pbb)}
-                        </td>
-                        <td className="py-[1.6mm] text-center font-semibold">
-                          {getPredikatLabel(certData.penilaian.nilai_pbb)}
-                        </td>
-                      </tr>
-
-                      <tr className="border-b border-black">
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">3</td>
-                        <td className="py-[1.6mm] px-[2.5mm] border-r border-black">
-                          <div className="font-bold">KEDISIPLINAN TARUNA (PRESENSI 5 SIKLUS)</div>
-                          <div className="text-[7.5pt] text-slate-700">
-                            Upacara Bendera, Ketarunaan Pagi, Apel Sore, &amp; Ketertiban Atribut
-                            {certData.presensi_summary &&
-                              certData.presensi_summary.total_sesi_disiplin > 0 && (
+                      {(() => {
+                        const allRows = [
+                          {
+                            key: 'samapta',
+                            title: 'KESAMAPTAAN JASMANI (SAMAPTA)',
+                            subtitle: 'Uji Ketahanan Lari 12 Menit, Push-up, Sit-up, & Shuttle Run',
+                            extra: null as React.ReactNode,
+                            bobot: certData.penilaian.bobot_samapta,
+                            nilai: certData.penilaian.nilai_samapta,
+                          },
+                          {
+                            key: 'pbb',
+                            title: 'PERATURAN BARIS-BERBARIS (PBB)',
+                            subtitle: 'Gerakan di Tempat, Langkah Tegap, Defile, & Tata Penghormatan',
+                            extra: null as React.ReactNode,
+                            bobot: certData.penilaian.bobot_pbb,
+                            nilai: certData.penilaian.nilai_pbb,
+                          },
+                          {
+                            key: 'disiplin',
+                            title: 'KEDISIPLINAN TARUNA (PRESENSI 5 SIKLUS)',
+                            subtitle: 'Upacara Bendera, Ketarunaan Pagi, Apel Sore, & Ketertiban Atribut',
+                            extra:
+                              certData.presensi_summary &&
+                              certData.presensi_summary.total_sesi_disiplin > 0 ? (
                                 <span className="font-semibold">
                                   {' '}
                                   • Kehadiran: {certData.presensi_summary.hadir_disiplin}/
                                   {certData.presensi_summary.total_sesi_disiplin} Sesi (
                                   {certData.presensi_summary.persen_disiplin}%)
                                 </span>
-                              )}
-                          </div>
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-semibold">
-                          {certData.penilaian.bobot_disiplin}%
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold font-mono">
-                          {certData.penilaian.nilai_disiplin}
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">
-                          {getPredikatHuruf(certData.penilaian.nilai_disiplin)}
-                        </td>
-                        <td className="py-[1.6mm] text-center font-semibold">
-                          {getPredikatLabel(certData.penilaian.nilai_disiplin)}
-                        </td>
-                      </tr>
-
-                      <tr className="border-b border-black">
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">4</td>
-                        <td className="py-[1.6mm] px-[2.5mm] border-r border-black">
-                          <div className="font-bold">MENTAL, KARAKTER &amp; SPIRITUAL</div>
-                          <div className="text-[7.5pt] text-slate-700">
-                            Pembiasaan Ibadah Dhuha, Jiwa Korsa, Loyalitas, &amp; Budaya Kerja 5R
-                            {certData.presensi_summary &&
-                              certData.presensi_summary.total_sesi_duha > 0 && (
+                              ) : null,
+                            bobot: certData.penilaian.bobot_disiplin,
+                            nilai: certData.penilaian.nilai_disiplin,
+                          },
+                          {
+                            key: 'mental',
+                            title: 'MENTAL, KARAKTER & SPIRITUAL',
+                            subtitle: 'Pembiasaan Ibadah Dhuha, Jiwa Korsa, Loyalitas, & Budaya Kerja 5R',
+                            extra:
+                              certData.presensi_summary &&
+                              certData.presensi_summary.total_sesi_duha > 0 ? (
                                 <span className="font-semibold">
                                   {' '}
                                   • Dhuha: {certData.presensi_summary.hadir_duha}/
                                   {certData.presensi_summary.total_sesi_duha} Sesi (
                                   {certData.presensi_summary.persen_duha}%)
                                 </span>
-                              )}
-                          </div>
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-semibold">
-                          {certData.penilaian.bobot_mental}%
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold font-mono">
-                          {certData.penilaian.nilai_mental}
-                        </td>
-                        <td className="py-[1.6mm] text-center border-r border-black font-bold">
-                          {getPredikatHuruf(certData.penilaian.nilai_mental)}
-                        </td>
-                        <td className="py-[1.6mm] text-center font-semibold">
-                          {getPredikatLabel(certData.penilaian.nilai_mental)}
-                        </td>
-                      </tr>
+                              ) : null,
+                            bobot: certData.penilaian.bobot_mental,
+                            nilai: certData.penilaian.nilai_mental,
+                          },
+                        ];
+                        const activeRows = allRows.filter((r) => r.bobot > 0);
+                        const displayRows = activeRows.length > 0 ? activeRows : allRows;
+
+                        return displayRows.map((row, idx) => (
+                          <tr key={row.key} className="border-b border-black">
+                            <td className="py-[1.6mm] text-center border-r border-black font-bold">
+                              {idx + 1}
+                            </td>
+                            <td className="py-[1.6mm] px-[2.5mm] border-r border-black">
+                              <div className="font-bold">{row.title}</div>
+                              <div className="text-[7.5pt] text-slate-700">
+                                {row.subtitle}
+                                {row.extra}
+                              </div>
+                            </td>
+                            <td className="py-[1.6mm] text-center border-r border-black font-semibold">
+                              {row.bobot}%
+                            </td>
+                            <td className="py-[1.6mm] text-center border-r border-black font-bold font-mono">
+                              {row.nilai}
+                            </td>
+                            <td className="py-[1.6mm] text-center border-r border-black font-bold">
+                              {getPredikatHuruf(row.nilai)}
+                            </td>
+                            <td className="py-[1.6mm] text-center font-semibold">
+                              {getPredikatLabel(row.nilai)}
+                            </td>
+                          </tr>
+                        ));
+                      })()}
 
                       {/* Nilai Akhir Komposit */}
                       <tr className="bg-[#f1f5f9] border-t-2 border-black font-bold">
