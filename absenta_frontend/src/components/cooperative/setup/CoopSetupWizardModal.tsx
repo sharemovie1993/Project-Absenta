@@ -1677,30 +1677,52 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                   Tambah Baris Kosong
                 </button>
 
-                {existingMemberList.length > 0 && (
-                  <div className="relative inline-flex items-center">
-                    <select
-                      onChange={(e) => {
-                        const selectedId = e.target.value;
-                        if (!selectedId) return;
-                        const member = existingMemberList.find(m => m.id === selectedId);
-                        if (member) {
-                          handleAddMemberFromMaster(member);
-                        }
-                        e.target.value = '';
-                      }}
-                      defaultValue=""
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 border border-indigo-200/60 dark:border-indigo-800/60 transition-colors cursor-pointer outline-hidden"
-                    >
-                      <option value="" disabled>+ Pilih Anggota Terdaftar ({existingMemberList.length})...</option>
-                      {existingMemberList.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'}) - {m.identityNo || m.memberNo}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
+                {(() => {
+                  const existingNiks = new Set(
+                    subledgerMembers
+                      .map((r) => String(r.nik || '').trim().toLowerCase())
+                      .filter((v) => v && v !== '-')
+                  );
+                  const existingNames = new Set(
+                    subledgerMembers
+                      .map((r) => String(r.nama || '').trim().toLowerCase())
+                      .filter(Boolean)
+                  );
+                  const remainingMembers = existingMemberList.filter((m) => {
+                    const idNo = String(m.identityNo || '').trim().toLowerCase();
+                    const memNo = String(m.memberNo || '').trim().toLowerCase();
+                    const mName = String(m.name || '').trim().toLowerCase();
+                    if (idNo && idNo !== '-' && existingNiks.has(idNo)) return false;
+                    if (memNo && memNo !== '-' && existingNiks.has(memNo)) return false;
+                    if (mName && existingNames.has(mName)) return false;
+                    return true;
+                  });
+                  if (remainingMembers.length === 0) return null;
+                  return (
+                    <div className="relative inline-flex items-center">
+                      <select
+                        onChange={(e) => {
+                          const selectedId = e.target.value;
+                          if (!selectedId) return;
+                          const member = remainingMembers.find(m => m.id === selectedId);
+                          if (member) {
+                            handleAddMemberFromMaster(member);
+                          }
+                          e.target.value = '';
+                        }}
+                        defaultValue=""
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 border border-indigo-200/60 dark:border-indigo-800/60 transition-colors cursor-pointer outline-hidden"
+                      >
+                        <option value="" disabled>+ Pilih Anggota Terdaftar ({remainingMembers.length})...</option>
+                        {remainingMembers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'}) - {m.identityNo || m.memberNo}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
