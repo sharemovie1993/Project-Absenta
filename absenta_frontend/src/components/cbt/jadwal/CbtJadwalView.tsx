@@ -90,7 +90,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     'ADMIN_CBT',
   ].includes(roleName);
 
-  const { isOrkestrasi, eventName, lockTeacherScheduling } = useCbtOperationMode();
+  const { isOrkestrasi, isMandiri, eventName, lockTeacherScheduling } = useCbtOperationMode();
   const isTeacherLocked = Boolean(currentGuruId) && isOrkestrasi && lockTeacherScheduling;
 
   const [page, setPage] = useState(1);
@@ -887,10 +887,13 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           const canOpenMonitor = isPrivilegedPanitia || isAssignedProctor || isSubjectTeacherOwner || isSessionUsed;
 
           // KONTROL OPERASIONAL SESI (JEDA, SELESAIKAN, AKTIFKAN, REGENERATE TOKEN):
-          // HANYA Panitia CBT / Admin resmi di tingkat manajemen sekolah.
-          // Di tab Sesi Ujian Kelas Binaan (kacamata Guru), tombol ini MUTLAK DITIADAKAN
-          // bahkan jika guru tersebut kebetulan adalah pengawas ruang pada mapel tersebut.
-          const canControlSession = !readOnly && isPrivilegedPanitia && !guruId;
+          // - Pada Mode Orkestrasi Massal: HANYA Panitia CBT / Admin resmi di tingkat manajemen sekolah.
+          // - Pada Mode Mandiri Harian (KBM Normal): Guru pengampu mapel pemilik soal juga berhak mengontrol
+          //   sesi ujian harian buatannya sendiri.
+          const canControlSession = !readOnly && (
+            (isPrivilegedPanitia && !guruId) ||
+            (isMandiri && isSubjectTeacherOwner)
+          );
 
           // Transfer Nilai ke Rapor: Guru Pengampu Mapel (Sesi Utama maupun Remedial/Susulan) atau Panitia, ketika sesi aktif/selesai & ada peserta
           const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && isSessionUsed;
@@ -1129,6 +1132,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
       currentUserId,
       isPrivilegedPanitia,
       isTeacherLocked,
+      isMandiri,
       onNavigateMonitor,
     ]
   );
@@ -1205,6 +1209,21 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           </div>
           <Badge variant="outline" className="text-[10px] bg-indigo-100 text-indigo-700 border-indigo-300 font-bold">
             Jadwal Terpusat Panitia
+          </Badge>
+        </div>
+      )}
+
+      {/* Info Banner jika sedang berada dalam Mode Mandiri Harian (KBM Normal) */}
+      {Boolean(guruId) && !isTeacherLocked && isMandiri && (
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Sparkles size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>
+              <strong>Mode Ujian Mandiri Harian Aktif ({eventName}):</strong> Anda dapat membuat bank soal dan menjadwalkan ujian harian/kuis untuk kelas binaan secara mandiri.
+            </span>
+          </div>
+          <Badge variant="outline" className="text-[10px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700 font-bold">
+            KBM Normal • Bebas Jadwal
           </Badge>
         </div>
       )}

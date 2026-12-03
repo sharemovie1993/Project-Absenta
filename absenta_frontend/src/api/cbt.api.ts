@@ -594,6 +594,14 @@ export const cbtApi = {
     return res.data?.data as CbtEventItem;
   },
 
+  closeActiveEvent: async () => {
+    const res = await api.post('/cbt/settings/events/close-active');
+    return res.data?.data as {
+      closed_event_name: string | null;
+      active_event: CbtEventItem;
+    };
+  },
+
   rolloverEvent: async (payload: {
     source_event_id: string;
     target_event_id: string;

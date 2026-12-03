@@ -36,6 +36,22 @@ export class CbtSettingsController {
     }
   }
 
+  static async closeActiveEvent(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const result = await CbtSettingsService.closeActiveEvent(tenant_id);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Event massal berhasil ditutup. Sistem kini beroperasi dalam Mode Mandiri Harian (${result.active_event.nama_event}).`,
+        result
+      );
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal menutup event CBT aktif', error);
+    }
+  }
+
   static async deleteEvent(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;

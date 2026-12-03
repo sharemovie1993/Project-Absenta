@@ -175,9 +175,35 @@ export class CbtSettingsService {
     });
   }
 
+  private static buildDefaultMandiriEvent(tpId: string, semester: 'GANJIL' | 'GENAP', isActive = false): CbtEventItem {
+    const now = new Date().toISOString();
+    const semLabel = semester === 'GENAP' ? 'Genap' : 'Ganjil';
+    return {
+      id: `cbt-event-mandiri-${semester.toLowerCase()}-${tpId}`,
+      tahun_pelajaran_id: tpId,
+      nama_event: `Ujian Harian / Mandiri Guru (${semLabel})`,
+      kode_event: `MANDIRI-${semester}`,
+      semester,
+      target_tingkat: [10, 11, 12],
+      suspend_kbm_during_exam: false,
+      tipe_pelaksanaan: 'MANDIRI',
+      keterangan:
+        'Wadah resmi ujian mandiri harian guru untuk kelas binaan (ulangan harian, kuis, sumatif lingkup materi). KBM berjalan normal tanpa orkestrasi panitia.',
+      lock_teacher_scheduling: false,
+      token_refresh_interval: 0,
+      strict_browser_guard: true,
+      tokenless: false,
+      is_active: isActive,
+      created_at: now,
+      updated_at: now,
+    };
+  }
+
   private static generateDefaultEvents(tpId: string): CbtEventItem[] {
     const now = new Date().toISOString();
     return [
+      this.buildDefaultMandiriEvent(tpId, 'GANJIL', false),
+      this.buildDefaultMandiriEvent(tpId, 'GENAP', false),
       {
         id: `cbt-event-asas-ganjil-${tpId}`,
         tahun_pelajaran_id: tpId,
@@ -312,6 +338,14 @@ export class CbtSettingsService {
         : '';
       activeEventId =
         tpEvents.find((e) => e.is_active)?.id ||
+        (activeSemKey
+          ? tpEvents.find(
+              (e) =>
+                e.tipe_pelaksanaan === 'MANDIRI' &&
+                String(e.semester || '').toUpperCase() === activeSemKey
+            )?.id
+          : '') ||
+        tpEvents.find((e) => e.tipe_pelaksanaan === 'MANDIRI')?.id ||
         (activeSemKey ? tpEvents.find((e) => String(e.semester || '').toUpperCase() === activeSemKey)?.id : '') ||
         tpEvents[0]?.id ||
         '';
@@ -716,6 +750,95 @@ export class CbtSettingsService {
     await this.invalidateCbtEngineMetaCache(tenantId, 'active_event_switched');
 
     return { ...this.mapRowToItem(targetRow), is_active: true };
+  }
+
+  /**
+   * Menutup Event Massal (Orkestrasi Panitia) yang sedang aktif dan mengembalikan
+   * sistem ke Event Payung "Ujian Harian / Mandiri Guru" pada Tahun Pelajaran & Semester aktif.
+   * Jika wadah Mandiri belum ada untuk semester berjalan, sistem otomatis membuatkannya.
+   */
+  static async closeActiveEvent(tenantId: string) {
+    const [activeTp, activeSem, currentActiveRow, allTpEvents] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      }),
+      prisma.semester.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { nama_semester: true },
+      }),
+      prisma.cbtEvent.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+      }),
+      prisma.cbtEvent.findMany({
+        where: { tenant_id: tenantId },
+        orderBy: [{ created_at: 'asc' }],
+      }),
+    ]);
+
+    if (!activeTp) {
+      throw new Error('Tidak ditemukan Tahun Pelajaran aktif di sistem.');
+    }
+
+    const semKey: 'GANJIL' | 'GENAP' = String(activeSem?.nama_semester || '')
+      .toUpperCase()
+      .includes('GENAP')
+      ? 'GENAP'
+      : 'GANJIL';
+
+    const closedEventName = currentActiveRow?.nama_event || null;
+
+    // Cari wadah Event Mandiri untuk TP & Semester aktif; buat otomatis bila belum tersedia
+    const existingMandiriRow = allTpEvents.find(
+      (e) =>
+        e.tahun_pelajaran_id === activeTp.id &&
+        e.tipe_pelaksanaan === 'MANDIRI' &&
+        String(e.semester || '').toUpperCase() === semKey
+    );
+
+    let targetMandiriId: string;
+    if (existingMandiriRow) {
+      targetMandiriId = existingMandiriRow.id;
+      await prisma.$transaction([
+        prisma.cbtEvent.updateMany({
+          where: { tenant_id: tenantId },
+          data: { is_active: false },
+        }),
+        prisma.cbtEvent.updateMany({
+          where: { tenant_id: tenantId, id: targetMandiriId },
+          data: {
+            is_active: true,
+            lock_teacher_scheduling: false,
+            suspend_kbm_during_exam: false,
+          },
+        }),
+      ]);
+    } else {
+      const newMandiri = this.buildDefaultMandiriEvent(activeTp.id, semKey, true);
+      targetMandiriId = newMandiri.id;
+      await prisma.$transaction(async (tx) => {
+        await tx.cbtEvent.updateMany({
+          where: { tenant_id: tenantId },
+          data: { is_active: false },
+        });
+        await this.upsertRelationalEvent(tenantId, newMandiri, undefined, tx);
+      });
+    }
+
+    const hydratedRow = await prisma.cbtEvent.findFirst({
+      where: { tenant_id: tenantId, id: targetMandiriId },
+    });
+    const activeEvent = hydratedRow
+      ? this.mapRowToItem(hydratedRow)
+      : this.buildDefaultMandiriEvent(activeTp.id, semKey, true);
+
+    await cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => {});
+    await this.invalidateCbtEngineMetaCache(tenantId, 'active_event_closed_to_mandiri');
+
+    return {
+      closed_event_name: closedEventName,
+      active_event: activeEvent,
+    };
   }
 
   static async deleteEvent(tenantId: string, eventId: string) {

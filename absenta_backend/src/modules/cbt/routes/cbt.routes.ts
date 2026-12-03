@@ -262,6 +262,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtSettingsController.setActiveEvent);
 
+  fastify.post('/settings/events/close-active', {
+    preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
+  }, CbtSettingsController.closeActiveEvent);
+
   fastify.post('/settings/events/rollover', {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtSettingsController.rolloverEvent);

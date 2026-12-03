@@ -20,6 +20,7 @@ import {
   Check,
   ArrowRight,
   School,
+  PowerOff,
 } from 'lucide-react';
 import { Button, Badge } from '@/components/ui';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
@@ -27,6 +28,7 @@ import type { CbtEventItem, CbtTpEventsSummary } from '@/types/cbt.types';
 import { useKelasOptions, useTahunPelajaranOptions } from '@/components/common';
 import { useCbtOperationMode } from '../cbtModeHelper';
 import { CbtEventConfigModal } from './CbtEventConfigModal';
+import useConfirm from '@/hooks/useConfirm';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
@@ -40,6 +42,7 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
   isInsideModal = false,
 }) => {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const { updateActiveEvent } = useCbtOperationMode();
   const { rawList: kelasList = [] } = useKelasOptions();
   const { options: tpOptions = [] } = useTahunPelajaranOptions();
@@ -115,6 +118,42 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
     },
   });
 
+  // Mutation: Close Active Massal Event -> Switch to Mandiri Harian Mode
+  const closeActiveMutation = useMutation({
+    mutationFn: () => cbtApi.closeActiveEvent(),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['cbt-bank-soal-for-teacher-duty'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'], exact: false, refetchType: 'all' });
+      if (res?.active_event) {
+        updateActiveEvent(res.active_event);
+        onSelectEventForOrchestrator?.(res.active_event);
+      }
+      toast.success(
+        `Event massal ditutup. Sistem kini beroperasi dalam Mode Mandiri Harian (${res?.active_event?.nama_event || 'Ujian Harian'}).`
+      );
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menutup event aktif');
+    },
+  });
+
+  const handleCloseActiveEvent = async () => {
+    if (!activeEvent) return;
+    const ok = await confirm({
+      title: 'Tutup Event Massal & Kembali ke Mode Mandiri?',
+      description: `Event "${activeEvent.nama_event}" akan dinonaktifkan dan seluruh bank soal/hasil ujiannya tetap tersimpan aman di arsip. Sistem akan otomatis beralih ke Mode Mandiri Harian (KBM kembali normal & guru mapel bebas membuat bank soal serta jadwal ujian kelas binaannya).`,
+      confirmLabel: 'Ya, Tutup Event Massal',
+      cancelLabel: 'Batal',
+      variant: 'warning',
+    });
+    if (ok) {
+      closeActiveMutation.mutate();
+    }
+  };
+
   // Mutation: Delete Event
   const deleteMutation = useMutation({
     mutationFn: (eventId: string) => cbtApi.deleteEvent(eventId),
@@ -158,13 +197,53 @@ export const CbtEventSettingsTable: React.FC<CbtEventSettingsTableProps> = ({
   return (
     <div className="space-y-3 w-full">
       {/* ── Top Toolbar ── */}
-      <div className="flex items-center justify-between gap-3 pb-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
         {activeEvent ? (
-          <div className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 shadow-2xs">
-            <Sparkles size={12} className="text-emerald-600 dark:text-emerald-400" />
-            <span>
-              Aktif: <strong>{activeEvent.nama_event}</strong> ({activeEvent.kode_event})
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={cn(
+                'px-2.5 py-1 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shadow-2xs',
+                activeEvent.tipe_pelaksanaan === 'MANDIRI'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800 text-purple-800 dark:text-purple-300'
+              )}
+            >
+              {activeEvent.tipe_pelaksanaan === 'MANDIRI' ? (
+                <Unlock size={12} className="text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Sparkles size={12} className="text-purple-600 dark:text-purple-400" />
+              )}
+              <span>
+                Aktif: <strong>{activeEvent.nama_event}</strong> ({activeEvent.kode_event})
+              </span>
+              <span
+                className={cn(
+                  'ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold',
+                  activeEvent.tipe_pelaksanaan === 'MANDIRI'
+                    ? 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'
+                    : 'bg-purple-100 dark:bg-purple-900/70 text-purple-800 dark:text-purple-200'
+                )}
+              >
+                {activeEvent.tipe_pelaksanaan === 'MANDIRI' ? 'Mode Mandiri Harian' : 'Orkestrasi Massal'}
+              </span>
+            </div>
+
+            {activeEvent.tipe_pelaksanaan !== 'MANDIRI' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleCloseActiveEvent}
+                disabled={closeActiveMutation.isPending}
+                className="text-xs h-7 px-2.5 font-bold border-amber-300 dark:border-amber-700 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950 flex items-center gap-1.5 cursor-pointer"
+                title="Tutup event massal ini dan kembalikan sistem ke Mode Mandiri Harian (KBM Normal)"
+              >
+                <PowerOff size={12} />
+                <span>
+                  {closeActiveMutation.isPending ? 'Menutup...' : 'Tutup Event Massal'}
+                </span>
+              </Button>
+            )}
           </div>
         ) : (
           <div className="text-xs text-slate-500 font-semibold">Daftar Event Ujian CBT</div>
