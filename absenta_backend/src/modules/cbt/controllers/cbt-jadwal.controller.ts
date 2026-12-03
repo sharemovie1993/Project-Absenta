@@ -56,13 +56,13 @@ export class CbtJadwalController {
       const { tenant_id } = req.user!;
       const { id } = req.params;
       const parsed = updateJadwalUjianSchema.parse(req.body);
-      const result = await CbtJadwalService.update(tenant_id, id, parsed);
+      const result = await CbtJadwalService.update(tenant_id, id, parsed, req.user);
       return sendResponse(reply, 200, true, 'Jadwal ujian berhasil diperbarui', result);
     } catch (error: any) {
       if (error instanceof z.ZodError) {
         return sendError(reply, 400, error.errors.map((e) => e.message).join(', '));
       }
-      return sendError(reply, 400, error.message || 'Gagal memperbarui jadwal ujian');
+      return sendError(reply, error.statusCode || 400, error.message || 'Gagal memperbarui jadwal ujian');
     }
   }
 

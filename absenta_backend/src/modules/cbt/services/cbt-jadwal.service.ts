@@ -709,9 +709,48 @@ export class CbtJadwalService {
 
   /**
    * Mengupdate Jadwal Ujian
+   * - Panitia CBT / Admin / Kurikulum: bebas mengedit seluruh sesi
+   * - Guru Pengampu Mapel: HANYA diizinkan mengedit sesi Remedial/Susulan (yang dibuat guru sendiri)
+   *   atau sesi DRAFT mandiri; sesi utama hasil orkestrasi Panitia mutlak terkunci.
    */
-  static async update(tenantId: string, id: string, data: any) {
+  static async update(tenantId: string, id: string, data: any, currentUser?: any) {
     const existing = await this.getById(tenantId, id);
+
+    if (currentUser) {
+      const role = String(
+        currentUser.roleName || currentUser.role?.name || currentUser.role || ''
+      ).toUpperCase();
+      const isPrivileged = [
+        'ADMIN',
+        'SUPERADMIN',
+        'KEPALA_SEKOLAH',
+        'WAKIL_KURIKULUM',
+        'KURIKULUM',
+        'PANITIA_CBT',
+        'ADMIN_CBT',
+      ].includes(role);
+
+      if (!isPrivileged) {
+        const existingSec = (existing.setting_keamanan as Record<string, any>) || {};
+        const upperName = String(existing.nama_sesi || '').toUpperCase();
+        const isRemedialOrSusulan = Boolean(
+          existingSec.is_remedial ||
+          existingSec.parent_jadwal_id ||
+          upperName.includes('REMEDIAL') ||
+          upperName.includes('SUSULAN')
+        );
+        const isOrchestratedParent = Boolean(existingSec.event_id) && !isRemedialOrSusulan;
+
+        if (!isRemedialOrSusulan && (isOrchestratedParent || existing.status !== 'DRAFT')) {
+          const err: any = new Error(
+            'Sesi ujian utama/orkestrasi tidak dapat diubah oleh guru. Hanya sesi Remedial/Susulan atau jadwal draft mandiri yang dapat diedit.'
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+    }
+
     const mergedSecurity = data.setting_keamanan
       ? {
           ...((existing.setting_keamanan as Record<string, any>) || {}),

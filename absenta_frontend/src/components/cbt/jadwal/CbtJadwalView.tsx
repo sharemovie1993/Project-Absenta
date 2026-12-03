@@ -48,6 +48,7 @@ import { CbtTransferNilaiModal } from './CbtTransferNilaiModal';
 import { CbtMergeRemedialModal } from './CbtMergeRemedialModal';
 import { CbtRemedialHistoryModal } from './CbtRemedialHistoryModal';
 import { CbtRemedialModal } from './CbtRemedialModal';
+import { CbtEditRemedialModal } from './CbtEditRemedialModal';
 import { CbtProctorMonitoringView } from '../sesi/CbtProctorMonitoringView';
 import { CbtPanitiaOrchestratorView } from './CbtPanitiaOrchestratorView';
 import useConfirm from '@/hooks/useConfirm';
@@ -103,6 +104,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   const [isRemedialModalOpen, setIsRemedialModalOpen] = useState(false);
   const [selectedJadwal, setSelectedJadwal] = useState<CbtJadwalUjian | null>(null);
   const [remedialJadwal, setRemedialJadwal] = useState<CbtJadwalUjian | null>(null);
+  const [editRemedialJadwal, setEditRemedialJadwal] = useState<CbtJadwalUjian | null>(null);
   const [internalMonitorJadwalId, setInternalMonitorJadwalId] = useState<string | null>(null);
   const [isOrchestratorOpen, setIsOrchestratorOpen] = useState(false);
 
@@ -903,13 +905,31 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             (row.status === 'ACTIVE' || row.status === 'COMPLETED') &&
             pesertaCount > 0;
 
-          // Edit & Hapus Jadwal:
-          // - Panitia berhak mengedit/menghapus
+          const upperSessionName = String(row.nama_sesi || '').toUpperCase();
+          const isRemedialOrSusulanRow = Boolean(
+            row._isChildRow ||
+            (row.setting_keamanan as any)?.is_remedial ||
+            (row.setting_keamanan as any)?.parent_jadwal_id ||
+            upperSessionName.includes('REMEDIAL') ||
+            upperSessionName.includes('SUSULAN')
+          );
+
+          // Edit & Hapus Jadwal (Full Panitia Form):
+          // - Panitia berhak mengedit/menghapus seluruh sesi
           // - Guru Mapel pembuat soal HANYA berhak jika sesi MASIH DRAFT MURNI (belum diaktifkan & belum ada peserta)
           const canEditSchedule = !readOnly && (
             isPrivilegedPanitia ||
             (isSubjectTeacherOwner && !isTeacherLocked && row.status === 'DRAFT' && pesertaCount === 0)
           );
+
+          // Edit Sesi Remedial / Susulan (Khusus Guru Pengampu Mapel):
+          // Sesi utama/orkestrasi tetap terkunci dari edit guru; khusus sesi remedial/susulan yang dibuat guru sendiri
+          // diizinkan diedit (tanggal, jam, durasi, nama sesi, kebijakan nilai) meski status sudah ACTIVE/COMPLETED.
+          const canEditRemedialSession =
+            !readOnly &&
+            !canEditSchedule &&
+            isRemedialOrSusulanRow &&
+            (isSubjectTeacherOwner || Boolean(guruId));
 
           return (
             <div className="flex items-center justify-end gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
@@ -960,6 +980,21 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                 >
                   <History size={12} className="mr-1" />
                   <span>Historis</span>
+                </Button>
+              )}
+
+              {/* Edit Sesi Remedial / Susulan khusus Guru Pembuat Sesi */}
+              {canEditRemedialSession && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditRemedialJadwal(row)}
+                  className="text-xs font-semibold h-7 px-2 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 cursor-pointer"
+                  title="Edit Tanggal, Jam, Durasi & Pengaturan Sesi Remedial/Susulan"
+                >
+                  <Edit2 size={12} className="mr-1" />
+                  <span>Edit</span>
                 </Button>
               )}
 
@@ -1276,9 +1311,24 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     <span className="text-slate-600 dark:text-slate-400 font-medium">
                       {item.setting_keamanan?.tokenless ? 'Bebas Token' : `Token: ${item.token_ujian}`}
                     </span>
-                    <span className="text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center gap-1">
-                      Buka Monitor ➔
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditRemedialJadwal(item);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold text-[11px]"
+                        >
+                          <Edit2 size={11} />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      <span className="text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center gap-1">
+                        Buka Monitor ➔
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -1519,6 +1569,28 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                       >
                         <History size={12} className="mr-1" />
                         <span>Historis</span>
+                      </Button>
+                    )}
+
+                    {!readOnly &&
+                      (item._isChildRow ||
+                        Boolean((item.setting_keamanan as any)?.is_remedial) ||
+                        Boolean((item.setting_keamanan as any)?.parent_jadwal_id) ||
+                        String(item.nama_sesi || '').toUpperCase().includes('REMEDIAL') ||
+                        String(item.nama_sesi || '').toUpperCase().includes('SUSULAN')) &&
+                      (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditRemedialJadwal(item);
+                        }}
+                        className="text-xs h-7 px-2 font-bold border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40"
+                      >
+                        <Edit2 size={12} className="mr-1" />
+                        <span>Edit</span>
                       </Button>
                     )}
 
@@ -1830,6 +1902,14 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           isOpen={Boolean(historyRemedialId)}
           onClose={() => setHistoryRemedialId(null)}
           remedialJadwalId={historyRemedialId}
+        />
+      )}
+
+      {editRemedialJadwal && (
+        <CbtEditRemedialModal
+          isOpen={Boolean(editRemedialJadwal)}
+          onClose={() => setEditRemedialJadwal(null)}
+          jadwal={editRemedialJadwal}
         />
       )}
 
