@@ -24,7 +24,10 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from '@/components/hubin/SertifikatPklModernSheets';
-import { Loader2, AlertCircle, SlidersHorizontal } from 'lucide-react';
+import { SertifikatCustomSheet } from '@/components/hubin/sertifikat-editor/SertifikatCustomSheet';
+import { SertifikatTemplateEditorModal } from '@/components/hubin/sertifikat-editor/SertifikatTemplateEditorModal';
+import { createDefaultCustomLayout } from '@/components/hubin/sertifikat-editor/sertifikatLayoutSchema';
+import { Loader2, AlertCircle, SlidersHorizontal, LayoutTemplate } from 'lucide-react';
 import type { LegerStudent } from './LegerStudentTable';
 
 export interface SertifikatPklPrintModalProps {
@@ -57,6 +60,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   const [showLogoSekolah, setShowLogoSekolah] = useState(showLogoKananInitial);
   const [previewTemplateOverride, setPreviewTemplateOverride] = useState<SertifikatTemplateVariant | null>(null);
   const [isTemplateSettingsOpen, setIsTemplateSettingsOpen] = useState(false);
+  const [isVisualEditorOpen, setIsVisualEditorOpen] = useState(false);
   const [settingsRevision, setSettingsRevision] = useState(0);
   const modernContainerRef = useRef<HTMLDivElement>(null);
 
@@ -293,9 +297,33 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     };
   }, [certDetail?.template_config, previewTemplateOverride, settingsRevision, showLogoDaerah, showLogoSekolah]);
 
+  const isCustomLayout = effectiveSettings.templateVariant === 'CUSTOM_LAYOUT';
   const isModernOrCustom =
     effectiveSettings.templateVariant === 'MODERN_NAVY_GOLD' ||
-    effectiveSettings.templateVariant === 'CUSTOM_BLANKO';
+    effectiveSettings.templateVariant === 'CUSTOM_BLANKO' ||
+    isCustomLayout;
+
+  const activeCustomLayout = useMemo(
+    () => effectiveSettings.customLayout || createDefaultCustomLayout('classic'),
+    [effectiveSettings.customLayout]
+  );
+
+  const sharedTenantInfo = useMemo(
+    () => ({
+      name: tenantInfo?.name || certData?.sekolah?.nama,
+      logo_url: tenantInfo?.logo_url || certData?.sekolah?.logo_url,
+      logo_daerah_url: tenantInfo?.logo_daerah_url || certData?.sekolah?.logo_daerah,
+      address: tenantInfo?.address || certData?.sekolah?.alamat,
+      phone: tenantInfo?.phone || certData?.sekolah?.telepon,
+      email: tenantInfo?.email || certData?.sekolah?.email,
+      website: tenantInfo?.website || certData?.sekolah?.website,
+      nama_dinas_atas: tenantInfo?.nama_dinas_atas,
+      nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
+      nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
+      kode_pos: tenantInfo?.kode_pos || certData?.sekolah?.kode_pos,
+    }),
+    [tenantInfo, certData]
+  );
 
   // Handler Download PDF Resmi True WYSIWYG
   const handleDownloadPdf = useCallback(async () => {
@@ -366,21 +394,35 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         { id: 'CLASSIC_FORMAL', label: 'Klasik Formal' },
         { id: 'MODERN_NAVY_GOLD', label: 'Modern Navy-Gold' },
         { id: 'CUSTOM_BLANKO', label: 'Blanko Kustom' },
+        { id: 'CUSTOM_LAYOUT', label: 'Desain Bebas (Editor)' },
       ]}
       selectedTemplate={effectiveSettings.templateVariant}
       onTemplateChange={(id) => setPreviewTemplateOverride(id as SertifikatTemplateVariant)}
       extraActions={
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setIsTemplateSettingsOpen(true)}
-          className="text-xs gap-1.5 h-8 px-2.5 font-semibold"
-          title="Atur template permanen, upload blanko kustom, & margin cetak"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
-          <span>Atur Template</span>
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsVisualEditorOpen(true)}
+            className="text-xs gap-1.5 h-8 px-2.5 font-semibold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+            title="Buka Visual Drag & Drop Template Editor (simpan ke database)"
+          >
+            <LayoutTemplate className="w-3.5 h-3.5" />
+            <span>Editor Template</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsTemplateSettingsOpen(true)}
+            className="text-xs gap-1.5 h-8 px-2.5 font-semibold"
+            title="Atur template permanen, upload blanko kustom, & margin cetak"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Atur Template</span>
+          </Button>
+        </div>
       }
       batchTotal={students.length}
       batchCurrentIndex={currentIndex}
@@ -406,7 +448,39 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           </div>
         )}
 
-        {isModernOrCustom && certData ? (
+        {isCustomLayout && certData ? (
+          <div ref={modernContainerRef} className="flex flex-col gap-10 items-center w-full print:gap-0">
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatCustomSheet
+                page={activeCustomLayout.front}
+                certData={certData}
+                tenantInfo={sharedTenantInfo}
+                settings={effectiveSettings}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+
+            <PrintDocumentSheet
+              orientation="landscape"
+              style={{ padding: 0 }}
+              className="bg-white border-none shadow-2xl print:shadow-none print:m-0 flex items-center justify-center overflow-hidden"
+            >
+              <SertifikatCustomSheet
+                page={activeCustomLayout.back}
+                certData={certData}
+                tenantInfo={sharedTenantInfo}
+                settings={effectiveSettings}
+                periodeMulai={rawMulai}
+                periodeSelesai={rawSelesai}
+              />
+            </PrintDocumentSheet>
+          </div>
+        ) : isModernOrCustom && certData ? (
           <div ref={modernContainerRef} className="flex flex-col gap-10 items-center w-full print:gap-0">
             <PrintDocumentSheet
               orientation="landscape"
@@ -416,19 +490,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               <SertifikatPklModernFrontSheet
                 certData={certData}
                 settings={effectiveSettings}
-                tenantInfo={{
-                  name: tenantInfo?.name || certData.sekolah?.nama,
-                  logo_url: tenantInfo?.logo_url || certData.sekolah?.logo_url,
-                  logo_daerah_url: tenantInfo?.logo_daerah_url || certData.sekolah?.logo_daerah,
-                  address: tenantInfo?.address || certData.sekolah?.alamat,
-                  phone: tenantInfo?.phone || certData.sekolah?.telepon,
-                  email: tenantInfo?.email || certData.sekolah?.email,
-                  website: tenantInfo?.website || certData.sekolah?.website,
-                  nama_dinas_atas: tenantInfo?.nama_dinas_atas,
-                  nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
-                  nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
-                  kode_pos: tenantInfo?.kode_pos || certData.sekolah?.kode_pos,
-                }}
+                tenantInfo={sharedTenantInfo}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -442,19 +504,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               <SertifikatPklModernBackSheet
                 certData={certData}
                 settings={effectiveSettings}
-                tenantInfo={{
-                  name: tenantInfo?.name || certData.sekolah?.nama,
-                  logo_url: tenantInfo?.logo_url || certData.sekolah?.logo_url,
-                  logo_daerah_url: tenantInfo?.logo_daerah_url || certData.sekolah?.logo_daerah,
-                  address: tenantInfo?.address || certData.sekolah?.alamat,
-                  phone: tenantInfo?.phone || certData.sekolah?.telepon,
-                  email: tenantInfo?.email || certData.sekolah?.email,
-                  website: tenantInfo?.website || certData.sekolah?.website,
-                  nama_dinas_atas: tenantInfo?.nama_dinas_atas,
-                  nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
-                  nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
-                  kode_pos: tenantInfo?.kode_pos || certData.sekolah?.kode_pos,
-                }}
+                tenantInfo={sharedTenantInfo}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -719,11 +769,30 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       <PengaturanCetakSertifikatModal
         isOpen={isTemplateSettingsOpen}
         onClose={() => setIsTemplateSettingsOpen(false)}
-        onSaved={() => {
+        currentSettings={effectiveSettings}
+        onSave={() => {
           setPreviewTemplateOverride(null);
           setSettingsRevision((v) => v + 1);
           queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] });
         }}
+        onOpenVisualEditor={() => setIsVisualEditorOpen(true)}
+      />
+    )}
+
+    {isVisualEditorOpen && (
+      <SertifikatTemplateEditorModal
+        isOpen={isVisualEditorOpen}
+        onClose={() => setIsVisualEditorOpen(false)}
+        currentSettings={effectiveSettings}
+        onSaved={() => {
+          setPreviewTemplateOverride('CUSTOM_LAYOUT');
+          setSettingsRevision((v) => v + 1);
+          queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] });
+        }}
+        previewCertData={certData}
+        tenantInfo={sharedTenantInfo}
+        periodeMulai={rawMulai}
+        periodeSelesai={rawSelesai}
       />
     )}
     </>

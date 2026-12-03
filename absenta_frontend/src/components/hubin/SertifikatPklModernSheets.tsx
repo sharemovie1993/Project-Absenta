@@ -632,6 +632,15 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
     throw new Error('Elemen halaman sertifikat tidak ditemukan untuk ekspor PDF.');
   }
 
+  // Temporarily reset CSS zoom on UniversalDocumentModal canvas wrapper to prevent html2canvas kerning overlap
+  const zoomHost =
+    (containerEl.closest('#print-desk-canvas-area') as HTMLElement | null) ||
+    (document.getElementById('print-desk-canvas-area') as HTMLElement | null);
+  const prevZoom = zoomHost ? zoomHost.style.zoom : '';
+  if (zoomHost) {
+    zoomHost.style.zoom = '1';
+  }
+
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
@@ -639,17 +648,23 @@ export async function exportSertifikatDomToPdf(containerEl: HTMLElement): Promis
     compress: true,
   });
 
-  for (let i = 0; i < pages.length; i++) {
-    if (i > 0) doc.addPage('a4', 'landscape');
-    const canvas = await html2canvas(pages[i], {
-      scale: 2.5,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: '#ffffff',
-      logging: false,
-    });
-    const imgData = canvas.toDataURL('image/jpeg', 0.94);
-    doc.addImage(imgData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      if (i > 0) doc.addPage('a4', 'landscape');
+      const canvas = await html2canvas(pages[i], {
+        scale: 2.5,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+      const imgData = canvas.toDataURL('image/jpeg', 0.94);
+      doc.addImage(imgData, 'JPEG', 0, 0, 297, 210, undefined, 'FAST');
+    }
+  } finally {
+    if (zoomHost) {
+      zoomHost.style.zoom = prevZoom;
+    }
   }
 
   return doc;

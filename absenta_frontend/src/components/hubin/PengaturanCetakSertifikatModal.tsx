@@ -23,11 +23,17 @@ import {
 import { Button } from '../ui/Button';
 import { hubinApi } from '../../api/hubin.api';
 import { toast } from 'sonner';
+import type { SertifikatCustomLayout } from './sertifikat-editor/sertifikatLayoutSchema';
 
-export type SertifikatTemplateVariant = 'CLASSIC_FORMAL' | 'MODERN_NAVY_GOLD' | 'CUSTOM_BLANKO';
+export type SertifikatTemplateVariant =
+  | 'CLASSIC_FORMAL'
+  | 'MODERN_NAVY_GOLD'
+  | 'CUSTOM_BLANKO'
+  | 'CUSTOM_LAYOUT';
 
 export interface SertifikatPklPrintSettings {
   templateVariant: SertifikatTemplateVariant;
+  customLayout?: SertifikatCustomLayout;
   accentPrimary: string;
   accentSecondary: string;
   accentGold: string;
@@ -162,6 +168,7 @@ interface PengaturanCetakSertifikatModalProps {
   onClose: () => void;
   currentSettings: SertifikatPklPrintSettings;
   onSave: (newSettings: SertifikatPklPrintSettings) => void;
+  onOpenVisualEditor?: () => void;
   defaultData?: {
     namaSekolah?: string;
     kepalaSekolah?: string;
@@ -178,6 +185,7 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
   onClose,
   currentSettings,
   onSave,
+  onOpenVisualEditor,
   defaultData,
 }) => {
   const [formState, setFormState] = useState<SertifikatPklPrintSettings>(currentSettings);
@@ -301,7 +309,7 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
               <span>Varian Template Desain Sertifikat</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {/* Option 1: CLASSIC_FORMAL */}
               <button
                 type="button"
@@ -377,7 +385,58 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
                   Unggah desain blangko Canva/Corel milik sekolah sendiri.
                 </p>
               </button>
+
+              {/* Option 4: CUSTOM_LAYOUT (Visual Editor) */}
+              <button
+                type="button"
+                onClick={() => handleInputChange('templateVariant', 'CUSTOM_LAYOUT')}
+                className={`text-left p-3.5 rounded-xl border-2 transition-all cursor-pointer relative ${
+                  formState.templateVariant === 'CUSTOM_LAYOUT'
+                    ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15 shadow-xs'
+                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <span className="absolute -top-2 right-2 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[9px] font-bold uppercase tracking-wide flex items-center gap-0.5 shadow-xs">
+                  Visual Editor
+                </span>
+                <div className="h-12 rounded-lg bg-gradient-to-br from-indigo-50 via-white to-violet-50 border border-indigo-300 mb-2.5 flex items-center justify-center text-indigo-600">
+                  <LayoutTemplate size={20} />
+                </div>
+                <div className="text-xs font-bold text-slate-900 dark:text-white">Desain Bebas (JSON)</div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                  Geser & atur posisi bebas tiap elemen di kanvas A4.
+                </p>
+              </button>
             </div>
+
+            {formState.templateVariant === 'CUSTOM_LAYOUT' && (
+              <div className="bg-indigo-50/80 dark:bg-indigo-950/30 rounded-xl p-4 border border-indigo-200 dark:border-indigo-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                    Mode Tata Letak Bebas (Tersimpan di Database Sekolah)
+                  </div>
+                  <p className="text-[11px] text-indigo-700/90 dark:text-indigo-300/90">
+                    {formState.customLayout
+                      ? `Template aktif: "${formState.customLayout.name}" (${formState.customLayout.front.elements.length} elemen depan, ${formState.customLayout.back.elements.length} elemen belakang).`
+                      : 'Belum ada layout kustom tersimpan — buka Visual Editor untuk mulai menyusun atau memuat preset.'}
+                  </p>
+                </div>
+                {onOpenVisualEditor && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      onClose();
+                      onOpenVisualEditor();
+                    }}
+                    className="h-8 px-3 text-xs font-bold gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white"
+                  >
+                    <LayoutTemplate size={14} />
+                    Buka Visual Editor
+                  </Button>
+                )}
+              </div>
+            )}
 
             {/* Panel Kustomisasi Warna & Watermark (Modern & Custom) */}
             {isModernOrCustom && (

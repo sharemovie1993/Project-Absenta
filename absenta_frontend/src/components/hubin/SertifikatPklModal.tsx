@@ -13,7 +13,8 @@ import {
   Building2,
   ShieldCheck,
   UserCheck,
-  SlidersHorizontal 
+  SlidersHorizontal,
+  LayoutTemplate,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { PrintHeader, SendDocumentWaButton } from '../ui/PrintHeader';
@@ -41,6 +42,9 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from './SertifikatPklModernSheets';
+import { SertifikatCustomSheet } from './sertifikat-editor/SertifikatCustomSheet';
+import { SertifikatTemplateEditorModal } from './sertifikat-editor/SertifikatTemplateEditorModal';
+import { createDefaultCustomLayout } from './sertifikat-editor/sertifikatLayoutSchema';
 import { toast } from 'sonner';
 
 interface SertifikatPklModalProps {
@@ -59,11 +63,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const [activeTab, setActiveTab] = useState<'ALL' | 'FRONT' | 'BACK'>('ALL');
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isVisualEditorOpen, setIsVisualEditorOpen] = useState(false);
   const [settings, setSettings] = useState<SertifikatPklPrintSettings>(() => getStoredSertifikatSettings());
   const modernPreviewRef = useRef<HTMLDivElement>(null);
 
+  const isCustomLayout = settings.templateVariant === 'CUSTOM_LAYOUT';
   const isModernOrCustom =
-    settings.templateVariant === 'MODERN_NAVY_GOLD' || settings.templateVariant === 'CUSTOM_BLANKO';
+    settings.templateVariant === 'MODERN_NAVY_GOLD' ||
+    settings.templateVariant === 'CUSTOM_BLANKO' ||
+    isCustomLayout;
+
+  const activeCustomLayout = useMemo(
+    () => settings.customLayout || createDefaultCustomLayout('classic'),
+    [settings.customLayout]
+  );
 
   const showDudiName = settings.showDudiName;
   const showPicName = settings.showPicName;
@@ -385,6 +398,17 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
 
         {/* Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Tombol Buka Visual Template Editor */}
+          <button
+            type="button"
+            onClick={() => setIsVisualEditorOpen(true)}
+            title="Buka Visual Drag & Drop Template Editor (tersimpan ke database)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all border border-violet-500/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25 shadow-sm"
+          >
+            <LayoutTemplate className="w-3.5 h-3.5 shrink-0 text-violet-300" />
+            <span className="hidden sm:inline">Editor Template</span>
+          </button>
+
           {/* Tombol Buka Modal Pengaturan Cetak Lengkap */}
           <button
             type="button"
@@ -520,7 +544,45 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
           </div>
         )}
 
-        {isModernOrCustom ? (
+        {isCustomLayout ? (
+          <div ref={modernPreviewRef} className="flex flex-col items-center gap-8">
+            {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 1: Depan ({activeCustomLayout.name})
+                </span>
+                <div className="shadow-2xl bg-white">
+                  <SertifikatCustomSheet
+                    page={activeCustomLayout.front}
+                    certData={certData}
+                    tenantInfo={tenantInfoForKop}
+                    settings={settings}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              </div>
+            )}
+
+            {(activeTab === 'ALL' || activeTab === 'BACK') && (
+              <div className="flex flex-col items-center gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Halaman 2: Belakang (Transkrip Nilai Kustom)
+                </span>
+                <div className="shadow-2xl bg-white">
+                  <SertifikatCustomSheet
+                    page={activeCustomLayout.back}
+                    certData={certData}
+                    tenantInfo={tenantInfoForKop}
+                    settings={settings}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        ) : isModernOrCustom ? (
           <div ref={modernPreviewRef} className="flex flex-col items-center gap-8">
             {(activeTab === 'ALL' || activeTab === 'FRONT') && (
               <div className="flex flex-col items-center gap-2">
@@ -878,7 +940,34 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       {/* ============================================================ */}
       {createPortal(
         <div id="print-sertifikat-portal" className="hidden">
-          {isModernOrCustom ? (
+          {isCustomLayout ? (
+            <>
+              {(activeTab === 'ALL' || activeTab === 'FRONT') && (
+                <div className="sertifikat-print-page">
+                  <SertifikatCustomSheet
+                    page={activeCustomLayout.front}
+                    certData={certData}
+                    tenantInfo={tenantInfoForKop}
+                    settings={settings}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+              {(activeTab === 'ALL' || activeTab === 'BACK') && (
+                <div className="sertifikat-print-page">
+                  <SertifikatCustomSheet
+                    page={activeCustomLayout.back}
+                    certData={certData}
+                    tenantInfo={tenantInfoForKop}
+                    settings={settings}
+                    periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+                    periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+                  />
+                </div>
+              )}
+            </>
+          ) : isModernOrCustom ? (
             <>
               {(activeTab === 'ALL' || activeTab === 'FRONT') && (
                 <div className="sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden flex items-center justify-center bg-white">
@@ -1143,6 +1232,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
         onClose={() => setIsSettingsOpen(false)}
         currentSettings={settings}
         onSave={updateSettings}
+        onOpenVisualEditor={() => setIsVisualEditorOpen(true)}
         defaultData={{
           namaSekolah: certData.sekolah?.nama,
           kepalaSekolah: certData.sekolah?.kepala_sekolah,
@@ -1153,6 +1243,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
           picJabatan: certData.mitra?.penanggung_jawab_jabatan,
         }}
       />
+
+      {/* Visual Drag & Drop Template Editor */}
+      {isVisualEditorOpen && (
+        <SertifikatTemplateEditorModal
+          isOpen={isVisualEditorOpen}
+          onClose={() => setIsVisualEditorOpen(false)}
+          currentSettings={settings}
+          onSaved={(updated) => updateSettings(updated)}
+          previewCertData={certData}
+          tenantInfo={tenantInfoForKop}
+          periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
+          periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
+        />
+      )}
     </div>
   );
 });
