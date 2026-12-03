@@ -440,7 +440,6 @@ export const useSavingsState = () => {
     onError: (err: unknown) => {
       const errorMsg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal memproses pembayaran terpadu';
       toast.error(errorMsg);
-      throw err;
     }
   });
 
