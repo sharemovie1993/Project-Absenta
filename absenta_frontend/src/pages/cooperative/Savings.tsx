@@ -3,7 +3,7 @@ import { generateImportTemplate } from '@/utils/export.utils';
 import { formatDate } from '@/utils/date.utils';
 import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Wallet, Clock, BookOpen, AlertCircle, Printer, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Users, Zap, Sparkles } from 'lucide-react';
+import { Wallet, Clock, BookOpen, AlertCircle, Printer, ArrowDown, ArrowUp, ChevronDown, ChevronUp, Users, Zap, Sparkles, Calendar, ArrowUpRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Button from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -36,6 +36,7 @@ export interface SavingsProps {
 }
 
 const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
+  const navigate = useNavigate();
   const { isKoperasiFinance, isKoperasiHead, isAdmin, can } = useCapabilities();
   const state = useSavingsState();
 
@@ -310,12 +311,24 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
         <SectionCard fullWidth className="flex flex-col w-full min-w-0 max-w-full border-none shadow-none bg-transparent p-0">
           <div className="space-y-6">
             {isOperator && (
-              <div className="flex items-center justify-between pb-1 overflow-x-auto">
-                <TabSwitcher
-                  tabs={tabOptions}
-                  activeTab={activeTab}
-                  onChange={handleTabChange}
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                <div className="overflow-x-auto">
+                  <TabSwitcher
+                    tabs={tabOptions}
+                    activeTab={activeTab}
+                    onChange={handleTabChange}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/cooperative/accounting?tab=payroll')}
+                  title="Buka Rekap & Posting Potongan Gaji Bulanan"
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-indigo-200/80 dark:border-indigo-800/60 rounded-xl transition-colors cursor-pointer shrink-0"
+                >
+                  <Calendar size={14} />
+                  <span>Potongan Gaji</span>
+                  <ArrowUpRight size={13} className="opacity-70" />
+                </button>
               </div>
             )}
 

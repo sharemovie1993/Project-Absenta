@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Printer, Download, CheckCircle2, Search } from 'lucide-react';
+import { Printer, Download, CheckCircle2, Search, Info, ChevronDown, ChevronUp } from 'lucide-react';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 import { PayrollDeductionsTable } from './PayrollDeductionsTable';
 import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
@@ -66,6 +66,25 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
   const { allowTeacher, allowStudent, allowGeneral } = useAllowedMemberTypes();
   const [memberTypeFilter, setMemberTypeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showGuide, setShowGuide] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('coop_payroll_guide_collapsed') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+
+  const toggleGuide = () => {
+    setShowGuide((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('coop_payroll_guide_collapsed', String(!next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const allowedMemberTypeOptions = useMemo(() => {
     const opts: Array<{ label: string; value: string }> = [];
@@ -100,7 +119,56 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
   }, [payrollData, memberTypeFilter, searchQuery]);
 
   return (
-    <div className="space-y-6 p-4">
+    <div className="space-y-4 p-4">
+      {/* Banner Panduan Alur 2-Tahap Potongan Gaji */}
+      <div className="rounded-2xl border border-indigo-200/80 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 overflow-hidden">
+        <button
+          type="button"
+          onClick={toggleGuide}
+          className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-indigo-50/80 dark:hover:bg-indigo-950/30 transition-colors"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Info size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 truncate">
+              Alur Kerja Potongan Gaji (2 Tahap)
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                isPosted
+                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+              }`}
+            >
+              {isPosted ? 'Sudah Diposting' : 'Belum Diposting'}
+            </span>
+          </div>
+          <span className="text-indigo-500 dark:text-indigo-400 shrink-0">
+            {showGuide ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          </span>
+        </button>
+
+        {showGuide && (
+          <div className="px-4 pb-3.5 pt-1 grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px] leading-relaxed border-t border-indigo-200/50 dark:border-indigo-900/40">
+            <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-indigo-100 dark:border-indigo-900/50">
+              <p className="font-black text-indigo-700 dark:text-indigo-300 mb-0.5">
+                1. Sebelum Gajian — Rekap untuk Bendahara Sekolah
+              </p>
+              <p className="text-slate-600 dark:text-slate-400">
+                Susun &amp; saring daftar tagihan bulan ini, lalu klik <strong>Cetak Laporan</strong> atau <strong>Ekspor Excel</strong> untuk diserahkan ke Bendahara Sekolah. Selama belum diposting, data tabungan &amp; jurnal belum berubah.
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/60 border border-emerald-100 dark:border-emerald-900/50">
+              <p className="font-black text-emerald-700 dark:text-emerald-300 mb-0.5">
+                2. Setelah Dana Cair — Posting Transaksi Massal
+              </p>
+              <p className="text-slate-600 dark:text-slate-400">
+                Begitu dana potongan gaji diterima koperasi, klik <strong>Posting Potongan Gaji</strong> untuk memilih anggota secara selektif serta membukukan simpanan, angsuran pinjaman, dan Jurnal Umum sekaligus.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Filters and Actions Header */}
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 p-5 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 rounded-2xl">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 w-full xl:w-auto flex-1">
