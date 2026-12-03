@@ -271,6 +271,16 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const tabOptions: TabOption[] = useMemo(() => {
     const opts: TabOption[] = [];
 
+    // Khusus Hubin Sertifikat PKL: murni scope supervisi global, tanpa konteks view lain (Wali Kelas, dll.)
+    if (sertifikatPklOnly) {
+      opts.push({
+        id: 'supervisi',
+        label: 'Supervisi Sertifikat PKL',
+        icon: Award,
+      });
+      return opts;
+    }
+
     // Jika dipanggil dari Kaprog view, fokus ke supervisi jurusan
     if (propJurusanId) {
       opts.push({
@@ -298,9 +308,10 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     }
 
     return opts;
-  }, [hasWaliKelas, canSupervise, propJurusanId, propJurusanNama]);
+  }, [sertifikatPklOnly, hasWaliKelas, canSupervise, propJurusanId, propJurusanNama]);
 
   const handleRoleTabChange = useCallback((id: string) => {
+    if (sertifikatPklOnly) return;
     const newTab = id as 'wali_kelas' | 'supervisi';
     setActiveRoleTab(newTab);
 
@@ -310,7 +321,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     } else if (newTab === 'supervisi') {
       toast.info('Beralih ke Mode Supervisi Seluruh Rombel');
     }
-  }, [userKelasId, waliKelasNama]);
+  }, [sertifikatPklOnly, userKelasId, waliKelasNama]);
 
   // ── Centralized System Hooks ──
   const { isJenjangSmk: hookIsSmk } = useJenjang();
