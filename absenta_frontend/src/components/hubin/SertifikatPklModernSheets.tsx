@@ -8,7 +8,11 @@ import {
   getPredikatLabel,
 } from '../../utils/print/modules/pdfSertifikatPkl';
 import { SertifikatPklPrintSettings } from './PengaturanCetakSertifikatModal';
-import { PklSignaturesBlock, resolveActivePklSigners } from './PklSignaturesBlock';
+import {
+  PklSignaturesBlock,
+  resolveActivePklSigners,
+  type PklOrgSignersContext,
+} from './PklSignaturesBlock';
 
 export interface ModernSheetTenantInfo {
   name?: string;
@@ -29,6 +33,7 @@ export interface SertifikatModernRenderProps {
   certData: SertifikatPklPrintData;
   settings: SertifikatPklPrintSettings;
   tenantInfo: ModernSheetTenantInfo;
+  orgSigners?: PklOrgSignersContext;
   periodeMulai?: string | Date | null;
   periodeSelesai?: string | Date | null;
 }
@@ -116,6 +121,7 @@ export const SertifikatPklModernFrontSheet: React.FC<SertifikatModernRenderProps
   certData,
   settings,
   tenantInfo,
+  orgSigners,
   periodeMulai,
   periodeSelesai,
 }) => {
@@ -335,13 +341,17 @@ export const SertifikatPklModernFrontSheet: React.FC<SertifikatModernRenderProps
           </div>
         </div>
 
-        {/* Bottom Signature(s) — mendukung Preset 1/2/3 Pihak & Kustom Manual (maks. 4) */}
+        {/* Bottom Signature(s) — mendukung Preset 1/2/3 Pihak (termasuk Kaprog/Hubin) & Kustom Manual (maks. 4) */}
         <PklSignaturesBlock
           signers={resolveActivePklSigners(settings.sigPreset, settings.customSigners, certData, {
             showDudiName: settings.showDudiName,
             showPicName: settings.showPicName,
             overrideJabatan: settings.overrideJabatan,
             schoolShortTitle,
+            kaprogName: orgSigners?.kaprogName,
+            kaprogNip: orgSigners?.kaprogNip,
+            wakaHubinName: orgSigners?.wakaHubinName,
+            wakaHubinNip: orgSigners?.wakaHubinNip,
           })}
           tanggalTerbit={certData.tanggal_terbit}
           variant="modern"

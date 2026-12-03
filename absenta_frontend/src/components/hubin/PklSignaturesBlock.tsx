@@ -4,6 +4,8 @@ import type { SertifikatPklPrintData } from '../../utils/print/modules/pdfSertif
 export type PklSigPresetId =
   | '1_PIHAK_KEPSEK'
   | '2_PIHAK_KEPSEK_DUDI'
+  | '2_PIHAK_KEPSEK_KAPROG'
+  | '3_PIHAK_KAPROG_KEPSEK_DUDI'
   | '3_PIHAK_HUBIN_KEPSEK_DUDI'
   | 'CUSTOM';
 
@@ -16,6 +18,13 @@ export interface PklCustomSignerSlot {
   showTitimangsa?: boolean;
 }
 
+export interface PklOrgSignersContext {
+  kaprogName?: string;
+  kaprogNip?: string;
+  wakaHubinName?: string;
+  wakaHubinNip?: string;
+}
+
 export const PKL_SIG_PRESETS: Array<{ id: PklSigPresetId; label: string; desc: string }> = [
   {
     id: '1_PIHAK_KEPSEK',
@@ -26,6 +35,16 @@ export const PKL_SIG_PRESETS: Array<{ id: PklSigPresetId; label: string; desc: s
     id: '2_PIHAK_KEPSEK_DUDI',
     label: '2 Pihak (DUDI • Kepsek)',
     desc: 'Pimpinan / PIC DUDI (kiri) & Kepala Sekolah (kanan)',
+  },
+  {
+    id: '2_PIHAK_KEPSEK_KAPROG',
+    label: '2 Pihak (Kepsek • Kaprog)',
+    desc: 'Kepala Sekolah (kiri) & Ketua Program Keahlian (kanan, otomatis per jurusan)',
+  },
+  {
+    id: '3_PIHAK_KAPROG_KEPSEK_DUDI',
+    label: '3 Pihak (DUDI • Kepsek • Kaprog)',
+    desc: 'Pimpinan DUDI, Kepala Sekolah (tengah), & Kaprog (otomatis per jurusan)',
   },
   {
     id: '3_PIHAK_HUBIN_KEPSEK_DUDI',
@@ -47,6 +66,8 @@ export function buildPresetPklSigners(
     showPicName?: boolean;
     overrideJabatan?: string;
     schoolShortTitle?: string;
+    kaprogName?: string;
+    kaprogNip?: string;
     wakaHubinName?: string;
     wakaHubinNip?: string;
   }
@@ -70,13 +91,16 @@ export function buildPresetPklSigners(
       ? certData?.mitra?.penanggung_jawab_nama || certData?.mitra?.instruktur_nama || '( .................................... )'
       : '( .................................... )';
 
+  const isThreeParty =
+    preset === '3_PIHAK_HUBIN_KEPSEK_DUDI' || preset === '3_PIHAK_KAPROG_KEPSEK_DUDI';
+
   const kepsekSlot: PklCustomSignerSlot = {
     id: 'kepsek',
-    headerPrefix: preset === '3_PIHAK_HUBIN_KEPSEK_DUDI' ? 'Mengetahui,' : '',
+    headerPrefix: isThreeParty || preset === '2_PIHAK_KEPSEK_KAPROG' ? 'Mengetahui,' : '',
     roleTitle: schoolTitle,
     personName: kepsekName,
     nip: kepsekNip,
-    showTitimangsa: preset !== '3_PIHAK_HUBIN_KEPSEK_DUDI',
+    showTitimangsa: preset === '1_PIHAK_KEPSEK' || preset === '2_PIHAK_KEPSEK_DUDI',
   };
 
   const dudiSlot: PklCustomSignerSlot = {
@@ -86,6 +110,19 @@ export function buildPresetPklSigners(
     personName: dudiName,
     nip: '',
     showTitimangsa: false,
+  };
+
+  const jurusanLabel =
+    certData?.siswa?.konsentrasi_keahlian || certData?.siswa?.program_keahlian || '';
+  const kaprogSlot: PklCustomSignerSlot = {
+    id: 'kaprog',
+    headerPrefix: '',
+    roleTitle: jurusanLabel
+      ? `Ketua Program Keahlian\n${jurusanLabel},`
+      : 'Ketua Program Keahlian,',
+    personName: options?.kaprogName || 'Ketua Program Keahlian',
+    nip: options?.kaprogNip ? `NIP. ${options.kaprogNip}` : '',
+    showTitimangsa: true,
   };
 
   const hubinSlot: PklCustomSignerSlot = {
@@ -99,6 +136,12 @@ export function buildPresetPklSigners(
 
   if (preset === '2_PIHAK_KEPSEK_DUDI') {
     return [dudiSlot, kepsekSlot];
+  }
+  if (preset === '2_PIHAK_KEPSEK_KAPROG') {
+    return [kepsekSlot, kaprogSlot];
+  }
+  if (preset === '3_PIHAK_KAPROG_KEPSEK_DUDI') {
+    return [dudiSlot, kepsekSlot, kaprogSlot];
   }
   if (preset === '3_PIHAK_HUBIN_KEPSEK_DUDI') {
     return [dudiSlot, kepsekSlot, hubinSlot];
@@ -115,6 +158,8 @@ export function resolveActivePklSigners(
     showPicName?: boolean;
     overrideJabatan?: string;
     schoolShortTitle?: string;
+    kaprogName?: string;
+    kaprogNip?: string;
     wakaHubinName?: string;
     wakaHubinNip?: string;
   }

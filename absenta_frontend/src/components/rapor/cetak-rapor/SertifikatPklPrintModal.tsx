@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { hubinApi } from '@/api/hubin.api';
 import { siswaApi } from '@/api/academic.api';
+import { useDocumentSigners } from '@/hooks/useDocumentSigners';
 import { generateSertifikatSinglePdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
 import {
   PengaturanCetakSertifikatModal,
@@ -134,6 +135,30 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   });
 
   const certDetail = certDetailRes?.data || certDetailRes || null;
+
+  // Resolusi Kaprog & Waka Hubin otomatis dari Struktur Organisasi sesuai Jurusan siswa
+  const resolvedJurusanId =
+    (certDetail as any)?.Siswa?.jurusan_id ||
+    (certDetail as any)?.Siswa?.Jurusan?.id ||
+    (detailSiswa as any)?.jurusan_id ||
+    (detailSiswa as any)?.Jurusan?.id ||
+    (placement as any)?.Siswa?.jurusan_id ||
+    undefined;
+
+  const docSigners = useDocumentSigners({
+    tahunPelajaranId: tahunPelajaranId || undefined,
+    jurusanId: resolvedJurusanId,
+  });
+
+  const orgSigners = useMemo(
+    () => ({
+      kaprogName: docSigners.kaprog?.isAssigned ? docSigners.kaprog.personName : undefined,
+      kaprogNip: docSigners.kaprog?.isAssigned ? docSigners.kaprog.nip : undefined,
+      wakaHubinName: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.personName : undefined,
+      wakaHubinNip: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.nip : undefined,
+    }),
+    [docSigners.kaprog, docSigners.wakaHubin]
+  );
 
   // Index siswa untuk navigasi batch
   const currentIndex = useMemo(() => {
@@ -461,6 +486,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 certData={certData}
                 tenantInfo={sharedTenantInfo}
                 settings={effectiveSettings}
+                orgSigners={orgSigners}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -476,6 +502,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 certData={certData}
                 tenantInfo={sharedTenantInfo}
                 settings={effectiveSettings}
+                orgSigners={orgSigners}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -492,6 +519,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 certData={certData}
                 settings={effectiveSettings}
                 tenantInfo={sharedTenantInfo}
+                orgSigners={orgSigners}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -570,7 +598,10 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             </div>
 
             {/* Blok Bawah: Pas Foto & Tanda Tangan Bipartit / Custom TTD */}
-            {effectiveSettings.sigPreset === 'CUSTOM' || effectiveSettings.sigPreset === '3_PIHAK_HUBIN_KEPSEK_DUDI' ? (
+            {effectiveSettings.sigPreset === 'CUSTOM' ||
+            effectiveSettings.sigPreset === '3_PIHAK_HUBIN_KEPSEK_DUDI' ||
+            effectiveSettings.sigPreset === '3_PIHAK_KAPROG_KEPSEK_DUDI' ||
+            effectiveSettings.sigPreset === '2_PIHAK_KEPSEK_KAPROG' ? (
               <div className="w-full px-[4mm]">
                 <PklSignaturesBlock
                   signers={resolveActivePklSigners(
@@ -581,6 +612,10 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                       showDudiName: effectiveSettings.showDudiName,
                       showPicName: effectiveSettings.showPicName,
                       overrideJabatan: effectiveSettings.overrideJabatan,
+                      kaprogName: orgSigners.kaprogName,
+                      kaprogNip: orgSigners.kaprogNip,
+                      wakaHubinName: orgSigners.wakaHubinName,
+                      wakaHubinNip: orgSigners.wakaHubinNip,
                     }
                   )}
                   tanggalTerbit={certData?.tanggal_terbit || ''}

@@ -16,13 +16,18 @@ import {
 import type { ModernSheetTenantInfo } from '../SertifikatPklModernSheets';
 import type { SertifikatPklPrintSettings } from '../PengaturanCetakSertifikatModal';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
-import { PklSignaturesBlock, resolveActivePklSigners } from '../PklSignaturesBlock';
+import {
+  PklSignaturesBlock,
+  resolveActivePklSigners,
+  type PklOrgSignersContext,
+} from '../PklSignaturesBlock';
 
 export interface SertifikatCustomSheetProps {
   page: SertifikatPageConfig;
   certData: SertifikatPklPrintData;
   tenantInfo: ModernSheetTenantInfo;
   settings: SertifikatPklPrintSettings;
+  orgSigners?: PklOrgSignersContext;
   periodeMulai?: string | Date | null;
   periodeSelesai?: string | Date | null;
   /** Interactive editor mode */
@@ -114,6 +119,7 @@ export const SertifikatCustomSheet: React.FC<SertifikatCustomSheetProps> = ({
   certData,
   tenantInfo,
   settings,
+  orgSigners,
   periodeMulai,
   periodeSelesai,
   editable = false,
@@ -461,6 +467,10 @@ export const SertifikatCustomSheet: React.FC<SertifikatCustomSheetProps> = ({
             showDudiName: settings.showDudiName,
             showPicName: settings.showPicName,
             overrideJabatan: settings.overrideJabatan,
+            kaprogName: orgSigners?.kaprogName,
+            kaprogNip: orgSigners?.kaprogNip,
+            wakaHubinName: orgSigners?.wakaHubinName,
+            wakaHubinNip: orgSigners?.wakaHubinNip,
           }
         );
         return (

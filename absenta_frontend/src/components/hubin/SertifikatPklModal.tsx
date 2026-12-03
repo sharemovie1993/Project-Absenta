@@ -21,6 +21,7 @@ import { PrintHeader, SendDocumentWaButton } from '../ui/PrintHeader';
 import { hubinApi } from '../../api/hubin.api';
 import { getMyTenant } from '../../api/tenants.api';
 import { useAuthStore } from '../../store/authStore';
+import { useDocumentSigners } from '../../hooks/useDocumentSigners';
 import { 
   generateSertifikatPdf, 
   formatTanggalIndonesia, 
@@ -113,6 +114,22 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   });
 
   const pklData = certResponse?.data || certResponse || defaultData;
+
+  const resolvedJurusanId =
+    pklData?.Siswa?.jurusan_id ||
+    pklData?.Siswa?.Jurusan?.id ||
+    defaultData?.Siswa?.jurusan_id ||
+    undefined;
+  const docSigners = useDocumentSigners({ jurusanId: resolvedJurusanId });
+  const orgSigners = useMemo(
+    () => ({
+      kaprogName: docSigners.kaprog?.isAssigned ? docSigners.kaprog.personName : undefined,
+      kaprogNip: docSigners.kaprog?.isAssigned ? docSigners.kaprog.nip : undefined,
+      wakaHubinName: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.personName : undefined,
+      wakaHubinNip: docSigners.wakaHubin?.isAssigned ? docSigners.wakaHubin.nip : undefined,
+    }),
+    [docSigners.kaprog, docSigners.wakaHubin]
+  );
 
   useEffect(() => {
     if (pklData?.template_config && typeof pklData.template_config === 'object') {
@@ -557,6 +574,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     certData={certData}
                     tenantInfo={tenantInfoForKop}
                     settings={settings}
+                    orgSigners={orgSigners}
                     periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />
@@ -593,6 +611,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                   certData={certData}
                   settings={settings}
                   tenantInfo={tenantInfoForKop}
+                  orgSigners={orgSigners}
                   periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                   periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                 />
@@ -949,6 +968,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     certData={certData}
                     tenantInfo={tenantInfoForKop}
                     settings={settings}
+                    orgSigners={orgSigners}
                     periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />
