@@ -13,6 +13,7 @@ import {
   Sparkles,
   Loader2,
   Check,
+  Grid3X3,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Modal } from '@/components/ui/Modal';
@@ -35,6 +36,49 @@ export interface KbmExceptionBackfillModalProps {
 }
 
 type ExceptionStatus = 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+type MatrixCellStatus = 'HADIR' | ExceptionStatus;
+
+const CYCLE_ORDER: MatrixCellStatus[] = ['HADIR', 'SAKIT', 'IZIN', 'ALPA', 'DISPEN'];
+
+const MATRIX_CELL_META: Record<
+  MatrixCellStatus,
+  { short: string; label: string; cellClass: string }
+> = {
+  HADIR: {
+    short: 'H',
+    label: 'Hadir (Default)',
+    cellClass:
+      'bg-emerald-50/70 dark:bg-emerald-950/25 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 font-bold',
+  },
+  SAKIT: {
+    short: 'S',
+    label: 'Sakit',
+    cellClass: 'bg-amber-500 text-white border-amber-500 hover:bg-amber-600 font-black shadow-2xs',
+  },
+  IZIN: {
+    short: 'I',
+    label: 'Izin',
+    cellClass: 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 font-black shadow-2xs',
+  },
+  ALPA: {
+    short: 'A',
+    label: 'Alpa',
+    cellClass: 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700 font-black shadow-2xs',
+  },
+  DISPEN: {
+    short: 'D',
+    label: 'Dispen',
+    cellClass: 'bg-purple-600 text-white border-purple-600 hover:bg-purple-700 font-black shadow-2xs',
+  },
+};
+
+const KEY_TO_STATUS: Record<string, MatrixCellStatus> = {
+  h: 'HADIR',
+  s: 'SAKIT',
+  i: 'IZIN',
+  a: 'ALPA',
+  d: 'DISPEN',
+};
 
 const STATUS_BUTTONS: Array<{
   code: ExceptionStatus;
@@ -60,6 +104,14 @@ function formatIndoDateShort(dateStr: string) {
   });
 }
 
+function formatMatrixDateParts(dateStr: string) {
+  if (!dateStr) return { dayShort: '-', dateShort: '-' };
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  const dayShort = d.toLocaleDateString('id-ID', { weekday: 'short', timeZone: 'UTC' });
+  const dateShort = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  return { dayShort, dateShort };
+}
+
 export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps> = React.memo(({
   isOpen,
   onClose,
@@ -80,6 +132,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
   const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
+  const [step2Mode, setStep2Mode] = useState<'per_date' | 'full_matrix'>('per_date');
   const [exceptionMap, setExceptionMap] = useState<Record<string, ExceptionStatus>>({});
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -192,6 +245,34 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
     });
   };
 
+  const setDirectException = (tanggal: string, siswaId: string, status: MatrixCellStatus) => {
+    const key = `${tanggal}::${siswaId}`;
+    setExceptionMap((prev) => {
+      const next = { ...prev };
+      if (status === 'HADIR') {
+        delete next[key];
+      } else {
+        next[key] = status;
+      }
+      return next;
+    });
+  };
+
+  const cycleException = (tanggal: string, siswaId: string) => {
+    const key = `${tanggal}::${siswaId}`;
+    setExceptionMap((prev) => {
+      const current: MatrixCellStatus = prev[key] || 'HADIR';
+      const nextStatus = CYCLE_ORDER[(CYCLE_ORDER.indexOf(current) + 1) % CYCLE_ORDER.length];
+      const next = { ...prev };
+      if (nextStatus === 'HADIR') {
+        delete next[key];
+      } else {
+        next[key] = nextStatus;
+      }
+      return next;
+    });
+  };
+
   const exceptionsList = useMemo<KbmManualBackfillException[]>(() => {
     const selectedSet = new Set(selectedDates);
     return Object.entries(exceptionMap)
@@ -260,7 +341,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
       isOpen={isOpen}
       onClose={onClose}
       title="Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)"
-      size="4xl"
+      size={step === 2 && step2Mode === 'full_matrix' ? '6xl' : '4xl'}
     >
       <div className="space-y-4">
         {/* Guard Banner */}
@@ -472,32 +553,85 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
         {/* STEP 2: TANDAI PENGECUALIAN NON-HADIR */}
         {step === 2 && (
           <div className="space-y-3">
-            {/* Pill Tanggal */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {selectedDates.map((tgl) => {
-                const cnt = exceptionCountByDate[tgl] || 0;
-                const isActive = activeExceptionDate === tgl;
-                return (
-                  <button
-                    key={tgl}
-                    type="button"
-                    onClick={() => setActiveExceptionDate(tgl)}
-                    className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold shrink-0 flex items-center gap-1.5 cursor-pointer transition-all ${
-                      isActive
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
-                    }`}
-                  >
-                    <span>{formatIndoDateShort(tgl)}</span>
-                    {cnt > 0 && (
-                      <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${isActive ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
-                        {cnt}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            {/* Switcher Mode Tampilan Step 2 + Info Ringkas */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+              <div className="inline-flex p-0.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setStep2Mode('per_date')}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    step2Mode === 'per_date'
+                      ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Calendar size={13} />
+                  <span>Fokus Per Tanggal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep2Mode('full_matrix')}
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    step2Mode === 'full_matrix'
+                      ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Grid3X3 size={13} />
+                  <span>Full Matrix ({selectedDates.length} Tgl)</span>
+                </button>
+              </div>
+
+              {step2Mode === 'full_matrix' ? (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500 dark:text-slate-400 px-1">
+                  <span className="font-bold">Klik sel:</span>
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">H</span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white font-black">S</span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-black">I</span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white font-black">A</span>
+                  <span>→</span>
+                  <span className="px-1.5 py-0.5 rounded bg-purple-600 text-white font-black">D</span>
+                  <span className="hidden md:inline text-slate-400 ml-1">• Tekan tombol H/S/I/A/D saat sel fokus</span>
+                </div>
+              ) : (
+                <div className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400 px-2">
+                  Total ditandai non-hadir:{' '}
+                  <span className="text-rose-600 dark:text-rose-400 font-black">{exceptionsList.length}</span>
+                </div>
+              )}
             </div>
+
+            {/* Pill Tanggal (hanya pada mode Fokus Per Tanggal) */}
+            {step2Mode === 'per_date' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {selectedDates.map((tgl) => {
+                  const cnt = exceptionCountByDate[tgl] || 0;
+                  const isActive = activeExceptionDate === tgl;
+                  return (
+                    <button
+                      key={tgl}
+                      type="button"
+                      onClick={() => setActiveExceptionDate(tgl)}
+                      className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold shrink-0 flex items-center gap-1.5 cursor-pointer transition-all ${
+                        isActive
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                      }`}
+                    >
+                      <span>{formatIndoDateShort(tgl)}</span>
+                      {cnt > 0 && (
+                        <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] font-black ${isActive ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                          {cnt}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Search Siswa */}
             <div className="relative">
@@ -506,58 +640,179 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                 type="text"
                 value={studentSearch}
                 onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Cari nama / NIS siswa yang TIDAK HADIR pada tanggal ini..."
+                placeholder={
+                  step2Mode === 'full_matrix'
+                    ? 'Cari nama / NIS siswa di tabel matrix...'
+                    : 'Cari nama / NIS siswa yang TIDAK HADIR pada tanggal ini...'
+                }
                 className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
               />
             </div>
 
-            {/* Daftar Siswa */}
-            <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-              {loadingStudents ? (
-                <div className="p-6 text-center text-xs text-slate-400">Memuat daftar siswa...</div>
-              ) : filteredStudents.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
-              ) : (
-                filteredStudents.map((st, idx) => {
-                  const currentEx = exceptionMap[`${activeExceptionDate}::${st.siswa_id}`] || null;
-                  return (
-                    <div key={st.siswa_id} className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {idx + 1}. {st.nama_siswa}
+            {/* MODE 1: FOKUS PER TANGGAL */}
+            {step2Mode === 'per_date' ? (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {loadingStudents ? (
+                  <div className="p-6 text-center text-xs text-slate-400">Memuat daftar siswa...</div>
+                ) : filteredStudents.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
+                ) : (
+                  filteredStudents.map((st, idx) => {
+                    const currentEx = exceptionMap[`${activeExceptionDate}::${st.siswa_id}`] || null;
+                    return (
+                      <div key={st.siswa_id} className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {idx + 1}. {st.nama_siswa}
+                          </div>
+                          <div className="text-[10px] font-mono text-slate-400">
+                            NIS: {st.nis || '-'} • Status:{' '}
+                            <span className={currentEx ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
+                              {currentEx || 'HADIR (Default)'}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-[10px] font-mono text-slate-400">
-                          NIS: {st.nis || '-'} • Status:{' '}
-                          <span className={currentEx ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-bold'}>
-                            {currentEx || 'HADIR (Default)'}
-                          </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {STATUS_BUTTONS.map((btn) => {
+                            const active = currentEx === btn.code;
+                            return (
+                              <button
+                                key={btn.code}
+                                type="button"
+                                onClick={() => toggleException(activeExceptionDate, st.siswa_id, btn.code)}
+                                title={`Tandai ${btn.label} (klik lagi untuk kembali ke Hadir)`}
+                                className={`w-7 h-7 rounded-lg border text-[11px] font-black cursor-pointer transition-all ${
+                                  active
+                                    ? btn.activeClass
+                                    : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-400'
+                                }`}
+                              >
+                                {btn.short}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {STATUS_BUTTONS.map((btn) => {
-                          const active = currentEx === btn.code;
+                    );
+                  })
+                )}
+              </div>
+            ) : (
+              /* MODE 2: FULL MATRIX (SEMUA TANGGAL — CLICK CYCLE H → S → I → A → D → H) */
+              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden bg-white dark:bg-slate-950">
+                {loadingStudents ? (
+                  <div className="p-8 text-center text-xs text-slate-400">Memuat daftar siswa...</div>
+                ) : filteredStudents.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
+                ) : (
+                  <div className="max-h-[420px] overflow-auto">
+                    <table className="w-max min-w-full border-collapse text-xs">
+                      <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                        <tr>
+                          <th className="sticky left-0 z-30 bg-slate-100 dark:bg-slate-900 px-3 py-2 text-left text-[10px] font-black uppercase tracking-wider text-slate-500 border-r border-slate-200 dark:border-slate-800 min-w-[210px] max-w-[250px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                            Siswa ({filteredStudents.length})
+                          </th>
+                          {selectedDates.map((tgl) => {
+                            const { dayShort, dateShort } = formatMatrixDateParts(tgl);
+                            const cnt = exceptionCountByDate[tgl] || 0;
+                            return (
+                              <th
+                                key={tgl}
+                                title={formatIndoDateShort(tgl)}
+                                className="px-1.5 py-1.5 text-center border-r border-slate-200/80 dark:border-slate-800 min-w-[54px]"
+                              >
+                                <div className="text-[10px] font-black text-slate-700 dark:text-slate-200 leading-tight whitespace-nowrap">
+                                  {dateShort}
+                                </div>
+                                <div className="text-[9px] font-bold text-slate-400 flex items-center justify-center gap-1 mt-0.5">
+                                  <span>{dayShort}</span>
+                                  {cnt > 0 && (
+                                    <span className="px-1 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-black text-[8.5px]">
+                                      {cnt}
+                                    </span>
+                                  )}
+                                </div>
+                              </th>
+                            );
+                          })}
+                          <th className="px-2.5 py-2 text-center text-[10px] font-black uppercase tracking-wider text-slate-500 min-w-[60px]">
+                            Non-H
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {filteredStudents.map((st, idx) => {
+                          let studentNonHadir = 0;
+                          selectedDates.forEach((tgl) => {
+                            if (exceptionMap[`${tgl}::${st.siswa_id}`]) studentNonHadir += 1;
+                          });
+                          const isEven = idx % 2 === 1;
+                          const stickyRowBg = isEven
+                            ? 'bg-slate-50 dark:bg-slate-900/90'
+                            : 'bg-white dark:bg-slate-950';
+
                           return (
-                            <button
-                              key={btn.code}
-                              type="button"
-                              onClick={() => toggleException(activeExceptionDate, st.siswa_id, btn.code)}
-                              title={`Tandai ${btn.label} (klik lagi untuk kembali ke Hadir)`}
-                              className={`w-7 h-7 rounded-lg border text-[11px] font-black cursor-pointer transition-all ${
-                                active
-                                  ? btn.activeClass
-                                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 hover:border-slate-400'
-                              }`}
+                            <tr
+                              key={st.siswa_id}
+                              className={`${stickyRowBg} hover:bg-indigo-50/30 dark:hover:bg-indigo-950/20 transition-colors`}
                             >
-                              {btn.short}
-                            </button>
+                              <td
+                                className={`sticky left-0 z-10 ${stickyRowBg} px-3 py-1.5 border-r border-slate-200 dark:border-slate-800 min-w-[210px] max-w-[250px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]`}
+                              >
+                                <div className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                                  {idx + 1}. {st.nama_siswa}
+                                </div>
+                                <div className="text-[9.5px] font-mono text-slate-400 truncate">
+                                  {st.nis || '-'}
+                                </div>
+                              </td>
+                              {selectedDates.map((tgl) => {
+                                const status: MatrixCellStatus = exceptionMap[`${tgl}::${st.siswa_id}`] || 'HADIR';
+                                const meta = MATRIX_CELL_META[status];
+                                return (
+                                  <td
+                                    key={tgl}
+                                    className="px-1 py-1 text-center border-r border-slate-100 dark:border-slate-800/70"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => cycleException(tgl, st.siswa_id)}
+                                      onKeyDown={(e) => {
+                                        const lower = e.key.toLowerCase();
+                                        if (KEY_TO_STATUS[lower]) {
+                                          e.preventDefault();
+                                          setDirectException(tgl, st.siswa_id, KEY_TO_STATUS[lower]);
+                                        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                                          e.preventDefault();
+                                          setDirectException(tgl, st.siswa_id, 'HADIR');
+                                        }
+                                      }}
+                                      title={`${st.nama_siswa} • ${formatIndoDateShort(tgl)}: ${meta.label} (Klik untuk ganti)`}
+                                      className={`w-8 h-7 rounded-lg border text-[11px] transition-all cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-indigo-500/50 ${meta.cellClass}`}
+                                    >
+                                      {meta.short}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                              <td className="px-2 py-1 text-center">
+                                {studentNonHadir > 0 ? (
+                                  <span className="inline-flex items-center justify-center min-w-[22px] px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                                    {studentNonHadir}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-bold text-emerald-500">✓</span>
+                                )}
+                              </td>
+                            </tr>
                           );
                         })}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
