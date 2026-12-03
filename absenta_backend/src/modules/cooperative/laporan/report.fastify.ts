@@ -30,6 +30,9 @@ const payrollQuerySchema = z.object({
 const payrollActionBodySchema = z.object({
     month: z.coerce.number().int().min(1).max(12, 'Bulan harus antara 1 sampai 12'),
     year: z.coerce.number().int().min(2020).max(2100, 'Tahun tidak valid'),
+    includedMemberNos: z.array(z.string().min(1)).optional(),
+    includedCategoryCodes: z.array(z.string().min(1)).optional(),
+    includeLoans: z.boolean().optional(),
 });
 
 const inventoryStockQuerySchema = z.object({
@@ -218,7 +221,18 @@ export default async function reportRoutes(fastify: any) {
             const tenantId = getTenantId(req);
             const body = payrollActionBodySchema.parse(req.body);
             const idempotencyKey = (req.headers['idempotency-key'] || req.headers['x-idempotency-key']) as string | undefined;
-            const result = await ReportService.postPayrollDeductions(tenantId, body.month, body.year, req.user?.id, idempotencyKey);
+            const result = await ReportService.postPayrollDeductions(
+                tenantId,
+                body.month,
+                body.year,
+                req.user?.id,
+                idempotencyKey,
+                {
+                    includedMemberNos: body.includedMemberNos,
+                    includedCategoryCodes: body.includedCategoryCodes,
+                    includeLoans: body.includeLoans,
+                }
+            );
             broadcastCoopAccounting(req, 'PAYROLL_POSTED', { month: body.month, year: body.year, grandTotal: (result as any)?.grandTotal });
             return reply.send(result);
         } catch (error: any) {

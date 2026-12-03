@@ -48,6 +48,12 @@ const PayrollDeductionsPrintModal = lazy(() =>
         default: module.PayrollDeductionsPrintModal
     }))
 );
+const PayrollPostPreviewModal = lazy(() =>
+    import('../../components/cooperative/accounting/PayrollPostPreviewModal').then(module => ({
+        default: module.PayrollPostPreviewModal
+    }))
+);
+import type { PayrollPostConfirmPayload } from '../../components/cooperative/accounting/PayrollPostPreviewModal';
 const PayrollDeductionsSection = lazy(() => import('../../components/cooperative/accounting/PayrollDeductionsSection').then(m => ({ default: m.PayrollDeductionsSection })));
 
 interface SubscriptionWithFeatures {
@@ -280,7 +286,13 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
     }, [isConnected, queryClient, subscribe, unsubscribe]);
 
     const postPayrollMutation = useMutation({
-        mutationFn: async (payload: { month: number; year: number }) => {
+        mutationFn: async (payload: {
+            month: number;
+            year: number;
+            includedMemberNos?: string[];
+            includedCategoryCodes?: string[];
+            includeLoans?: boolean;
+        }) => {
             const res = await api.post('/cooperative/reports/payroll-deductions/post', payload, {
                 headers: {
                     'Idempotency-Key': crypto.randomUUID()
@@ -289,7 +301,7 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
             return res.data;
         },
         onSuccess: () => {
-            toast.success('Potongan gaji massal berhasil diposting!');
+            toast.success('Potongan gaji berhasil diposting!');
             setShowPostConfirm(false);
             invalidateAccountingCaches(queryClient);
         },
@@ -301,8 +313,12 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
     });
     const postingLoading = postPayrollMutation.isPending;
 
-    const handlePostPayroll = useCallback(async () => {
-        await postPayrollMutation.mutateAsync({ month: selectedMonth, year: selectedYear });
+    const handlePostPayroll = useCallback(async (selection?: PayrollPostConfirmPayload) => {
+        await postPayrollMutation.mutateAsync({
+            month: selectedMonth,
+            year: selectedYear,
+            ...(selection || {}),
+        });
     }, [selectedMonth, selectedYear, postPayrollMutation]);
 
     const cancelPayrollMutation = useMutation({
@@ -658,47 +674,24 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
                 )}
             </Suspense>
 
-            {/* Modal Konfirmasi Posting Potongan Gaji */}
-            <Modal
-                isOpen={showPostConfirm}
-                onClose={() => setShowPostConfirm(false)}
-                title="Konfirmasi Posting Potongan Gaji Massal"
-            >
-                <div className="space-y-4 text-slate-700 dark:text-slate-300">
-                    <div className="flex items-start gap-3 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-700 dark:text-amber-400">
-                        <AlertCircle className="shrink-0 mt-0.5" size={16} />
-                        <div className="text-xs font-semibold leading-relaxed">
-                            <p className="font-bold uppercase tracking-wider text-[10px]">PENTING:</p>
-                            Aksi ini akan mencatat transaksi setoran <b>Simpanan Wajib & Lainnya</b> serta <b>Angsuran Pinjaman</b> secara otomatis untuk seluruh {payrollData.length} anggota aktif pada bulan <b>{indonesianMonths[selectedMonth - 1]} {selectedYear}</b> ke dalam database, serta membukukan jurnal akuntansinya.
-                        </div>
-                    </div>
-                    <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-500">
-                        Pastikan Anda telah memeriksa kebenaran data pada tabel potongan sebelum melanjutkan. Transaksi yang telah diposting tidak dapat diubah secara manual satu per satu secara langsung.
-                    </p>
-                    <div className="flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                        <Button
-                            type="button"
-                            aria-label="Batal Posting"
-                            variant="toolbarOutline"
-                            size="toolbar"
-                            onClick={() => setShowPostConfirm(false)}
-                            disabled={postingLoading}
-                        >
-                            Batal
-                        </Button>
-                        <Button
-                            type="button"
-                            aria-label="Posting Sekarang"
-                            variant="toolbarPrimary"
-                            size="toolbar"
-                            onClick={handlePostPayroll}
-                            isLoading={postingLoading}
-                        >
-                            Posting Sekarang
-                        </Button>
-                    </div>
-                </div>
-            </Modal>
+            {/* Modal Pratinjau & Seleksi Posting Potongan Gaji */}
+            <Suspense fallback={null}>
+                {showPostConfirm && (
+                    <PayrollPostPreviewModal
+                        isOpen={showPostConfirm}
+                        onClose={() => setShowPostConfirm(false)}
+                        monthLabel={indonesianMonths[selectedMonth - 1] || 'Januari'}
+                        year={selectedYear}
+                        payrollData={payrollData}
+                        savingCategories={savingCategories}
+                        initialVisibleColumns={visibleColumns}
+                        hasLoans={hasLoans}
+                        initialShowLoans={showLoans}
+                        postingLoading={postingLoading}
+                        onConfirmPost={handlePostPayroll}
+                    />
+                )}
+            </Suspense>
 
             {/* Modal Konfirmasi Batalkan Posting Potongan Gaji */}
             <Modal

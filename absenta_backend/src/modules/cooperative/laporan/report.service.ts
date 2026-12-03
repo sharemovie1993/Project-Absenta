@@ -822,8 +822,19 @@ export class ReportService {
         };
     }
 
-    /** Memproses posting potongan gaji bulanan secara massal */
-    static async postPayrollDeductions(tenantId: string, month: number, year: number, operatorUserId?: string, idempotencyKey?: string) {
+    /** Memproses posting potongan gaji bulanan secara massal atau selektif */
+    static async postPayrollDeductions(
+        tenantId: string,
+        month: number,
+        year: number,
+        operatorUserId?: string,
+        idempotencyKey?: string,
+        options?: {
+            includedMemberNos?: string[];
+            includedCategoryCodes?: string[];
+            includeLoans?: boolean;
+        }
+    ) {
         if (idempotencyKey && idempotencyCache.has(idempotencyKey)) {
             appLogger.info({ idempotencyKey, tenantId, month, year }, '[PAYROLL] Returning cached post result');
             return idempotencyCache.get(idempotencyKey)!.data;
@@ -875,19 +886,39 @@ export class ReportService {
                 savingTotals[cat.code] = 0;
             });
 
-            // Loop untuk setiap anggota (Potongan Gaji khusus Guru & Staf internal)
-            const eligiblePayrollItems = report.data.filter(
-                (item: any) => item.memberType === 'TEACHER' || item.memberType === 'STAFF'
-            );
-            for (const item of (eligiblePayrollItems.length > 0 ? eligiblePayrollItems : report.data)) {
+            // Tentukan anggota target (selektif jika includedMemberNos dikirim; default hanya Guru & Staf internal)
+            const hasExplicitMembers = Array.isArray(options?.includedMemberNos);
+            const includedMemberSet = hasExplicitMembers
+                ? new Set(options!.includedMemberNos!.map((m) => String(m).trim()))
+                : null;
+            const hasExplicitCategories = Array.isArray(options?.includedCategoryCodes);
+            const includedCategorySet = hasExplicitCategories
+                ? new Set(options!.includedCategoryCodes!.map((c) => String(c).toUpperCase().trim()))
+                : null;
+            const shouldIncludeLoans = options?.includeLoans !== false;
+
+            const targetPayrollItems = hasExplicitMembers
+                ? report.data.filter((item: any) => includedMemberSet!.has(String(item.memberNo).trim()))
+                : report.data.filter(
+                    (item: any) => item.memberType === 'TEACHER' || item.memberType === 'STAFF'
+                );
+
+            if (targetPayrollItems.length === 0) {
+                throw new Error('Tidak ada anggota terpilih yang memenuhi syarat untuk diposting potongan gaji.');
+            }
+
+            for (const item of targetPayrollItems) {
                 const member = await tx.member.findFirst({
                     where: { memberNo: item.memberNo, tenantId }
                 });
                 if (!member) continue;
 
-                // A. Proses Simpanan
+                // A. Proses Simpanan (patuh pada includedCategoryCodes jika disediakan)
                 for (const [catCode, amount] of Object.entries(item.savings)) {
                     if (amount <= 0) continue;
+                    if (includedCategorySet && !includedCategorySet.has(String(catCode).toUpperCase().trim())) {
+                        continue;
+                    }
 
                     // Cari rekening simpanan anggota untuk kategori ini
                     let saving = await tx.saving.findFirst({
@@ -926,8 +957,8 @@ export class ReportService {
                     grandTotalDeductions += amount;
                 }
 
-                // B. Proses Pinjaman (jika ada cicilan bulan ini)
-                if (item.loan.installmentNo && (item.loan.pokok > 0 || item.loan.jasa > 0)) {
+                // B. Proses Pinjaman (jika includeLoans aktif dan ada cicilan bulan ini)
+                if (shouldIncludeLoans && item.loan.installmentNo && (item.loan.pokok > 0 || item.loan.jasa > 0)) {
                     const installments = await tx.installment.findMany({
                         where: {
                             loan: { memberId: member.id, status: 'APPROVED' },
