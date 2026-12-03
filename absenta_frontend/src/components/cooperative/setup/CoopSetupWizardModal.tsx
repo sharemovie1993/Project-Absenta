@@ -580,37 +580,69 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
   };
 
   const handleSubledgerRowChange = (index: number, field: keyof SubledgerMemberImport, val: any) => {
-    setSubledgerMembers(prev => prev.map((row, idx) => {
-      if (idx === index) {
-        // Otomatis lengkapi NIK dan No HP jika nama cocok dengan anggota terdaftar
-        if (field === 'nama') {
-          const matched = existingMemberList.find(m => m.name.toLowerCase() === String(val).toLowerCase().trim());
-          if (matched) {
-            return {
-              ...row,
-              nama: matched.name,
-              nik: matched.identityNo || matched.memberNo || row.nik,
-              phone: (matched.phone && matched.phone !== '-') ? matched.phone : row.phone,
-            };
-          }
-        } else if (field === 'nik') {
-          const matched = existingMemberList.find(m => 
-            (m.identityNo && m.identityNo.toLowerCase() === String(val).toLowerCase().trim()) ||
-            (m.memberNo && m.memberNo.toLowerCase() === String(val).toLowerCase().trim())
-          );
-          if (matched) {
-            return {
-              ...row,
-              nik: matched.identityNo || matched.memberNo,
-              nama: matched.name || row.nama,
-              phone: (matched.phone && matched.phone !== '-') ? matched.phone : row.phone,
-            };
+    setSubledgerMembers(prev => {
+      const normalizedVal = String(val || '').trim().toLowerCase();
+
+      // Guard anti-duplikat saat memilih/mengetik anggota dari master pada baris lain
+      if ((field === 'nama' || field === 'nik') && normalizedVal && normalizedVal !== '-') {
+        const matched = field === 'nama'
+          ? existingMemberList.find(m => m.name.toLowerCase() === normalizedVal)
+          : existingMemberList.find(m =>
+              (m.identityNo && m.identityNo.toLowerCase() === normalizedVal) ||
+              (m.memberNo && m.memberNo.toLowerCase() === normalizedVal)
+            );
+
+        if (matched) {
+          const matchedName = matched.name.trim().toLowerCase();
+          const matchedId = String(matched.identityNo || matched.memberNo || '').trim().toLowerCase();
+          const dupIdx = prev.findIndex((r, rIdx) => {
+            if (rIdx === index) return false;
+            const rName = String(r.nama || '').trim().toLowerCase();
+            const rNik = String(r.nik || '').trim().toLowerCase();
+            return (
+              (matchedName && rName === matchedName) ||
+              (matchedId && matchedId !== '-' && rNik === matchedId)
+            );
+          });
+          if (dupIdx !== -1) {
+            toast.error(`Anggota "${matched.name}" sudah ada di baris #${dupIdx + 1}`);
+            return prev;
           }
         }
-        return { ...row, [field]: val };
       }
-      return row;
-    }));
+
+      return prev.map((row, idx) => {
+        if (idx === index) {
+          // Otomatis lengkapi NIK dan No HP jika nama cocok dengan anggota terdaftar
+          if (field === 'nama') {
+            const matched = existingMemberList.find(m => m.name.toLowerCase() === normalizedVal);
+            if (matched) {
+              return {
+                ...row,
+                nama: matched.name,
+                nik: matched.identityNo || matched.memberNo || row.nik,
+                phone: (matched.phone && matched.phone !== '-') ? matched.phone : row.phone,
+              };
+            }
+          } else if (field === 'nik') {
+            const matched = existingMemberList.find(m => 
+              (m.identityNo && m.identityNo.toLowerCase() === normalizedVal) ||
+              (m.memberNo && m.memberNo.toLowerCase() === normalizedVal)
+            );
+            if (matched) {
+              return {
+                ...row,
+                nik: matched.identityNo || matched.memberNo,
+                nama: matched.name || row.nama,
+                phone: (matched.phone && matched.phone !== '-') ? matched.phone : row.phone,
+              };
+            }
+          }
+          return { ...row, [field]: val };
+        }
+        return row;
+      });
+    });
   };
 
   const handlePullAllExistingMembers = () => {
@@ -1445,21 +1477,46 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                 </div>
               )}
 
-              {/* Datalists for autocomplete */}
-              <datalist id="subledger-member-options">
-                {existingMemberList.map((m) => (
-                  <option key={m.id} value={m.name}>
-                    {m.identityNo ? `[${m.identityNo}] ` : ''}({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'}) - {m.phone || 'No HP -'}
-                  </option>
-                ))}
-              </datalist>
-              <datalist id="subledger-nik-options">
-                {existingMemberList.map((m) => (
-                  <option key={m.id} value={m.identityNo || m.memberNo}>
-                    {m.name} ({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'})
-                  </option>
-                ))}
-              </datalist>
+              {/* Datalists for autocomplete (Hanya menampilkan anggota yang belum masuk ke tabel) */}
+              {(() => {
+                const usedNiks = new Set(
+                  subledgerMembers
+                    .map((r) => String(r.nik || '').trim().toLowerCase())
+                    .filter((v) => v && v !== '-')
+                );
+                const usedNames = new Set(
+                  subledgerMembers
+                    .map((r) => String(r.nama || '').trim().toLowerCase())
+                    .filter(Boolean)
+                );
+                const availableOptions = existingMemberList.filter((m) => {
+                  const idNo = String(m.identityNo || '').trim().toLowerCase();
+                  const memNo = String(m.memberNo || '').trim().toLowerCase();
+                  const mName = String(m.name || '').trim().toLowerCase();
+                  if (idNo && idNo !== '-' && usedNiks.has(idNo)) return false;
+                  if (memNo && memNo !== '-' && usedNiks.has(memNo)) return false;
+                  if (mName && usedNames.has(mName)) return false;
+                  return true;
+                });
+                return (
+                  <>
+                    <datalist id="subledger-member-options">
+                      {availableOptions.map((m) => (
+                        <option key={m.id} value={m.name}>
+                          {m.identityNo ? `[${m.identityNo}] ` : ''}({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'}) - {m.phone || 'No HP -'}
+                        </option>
+                      ))}
+                    </datalist>
+                    <datalist id="subledger-nik-options">
+                      {availableOptions.map((m) => (
+                        <option key={m.id} value={m.identityNo || m.memberNo}>
+                          {m.name} ({m.type === 'STUDENT' ? 'Siswa' : m.type === 'TEACHER' ? 'Guru' : 'Umum'})
+                        </option>
+                      ))}
+                    </datalist>
+                  </>
+                );
+              })()}
 
               {/* Subledger Totals Summary Box (Dinamis sesuai Saving Category aktif) */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
