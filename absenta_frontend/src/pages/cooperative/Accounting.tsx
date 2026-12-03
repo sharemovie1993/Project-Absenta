@@ -362,9 +362,15 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
         return sum;
     }, [savingCategories, visibleColumns, hasLoans, showLoans]);
 
-    const handleExportExcel = useCallback(() => {
+    const handleExportExcel = useCallback((filteredData?: PayrollItem[]) => {
         setIsExporting(true);
         try {
+            const targetData = filteredData && filteredData.length > 0 ? filteredData : (payrollData || []);
+            if (targetData.length === 0) {
+                toast.error('Tidak ada data potongan gaji untuk diekspor.');
+                return;
+            }
+
             const monthName = indonesianMonths[selectedMonth - 1]?.toUpperCase() || 'JANUARI';
             const currentCoopName = coopSettings?.cooperative_name || 'KOPERASI SEKOLAH';
             
@@ -387,11 +393,13 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
                     } else {
                         headerRow1.push('');
                     }
-                    headerRow2.push(cat.name.replace('Simpanan', '').trim().toUpperCase());
-                    cols.push({ wch: 15 });
+                    headerRow2.push(cat.name.replace(/^Simpanan\s+/i, '').trim().toUpperCase());
+                    cols.push({ wch: 16 });
                     colIdx++;
                 });
-                merges.push({ s: { r: 4, c: startCol }, e: { r: 4, c: colIdx - 1 } });
+                if (colIdx - 1 > startCol) {
+                    merges.push({ s: { r: 4, c: startCol }, e: { r: 4, c: colIdx - 1 } });
+                }
             }
             
             // Pinjaman Angsuran group
@@ -408,40 +416,47 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
             headerRow2.push('');
             cols.push({ wch: 18 });
             
-            // Merge rows 4 and 5 for double header format
+            // Merge title rows & rows 4-5 for double header format
+            merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: colIdx } });
+            merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: colIdx } });
+            merges.push({ s: { r: 2, c: 0 }, e: { r: 2, c: colIdx } });
             merges.push({ s: { r: 4, c: 0 }, e: { r: 5, c: 0 } }); 
             merges.push({ s: { r: 4, c: 1 }, e: { r: 5, c: 1 } }); 
             merges.push({ s: { r: 4, c: colIdx }, e: { r: 5, c: colIdx } }); 
             
             // Build rows data
-            const rowData = payrollData?.map((item, idx) => {
-                const row: (string | number | null)[] = [idx + 1, item.name.toUpperCase()];
+            const rowData = targetData.map((item, idx) => {
+                const row: (string | number | null)[] = [idx + 1, (item.name || '').toUpperCase()];
                 
                 activeCats?.forEach(cat => {
-                    row.push(item.savings[cat.code] || null);
+                    const val = Number(item.savings?.[cat.code] || 0);
+                    row.push(val > 0 ? val : null);
                 });
                 if (hasLoans && showLoans) {
-                    row.push(item.loan.installmentNo || null);
-                    row.push(item.loan.pokok || null);
-                    row.push(item.loan.jasa || null);
+                    row.push(item.loan?.installmentNo || null);
+                    row.push(Number(item.loan?.pokok || 0) || null);
+                    row.push(Number(item.loan?.jasa || 0) || null);
                 }
                 row.push(calculateItemTotal(item));
                 return row;
-            }) || [];
+            });
             
             // Build totals row
             const totalRow: (string | number | null)[] = ['JUMLAH', ''];
             activeCats?.forEach(cat => {
-                const colTotal = payrollData.reduce((acc, curr) => acc + (Number(curr.savings[cat.code]) || 0), 0);
+                const colTotal = targetData.reduce((acc, curr) => acc + (Number(curr.savings?.[cat.code]) || 0), 0);
                 totalRow.push(colTotal);
             });
             if (hasLoans && showLoans) {
-                const totalPokok = payrollData.reduce((acc, curr) => acc + curr.loan.pokok, 0);
-                const totalJasa = payrollData.reduce((acc, curr) => acc + curr.loan.jasa, 0);
+                const totalPokok = targetData.reduce((acc, curr) => acc + Number(curr.loan?.pokok || 0), 0);
+                const totalJasa = targetData.reduce((acc, curr) => acc + Number(curr.loan?.jasa || 0), 0);
                 totalRow.push('', totalPokok, totalJasa);
             }
-            const grandTotal = payrollData.reduce((acc, curr) => acc + calculateItemTotal(curr), 0);
+            const grandTotal = targetData.reduce((acc, curr) => acc + calculateItemTotal(curr), 0);
             totalRow.push(grandTotal);
+
+            const totalRowIdx = 6 + rowData.length;
+            merges.push({ s: { r: totalRowIdx, c: 0 }, e: { r: totalRowIdx, c: 1 } });
             
             // Assemble Worksheet
             const worksheetData = [
@@ -461,9 +476,11 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
             worksheet['!merges'] = merges;
             worksheet['!cols'] = cols;
             
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Potongan Gaji');
             XLSX.writeFile(workbook, `Rekap_Potongan_Koperasi_${monthName}_${selectedYear}.xlsx`);
             toast.success('Rekap potongan gaji koperasi berhasil diekspor ke Excel!');
         } catch (err: unknown) {
+            console.error('[Accounting Excel Export Error]', err);
             toast.error('Gagal mengekspor data ke Excel.');
         } finally {
             setIsExporting(false);

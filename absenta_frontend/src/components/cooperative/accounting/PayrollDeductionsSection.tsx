@@ -20,7 +20,7 @@ interface PayrollDeductionsSectionProps {
   monthOptions: Array<{ label: string; value: string }>;
   yearOptions: Array<{ label: string; value: string }>;
   handlePrintPayroll: (filteredData?: PayrollItem[], filterLabel?: string) => void;
-  handleExportExcel: () => void;
+  handleExportExcel: (filteredData?: PayrollItem[]) => void;
   isOperator: boolean;
   isPosted: boolean;
   setShowCancelConfirm: (v: boolean) => void;
@@ -251,7 +251,7 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
           <button
             type="button"
             aria-label="Ekspor Laporan Excel"
-            onClick={handleExportExcel}
+            onClick={() => handleExportExcel(filteredPayrollData)}
             className="flex-1 sm:flex-initial h-9 px-4 text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-all rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer"
           >
             <Download size={13} /> Ekspor Excel
