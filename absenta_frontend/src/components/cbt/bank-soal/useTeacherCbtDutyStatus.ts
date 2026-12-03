@@ -20,6 +20,7 @@ export interface TeacherCbtDutyStatusResult {
   isLoading: boolean;
   activeEventName?: string;
   hasActiveEvent: boolean;
+  isMandiriEvent: boolean;
   teacherName?: string;
   totalDuties: number;
   coveredDuties: number;
@@ -40,6 +41,10 @@ export function useTeacherCbtDutyStatus(
   const cbtMode = useCbtOperationMode();
   const activeEvent = overrideEvent !== undefined ? overrideEvent : cbtMode.activeEvent;
   const eventName = overrideEvent !== undefined ? overrideEvent?.nama_event : cbtMode.eventName;
+  const isMandiriEvent = Boolean(
+    activeEvent?.tipe_pelaksanaan === 'MANDIRI' ||
+    String(activeEvent?.kode_event || '').toUpperCase().startsWith('MANDIRI')
+  );
   const targetTingkat =
     overrideEvent !== undefined
       ? Array.isArray(overrideEvent?.target_tingkat)
@@ -159,6 +164,22 @@ export function useTeacherCbtDutyStatus(
   }, [targetTingkat, tingkatList]);
 
   const evaluation = useMemo(() => {
+    // Pada Mode Mandiri / Ujian Harian, tidak ada kewajiban wajib kumpul naskah terpusat dari Panitia
+    if (isMandiriEvent) {
+      return {
+        totalDuties: 0,
+        coveredDuties: 0,
+        draftDuties: 0,
+        uncreatedDuties: 0,
+        pendingDuties: 0,
+        completionPercentage: 100,
+        isFullyExempt: true,
+        hasNoDuties: true,
+        items: [] as TeacherDutyItem[],
+        pendingJurusanSummary: undefined,
+      };
+    }
+
     const res = evaluateTeacherDutiesSSOT({
       guruId,
       guruMapelList: rawAssignedList,
@@ -170,16 +191,17 @@ export function useTeacherCbtDutyStatus(
       ...res,
       isFullyExempt: res.totalDuties > 0 && res.coveredDuties === res.totalDuties,
     };
-  }, [guruId, rawAssignedList, rawJadwalList, rawBankList, effectiveTargetTingkat]);
+  }, [isMandiriEvent, guruId, rawAssignedList, rawJadwalList, rawBankList, effectiveTargetTingkat]);
 
   const detectedTeacherName = useMemo(() => {
     return rawAssignedList.find((gm) => (!guruId || gm.guru_id === guruId) && gm.Guru?.nama_guru)?.Guru?.nama_guru;
   }, [rawAssignedList, guruId]);
 
   return {
-    isLoading: isMapelLoading || isJadwalLoading || isBankLoading,
+    isLoading: isMandiriEvent ? false : isMapelLoading || isJadwalLoading || isBankLoading,
     activeEventName: eventName || activeEvent?.nama_event || undefined,
     hasActiveEvent: Boolean(activeEvent),
+    isMandiriEvent,
     teacherName: detectedTeacherName,
     ...evaluation,
   };

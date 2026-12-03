@@ -51,6 +51,7 @@ export const TeacherCbtDutyCard: React.FC<TeacherCbtDutyCardProps> = ({
     isLoading,
     activeEventName,
     hasActiveEvent,
+    isMandiriEvent,
     teacherName,
     totalDuties,
     coveredDuties,
@@ -212,6 +213,44 @@ export const TeacherCbtDutyCard: React.FC<TeacherCbtDutyCardProps> = ({
 
     return Array.from(map.values());
   };
+
+  // ── MODE MANDIRI / UJIAN HARIAN: Tidak ada kewajiban wajib kumpul bank soal terpusat ──
+  if (isMandiriEvent) {
+    // Di Beranda Guru (compact), sembunyikan banner tugas CBT agar tidak mengganggu fokus KBM harian
+    if (variant === 'compact') {
+      return null;
+    }
+
+    // Di Halaman Bank Soal CBT (detailed), tampilkan info banner ramah Mode Mandiri Harian
+    const shortPill = resolveCbtEventShortPill(activeEventName, overrideEvent?.kode_event);
+    return (
+      <div
+        className={cn(
+          'p-3 sm:p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-white dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-500/25 dark:border-emerald-800/80 text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-3 shadow-2xs flex-wrap',
+          className
+        )}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 dark:bg-emerald-500/20 flex items-center justify-center shrink-0 text-emerald-600 dark:text-emerald-400">
+            <Sparkles size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-bold text-xs sm:text-sm text-emerald-950 dark:text-emerald-100">
+                Mode Ujian Mandiri Harian Aktif
+              </span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700">
+                {shortPill}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs text-emerald-800/85 dark:text-emerald-300/85 mt-0.5">
+              Tidak ada target wajib kumpul bank soal dari Panitia. Bapak/Ibu bebas membuat naskah ulangan harian, kuis, atau sumatif lingkup materi sesuai kebutuhan kelas binaan.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Jika tidak sedang loading dan guru tidak punya penugasan mengajar di tingkat aktif
   if (isLoading || hasNoDuties || totalDuties === 0) {

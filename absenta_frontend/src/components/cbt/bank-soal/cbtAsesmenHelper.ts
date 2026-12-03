@@ -529,6 +529,9 @@ export function resolveCbtEventPrefix(rawEventName?: string | null, rawEventCode
   const combined = `${rawEventCode || ''} ${rawEventName || ''}`.toUpperCase().trim();
   if (!combined) return 'PSAS';
 
+  if (combined.includes('MANDIRI') || combined.includes('HARIAN') || /\bUH\b/i.test(combined)) {
+    return 'MANDIRI';
+  }
   if (combined.includes('AKHIR TAHUN') || combined.includes('KENAIKAN') || /\b(PSAT|SAT|PAT)\b/i.test(combined)) {
     return 'PSAT';
   }
@@ -549,13 +552,14 @@ export function resolveCbtEventPrefix(rawEventName?: string | null, rawEventCode
 }
 
 /**
- * SSOT: Label Ringkas Event untuk Badge / Pill di UI (misal: 'PSAS Ganjil', 'PSAT Genap')
+ * SSOT: Label Ringkas Event untuk Badge / Pill di UI (misal: 'PSAS Ganjil', 'PSAT Genap', 'Mandiri Ganjil')
  */
 export function resolveCbtEventShortPill(rawEventName?: string | null, rawEventCode?: string | null): string {
   const prefix = resolveCbtEventPrefix(rawEventName, rawEventCode);
   const combined = `${rawEventCode || ''} ${rawEventName || ''}`.toUpperCase().trim();
   const isGenap = combined.includes('GENAP') || combined.includes('SEM. 2') || combined.includes('SEMESTER 2');
 
+  if (prefix === 'MANDIRI') return isGenap ? 'Mandiri Genap' : 'Mandiri Ganjil';
   if (prefix === 'PSAS') return isGenap ? 'PSAS Genap' : 'PSAS Ganjil';
   if (prefix === 'PSAT') return 'PSAT Genap';
   if (prefix === 'PSTS') return isGenap ? 'PSTS Genap' : 'PSTS Ganjil';
