@@ -1043,7 +1043,7 @@ export class ReportService {
         });
 
             if (idempotencyKey) {
-                idempotencyCache.set(idempotencyKey, { data: result, expiresAt: Date.now() + IDEMPOTENCY_TTL });
+                idempotencyCache.set(idempotencyKey, { data: result, timestamp: Date.now() });
             }
 
             return result;
@@ -1166,7 +1166,7 @@ export class ReportService {
             });
 
             if (idempotencyKey) {
-                idempotencyCache.set(idempotencyKey, { data: result, expiresAt: Date.now() + IDEMPOTENCY_TTL });
+                idempotencyCache.set(idempotencyKey, { data: result, timestamp: Date.now() });
             }
 
             return result;
