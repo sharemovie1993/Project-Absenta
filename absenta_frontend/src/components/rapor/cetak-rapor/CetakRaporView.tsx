@@ -177,13 +177,17 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const waliKelasNama = propKelasNama || walikelasKelas?.nama_kelas || (walikelasKelas as unknown as { nama?: string })?.nama || 'Kelas Binaan';
   const hasWaliKelas = Boolean(userKelasId);
 
-  // Wali Kelas murni: guru yang ditugaskan sebagai wali kelas tapi bukan admin/kurikulum/kepsek
+  // Priority Scope Hierarchy:
+  // 1. Explicit Supervisi Context (sertifikatPklOnly / propJurusanId / propDefaultTab === 'supervisi') -> bukan Wali Kelas murni
+  // 2. Explicit Scoped Wali Kelas Prop (propKelasId tanpa propJurusanId) -> terkunci sebagai Wali Kelas (mis. Dashboard Wali Kelas)
+  // 3. Role Supervisi (canSupervise: Admin, Kurikulum, Kepsek, Kaprog, Hubin) -> bukan Wali Kelas murni
+  // 4. Fallback: Guru yang hanya menjabat Wali Kelas tanpa role supervisi -> true
   const isPureWaliKelas = useMemo(() => {
-    // Jika dipanggil secara scoped dari Wali Kelas Tab (propKelasId ada dan bukan supervisi role)
-    if (propKelasId && !propJurusanId && !canSupervise) return true;
-    if (isAdmin || isKurikulum || isKepalaSekolah) return false;
+    if (sertifikatPklOnly || propJurusanId || propDefaultTab === 'supervisi') return false;
+    if (propKelasId && !propJurusanId) return true;
+    if (canSupervise) return false;
     return isHomeroomTeacher || Boolean(userKelasId);
-  }, [propKelasId, propJurusanId, canSupervise, isAdmin, isKurikulum, isKepalaSekolah, isHomeroomTeacher, userKelasId]);
+  }, [sertifikatPklOnly, propJurusanId, propDefaultTab, propKelasId, canSupervise, isHomeroomTeacher, userKelasId]);
 
   // ── URL Search Params & Initial Context (Once-Only Guard) ──
   const [searchParams, setSearchParams] = useSearchParams();
@@ -571,12 +575,13 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   // ── Enhanced Kelas Options with Wali Kelas Label & Highlighting ──
   const kelasOptions = useMemo<SearchableSelectOption[]>(() => {
     const all = typedClassList ?? [];
-    const targetList = isPureWaliKelas && userKelasId && all.some((k) => k.id === userKelasId)
-      ? all.filter((k) => k.id === userKelasId)
-      : all;
+    const targetList =
+      !sertifikatPklOnly && isPureWaliKelas && userKelasId && all.some((k) => k.id === userKelasId)
+        ? all.filter((k) => k.id === userKelasId)
+        : all;
 
     return (targetList ?? [])?.map((k) => {
-      const isWali = Boolean(userKelasId && k.id === userKelasId);
+      const isWali = !sertifikatPklOnly && Boolean(userKelasId && k.id === userKelasId);
       const namePart = k.nama_kelas || k.nama || k.nama_lengkap || 'Rombel';
       const tingkatPart = k.tingkat ? `Kelas ${k.tingkat} - ` : '';
       const jurusanPart = k.jurusan?.kode_jurusan ? ` (${k.jurusan.kode_jurusan})` : (k.kode_jurusan ? ` (${k.kode_jurusan})` : '');
@@ -587,7 +592,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         raw: k,
       };
     });
-  }, [typedClassList, userKelasId, isPureWaliKelas]);
+  }, [typedClassList, userKelasId, isPureWaliKelas, sertifikatPklOnly]);
 
   // ── Filtered students with defensive optional chaining & strict typing ──
   const filteredStudents = useMemo<LegerStudent[]>(() => {
