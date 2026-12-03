@@ -1532,59 +1532,48 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                     {subledgerMembers.map((row, idx) => (
                       <tr
                         key={idx}
-                        className={`border-b border-slate-200 dark:border-slate-800 transition-colors hover:bg-indigo-50/70 dark:hover:bg-indigo-950/30 ${
+                        className={`border-b border-slate-200 dark:border-slate-700/80 transition-colors hover:bg-indigo-50/75 dark:hover:bg-indigo-950/35 ${
                           idx % 2 === 0
                             ? 'bg-white dark:bg-slate-900'
-                            : 'bg-slate-100/75 dark:bg-slate-800/50'
+                            : 'bg-slate-100/90 dark:bg-slate-800/70'
                         }`}
                       >
-                        <td className="px-2 py-1.5 text-center font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700">
+                        <td className="px-2 py-0 h-9 text-center font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700 select-none">
                           {idx + 1}
                         </td>
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="3201..."
                             value={row.nik}
                             list="subledger-nik-options"
                             onChange={(e) => handleSubledgerRowChange(idx, 'nik', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs font-mono focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                            className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none text-xs font-mono text-slate-800 dark:text-slate-200 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-indigo-500 outline-none"
                           />
                         </td>
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="Nama Lengkap"
                             value={row.nama}
                             list="subledger-member-options"
                             onChange={(e) => handleSubledgerRowChange(idx, 'nama', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs font-medium focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                            className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none text-xs font-medium text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-indigo-500 outline-none"
                           />
                         </td>
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             placeholder="0812..."
                             value={row.phone || ''}
                             onChange={(e) => handleSubledgerRowChange(idx, 'phone', e.target.value)}
-                            className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                            className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none text-xs text-slate-700 dark:text-slate-300 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-indigo-500 outline-none"
                           />
                         </td>
-                        {activeSavingCategories.map((cat, cIdx) => {
+                        {activeSavingCategories.map((cat) => {
                           const catVal = getRowSavingVal(row, cat.code);
-                          const code = cat.code.toUpperCase();
-                          const cellTint =
-                            code === 'POKOK'
-                              ? 'bg-emerald-50/65 dark:bg-emerald-950/20'
-                              : code === 'WAJIB'
-                              ? 'bg-sky-50/65 dark:bg-sky-950/20'
-                              : code === 'SUKARELA'
-                              ? 'bg-amber-50/65 dark:bg-amber-950/20'
-                              : cIdx % 2 === 0
-                              ? 'bg-violet-50/65 dark:bg-violet-950/20'
-                              : 'bg-teal-50/65 dark:bg-teal-950/20';
                           return (
-                            <td key={cat.code} className={`p-1.5 border-r border-slate-200 dark:border-slate-700 ${cellTint}`}>
+                            <td key={cat.code} className="p-0 border-r border-slate-200 dark:border-slate-700">
                               <input
                                 type="text"
                                 inputMode="numeric"
@@ -1594,12 +1583,12 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                                   const digits = e.target.value.replace(/[^0-9]/g, '');
                                   handleSubledgerSavingChange(idx, cat.code, digits ? Number(digits) : 0);
                                 }}
-                                className="w-full px-2 py-1 rounded border border-slate-300/80 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+                                className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none text-xs text-right font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400/80 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-indigo-500 outline-none"
                               />
                             </td>
                           );
                         })}
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/60 dark:bg-rose-950/20">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -1616,10 +1605,10 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                                 handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', 0);
                               }
                             }}
-                            className="w-full px-2 py-1 rounded border border-rose-300/80 dark:border-rose-800/70 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono text-rose-700 dark:text-rose-300 font-semibold focus:ring-1 focus:ring-rose-500 focus:border-rose-500 outline-none"
+                            className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none text-xs text-right font-mono text-rose-700 dark:text-rose-300 font-semibold placeholder:text-rose-300 dark:placeholder:text-rose-800 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-rose-500 outline-none"
                           />
                         </td>
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/40 dark:bg-rose-950/10">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="number"
                             min={1}
@@ -1631,10 +1620,10 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                               const v = Math.max(1, Number(e.target.value) || 1);
                               handleSubledgerRowChange(idx, 'pinjaman_sisa_tenor_bulan', v);
                             }}
-                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-center font-mono focus:ring-1 focus:ring-rose-500 outline-none"
+                            className="w-full h-9 px-2 bg-transparent border-0 rounded-none disabled:text-slate-400/70 disabled:cursor-not-allowed text-xs text-center font-mono text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-rose-500 outline-none"
                           />
                         </td>
-                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/40 dark:bg-rose-950/10">
+                        <td className="p-0 border-r border-slate-200 dark:border-slate-700">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -1649,14 +1638,15 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                               const digits = e.target.value.replace(/[^0-9]/g, '');
                               handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', digits ? Number(digits) : 0);
                             }}
-                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-right font-mono focus:ring-1 focus:ring-rose-500 outline-none"
+                            className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none disabled:text-slate-400/70 disabled:cursor-not-allowed text-xs text-right font-mono text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-rose-500 outline-none"
                           />
                         </td>
-                        <td className="p-1.5 text-center">
+                        <td className="p-0 text-center">
                           <button
                             type="button"
                             onClick={() => removeSubledgerRow(idx)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                            className="w-full h-9 inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50/70 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                            title="Hapus baris"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
