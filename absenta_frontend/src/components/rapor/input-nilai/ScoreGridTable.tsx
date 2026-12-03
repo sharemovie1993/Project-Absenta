@@ -83,6 +83,10 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
 }) => {
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
+  const [pendingClearSlot, setPendingClearSlot] = useState<{
+    field: 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_akhir' | 'nilai';
+    label: string;
+  } | null>(null);
   const excelMenuRef = useRef<HTMLDivElement>(null);
 
   // Active focused cell tracking for Excel formula bar & active cell highlights
@@ -107,6 +111,40 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
 
     return asIsCount > scores.length * 0.3;
   }, [sumberNilaiMode, scores]);
+
+  const countFilledSlot = useCallback(
+    (field: 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_akhir' | 'nilai') => {
+      return (scores ?? []).filter((sc) => {
+        const v = sc[field];
+        return v !== null && v !== undefined && v !== '';
+      }).length;
+    },
+    [scores]
+  );
+
+  const handleConfirmClearSlot = useCallback(() => {
+    if (!pendingClearSlot || !onBatchScoresChange) return;
+    const { field, label } = pendingClearSlot;
+    const updated = (scores ?? []).map((sc) => {
+      const next: StudentScoreItem = { ...sc, [field]: null };
+      if (field !== 'nilai' && !isAsIsScoreMode) {
+        const stillHasAny =
+          (next.sumatif_1 !== null && next.sumatif_1 !== undefined && next.sumatif_1 !== '') ||
+          (next.sumatif_2 !== null && next.sumatif_2 !== undefined && next.sumatif_2 !== '') ||
+          (next.sumatif_3 !== null && next.sumatif_3 !== undefined && next.sumatif_3 !== '') ||
+          (next.sumatif_4 !== null && next.sumatif_4 !== undefined && next.sumatif_4 !== '') ||
+          (next.sumatif_akhir !== null && next.sumatif_akhir !== undefined && next.sumatif_akhir !== '');
+        if (!stillHasAny) {
+          next.nilai_rapor_final = null;
+          next.nilai = null;
+        }
+      }
+      return next;
+    });
+    onBatchScoresChange(updated);
+    setPendingClearSlot(null);
+    toast.success(`Kolom ${label} dikosongkan. Klik "Simpan Nilai" untuk menyimpan ke database.`);
+  }, [pendingClearSlot, onBatchScoresChange, scores, isAsIsScoreMode]);
 
   // Close Excel dropdown on click outside
   useEffect(() => {
@@ -582,6 +620,33 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
         <div className="text-center py-20 text-slate-400 text-xs italic">Rombel kosong atau tidak ada siswa aktif.</div>
       ) : (
         <div className="overflow-x-auto border border-slate-300 dark:border-slate-700 rounded-lg shadow-2xs bg-white dark:bg-slate-900">
+          {pendingClearSlot && !isReadOnly && (
+            <div className="px-4 py-2.5 bg-rose-50 dark:bg-rose-950/40 border-b border-rose-200 dark:border-rose-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="text-rose-900 dark:text-rose-200">
+                <strong>Kosongkan seluruh kolom {pendingClearSlot.label}?</strong> ({countFilledSlot(pendingClearSlot.field)} siswa terisi akan dikosongkan). Kolom nilai lain &amp; CP tetap utuh.
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPendingClearSlot(null)}
+                  className="h-7 px-2.5 text-xs"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleConfirmClearSlot}
+                  className="h-7 px-3 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                >
+                  Ya, Kosongkan Kolom
+                </Button>
+              </div>
+            </div>
+          )}
+
           <table className="w-full text-xs text-left border-collapse border-spacing-0 select-text">
             {/* EXCEL COLUMN HEADERS */}
             <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-300 dark:border-slate-700">
@@ -599,30 +664,39 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
 
                 {entryMode === 'sumatif' ? (
                   <>
-                    <th className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700">
-                      <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                        <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">B</span>
-                      </div>
-                      <span className="text-slate-800 dark:text-slate-100 font-bold">SUM 1</span>
-                    </th>
-                    <th className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700">
-                      <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                        <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">C</span>
-                      </div>
-                      <span className="text-slate-800 dark:text-slate-100 font-bold">SUM 2</span>
-                    </th>
-                    <th className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700">
-                      <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                        <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">D</span>
-                      </div>
-                      <span className="text-slate-800 dark:text-slate-100 font-bold">SUM 3</span>
-                    </th>
-                    <th className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700">
-                      <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
-                        <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">E</span>
-                      </div>
-                      <span className="text-slate-800 dark:text-slate-100 font-bold">SUM 4</span>
-                    </th>
+                    {(
+                      [
+                        { field: 'sumatif_1' as const, letter: 'B', label: 'SUM 1' },
+                        { field: 'sumatif_2' as const, letter: 'C', label: 'SUM 2' },
+                        { field: 'sumatif_3' as const, letter: 'D', label: 'SUM 3' },
+                        { field: 'sumatif_4' as const, letter: 'E', label: 'SUM 4' },
+                      ] as const
+                    ).map((col) => {
+                      const filledCount = countFilledSlot(col.field);
+                      return (
+                        <th
+                          key={col.field}
+                          className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700"
+                        >
+                          <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
+                            <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">
+                              {col.letter}
+                            </span>
+                            {!isReadOnly && onBatchScoresChange && filledCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setPendingClearSlot({ field: col.field, label: col.label })}
+                                title={`Kosongkan seluruh kolom ${col.label} (${filledCount} terisi)`}
+                                className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={10} />
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-slate-800 dark:text-slate-100 font-bold">{col.label}</span>
+                        </th>
+                      );
+                    })}
                     <th className="py-2 px-1 text-center w-22 min-w-[75px] border-r border-slate-300 dark:border-slate-700 bg-slate-200/40 dark:bg-slate-800/60">
                       <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
                         <span className="bg-slate-300 dark:bg-slate-600 px-1 rounded text-[9px] font-bold">F</span>
@@ -633,6 +707,16 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                     <th className="py-2 px-1 text-center w-22 min-w-[75px] border-r border-slate-300 dark:border-slate-700">
                       <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
                         <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">G</span>
+                        {!isReadOnly && onBatchScoresChange && countFilledSlot('sumatif_akhir') > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingClearSlot({ field: 'sumatif_akhir', label: 'SUM AKHIR' })}
+                            title={`Kosongkan seluruh kolom SUM AKHIR (${countFilledSlot('sumatif_akhir')} terisi)`}
+                            className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        )}
                       </div>
                       <span className="text-slate-800 dark:text-slate-100 font-bold">SUM AKHIR</span>
                     </th>
@@ -694,6 +778,16 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                     <th className="py-2 px-2 text-center w-28 min-w-[90px] border-r border-slate-300 dark:border-slate-700">
                       <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
                         <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">B</span>
+                        {!isReadOnly && onBatchScoresChange && countFilledSlot('nilai') > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingClearSlot({ field: 'nilai', label: 'NILAI' })}
+                            title={`Kosongkan seluruh kolom NILAI (${countFilledSlot('nilai')} terisi)`}
+                            className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-100 dark:hover:bg-rose-950/60 transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        )}
                       </div>
                       <span className="text-slate-800 dark:text-slate-100 font-bold">NILAI</span>
                     </th>

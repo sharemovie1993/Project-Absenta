@@ -494,7 +494,9 @@ export class NilaiCrudService {
           rata_rata_sumatif: rataRataSumatif,
           nilai_akhir_sumatif: nilaiAkhir,
           ...(saId ? { siswa_akademik_id: saId } : {}),
-          ...(nilaiRaporFinal !== null ? { nilai_rapor_final: nilaiRaporFinal, nilai: mainNilai } : {}),
+          ...(activeSumberNilai === 'FORMULA_SUMATIF' || nilaiRaporFinal !== null
+            ? { nilai_rapor_final: nilaiRaporFinal, nilai: mainNilai }
+            : {}),
           ...(cpText !== undefined
             ? { capaian_kompetensi: cpText, catatan_deskripsi: cpText }
             : {}),
