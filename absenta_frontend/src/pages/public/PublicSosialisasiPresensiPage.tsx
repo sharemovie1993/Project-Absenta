@@ -15,11 +15,14 @@ import {
 import toast from 'react-hot-toast';
 import { Button, Input } from '@/components/ui';
 import { sosialisasiApi, type RapatSosialisasiSession } from '@/api/academic/sosialisasi.api';
+import { rapatApi } from '@/api/academic/rapat.api';
 
 export const PublicSosialisasiPresensiPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const tenantId = searchParams.get('tenantId') || '';
-  const qrToken = searchParams.get('token') || '';
+  const qrToken = searchParams.get('token') || searchParams.get('qrToken') || '';
+  const rapatId = searchParams.get('rapatId') || '';
+  const isGlobalRapatMode = Boolean(rapatId) || qrToken.toUpperCase().startsWith('RAPAT-');
 
   const [isLoading, setIsLoading] = useState(true);
   const [session, setSession] = useState<Partial<RapatSosialisasiSession> | null>(null);
@@ -39,20 +42,26 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
     waktuHadir: string;
   } | null>(null);
 
-  // Ambil verifikasi sesi dari backend
+  // Ambil verifikasi sesi dari backend (Dual-mode: RapatMaster & Sosialisasi)
   useEffect(() => {
     async function loadSession() {
       try {
         setIsLoading(true);
         setErrorMsg('');
 
-        const res = await sosialisasiApi.verifyPublicSession({
-          tenantId,
-          qrToken,
-        });
+        const res = isGlobalRapatMode
+          ? await rapatApi.verifyPublicSession({
+              tenantId,
+              qrToken,
+              rapatId: rapatId || undefined,
+            })
+          : await sosialisasiApi.verifyPublicSession({
+              tenantId,
+              qrToken,
+            });
 
         if (res?.session) {
-          setSession(res.session);
+          setSession(res.session as Partial<RapatSosialisasiSession>);
           setTeachers(res.teachers || []);
         } else {
           setErrorMsg('Sesi rapat sosialisasi tidak ditemukan.');
@@ -68,7 +77,7 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
     }
 
     loadSession();
-  }, [tenantId, qrToken]);
+  }, [tenantId, qrToken, rapatId, isGlobalRapatMode]);
 
   // Filter daftar guru untuk autocomplete dropdown
   const filteredTeachers = useMemo(() => {
@@ -102,17 +111,38 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
 
     try {
       setIsSubmitting(true);
-      const res = await sosialisasiApi.submitPublicSelfAttend({
-        tenantId,
-        qrToken,
-        guruIdOrNip: selectedTeacherId,
-      });
+      if (isGlobalRapatMode) {
+        const res = await rapatApi.selfAttend({
+          tenantId,
+          rapatId: rapatId || undefined,
+          qrToken,
+          nomorIdentitasOrId: selectedTeacherId,
+        });
 
-      if (res.success && res.guru) {
-        setConfirmedSuccess(res.guru);
-        toast.success(res.message);
+        if (res.success && res.peserta) {
+          setConfirmedSuccess({
+            nama: res.peserta.nama,
+            nip: res.peserta.nomor_identitas || '-',
+            jabatan: res.peserta.jabatan || 'Peserta Rapat',
+            waktuHadir: res.peserta.waktuHadir || new Date().toISOString(),
+          });
+          toast.success(res.message);
+        } else {
+          toast.error(res.message || 'Gagal mencatat kehadiran');
+        }
       } else {
-        toast.error(res.message || 'Gagal mencatat kehadiran');
+        const res = await sosialisasiApi.submitPublicSelfAttend({
+          tenantId,
+          qrToken,
+          guruIdOrNip: selectedTeacherId,
+        });
+
+        if (res.success && res.guru) {
+          setConfirmedSuccess(res.guru);
+          toast.success(res.message);
+        } else {
+          toast.error(res.message || 'Gagal mencatat kehadiran');
+        }
       }
     } catch (err: any) {
       toast.error(err.response?.data?.message || err.message || 'Gagal mengonfirmasi presensi');

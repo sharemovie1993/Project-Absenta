@@ -213,9 +213,42 @@ export const rapatApi = {
   },
 
   /**
+   * (Publik) Verifikasi sesi rapat via token QR / rapatId
+   */
+  async verifyPublicSession(params: {
+    tenantId?: string;
+    qrToken?: string;
+    rapatId?: string;
+  }): Promise<{
+    session: {
+      id: string;
+      nama_acara: string;
+      tanggal: string;
+      waktu_mulai: string;
+      waktu_selesai: string;
+      tempat: string;
+      status: string;
+      qr_token: string;
+    };
+    teachers: Array<{
+      id: string;
+      nama: string;
+      nip: string;
+      mapel_jabatan: string;
+      is_hadir: boolean;
+      waktu_hadir?: string;
+    }>;
+  }> {
+    const res = await api.get('/public/rapat/verify-session', { params });
+    return res.data?.data;
+  },
+
+  /**
    * Presensi Mandiri Peserta (Scan QR)
    */
   async selfAttend(payload: {
+    tenantId?: string;
+    rapatId?: string;
     qrToken: string;
     nomorIdentitasOrId: string;
   }): Promise<{

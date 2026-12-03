@@ -98,6 +98,13 @@ export async function rapatRoutes(fastify: any) {
 }
 
 export async function publicRapatRoutes(fastify: any) {
+  // Verifikasi info rapat & daftar peserta via QR token / rapatId
+  fastify.get(
+    '/verify-session',
+    { config: { skipAuth: true, public: true } },
+    RapatController.publicVerifySession
+  );
+
   // Presensi mandiri via scan QR rapat (Bisa diakses guru / siswa / orang tua tanpa login penuh atau via portal)
   fastify.post(
     '/self-attend',

@@ -412,6 +412,112 @@ export class RapatService {
   }
 
   /**
+   * Verifikasi publik sesi rapat berdasarkan QR Token / Rapat ID untuk halaman scan mandiri
+   */
+  static async publicVerifySession(
+    tenantId: string,
+    params: {
+      qrToken?: string;
+      rapatId?: string;
+    }
+  ) {
+    const where: any = { tenant_id: tenantId };
+    if (params.rapatId) {
+      where.id = params.rapatId;
+    } else if (params.qrToken) {
+      where.qr_token = params.qrToken;
+    } else {
+      throw new Error('Parameter token QR atau ID rapat wajib disertakan.');
+    }
+
+    const rapat = await prisma.rapatMaster.findFirst({
+      where,
+      include: {
+        PesertaRapat: {
+          orderBy: { nama_peserta: 'asc' },
+          select: {
+            id: true,
+            peserta_id: true,
+            nama_peserta: true,
+            nomor_identitas: true,
+            jabatan_keterangan: true,
+            is_hadir: true,
+            waktu_hadir: true,
+          },
+        },
+      },
+    });
+
+    if (!rapat) {
+      throw new Error('Kode QR presensi rapat tidak valid atau rapat tidak ditemukan.');
+    }
+
+    if (params.qrToken && rapat.qr_token !== params.qrToken) {
+      throw new Error('Kode QR presensi rapat tidak sesuai atau sudah kadaluarsa.');
+    }
+
+    if (rapat.status === 'SELESAI') {
+      throw new Error('Sesi rapat ini telah selesai/ditutup oleh panitia.');
+    }
+
+    if (rapat.status === 'DIBATALKAN') {
+      throw new Error('Sesi rapat ini telah dibatalkan oleh panitia.');
+    }
+
+    const tanggalStr =
+      rapat.tanggal_rapat instanceof Date
+        ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(rapat.tanggal_rapat)
+        : String(rapat.tanggal_rapat || '').slice(0, 10);
+
+    let teachers = rapat.PesertaRapat.map((p) => ({
+      id: p.peserta_id || p.id,
+      nama: p.nama_peserta,
+      nip: p.nomor_identitas || '-',
+      mapel_jabatan: p.jabatan_keterangan || 'Peserta Rapat',
+      is_hadir: Boolean(p.is_hadir),
+      waktu_hadir: p.waktu_hadir ? p.waktu_hadir.toISOString() : undefined,
+    }));
+
+    // Fallback jika peserta awal belum dipopulasi
+    if (teachers.length === 0) {
+      const gurus = await prisma.guru.findMany({
+        where: { tenant_id: tenantId },
+        select: {
+          id: true,
+          nama_guru: true,
+          nip: true,
+          nuptk: true,
+          jabatan: true,
+          jenis_ptk: true,
+        },
+        orderBy: { nama_guru: 'asc' },
+      });
+      teachers = gurus.map((g) => ({
+        id: g.id,
+        nama: g.nama_guru,
+        nip: g.nip || g.nuptk || '-',
+        mapel_jabatan: g.jabatan || g.jenis_ptk || 'Tenaga Pendidik',
+        is_hadir: false,
+        waktu_hadir: undefined,
+      }));
+    }
+
+    return {
+      session: {
+        id: rapat.id,
+        nama_acara: rapat.judul_rapat,
+        tanggal: tanggalStr,
+        waktu_mulai: rapat.jam_mulai,
+        waktu_selesai: rapat.jam_selesai || 'Selesai',
+        tempat: rapat.tempat,
+        status: rapat.status,
+        qr_token: rapat.qr_token,
+      },
+      teachers,
+    };
+  }
+
+  /**
    * Scan Mandiri Peserta (Guru, Siswa, Orang Tua) melalui QR Code Rapat
    */
   static async selfAttendViaQr(
@@ -419,10 +525,15 @@ export class RapatService {
     params: {
       qrToken: string;
       nomorIdentitasOrId: string;
+      rapatId?: string;
     }
   ) {
     const rapat = await prisma.rapatMaster.findFirst({
-      where: { tenant_id: tenantId, qr_token: params.qrToken },
+      where: {
+        tenant_id: tenantId,
+        qr_token: params.qrToken,
+        ...(params.rapatId ? { id: params.rapatId } : {}),
+      },
     });
 
     if (!rapat) {

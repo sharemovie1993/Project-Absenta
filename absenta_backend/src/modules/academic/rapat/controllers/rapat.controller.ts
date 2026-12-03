@@ -134,16 +134,47 @@ export class RapatController {
     }
   }
 
+  static async publicVerifySession(request: any, reply: any) {
+    try {
+      const query = (request.query as any) || {};
+      const tenantId = query.tenantId || request.headers['x-tenant-id'] || request.tenantId;
+
+      if (!tenantId) {
+        return reply.code(400).send({ success: false, message: 'Identitas tenant sekolah tidak terdeteksi.' });
+      }
+
+      const data = await RapatService.publicVerifySession(tenantId, {
+        qrToken: query.qrToken || query.token,
+        rapatId: query.rapatId,
+      });
+
+      return reply.code(200).send({
+        success: true,
+        data,
+      });
+    } catch (err: any) {
+      return reply.code(400).send({
+        success: false,
+        message: err.message || 'Gagal memverifikasi kode QR rapat.',
+      });
+    }
+  }
+
   static async publicSelfAttend(request: any, reply: any) {
     try {
-      const tenantId = request.headers['x-tenant-id'] || (request.query as any)?.tenantId;
-      const body = request.body as any;
+      const body = (request.body as any) || {};
+      const tenantId =
+        body.tenantId ||
+        request.headers['x-tenant-id'] ||
+        (request.query as any)?.tenantId ||
+        request.tenantId;
 
       if (!tenantId) {
         return reply.code(400).send({ success: false, message: 'Tenant ID diperlukan untuk presensi rapat.' });
       }
 
-      if (!body.qrToken || !body.nomorIdentitasOrId) {
+      const nomorIdentitasOrId = body.nomorIdentitasOrId || body.guruIdOrNip;
+      if (!body.qrToken || !nomorIdentitasOrId) {
         return reply.code(400).send({
           success: false,
           message: 'Token QR dan nomor identitas (NIP/NISN/NIK/Nama) wajib diisi.',
@@ -152,7 +183,8 @@ export class RapatController {
 
       const result = await RapatService.selfAttendViaQr(tenantId, {
         qrToken: body.qrToken,
-        nomorIdentitasOrId: body.nomorIdentitasOrId,
+        nomorIdentitasOrId,
+        rapatId: body.rapatId,
       });
 
       return reply.code(200).send(result);

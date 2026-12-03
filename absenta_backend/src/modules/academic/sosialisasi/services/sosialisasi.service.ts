@@ -324,6 +324,27 @@ export class SosialisasiService {
     return updated;
   }
 
+  // In-memory write serialization lock per (tenantId:sessionId) untuk mencegah race condition
+  // lost-update saat puluhan/ratusan guru scan QR secara bersamaan ke 1 JSON Config.
+  private static attendanceWriteLocks = new Map<string, Promise<unknown>>();
+
+  private static async withSessionWriteLock<T>(lockKey: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.attendanceWriteLocks.get(lockKey) || Promise.resolve();
+    const next = prev.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    );
+    this.attendanceWriteLocks.set(lockKey, tail);
+    try {
+      return await next;
+    } finally {
+      if (this.attendanceWriteLocks.get(lockKey) === tail) {
+        this.attendanceWriteLocks.delete(lockKey);
+      }
+    }
+  }
+
   /**
    * Mencatat kehadiran seorang guru (oleh Panitia atau Toggle Manual)
    */
@@ -337,51 +358,56 @@ export class SosialisasiService {
       catatan?: string;
     }
   ): Promise<RapatAttendeeItem> {
-    const attendeesConfigKey = `${this.ATTENDEES_CONFIG_PREFIX}${params.sessionId}`;
-    const existing = await prisma.config.findFirst({
-      where: { tenant_id: tenantId, key: attendeesConfigKey },
-    });
+    const lockKey = `${tenantId}:${params.sessionId}`;
+    const nowIso = await this.withSessionWriteLock(lockKey, async () => {
+      const attendeesConfigKey = `${this.ATTENDEES_CONFIG_PREFIX}${params.sessionId}`;
+      const existing = await prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: attendeesConfigKey },
+      });
 
-    let attendanceMap: Record<string, Partial<RapatAttendeeItem>> = {};
-    if (existing?.value) {
-      try {
-        attendanceMap = JSON.parse(existing.value);
-      } catch {
-        attendanceMap = {};
+      let attendanceMap: Record<string, Partial<RapatAttendeeItem>> = {};
+      if (existing?.value) {
+        try {
+          attendanceMap = JSON.parse(existing.value);
+        } catch {
+          attendanceMap = {};
+        }
       }
-    }
 
-    const nowIso = new Date().toISOString();
+      const timestampIso = new Date().toISOString();
 
-    if (params.isHadir) {
-      attendanceMap[params.guruId] = {
-        guru_id: params.guruId,
-        is_hadir: true,
-        waktu_hadir: nowIso,
-        metode_scan: params.metodeScan || 'MANUAL',
-        catatan: params.catatan || 'Hadir pada rapat sosialisasi',
-      };
-    } else {
-      delete attendanceMap[params.guruId];
-    }
+      if (params.isHadir) {
+        attendanceMap[params.guruId] = {
+          guru_id: params.guruId,
+          is_hadir: true,
+          waktu_hadir: attendanceMap[params.guruId]?.waktu_hadir || timestampIso,
+          metode_scan: params.metodeScan || 'MANUAL',
+          catatan: params.catatan || 'Hadir pada rapat sosialisasi',
+        };
+      } else {
+        delete attendanceMap[params.guruId];
+      }
 
-    const updatedJson = JSON.stringify(attendanceMap);
+      const updatedJson = JSON.stringify(attendanceMap);
 
-    if (existing) {
-      await prisma.config.update({
-        where: { id: existing.id },
-        data: { value: updatedJson },
-      });
-    } else {
-      await prisma.config.create({
-        data: {
-          tenant_id: tenantId,
-          key: attendeesConfigKey,
-          value: updatedJson,
-          description: `Data Kehadiran Sesi Rapat Sosialisasi ${params.sessionId}`,
-        },
-      });
-    }
+      if (existing) {
+        await prisma.config.update({
+          where: { id: existing.id },
+          data: { value: updatedJson },
+        });
+      } else {
+        await prisma.config.create({
+          data: {
+            tenant_id: tenantId,
+            key: attendeesConfigKey,
+            value: updatedJson,
+            description: `Data Kehadiran Sesi Rapat Sosialisasi ${params.sessionId}`,
+          },
+        });
+      }
+
+      return attendanceMap[params.guruId]?.waktu_hadir || timestampIso;
+    });
 
     // Ambil data profil peserta untuk respons (Guru atau Siswa)
     const guru = await prisma.guru.findFirst({

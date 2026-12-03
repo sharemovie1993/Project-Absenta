@@ -3,6 +3,7 @@ import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
 import { X, SwitchCamera, Camera, AlertCircle, CheckCircle2, QrCode, Sparkles, UserCheck, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { sosialisasiApi, type RapatSosialisasiSession } from '@/api/academic/sosialisasi.api';
+import { rapatApi } from '@/api/academic/rapat.api';
 import toast from 'react-hot-toast';
 
 export interface TeacherSosialisasiScanModalProps {
@@ -32,161 +33,204 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const isProcessingRef = useRef<boolean>(false);
+  const lastAttemptRef = useRef<{ code: string; ts: number }>({ code: '', ts: 0 });
 
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [hasMultiCamera, setHasMultiCamera] = useState<boolean>(true);
   const [statusText, setStatusText] = useState<string>('Menginisialisasi kamera...');
   const [hasError, setHasError] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [successInfo, setSuccessInfo] = useState<{ nama: string; waktu: string } | null>(null);
 
-  // Ambil daftar perangkat kamera saat modal dibuka dan guru belum hadir
+  // Reset state saat modal ditutup
   useEffect(() => {
-    if (!isOpen || isAlreadyAttended) return;
-
-    let mounted = true;
-
-    async function initCamera() {
-      try {
-        setHasError(false);
-        setStatusText('Mendeteksi perangkat kamera...');
-
-        const codeReader = new BrowserMultiFormatReader();
-        const videoInputDevices = await BrowserMultiFormatReader.listVideoInputDevices();
-
-        if (!mounted) return;
-
-        if (videoInputDevices.length === 0) {
-          setHasError(true);
-          setStatusText('Kamera tidak ditemukan pada perangkat Anda.');
-          return;
-        }
-
-        setDevices(videoInputDevices);
-
-        // Utamakan kamera belakang (environment) di smartphone
-        const backCamera = videoInputDevices.find(
-          (d) =>
-            d.label.toLowerCase().includes('back') ||
-            d.label.toLowerCase().includes('belakang') ||
-            d.label.toLowerCase().includes('environment')
-        );
-
-        const chosenDeviceId = backCamera ? backCamera.deviceId : videoInputDevices[0].deviceId;
-        setSelectedDeviceId(chosenDeviceId);
-      } catch (err: any) {
-        if (!mounted) return;
-        setHasError(true);
-        setStatusText('Izin akses kamera ditolak. Silakan izinkan akses kamera atau gunakan tombol konfirmasi langsung.');
-      }
+    if (!isOpen) {
+      isProcessingRef.current = false;
+      lastAttemptRef.current = { code: '', ts: 0 };
+      setSuccessInfo(null);
+      setHasError(false);
     }
+  }, [isOpen]);
 
-    initCamera();
-
-    return () => {
-      mounted = false;
-      if (controlsRef.current) {
-        controlsRef.current.stop();
-        controlsRef.current = null;
-      }
-    };
-  }, [isOpen, isAlreadyAttended]);
-
-  // Handler konfirmasi kehadiran
+  // Handler konfirmasi kehadiran (Dual-mode: RapatMaster & Sosialisasi)
   const handleProcessAttendance = useCallback(
-    async (tokenInput: string) => {
-      if (isSubmitting) return;
+    async (rawInput: string) => {
+      const trimmed = rawInput.trim();
+      if (!trimmed || isProcessingRef.current) return;
 
-      let effectiveToken = tokenInput.trim();
-      // Ekstrak token jika QR berupa URL penuh
+      const now = Date.now();
+      if (lastAttemptRef.current.code === trimmed && now - lastAttemptRef.current.ts < 2500) {
+        return;
+      }
+      lastAttemptRef.current = { code: trimmed, ts: now };
+
+      let effectiveToken = trimmed;
+      let extractedRapatId = '';
+      let extractedTenantId = '';
+
+      // Ekstrak token, rapatId, dan tenantId jika QR berupa URL penuh
       try {
-        if (effectiveToken.includes('token=')) {
-          const url = new URL(effectiveToken);
-          effectiveToken = url.searchParams.get('token') || url.searchParams.get('qrToken') || effectiveToken;
-        } else {
-          const match = effectiveToken.match(/(?:token|qrToken)=([^&]+)/i);
-          if (match) effectiveToken = match[1];
+        if (trimmed.includes('token=') || trimmed.includes('qrToken=') || trimmed.includes('rapatId=')) {
+          const url = new URL(trimmed);
+          effectiveToken = url.searchParams.get('token') || url.searchParams.get('qrToken') || trimmed;
+          extractedRapatId = url.searchParams.get('rapatId') || '';
+          extractedTenantId = url.searchParams.get('tenantId') || '';
         }
       } catch {
-        // Fallback jika bukan URL valid
+        const tokenMatch = trimmed.match(/(?:token|qrToken)=([^&]+)/i);
+        if (tokenMatch) effectiveToken = decodeURIComponent(tokenMatch[1]);
+        const rapatMatch = trimmed.match(/rapatId=([^&]+)/i);
+        if (rapatMatch) extractedRapatId = decodeURIComponent(rapatMatch[1]);
+        const tenantMatch = trimmed.match(/tenantId=([^&]+)/i);
+        if (tenantMatch) extractedTenantId = decodeURIComponent(tenantMatch[1]);
       }
 
+      const effectiveTenant = extractedTenantId || tenantId || activeSession?.tenant_id;
+      const isGlobalRapatQr =
+        Boolean(extractedRapatId) || effectiveToken.toUpperCase().startsWith('RAPAT-');
+
+      isProcessingRef.current = true;
       setIsSubmitting(true);
       try {
-        const res = await sosialisasiApi.submitPublicSelfAttend({
-          tenantId: tenantId || activeSession?.tenant_id,
-          qrToken: effectiveToken,
-          guruIdOrNip: guruId || guruNip || '',
-        });
-
-        if (res.success) {
-          toast.success(`Berhasil! Kehadiran ${guruNama} telah tercatat.`);
-          setSuccessInfo({
-            nama: res.guru.nama || guruNama,
-            waktu: new Date(res.guru.waktuHadir).toLocaleTimeString('id-ID', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
+        if (isGlobalRapatQr) {
+          const res = await rapatApi.selfAttend({
+            tenantId: effectiveTenant,
+            rapatId: extractedRapatId || undefined,
+            qrToken: effectiveToken,
+            nomorIdentitasOrId: guruId || guruNip || guruNama,
           });
-          if (controlsRef.current) {
-            controlsRef.current.stop();
-            controlsRef.current = null;
+
+          if (res.success) {
+            toast.success(`Berhasil! Kehadiran ${res.peserta?.nama || guruNama} telah tercatat.`);
+            setSuccessInfo({
+              nama: res.peserta?.nama || guruNama,
+              waktu: new Date(res.peserta?.waktuHadir || new Date().toISOString()).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            });
+            if (controlsRef.current) {
+              controlsRef.current.stop();
+              controlsRef.current = null;
+            }
+            if (onSuccess) onSuccess();
+          } else {
+            toast.error(res.message || 'Gagal mencatat kehadiran');
           }
-          if (onSuccess) onSuccess();
         } else {
-          toast.error(res.message || 'Gagal mencatat kehadiran');
+          const res = await sosialisasiApi.submitPublicSelfAttend({
+            tenantId: effectiveTenant,
+            qrToken: effectiveToken,
+            guruIdOrNip: guruId || guruNip || '',
+          });
+
+          if (res.success) {
+            toast.success(`Berhasil! Kehadiran ${guruNama} telah tercatat.`);
+            setSuccessInfo({
+              nama: res.guru.nama || guruNama,
+              waktu: new Date(res.guru.waktuHadir).toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            });
+            if (controlsRef.current) {
+              controlsRef.current.stop();
+              controlsRef.current = null;
+            }
+            if (onSuccess) onSuccess();
+          } else {
+            toast.error(res.message || 'Gagal mencatat kehadiran');
+          }
         }
       } catch (error: any) {
-        toast.error(error.message || 'Kode QR tidak sesuai dengan sesi rapat aktif');
+        toast.error(
+          error?.response?.data?.message ||
+            error?.message ||
+            'Kode QR tidak sesuai dengan sesi rapat aktif'
+        );
       } finally {
+        isProcessingRef.current = false;
         setIsSubmitting(false);
       }
     },
-    [isSubmitting, tenantId, activeSession, guruId, guruNip, guruNama, onSuccess]
+    [tenantId, activeSession, guruId, guruNip, guruNama, onSuccess]
   );
 
-  // Streaming kamera dan decoding QR
+  const handleProcessAttendanceRef = useRef(handleProcessAttendance);
   useEffect(() => {
-    if (!isOpen || isAlreadyAttended || !selectedDeviceId || !videoRef.current || successInfo) return;
+    handleProcessAttendanceRef.current = handleProcessAttendance;
+  }, [handleProcessAttendance]);
+
+  // Streaming kamera dan decoding QR (utamakan kamera belakang via facingMode: environment)
+  useEffect(() => {
+    if (!isOpen || isAlreadyAttended || !videoRef.current || successInfo) return;
 
     let isSubscribed = true;
     const codeReader = new BrowserMultiFormatReader();
 
     async function startDecoding() {
       try {
+        setHasError(false);
+        setStatusText('Membuka kamera scanner...');
+
         if (controlsRef.current) {
           controlsRef.current.stop();
           controlsRef.current = null;
         }
 
-        setIsScanning(true);
-        setStatusText('Arahkan kamera ke Lembar QR Cetak di depan/meja...');
-
-        const controls = await codeReader.decodeFromVideoDevice(
-          selectedDeviceId,
-          videoRef.current!,
-          (result, error) => {
-            if (!isSubscribed) return;
-
-            if (result) {
-              const text = result.getText().trim();
-              if (text) {
-                handleProcessAttendance(text);
-              }
-            }
+        const handleDecoded = (result: any) => {
+          if (!isSubscribed || !result) return;
+          const text = result.getText().trim();
+          if (text) {
+            handleProcessAttendanceRef.current(text);
           }
-        );
+        };
+
+        let controls: IScannerControls;
+        try {
+          controls = await codeReader.decodeFromConstraints(
+            {
+              video: {
+                facingMode: { ideal: facingMode },
+              },
+            },
+            videoRef.current!,
+            (result) => handleDecoded(result)
+          );
+        } catch {
+          const videoInputDevices = await BrowserMultiFormatReader.listVideoInputDevices();
+          if (!isSubscribed) return;
+          if (videoInputDevices.length === 0) {
+            setHasError(true);
+            setStatusText('Kamera tidak ditemukan pada perangkat Anda.');
+            return;
+          }
+          setHasMultiCamera(videoInputDevices.length > 1);
+          controls = await codeReader.decodeFromVideoDevice(
+            videoInputDevices[0].deviceId,
+            videoRef.current!,
+            (result) => handleDecoded(result)
+          );
+        }
 
         if (isSubscribed) {
           controlsRef.current = controls;
+          setIsScanning(true);
+          setStatusText('Arahkan kamera ke Lembar QR Cetak di depan/meja...');
+          BrowserMultiFormatReader.listVideoInputDevices()
+            .then((devs) => {
+              if (isSubscribed) setHasMultiCamera(devs.length > 1);
+            })
+            .catch(() => {});
         } else {
           controls.stop();
         }
-      } catch (err: any) {
+      } catch {
         if (isSubscribed) {
           setHasError(true);
-          setStatusText('Gagal membuka streaming kamera.');
+          setStatusText('Izin akses kamera ditolak. Silakan izinkan kamera atau gunakan tombol konfirmasi langsung.');
           setIsScanning(false);
         }
       }
@@ -201,13 +245,10 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
         controlsRef.current = null;
       }
     };
-  }, [isOpen, isAlreadyAttended, selectedDeviceId, successInfo, handleProcessAttendance]);
+  }, [isOpen, isAlreadyAttended, facingMode, successInfo]);
 
   const handleToggleCamera = () => {
-    if (devices.length <= 1) return;
-    const currentIndex = devices.findIndex((d) => d.deviceId === selectedDeviceId);
-    const nextIndex = (currentIndex + 1) % devices.length;
-    setSelectedDeviceId(devices[nextIndex].deviceId);
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
 
   const handleDirectConfirm = () => {
@@ -311,7 +352,7 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
                 </div>
 
                 {/* Tombol Ganti Kamera */}
-                {devices.length > 1 && (
+                {hasMultiCamera && (
                   <button
                     onClick={handleToggleCamera}
                     className="absolute top-2 right-2 p-2 rounded-xl bg-slate-900/80 text-white hover:bg-slate-800 transition-colors cursor-pointer"

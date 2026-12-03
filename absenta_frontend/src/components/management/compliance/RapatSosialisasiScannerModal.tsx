@@ -18,106 +18,93 @@ export const RapatSosialisasiScannerModal: React.FC<RapatSosialisasiScannerModal
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
+  const onScanResultRef = useRef(onScanResult);
+  const lastScannedRef = useRef<{ code: string; ts: number }>({ code: '', ts: 0 });
 
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  useEffect(() => {
+    onScanResultRef.current = onScanResult;
+  }, [onScanResult]);
+
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [hasMultiCamera, setHasMultiCamera] = useState<boolean>(true);
   const [statusText, setStatusText] = useState<string>('Menginisialisasi kamera...');
   const [hasError, setHasError] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
-  // Ambil daftar perangkat kamera
+  // Mulai streaming kamera & decode QR (utamakan kamera belakang via facingMode: environment)
   useEffect(() => {
-    if (!isOpen) return;
-
-    let mounted = true;
-
-    async function initCamera() {
-      try {
-        setHasError(false);
-        setStatusText('Mendeteksi perangkat kamera...');
-
-        const codeReader = new BrowserMultiFormatReader();
-        const videoInputDevices = await BrowserMultiFormatReader.listVideoInputDevices();
-
-        if (!mounted) return;
-
-        if (videoInputDevices.length === 0) {
-          setHasError(true);
-          setStatusText('Kamera tidak ditemukan pada perangkat ini.');
-          return;
-        }
-
-        setDevices(videoInputDevices);
-
-        // Prioritaskan kamera belakang (environment) jika di ponsel / tablet
-        const backCamera = videoInputDevices.find(
-          (d) =>
-            d.label.toLowerCase().includes('back') ||
-            d.label.toLowerCase().includes('belakang') ||
-            d.label.toLowerCase().includes('environment')
-        );
-
-        const chosenDeviceId = backCamera ? backCamera.deviceId : videoInputDevices[0].deviceId;
-        setSelectedDeviceId(chosenDeviceId);
-      } catch (err: any) {
-        if (!mounted) return;
-        setHasError(true);
-        setStatusText('Izin kamera ditolak atau kamera sedang digunakan aplikasi lain.');
-      }
-    }
-
-    initCamera();
-
-    return () => {
-      mounted = false;
-      if (controlsRef.current) {
-        controlsRef.current.stop();
-        controlsRef.current = null;
-      }
-    };
-  }, [isOpen]);
-
-  // Mulai streaming kamera & decode QR
-  useEffect(() => {
-    if (!isOpen || !selectedDeviceId || !videoRef.current) return;
+    if (!isOpen || !videoRef.current) return;
 
     let isSubscribed = true;
     const codeReader = new BrowserMultiFormatReader();
 
     async function startDecoding() {
       try {
+        setHasError(false);
+        setStatusText('Membuka kamera scanner...');
+
         if (controlsRef.current) {
           controlsRef.current.stop();
           controlsRef.current = null;
         }
 
-        setIsScanning(true);
-        setStatusText('Arahkan kamera ke Kartu QR / Barcode Guru...');
+        const handleDecoded = (result: any) => {
+          if (!isSubscribed || !result) return;
+          const text = result.getText().trim();
+          if (!text) return;
 
-        const controls = await codeReader.decodeFromVideoDevice(
-          selectedDeviceId,
-          videoRef.current!,
-          (result, error) => {
-            if (!isSubscribed) return;
-
-            if (result) {
-              const text = result.getText().trim();
-              if (text) {
-                onScanResult(text);
-              }
-            }
+          const now = Date.now();
+          if (lastScannedRef.current.code === text && now - lastScannedRef.current.ts < 2500) {
+            return;
           }
-        );
+          lastScannedRef.current = { code: text, ts: now };
+          onScanResultRef.current(text);
+        };
+
+        let controls: IScannerControls;
+        try {
+          controls = await codeReader.decodeFromConstraints(
+            {
+              video: {
+                facingMode: { ideal: facingMode },
+              },
+            },
+            videoRef.current!,
+            (result) => handleDecoded(result)
+          );
+        } catch {
+          // Fallback ke device default (webcam desktop tertentu)
+          const devices = await BrowserMultiFormatReader.listVideoInputDevices();
+          if (!isSubscribed) return;
+          if (devices.length === 0) {
+            setHasError(true);
+            setStatusText('Kamera tidak ditemukan pada perangkat ini.');
+            return;
+          }
+          setHasMultiCamera(devices.length > 1);
+          controls = await codeReader.decodeFromVideoDevice(
+            devices[0].deviceId,
+            videoRef.current!,
+            (result) => handleDecoded(result)
+          );
+        }
 
         if (isSubscribed) {
           controlsRef.current = controls;
+          setIsScanning(true);
+          setStatusText('Arahkan kamera ke Kartu QR / Barcode Guru...');
+          BrowserMultiFormatReader.listVideoInputDevices()
+            .then((devs) => {
+              if (isSubscribed) setHasMultiCamera(devs.length > 1);
+            })
+            .catch(() => {});
         } else {
           controls.stop();
         }
       } catch (err: any) {
         if (isSubscribed) {
           setHasError(true);
-          setStatusText('Gagal membuka stream kamera: ' + (err.message || 'Error'));
+          setStatusText('Izin kamera ditolak atau kamera sedang digunakan aplikasi lain.');
           setIsScanning(false);
         }
       }
@@ -132,13 +119,10 @@ export const RapatSosialisasiScannerModal: React.FC<RapatSosialisasiScannerModal
         controlsRef.current = null;
       }
     };
-  }, [isOpen, selectedDeviceId, onScanResult]);
+  }, [isOpen, facingMode]);
 
   const handleToggleCamera = () => {
-    if (devices.length <= 1) return;
-    const currentIndex = devices.findIndex((d) => d.deviceId === selectedDeviceId);
-    const nextIndex = (currentIndex + 1) % devices.length;
-    setSelectedDeviceId(devices[nextIndex].deviceId);
+    setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
   };
 
   if (!isOpen) return null;
@@ -192,7 +176,7 @@ export const RapatSosialisasiScannerModal: React.FC<RapatSosialisasiScannerModal
           </div>
 
           {/* Switch Camera Button (jika multi-kamera) */}
-          {devices.length > 1 && (
+          {hasMultiCamera && (
             <button
               type="button"
               onClick={handleToggleCamera}
