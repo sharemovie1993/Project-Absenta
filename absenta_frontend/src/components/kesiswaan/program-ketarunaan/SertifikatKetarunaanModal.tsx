@@ -2,6 +2,8 @@ import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   SlidersHorizontal,
   RotateCcw,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   UniversalDocumentModal,
@@ -24,6 +26,24 @@ import {
 } from '@/utils/print/modules/pdfSertifikatKetarunaan';
 import { KetarunaanNilaiStudent, KetarunaanSkema } from '@/api/kesiswaan/programKetarunaan.api';
 import { toast } from 'sonner';
+
+export type KetarunaanSigPresetId = '3_PIHAK' | '2_PIHAK' | '1_PIHAK_KEPSEK' | 'CUSTOM';
+
+interface CustomSignerSlot {
+  id: string;
+  headerPrefix: string;
+  roleTitle: string;
+  personName: string;
+  nip: string;
+  showTitimangsa?: boolean;
+}
+
+const KETARUNAAN_SIG_PRESETS: Array<{ id: KetarunaanSigPresetId; label: string; desc: string }> = [
+  { id: '3_PIHAK', label: '3 Pihak (Waka • Kepsek • Pembina)', desc: 'Wakasek Kesiswaan, Kepala Sekolah, & Pembina' },
+  { id: '2_PIHAK', label: '2 Pihak (Kepsek • Pembina)', desc: 'Kepala Sekolah & Pembina Ketarunaan' },
+  { id: '1_PIHAK_KEPSEK', label: '1 Pihak (Kepala Sekolah)', desc: 'Hanya Kepala Sekolah' },
+  { id: 'CUSTOM', label: 'Kustom / Manual', desc: 'Tambah & atur penandatangan bebas (maks. 4)' },
+];
 
 export interface SertifikatKetarunaanModalProps {
   isOpen: boolean;
@@ -63,6 +83,8 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
   const [showLogoSekolah, setShowLogoSekolah] = useState<boolean>(true);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState<boolean>(false);
   const [isSignerDrawerOpen, setIsSignerDrawerOpen] = useState<boolean>(false);
+  const [sigPreset, setSigPreset] = useState<KetarunaanSigPresetId>('3_PIHAK');
+  const [customSigners, setCustomSigners] = useState<CustomSignerSlot[]>([]);
 
   // Ref container untuk Engine 1: Primary True WYSIWYG DOM Capture (.print-sheet)
   const sheetsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -95,7 +117,9 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
 
   const handleResetSigners = useCallback(() => {
     setCustomOverrides({});
-    toast.success('Penandatangan dikembalikan ke Struktur Organisasi resmi sistem.');
+    setSigPreset('3_PIHAK');
+    setCustomSigners([]);
+    toast.success('Penandatangan & preset TTD dikembalikan ke Struktur Organisasi resmi sistem.');
   }, []);
 
   // Navigasi Batch Antar Taruna Satu Rombel
@@ -167,6 +191,127 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
       kepsekNip,
     };
   }, [customOverrides, signers]);
+
+  // Helper membangun daftar penandatangan awal dari preset saat user beralih ke mode CUSTOM / tambah manual
+  const buildPresetSlots = useCallback(
+    (preset: KetarunaanSigPresetId): CustomSignerSlot[] => {
+      if (preset === '1_PIHAK_KEPSEK') {
+        return [
+          {
+            id: 'slot-kepsek',
+            headerPrefix: 'Mengetahui / Menyetujui,',
+            roleTitle: 'Kepala Sekolah,',
+            personName: resolvedSigners.kepsekName,
+            nip: resolvedSigners.kepsekNip,
+            showTitimangsa: true,
+          },
+        ];
+      }
+      if (preset === '2_PIHAK') {
+        return [
+          {
+            id: 'slot-kepsek',
+            headerPrefix: 'Mengetahui / Menyetujui,',
+            roleTitle: 'Kepala Sekolah,',
+            personName: resolvedSigners.kepsekName,
+            nip: resolvedSigners.kepsekNip,
+            showTitimangsa: false,
+          },
+          {
+            id: 'slot-pembina',
+            headerPrefix: 'Dibuat oleh,',
+            roleTitle: 'Pembina Ketarunaan,',
+            personName: resolvedSigners.pembinaName,
+            nip: resolvedSigners.pembinaNip,
+            showTitimangsa: true,
+          },
+        ];
+      }
+      return [
+        {
+          id: 'slot-waka',
+          headerPrefix: 'Diverifikasi oleh,',
+          roleTitle: 'Wakasek Bidang Kesiswaan,',
+          personName: resolvedSigners.wakaName,
+          nip: resolvedSigners.wakaNip,
+          showTitimangsa: false,
+        },
+        {
+          id: 'slot-kepsek',
+          headerPrefix: 'Mengetahui / Menyetujui,',
+          roleTitle: 'Kepala Sekolah,',
+          personName: resolvedSigners.kepsekName,
+          nip: resolvedSigners.kepsekNip,
+          showTitimangsa: false,
+        },
+        {
+          id: 'slot-pembina',
+          headerPrefix: 'Dibuat oleh,',
+          roleTitle: 'Pembina Ketarunaan,',
+          personName: resolvedSigners.pembinaName,
+          nip: resolvedSigners.pembinaNip,
+          showTitimangsa: true,
+        },
+      ];
+    },
+    [resolvedSigners]
+  );
+
+  const handleSelectSigPreset = useCallback(
+    (nextPreset: KetarunaanSigPresetId) => {
+      if (nextPreset === 'CUSTOM') {
+        setCustomSigners((prev) => (prev.length > 0 ? prev : buildPresetSlots(sigPreset)));
+      }
+      setSigPreset(nextPreset);
+    },
+    [buildPresetSlots, sigPreset]
+  );
+
+  const handleAddManualSigner = useCallback(() => {
+    setSigPreset('CUSTOM');
+    setCustomSigners((prev) => {
+      const base = prev.length > 0 ? prev : buildPresetSlots(sigPreset);
+      if (base.length >= 4) {
+        toast.error('Maksimal 4 penandatangan agar tetap proporsional di lembar A4 Landscape.');
+        return base;
+      }
+      return [
+        ...base,
+        {
+          id: `slot-manual-${Date.now()}`,
+          headerPrefix: 'Mengetahui,',
+          roleTitle: 'Instruktur / Pelatih TNI,',
+          personName: '',
+          nip: '',
+          showTitimangsa: false,
+        },
+      ];
+    });
+  }, [buildPresetSlots, sigPreset]);
+
+  const handleUpdateCustomSigner = useCallback(
+    (id: string, patch: Partial<CustomSignerSlot>) => {
+      setCustomSigners((prev) =>
+        prev.map((slot) => {
+          if (patch.showTitimangsa === true) {
+            return slot.id === id ? { ...slot, ...patch } : { ...slot, showTitimangsa: false };
+          }
+          return slot.id === id ? { ...slot, ...patch } : slot;
+        })
+      );
+    },
+    []
+  );
+
+  const handleRemoveCustomSigner = useCallback((id: string) => {
+    setCustomSigners((prev) => {
+      if (prev.length <= 1) {
+        toast.error('Minimal harus ada 1 penandatangan pada sertifikat.');
+        return prev;
+      }
+      return prev.filter((s) => s.id !== id);
+    });
+  }, []);
 
   const effectiveTpLabel = useMemo(() => {
     if (tahunPelajaranNama) return tahunPelajaranNama;
@@ -398,7 +543,50 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
         </Button>
       }
       subHeader={
-        isSignerDrawerOpen ? (
+        <div className="space-y-2.5">
+          {/* Quick Bar Preset TTD & Tambah TTD Manual */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                Preset TTD:
+              </span>
+              {KETARUNAAN_SIG_PRESETS.map((preset) => {
+                const active = sigPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      handleSelectSigPreset(preset.id);
+                      if (preset.id === 'CUSTOM') setIsSignerDrawerOpen(true);
+                    }}
+                    title={preset.desc}
+                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                handleAddManualSigner();
+                setIsSignerDrawerOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-extrabold transition-colors cursor-pointer shrink-0"
+              title="Tambah penandatangan manual baru (misal: Danramil, Pelatih TNI, Ketua Panitia)"
+            >
+              <Plus size={12} />
+              <span>Tambah TTD Manual</span>
+            </button>
+          </div>
+
+          {isSignerDrawerOpen && (
           <div className="p-3.5 bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl space-y-3 text-xs animate-in fade-in duration-150">
             <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2">
               <div>
@@ -420,6 +608,98 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                 <span>Reset Struktur</span>
               </Button>
             </div>
+
+            {/* Editor Penandatangan Kustom / Manual (aktif saat preset CUSTOM) */}
+            {sigPreset === 'CUSTOM' && (
+              <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-indigo-200/80 dark:border-indigo-900/60 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                    Daftar Penandatangan Manual Halaman 1 ({customSigners.length}/4 Slot)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddManualSigner}
+                    disabled={customSigners.length >= 4}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-[10.5px] font-bold cursor-pointer"
+                  >
+                    <Plus size={11} /> Tambah Slot TTD
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {customSigners.map((slot, sIdx) => (
+                    <div
+                      key={slot.id}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-black uppercase text-slate-400">
+                          TTD #{sIdx + 1}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!slot.showTitimangsa}
+                              onChange={(e) =>
+                                handleUpdateCustomSigner(slot.id, { showTitimangsa: e.target.checked })
+                              }
+                              className="rounded border-slate-300 text-indigo-600"
+                            />
+                            Titimangsa
+                          </label>
+                          {customSigners.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCustomSigner(slot.id)}
+                              className="text-rose-500 hover:text-rose-700 p-0.5 cursor-pointer"
+                              title="Hapus penandatangan ini"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        value={slot.headerPrefix}
+                        onChange={(e) =>
+                          handleUpdateCustomSigner(slot.id, { headerPrefix: e.target.value })
+                        }
+                        placeholder="Awalan (mis. Mengetahui,)"
+                        className="w-full px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                      <input
+                        type="text"
+                        value={slot.roleTitle}
+                        onChange={(e) =>
+                          handleUpdateCustomSigner(slot.id, { roleTitle: e.target.value })
+                        }
+                        placeholder="Jabatan (mis. Danramil / Pelatih,)"
+                        className="w-full px-2 py-1 text-[11px] font-semibold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                      <input
+                        type="text"
+                        value={slot.personName}
+                        onChange={(e) =>
+                          handleUpdateCustomSigner(slot.id, { personName: e.target.value })
+                        }
+                        placeholder="Nama Lengkap & Gelar"
+                        className="w-full px-2 py-1 text-[11px] font-bold rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                      <input
+                        type="text"
+                        value={slot.nip}
+                        onChange={(e) =>
+                          handleUpdateCustomSigner(slot.id, { nip: e.target.value })
+                        }
+                        placeholder="NIP / NRP (opsional)"
+                        className="w-full px-2 py-1 text-[11px] font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
               <div>
@@ -543,7 +823,8 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
               </div>
             </div>
           </div>
-        ) : undefined
+          )}
+        </div>
       }
     >
       <div
@@ -629,36 +910,117 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                   </div>
                 </div>
 
-                {/* Blok Tanda Tangan Standar UniversalDocumentSignatures (Terjamin Anti-Cutoff di A4 Landscape) */}
+                {/* Blok Tanda Tangan Standar UniversalDocumentSignatures / Preset & Manual TTD */}
                 <div className="w-full px-[1mm] pt-[1mm]">
-                  <UniversalDocumentSignatures
-                    layout="tri_party_row"
-                    tahunPelajaranId={tahunPelajaran}
-                    semesterId={semester}
-                    kelasId={kelasId}
-                    jurusanId={jurusanId}
-                    spacingHeightMm={12}
-                    fontFamilyClass="font-sans"
-                    overrideSignerLeft={{
-                      headerPrefix: 'Diverifikasi oleh,',
-                      roleTitle: 'Wakasek Bidang Kesiswaan,',
-                      personName: resolvedSigners.wakaName,
-                      nip: resolvedSigners.wakaNip,
-                    }}
-                    overrideSignerCenter={{
-                      headerPrefix: 'Mengetahui / Menyetujui,',
-                      roleTitle: 'Kepala Sekolah,',
-                      personName: resolvedSigners.kepsekName,
-                      nip: resolvedSigners.kepsekNip,
-                    }}
-                    overrideSignerRight={{
-                      topDate: certData.tanggal_terbit,
-                      headerPrefix: 'Dibuat oleh,',
-                      roleTitle: 'Pembina Ketarunaan,',
-                      personName: resolvedSigners.pembinaName,
-                      nip: resolvedSigners.pembinaNip,
-                    }}
-                  />
+                  {sigPreset === '3_PIHAK' && (
+                    <UniversalDocumentSignatures
+                      layout="tri_party_row"
+                      tahunPelajaranId={tahunPelajaran}
+                      semesterId={semester}
+                      kelasId={kelasId}
+                      jurusanId={jurusanId}
+                      spacingHeightMm={12}
+                      fontFamilyClass="font-sans"
+                      overrideSignerLeft={{
+                        headerPrefix: 'Diverifikasi oleh,',
+                        roleTitle: 'Wakasek Bidang Kesiswaan,',
+                        personName: resolvedSigners.wakaName,
+                        nip: resolvedSigners.wakaNip,
+                      }}
+                      overrideSignerCenter={{
+                        headerPrefix: 'Mengetahui / Menyetujui,',
+                        roleTitle: 'Kepala Sekolah,',
+                        personName: resolvedSigners.kepsekName,
+                        nip: resolvedSigners.kepsekNip,
+                      }}
+                      overrideSignerRight={{
+                        topDate: certData.tanggal_terbit,
+                        headerPrefix: 'Dibuat oleh,',
+                        roleTitle: 'Pembina Ketarunaan,',
+                        personName: resolvedSigners.pembinaName,
+                        nip: resolvedSigners.pembinaNip,
+                      }}
+                    />
+                  )}
+
+                  {sigPreset === '2_PIHAK' && (
+                    <UniversalDocumentSignatures
+                      layout="dual_custom"
+                      tahunPelajaranId={tahunPelajaran}
+                      semesterId={semester}
+                      kelasId={kelasId}
+                      jurusanId={jurusanId}
+                      spacingHeightMm={12}
+                      fontFamilyClass="font-sans"
+                      overrideSignerLeft={{
+                        headerPrefix: 'Mengetahui / Menyetujui,',
+                        roleTitle: 'Kepala Sekolah,',
+                        personName: resolvedSigners.kepsekName,
+                        nip: resolvedSigners.kepsekNip,
+                      }}
+                      overrideSignerRight={{
+                        topDate: certData.tanggal_terbit,
+                        headerPrefix: 'Dibuat oleh,',
+                        roleTitle: 'Pembina Ketarunaan,',
+                        personName: resolvedSigners.pembinaName,
+                        nip: resolvedSigners.pembinaNip,
+                      }}
+                    />
+                  )}
+
+                  {sigPreset === '1_PIHAK_KEPSEK' && (
+                    <UniversalDocumentSignatures
+                      layout="single_kepsek"
+                      tahunPelajaranId={tahunPelajaran}
+                      semesterId={semester}
+                      kelasId={kelasId}
+                      jurusanId={jurusanId}
+                      spacingHeightMm={12}
+                      fontFamilyClass="font-sans"
+                      overrideSignerRight={{
+                        topDate: certData.tanggal_terbit,
+                        headerPrefix: 'Mengetahui / Menyetujui,',
+                        roleTitle: 'Kepala Sekolah,',
+                        personName: resolvedSigners.kepsekName,
+                        nip: resolvedSigners.kepsekNip,
+                      }}
+                    />
+                  )}
+
+                  {sigPreset === 'CUSTOM' && (
+                    <div
+                      className={`grid gap-3 w-full text-center text-[8.5pt] leading-tight text-black font-sans ${
+                        customSigners.length === 1
+                          ? 'grid-cols-1 max-w-[80mm] ml-auto'
+                          : customSigners.length === 2
+                            ? 'grid-cols-2 px-[8mm]'
+                            : customSigners.length === 3
+                              ? 'grid-cols-3'
+                              : 'grid-cols-4'
+                      }`}
+                    >
+                      {customSigners.map((slot) => (
+                        <div key={slot.id} className="flex flex-col items-center justify-end">
+                          <div className="min-h-[12pt] text-[8.5pt]">
+                            {slot.showTitimangsa ? certData.tanggal_terbit : '\u00A0'}
+                          </div>
+                          {slot.headerPrefix && (
+                            <div className="text-[8.5pt]">{slot.headerPrefix}</div>
+                          )}
+                          <div className="text-[8.5pt] font-medium">
+                            {slot.roleTitle || '\u00A0'}
+                          </div>
+                          <div style={{ height: '12mm' }} />
+                          <div className="font-bold underline decoration-black underline-offset-2 text-[8.5pt]">
+                            {slot.personName || '........................................'}
+                          </div>
+                          <div className="text-[8pt] text-slate-800 mt-0.5">
+                            {slot.nip ? `NIP. ${slot.nip}` : '\u00A0'}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
