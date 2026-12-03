@@ -1525,6 +1525,12 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                       >
                         Jasa / Bln (Rp)
                       </th>
+                      <th
+                        className="px-2.5 py-2.5 font-bold w-32 text-right bg-amber-100/80 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 border-r border-slate-200 dark:border-slate-700"
+                        title="Proyeksi otomatis total cicilan pinjaman per bulan berikutnya (Pokok + Jasa)"
+                      >
+                        Tagihan / Bln
+                      </th>
                       <th className="px-2 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
                     </tr>
                   </thead>
@@ -1640,6 +1646,33 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                             }}
                             className="w-full h-9 px-2.5 bg-transparent border-0 rounded-none disabled:text-slate-400/70 disabled:cursor-not-allowed text-xs text-right font-mono text-slate-900 dark:text-slate-100 focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-inset focus:ring-rose-500 outline-none"
                           />
+                        </td>
+                        <td
+                          className="px-2.5 py-0 h-9 border-r border-slate-200 dark:border-slate-700 text-right font-mono text-xs select-none"
+                          title={(() => {
+                            const rem = Number(row.pinjaman_pokok_berjalan) || 0;
+                            if (rem <= 0) return 'Tidak ada pinjaman berjalan';
+                            const tenor = Math.max(1, Number(row.pinjaman_sisa_tenor_bulan) || 1);
+                            const pokokBln = Math.round(rem / tenor);
+                            const jasaBln = Math.max(0, Math.round(Number(row.pinjaman_sisa_bunga) || 0));
+                            return `Pokok Rp ${pokokBln.toLocaleString('id-ID')} + Jasa Rp ${jasaBln.toLocaleString('id-ID')}`;
+                          })()}
+                        >
+                          {(() => {
+                            const rem = Number(row.pinjaman_pokok_berjalan) || 0;
+                            if (rem <= 0) {
+                              return <span className="text-slate-400/70">-</span>;
+                            }
+                            const tenor = Math.max(1, Number(row.pinjaman_sisa_tenor_bulan) || 1);
+                            const pokokBln = Math.round(rem / tenor);
+                            const jasaBln = Math.max(0, Math.round(Number(row.pinjaman_sisa_bunga) || 0));
+                            const totalBln = pokokBln + jasaBln;
+                            return (
+                              <span className="font-bold text-amber-700 dark:text-amber-300">
+                                {totalBln.toLocaleString('id-ID')}
+                              </span>
+                            );
+                          })()}
                         </td>
                         <td className="p-0 text-center">
                           <button
