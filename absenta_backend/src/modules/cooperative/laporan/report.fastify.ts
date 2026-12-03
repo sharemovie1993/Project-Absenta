@@ -216,7 +216,7 @@ export default async function reportRoutes(fastify: any) {
     };
 
     // POST /payroll-deductions/post
-    fastify.post('/payroll-deductions/post', { preHandler: [requireCapability('cooperative.savings.deposit')] }, async (req: any, reply: any) => {
+    fastify.post('/payroll-deductions/post', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.reports.view.financial', 'cooperative.members.manage'])] }, async (req: any, reply: any) => {
         try {
             const tenantId = getTenantId(req);
             const body = payrollActionBodySchema.parse(req.body);
@@ -246,7 +246,7 @@ export default async function reportRoutes(fastify: any) {
     });
 
     // POST /payroll-deductions/cancel
-    fastify.post('/payroll-deductions/cancel', { preHandler: [requireCapability('cooperative.savings.deposit')] }, async (req: any, reply: any) => {
+    fastify.post('/payroll-deductions/cancel', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.reports.view.financial', 'cooperative.members.manage'])] }, async (req: any, reply: any) => {
         try {
             const tenantId = getTenantId(req);
             const body = payrollActionBodySchema.parse(req.body);
