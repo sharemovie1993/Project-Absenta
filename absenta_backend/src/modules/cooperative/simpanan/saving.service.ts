@@ -472,15 +472,17 @@ export class SavingService {
      */
     static async getMemberSavingInsights(userId: string, tenantId: string) {
         // Ambil semua rekening milik user ini yang kategorinya ditampilkan ke anggota
-        const savings = await prisma.saving.findMany({
+        // Kategori yang dinonaktifkan (isActive=false) disembunyikan jika saldonya 0
+        const rawSavings = await prisma.saving.findMany({
             where: {
                 member: { userId, tenantId },
                 category: { isVisibleToMember: true },
             },
             include: {
-                category: { select: { id: true, code: true, name: true, color: true, defaultAmount: true, isMandatory: true, isWithdrawable: true, isVisibleToMember: true } },
+                category: { select: { id: true, code: true, name: true, color: true, defaultAmount: true, isMandatory: true, isWithdrawable: true, isActive: true, isVisibleToMember: true } },
             },
         });
+        const savings = rawSavings.filter((s) => s.category?.isActive !== false || Number(s.amount || 0) > 0);
 
         if (savings.length === 0) {
             return { monthlyTrend: [], accountStatuses: [] };
@@ -691,13 +693,20 @@ export class SavingService {
             note: 'Estimasi porsi jasa modal berdasarkan proporsi simpanan Anda terhadap total simpanan anggota.',
         };
 
-        // ── 4. Info kontak koperasi (untuk CTA Hubungi Bendahara) ────────────
-        const configKeys = ['cooperative_name', 'cooperative_phone', 'cooperative_email', 'cooperative_address'];
+        // ── 4. Info kontak koperasi & visibilitas SHU anggota ───────────────
+        const configKeys = [
+            'cooperative_name',
+            'cooperative_phone',
+            'cooperative_email',
+            'cooperative_address',
+            'cooperative_show_member_shu_estimate',
+        ];
         const configs = await prisma.config.findMany({
             where: { tenant_id: tenantId, key: { in: configKeys } },
             select: { key: true, value: true },
         });
         const cfgMap = configs.reduce((acc, c) => { acc[c.key] = c.value; return acc; }, {} as Record<string, string>);
+        const showShuEstimate = cfgMap['cooperative_show_member_shu_estimate'] !== 'false';
 
         // Ambil nama bendahara dari OrganizationalAssignment
         const bendaharaAssign = await prisma.organizationalAssignment.findFirst({
@@ -723,7 +732,16 @@ export class SavingService {
             bendahara:    bendaharaName,
         };
 
-        return { monthlyTrend, accountStatuses, shuEstimation, coopContact };
+        return {
+            monthlyTrend,
+            accountStatuses,
+            shuEstimation: {
+                ...shuEstimation,
+                showEstimate: showShuEstimate,
+            },
+            showShuEstimate,
+            coopContact,
+        };
     }
 
     /**

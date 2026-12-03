@@ -33,6 +33,7 @@ interface ShuEstimation {
   porsiJasaModal:      number;
   lastDistributedShu:  { year: number; totalShu: number } | null;
   note:                string;
+  showEstimate?:       boolean;
 }
 
 interface CoopContact {
@@ -47,6 +48,7 @@ interface Insights {
   monthlyTrend:    MonthlyPoint[];
   accountStatuses: AccountStatus[];
   shuEstimation:   ShuEstimation;
+  showShuEstimate?: boolean;
   coopContact:     CoopContact;
 }
 
@@ -172,6 +174,7 @@ export const SavingInsightsPanel: React.FC = React.memo(() => {
   if (!insights) return null;
 
   const { monthlyTrend, accountStatuses, shuEstimation, coopContact } = insights;
+  const showShuEstimate = insights.showShuEstimate !== false && shuEstimation?.showEstimate !== false;
 
   // Running balance reconstruction
   const totalBalance = accountStatuses?.reduce((s, a) => s + (a?.currentBalance ?? 0), 0) ?? 0;
@@ -204,7 +207,9 @@ export const SavingInsightsPanel: React.FC = React.memo(() => {
                 Wawasan Keuangan & Bantuan Koperasi
               </h4>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                Pantau tren saldo total, estimasi SHU, iuran bulanan, dan hubungi pengurus.
+                {showShuEstimate
+                  ? 'Pantau tren saldo total, estimasi SHU, iuran bulanan, dan hubungi pengurus.'
+                  : 'Pantau tren saldo total, iuran bulanan, dan hubungi pengurus.'}
               </p>
             </div>
           </div>
@@ -389,10 +394,11 @@ export const SavingInsightsPanel: React.FC = React.memo(() => {
             </div>
           </div>
 
-          {/* ── Row 2: Estimasi SHU + CTA Hubungi Bendahara ── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* ── Row 2: Estimasi SHU (jika diaktifkan di Pengaturan Koperasi) + CTA Hubungi Bendahara ── */}
+          <div className={`grid grid-cols-1 ${showShuEstimate ? 'md:grid-cols-2' : ''} gap-4`}>
 
             {/* Estimasi SHU */}
+            {showShuEstimate && (
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-5 shadow-sm">
               <div className="flex items-center gap-2 mb-3">
                 <div className="p-1.5 bg-violet-50 dark:bg-violet-500/10 rounded-lg">
@@ -464,6 +470,7 @@ export const SavingInsightsPanel: React.FC = React.memo(() => {
                 <span>Angka ini adalah estimasi berdasarkan proporsi simpanan, bukan nilai akhir SHU yang ditetapkan koperasi.</span>
               </div>
             </div>
+            )}
 
             {/* CTA — Hubungi Bendahara */}
             <div className="rounded-2xl border border-indigo-100 dark:border-indigo-500/20 bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-indigo-500/5 dark:to-violet-500/5 p-5 shadow-sm flex flex-col justify-between">

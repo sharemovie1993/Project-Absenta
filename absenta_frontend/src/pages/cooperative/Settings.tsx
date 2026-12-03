@@ -175,6 +175,12 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
         queryClient.invalidateQueries({
           queryKey: ['koperasi-settings']
         });
+        queryClient.invalidateQueries({
+          queryKey: ['koperasi-savings-insights']
+        });
+        queryClient.invalidateQueries({
+          queryKey: ['koperasi-dashboard-member-summary']
+        });
       } else {
         toast.error(data?.message || 'Gagal menyimpan pengaturan');
       }

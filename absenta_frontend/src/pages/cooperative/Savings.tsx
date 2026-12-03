@@ -226,11 +226,21 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
   }, [selectedSaving, handleExportAllSavingsPdf]);
 
   const memberVisibleCategories = useMemo(
-    () => (categories || []).filter((c) => c.isVisibleToMember !== false),
+    () => (categories || []).filter((c) => c.isActive !== false && c.isVisibleToMember !== false),
     [categories]
   );
 
   const memberVisibleSavings = useMemo(() => {
+    const activeCategoryIds = new Set(
+      (categories || []).filter((c) => c.isActive !== false).map((c) => c.id)
+    );
+    const activeCategoryCodes = new Set(
+      (categories || [])
+        .filter((c) => c.isActive !== false)
+        .map((c) => String(c.code || '').toUpperCase())
+        .filter(Boolean)
+    );
+    const hasCategoryList = (categories || []).length > 0;
     const hiddenCategoryIds = new Set(
       (categories || []).filter((c) => c.isVisibleToMember === false).map((c) => c.id)
     );
@@ -244,6 +254,16 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
       if (s.categoryId && hiddenCategoryIds.has(s.categoryId)) return false;
       const code = String(s.category?.code || s.type || '').toUpperCase();
       if (code && hiddenCategoryCodes.has(code)) return false;
+
+      // Kategori yang dinonaktifkan (isActive = false) disembunyikan di Tabungan Saya jika saldonya 0
+      const balance = parseFloat(s.amount) || 0;
+      const isCatActive = s.category?.isActive === false
+        ? false
+        : hasCategoryList
+          ? (s.categoryId ? activeCategoryIds.has(s.categoryId) : activeCategoryCodes.has(code))
+          : true;
+      if (!isCatActive && balance <= 0) return false;
+
       return true;
     });
   }, [savings, categories]);

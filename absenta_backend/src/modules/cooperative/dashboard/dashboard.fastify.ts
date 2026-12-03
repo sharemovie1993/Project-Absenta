@@ -626,26 +626,32 @@ export default async function dashboardRoutes(fastify: any) {
             const now = new Date();
             const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-            // Simpanan & Breakdown (hanya kategori yang isVisibleToMember !== false)
+            // Simpanan & Breakdown (hanya kategori aktif & isVisibleToMember !== false)
             const [savingsList, tenantCategories] = await Promise.all([
                 prisma.saving.findMany({
                     where: { memberId: member.id },
                     include: { category: true }
                 }),
                 prisma.savingCategory.findMany({
-                    where: { tenantId, isActive: true },
-                    select: { code: true, isVisibleToMember: true }
+                    where: { tenantId },
+                    select: { code: true, isActive: true, isVisibleToMember: true }
                 })
             ]);
 
+            const hasTenantCategories = tenantCategories.length > 0;
+            const visibleActiveCodes = new Set(
+                tenantCategories
+                    .filter((c) => c.isActive !== false && c.isVisibleToMember !== false)
+                    .map((c) => String(c.code || '').toUpperCase())
+            );
             const hiddenCategoryCodes = new Set(
                 tenantCategories
                     .filter((c) => c.isVisibleToMember === false)
                     .map((c) => String(c.code || '').toUpperCase())
             );
-            const showPokok = !hiddenCategoryCodes.has('POKOK');
-            const showWajib = !hiddenCategoryCodes.has('WAJIB');
-            const showSukarela = !hiddenCategoryCodes.has('SUKARELA');
+            const showPokok = hasTenantCategories ? visibleActiveCodes.has('POKOK') : true;
+            const showWajib = hasTenantCategories ? visibleActiveCodes.has('WAJIB') : true;
+            const showSukarela = hasTenantCategories ? visibleActiveCodes.has('SUKARELA') : true;
 
             let pokok = 0;
             let wajib = 0;
@@ -655,13 +661,16 @@ export default async function dashboardRoutes(fastify: any) {
 
             for (const s of savingsList) {
                 const code = String(s.category?.code || '').toUpperCase();
+                const amt = Number(s.amount || 0);
                 if (code === 'WAJIB') {
                     wajibCategoryId = s.categoryId;
                 }
                 if (s.category?.isVisibleToMember === false || hiddenCategoryCodes.has(code)) {
                     continue;
                 }
-                const amt = Number(s.amount || 0);
+                if (s.category?.isActive === false && amt <= 0) {
+                    continue;
+                }
                 totalSavings += amt;
                 if (code === 'POKOK') pokok += amt;
                 else if (code === 'WAJIB') {
