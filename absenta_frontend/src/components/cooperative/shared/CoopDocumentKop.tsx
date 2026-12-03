@@ -37,66 +37,73 @@ export const CoopDocumentKop: React.FC<CoopDocumentKopProps> = React.memo(({
   const effectiveCoopName = (settings?.cooperative_name?.trim()) || coopNameFallback;
 
   return (
-    <div
-      className={`flex items-center justify-between gap-4 pb-4 mb-5 text-slate-900 ${
-        showDoubleBorder ? 'border-b-4 border-double border-slate-900' : 'border-b-2 border-slate-900'
-      } ${className}`}
-    >
-      {/* ── LOGO KOPERASI RESMI ────────────────────────────────────────── */}
-      <div className="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center shrink-0">
-        <img
-          src={resolveProfilePhotoUrl(effectiveLogoUrl)}
-          alt="Logo Koperasi"
-          className="max-h-16 max-w-16 sm:max-h-20 sm:max-w-20 object-contain"
-          onError={(e) => {
-            (e.target as HTMLImageElement).src = '/logo.png';
-          }}
-        />
+    <div className={`mb-5 text-slate-900 ${className}`}>
+      {/* ── SEGMEN 1: KOP SURAT RESMI KOPERASI ────────────────────────── */}
+      <div
+        className={`flex items-center justify-between gap-4 pb-3.5 ${
+          showDoubleBorder ? 'border-b-4 border-double border-slate-900' : 'border-b-2 border-slate-900'
+        }`}
+      >
+        {/* Logo Koperasi Resmi */}
+        <div className="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center shrink-0">
+          <img
+            src={resolveProfilePhotoUrl(effectiveLogoUrl)}
+            alt="Logo Koperasi"
+            className="max-h-16 max-w-16 sm:max-h-20 sm:max-w-20 object-contain"
+            onError={(e) => {
+              (e.target as HTMLImageElement).src = '/logo.png';
+            }}
+          />
+        </div>
+
+        {/* Identitas Badan Hukum, Alamat & Kontak */}
+        <div className="flex-1 text-center px-2 space-y-0.5">
+          <h1 className="text-sm sm:text-base md:text-lg font-black tracking-wider uppercase leading-tight text-slate-900">
+            {effectiveCoopName}
+          </h1>
+
+          {settings?.cooperative_legal_no && (
+            <p className="text-[11px] sm:text-xs font-bold text-slate-800 tracking-wide font-sans">
+              Badan Hukum No: {settings.cooperative_legal_no}
+            </p>
+          )}
+
+          {settings?.cooperative_address && (
+            <p className="text-[10px] sm:text-[11px] font-sans text-slate-700 leading-snug pt-0.5">
+              {settings.cooperative_address}
+            </p>
+          )}
+
+          {(settings?.cooperative_phone || settings?.cooperative_email || settings?.cooperative_website) && (
+            <p className="text-[9px] sm:text-[10px] font-sans text-slate-600 font-mono">
+              {[
+                settings?.cooperative_phone ? `Telp: ${settings.cooperative_phone}` : null,
+                settings?.cooperative_email ? `Email: ${settings.cooperative_email}` : null,
+                settings?.cooperative_website ? `Web: ${settings.cooperative_website}` : null,
+              ].filter(Boolean).join(' | ')}
+            </p>
+          )}
+        </div>
+
+        {/* Right Balancing Spacer (Symmetry for document print) */}
+        <div className="w-16 sm:w-20 shrink-0 hidden sm:block" />
       </div>
 
-      {/* ── IDENTITAS BADAN HUKUM & ALAMAT ────────────────────────────── */}
-      <div className="flex-1 text-center px-2 space-y-0.5">
-        <h1 className="text-sm sm:text-base md:text-lg font-black tracking-wider uppercase leading-tight text-slate-900">
-          {effectiveCoopName}
-        </h1>
-
-        {settings?.cooperative_legal_no && (
-          <p className="text-[11px] sm:text-xs font-bold text-slate-800 tracking-wide font-sans">
-            Badan Hukum No: {settings.cooperative_legal_no}
-          </p>
-        )}
-
-        {subtitle && (
-          <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide text-slate-900 pt-0.5">
-            {subtitle}
-          </h2>
-        )}
-
-        {settings?.cooperative_address && (
-          <p className="text-[10px] sm:text-[11px] font-sans text-slate-700 leading-snug">
-            {settings.cooperative_address}
-          </p>
-        )}
-
-        {(settings?.cooperative_phone || settings?.cooperative_email || settings?.cooperative_website) && (
-          <p className="text-[9px] sm:text-[10px] font-sans text-slate-600 font-mono">
-            {[
-              settings?.cooperative_phone ? `Telp: ${settings.cooperative_phone}` : null,
-              settings?.cooperative_email ? `Email: ${settings.cooperative_email}` : null,
-              settings?.cooperative_website ? `Web: ${settings.cooperative_website}` : null,
-            ].filter(Boolean).join(' | ')}
-          </p>
-        )}
-
-        {subtext && (
-          <p className="text-[9px] sm:text-[10px] font-sans text-slate-500 italic pt-0.5">
-            {subtext}
-          </p>
-        )}
-      </div>
-
-      {/* ── RIGHT BALANCING SPACER (Symmetry for document print) ──────── */}
-      <div className="w-16 sm:w-20 shrink-0 hidden sm:block" />
+      {/* ── SEGMEN 2: JUDUL DOKUMEN & PERIODE (DI BAWAH GARIS KOP) ────── */}
+      {(subtitle || subtext) && (
+        <div className="text-center pt-4 pb-1 space-y-1">
+          {subtitle && (
+            <h2 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-900">
+              {subtitle}
+            </h2>
+          )}
+          {subtext && (
+            <p className="text-[10px] sm:text-[11px] font-sans font-medium text-slate-600">
+              {subtext}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 });
