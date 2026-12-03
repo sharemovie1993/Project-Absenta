@@ -17,6 +17,7 @@ interface CatFormData {
   withdrawRule: string;
   defaultAmount: string;
   isIncludedInShu: boolean;
+  isVisibleToMember: boolean;
   accountCode: string;
 }
 
@@ -379,6 +380,25 @@ export const CategoryModal = React.memo<CategoryModalProps>(({
                     type="checkbox" 
                     name="isIncludedInShu"
                     checked={catFormData.isIncludedInShu}
+                    onChange={onInputChange}
+                    className="sr-only peer" 
+                  />
+                  <div className="w-8 h-4 bg-slate-200 dark:bg-slate-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3.5 after:transition-all dark:border-gray-650 peer-checked:bg-indigo-600" />
+                </label>
+              </div>
+
+              <div className="flex justify-between items-center border-t border-dashed border-slate-200 dark:border-slate-800/60 pt-3">
+                <div className="pr-3">
+                  <p className="text-[11px] font-extrabold text-slate-850 dark:text-slate-200">Tampilkan ke Anggota (Tabungan Saya)?</p>
+                  <p className="text-[9px] text-slate-400">
+                    Jika OFF, saldo &amp; status tagihan kategori ini disembunyikan dari portal anggota namun tetap tercatat di pembukuan &amp; neraca pengurus.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                  <input 
+                    type="checkbox" 
+                    name="isVisibleToMember"
+                    checked={catFormData.isVisibleToMember}
                     onChange={onInputChange}
                     className="sr-only peer" 
                   />

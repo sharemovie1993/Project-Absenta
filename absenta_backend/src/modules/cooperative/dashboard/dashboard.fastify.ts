@@ -626,11 +626,26 @@ export default async function dashboardRoutes(fastify: any) {
             const now = new Date();
             const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-            // Simpanan & Breakdown
-            const savingsList = await prisma.saving.findMany({
-                where: { memberId: member.id },
-                include: { category: true }
-            });
+            // Simpanan & Breakdown (hanya kategori yang isVisibleToMember !== false)
+            const [savingsList, tenantCategories] = await Promise.all([
+                prisma.saving.findMany({
+                    where: { memberId: member.id },
+                    include: { category: true }
+                }),
+                prisma.savingCategory.findMany({
+                    where: { tenantId, isActive: true },
+                    select: { code: true, isVisibleToMember: true }
+                })
+            ]);
+
+            const hiddenCategoryCodes = new Set(
+                tenantCategories
+                    .filter((c) => c.isVisibleToMember === false)
+                    .map((c) => String(c.code || '').toUpperCase())
+            );
+            const showPokok = !hiddenCategoryCodes.has('POKOK');
+            const showWajib = !hiddenCategoryCodes.has('WAJIB');
+            const showSukarela = !hiddenCategoryCodes.has('SUKARELA');
 
             let pokok = 0;
             let wajib = 0;
@@ -639,13 +654,18 @@ export default async function dashboardRoutes(fastify: any) {
             let wajibCategoryId: string | null = null;
 
             for (const s of savingsList) {
+                const code = String(s.category?.code || '').toUpperCase();
+                if (code === 'WAJIB') {
+                    wajibCategoryId = s.categoryId;
+                }
+                if (s.category?.isVisibleToMember === false || hiddenCategoryCodes.has(code)) {
+                    continue;
+                }
                 const amt = Number(s.amount || 0);
                 totalSavings += amt;
-                const code = s.category?.code;
                 if (code === 'POKOK') pokok += amt;
                 else if (code === 'WAJIB') {
                     wajib += amt;
-                    wajibCategoryId = s.categoryId;
                 } else {
                     sukarela += amt;
                 }
@@ -721,7 +741,10 @@ export default async function dashboardRoutes(fastify: any) {
                     pokok,
                     wajib,
                     sukarela,
-                    unpaidWajibThisMonth: member.status === 'ACTIVE' && !paidWajibThisMonth
+                    unpaidWajibThisMonth: member.status === 'ACTIVE' && showWajib && !paidWajibThisMonth,
+                    showPokok,
+                    showWajib,
+                    showSukarela
                 },
                 myLoans: {
                     activeLoan: activeLoan ? {

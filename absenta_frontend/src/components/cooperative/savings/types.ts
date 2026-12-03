@@ -15,6 +15,7 @@ export interface SavingCategory {
   withdrawRule?: string; // 'ANYTIME' | 'RESIGN_ONLY' | 'YEAR_END' | 'HOLIDAY'
   defaultAmount?: number | null;
   isIncludedInShu: boolean;
+  isVisibleToMember?: boolean;
   accountCode: string;
 }
 

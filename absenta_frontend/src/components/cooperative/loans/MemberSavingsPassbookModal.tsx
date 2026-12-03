@@ -20,6 +20,7 @@ interface MemberSavingsPassbookModalProps {
   memberId: string | null;
   memberName?: string;
   memberNo?: string;
+  memberViewOnly?: boolean;
 }
 
 export const MemberSavingsPassbookModal: React.FC<MemberSavingsPassbookModalProps> = React.memo(({
@@ -28,6 +29,7 @@ export const MemberSavingsPassbookModal: React.FC<MemberSavingsPassbookModalProp
   memberId,
   memberName,
   memberNo,
+  memberViewOnly = false,
 }) => {
   // Query full member record including savings and transactions
   const memberQuery = useQuery({
@@ -64,8 +66,29 @@ export const MemberSavingsPassbookModal: React.FC<MemberSavingsPassbookModalProp
 
   const savingsList = useMemo(() => {
     const raw = (member?.savings || []) as unknown as Saving[];
-    return filterAndSortSavingsByCategory(raw, savingCategories);
-  }, [member?.savings, savingCategories]);
+    const effectiveCategories = memberViewOnly
+      ? savingCategories.filter((c) => (c as SavingCategoryMeta & { isVisibleToMember?: boolean }).isVisibleToMember !== false)
+      : savingCategories;
+    const filtered = filterAndSortSavingsByCategory(raw, effectiveCategories);
+    if (!memberViewOnly) return filtered;
+    const hiddenIds = new Set(
+      savingCategories
+        .filter((c) => (c as SavingCategoryMeta & { isVisibleToMember?: boolean }).isVisibleToMember === false)
+        .map((c) => c.id)
+    );
+    const hiddenCodes = new Set(
+      savingCategories
+        .filter((c) => (c as SavingCategoryMeta & { isVisibleToMember?: boolean }).isVisibleToMember === false)
+        .map((c) => String(c.code || '').toUpperCase())
+    );
+    return filtered.filter((s) => {
+      if (s.category?.isVisibleToMember === false) return false;
+      if (s.categoryId && hiddenIds.has(s.categoryId)) return false;
+      const code = String(s.category?.code || s.type || '').toUpperCase();
+      if (code && hiddenCodes.has(code)) return false;
+      return true;
+    });
+  }, [member?.savings, savingCategories, memberViewOnly]);
 
   const totalBalance = useMemo(() => {
     return savingsList.reduce((sum, s) => sum + (parseFloat(String(s.amount)) || 0), 0);

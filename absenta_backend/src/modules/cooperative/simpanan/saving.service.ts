@@ -471,11 +471,14 @@ export class SavingService {
      * 2. Status iuran bulan berjalan per rekening — apakah sudah ada DEPOSIT bulan ini
      */
     static async getMemberSavingInsights(userId: string, tenantId: string) {
-        // Ambil semua rekening milik user ini
+        // Ambil semua rekening milik user ini yang kategorinya ditampilkan ke anggota
         const savings = await prisma.saving.findMany({
-            where: { member: { userId, tenantId } },
+            where: {
+                member: { userId, tenantId },
+                category: { isVisibleToMember: true },
+            },
             include: {
-                category: { select: { id: true, code: true, name: true, color: true, defaultAmount: true, isMandatory: true, isWithdrawable: true } },
+                category: { select: { id: true, code: true, name: true, color: true, defaultAmount: true, isMandatory: true, isWithdrawable: true, isVisibleToMember: true } },
             },
         });
 

@@ -79,9 +79,19 @@ export const CategoriesTable = React.memo<CategoriesTableProps>(({
                           />
                           <div>
                             <p className="font-bold text-slate-800 dark:text-slate-100">{cat.name}</p>
-                            <span className="inline-block px-1.5 py-0.5 mt-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono text-[9px] font-black rounded uppercase">
-                              {cat.code}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                              <span className="inline-block px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono text-[9px] font-black rounded uppercase">
+                                {cat.code}
+                              </span>
+                              {cat.isVisibleToMember === false && (
+                                <span
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 text-[9px] font-bold rounded"
+                                  title="Kategori ini disembunyikan dari halaman Tabungan Saya & Dashboard Anggota"
+                                >
+                                  <EyeOff size={9} /> Tersembunyi dari Anggota
+                                </span>
+                              )}
+                            </div>
                             {cat.defaultAmount && (
                               <p className="text-[10px] text-indigo-500 font-medium mt-0.5">
                                 Default: Rp {cat.defaultAmount.toLocaleString('id-ID')}

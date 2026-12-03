@@ -307,7 +307,9 @@ export const SavingInsightsPanel: React.FC = React.memo(() => {
             }`}>
               <div className="flex items-start justify-between mb-3">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Status Iuran & Simpanan Pokok</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    {periodicStatuses.some(a => a.isPokok) ? 'Status Iuran & Simpanan Pokok' : 'Status Iuran Bulanan'}
+                  </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 capitalize">{bulanIni}</p>
                 </div>
                 {hasPeriodic && (

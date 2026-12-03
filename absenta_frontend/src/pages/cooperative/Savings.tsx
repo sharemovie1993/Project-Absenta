@@ -225,6 +225,29 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
     }
   }, [selectedSaving, handleExportAllSavingsPdf]);
 
+  const memberVisibleCategories = useMemo(
+    () => (categories || []).filter((c) => c.isVisibleToMember !== false),
+    [categories]
+  );
+
+  const memberVisibleSavings = useMemo(() => {
+    const hiddenCategoryIds = new Set(
+      (categories || []).filter((c) => c.isVisibleToMember === false).map((c) => c.id)
+    );
+    const hiddenCategoryCodes = new Set(
+      (categories || [])
+        .filter((c) => c.isVisibleToMember === false)
+        .map((c) => String(c.code || '').toUpperCase())
+    );
+    return (savings || []).filter((s) => {
+      if (s.category?.isVisibleToMember === false) return false;
+      if (s.categoryId && hiddenCategoryIds.has(s.categoryId)) return false;
+      const code = String(s.category?.code || s.type || '').toUpperCase();
+      if (code && hiddenCategoryCodes.has(code)) return false;
+      return true;
+    });
+  }, [savings, categories]);
+
   return (
     <PremiumFeatureGate
       moduleName="KOPERASI"
@@ -277,7 +300,11 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
             )}
 
             {activeTab !== 'programs' && (
-              <SavingStatsBanner savings={savings} categories={categories} loading={loading} />
+              <SavingStatsBanner
+                savings={isPersonalMode ? memberVisibleSavings : savings}
+                categories={isPersonalMode ? memberVisibleCategories : categories}
+                loading={loading}
+              />
             )}
 
             {activeTab === 'programs' ? (
@@ -303,7 +330,7 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
                           <div key={i} className="h-44 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
                         ))}
                       </div>
-                    ) : savings.length === 0 ? (
+                    ) : memberVisibleSavings.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-20 text-slate-400">
                         <Wallet size={40} className="mb-3 opacity-40" />
                         <p className="text-sm font-semibold">Belum ada rekening simpanan.</p>
@@ -332,10 +359,10 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
 
                       <div className="flex items-center gap-3 self-end sm:self-auto">
                         <span className="inline-flex items-center gap-1 text-[10px] font-black text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">
-                          {savings.length} Rekening
+                          {memberVisibleSavings.length} Rekening
                         </span>
                         <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                          Total: Rp {savings.reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0).toLocaleString('id-ID')}
+                          Total: Rp {memberVisibleSavings.reduce((sum, s) => sum + (parseFloat(s.amount) || 0), 0).toLocaleString('id-ID')}
                         </span>
                         <div className="text-slate-400 dark:text-slate-500 p-1">
                           {accountsExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -348,7 +375,7 @@ const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
                     className={`transition-all duration-300 overflow-hidden ${accountsExpanded ? 'max-h-[3000px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}
                   >
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                      {savings?.map((saving) => {
+                      {memberVisibleSavings?.map((saving) => {
                         const balance = parseFloat(saving.amount) || 0;
                         const txs = saving.transactions;
                         const lastTx = txs && txs.length > 0 ? txs[0] : null;

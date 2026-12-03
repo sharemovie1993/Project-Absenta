@@ -97,7 +97,17 @@ export const CoopMemberSection: React.FC<CoopMemberSectionProps> = React.memo(({
   const pokok = memberSummary?.mySavings?.pokok ?? 0;
   const wajib = memberSummary?.mySavings?.wajib ?? 0;
   const sukarela = memberSummary?.mySavings?.sukarela ?? 0;
+  const showPokok = memberSummary?.mySavings?.showPokok !== false;
+  const showWajib = memberSummary?.mySavings?.showWajib !== false;
+  const showSukarela = memberSummary?.mySavings?.showSukarela !== false;
   const unpaidWajib = memberSummary?.mySavings?.unpaidWajibThisMonth ?? false;
+  const visibleSavingBreakdowns = useMemo(() => {
+    const items: Array<{ key: string; label: string; amount: number }> = [];
+    if (showPokok) items.push({ key: 'POKOK', label: 'Simpanan Pokok', amount: pokok });
+    if (showWajib) items.push({ key: 'WAJIB', label: 'Simpanan Wajib', amount: wajib });
+    if (showSukarela) items.push({ key: 'SUKARELA', label: 'Simpanan Sukarela', amount: sukarela });
+    return items;
+  }, [showPokok, showWajib, showSukarela, pokok, wajib, sukarela]);
 
   // Loan Status
   const activeLoan = memberSummary?.myLoans?.activeLoan;
@@ -266,26 +276,29 @@ export const CoopMemberSection: React.FC<CoopMemberSectionProps> = React.memo(({
           </div>
 
           {/* Rincian Komponen Simpanan (Zero Truncation Breakdown) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4 p-3 sm:p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl w-full max-w-full min-w-0 shadow-2xs">
-            <div className="flex items-center justify-between px-3 py-1.5 sm:py-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simpanan Pokok</span>
-              <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
-                Rp {pokok.toLocaleString('id-ID')}
-              </span>
+          {visibleSavingBreakdowns.length > 0 && (
+            <div className={`grid grid-cols-1 ${
+              visibleSavingBreakdowns.length === 1
+                ? 'sm:grid-cols-1'
+                : visibleSavingBreakdowns.length === 2
+                  ? 'sm:grid-cols-2'
+                  : 'sm:grid-cols-3'
+            } gap-2 sm:gap-4 p-3 sm:p-4 bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl w-full max-w-full min-w-0 shadow-2xs`}>
+              {visibleSavingBreakdowns.map((item, idx) => (
+                <div
+                  key={item.key}
+                  className={`flex items-center justify-between px-3 py-1.5 sm:py-0 ${
+                    idx > 0 ? 'border-t sm:border-t-0 sm:border-l border-slate-200 dark:border-slate-800 pt-2 sm:pt-0' : ''
+                  }`}
+                >
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{item.label}</span>
+                  <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
+                    Rp {item.amount.toLocaleString('id-ID')}
+                  </span>
+                </div>
+              ))}
             </div>
-            <div className="flex items-center justify-between px-3 py-1.5 sm:py-0 sm:border-x border-slate-200 dark:border-slate-800 border-t sm:border-t-0 pt-2 sm:pt-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simpanan Wajib</span>
-              <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
-                Rp {wajib.toLocaleString('id-ID')}
-              </span>
-            </div>
-            <div className="flex items-center justify-between px-3 py-1.5 sm:py-0 border-t sm:border-t-0 pt-2 sm:pt-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Simpanan Sukarela</span>
-              <span className="text-xs sm:text-sm font-black text-slate-800 dark:text-slate-100">
-                Rp {sukarela.toLocaleString('id-ID')}
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* Status Pinjaman Anggota (Jika Ada Pinjaman Aktif / Pengajuan) */}
           {activeLoan ? (
@@ -703,6 +716,7 @@ export const CoopMemberSection: React.FC<CoopMemberSectionProps> = React.memo(({
             memberId={currentMemberId}
             memberName={currentMemberName}
             memberNo={currentMemberNo}
+            memberViewOnly={true}
           />
         </>
       )}

@@ -129,6 +129,9 @@ export interface MemberDashboardSummary {
     wajib: number;
     sukarela: number;
     unpaidWajibThisMonth: boolean;
+    showPokok?: boolean;
+    showWajib?: boolean;
+    showSukarela?: boolean;
   };
   myLoans: {
     activeLoan: {

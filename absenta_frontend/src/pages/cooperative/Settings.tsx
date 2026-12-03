@@ -112,6 +112,7 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
     withdrawRule: 'ANYTIME',
     defaultAmount: '',
     isIncludedInShu: false,
+    isVisibleToMember: true,
     accountCode: '2010'
   });
 
@@ -144,6 +145,7 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
   const fetchCategories = useCallback(async () => {
     await categoriesQuery.refetch();
     await queryClient.invalidateQueries({ queryKey: ['koperasi-saving-categories'] });
+    await queryClient.invalidateQueries({ queryKey: ['koperasi-savings-insights'] });
   }, [categoriesQuery, queryClient]);
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const {
@@ -245,6 +247,7 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
       withdrawRule: 'ANYTIME',
       defaultAmount: '',
       isIncludedInShu: false,
+      isVisibleToMember: true,
       accountCode: '2010'
     });
     setShowCatModal(true);
@@ -264,6 +267,7 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
       withdrawRule: cat.withdrawRule || 'ANYTIME',
       defaultAmount: cat.defaultAmount !== null && cat.defaultAmount !== undefined ? String(cat.defaultAmount) : '',
       isIncludedInShu: cat.isIncludedInShu,
+      isVisibleToMember: cat.isVisibleToMember !== false,
       accountCode: cat.accountCode || '2010'
     });
     setShowCatModal(true);

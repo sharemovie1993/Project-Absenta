@@ -2982,9 +2982,10 @@ model SavingCategory {
   isActive    Boolean @default(true)
 
   // Aturan bisnis per kategori
-  isMandatory    Boolean  @default(false) // Wajib setor tiap bulan?
-  isWithdrawable Boolean  @default(true) // Bisa ditarik?
-  withdrawRule   String? // 'ANYTIME'|'RESIGN_ONLY'|'YEAR_END'|'HOLIDAY'
+  isMandatory       Boolean  @default(false) // Wajib setor tiap bulan?
+  isWithdrawable    Boolean  @default(true) // Bisa ditarik?
+  isVisibleToMember Boolean  @default(true) // Tampilkan saldo & status kategori ini ke portal anggota?
+  withdrawRule      String? // 'ANYTIME'|'RESIGN_ONLY'|'YEAR_END'|'HOLIDAY'
   defaultAmount  Decimal? // Nominal default setoran (untuk UI autofill)
 
   // Konfigurasi SHU
