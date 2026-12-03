@@ -31,6 +31,7 @@ import {
   Sparkles,
   Users,
   GitBranch,
+  GitMerge,
   BookOpen,
 } from 'lucide-react';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -43,6 +44,7 @@ import { useCbtOperationMode } from '../cbtModeHelper';
 import { CbtJadwalFormModal } from './CbtJadwalFormModal';
 import { CbtBeritaAcaraPrintModal } from './CbtBeritaAcaraPrintModal';
 import { CbtTransferNilaiModal } from './CbtTransferNilaiModal';
+import { CbtMergeRemedialModal } from './CbtMergeRemedialModal';
 import { CbtRemedialModal } from './CbtRemedialModal';
 import { CbtProctorMonitoringView } from '../sesi/CbtProctorMonitoringView';
 import { CbtPanitiaOrchestratorView } from './CbtPanitiaOrchestratorView';
@@ -200,8 +202,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     });
   };
 
+  const [mergeSessions, setMergeSessions] = useState<CbtJadwalUjian[] | null>(null);
+
   // SSOT Struktur Hirarki Tree (Sesi Utama -> Anak Sesi Remedial)
-  const { flattenedData, totalMainCount, totalRemedialCount } = useMemo(() => {
+  const { flattenedData, totalMainCount, totalRemedialCount, remedialChildrenMap } = useMemo(() => {
     const childrenMap = new Map<string, CbtJadwalUjian[]>();
     const childIds = new Set<string>();
     let remedialCount = 0;
@@ -300,6 +304,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
       flattenedData: result,
       totalMainCount: mainCount,
       totalRemedialCount: remedialCount,
+      remedialChildrenMap: childrenMap,
     };
   }, [items, expandedParents, guruId]);
 
@@ -569,6 +574,24 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                       size={11}
                       className={cn("transition-transform duration-200 text-slate-400", row._isExpanded && "rotate-180")}
                     />
+                  </button>
+                )}
+
+                {row._isParent && (row._childCount || 0) >= 2 && !readOnly && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const siblings = remedialChildrenMap.get(row.id) || [];
+                      if (siblings.length >= 2) {
+                        setMergeSessions(siblings);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-300 cursor-pointer transition-all shadow-2xs"
+                    title="Gabungkan 2 sesi remedial duplikat menjadi 1 sesi (ambil nilai tertinggi)"
+                  >
+                    <GitMerge size={10} className="shrink-0" />
+                    <span>Gabungkan</span>
                   </button>
                 )}
 
@@ -1384,6 +1407,23 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                   </button>
                 )}
 
+                {item._isParent && (item._childCount || 0) >= 2 && !readOnly && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const siblings = remedialChildrenMap.get(item.id) || [];
+                      if (siblings.length >= 2) {
+                        setMergeSessions(siblings);
+                      }
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60"
+                  >
+                    <GitMerge size={12} />
+                    <span>Gabungkan (Merge) Sesi Remedial Duplikat</span>
+                  </button>
+                )}
+
                 {/* Action Buttons Footer */}
                 <div className="flex items-center justify-between gap-1 pt-1 border-t border-slate-100 dark:border-slate-800 flex-wrap">
                   <div className="flex items-center gap-1">
@@ -1694,6 +1734,21 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           }}
           jadwal={remedialJadwal}
           onSuccess={async () => {
+            await queryClient.invalidateQueries({
+              queryKey: cbtQueryKeys.jadwal(),
+              exact: false,
+              refetchType: 'all',
+            });
+          }}
+        />
+      )}
+
+      {mergeSessions && mergeSessions.length >= 2 && (
+        <CbtMergeRemedialModal
+          isOpen={Boolean(mergeSessions)}
+          onClose={() => setMergeSessions(null)}
+          sessions={mergeSessions}
+          onMerged={async () => {
             await queryClient.invalidateQueries({
               queryKey: cbtQueryKeys.jadwal(),
               exact: false,

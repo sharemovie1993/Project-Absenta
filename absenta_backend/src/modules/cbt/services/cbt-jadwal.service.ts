@@ -597,6 +597,31 @@ export class CbtJadwalService {
     // Sanitasi setting_keamanan: Sesi remedial TIDAK BOLEH mewarisi tanda tangan digital pengawas sesi induk!
     const incomingSetting = { ...(data.setting_keamanan || {}) };
     if (isRemedial) {
+      // Guard Pencegahan Duplikat Sesi Remedial Aktif (mencegah klik dobel / sesi kembar)
+      if (!(incomingSetting as any).force_create) {
+        const parentId = (incomingSetting as any).parent_jadwal_id;
+        const activeRemedials = await prisma.cbtJadwalUjian.findMany({
+          where: {
+            tenant_id: tenantId,
+            bank_soal_id: data.bank_soal_id,
+            status: { in: ['ACTIVE', 'DRAFT', 'PAUSED'] },
+          },
+          select: { id: true, nama_sesi: true, status: true, setting_keamanan: true },
+        });
+        const duplicate = activeRemedials.find((r) => {
+          const sec = (r.setting_keamanan as any) || {};
+          const isRem = Boolean(sec.is_remedial) || r.nama_sesi.toUpperCase().startsWith('[REMEDIAL');
+          if (!isRem) return false;
+          if (parentId && sec.parent_jadwal_id) return sec.parent_jadwal_id === parentId;
+          return true;
+        });
+        if (duplicate) {
+          throw new Error(
+            `Sudah ada sesi remedial yang masih aktif ("${duplicate.nama_sesi}"). Gunakan sesi tersebut atau selesaikan/tutup terlebih dahulu sebelum membuat sesi remedial baru.`
+          );
+        }
+      }
+      delete (incomingSetting as any).force_create;
       delete (incomingSetting as any).tanda_tangan_pengawas_1;
       delete (incomingSetting as any).waktu_ttd_pengawas_1;
       delete (incomingSetting as any).tanda_tangan_pengawas_2;
@@ -2659,6 +2684,169 @@ export class CbtJadwalService {
       tahun_pelajaran_id: effectiveTpId,
       semester_id: effectiveSemId,
     };
+  }
+
+  /**
+   * Gabungkan (Merge) 2 sesi Remedial/Susulan pada Bank Soal yang sama menjadi 1 sesi tunggal.
+   * - Peserta yang hanya ada di sesi sumber dipindahkan utuh (beserta jawaban & skor) ke sesi target.
+   * - Jika siswa mengerjakan di keduanya, otomatis dipertahankan status terbaik (FINISHED > DISQUALIFIED > IN_PROGRESS > STANDBY)
+   *   dan apabila sama-sama FINISHED, diambil nilai_akhir TERTINGGI.
+   * - Daftar target_kelas_ids & target_siswa_ids digabungkan (union).
+   * - Sesi sumber duplikat dihapus setelah seluruh data aman di sesi target.
+   */
+  static async mergeRemedialSessions(
+    tenantId: string,
+    targetJadwalId: string,
+    sourceJadwalId: string
+  ) {
+    if (!sourceJadwalId || targetJadwalId === sourceJadwalId) {
+      throw new Error('Pilih dua sesi remedial yang berbeda untuk digabungkan.');
+    }
+
+    const [targetJadwal, sourceJadwal] = await Promise.all([
+      prisma.cbtJadwalUjian.findFirst({
+        where: { id: targetJadwalId, tenant_id: tenantId },
+      }),
+      prisma.cbtJadwalUjian.findFirst({
+        where: { id: sourceJadwalId, tenant_id: tenantId },
+      }),
+    ]);
+
+    if (!targetJadwal) throw new Error('Sesi remedial tujuan tidak ditemukan.');
+    if (!sourceJadwal) throw new Error('Sesi remedial sumber tidak ditemukan.');
+
+    const isRemedialSession = (j: { nama_sesi: string; setting_keamanan: any }) =>
+      Boolean((j.setting_keamanan as any)?.is_remedial) ||
+      j.nama_sesi.toUpperCase().startsWith('[REMEDIAL');
+
+    if (!isRemedialSession(targetJadwal) || !isRemedialSession(sourceJadwal)) {
+      throw new Error('Hanya sesi Remedial / Susulan yang dapat digabungkan.');
+    }
+
+    if (targetJadwal.bank_soal_id !== sourceJadwal.bank_soal_id) {
+      throw new Error('Kedua sesi remedial harus berasal dari Bank Soal yang sama.');
+    }
+
+    const statusRank = (st: string): number => {
+      switch (st) {
+        case 'FINISHED':
+          return 4;
+        case 'DISQUALIFIED':
+          return 3;
+        case 'IN_PROGRESS':
+          return 2;
+        default:
+          return 1;
+      }
+    };
+
+    const result = await prisma.$transaction(async (tx) => {
+      const [targetPesertaList, sourcePesertaList] = await Promise.all([
+        tx.cbtPesertaUjian.findMany({
+          where: { tenant_id: tenantId, jadwal_ujian_id: targetJadwalId },
+        }),
+        tx.cbtPesertaUjian.findMany({
+          where: { tenant_id: tenantId, jadwal_ujian_id: sourceJadwalId },
+        }),
+      ]);
+
+      const targetBySiswa = new Map(targetPesertaList.map((p) => [p.siswa_id, p]));
+      let movedCount = 0;
+      let upgradedCount = 0;
+      let keptTargetCount = 0;
+
+      for (const src of sourcePesertaList) {
+        const tgt = targetBySiswa.get(src.siswa_id);
+        if (!tgt) {
+          await tx.cbtPesertaUjian.update({
+            where: { id: src.id },
+            data: { jadwal_ujian_id: targetJadwalId },
+          });
+          movedCount++;
+        } else {
+          const srcRank = statusRank(src.status);
+          const tgtRank = statusRank(tgt.status);
+          const srcScore = Number(src.nilai_akhir ?? 0);
+          const tgtScore = Number(tgt.nilai_akhir ?? 0);
+
+          const srcWins =
+            srcRank > tgtRank ||
+            (srcRank === tgtRank && srcRank === 4 && srcScore > tgtScore);
+
+          if (srcWins) {
+            await tx.cbtPesertaUjian.delete({ where: { id: tgt.id } });
+            await tx.cbtPesertaUjian.update({
+              where: { id: src.id },
+              data: { jadwal_ujian_id: targetJadwalId },
+            });
+            upgradedCount++;
+          } else {
+            await tx.cbtPesertaUjian.delete({ where: { id: src.id } });
+            keptTargetCount++;
+          }
+        }
+      }
+
+      // Union target_kelas_ids & target_siswa_ids
+      const tgtKelas = Array.isArray(targetJadwal.target_kelas_ids)
+        ? (targetJadwal.target_kelas_ids as string[])
+        : [];
+      const srcKelas = Array.isArray(sourceJadwal.target_kelas_ids)
+        ? (sourceJadwal.target_kelas_ids as string[])
+        : [];
+      const mergedKelas = Array.from(new Set([...tgtKelas, ...srcKelas]));
+
+      const tgtSec = (targetJadwal.setting_keamanan as Record<string, any>) || {};
+      const srcSec = (sourceJadwal.setting_keamanan as Record<string, any>) || {};
+      const tgtSiswa = Array.isArray(tgtSec.target_siswa_ids) ? (tgtSec.target_siswa_ids as string[]) : [];
+      const srcSiswa = Array.isArray(srcSec.target_siswa_ids) ? (srcSec.target_siswa_ids as string[]) : [];
+      const mergedSiswa = Array.from(new Set([...tgtSiswa, ...srcSiswa]));
+
+      const prevMerged = Array.isArray(tgtSec.merged_from_history) ? tgtSec.merged_from_history : [];
+      await tx.cbtJadwalUjian.update({
+        where: { id: targetJadwalId },
+        data: {
+          target_kelas_ids: mergedKelas,
+          setting_keamanan: {
+            ...tgtSec,
+            ...(mergedSiswa.length > 0 ? { target_siswa_ids: mergedSiswa } : {}),
+            merged_from_history: [
+              ...prevMerged,
+              {
+                source_id: sourceJadwalId,
+                source_nama: sourceJadwal.nama_sesi,
+                merged_at: new Date().toISOString(),
+                moved_count: movedCount,
+                upgraded_count: upgradedCount,
+                kept_target_count: keptTargetCount,
+              },
+            ],
+          },
+        },
+      });
+
+      await tx.cbtJadwalUjian.delete({
+        where: { id: sourceJadwalId },
+      });
+
+      const finalCount = await tx.cbtPesertaUjian.count({
+        where: { tenant_id: tenantId, jadwal_ujian_id: targetJadwalId },
+      });
+
+      return {
+        target_id: targetJadwalId,
+        target_nama: targetJadwal.nama_sesi,
+        deleted_source_id: sourceJadwalId,
+        deleted_source_nama: sourceJadwal.nama_sesi,
+        moved_count: movedCount,
+        upgraded_count: upgradedCount,
+        kept_target_count: keptTargetCount,
+        total_peserta_target: finalCount,
+      };
+    });
+
+    await this.invalidateScheduleCaches(tenantId, [targetJadwal, sourceJadwal]);
+    return result;
   }
 
   /**

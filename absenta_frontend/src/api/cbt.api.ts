@@ -353,6 +353,22 @@ export const cbtApi = {
     return res.data?.data as CbtTransferNilaiResponse;
   },
 
+  mergeRemedialSessions: async (targetJadwalId: string, sourceJadwalId: string) => {
+    const res = await api.post(`/cbt/jadwal/${targetJadwalId}/merge-remedial`, {
+      source_jadwal_id: sourceJadwalId,
+    });
+    return res.data?.data as {
+      target_id: string;
+      target_nama: string;
+      deleted_source_id: string;
+      deleted_source_nama: string;
+      moved_count: number;
+      upgraded_count: number;
+      kept_target_count: number;
+      total_peserta_target: number;
+    };
+  },
+
   // ==========================================
   // 4. STUDENT EXAM ENGINE
   // ==========================================

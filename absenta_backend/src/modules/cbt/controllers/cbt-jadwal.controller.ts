@@ -187,6 +187,27 @@ export class CbtJadwalController {
     }
   }
 
+  static async mergeRemedialSessions(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id } = req.params;
+      const sourceJadwalId = req.body?.source_jadwal_id;
+      if (!sourceJadwalId || typeof sourceJadwalId !== 'string') {
+        return sendError(reply, 400, 'Parameter source_jadwal_id wajib diisi.');
+      }
+      const result = await CbtJadwalService.mergeRemedialSessions(tenant_id, id, sourceJadwalId);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Berhasil menggabungkan sesi remedial (${result.moved_count} dipindah, ${result.upgraded_count} nilai lebih tinggi dipakai).`,
+        result
+      );
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal menggabungkan sesi remedial');
+    }
+  }
+
   static async sendTokensToProctorsWa(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
