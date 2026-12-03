@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -9,16 +9,22 @@ import {
   UniversalStudentIdentity,
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
+import { Button } from '@/components/ui/Button';
 import { hubinApi } from '@/api/hubin.api';
 import { siswaApi } from '@/api/academic.api';
 import { generateSertifikatSinglePdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
-import { getStoredSertifikatSettings, mergeSertifikatSettings } from '@/components/hubin/PengaturanCetakSertifikatModal';
+import {
+  PengaturanCetakSertifikatModal,
+  getStoredSertifikatSettings,
+  mergeSertifikatSettings,
+  type SertifikatTemplateVariant,
+} from '@/components/hubin/PengaturanCetakSertifikatModal';
 import {
   SertifikatPklModernFrontSheet,
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from '@/components/hubin/SertifikatPklModernSheets';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, SlidersHorizontal } from 'lucide-react';
 import type { LegerStudent } from './LegerStudentTable';
 
 export interface SertifikatPklPrintModalProps {
@@ -45,10 +51,20 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   tahunPelajaranId = '',
   showLogoKananInitial = true,
 }) => {
+  const queryClient = useQueryClient();
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(showLogoKananInitial);
+  const [previewTemplateOverride, setPreviewTemplateOverride] = useState<SertifikatTemplateVariant | null>(null);
+  const [isTemplateSettingsOpen, setIsTemplateSettingsOpen] = useState(false);
+  const [settingsRevision, setSettingsRevision] = useState(0);
   const modernContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setPreviewTemplateOverride(null);
+    }
+  }, [isOpen]);
 
   const { tenantInfo, rawSekolah, logoDaerahBase64, logoSekolahBase64 } = usePrintHeaderData();
 
@@ -267,13 +283,15 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   }, [selectedStudent, placement, certDetail, detailSiswa, rawSekolah, tenantInfo]);
 
   const effectiveSettings = useMemo(() => {
+    void settingsRevision;
     const merged = mergeSertifikatSettings(certDetail?.template_config);
     return {
       ...merged,
+      templateVariant: previewTemplateOverride ?? merged.templateVariant,
       showLogoKiri: showLogoDaerah,
       showLogoKanan: showLogoSekolah,
     };
-  }, [certDetail?.template_config, showLogoDaerah, showLogoSekolah]);
+  }, [certDetail?.template_config, previewTemplateOverride, settingsRevision, showLogoDaerah, showLogoSekolah]);
 
   const isModernOrCustom =
     effectiveSettings.templateVariant === 'MODERN_NAVY_GOLD' ||
@@ -330,17 +348,40 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   const tglSelesaiStr = rawSelesai ? formatTanggalIndonesia(rawSelesai) : '-';
 
   return (
+    <>
     <UniversalDocumentModal
       isOpen={isOpen}
       onClose={onClose}
       title="Pratinjau Sertifikat Praktik Kerja Lapangan (PKL)"
       subtitle={`${selectedStudent.nama_siswa} (NIS: ${selectedStudent.nis || '-'}) • ${selectedStudent.nama_kelas || '-'}`}
       orientation="landscape"
+      allowOrientationToggle={false}
       allowLogoToggles={true}
       showLogoDaerah={showLogoDaerah}
       showLogoSekolah={showLogoSekolah}
       onToggleLogoDaerah={setShowLogoDaerah}
       onToggleLogoSekolah={setShowLogoSekolah}
+      templateLabel="Template:"
+      templateOptions={[
+        { id: 'CLASSIC_FORMAL', label: 'Klasik Formal' },
+        { id: 'MODERN_NAVY_GOLD', label: 'Modern Navy-Gold' },
+        { id: 'CUSTOM_BLANKO', label: 'Blanko Kustom' },
+      ]}
+      selectedTemplate={effectiveSettings.templateVariant}
+      onTemplateChange={(id) => setPreviewTemplateOverride(id as SertifikatTemplateVariant)}
+      extraActions={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setIsTemplateSettingsOpen(true)}
+          className="text-xs gap-1.5 h-8 px-2.5 font-semibold"
+          title="Atur template permanen, upload blanko kustom, & margin cetak"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
+          <span>Atur Template</span>
+        </Button>
+      }
       batchTotal={students.length}
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
@@ -673,6 +714,19 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         )}
       </div>
     </UniversalDocumentModal>
+
+    {isTemplateSettingsOpen && (
+      <PengaturanCetakSertifikatModal
+        isOpen={isTemplateSettingsOpen}
+        onClose={() => setIsTemplateSettingsOpen(false)}
+        onSaved={() => {
+          setPreviewTemplateOverride(null);
+          setSettingsRevision((v) => v + 1);
+          queryClient.invalidateQueries({ queryKey: ['hubin-sertifikat-data'] });
+        }}
+      />
+    )}
+    </>
   );
 });
 
