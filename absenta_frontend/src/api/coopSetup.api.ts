@@ -228,11 +228,21 @@ export const coopSetupApi = {
         sukarela: Number(m.simpanan_sukarela) || 0,
         ...(m.savingsByCategory || {}),
       },
-      activeLoan: Number(m.pinjaman_pokok_berjalan) > 0 ? {
-        remainingPrincipal: Number(m.pinjaman_pokok_berjalan),
-        remainingMonths: Math.max(1, Number(m.pinjaman_sisa_tenor_bulan) || 1),
-        interestRate: Math.max(0, Number(m.pinjaman_sisa_bunga) || 0),
-      } : undefined,
+      activeLoan: Number(m.pinjaman_pokok_berjalan) > 0 ? (() => {
+        const remPrincipal = Math.round(Number(m.pinjaman_pokok_berjalan));
+        const remMonths = Math.max(1, Number(m.pinjaman_sisa_tenor_bulan) || 1);
+        const monthlyInterestRp = Math.max(0, Math.round(Number(m.pinjaman_sisa_bunga) || 0));
+        // Konversi nominal Jasa/Bulan (Rp) ke interestRate efektif terhadap sisa pokok (presisi 6 desimal)
+        const effectiveRate = remPrincipal > 0
+          ? Number(((monthlyInterestRp / remPrincipal) * 100).toFixed(6))
+          : 0;
+        return {
+          remainingPrincipal: remPrincipal,
+          remainingMonths: remMonths,
+          interestRate: effectiveRate,
+          monthlyInstallment: Math.round(remPrincipal / remMonths) + monthlyInterestRp,
+        };
+      })() : undefined,
     }));
 
     const res = await api.post<{ success: boolean; message: string; data: any }>('/cooperative/setup/import-subledger', {

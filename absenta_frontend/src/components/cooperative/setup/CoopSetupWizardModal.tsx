@@ -1520,10 +1520,10 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                         Sisa Tenor
                       </th>
                       <th
-                        className="px-2 py-2.5 font-bold w-20 text-center bg-rose-100/70 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700"
-                        title="Persentase jasa/bunga pinjaman per bulan (%)"
+                        className="px-2 py-2.5 font-bold w-28 text-center bg-rose-100/70 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700"
+                        title="Nominal jasa/bunga pinjaman per bulan dalam Rupiah (Rp)"
                       >
-                        Jasa (%)
+                        Jasa / Bln (Rp)
                       </th>
                       <th className="px-2 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
                     </tr>
@@ -1636,18 +1636,20 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                         </td>
                         <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/40 dark:bg-rose-950/10">
                           <input
-                            type="number"
-                            min={0}
-                            max={20}
-                            step={0.1}
+                            type="text"
+                            inputMode="numeric"
                             disabled={!(row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0)}
                             placeholder="0"
-                            value={row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0 ? (row.pinjaman_sisa_bunga ?? '') : ''}
+                            value={
+                              row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0 && Number(row.pinjaman_sisa_bunga || 0) > 0
+                                ? Number(row.pinjaman_sisa_bunga).toLocaleString('id-ID')
+                                : ''
+                            }
                             onChange={(e) => {
-                              const v = Math.max(0, Number(e.target.value) || 0);
-                              handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', v);
+                              const digits = e.target.value.replace(/[^0-9]/g, '');
+                              handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', digits ? Number(digits) : 0);
                             }}
-                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-center font-mono focus:ring-1 focus:ring-rose-500 outline-none"
+                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-right font-mono focus:ring-1 focus:ring-rose-500 outline-none"
                           />
                         </td>
                         <td className="p-1.5 text-center">
