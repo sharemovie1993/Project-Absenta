@@ -341,14 +341,30 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   });
 
   const typedClassList = useMemo<KelasOptionItem[]>(() => {
-    const list = (classList as unknown as KelasOptionItem[]) || [];
+    let list = (classList as unknown as KelasOptionItem[]) || [];
+
+    // Khusus halaman Sertifikat PKL (Dashboard Hubin): fokus hanya rombel tingkat XII (dan XIII untuk SMK 4 tahun)
+    if (sertifikatPklOnly) {
+      const pklEligible = list.filter((k) => {
+        const tingkatNum = Number(k.tingkat);
+        if (!Number.isNaN(tingkatNum) && tingkatNum > 0) {
+          return tingkatNum >= 12;
+        }
+        const namaUpper = (k.nama_kelas || k.nama || '').trim().toUpperCase();
+        return namaUpper.startsWith('XII') || namaUpper.startsWith('12') || namaUpper.startsWith('13');
+      });
+      if (pklEligible.length > 0) {
+        list = pklEligible;
+      }
+    }
+
     if (!propJurusanId) return list;
     // Filter rombel berdasarkan jurusanId jika diinjeksi (e.g. dari Kaprog Dashboard)
     return list.filter((k) => {
       const kJurusanId = k.jurusan_id || k.jurusan?.id;
       return kJurusanId === propJurusanId;
     });
-  }, [classList, propJurusanId]);
+  }, [classList, propJurusanId, sertifikatPklOnly]);
 
   // Auto-select class logic
   useEffect(() => {
@@ -356,14 +372,17 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
       if (selectedKelas !== propKelasId) setSelectedKelas(propKelasId);
       return;
     }
-    if (activeRoleTab === 'wali_kelas' && userKelasId) {
+    if (!sertifikatPklOnly && activeRoleTab === 'wali_kelas' && userKelasId) {
       if (selectedKelas !== userKelasId) setSelectedKelas(userKelasId);
       return;
     }
-    if (!selectedKelas && (typedClassList ?? []).length > 0) {
-      setSelectedKelas(typedClassList[0].id);
+    if ((typedClassList ?? []).length > 0) {
+      const isCurrentValid = selectedKelas && typedClassList.some((k) => k.id === selectedKelas);
+      if (!isCurrentValid) {
+        setSelectedKelas(typedClassList[0].id);
+      }
     }
-  }, [propKelasId, activeRoleTab, userKelasId, selectedKelas, typedClassList]);
+  }, [propKelasId, sertifikatPklOnly, activeRoleTab, userKelasId, selectedKelas, typedClassList]);
 
   // ── Konteks Akademik (TP + Semester) — via hook reusable ──
   const {
