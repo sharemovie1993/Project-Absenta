@@ -847,8 +847,8 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
             className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
           >
             {/* Bingkai Resmi Sertifikat (Double Frame Proporsional A4 Landscape) */}
-            <div className="w-full h-full border-[2px] border-slate-800 p-[1.5mm] box-border">
-              <div className="w-full h-full border border-slate-400 px-[9mm] py-[4.5mm] flex flex-col justify-between text-black font-sans box-border">
+            <div className="w-full h-[186mm] border-[2px] border-slate-800 p-[1.5mm] box-border overflow-hidden">
+              <div className="w-full h-full border border-slate-400 px-[9mm] py-[4.5mm] flex flex-col justify-between text-black font-sans box-border overflow-hidden">
                 <div>
                   {/* Kop Surat Resmi Dinas & Sekolah */}
                   <PrintHeader
@@ -1059,9 +1059,9 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
             style={{ padding: '8mm 12mm 7mm 12mm' }}
             className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
           >
-            <div className="w-full h-full border-[2px] border-slate-800 p-[1.5mm] box-border">
-              <div className="w-full h-full border border-slate-400 px-[9mm] py-[5mm] flex flex-col justify-between text-black font-sans box-border">
-                <div>
+            <div className="w-full h-[186mm] border-[2px] border-slate-800 p-[1.5mm] box-border overflow-hidden">
+              <div className="w-full h-full border border-slate-400 px-[9mm] py-[5mm] flex flex-col justify-between text-black font-sans box-border overflow-hidden">
+                <div className="w-full">
                   {/* Judul Halaman Belakang */}
                   <div className="text-center mb-[2.5mm]">
                     <h1 className="font-bold text-[12.5pt] text-black uppercase underline decoration-black decoration-[1.2px] underline-offset-4">
@@ -1072,55 +1072,55 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                     </div>
                   </div>
 
-                {/* Identitas Singkat Taruna */}
-                <div className="w-full text-[9pt] leading-tight text-black mb-[3mm] grid grid-cols-2 gap-x-8 border border-black p-[2.5mm] bg-slate-50/40">
-                  <table className="table-fixed border-collapse">
-                    <tbody>
-                      <tr>
-                        <td className="w-[34mm] py-0.5">Nama Taruna</td>
-                        <td className="w-[4mm] py-0.5 text-center">:</td>
-                        <td className="py-0.5 font-bold uppercase">{certData.siswa.nama_siswa}</td>
-                      </tr>
-                      <tr>
-                        <td className="py-0.5">NIS / NISN</td>
-                        <td className="py-0.5 text-center">:</td>
-                        <td className="py-0.5 font-mono">
-                          {certData.siswa.nis} / {certData.siswa.nisn}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <table className="table-fixed border-collapse">
-                    <tbody>
-                      <tr>
-                        <td className="w-[36mm] py-0.5">Kelas / Kompetensi</td>
-                        <td className="w-[4mm] py-0.5 text-center">:</td>
-                        <td className="py-0.5 font-semibold">
-                          {certData.siswa.nama_kelas} — {certData.siswa.jurusan_nama}
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-0.5">Tahun Pelajaran</td>
-                        <td className="py-0.5 text-center">:</td>
-                        <td className="py-0.5">
-                          {certData.tahun_pelajaran} (Semester {certData.semester})
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                  {/* Identitas Singkat Taruna */}
+                  <div className="w-full box-border text-[9pt] leading-tight text-black mb-[3mm] grid grid-cols-2 gap-x-6 border border-black px-[3mm] py-[2.2mm] bg-slate-50/40">
+                    <table className="w-full table-fixed border-collapse">
+                      <tbody>
+                        <tr>
+                          <td className="w-[32mm] py-0.5">Nama Taruna</td>
+                          <td className="w-[4mm] py-0.5 text-center">:</td>
+                          <td className="py-0.5 font-bold uppercase truncate">{certData.siswa.nama_siswa}</td>
+                        </tr>
+                        <tr>
+                          <td className="py-0.5">NIS / NISN</td>
+                          <td className="py-0.5 text-center">:</td>
+                          <td className="py-0.5 font-mono truncate">
+                            {certData.siswa.nis} / {certData.siswa.nisn}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <table className="w-full table-fixed border-collapse">
+                      <tbody>
+                        <tr>
+                          <td className="w-[35mm] py-0.5">Kelas / Kompetensi</td>
+                          <td className="w-[4mm] py-0.5 text-center">:</td>
+                          <td className="py-0.5 font-semibold truncate">
+                            {certData.siswa.nama_kelas} — {certData.siswa.jurusan_nama}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td className="py-0.5">Tahun Pelajaran</td>
+                          <td className="py-0.5 text-center">:</td>
+                          <td className="py-0.5 truncate">
+                            {certData.tahun_pelajaran} (Semester {certData.semester})
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
 
-                {/* Tabel Penilaian 4 Pilar Ketarunaan (Format Tabel Resmi Dinas: Header Abu Terang #f1f5f9, Border Hitam Tipis) */}
-                <div className="w-full mb-[3mm]">
-                  <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.35] text-black">
-                    <colgroup>
-                      <col className="w-[10mm]" />
-                      <col className="w-[140mm]" />
-                      <col className="w-[22mm]" />
-                      <col className="w-[24mm]" />
-                      <col className="w-[22mm]" />
-                      <col className="w-[36mm]" />
-                    </colgroup>
+                  {/* Tabel Penilaian Pilar Ketarunaan (Lebar persentase presisi 100% sejajar rata kiri-kanan) */}
+                  <div className="w-full mb-[3mm]">
+                    <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.35] text-black">
+                      <colgroup>
+                        <col style={{ width: '5%' }} />
+                        <col style={{ width: '53%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '9%' }} />
+                        <col style={{ width: '13%' }} />
+                      </colgroup>
                     <thead>
                       <tr className="bg-[#f1f5f9] border-b border-black font-bold text-black">
                         <th className="py-[1.8mm] text-center border-r border-black">NO</th>
@@ -1239,7 +1239,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                 </div>
 
                 {/* Kotak Deskripsi Capaian Kokurikuler Rapor */}
-                <div className="border border-black p-[2.5mm] text-[8.5pt] leading-snug bg-white">
+                <div className="w-full box-border border border-black px-[3mm] py-[2.2mm] text-[8.5pt] leading-snug bg-white">
                   <div className="font-bold text-black mb-0.5">
                     Deskripsi Capaian Kokurikuler Rapor:
                   </div>
@@ -1247,28 +1247,32 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                 </div>
               </div>
 
-              {/* Tanda Tangan Halaman Belakang Menggunakan UniversalDocumentSignatures */}
-              <div className="w-full px-[6mm] mt-[2mm]">
-                <UniversalDocumentSignatures
-                  layout="dual_custom"
-                  tahunPelajaranId={tahunPelajaran}
-                  semesterId={semester}
-                  kelasId={kelasId}
-                  jurusanId={jurusanId}
-                  spacingHeightMm={13}
-                  fontFamilyClass="font-sans"
-                  overrideSignerLeft={{
-                    roleTitle: `${resolvedSigners.instrukturJabatan},`,
-                    personName: resolvedSigners.instrukturName,
-                    nip: resolvedSigners.instrukturNip,
-                  }}
-                  overrideSignerRight={{
-                    topDate: certData.tanggal_terbit,
-                    roleTitle: 'Pembina Ketarunaan,',
-                    personName: resolvedSigners.pembinaName,
-                    nip: resolvedSigners.pembinaNip,
-                  }}
-                />
+              {/* Tanda Tangan Halaman Belakang — Rata Tengah Proporsional & Anti-Cutoff */}
+              <div className="w-full px-[12mm] pt-[3mm] pb-[1mm]">
+                <div className="grid grid-cols-2 gap-12 text-center text-[8.5pt] leading-snug text-black">
+                  <div className="flex flex-col items-center justify-end">
+                    <div className="min-h-[12pt]">{'\u00A0'}</div>
+                    <div className="font-medium">{resolvedSigners.instrukturJabatan},</div>
+                    <div style={{ height: '14mm' }} />
+                    <div className="font-bold underline decoration-black underline-offset-2">
+                      {resolvedSigners.instrukturName}
+                    </div>
+                    <div className="text-[8pt] text-slate-800 mt-0.5">
+                      {resolvedSigners.instrukturNip ? `NIP. ${resolvedSigners.instrukturNip}` : '\u00A0'}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-center justify-end">
+                    <div className="min-h-[12pt]">{certData.tanggal_terbit}</div>
+                    <div className="font-medium">Pembina Ketarunaan,</div>
+                    <div style={{ height: '14mm' }} />
+                    <div className="font-bold underline decoration-black underline-offset-2">
+                      {resolvedSigners.pembinaName}
+                    </div>
+                    <div className="text-[8pt] text-slate-800 mt-0.5">
+                      {resolvedSigners.pembinaNip ? `NIP. ${resolvedSigners.pembinaNip}` : '\u00A0'}
+                    </div>
+                  </div>
+                </div>
               </div>
               </div>
             </div>
