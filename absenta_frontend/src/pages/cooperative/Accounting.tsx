@@ -5,9 +5,8 @@ import { generateImportTemplate } from '@/utils/export.utils';
 import { formatDate } from '@/utils/date.utils';
 import { SectionCard } from '../../components/ui/SectionCard';
 import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
-import React, { useEffect, useState, useMemo, useCallback, useRef, Suspense, lazy } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { createPortal } from 'react-dom';
 import * as XLSX from 'xlsx';
 import api from '../../lib/axiosInstance';
 import Table from '../../components/ui/Table';
@@ -25,7 +24,6 @@ import type { CooperativeSettings } from '../../components/cooperative/loans/typ
 import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import { invalidateAccountingCaches } from '../../lib/coopQueryKeys';
-import { CoopSignatureToggleBar } from '../../components/cooperative/shared/CoopSignatureToggleBar';
 
 import { 
     JournalTable, 
@@ -45,9 +43,9 @@ import { useModuleAccess } from '../../hooks/useModuleAccess';
 import { useSocket } from '../../hooks/useSocket';
 
 // Lazy loaded component for performance optimization
-const PrintPayrollDeductions = lazy(() =>
-    import('../../components/cooperative/loans/PrintPayrollDeductions').then(module => ({
-        default: module.PrintPayrollDeductions
+const PayrollDeductionsPrintModal = lazy(() =>
+    import('../../components/cooperative/accounting/PayrollDeductionsPrintModal').then(module => ({
+        default: module.PayrollDeductionsPrintModal
     }))
 );
 const PayrollDeductionsSection = lazy(() => import('../../components/cooperative/accounting/PayrollDeductionsSection').then(m => ({ default: m.PayrollDeductionsSection })));
@@ -94,8 +92,6 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
         }
     }, [tabParam, navigate, isDashboardEmbedded]);
 
-    const [showPayrollSignature, setShowPayrollSignature] = useState(true);
-
     const activeTab: AccountingTabId = useMemo(() => {
         if (tabParam === 'income-statement' || tabParam === 'laba-rugi') return 'income-statement';
         if (tabParam === 'neraca') return 'neraca';
@@ -128,7 +124,8 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
     // Payroll recap states
     const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
-    const [isPrinting, setIsPrinting] = useState(false);
+    const [showPayrollPrintModal, setShowPayrollPrintModal] = useState(false);
+    const [payrollPrintScope, setPayrollPrintScope] = useState<{ data: PayrollItem[]; filterLabel?: string } | null>(null);
     const [isExporting, setIsExporting] = useState(false);
     const [showPostConfirm, setShowPostConfirm] = useState(false);
     const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -136,8 +133,6 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
     // Dynamic columns configurations
     const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({});
     const [showLoans, setShowLoans] = useState(true);
-
-    const printTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     // Gating Logic menggunakan useModuleAccess (Pilar Lisensi Hardening)
     const { isLocked } = useModuleAccess('KOPERASI');
@@ -335,21 +330,9 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
         await cancelPayrollMutation.mutateAsync({ month: selectedMonth, year: selectedYear });
     }, [selectedMonth, selectedYear, cancelPayrollMutation]);
 
-    // Cleanup timers to prevent memory leaks
-    useEffect(() => {
-        return () => {
-            if (printTimeoutRef.current) {
-                clearTimeout(printTimeoutRef.current);
-            }
-        };
-    }, []);
-
-    const handlePrintPayroll = useCallback(() => {
-        setIsPrinting(true);
-        printTimeoutRef.current = setTimeout(() => {
-            window.print();
-            setIsPrinting(false);
-        }, 250);
+    const handlePrintPayroll = useCallback((filteredData?: PayrollItem[], filterLabel?: string) => {
+        setPayrollPrintScope(filteredData ? { data: filteredData, filterLabel } : null);
+        setShowPayrollPrintModal(true);
     }, []);
 
     const calculateItemTotal = useCallback((item: PayrollItem) => {
@@ -626,11 +609,6 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
 
                         {activeTab === 'payroll' && (
                             <Suspense fallback={<div className="p-12 text-center text-xs text-slate-400">Memuat rekapitulasi gaji...</div>}>
-                                <CoopSignatureToggleBar
-                                    items={[{ slot: 'right', label: 'Ketua Koperasi (Cetak Potongan Gaji)' }]}
-                                    visibility={{ left: true, center: true, right: showPayrollSignature, bottom: true }}
-                                    onToggle={() => setShowPayrollSignature((prev) => !prev)}
-                                />
                                 <PayrollDeductionsSection
                                     selectedMonth={selectedMonth}
                                     setSelectedMonth={setSelectedMonth}
@@ -663,41 +641,20 @@ const Accounting: React.FC<AccountingProps> = React.memo(({ hideLayout = false }
             </div>
             </SectionCard>
 
-            {/* Style Cetak */}
-            <style dangerouslySetInnerHTML={{__html: `
-                @media print {
-                    #root {
-                        display: none !important;
-                    }
-                    body {
-                        background: white !important;
-                        color: black !important;
-                        margin: 0 !important;
-                        padding: 0 !important;
-                    }
-                    #print-payroll-deductions {
-                        display: block !important;
-                        position: absolute !important;
-                        left: 0 !important;
-                        top: 0 !important;
-                        width: 100% !important;
-                    }
-                }
-            `}} />
-
+            {/* Modal Pratinjau & Cetak Potongan Gaji — Standar Universal Document Printing */}
             <Suspense fallback={null}>
-                {isPrinting && createPortal(
-                    <PrintPayrollDeductions 
-                        data={payrollData}
+                {showPayrollPrintModal && (
+                    <PayrollDeductionsPrintModal
+                        isOpen={showPayrollPrintModal}
+                        onClose={() => setShowPayrollPrintModal(false)}
+                        data={payrollPrintScope?.data ?? payrollData}
                         month={selectedMonth}
                         year={selectedYear}
-                        coopSettings={coopSettings}
                         savingCategories={savingCategories}
                         visibleColumns={visibleColumns}
                         showLoans={hasLoans && showLoans}
-                        showSignature={showPayrollSignature}
-                    />,
-                    document.body
+                        filterLabel={payrollPrintScope?.filterLabel}
+                    />
                 )}
             </Suspense>
 

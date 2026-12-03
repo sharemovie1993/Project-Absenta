@@ -18,7 +18,7 @@ interface PayrollDeductionsSectionProps {
   setSelectedYear: (y: number) => void;
   monthOptions: Array<{ label: string; value: string }>;
   yearOptions: Array<{ label: string; value: string }>;
-  handlePrintPayroll: () => void;
+  handlePrintPayroll: (filteredData?: PayrollItem[], filterLabel?: string) => void;
   handleExportExcel: () => void;
   isOperator: boolean;
   isPosted: boolean;
@@ -153,7 +153,17 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
           <button
             type="button"
             aria-label="Cetak Laporan Gaji"
-            onClick={handlePrintPayroll}
+            onClick={() => {
+              const parts: string[] = [];
+              if (memberTypeFilter !== 'ALL') {
+                const opt = MEMBER_TYPE_FILTER_OPTIONS.find((o) => o.value === memberTypeFilter);
+                if (opt) parts.push(opt.label);
+              }
+              if (searchQuery.trim()) {
+                parts.push(`Pencarian "${searchQuery.trim()}"`);
+              }
+              handlePrintPayroll(filteredPayrollData, parts.length > 0 ? parts.join(' • ') : undefined);
+            }}
             className="flex-1 sm:flex-initial h-9 px-4 text-xs font-bold bg-white border border-slate-200 dark:border-slate-800 dark:bg-slate-950 text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-900 transition-all rounded-xl shadow-sm flex items-center justify-center gap-2 cursor-pointer"
           >
             <Printer size={13} className="text-indigo-600" /> Cetak Laporan
