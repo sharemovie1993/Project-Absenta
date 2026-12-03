@@ -1513,6 +1513,18 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                       <th className="px-2.5 py-2.5 font-bold w-28 bg-rose-100/90 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700">
                         Sisa Pinjaman
                       </th>
+                      <th
+                        className="px-2 py-2.5 font-bold w-20 text-center bg-rose-100/70 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700"
+                        title="Sisa berapa bulan angsuran mulai bulan setelah cut-off"
+                      >
+                        Sisa Tenor
+                      </th>
+                      <th
+                        className="px-2 py-2.5 font-bold w-20 text-center bg-rose-100/70 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 border-r border-slate-200 dark:border-slate-700"
+                        title="Persentase jasa/bunga pinjaman per bulan (%)"
+                      >
+                        Jasa (%)
+                      </th>
                       <th className="px-2 py-2.5 font-bold text-slate-700 dark:text-slate-300 w-12 text-center">Aksi</th>
                     </tr>
                   </thead>
@@ -1595,9 +1607,47 @@ export const CoopSetupWizardModal: React.FC<CoopSetupWizardModalProps> = ({ isOp
                             value={(row.pinjaman_pokok_berjalan || 0) > 0 ? Number(row.pinjaman_pokok_berjalan).toLocaleString('id-ID') : ''}
                             onChange={(e) => {
                               const digits = e.target.value.replace(/[^0-9]/g, '');
-                              handleSubledgerRowChange(idx, 'pinjaman_pokok_berjalan', digits ? Number(digits) : 0);
+                              const numVal = digits ? Number(digits) : 0;
+                              handleSubledgerRowChange(idx, 'pinjaman_pokok_berjalan', numVal);
+                              if (numVal > 0 && !(row.pinjaman_sisa_tenor_bulan && row.pinjaman_sisa_tenor_bulan > 0)) {
+                                handleSubledgerRowChange(idx, 'pinjaman_sisa_tenor_bulan', 1);
+                              } else if (numVal === 0) {
+                                handleSubledgerRowChange(idx, 'pinjaman_sisa_tenor_bulan', 0);
+                                handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', 0);
+                              }
                             }}
                             className="w-full px-2 py-1 rounded border border-rose-300/80 dark:border-rose-800/70 bg-white/90 dark:bg-slate-900/90 text-xs text-right font-mono text-rose-700 dark:text-rose-300 font-semibold focus:ring-1 focus:ring-rose-500 focus:border-rose-500 outline-none"
+                          />
+                        </td>
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/40 dark:bg-rose-950/10">
+                          <input
+                            type="number"
+                            min={1}
+                            max={120}
+                            disabled={!(row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0)}
+                            placeholder="-"
+                            value={row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0 ? (row.pinjaman_sisa_tenor_bulan || '') : ''}
+                            onChange={(e) => {
+                              const v = Math.max(1, Number(e.target.value) || 1);
+                              handleSubledgerRowChange(idx, 'pinjaman_sisa_tenor_bulan', v);
+                            }}
+                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-center font-mono focus:ring-1 focus:ring-rose-500 outline-none"
+                          />
+                        </td>
+                        <td className="p-1.5 border-r border-slate-200 dark:border-slate-700 bg-rose-50/40 dark:bg-rose-950/10">
+                          <input
+                            type="number"
+                            min={0}
+                            max={20}
+                            step={0.1}
+                            disabled={!(row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0)}
+                            placeholder="0"
+                            value={row.pinjaman_pokok_berjalan && row.pinjaman_pokok_berjalan > 0 ? (row.pinjaman_sisa_bunga ?? '') : ''}
+                            onChange={(e) => {
+                              const v = Math.max(0, Number(e.target.value) || 0);
+                              handleSubledgerRowChange(idx, 'pinjaman_sisa_bunga', v);
+                            }}
+                            className="w-full px-2 py-1 rounded border border-rose-200 dark:border-rose-900/60 bg-white/90 dark:bg-slate-900/90 disabled:bg-slate-100/70 dark:disabled:bg-slate-800/40 disabled:text-slate-400 text-xs text-center font-mono focus:ring-1 focus:ring-rose-500 outline-none"
                           />
                         </td>
                         <td className="p-1.5 text-center">

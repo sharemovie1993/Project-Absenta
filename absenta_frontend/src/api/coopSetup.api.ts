@@ -230,7 +230,8 @@ export const coopSetupApi = {
       },
       activeLoan: Number(m.pinjaman_pokok_berjalan) > 0 ? {
         remainingPrincipal: Number(m.pinjaman_pokok_berjalan),
-        remainingMonths: Number(m.pinjaman_sisa_tenor_bulan) || 12,
+        remainingMonths: Math.max(1, Number(m.pinjaman_sisa_tenor_bulan) || 1),
+        interestRate: Math.max(0, Number(m.pinjaman_sisa_bunga) || 0),
       } : undefined,
     }));
 

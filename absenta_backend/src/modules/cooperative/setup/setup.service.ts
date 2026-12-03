@@ -397,6 +397,19 @@ export class SetupService {
       return results;
     }
 
+    // Resolusi tanggal cut-off saldo awal (agar jadwal cicilan pertama jatuh tempo di bulan setelah cut-off)
+    const cutoffConfig = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: this.CONFIG_KEYS.CUTOFF_DATE },
+      select: { value: true },
+    });
+    let cutoffBaseDate = new Date();
+    if (cutoffConfig?.value) {
+      const m = String(cutoffConfig.value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) {
+        cutoffBaseDate = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      }
+    }
+
     for (let i = 0; i < members.length; i++) {
       const item = members[i];
       const rowNum = i + 1;
@@ -563,15 +576,16 @@ export class SetupService {
         if (item.activeLoan && Number(item.activeLoan.remainingPrincipal) > 0) {
           const remPrincipal = Math.round(Number(item.activeLoan.remainingPrincipal));
           const remMonths = Math.max(1, Number(item.activeLoan.remainingMonths || 1));
-          const monthlyInstallment = Math.round(Number(item.activeLoan.monthlyInstallment || (remPrincipal / remMonths)));
-          const interestRate = Number(item.activeLoan.interestRate || 0);
+          const interestRate = Math.max(0, Number(item.activeLoan.interestRate || 0));
+          const monthlyPrincipal = Math.round(remPrincipal / remMonths);
+          const monthlyInterest = Math.round(remPrincipal * (interestRate / 100));
+          const monthlyInstallment = Math.round(Number(item.activeLoan.monthlyInstallment || (monthlyPrincipal + monthlyInterest)));
 
           const buildInstallmentsData = (loanId: string) => {
-            const now = new Date();
             return Array.from({ length: remMonths }, (_, idx) => ({
               loanId,
               amount: monthlyInstallment,
-              dueDate: new Date(now.getFullYear(), now.getMonth() + (idx + 1), 10),
+              dueDate: new Date(cutoffBaseDate.getFullYear(), cutoffBaseDate.getMonth() + (idx + 1), 10),
               status: 'UNPAID' as const,
             }));
           };
