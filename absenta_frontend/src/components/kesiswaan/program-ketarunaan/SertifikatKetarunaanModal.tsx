@@ -360,6 +360,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
       title="Sertifikat & Transkrip Program Ketarunaan"
       subtitle={`${certData.siswa.nama_siswa} (NIS: ${certData.siswa.nis}) • ${certData.siswa.nama_kelas} • TP ${certData.tahun_pelajaran}`}
       orientation="landscape"
+      allowOrientationToggle={false}
       size="5xl"
       allowLogoToggles={true}
       showLogoDaerah={showLogoDaerah}
@@ -558,104 +559,107 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
             pageNumber={1}
             totalPages={totalPages}
             footerText={`Sertifikat Program Ketarunaan • ${certData.sekolah.nama} • TP ${certData.tahun_pelajaran}`}
-            style={{ padding: '11mm 16mm 10mm 16mm' }}
+            style={{ padding: '8mm 12mm 7mm 12mm' }}
             className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
           >
-            <div className="w-full h-full flex flex-col justify-between text-black font-sans">
-              <div>
-                {/* Kop Surat Resmi Dinas & Sekolah */}
-                <PrintHeader
-                  variant="landscape"
-                  tenantInfo={tenantInfo}
-                  showLogoDaerah={showLogoDaerah}
-                  showLogoSekolah={showLogoSekolah}
-                  className="mb-1"
-                />
+            {/* Bingkai Resmi Sertifikat (Double Frame Proporsional A4 Landscape) */}
+            <div className="w-full h-full border-[2px] border-slate-800 p-[1.5mm] box-border">
+              <div className="w-full h-full border border-slate-400 px-[9mm] py-[4.5mm] flex flex-col justify-between text-black font-sans box-border">
+                <div>
+                  {/* Kop Surat Resmi Dinas & Sekolah */}
+                  <PrintHeader
+                    variant="landscape"
+                    tenantInfo={tenantInfo}
+                    showLogoDaerah={showLogoDaerah}
+                    showLogoSekolah={showLogoSekolah}
+                    className="mb-1"
+                  />
 
-                {/* Judul Piagam & Nomor */}
-                <div className="text-center my-[2.5mm]">
-                  <div className="text-[8pt] font-bold uppercase tracking-[1.5px] text-slate-700 mb-0.5">
-                    PROGRAM PENDIDIKAN KARAKTER &amp; KESAMAPTAAN TARUNA
+                  {/* Judul Piagam & Nomor */}
+                  <div className="text-center my-[2mm]">
+                    <div className="text-[8pt] font-bold uppercase text-slate-700 mb-0.5">
+                      PROGRAM PENDIDIKAN KARAKTER &amp; KESAMAPTAAN TARUNA
+                    </div>
+                    <h1 className="font-bold text-[14.5pt] text-black uppercase underline decoration-black decoration-[1.5px] underline-offset-4 inline-block">
+                      SERTIFIKAT KELULUSAN KETARUNAAN
+                    </h1>
+                    <div className="text-[9pt] font-normal text-black mt-1">
+                      Nomor : {certData.nomor_sertifikat}
+                    </div>
                   </div>
-                  <h1 className="font-bold text-[15pt] text-black tracking-[1px] uppercase underline decoration-black decoration-[1.5px] underline-offset-4 inline-block">
-                    SERTIFIKAT KELULUSAN KETARUNAAN
-                  </h1>
-                  <div className="text-[9pt] font-normal text-black mt-1">
-                    Nomor : {certData.nomor_sertifikat}
+
+                  {/* Kalimat Pembuka */}
+                  <div className="text-[9pt] text-left text-black mt-1 mb-1">
+                    Kepala {certData.sekolah.nama} menerangkan bahwa :
+                  </div>
+
+                  {/* Biodata Taruna Menggunakan UniversalStudentIdentity */}
+                  <div className="w-full pl-[5mm] mb-[2mm]">
+                    <UniversalStudentIdentity
+                      identityOverride={{
+                        ...studentIdentity,
+                        nama: certData.siswa.nama_siswa,
+                        nis: certData.siswa.nis,
+                        nisn: certData.siswa.nisn,
+                        namaKelas: certData.siswa.nama_kelas,
+                        jurusanNama: certData.siswa.jurusan_nama,
+                        sekolahAsal: certData.sekolah.nama,
+                      }}
+                      mode="print"
+                      variant="print_kv"
+                      fields={['nama', 'nis_nisn', 'kelas', 'konsentrasi_keahlian', 'sekolah_asal']}
+                    />
+                  </div>
+
+                  {/* Paragraf Pernyataan Kelulusan (Hindari text-justify agar spasi kata jernih di PDF) */}
+                  <div className="text-[9pt] leading-[1.45] text-left text-black mb-[1.5mm]">
+                    Telah mengikuti serta dinyatakan <span className="font-bold">LULUS</span> dalam seluruh rangkaian{' '}
+                    <span className="font-bold">
+                      {certData.mode_pelatihan === 'FULL_TARUNA'
+                        ? 'Pendidikan & Pembinaan Murni Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembinaan Mental Karakter)'
+                        : 'Pendidikan Karakter & Pembinaan Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembiasaan Etos Kerja)'}
+                    </span>{' '}
+                    pada Tahun Pelajaran <span className="font-bold">{certData.tahun_pelajaran}</span> Semester{' '}
+                    <span className="font-bold">{certData.semester}</span> dengan Nilai Akhir{' '}
+                    <span className="font-bold">{certData.penilaian.nilai_akhir}</span> dan Predikat{' '}
+                    <span className="font-bold uppercase">
+                      "{getPredikatLabel(certData.penilaian.predikat)} ({certData.penilaian.predikat})"
+                    </span>
+                    .
                   </div>
                 </div>
 
-                {/* Kalimat Pembuka */}
-                <div className="text-[9.5pt] text-left text-black mt-1.5 mb-1.5">
-                  Kepala {certData.sekolah.nama} menerangkan bahwa :
-                </div>
-
-                {/* Biodata Taruna Menggunakan UniversalStudentIdentity */}
-                <div className="w-full pl-[6mm] mb-[2.5mm]">
-                  <UniversalStudentIdentity
-                    identityOverride={{
-                      ...studentIdentity,
-                      nama: certData.siswa.nama_siswa,
-                      nis: certData.siswa.nis,
-                      nisn: certData.siswa.nisn,
-                      namaKelas: certData.siswa.nama_kelas,
-                      jurusanNama: certData.siswa.jurusan_nama,
-                      sekolahAsal: certData.sekolah.nama,
+                {/* Blok Tanda Tangan Standar UniversalDocumentSignatures (Terjamin Anti-Cutoff di A4 Landscape) */}
+                <div className="w-full px-[1mm] pt-[1mm]">
+                  <UniversalDocumentSignatures
+                    layout="tri_party_row"
+                    tahunPelajaranId={tahunPelajaran}
+                    semesterId={semester}
+                    kelasId={kelasId}
+                    jurusanId={jurusanId}
+                    spacingHeightMm={12}
+                    fontFamilyClass="font-sans"
+                    overrideSignerLeft={{
+                      headerPrefix: 'Diverifikasi oleh,',
+                      roleTitle: 'Wakasek Bidang Kesiswaan,',
+                      personName: resolvedSigners.wakaName,
+                      nip: resolvedSigners.wakaNip,
                     }}
-                    mode="print"
-                    variant="print_kv"
-                    fields={['nama', 'nis_nisn', 'kelas', 'konsentrasi_keahlian', 'sekolah_asal']}
+                    overrideSignerCenter={{
+                      headerPrefix: 'Mengetahui / Menyetujui,',
+                      roleTitle: 'Kepala Sekolah,',
+                      personName: resolvedSigners.kepsekName,
+                      nip: resolvedSigners.kepsekNip,
+                    }}
+                    overrideSignerRight={{
+                      topDate: certData.tanggal_terbit,
+                      headerPrefix: 'Dibuat oleh,',
+                      roleTitle: 'Pembina Ketarunaan,',
+                      personName: resolvedSigners.pembinaName,
+                      nip: resolvedSigners.pembinaNip,
+                    }}
                   />
                 </div>
-
-                {/* Paragraf Pernyataan Kelulusan */}
-                <div className="text-[9.5pt] leading-relaxed text-justify text-black mb-[3mm]">
-                  Telah mengikuti serta dinyatakan <span className="font-bold">LULUS</span> dalam seluruh rangkaian{' '}
-                  <span className="font-bold">
-                    {certData.mode_pelatihan === 'FULL_TARUNA'
-                      ? 'Pendidikan & Pembinaan Murni Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembinaan Mental Karakter)'
-                      : 'Pendidikan Karakter & Pembinaan Ketarunaan (Kesamaptaan Jasmani, Peraturan Baris-Berbaris, Kedisiplinan 5 Siklus, dan Pembiasaan Etos Kerja)'}
-                  </span>{' '}
-                  pada Tahun Pelajaran <span className="font-bold">{certData.tahun_pelajaran}</span> Semester{' '}
-                  <span className="font-bold">{certData.semester}</span> dengan Nilai Akhir{' '}
-                  <span className="font-bold">{certData.penilaian.nilai_akhir}</span> dan Predikat{' '}
-                  <span className="font-bold uppercase tracking-wider">
-                    "{getPredikatLabel(certData.penilaian.predikat)} ({certData.penilaian.predikat})"
-                  </span>
-                  .
-                </div>
-              </div>
-
-              {/* Blok Tanda Tangan Standar UniversalDocumentSignatures */}
-              <div className="w-full px-[2mm]">
-                <UniversalDocumentSignatures
-                  layout="tri_party_row"
-                  tahunPelajaranId={tahunPelajaran}
-                  semesterId={semester}
-                  kelasId={kelasId}
-                  jurusanId={jurusanId}
-                  spacingHeightMm={17}
-                  fontFamilyClass="font-sans"
-                  overrideSignerLeft={{
-                    headerPrefix: 'Diverifikasi oleh,',
-                    roleTitle: 'Wakasek Bidang Kesiswaan,',
-                    personName: resolvedSigners.wakaName,
-                    nip: resolvedSigners.wakaNip,
-                  }}
-                  overrideSignerCenter={{
-                    headerPrefix: 'Mengetahui / Menyetujui,',
-                    roleTitle: 'Kepala Sekolah,',
-                    personName: resolvedSigners.kepsekName,
-                    nip: resolvedSigners.kepsekNip,
-                  }}
-                  overrideSignerRight={{
-                    topDate: certData.tanggal_terbit,
-                    headerPrefix: 'Dibuat oleh,',
-                    roleTitle: 'Pembina Ketarunaan,',
-                    personName: resolvedSigners.pembinaName,
-                    nip: resolvedSigners.pembinaNip,
-                  }}
-                />
               </div>
             </div>
           </PrintDocumentSheet>
@@ -670,20 +674,21 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
             pageNumber={selectedTemplate === 'ALL' ? 2 : 1}
             totalPages={totalPages}
             footerText={`Transkrip Nilai Ketarunaan • ${certData.siswa.nama_siswa} (${certData.siswa.nis})`}
-            style={{ padding: '12mm 18mm 11mm 18mm' }}
+            style={{ padding: '8mm 12mm 7mm 12mm' }}
             className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
           >
-            <div className="w-full h-full flex flex-col justify-between text-black font-sans">
-              <div>
-                {/* Judul Halaman Belakang */}
-                <div className="text-center mb-[3.5mm]">
-                  <h1 className="font-bold text-[13pt] text-black tracking-[0.5px] uppercase underline decoration-black decoration-[1.2px] underline-offset-4">
-                    TRANSKRIP CAPAIAN DAN DAFTAR NILAI KETARUNAAN
-                  </h1>
-                  <div className="text-[8.5pt] text-slate-700 mt-0.5">
-                    Lampiran Sertifikat Nomor : {certData.nomor_sertifikat}
+            <div className="w-full h-full border-[2px] border-slate-800 p-[1.5mm] box-border">
+              <div className="w-full h-full border border-slate-400 px-[9mm] py-[5mm] flex flex-col justify-between text-black font-sans box-border">
+                <div>
+                  {/* Judul Halaman Belakang */}
+                  <div className="text-center mb-[2.5mm]">
+                    <h1 className="font-bold text-[12.5pt] text-black uppercase underline decoration-black decoration-[1.2px] underline-offset-4">
+                      TRANSKRIP CAPAIAN DAN DAFTAR NILAI KETARUNAAN
+                    </h1>
+                    <div className="text-[8.5pt] text-slate-700 mt-0.5">
+                      Lampiran Sertifikat Nomor : {certData.nomor_sertifikat}
+                    </div>
                   </div>
-                </div>
 
                 {/* Identitas Singkat Taruna */}
                 <div className="w-full text-[9pt] leading-tight text-black mb-[3mm] grid grid-cols-2 gap-x-8 border border-black p-[2.5mm] bg-slate-50/40">
@@ -883,14 +888,14 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
               </div>
 
               {/* Tanda Tangan Halaman Belakang Menggunakan UniversalDocumentSignatures */}
-              <div className="w-full px-[6mm] mt-[3mm]">
+              <div className="w-full px-[6mm] mt-[2mm]">
                 <UniversalDocumentSignatures
                   layout="dual_custom"
                   tahunPelajaranId={tahunPelajaran}
                   semesterId={semester}
                   kelasId={kelasId}
                   jurusanId={jurusanId}
-                  spacingHeightMm={16}
+                  spacingHeightMm={13}
                   fontFamilyClass="font-sans"
                   overrideSignerLeft={{
                     roleTitle: `${resolvedSigners.instrukturJabatan},`,
@@ -904,6 +909,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
                     nip: resolvedSigners.pembinaNip,
                   }}
                 />
+              </div>
               </div>
             </div>
           </PrintDocumentSheet>

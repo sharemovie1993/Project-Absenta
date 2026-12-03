@@ -63,15 +63,17 @@ export async function capturePrintSheetsToPdfBlob(
   const scale = options?.scale ?? 2;
 
   const zoomWrapper =
-    (containerEl.querySelector('#print-desk-canvas-area') as HTMLElement | null) ||
-    (containerEl.firstElementChild as HTMLElement | null);
+    (containerEl.closest('#print-desk-canvas-area') as HTMLElement | null) ||
+    (containerEl.querySelector('#print-desk-canvas-area') as HTMLElement | null);
 
   const prevZoom = zoomWrapper ? zoomWrapper.style.zoom : '';
+  const prevTransform = zoomWrapper ? zoomWrapper.style.transform : '';
 
   try {
-    // Wajib reset CSS zoom ke '1' sebelum render html2canvas agar tidak terdistorsi saat mode "Pas Layar"
+    // Wajib reset CSS zoom ke '1' sebelum render html2canvas agar glyph/kerning tidak bertumpuk saat mode "Pas Layar"
     if (zoomWrapper) {
       zoomWrapper.style.zoom = '1';
+      zoomWrapper.style.transform = 'none';
       void zoomWrapper.offsetHeight;
     }
 
@@ -120,11 +122,25 @@ export async function capturePrintSheetsToPdfBlob(
       const canvas = await html2canvas(sheet, {
         scale,
         useCORS: true,
+        allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
+        onclone: (clonedDoc) => {
+          const clonedCanvas = clonedDoc.getElementById('print-desk-canvas-area');
+          if (clonedCanvas) {
+            clonedCanvas.style.zoom = '1';
+            clonedCanvas.style.transform = 'none';
+          }
+          clonedDoc.querySelectorAll<HTMLElement>('.print-sheet').forEach((s) => {
+            s.style.border = 'none';
+            s.style.boxShadow = 'none';
+            s.style.outline = 'none';
+            s.style.borderRadius = '0';
+          });
+        },
       });
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.9);
+      const imgData = canvas.toDataURL('image/jpeg', 0.92);
       const renderedHeight = Math.min(pdfHeight, (canvas.height * pdfWidth) / canvas.width);
       pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, renderedHeight || pdfHeight, undefined, 'FAST');
     }
@@ -142,6 +158,7 @@ export async function capturePrintSheetsToPdfBlob(
   } finally {
     if (zoomWrapper) {
       zoomWrapper.style.zoom = prevZoom;
+      zoomWrapper.style.transform = prevTransform;
     }
   }
 }

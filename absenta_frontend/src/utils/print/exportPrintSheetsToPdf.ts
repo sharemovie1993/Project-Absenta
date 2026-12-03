@@ -13,6 +13,22 @@ export async function exportPrintSheetsToPdf(
     throw new Error('Tidak ada lembar dokumen (.print-sheet) untuk diekspor');
   }
 
+  const zoomWrapper =
+    (container.closest('#print-desk-canvas-area') as HTMLElement | null) ||
+    (container.querySelector('#print-desk-canvas-area') as HTMLElement | null);
+  const prevZoom = zoomWrapper ? zoomWrapper.style.zoom : '';
+  const prevTransform = zoomWrapper ? zoomWrapper.style.transform : '';
+
+  try {
+    if (zoomWrapper) {
+      zoomWrapper.style.zoom = '1';
+      zoomWrapper.style.transform = 'none';
+      void zoomWrapper.offsetHeight;
+    }
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
   const html2canvas = (await import('html2canvas-pro')).default;
   const { jsPDF } = await import('jspdf');
 
@@ -70,5 +86,11 @@ export async function exportPrintSheetsToPdf(
     }
   }
 
-  pdf.save(fileName);
+    pdf.save(fileName);
+  } finally {
+    if (zoomWrapper) {
+      zoomWrapper.style.zoom = prevZoom;
+      zoomWrapper.style.transform = prevTransform;
+    }
+  }
 }
