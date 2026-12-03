@@ -76,6 +76,7 @@ const CheckoutView = lazy(() => import('@/pages/billing/CheckoutPage').then(m =>
 const CATEGORY_MODULE_KEYS: Record<string, string[]> = {
   KOPERASI: ['KOPERASI'],
   ABSENSI: ['ABSENSI', 'PAKET_LENGKAP'],
+  CBT: ['CBT', 'PAKET_LENGKAP'],
   HUBIN: ['HUBIN', 'PAKET_LENGKAP'],
   SARPRAS: ['SARPRAS', 'PAKET_LENGKAP'],
   BPBK: ['KESISWAAN', 'PAKET_LENGKAP'],
@@ -357,6 +358,9 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
       } else if (sCode === 'WHATSAPP' || upperRaw.includes('WHATSAPP')) {
         mainTitle = 'WhatsApp Gateway Notifikasi';
         moduleKey = 'WHATSAPP';
+      } else if (sCode === 'CBT' || upperRaw.includes('CBT') || upperRaw.includes('UJIAN ONLINE')) {
+        mainTitle = 'Aplikasi Ujian Online (CBT)';
+        moduleKey = 'CBT';
       } else if (sCode === 'EASY_TUNNEL' || sCode === 'EASY' || upperRaw.includes('TUNNEL') || upperRaw.includes('VPN')) {
         mainTitle = 'Easy Tunnel VPN';
         moduleKey = 'EASY_TUNNEL';

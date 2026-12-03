@@ -281,6 +281,7 @@ export const resolveServiceCatalogGroupKey = (itemOrSlug: any): string => {
     if (s.includes('KOPERASI') || s.includes('COOPERATIVE') || s.includes('KANTIN')) return 'SAAS_GROUP_KOPERASI';
     if (s.includes('SARPRAS') || s.includes('INVENTORY') || s.includes('ASET')) return 'SAAS_GROUP_SARPRAS';
     if (s.includes('BPBK') || s.includes('BIMBINGAN') || s.includes('KONSELING')) return 'SAAS_GROUP_BPBK';
+    if (s.includes('CBT') || s.includes('UJIAN')) return 'SAAS_GROUP_CBT';
     if (s.includes('MULTI')) return 'SAAS_GROUP_ABSENSI_MULTI';
     if (s.includes('ABSENSI') || s.includes('PRESENSI')) return 'SAAS_GROUP_ABSENSI_SIMPLE';
     if (s.includes('DELL') || s.includes('SERVER')) return 'HW_GROUP_DELL_SERVER';
@@ -359,6 +360,11 @@ export const resolveServiceCatalogGroupKey = (itemOrSlug: any): string => {
   // 7. Sarana Prasarana & Inventory
   if (nameUpper.includes('SARANA PRASARANA') || nameUpper.includes('SARPRAS') || nameUpper.includes('INVENTORY') || idUpper.includes('SARPRAS') || serviceCodeUpper === 'SARPRAS' || moduleUpper === 'SARPRAS') {
     return 'SAAS_GROUP_SARPRAS';
+  }
+
+  // 7b. Ujian Online CBT
+  if (nameUpper.includes('CBT') || nameUpper.includes('UJIAN ONLINE') || idUpper.includes('CBT') || serviceCodeUpper === 'CBT' || moduleUpper === 'CBT') {
+    return 'SAAS_GROUP_CBT';
   }
 
   // 8. Presensi Multi-Sesi

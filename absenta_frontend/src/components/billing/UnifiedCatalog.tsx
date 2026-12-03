@@ -19,7 +19,8 @@ import {
   AlertTriangle,
   CloudOff,
   RefreshCw,
-  HeartHandshake
+  HeartHandshake,
+  Laptop
 } from 'lucide-react';
 
 import { Button } from '../ui';
@@ -61,6 +62,7 @@ const CATEGORY_TABS = [
   { id: 'ALL', label: 'Semua Produk', icon: LayoutGrid },
   { id: 'PAKET_LENGKAP', label: 'Paket Komplit', icon: Sparkles, badge: 'Terpopuler' },
   { id: 'ABSENSI', label: 'Presensi Digital', icon: Clock },
+  { id: 'CBT', label: 'Ujian Online (CBT)', icon: Laptop },
   { id: 'KOPERASI', label: 'Koperasi & POS', icon: ShoppingBag },
   { id: 'HUBIN', label: 'Hubin & PKL', icon: Briefcase },
   { id: 'SARPRAS', label: 'Sarpras & Aset', icon: Package },
@@ -377,6 +379,13 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
           imageUrl = '/assets/modules/inventory.png';
           cleanDescription = 'Pendataan aset inventaris sekolah, barcode QR barang, jadwal pemeliharaan, & peminjaman alat.';
           highlightBadge = 'Barcode & Aset Sekolah';
+        } else if (groupKey === 'SAAS_GROUP_CBT') {
+          categoryKey = 'CBT';
+          moduleName = 'Ujian Online (CBT)';
+          cleanBaseName = 'Modul Ujian Online CBT Native';
+          imageUrl = '/assets/modules/absensi.png';
+          cleanDescription = 'Engine ujian komputer & smartphone anti-split-screen, bank soal terpusat, proctor live, mode offline-first, & auto-grading ke rapor.';
+          highlightBadge = 'Anti-Curang & Offline-First';
         } else if (groupKey === 'SAAS_GROUP_ABSENSI_MULTI') {
           categoryKey = 'ABSENSI';
           cleanBaseName = 'Presensi Digital Multi-Sesi (Shift & Magang)';
@@ -400,7 +409,7 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
           baseName: cleanBaseName || p.name,
           module: isHardware ? cleanBaseName : moduleName,
           module_id: groupKey === 'SAAS_GROUP_PAKET_LENGKAP' ? 'PAKET_LENGKAP' : (groupKey === 'SAAS_GROUP_BPBK' ? 'BPBK' : p.module_id),
-          icon: isHardware ? (groupKey.includes('DELL') || groupKey.includes('MINI') ? 'Server' : groupKey.includes('NETWORK') ? 'Wifi' : groupKey.includes('PVC') ? 'CreditCard' : 'Scan') : (p.module?.icon || (groupKey.includes('PAKET_LENGKAP') ? 'Sparkles' : groupKey.includes('BPBK') ? 'HeartHandshake' : groupKey.includes('WHATSAPP') ? 'MessageCircle' : groupKey.includes('HUBIN') ? 'Briefcase' : 'Package')),
+          icon: isHardware ? (groupKey.includes('DELL') || groupKey.includes('MINI') ? 'Server' : groupKey.includes('NETWORK') ? 'Wifi' : groupKey.includes('PVC') ? 'CreditCard' : 'Scan') : (p.module?.icon || (groupKey.includes('PAKET_LENGKAP') ? 'Sparkles' : groupKey.includes('BPBK') ? 'HeartHandshake' : groupKey.includes('WHATSAPP') ? 'MessageCircle' : groupKey.includes('HUBIN') ? 'Briefcase' : groupKey.includes('CBT') ? 'Laptop' : 'Package')),
           service_code: groupKey === 'SAAS_GROUP_PAKET_LENGKAP' ? 'PAKET_LENGKAP' : (groupKey === 'SAAS_GROUP_BPBK' ? 'BPBK' : p.service_code),
           mode: planMode,
           isHardware: isHardware,
