@@ -8,6 +8,7 @@ import {
   getPredikatLabel,
 } from '../../utils/print/modules/pdfSertifikatPkl';
 import { SertifikatPklPrintSettings } from './PengaturanCetakSertifikatModal';
+import { PklSignaturesBlock, resolveActivePklSigners } from './PklSignaturesBlock';
 
 export interface ModernSheetTenantInfo {
   name?: string;
@@ -334,20 +335,17 @@ export const SertifikatPklModernFrontSheet: React.FC<SertifikatModernRenderProps
           </div>
         </div>
 
-        {/* Bottom Signature (Right-aligned) */}
-        <div className="flex justify-end pr-12 pb-1">
-          <div className="text-center font-sans text-[12.5px] leading-snug min-w-[260px]">
-            <div className="text-slate-800">{certData.tanggal_terbit}</div>
-            <div className="text-slate-800 mt-0.5">Kepala {schoolShortTitle},</div>
-            <div className="h-16" />
-            <div className="font-bold text-slate-950 text-[13px]">
-              {certData.sekolah?.kepala_sekolah}
-            </div>
-            <div className="text-[12px] text-slate-700">
-              NIP {certData.sekolah?.nip_kepala}
-            </div>
-          </div>
-        </div>
+        {/* Bottom Signature(s) — mendukung Preset 1/2/3 Pihak & Kustom Manual (maks. 4) */}
+        <PklSignaturesBlock
+          signers={resolveActivePklSigners(settings.sigPreset, settings.customSigners, certData, {
+            showDudiName: settings.showDudiName,
+            showPicName: settings.showPicName,
+            overrideJabatan: settings.overrideJabatan,
+            schoolShortTitle,
+          })}
+          tanggalTerbit={certData.tanggal_terbit}
+          variant="modern"
+        />
       </div>
     </div>
   );

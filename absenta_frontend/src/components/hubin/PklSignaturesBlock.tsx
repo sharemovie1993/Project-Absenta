@@ -1,0 +1,199 @@
+import React from 'react';
+import type { SertifikatPklPrintData } from '../../utils/print/modules/pdfSertifikatPkl';
+
+export type PklSigPresetId =
+  | '1_PIHAK_KEPSEK'
+  | '2_PIHAK_KEPSEK_DUDI'
+  | '3_PIHAK_HUBIN_KEPSEK_DUDI'
+  | 'CUSTOM';
+
+export interface PklCustomSignerSlot {
+  id: string;
+  headerPrefix: string;
+  roleTitle: string;
+  personName: string;
+  nip: string;
+  showTitimangsa?: boolean;
+}
+
+export const PKL_SIG_PRESETS: Array<{ id: PklSigPresetId; label: string; desc: string }> = [
+  {
+    id: '1_PIHAK_KEPSEK',
+    label: '1 Pihak (Kepala Sekolah)',
+    desc: 'Hanya Kepala Sekolah (rata kanan, standar default)',
+  },
+  {
+    id: '2_PIHAK_KEPSEK_DUDI',
+    label: '2 Pihak (DUDI • Kepsek)',
+    desc: 'Pimpinan / PIC DUDI (kiri) & Kepala Sekolah (kanan)',
+  },
+  {
+    id: '3_PIHAK_HUBIN_KEPSEK_DUDI',
+    label: '3 Pihak (DUDI • Kepsek • Hubin)',
+    desc: 'Pimpinan DUDI, Kepala Sekolah (tengah), & Waka Hubin',
+  },
+  {
+    id: 'CUSTOM',
+    label: 'Kustom / Manual',
+    desc: 'Tambah & atur penandatangan bebas (maks. 4 pihak)',
+  },
+];
+
+export function buildPresetPklSigners(
+  preset: PklSigPresetId,
+  certData?: SertifikatPklPrintData | null,
+  options?: {
+    showDudiName?: boolean;
+    showPicName?: boolean;
+    overrideJabatan?: string;
+    schoolShortTitle?: string;
+    wakaHubinName?: string;
+    wakaHubinNip?: string;
+  }
+): PklCustomSignerSlot[] {
+  const kepsekName = certData?.sekolah?.kepala_sekolah || 'Kepala Sekolah';
+  const kepsekNip = certData?.sekolah?.nip_kepala ? `NIP. ${certData.sekolah.nip_kepala}` : '';
+  const schoolTitle = options?.schoolShortTitle
+    ? `Kepala ${options.schoolShortTitle},`
+    : 'Kepala Sekolah,';
+
+  const dudiRoleBase =
+    options?.overrideJabatan ||
+    certData?.mitra?.penanggung_jawab_jabatan ||
+    'Pimpinan / Pembimbing Lapangan';
+  const dudiRole =
+    options?.showDudiName !== false && certData?.mitra?.nama
+      ? `${dudiRoleBase}\n${certData.mitra.nama}`
+      : dudiRoleBase;
+  const dudiName =
+    options?.showPicName !== false
+      ? certData?.mitra?.penanggung_jawab_nama || certData?.mitra?.instruktur_nama || '( .................................... )'
+      : '( .................................... )';
+
+  const kepsekSlot: PklCustomSignerSlot = {
+    id: 'kepsek',
+    headerPrefix: preset === '3_PIHAK_HUBIN_KEPSEK_DUDI' ? 'Mengetahui,' : '',
+    roleTitle: schoolTitle,
+    personName: kepsekName,
+    nip: kepsekNip,
+    showTitimangsa: preset !== '3_PIHAK_HUBIN_KEPSEK_DUDI',
+  };
+
+  const dudiSlot: PklCustomSignerSlot = {
+    id: 'dudi',
+    headerPrefix: 'Disetujui / Dinilai oleh,',
+    roleTitle: dudiRole,
+    personName: dudiName,
+    nip: '',
+    showTitimangsa: false,
+  };
+
+  const hubinSlot: PklCustomSignerSlot = {
+    id: 'hubin',
+    headerPrefix: 'Diverifikasi oleh,',
+    roleTitle: 'Wakasek Bidang Hubin / Kemitraan,',
+    personName: options?.wakaHubinName || 'Wakasek Bidang Hubin',
+    nip: options?.wakaHubinNip ? `NIP. ${options.wakaHubinNip}` : '',
+    showTitimangsa: true,
+  };
+
+  if (preset === '2_PIHAK_KEPSEK_DUDI') {
+    return [dudiSlot, kepsekSlot];
+  }
+  if (preset === '3_PIHAK_HUBIN_KEPSEK_DUDI') {
+    return [dudiSlot, kepsekSlot, hubinSlot];
+  }
+  return [kepsekSlot];
+}
+
+export function resolveActivePklSigners(
+  sigPreset: PklSigPresetId | undefined,
+  customSigners: PklCustomSignerSlot[] | undefined,
+  certData?: SertifikatPklPrintData | null,
+  options?: {
+    showDudiName?: boolean;
+    showPicName?: boolean;
+    overrideJabatan?: string;
+    schoolShortTitle?: string;
+    wakaHubinName?: string;
+    wakaHubinNip?: string;
+  }
+): PklCustomSignerSlot[] {
+  const preset = sigPreset || '1_PIHAK_KEPSEK';
+  if (preset === 'CUSTOM' && Array.isArray(customSigners) && customSigners.length > 0) {
+    return customSigners;
+  }
+  return buildPresetPklSigners(preset, certData, options);
+}
+
+interface PklSignaturesBlockProps {
+  signers: PklCustomSignerSlot[];
+  tanggalTerbit: string;
+  variant?: 'modern' | 'classic';
+  className?: string;
+}
+
+export const PklSignaturesBlock: React.FC<PklSignaturesBlockProps> = ({
+  signers,
+  tanggalTerbit,
+  variant = 'modern',
+  className = '',
+}) => {
+  const safeList = signers.length > 0 ? signers : [];
+  if (safeList.length === 0) return null;
+
+  const isSingle = safeList.length === 1;
+  const isCompact = safeList.length >= 3;
+
+  return (
+    <div
+      className={`w-full ${
+        isSingle
+          ? 'flex justify-end pr-12 pb-1'
+          : safeList.length === 2
+            ? 'flex items-end justify-between px-10 pb-1 gap-6'
+            : 'grid gap-4 px-4 pb-1 items-end'
+      } ${className}`}
+      style={
+        safeList.length >= 3
+          ? { gridTemplateColumns: `repeat(${Math.min(safeList.length, 4)}, minmax(0, 1fr))` }
+          : undefined
+      }
+    >
+      {safeList.map((slot) => (
+        <div
+          key={slot.id}
+          className={`text-center font-sans leading-snug ${
+            isSingle ? 'min-w-[260px]' : safeList.length === 2 ? 'min-w-[240px]' : 'w-full'
+          }`}
+          style={{
+            fontSize: isCompact ? '11px' : variant === 'classic' ? '9.5pt' : '12.5px',
+          }}
+        >
+          <div className="min-h-[16px] text-slate-800">
+            {slot.showTitimangsa ? tanggalTerbit : slot.headerPrefix || '\u00A0'}
+          </div>
+          {slot.showTitimangsa && slot.headerPrefix && (
+            <div className="text-slate-700">{slot.headerPrefix}</div>
+          )}
+          <div className="text-slate-800 whitespace-pre-line mt-0.5">{slot.roleTitle}</div>
+          <div className={isCompact ? 'h-12' : 'h-15'} />
+          <div
+            className={`font-bold text-slate-950 ${variant === 'classic' ? 'underline underline-offset-2' : ''}`}
+            style={{ fontSize: isCompact ? '11.5px' : variant === 'classic' ? '9.5pt' : '13px' }}
+          >
+            {slot.personName || '........................................'}
+          </div>
+          {slot.nip && (
+            <div
+              className="text-slate-700"
+              style={{ fontSize: isCompact ? '10px' : variant === 'classic' ? '8.5pt' : '11.5px' }}
+            >
+              {slot.nip}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+};

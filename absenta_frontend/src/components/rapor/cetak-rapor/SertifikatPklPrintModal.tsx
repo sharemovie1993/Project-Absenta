@@ -24,6 +24,7 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from '@/components/hubin/SertifikatPklModernSheets';
+import { PklSignaturesBlock, resolveActivePklSigners } from '@/components/hubin/PklSignaturesBlock';
 import { SertifikatCustomSheet } from '@/components/hubin/sertifikat-editor/SertifikatCustomSheet';
 import { SertifikatTemplateEditorModal } from '@/components/hubin/sertifikat-editor/SertifikatTemplateEditorModal';
 import { createDefaultCustomLayout } from '@/components/hubin/sertifikat-editor/sertifikatLayoutSchema';
@@ -417,10 +418,10 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             size="sm"
             onClick={() => setIsTemplateSettingsOpen(true)}
             className="text-xs gap-1.5 h-8 px-2.5 font-semibold"
-            title="Atur template permanen, upload blanko kustom, & margin cetak"
+            title="Atur template permanen, preset & tambah TTD manual, upload blanko kustom, & margin cetak"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-indigo-500" />
-            <span>Atur Template</span>
+            <span>Atur Template & TTD</span>
           </Button>
         </div>
       }
@@ -568,7 +569,25 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               </div>
             </div>
 
-            {/* Blok Bawah: Pas Foto & Tanda Tangan Bipartit */}
+            {/* Blok Bawah: Pas Foto & Tanda Tangan Bipartit / Custom TTD */}
+            {effectiveSettings.sigPreset === 'CUSTOM' || effectiveSettings.sigPreset === '3_PIHAK_HUBIN_KEPSEK_DUDI' ? (
+              <div className="w-full px-[4mm]">
+                <PklSignaturesBlock
+                  signers={resolveActivePklSigners(
+                    effectiveSettings.sigPreset,
+                    effectiveSettings.customSigners,
+                    certData,
+                    {
+                      showDudiName: effectiveSettings.showDudiName,
+                      showPicName: effectiveSettings.showPicName,
+                      overrideJabatan: effectiveSettings.overrideJabatan,
+                    }
+                  )}
+                  tanggalTerbit={certData?.tanggal_terbit || ''}
+                  variant="classic"
+                />
+              </div>
+            ) : (
             <div className="flex justify-between items-end w-full text-[9pt] leading-tight text-black px-[4mm]">
               {/* Tanda Tangan Pimpinan Industri (Kiri) */}
               <div className="w-[70mm] text-center">
@@ -607,6 +626,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 />
               </div>
             </div>
+            )}
           </div>
         </PrintDocumentSheet>
 

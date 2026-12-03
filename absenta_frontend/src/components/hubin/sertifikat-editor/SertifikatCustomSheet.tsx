@@ -16,6 +16,7 @@ import {
 import type { ModernSheetTenantInfo } from '../SertifikatPklModernSheets';
 import type { SertifikatPklPrintSettings } from '../PengaturanCetakSertifikatModal';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
+import { PklSignaturesBlock, resolveActivePklSigners } from '../PklSignaturesBlock';
 
 export interface SertifikatCustomSheetProps {
   page: SertifikatPageConfig;
@@ -451,6 +452,28 @@ export const SertifikatCustomSheet: React.FC<SertifikatCustomSheetProps> = ({
     }
 
     if (el.type === 'signature_kepsek') {
+      if (settings.sigPreset && settings.sigPreset !== '1_PIHAK_KEPSEK') {
+        const activeSigners = resolveActivePklSigners(
+          settings.sigPreset,
+          settings.customSigners,
+          certData,
+          {
+            showDudiName: settings.showDudiName,
+            showPicName: settings.showPicName,
+            overrideJabatan: settings.overrideJabatan,
+          }
+        );
+        return (
+          <div className="w-full h-full flex items-end justify-center">
+            <PklSignaturesBlock
+              signers={activeSigners}
+              tanggalTerbit={certData.tanggal_terbit}
+              variant="classic"
+              className="!px-1"
+            />
+          </div>
+        );
+      }
       return (
         <div
           className="w-full h-full flex flex-col justify-between text-center leading-snug"
