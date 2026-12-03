@@ -111,8 +111,18 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
   const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([]);
   const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>([]);
   const [excludeZeroScores, setExcludeZeroScores] = useState<boolean>(true);
+  const [onlyPassedScores, setOnlyPassedScores] = useState<boolean>(true);
+  const [kktpThreshold, setKktpThreshold] = useState<number>(
+    Number((jadwal?.setting_keamanan as any)?.kktp_threshold ?? 75)
+  );
   const [roundInteger, setRoundInteger] = useState(true);
   const [overwriteExisting, setOverwriteExisting] = useState(true);
+
+  useEffect(() => {
+    if (isOpen && jadwal) {
+      setKktpThreshold(Number((jadwal.setting_keamanan as any)?.kktp_threshold ?? 75));
+    }
+  }, [isOpen, jadwal]);
 
   // Reset to Step 1 whenever modal is opened
   useEffect(() => {
@@ -283,16 +293,19 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     [jadwal]
   );
 
-  // Auto-initialize selected student IDs when finishedPeserta or excludeZeroScores changes
+  // Auto-initialize selected student IDs when finishedPeserta, excludeZeroScores, or onlyPassedScores changes
   useEffect(() => {
     const ids = finishedPeserta
       .filter((p) => {
-        if (excludeZeroScores && Number(p.nilai_akhir ?? 0) === 0) return false;
+        const rawVal = Number(p.nilai_akhir ?? 0);
+        const finalVal = roundInteger ? Math.round(rawVal) : Math.round(rawVal * 100) / 100;
+        if (excludeZeroScores && finalVal === 0) return false;
+        if (onlyPassedScores && finalVal < kktpThreshold) return false;
         return true;
       })
       .map((p) => p.siswa_id);
     setSelectedSiswaIds(ids);
-  }, [finishedPeserta, excludeZeroScores]);
+  }, [finishedPeserta, excludeZeroScores, onlyPassedScores, kktpThreshold, roundInteger]);
 
   const toggleKelas = (kId: string) => {
     setSelectedKelasIds((prev) =>
@@ -319,6 +332,7 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     let susulanCount = 0;
     let remedialCount = 0;
     let zeroCount = 0;
+    let belowKktpCount = 0;
 
     finishedPeserta.forEach((p) => {
       const rawVal = Number(p.nilai_akhir ?? 0);
@@ -329,6 +343,7 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
       else if (isRemedial) remedialCount++;
 
       if (finalVal === 0) zeroCount++;
+      if (finalVal < kktpThreshold) belowKktpCount++;
     });
 
     return {
@@ -336,8 +351,9 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
       susulanCount,
       remedialCount,
       zeroCount,
+      belowKktpCount,
     };
-  }, [finishedPeserta, roundInteger, resolveParticipantType]);
+  }, [finishedPeserta, roundInteger, resolveParticipantType, kktpThreshold]);
 
   const selectedMapelName = useMemo(() => {
     const found = mapelOptions.find((m) => m.value === mapelId);
@@ -694,6 +710,40 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
                   </span>
                 </div>
               </label>
+
+              <div className="flex items-start gap-2 sm:col-span-2 p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70">
+                <input
+                  type="checkbox"
+                  id="cbt-transfer-only-passed"
+                  checked={onlyPassedScores}
+                  onChange={(e) => setOnlyPassedScores(e.target.checked)}
+                  className="mt-0.5 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label
+                      htmlFor="cbt-transfer-only-passed"
+                      className="font-bold text-emerald-900 dark:text-emerald-200 cursor-pointer"
+                    >
+                      Hanya Transfer Nilai Tuntas (≥ KKTP
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={kktpThreshold}
+                      onChange={(e) =>
+                        setKktpThreshold(Math.max(1, Math.min(100, Number(e.target.value) || 75)))
+                      }
+                      className="w-14 h-6 px-1.5 text-center text-xs font-bold rounded-md border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-emerald-900 dark:text-emerald-100"
+                    />
+                    <span className="font-bold text-emerald-900 dark:text-emerald-200">)</span>
+                  </div>
+                  <span className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 block mt-0.5">
+                    Siswa di bawah KKTP dilewati otomatis agar grid rapor tetap bersih sampai mereka selesai remedial.
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Footer Step 1 */}
@@ -760,6 +810,11 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
                 {stats.zeroCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full font-semibold bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200">
                     {stats.zeroCount} Nilai 0 (Dilewati)
+                  </span>
+                )}
+                {onlyPassedScores && stats.belowKktpCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-200">
+                    {stats.belowKktpCount} Belum Tuntas (&lt; {kktpThreshold}) Dilewati
                   </span>
                 )}
               </div>

@@ -735,6 +735,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
           semesterId={activeSemester?.id}
           kelasNama={selectedKelasNama || selectedKelasObj?.nama_kelas || undefined}
           mapelNama={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel || undefined}
+          kkmThreshold={kkmThreshold}
           scores={scores}
           onApplyScores={setScores}
         />

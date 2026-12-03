@@ -40,6 +40,7 @@ export interface CbtPullNilaiModalProps {
   semesterId?: string;
   kelasNama?: string;
   mapelNama?: string;
+  kkmThreshold?: number;
   scores: StudentScoreItem[];
   onApplyScores: (updatedScores: StudentScoreItem[]) => void;
 }
@@ -53,6 +54,7 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
   semesterId,
   kelasNama,
   mapelNama,
+  kkmThreshold: initialKkmThreshold = 75,
   scores,
   onApplyScores,
 }) => {
@@ -60,6 +62,14 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
   const [targetSlot, setTargetSlot] = useState<PullTargetSlot>('sumatif_akhir');
   const [roundInteger, setRoundInteger] = useState<boolean>(true);
   const [overwriteExisting, setOverwriteExisting] = useState<boolean>(true);
+  const [onlyPassedScores, setOnlyPassedScores] = useState<boolean>(true);
+  const [kktpThreshold, setKktpThreshold] = useState<number>(initialKkmThreshold || 75);
+
+  useEffect(() => {
+    if (isOpen) {
+      setKktpThreshold(initialKkmThreshold || 75);
+    }
+  }, [isOpen, initialKkmThreshold]);
 
   const { data: sessions = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['cbt-for-rapor-pull', kelasId, mapelId, tahunPelajaranId, semesterId],
@@ -105,20 +115,29 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
       const hasCurrent = currentRaw !== null && currentRaw !== undefined && currentRaw !== '';
       const cbtVal = cbtScoreMap.get(st.siswa_id);
       const hasCbt = cbtVal !== undefined;
-      const willApply = hasCbt && (overwriteExisting || !hasCurrent);
+      const isBelowKktp = hasCbt && cbtVal < kktpThreshold;
+      const skippedByKktp = onlyPassedScores && isBelowKktp;
+      const willApply = hasCbt && !skippedByKktp && (overwriteExisting || !hasCurrent);
       return {
         siswa_id: st.siswa_id,
         nama: st.nama || '-',
         nis: st.nis || '-',
         currentVal: hasCurrent ? Number(currentRaw) : null,
         cbtVal: hasCbt ? cbtVal : null,
+        isBelowKktp,
+        skippedByKktp,
         willApply,
       };
     });
-  }, [scores, targetSlot, cbtScoreMap, overwriteExisting]);
+  }, [scores, targetSlot, cbtScoreMap, overwriteExisting, onlyPassedScores, kktpThreshold]);
 
   const applyCount = useMemo(
     () => previewRows.filter((r) => r.willApply).length,
+    [previewRows]
+  );
+
+  const skippedKktpCount = useMemo(
+    () => previewRows.filter((r) => r.skippedByKktp).length,
     [previewRows]
   );
 
@@ -133,6 +152,7 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
     const updated = (scores ?? []).map((st) => {
       const cbtVal = cbtScoreMap.get(st.siswa_id);
       if (cbtVal === undefined) return st;
+      if (onlyPassedScores && cbtVal < kktpThreshold) return st;
       const currentRaw = st[targetSlot];
       const hasCurrent = currentRaw !== null && currentRaw !== undefined && currentRaw !== '';
       if (!overwriteExisting && hasCurrent) return st;
@@ -275,14 +295,40 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
                     />
                     Timpa nilai yang sudah terisi di grid
                   </label>
+                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70">
+                    <label className="flex items-center gap-1.5 cursor-pointer font-bold text-emerald-800 dark:text-emerald-300">
+                      <input
+                        type="checkbox"
+                        checked={onlyPassedScores}
+                        onChange={(e) => setOnlyPassedScores(e.target.checked)}
+                        className="rounded border-emerald-400 text-emerald-600"
+                      />
+                      Hanya Nilai Tuntas (≥ KKTP
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={kktpThreshold}
+                      onChange={(e) => setKktpThreshold(Math.max(1, Math.min(100, Number(e.target.value) || 75)))}
+                      className="w-12 h-6 px-1.5 text-center text-[11px] font-bold rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-emerald-900 dark:text-emerald-200"
+                    />
+                    <span className="font-bold text-emerald-800 dark:text-emerald-300">)</span>
+                  </div>
                 </div>
 
                 {selectedSession && (
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap">
                     <Calendar className="w-3.5 h-3.5 text-indigo-500" />
                     <span>
                       <strong>{selectedSession.finished_count}</strong> siswa selesai CBT •{' '}
                       <strong className="text-emerald-600 dark:text-emerald-400">{applyCount}</strong> siap ditarik
+                      {skippedKktpCount > 0 && (
+                        <>
+                          {' '}•{' '}
+                          <strong className="text-rose-600 dark:text-rose-400">{skippedKktpCount}</strong> belum tuntas dilewati
+                        </>
+                      )}
                     </span>
                   </div>
                 )}
@@ -316,13 +362,23 @@ export const CbtPullNilaiModal: React.FC<CbtPullNilaiModalProps> = ({
                       <td className="py-2 px-3 text-center text-slate-400">
                         <ArrowRight className="w-3.5 h-3.5 mx-auto" />
                       </td>
-                      <td className="py-2 px-3 text-center font-mono font-black text-indigo-700 dark:text-indigo-300">
+                      <td
+                        className={`py-2 px-3 text-center font-mono font-black ${
+                          row.isBelowKktp
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-indigo-700 dark:text-indigo-300'
+                        }`}
+                      >
                         {row.cbtVal !== null ? row.cbtVal : <span className="text-slate-400 font-sans font-normal text-[11px]">Belum selesai</span>}
                       </td>
                       <td className="py-2 px-3 text-center">
                         {row.willApply ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                             <CheckCircle2 className="w-3 h-3" /> Akan Diisi
+                          </span>
+                        ) : row.skippedByKktp ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                            Dilewati (&lt; KKTP {kktpThreshold})
                           </span>
                         ) : row.cbtVal !== null ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
