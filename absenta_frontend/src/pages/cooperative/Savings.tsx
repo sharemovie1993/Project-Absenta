@@ -36,7 +36,6 @@ export interface SavingsProps {
 }
 
 const Savings: React.FC<SavingsProps> = React.memo(({ hideLayout = false }) => {
-  const navigate = useNavigate();
   const { isKoperasiFinance, isKoperasiHead, isAdmin, can } = useCapabilities();
   const state = useSavingsState();
 

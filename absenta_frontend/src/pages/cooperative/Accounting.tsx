@@ -41,6 +41,7 @@ import { CoopSetupWizardModal } from '../../components/cooperative/setup/CoopSet
 import { useIsMobile } from '../../hooks/useIsMobile';
 import { useModuleAccess } from '../../hooks/useModuleAccess';
 import { useSocket } from '../../hooks/useSocket';
+import type { PayrollPostConfirmPayload } from '../../components/cooperative/accounting/PayrollPostPreviewModal';
 
 // Lazy loaded component for performance optimization
 const PayrollDeductionsPrintModal = lazy(() =>
@@ -53,7 +54,6 @@ const PayrollPostPreviewModal = lazy(() =>
         default: module.PayrollPostPreviewModal
     }))
 );
-import type { PayrollPostConfirmPayload } from '../../components/cooperative/accounting/PayrollPostPreviewModal';
 const PayrollDeductionsSection = lazy(() => import('../../components/cooperative/accounting/PayrollDeductionsSection').then(m => ({ default: m.PayrollDeductionsSection })));
 
 interface SubscriptionWithFeatures {
