@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/Button';
 import { cbtApi } from '@/api/cbt.api';
 import type { CbtJadwalUjian } from '@/types/cbt.types';
-import { formatLocalTimeFromISO, getTimezone, getTimezoneLabel } from '@/utils/timezone';
+import { formatLocalTimeFromISO, getTimezone, getTimezoneLabel } from '@/utils/attendance/time';
 
 export interface CbtMergeRemedialModalProps {
   isOpen: boolean;
