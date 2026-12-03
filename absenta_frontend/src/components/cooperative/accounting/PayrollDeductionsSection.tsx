@@ -326,6 +326,7 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
         visibleColumns={visibleColumns}
         savingCategories={savingCategories}
         showLoans={showLoans}
+        isPosted={isPosted}
         loading={loading}
         pagination={{
           currentPage: payrollPage,

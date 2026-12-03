@@ -1,4 +1,5 @@
 import React, { useMemo, useCallback } from 'react';
+import { CheckCircle2, Clock } from 'lucide-react';
 import type { PayrollItem } from './types';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 
@@ -26,6 +27,7 @@ interface PayrollDeductionsTableProps {
     showSavings?: boolean;
     savingsColSpan?: number;
     calculateItemTotal?: (item: PayrollItem) => number;
+    isPosted?: boolean;
     loading?: boolean;
     pagination?: PaginationConfig;
 }
@@ -40,6 +42,7 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
     showSavings,
     savingsColSpan,
     calculateItemTotal: customCalculateItemTotal,
+    isPosted = false,
     loading = false,
     pagination
 }) => {
@@ -128,9 +131,24 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
                                             <span className="text-[9px] text-slate-400 font-bold uppercase block">
                                                 Potongan
                                             </span>
-                                            <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 font-mono">
+                                            <span className="font-black text-xs text-emerald-600 dark:text-emerald-400 font-mono block">
                                                 Rp {Math.round(computeItemTotal(item)).toLocaleString('id-ID')}
                                             </span>
+                                            {isPosted ? (
+                                                computeItemTotal(item) > 0 ? (
+                                                    <span className="inline-flex items-center gap-0.5 mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
+                                                        <CheckCircle2 size={9} /> Diposting
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                                        Dilewati
+                                                    </span>
+                                                )
+                                            ) : (
+                                                <span className="inline-flex items-center gap-0.5 mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
+                                                    <Clock size={9} /> Belum Diposting
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
 
@@ -237,8 +255,35 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
         );
     }
 
+    const totalTableCols = 2 + (isShowingSavings ? computedColSpan : 0) + (isShowingLoans && showLoans ? 3 : 0) + 2;
+
     return (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 rounded-2xl overflow-hidden shadow-xs">
+        <div className={`border rounded-2xl overflow-hidden shadow-xs bg-white dark:bg-slate-950 ${
+            isPosted
+                ? 'border-emerald-200 dark:border-emerald-900/70'
+                : 'border-slate-200 dark:border-slate-800'
+        }`}>
+            {/* Bar Status Periode Tabel */}
+            <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs ${
+                isPosted
+                    ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/50 text-amber-800 dark:text-amber-300'
+            }`}>
+                <div className="flex items-center gap-2 font-bold">
+                    {isPosted ? (
+                        <>
+                            <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <span>ARSIP DIPOSTING — Menampilkan rekap potongan aktual yang telah masuk ke tabungan anggota &amp; Jurnal Umum.</span>
+                        </>
+                    ) : (
+                        <>
+                            <Clock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                            <span>DRAF TAGIHAN (BELUM DIPOSTING) — Siap dicetak/ekspor untuk Bendahara Sekolah. Belum mengubah saldo atau jurnal.</span>
+                        </>
+                    )}
+                </div>
+            </div>
+
             <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                     <thead>
@@ -252,7 +297,8 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
                             {isShowingLoans && showLoans && (
                                 <th className="p-2 border-r border-slate-200 dark:border-slate-800 text-center" colSpan={3}>PINJAMAN KOPERASI</th>
                             )}
-                            <th className="p-3 text-right" rowSpan={2}>JUMLAH</th>
+                            <th className="p-3 border-r border-slate-200 dark:border-slate-800 text-right" rowSpan={2}>JUMLAH</th>
+                            <th className="p-3 text-center w-32" rowSpan={2}>STATUS</th>
                         </tr>
                         {/* Detail Headers */}
                         <tr className="bg-slate-50 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[9px] font-black text-slate-500 uppercase tracking-wider">
@@ -273,20 +319,31 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium text-slate-700 dark:text-slate-300">
                         {loading ? (
                             <tr>
-                                <td colSpan={2 + (isShowingSavings ? computedColSpan : 0) + (isShowingLoans && showLoans ? 3 : 0) + 1} className="p-12 text-center text-xs text-slate-400">
+                                <td colSpan={totalTableCols} className="p-12 text-center text-xs text-slate-400">
                                     <div className="animate-spin rounded-full h-6 w-6 border-2 border-emerald-500 border-t-transparent mx-auto mb-2" />
                                     Memuat data rekapitulasi...
                                 </td>
                             </tr>
                         ) : displayItems.length === 0 ? (
                             <tr>
-                                <td colSpan={2 + (isShowingSavings ? computedColSpan : 0) + (isShowingLoans && showLoans ? 3 : 0) + 1} className="p-10 text-center text-slate-400 font-bold uppercase tracking-wider">
+                                <td colSpan={totalTableCols} className="p-10 text-center text-slate-400 font-bold uppercase tracking-wider">
                                     Belum ada data rekap potongan untuk periode ini.
                                 </td>
                             </tr>
                         ) : (
-                            displayItems.map((item, idx) => (
-                                <tr key={item.memberNo || `${item.name}-${idx}`} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/10 transition-colors">
+                            displayItems.map((item, idx) => {
+                                const rowTotal = computeItemTotal(item);
+                                return (
+                                <tr
+                                    key={item.memberNo || `${item.name}-${idx}`}
+                                    className={`transition-colors ${
+                                        isPosted
+                                            ? rowTotal > 0
+                                                ? 'bg-emerald-50/20 dark:bg-emerald-950/10 hover:bg-emerald-50/40'
+                                                : 'opacity-60 hover:opacity-90 hover:bg-slate-50/50'
+                                            : 'hover:bg-slate-50/50 dark:hover:bg-slate-900/10'
+                                    }`}
+                                >
                                     <td className="p-3 border-r border-slate-100 dark:border-slate-800 text-center font-bold text-slate-400">
                                         {startIndex + idx + 1}
                                     </td>
@@ -347,11 +404,33 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
                                     )}
                                     
                                     {/* JUMLAH */}
-                                    <td className="p-3 text-right font-black text-slate-900 dark:text-white font-mono">
-                                        Rp {Math.round(computeItemTotal(item)).toLocaleString('id-ID')}
+                                    <td className="p-3 border-r border-slate-100 dark:border-slate-800 text-right font-black text-slate-900 dark:text-white font-mono">
+                                        Rp {Math.round(rowTotal).toLocaleString('id-ID')}
+                                    </td>
+
+                                    {/* STATUS POSTING */}
+                                    <td className="p-2 text-center">
+                                        {isPosted ? (
+                                            rowTotal > 0 ? (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
+                                                    <CheckCircle2 size={11} /> Diposting
+                                                </span>
+                                            ) : (
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                                                    Dilewati
+                                                </span>
+                                            )
+                                        ) : rowTotal > 0 ? (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">
+                                                <Clock size={11} /> Belum Diposting
+                                            </span>
+                                        ) : (
+                                            <span className="text-[10px] text-slate-400 font-mono">-</span>
+                                        )}
                                     </td>
                                 </tr>
-                            ))
+                                );
+                            })
                         )}
 
                         {/* Cumulative totals row across all items */}
@@ -379,8 +458,17 @@ export const PayrollDeductionsTable = React.memo<PayrollDeductionsTableProps>(({
                                     </>
                                 )}
 
-                                <td className="p-3 text-right font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
+                                <td className="p-3 border-r border-slate-200 dark:border-slate-800 text-right font-black text-emerald-600 dark:text-emerald-400 font-mono text-sm">
                                     Rp {Math.round(items.reduce((sum, item) => sum + computeItemTotal(item), 0)).toLocaleString('id-ID')}
+                                </td>
+                                <td className="p-2 text-center">
+                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                        isPosted
+                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    }`}>
+                                        {isPosted ? 'Posted' : 'Draft'}
+                                    </span>
                                 </td>
                             </tr>
                         )}
