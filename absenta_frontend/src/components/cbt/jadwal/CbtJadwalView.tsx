@@ -32,6 +32,7 @@ import {
   Users,
   GitBranch,
   GitMerge,
+  History,
   BookOpen,
 } from 'lucide-react';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -45,6 +46,7 @@ import { CbtJadwalFormModal } from './CbtJadwalFormModal';
 import { CbtBeritaAcaraPrintModal } from './CbtBeritaAcaraPrintModal';
 import { CbtTransferNilaiModal } from './CbtTransferNilaiModal';
 import { CbtMergeRemedialModal } from './CbtMergeRemedialModal';
+import { CbtRemedialHistoryModal } from './CbtRemedialHistoryModal';
 import { CbtRemedialModal } from './CbtRemedialModal';
 import { CbtProctorMonitoringView } from '../sesi/CbtProctorMonitoringView';
 import { CbtPanitiaOrchestratorView } from './CbtPanitiaOrchestratorView';
@@ -203,6 +205,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   };
 
   const [mergeSessions, setMergeSessions] = useState<CbtJadwalUjian[] | null>(null);
+  const [historyRemedialId, setHistoryRemedialId] = useState<string | null>(null);
 
   // SSOT Struktur Hirarki Tree (Sesi Utama -> Anak Sesi Remedial)
   const { flattenedData, totalMainCount, totalRemedialCount, remedialChildrenMap } = useMemo(() => {
@@ -932,6 +935,23 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                 </Button>
               )}
 
+              {/* Rekap Historis Before -> After khusus Sesi Remedial/Susulan */}
+              {(row._isChildRow ||
+                Boolean((row.setting_keamanan as any)?.is_remedial) ||
+                row.nama_sesi?.toUpperCase().startsWith('[REMEDIAL')) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHistoryRemedialId(row.id)}
+                  className="text-xs font-semibold h-7 px-2 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                  title="Lihat Rekap Historis Nilai Before (Ujian Utama) -> After (Remedial)"
+                >
+                  <History size={12} className="mr-1" />
+                  <span>Historis</span>
+                </Button>
+              )}
+
               {/* Penerbitan Sesi Remedial CBT (Khusus Guru Pengampu Mapel di Tab Sesi Binaan) */}
               {canPublishRemedial && (
                 <Button
@@ -1473,6 +1493,24 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                       </Button>
                     )}
 
+                    {(item._isChildRow ||
+                      Boolean((item.setting_keamanan as any)?.is_remedial) ||
+                      item.nama_sesi?.toUpperCase().startsWith('[REMEDIAL')) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryRemedialId(item.id);
+                        }}
+                        className="text-xs h-7 px-2 font-bold border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100"
+                      >
+                        <History size={12} className="mr-1" />
+                        <span>Historis</span>
+                      </Button>
+                    )}
+
                     {canPublishRemedial && (
                       <Button
                         type="button"
@@ -1755,6 +1793,14 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
               refetchType: 'all',
             });
           }}
+        />
+      )}
+
+      {historyRemedialId && (
+        <CbtRemedialHistoryModal
+          isOpen={Boolean(historyRemedialId)}
+          onClose={() => setHistoryRemedialId(null)}
+          remedialJadwalId={historyRemedialId}
         />
       )}
 

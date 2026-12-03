@@ -177,6 +177,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.mergeRemedialSessions);
 
+  fastify.get('/jadwal/:id/remedial-history', {
+    preHandler: [requireCapability('cbt.sesi.monitor', cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.getRemedialHistory);
+
   // ==========================================
   // 4. STUDENT EXAM ENGINE ROUTES
   // ==========================================

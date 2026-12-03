@@ -369,6 +369,44 @@ export const cbtApi = {
     };
   },
 
+  getRemedialHistory: async (remedialJadwalId: string) => {
+    const res = await api.get(`/cbt/jadwal/${remedialJadwalId}/remedial-history`);
+    return res.data?.data as {
+      remedial_id: string;
+      remedial_nama: string;
+      mapel_nama: string;
+      kktp: number;
+      score_policy: 'max_kktp' | 'highest' | 'murni';
+      summary: {
+        total_peserta: number;
+        selesai_remedial: number;
+        belum_selesai: number;
+        tuntas_count: number;
+        belum_tuntas_count: number;
+        susulan_count: number;
+        avg_before: number | null;
+        avg_after: number | null;
+        avg_delta: number | null;
+      };
+      rows: Array<{
+        siswa_id: string;
+        nis: string;
+        nama_siswa: string;
+        kelas_id: string;
+        nama_kelas: string;
+        is_susulan: boolean;
+        before_score: number | null;
+        before_status: string;
+        after_score: number | null;
+        after_status: string;
+        delta: number | null;
+        final_score: number | null;
+        is_tuntas: boolean;
+        waktu_selesai_remedial: string | null;
+      }>;
+    };
+  },
+
   // ==========================================
   // 4. STUDENT EXAM ENGINE
   // ==========================================

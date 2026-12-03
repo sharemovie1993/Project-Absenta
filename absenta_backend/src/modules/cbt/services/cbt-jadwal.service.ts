@@ -2850,6 +2850,272 @@ export class CbtJadwalService {
   }
 
   /**
+   * Rekap Historis Nilai Before (Sesi Utama) -> After (Sesi Remedial/Susulan)
+   * Mendukung baik Remedial 1 kelas maupun Remedial Akbar lintas kelas (berbasis bank_soal_id).
+   */
+  static async getRemedialHistory(tenantId: string, remedialJadwalId: string) {
+    const remedialJadwal = await prisma.cbtJadwalUjian.findFirst({
+      where: { id: remedialJadwalId, tenant_id: tenantId },
+      include: {
+        BankSoal: {
+          select: {
+            id: true,
+            judul: true,
+            kode_bank: true,
+            Mapel: { select: { id: true, nama_mapel: true } },
+          },
+        },
+      },
+    });
+
+    if (!remedialJadwal) {
+      throw new Error('Sesi remedial tidak ditemukan.');
+    }
+
+    const sec = (remedialJadwal.setting_keamanan as Record<string, any>) || {};
+    const kktp = Number(sec.kktp_threshold ?? sec.kktp ?? 75) || 75;
+    const rawPolicy = String(
+      sec.remedial_score_policy || sec.score_policy || sec.kebijakan_nilai || 'max_kktp'
+    ).toLowerCase();
+    const scorePolicy: 'max_kktp' | 'highest' | 'murni' =
+      rawPolicy === 'highest' || rawPolicy === 'tertinggi'
+        ? 'highest'
+        : rawPolicy === 'murni' || rawPolicy === 'nilai_terakhir'
+          ? 'murni'
+          : 'max_kktp';
+
+    // 1. Cari seluruh sesi utama (non-remedial) pada bank_soal_id & periode yang sama
+    const allSameBankSessions = await prisma.cbtJadwalUjian.findMany({
+      where: {
+        tenant_id: tenantId,
+        bank_soal_id: remedialJadwal.bank_soal_id,
+        tahun_pelajaran_id: remedialJadwal.tahun_pelajaran_id,
+        semester_id: remedialJadwal.semester_id,
+        id: { not: remedialJadwalId },
+      },
+      select: { id: true, nama_sesi: true, setting_keamanan: true },
+    });
+
+    const mainSessionIds = allSameBankSessions
+      .filter((s) => {
+        const sSec = (s.setting_keamanan as any) || {};
+        return !Boolean(sSec.is_remedial) && !s.nama_sesi.toUpperCase().startsWith('[REMEDIAL');
+      })
+      .map((s) => s.id);
+
+    // Pastikan parent_jadwal_id ikut masuk jika ada
+    if (sec.parent_jadwal_id && !mainSessionIds.includes(sec.parent_jadwal_id)) {
+      mainSessionIds.push(sec.parent_jadwal_id);
+    }
+
+    // 2. Ambil peserta remedial + peserta sesi utama
+    const [remedialPesertaList, mainPesertaList] = await Promise.all([
+      prisma.cbtPesertaUjian.findMany({
+        where: { tenant_id: tenantId, jadwal_ujian_id: remedialJadwalId },
+        include: {
+          Siswa: {
+            select: {
+              id: true,
+              nis: true,
+              nama_siswa: true,
+              kelas_id: true,
+              Kelas: { select: { id: true, nama_kelas: true } },
+            },
+          },
+        },
+      }),
+      mainSessionIds.length > 0
+        ? prisma.cbtPesertaUjian.findMany({
+            where: { tenant_id: tenantId, jadwal_ujian_id: { in: mainSessionIds } },
+            select: {
+              siswa_id: true,
+              status: true,
+              nilai_akhir: true,
+              waktu_selesai: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    // 3. Kumpulkan seluruh siswa terdaftar (dari target_siswa_ids + peserta remedial yang sudah masuk)
+    const explicitTargetIds: string[] = Array.isArray(sec.target_siswa_ids) ? sec.target_siswa_ids : [];
+    const targetKelasIds: string[] = Array.isArray(remedialJadwal.target_kelas_ids)
+      ? (remedialJadwal.target_kelas_ids as string[])
+      : [];
+
+    const studentMap = new Map<
+      string,
+      { id: string; nis: string; nama_siswa: string; kelas_id: string; nama_kelas: string }
+    >();
+
+    remedialPesertaList.forEach((p) => {
+      if (p.Siswa) {
+        studentMap.set(p.siswa_id, {
+          id: p.Siswa.id,
+          nis: p.Siswa.nis || '-',
+          nama_siswa: p.Siswa.nama_siswa,
+          kelas_id: p.Siswa.kelas_id || '',
+          nama_kelas: p.Siswa.Kelas?.nama_kelas || '-',
+        });
+      }
+    });
+
+    const missingTargetIds = explicitTargetIds.filter((sid) => !studentMap.has(sid));
+    if (missingTargetIds.length > 0) {
+      const extraStudents = await prisma.siswa.findMany({
+        where: { tenant_id: tenantId, id: { in: missingTargetIds } },
+        select: {
+          id: true,
+          nis: true,
+          nama_siswa: true,
+          kelas_id: true,
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+      });
+      extraStudents.forEach((st) => {
+        studentMap.set(st.id, {
+          id: st.id,
+          nis: st.nis || '-',
+          nama_siswa: st.nama_siswa,
+          kelas_id: st.kelas_id || '',
+          nama_kelas: st.Kelas?.nama_kelas || '-',
+        });
+      });
+    } else if (studentMap.size === 0 && targetKelasIds.length > 0) {
+      const classStudents = await prisma.siswa.findMany({
+        where: { tenant_id: tenantId, kelas_id: { in: targetKelasIds }, status: 'AKTIF' },
+        select: {
+          id: true,
+          nis: true,
+          nama_siswa: true,
+          kelas_id: true,
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+      });
+      classStudents.forEach((st) => {
+        studentMap.set(st.id, {
+          id: st.id,
+          nis: st.nis || '-',
+          nama_siswa: st.nama_siswa,
+          kelas_id: st.kelas_id || '',
+          nama_kelas: st.Kelas?.nama_kelas || '-',
+        });
+      });
+    }
+
+    // 4. Petakan nilai BEFORE (terbaik di sesi utama) & AFTER (sesi remedial ini)
+    const beforeMap = new Map<string, { score: number | null; status: string }>();
+    for (const mp of mainPesertaList) {
+      const prev = beforeMap.get(mp.siswa_id);
+      const mpFinished = mp.status === 'FINISHED';
+      const mpScore = mpFinished ? Number(mp.nilai_akhir ?? 0) : null;
+      if (!prev) {
+        beforeMap.set(mp.siswa_id, { score: mpScore, status: mp.status });
+      } else if (mpFinished && (prev.score === null || (mpScore !== null && mpScore > prev.score))) {
+        beforeMap.set(mp.siswa_id, { score: mpScore, status: 'FINISHED' });
+      }
+    }
+
+    const remedialMap = new Map(remedialPesertaList.map((p) => [p.siswa_id, p]));
+
+    const round1 = (n: number) => Math.round(n * 10) / 10;
+
+    const rows = Array.from(studentMap.values())
+      .map((st) => {
+        const before = beforeMap.get(st.id);
+        const rem = remedialMap.get(st.id);
+
+        const beforeScore = before && before.score !== null ? round1(before.score) : null;
+        const isSusulan = beforeScore === null;
+
+        const afterStatus = rem?.status || 'NOT_STARTED';
+        const afterScore =
+          rem && rem.status === 'FINISHED' ? round1(Number(rem.nilai_akhir ?? 0)) : null;
+
+        const delta =
+          beforeScore !== null && afterScore !== null
+            ? round1(afterScore - beforeScore)
+            : null;
+
+        // Hitung nilai final sesuai kebijakan remedial (Susulan selalu pakai nilai murni)
+        let finalScore: number | null = beforeScore;
+        if (afterScore !== null) {
+          if (isSusulan) {
+            finalScore = afterScore;
+          } else if (scorePolicy === 'max_kktp') {
+            finalScore = afterScore >= kktp ? kktp : Math.max(beforeScore ?? 0, afterScore);
+          } else if (scorePolicy === 'highest') {
+            finalScore = Math.max(beforeScore ?? 0, afterScore);
+          } else {
+            finalScore = afterScore;
+          }
+          finalScore = round1(finalScore);
+        }
+
+        const isTuntas = finalScore !== null && finalScore >= kktp;
+
+        return {
+          siswa_id: st.id,
+          nis: st.nis,
+          nama_siswa: st.nama_siswa,
+          kelas_id: st.kelas_id,
+          nama_kelas: st.nama_kelas,
+          is_susulan: isSusulan,
+          before_score: beforeScore,
+          before_status: before?.status || 'NOT_TAKEN',
+          after_score: afterScore,
+          after_status: afterStatus,
+          delta,
+          final_score: finalScore,
+          is_tuntas: isTuntas,
+          waktu_selesai_remedial: rem?.waktu_selesai || null,
+        };
+      })
+      .sort((a, b) => {
+        const kCmp = a.nama_kelas.localeCompare(b.nama_kelas, 'id', { numeric: true });
+        if (kCmp !== 0) return kCmp;
+        return a.nama_siswa.localeCompare(b.nama_siswa, 'id');
+      });
+
+    const finishedRows = rows.filter((r) => r.after_score !== null);
+    const deltaRows = rows.filter((r) => r.delta !== null);
+    const beforeRows = rows.filter((r) => r.before_score !== null);
+
+    const avgBefore =
+      beforeRows.length > 0
+        ? round1(beforeRows.reduce((acc, r) => acc + (r.before_score || 0), 0) / beforeRows.length)
+        : null;
+    const avgAfter =
+      finishedRows.length > 0
+        ? round1(finishedRows.reduce((acc, r) => acc + (r.after_score || 0), 0) / finishedRows.length)
+        : null;
+    const avgDelta =
+      deltaRows.length > 0
+        ? round1(deltaRows.reduce((acc, r) => acc + (r.delta || 0), 0) / deltaRows.length)
+        : null;
+
+    return {
+      remedial_id: remedialJadwal.id,
+      remedial_nama: remedialJadwal.nama_sesi,
+      mapel_nama: remedialJadwal.BankSoal?.Mapel?.nama_mapel || remedialJadwal.BankSoal?.judul || '-',
+      kktp,
+      score_policy: scorePolicy,
+      summary: {
+        total_peserta: rows.length,
+        selesai_remedial: finishedRows.length,
+        belum_selesai: rows.length - finishedRows.length,
+        tuntas_count: rows.filter((r) => r.is_tuntas).length,
+        belum_tuntas_count: rows.filter((r) => r.after_score !== null && !r.is_tuntas).length,
+        susulan_count: rows.filter((r) => r.is_susulan).length,
+        avg_before: avgBefore,
+        avg_after: avgAfter,
+        avg_delta: avgDelta,
+      },
+      rows,
+    };
+  }
+
+  /**
    * Ploting massal Ruang, Pengawas Ruang, dan Proktor pada banyak Jadwal Ujian sekaligus (Oleh Kurikulum / Panitia)
    */
   static async bulkUpdatePlotting(tenantId: string, items: any[]) {

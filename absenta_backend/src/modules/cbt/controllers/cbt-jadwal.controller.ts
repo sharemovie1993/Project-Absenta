@@ -208,6 +208,17 @@ export class CbtJadwalController {
     }
   }
 
+  static async getRemedialHistory(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id } = req.params;
+      const result = await CbtJadwalService.getRemedialHistory(tenant_id, id);
+      return sendResponse(reply, 200, true, 'Berhasil memuat rekap historis before-after remedial', result);
+    } catch (error: any) {
+      return sendError(reply, 400, error.message || 'Gagal memuat historis remedial');
+    }
+  }
+
   static async sendTokensToProctorsWa(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
