@@ -517,22 +517,33 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
               ? String(row.setting_keamanan.remedial_policy).replace('_', ' ')
               : 'Max KKTP';
 
+            const upperNama = (row.nama_sesi || '').toUpperCase();
+            const isPureSusulan = upperNama.includes('SUSULAN') && !upperNama.includes('REMEDIAL');
             return (
               <div className="flex items-start gap-2.5 pl-3 sm:pl-6 py-0.5">
-                <div className="flex items-center text-slate-400 dark:text-slate-500 select-none shrink-0 pt-0.5">
-                  <CornerDownRight size={13} className="text-slate-400 dark:text-slate-500" />
+                <div className="flex items-center text-amber-500 dark:text-amber-400 select-none shrink-0 pt-0.5">
+                  <CornerDownRight size={13} className={isPureSusulan ? 'text-sky-500' : 'text-amber-500'} />
                 </div>
                 <div className="space-y-0.5 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/80">
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold border',
+                        isPureSusulan
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-300/80 dark:border-sky-800/80'
+                          : 'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300/80 dark:border-amber-800/80'
+                      )}
+                    >
                       <Sparkles size={9} />
-                      <span>{isSusulanChild ? 'Remedial & Susulan' : 'Sesi Remedial'}</span>
+                      <span>
+                        {isPureSusulan ? 'Ujian Susulan' : isSusulanChild ? 'Remedial & Susulan' : 'Sesi Remedial'}
+                      </span>
                     </span>
-                    <span className="font-semibold text-xs text-slate-800 dark:text-slate-200 line-clamp-1">
+                    <span className="font-semibold text-xs text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-snug">
                       {row.nama_sesi}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 flex-wrap">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 flex-wrap">
                     <span>{targetCount} Siswa Terdaftar</span>
                     <span>•</span>
                     <span className="capitalize">Kebijakan: {policyText}</span>
@@ -551,7 +562,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           return (
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-bold text-xs text-slate-900 dark:text-slate-100 line-clamp-1">
+                <span className="font-bold text-xs text-slate-900 dark:text-slate-100 whitespace-normal break-words leading-snug">
                   {row.nama_sesi}
                 </span>
 
@@ -1645,11 +1656,20 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     selectedRowKeys={isPrivilegedPanitia && !readOnly ? selectedRowKeys : undefined}
                     onSelectedRowKeysChange={isPrivilegedPanitia && !readOnly ? setSelectedRowKeys : undefined}
                     rowClassName={(row: any) => {
-                      if (row._isChildRow) {
-                        return 'bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition-colors border-l-2 border-l-indigo-400 dark:border-l-indigo-500/80';
+                      const upperName = String(row.nama_sesi || '').toUpperCase();
+                      const isRemedialRow =
+                        Boolean(row._isChildRow) ||
+                        Boolean((row.setting_keamanan as any)?.is_remedial) ||
+                        upperName.includes('REMEDIAL');
+                      const isPureSusulanRow = upperName.includes('SUSULAN') && !upperName.includes('REMEDIAL');
+                      if (isPureSusulanRow) {
+                        return 'bg-sky-50/80 dark:bg-sky-950/30 hover:bg-sky-100/75 dark:hover:bg-sky-950/45 transition-colors border-l-4 border-l-sky-500';
+                      }
+                      if (isRemedialRow) {
+                        return 'bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100/75 dark:hover:bg-amber-950/45 transition-colors border-l-4 border-l-amber-500';
                       }
                       if (row._isParent && row._isExpanded) {
-                        return 'bg-slate-50/40 dark:bg-slate-800/20';
+                        return 'bg-indigo-50/30 dark:bg-indigo-950/15';
                       }
                       return '';
                     }}
@@ -1690,11 +1710,20 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             selectedRowKeys={isPrivilegedPanitia && !readOnly ? selectedRowKeys : undefined}
             onSelectedRowKeysChange={isPrivilegedPanitia && !readOnly ? setSelectedRowKeys : undefined}
             rowClassName={(row: any) => {
-              if (row._isChildRow) {
-                return 'bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition-colors border-l-2 border-l-indigo-400 dark:border-l-indigo-500/80';
+              const upperName = String(row.nama_sesi || '').toUpperCase();
+              const isRemedialRow =
+                Boolean(row._isChildRow) ||
+                Boolean((row.setting_keamanan as any)?.is_remedial) ||
+                upperName.includes('REMEDIAL');
+              const isPureSusulanRow = upperName.includes('SUSULAN') && !upperName.includes('REMEDIAL');
+              if (isPureSusulanRow) {
+                return 'bg-sky-50/80 dark:bg-sky-950/30 hover:bg-sky-100/75 dark:hover:bg-sky-950/45 transition-colors border-l-4 border-l-sky-500';
+              }
+              if (isRemedialRow) {
+                return 'bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100/75 dark:hover:bg-amber-950/45 transition-colors border-l-4 border-l-amber-500';
               }
               if (row._isParent && row._isExpanded) {
-                return 'bg-slate-50/40 dark:bg-slate-800/20';
+                return 'bg-indigo-50/30 dark:bg-indigo-950/15';
               }
               return '';
             }}
