@@ -7,6 +7,7 @@ export type HubinTabId =
   | 'absensi'
   | 'nilai'
   | 'rekap'
+  | 'sertifikat_pkl'
   | 'pengaturan'
   | 'struktur_organisasi'
   | 'langganan';

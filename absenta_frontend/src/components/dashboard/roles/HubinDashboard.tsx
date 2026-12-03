@@ -35,6 +35,9 @@ import { HubinAbsensiTab } from './hubin/tabs/HubinAbsensiTab';
 import { HubinNilaiTab } from './hubin/tabs/HubinNilaiTab';
 import { HubinRekapTab } from './hubin/tabs/HubinRekapTab';
 import { HubinSettingsTab } from './hubin/tabs/HubinSettingsTab';
+const CetakRaporView = React.lazy(() =>
+  import('@/components/rapor/cetak-rapor/CetakRaporView').then((m) => ({ default: m.CetakRaporView }))
+);
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -55,6 +58,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'absensi',
   'nilai',
   'rekap',
+  'sertifikat_pkl',
   'pengaturan',
   'struktur_organisasi',
   'langganan',
@@ -197,6 +201,7 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
       case 'absensi': return 'Presensi PKL';
       case 'nilai': return 'Nilai & Sidang PKL';
       case 'rekap': return 'Cetak Dokumen';
+      case 'sertifikat_pkl': return 'Cetak Sertifikat PKL';
       case 'pengaturan': return 'Pengaturan & Kuota';
       case 'struktur_organisasi': return 'Struktur Organisasi';
       default: return 'Beranda';
@@ -434,6 +439,23 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'rekap' ? 'block' : 'hidden')}
               >
                 <HubinRekapTab />
+              </div>
+            )}
+
+            {/* TAB 6B: CETAK SERTIFIKAT PKL (GLOBAL TENANT, REUSE CETAK RAPOR VIEW) */}
+            {visitedTabs.has('sertifikat_pkl') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'sertifikat_pkl'}
+                className={cn('w-full min-w-0', activeTab === 'sertifikat_pkl' ? 'block' : 'hidden')}
+              >
+                <React.Suspense fallback={<div className="p-12 text-center text-xs text-slate-500">Memuat daftar cetak Sertifikat PKL...</div>}>
+                  <CetakRaporView
+                    hideLayout
+                    defaultTab="supervisi"
+                    sertifikatPklOnly
+                  />
+                </React.Suspense>
               </div>
             )}
 

@@ -21,6 +21,7 @@ export interface AcademicOrchestratorTableProps {
   students: LegerStudent[];
   isLoading?: boolean;
   isJenjangSmk?: boolean;
+  sertifikatPklOnly?: boolean;
   pdfLoading?: Record<string, boolean>;
   modeCetakRapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   startIndex?: number;
@@ -41,6 +42,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
   isLoading = false,
   startIndex = 0,
   isJenjangSmk = true,
+  sertifikatPklOnly = false,
   pdfLoading = {},
   modeCetakRapor = 'CP_ONLY',
   onPrintBiodata,
@@ -129,6 +131,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 </div>
 
                 {/* Primary CTA: Smart Dropdown Rapor Semester */}
+                {!sertifikatPklOnly && (
                 <div className="shrink-0">
                   <SmartSemesterDropdown
                     studentId={student.id}
@@ -144,11 +147,13 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                     }}
                   />
                 </div>
+                )}
               </div>
 
               {/* Baris Bawah: Tombol Cepat Dokumen Lain (Horizontal Scroll Chip Bar) */}
               <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 overflow-x-auto no-scrollbar">
                 {/* Biodata */}
+                {!sertifikatPklOnly && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -159,9 +164,10 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                   <UserCheck className="w-3 h-3 mr-1 text-indigo-600 dark:text-indigo-400" />
                   <span>Biodata</span>
                 </Button>
+                )}
 
                 {/* Sumatif (Jika Aktif) */}
-                {showSumatif && (
+                {!sertifikatPklOnly && showSumatif && (
                   <SmartSemesterDropdown
                     studentId={student.id}
                     studentName={student.nama_siswa}
@@ -178,6 +184,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 )}
 
                 {/* P5 */}
+                {!sertifikatPklOnly && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -188,10 +195,12 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                   <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
                   <span>P5</span>
                 </Button>
+                )}
 
                 {/* PKL (Hanya SMK) */}
-                {isJenjangSmk && (
+                {(isJenjangSmk || sertifikatPklOnly) && (
                   <>
+                    {!sertifikatPklOnly && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -214,6 +223,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                       <span>PKL</span>
                       {!isPklRaporEligible && <Lock className="w-2.5 h-2.5 ml-0.5 text-amber-500 shrink-0" />}
                     </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -233,14 +243,14 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                       title={isPklSertifikatEligible ? 'Cetak Sertifikat PKL' : 'Belum Memenuhi Syarat'}
                     >
                       <Award className="w-3 h-3 mr-1 text-amber-500" />
-                      <span>Sertifikat</span>
+                      <span>{sertifikatPklOnly ? 'Cetak Sertifikat PKL' : 'Sertifikat'}</span>
                       {!isPklSertifikatEligible && <Lock className="w-2.5 h-2.5 ml-0.5 text-amber-500 shrink-0" />}
                     </Button>
                   </>
                 )}
 
                 {/* UKK (Hanya SMK) */}
-                {isJenjangSmk && isUkkEligible && (
+                {!sertifikatPklOnly && isJenjangSmk && isUkkEligible && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -282,7 +292,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 )}
 
                 {/* Catatan / Summary Modal Walas */}
-                {onOpenSummaryModal && (
+                {!sertifikatPklOnly && onOpenSummaryModal && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -307,14 +317,22 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
             <tr className="bg-slate-50/90 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
               <th className="py-2.5 px-2 w-9 text-center">No</th>
               <th className="py-2.5 px-3 min-w-[150px]">Siswa</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">1. Biodata</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">2. Rapor Sem</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">3. Sumatif</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">4. P5</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">5. Rapor PKL</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">6. Sertifikat PKL</th>
-              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">7. UKK</th>
-              <th className="py-2.5 px-2 text-center whitespace-nowrap">8. SKL / Transkrip</th>
+              {!sertifikatPklOnly && (
+                <>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">1. Biodata</th>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">2. Rapor Sem</th>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">3. Sumatif</th>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">4. P5</th>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">5. Rapor PKL</th>
+                </>
+              )}
+              <th className="py-2.5 px-1.5 text-center whitespace-nowrap">{sertifikatPklOnly ? 'Sertifikat PKL' : '6. Sertifikat PKL'}</th>
+              {!sertifikatPklOnly && (
+                <>
+                  <th className="py-2.5 px-1.5 text-center whitespace-nowrap">7. UKK</th>
+                  <th className="py-2.5 px-2 text-center whitespace-nowrap">8. SKL / Transkrip</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
@@ -364,6 +382,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                   </td>
 
                   {/* 3. Cover & Biodata */}
+                  {!sertifikatPklOnly && (
+                    <>
                   <td className="py-2 px-1.5 text-center whitespace-nowrap">
                     <Button
                       variant="outline"
@@ -466,6 +486,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                       <span className="text-[10px] text-slate-400 dark:text-slate-600">-</span>
                     )}
                   </td>
+                    </>
+                  )}
 
                   {/* Slot 6: Sertifikat PKL */}
                   <td className="py-2 px-1.5 text-center whitespace-nowrap">
@@ -506,6 +528,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                   </td>
 
                   {/* Slot 7: Sertifikat UKK */}
+                  {!sertifikatPklOnly && (
+                    <>
                   <td className="py-2 px-1.5 text-center whitespace-nowrap">
                     {isJenjangSmk ? (
                       <Button
@@ -611,6 +635,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                       </Button>
                     </div>
                   </td>
+                    </>
+                  )}
                 </tr>
               );
             })}

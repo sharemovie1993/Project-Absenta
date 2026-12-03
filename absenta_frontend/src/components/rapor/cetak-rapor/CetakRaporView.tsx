@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { GraduationCap, Layers, X, Printer, Search, BarChart3, BookOpen, ChevronLeft, ChevronRight } from 'lucide-react';
+import { GraduationCap, Layers, X, Printer, Search, BarChart3, BookOpen, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2 } from 'lucide-react';
 import { SectionCard } from '../../ui/SectionCard';
 import { Button } from '../../ui/Button';
 import { SearchableSelectOption } from '../../ui/SearchableSelect';
@@ -68,6 +68,9 @@ const RaporPklPrintModal = lazy(() =>
 const SertifikatPklPrintModal = lazy(() =>
   import('./SertifikatPklPrintModal').then((m) => ({ default: m.SertifikatPklPrintModal }))
 );
+const PengaturanCetakSertifikatModal = lazy(() =>
+  import('../../hubin/PengaturanCetakSertifikatModal').then((m) => ({ default: m.PengaturanCetakSertifikatModal }))
+);
 
 // ── Smart Session & Context Persistence Constants ──
 const CETAK_RAPOR_SESSION_KEY = 'absenta_rapor_cetak_context';
@@ -120,6 +123,7 @@ export interface UniversalCetakRaporViewProps {
   isModal?: boolean;
   hideLayout?: boolean;
   readOnly?: boolean;
+  sertifikatPklOnly?: boolean;
   defaultTab?: 'wali_kelas' | 'supervisi';
 
   // Event Callbacks
@@ -139,6 +143,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   isModal = false,
   hideLayout = false,
   readOnly = false,
+  sertifikatPklOnly = false,
   defaultTab: propDefaultTab,
   onClose,
   onNavigateDetail,
@@ -194,15 +199,17 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   if (!initialContextRef.current) {
     const saved = isCurrentRoute ? getSavedCetakContext() : null;
     const urlTab = isCurrentRoute ? (searchParams.get('tab') as 'wali_kelas' | 'supervisi' | null) : null;
-    let initialTab: 'wali_kelas' | 'supervisi' = propDefaultTab || 'wali_kelas';
-    if (!propDefaultTab) {
+    let initialTab: 'wali_kelas' | 'supervisi' = sertifikatPklOnly ? 'supervisi' : (propDefaultTab || 'wali_kelas');
+    if (!sertifikatPklOnly && !propDefaultTab) {
       if (propJurusanId) {
         initialTab = 'supervisi';
       } else if (!hasWaliKelas && canSupervise) {
         initialTab = 'supervisi';
       }
     }
-    const validTab = urlTab && ['wali_kelas', 'supervisi'].includes(urlTab) ? urlTab : saved?.tab || initialTab;
+    const validTab = sertifikatPklOnly
+      ? 'supervisi'
+      : urlTab && ['wali_kelas', 'supervisi'].includes(urlTab) ? urlTab : saved?.tab || initialTab;
 
     const initialKelas =
       propKelasId ||
@@ -249,6 +256,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const [selectedUkkStudent, setSelectedUkkStudent] = useState<LegerStudent | null>(null);
   const [isUkkModalOpen, setIsUkkModalOpen] = useState(false);
   const [showMonitoringModal, setShowMonitoringModal] = useState(false);
+  const [isCertSettingsOpen, setIsCertSettingsOpen] = useState(false);
 
   // ── Pagination State (Default 25 item per halaman) ──
   const [currentPage, setCurrentPage] = useState(1);
@@ -925,7 +933,48 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
             />
           )}
 
-          {/* View Mode Switcher: Orkestrator Dokumen vs Buku Leger Nilai (Supervisi Context) */}
+          {/* View Mode Switcher: Orkestrator Dokumen vs Buku Leger Nilai (atau Action Bar Khusus Sertifikat PKL) */}
+          {sertifikatPklOnly ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleBatchPrintSertifikatPkl}
+                  disabled={isBatchSertifikatPrinting || filteredStudents.length === 0}
+                  className="h-8 px-3 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 text-white shadow-xs cursor-pointer gap-1.5"
+                >
+                  {isBatchSertifikatPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />}
+                  <span>Cetak Massal Sertifikat PKL (1 Kelas)</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCertSettingsOpen(true)}
+                  className="h-8 px-3 text-xs font-semibold rounded-xl border-slate-200 dark:border-slate-700 cursor-pointer gap-1.5"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Pengaturan Kop &amp; PIC Sertifikat</span>
+                </Button>
+                <button
+                  type="button"
+                  onClick={toggleShowLogoKananSertifikat}
+                  className={cn(
+                    'h-8 px-3 rounded-xl text-xs font-semibold border transition-all cursor-pointer',
+                    showLogoKananSertifikat
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
+                  )}
+                >
+                  Logo Kanan Kop: {showLogoKananSertifikat ? 'Aktif' : 'Nonaktif'}
+                </button>
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2 shrink-0">
+                <span>{filteredStudents.length} Siswa</span>
+              </div>
+            </div>
+          ) : (
           <div className="flex items-center justify-between gap-2 p-1.5 bg-slate-100/80 dark:bg-slate-850 rounded-2xl border border-slate-200/80 dark:border-slate-800">
             <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
               <button
@@ -961,16 +1010,18 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               <span>{filteredStudents.length} Siswa</span>
             </div>
           </div>
+          )}
         </>
       )}
 
       {/* Main View: Academic Document Orchestrator Table vs Leger Nilai Table */}
-      {viewMode === 'orchestrator' ? (
+      {(sertifikatPklOnly || viewMode === 'orchestrator') ? (
         <AcademicOrchestratorTable
           students={paginatedStudents}
           startIndex={startIndex}
           isLoading={isLoadingLeger}
           isJenjangSmk={isJenjangSmk}
+          sertifikatPklOnly={sertifikatPklOnly}
           pdfLoading={pdfLoading}
           modeCetakRapor={modeCetakRapor}
           onPrintBiodata={(sId) => {
@@ -1253,6 +1304,12 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
           showLogoKananInitial={showLogoKananSertifikat}
         />
+        {isCertSettingsOpen && (
+          <PengaturanCetakSertifikatModal
+            isOpen={isCertSettingsOpen}
+            onClose={() => setIsCertSettingsOpen(false)}
+          />
+        )}
       </Suspense>
 
       {/* Transkrip Modal (Lazy-Loaded) */}
