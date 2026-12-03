@@ -602,7 +602,7 @@ export class NilaiCrudService {
     let schedules = await prisma.jadwalKBM.findMany({
       where: whereJadwal,
       include: {
-        Kelas: { select: { id: true, nama_kelas: true } },
+        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
         Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } }
       }
     });
@@ -616,13 +616,13 @@ export class NilaiCrudService {
           ...(guruId ? { guru_id: guruId } : {}),
         },
         include: {
-          Kelas: { select: { id: true, nama_kelas: true } },
+          Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
           Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } }
         }
       });
     }
 
-    const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>();
+    const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; tingkat: number; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>();
     schedules.forEach((s) => {
       if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
         const key = `${s.kelas_id}_${s.mapel_id}`;
@@ -630,6 +630,7 @@ export class NilaiCrudService {
           taskMap.set(key, {
             kelas_id: s.kelas_id,
             nama_kelas: s.Kelas.nama_kelas,
+            tingkat: Number(s.Kelas.tingkat) || 10,
             mapel_id: s.mapel_id,
             nama_mapel: s.Mapel.nama_mapel,
             kode_mapel: s.Mapel.kode_mapel
@@ -646,6 +647,7 @@ export class NilaiCrudService {
       return {
         total_tasks: 0,
         completed_tasks: 0,
+        remedial_tasks: 0,
         partial_tasks: 0,
         empty_tasks: 0,
         percentage: 0,
@@ -654,6 +656,7 @@ export class NilaiCrudService {
     }
 
     const classIds = Array.from(new Set(uniqueTasks.map(t => t.kelas_id)));
+    const mapelIds = Array.from(new Set(uniqueTasks.map(t => t.mapel_id)));
     const students = await prisma.siswa.findMany({
       where: { tenant_id: tenantId, kelas_id: { in: classIds }, status: { in: ['AKTIF', 'ACTIVE', 'Aktif', 'active'] } },
       select: { id: true, kelas_id: true }
@@ -668,30 +671,88 @@ export class NilaiCrudService {
       }
     });
 
-    const existingNilai = await prisma.nilaiSiswa.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: tp.id,
-        semester_id: sem.id,
-        siswa_id: { in: students.map(s => s.id) }
-      },
-      select: { siswa_id: true, mapel_id: true, nilai: true, sumatif_1: true, nilai_akhir_sumatif: true }
+    const [existingNilai, kkmpList, kkmGlobalCfg] = await Promise.all([
+      prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          semester_id: sem.id,
+          siswa_id: { in: students.map(s => s.id) }
+        },
+        select: {
+          siswa_id: true,
+          mapel_id: true,
+          nilai: true,
+          nilai_rapor_final: true,
+          sumatif_1: true,
+          sumatif_2: true,
+          sumatif_3: true,
+          sumatif_4: true,
+          nilai_akhir_sumatif: true,
+        }
+      }),
+      prisma.kkmp.findMany({
+        where: { tenant_id: tenantId, mapel_id: { in: mapelIds } },
+        select: { mapel_id: true, tingkat: true, kkm_nilai: true },
+      }),
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: 'RAPOR_KKM' },
+        select: { value: true },
+      }),
+    ]);
+
+    const defaultKkm = Number(kkmGlobalCfg?.value) || 70;
+    const kkmpMap = new Map<string, number>();
+    kkmpList.forEach((k) => {
+      kkmpMap.set(`${k.mapel_id}_${k.tingkat}`, Number(k.kkm_nilai) || defaultKkm);
     });
+    const classTingkatMap = new Map<string, number>();
+    uniqueTasks.forEach((t) => classTingkatMap.set(t.kelas_id, t.tingkat));
 
     const filledMap = new Map<string, Set<string>>();
+    const remedialMap = new Map<string, Set<string>>();
+
     existingNilai.forEach(n => {
-      const isFilled = (n.nilai !== null && n.nilai !== undefined && n.nilai > 0) ||
-                       (n.sumatif_1 !== null && n.sumatif_1 !== undefined) ||
-                       (n.nilai_akhir_sumatif !== null && n.nilai_akhir_sumatif !== undefined);
+      const components = [
+        n.sumatif_1,
+        n.sumatif_2,
+        n.sumatif_3,
+        n.sumatif_4,
+        n.nilai_akhir_sumatif,
+        n.nilai_rapor_final,
+      ].filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
+
+      const isFilled =
+        components.length > 0 ||
+        (n.nilai !== null && n.nilai !== undefined && n.nilai > 0);
+
       const kelasId = studentClassMap.get(n.siswa_id);
       if (isFilled && kelasId && n.mapel_id && n.siswa_id) {
         const key = `${kelasId}_${n.mapel_id}`;
         if (!filledMap.has(key)) filledMap.set(key, new Set());
         filledMap.get(key)!.add(n.siswa_id);
+
+        const tingkat = classTingkatMap.get(kelasId) || 10;
+        const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
+
+        // Periksa SEMUA komponen nilai yang terisi: tidak boleh ada satupun yang merah (< KKM)
+        const valuesToCheck =
+          components.length > 0
+            ? components
+            : n.nilai !== null && n.nilai !== undefined
+              ? [Number(n.nilai)]
+              : [];
+
+        const hasRedScore = valuesToCheck.some((val) => Number(val) < kkm);
+        if (hasRedScore) {
+          if (!remedialMap.has(key)) remedialMap.set(key, new Set());
+          remedialMap.get(key)!.add(n.siswa_id);
+        }
       }
     });
 
     let completedTasks = 0;
+    let remedialTasks = 0;
     let partialTasks = 0;
     let emptyTasks = 0;
 
@@ -700,11 +761,19 @@ export class NilaiCrudService {
       const totalStudents = studentsPerClass.get(t.kelas_id) || 0;
       const filledSet = filledMap.get(key);
       const filledStudents = filledSet ? filledSet.size : 0;
+      const remedialSet = remedialMap.get(key);
+      const remedialStudents = remedialSet ? remedialSet.size : 0;
+      const kkm = kkmpMap.get(`${t.mapel_id}_${t.tingkat}`) ?? defaultKkm;
 
-      let status: 'completed' | 'partial' | 'empty' = 'empty';
+      let status: 'completed' | 'needs_remedial' | 'partial' | 'empty' = 'empty';
       if (filledStudents >= totalStudents && totalStudents > 0) {
-        status = 'completed';
-        completedTasks++;
+        if (remedialStudents > 0) {
+          status = 'needs_remedial';
+          remedialTasks++;
+        } else {
+          status = 'completed';
+          completedTasks++;
+        }
       } else if (filledStudents > 0) {
         status = 'partial';
         partialTasks++;
@@ -716,6 +785,8 @@ export class NilaiCrudService {
         ...t,
         total_siswa: totalStudents,
         siswa_terisi: filledStudents,
+        siswa_remedial: remedialStudents,
+        kkm,
         status
       };
     });
@@ -736,6 +807,7 @@ export class NilaiCrudService {
         return {
           total_tasks: totalTasks,
           completed_tasks: completedTasks,
+          remedial_tasks: remedialTasks,
           partial_tasks: partialTasks,
           empty_tasks: emptyTasks,
           total_siswa: totalSiswaAll,

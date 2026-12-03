@@ -20,12 +20,15 @@ export interface TeacherTaskItem {
   nama_mapel: string;
   total_siswa: number;
   siswa_terisi: number;
-  status: 'completed' | 'partial' | 'empty';
+  siswa_remedial?: number;
+  kkm?: number;
+  status: 'completed' | 'needs_remedial' | 'partial' | 'empty';
 }
 
 export interface TeacherProgressInfo {
   total_tasks: number;
   completed_tasks: number;
+  remedial_tasks?: number;
   partial_tasks: number;
   empty_tasks: number;
   total_siswa?: number;

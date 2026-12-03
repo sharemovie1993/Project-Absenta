@@ -30,7 +30,9 @@ export interface TeacherKbmTask {
   nama_mapel: string;
   total_siswa: number;
   siswa_terisi?: number;
-  status: 'completed' | 'partial' | 'empty';
+  siswa_remedial?: number;
+  kkm?: number;
+  status: 'completed' | 'needs_remedial' | 'partial' | 'empty';
   kurikulum?: string;
 }
 
@@ -47,7 +49,7 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'partial' | 'empty'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'needs_remedial' | 'partial' | 'empty'>('all');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
 
@@ -75,6 +77,7 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.status === 'completed').length;
+  const remedialTasks = tasks.filter((t) => t.status === 'needs_remedial').length;
   const partialTasks = tasks.filter((t) => t.status === 'partial').length;
   const emptyTasks = tasks.filter((t) => !t.status || t.status === 'empty').length;
 
@@ -89,6 +92,7 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
     if (statusFilter !== 'all') {
       result = result.filter((t) => {
         if (statusFilter === 'completed') return t.status === 'completed';
+        if (statusFilter === 'needs_remedial') return t.status === 'needs_remedial';
         if (statusFilter === 'partial') return t.status === 'partial';
         if (statusFilter === 'empty') return !t.status || t.status === 'empty';
         return true;
@@ -159,6 +163,28 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
       isActive: statusFilter === 'completed',
       onClick: () => setStatusFilter((prev) => (prev === 'completed' ? 'all' : 'completed')),
     },
+    ...(remedialTasks > 0
+      ? [
+          {
+            id: 'needs_remedial',
+            title: 'Perlu Remedial',
+            value: `${remedialTasks} Rombel`,
+            icon: AlertCircle,
+            iconColorClass:
+              statusFilter === 'needs_remedial'
+                ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 ring-1 ring-rose-500/40'
+                : 'text-rose-600 bg-rose-50/70 dark:bg-rose-950/40',
+            badge:
+              statusFilter === 'needs_remedial' ? (
+                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300">
+                  <Check size={9} /> Aktif
+                </span>
+              ) : undefined,
+            isActive: statusFilter === 'needs_remedial',
+            onClick: () => setStatusFilter((prev) => (prev === 'needs_remedial' ? 'all' : 'needs_remedial')),
+          },
+        ]
+      : []),
     {
       id: 'partial',
       title: 'Sebagian Terisi',
@@ -395,14 +421,16 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
                   {paginatedTasks.map((t, idx) => {
                     const isCompleted = t.status === 'completed';
+                    const isNeedsRemedial = t.status === 'needs_remedial';
                     const isPartial = t.status === 'partial';
                     const totalSiswa = Number(t.total_siswa) || 0;
                     const siswaTerisi = t.siswa_terisi !== undefined 
                       ? Number(t.siswa_terisi) 
-                      : (isCompleted ? totalSiswa : 0);
+                      : (isCompleted || isNeedsRemedial ? totalSiswa : 0);
+                    const siswaRemedial = Number(t.siswa_remedial) || 0;
                     const percentage = totalSiswa > 0 
                       ? Math.min(100, Math.round((siswaTerisi / totalSiswa) * 100)) 
-                      : (isCompleted ? 100 : 0);
+                      : (isCompleted || isNeedsRemedial ? 100 : 0);
                     const rowNumber = (currentPage - 1) * pageSize + idx + 1;
 
                     return (
@@ -439,6 +467,8 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                                 className={
                                   isCompleted
                                     ? 'text-emerald-600 dark:text-emerald-400 font-bold'
+                                    : isNeedsRemedial
+                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
                                     : isPartial
                                     ? 'text-amber-600 dark:text-amber-400 font-bold'
                                     : 'text-slate-400'
@@ -453,6 +483,8 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   isCompleted
                                     ? 'bg-emerald-500'
+                                    : isNeedsRemedial
+                                    ? 'bg-rose-500'
                                     : isPartial
                                     ? 'bg-amber-500'
                                     : 'bg-rose-400'
@@ -467,15 +499,24 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                             className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
                               isCompleted
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-800'
+                                : isNeedsRemedial
+                                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-400 dark:border-rose-800'
                                 : isPartial
                                 ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-400 dark:border-amber-800'
                                 : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-400 dark:border-rose-800'
                             }`}
+                            title={
+                              isNeedsRemedial
+                                ? `Terdapat ${siswaRemedial} siswa dengan komponen nilai di bawah KKM (${t.kkm ?? 70})`
+                                : undefined
+                            }
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
                                 isCompleted
                                   ? 'bg-emerald-500'
+                                  : isNeedsRemedial
+                                  ? 'bg-rose-500 animate-pulse'
                                   : isPartial
                                   ? 'bg-amber-500 animate-pulse'
                                   : 'bg-rose-500'
@@ -484,8 +525,12 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                             <span>
                               {isCompleted
                                 ? 'Nilai Tuntas'
+                                : isNeedsRemedial
+                                ? `Perlu Remedial (${siswaRemedial} Merah)`
                                 : isPartial
-                                ? 'Sebagian Terisi'
+                                ? siswaRemedial > 0
+                                  ? `Sebagian Terisi (${siswaRemedial} Merah)`
+                                  : 'Sebagian Terisi'
                                 : 'Belum Diisi'}
                             </span>
                           </span>

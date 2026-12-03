@@ -56,15 +56,24 @@ export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
           <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
             activeTask.status === 'completed'
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+              : activeTask.status === 'needs_remedial'
+              ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
               : activeTask.status === 'partial'
               ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
               : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
           }`}>
             <span className={`w-1.5 h-1.5 rounded-full ${
               activeTask.status === 'completed' ? 'bg-emerald-500' :
+              activeTask.status === 'needs_remedial' ? 'bg-rose-500 animate-pulse' :
               activeTask.status === 'partial' ? 'bg-amber-500' : 'bg-rose-500'
             }`} />
-            {activeTask.status === 'completed' ? 'Nilai Tuntas' : activeTask.status === 'partial' ? 'Sebagian Terisi' : 'Belum Diisi'}
+            {activeTask.status === 'completed'
+              ? 'Nilai Tuntas'
+              : activeTask.status === 'needs_remedial'
+              ? `Perlu Remedial (${activeTask.siswa_remedial ?? 0} Merah)`
+              : activeTask.status === 'partial'
+              ? 'Sebagian Terisi'
+              : 'Belum Diisi'}
           </span>
         </div>
 
