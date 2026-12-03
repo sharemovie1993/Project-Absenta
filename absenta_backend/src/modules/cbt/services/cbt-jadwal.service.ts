@@ -2687,6 +2687,188 @@ export class CbtJadwalService {
   }
 
   /**
+   * Kosongkan (Batalkan Transfer) nilai pada 1 slot sumatif e-Rapor tertentu secara aman.
+   * Hanya mengosongkan target_slot (sumatif_1..4 atau nilai_akhir_sumatif), slot lain & CP tetap utuh,
+   * lalu menghitung ulang rata_rata_sumatif dan nilai_rapor_final secara atomik.
+   */
+  static async clearRaporSlot(
+    tenantId: string,
+    jadwalId: string,
+    payload: {
+      target_slot: 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_akhir';
+      tahun_pelajaran_id: string;
+      semester_id: string;
+      mapel_id?: string;
+      kelas_ids?: string[];
+      siswa_ids?: string[];
+    }
+  ) {
+    const jadwal = await this.getById(tenantId, jadwalId);
+    const effectiveMapelId = payload.mapel_id || jadwal.BankSoal.mapel_id;
+
+    const [tp, rawSem] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { id: payload.tahun_pelajaran_id, tenant_id: tenantId },
+      }),
+      prisma.semester.findFirst({
+        where: { id: payload.semester_id, tenant_id: tenantId },
+      }),
+    ]);
+
+    if (!tp) throw new Error('Tahun Pelajaran tujuan tidak ditemukan.');
+    if (!rawSem) throw new Error('Semester tujuan tidak ditemukan.');
+
+    let sem = rawSem;
+    if (rawSem.tahun_pelajaran_id !== tp.id) {
+      const matchedSem = await prisma.semester.findFirst({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          nama_semester: { equals: rawSem.nama_semester, mode: 'insensitive' },
+        },
+      });
+      const fallbackSem =
+        matchedSem ||
+        (await prisma.semester.findFirst({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id },
+          orderBy: { is_active: 'desc' },
+        }));
+      if (fallbackSem) sem = fallbackSem;
+    }
+
+    const effectiveTpId = tp.id;
+    const effectiveSemId = sem.id;
+
+    let targetSiswaIds: string[] = [];
+    if (payload.siswa_ids && payload.siswa_ids.length > 0) {
+      targetSiswaIds = payload.siswa_ids;
+    } else if (payload.kelas_ids && payload.kelas_ids.length > 0) {
+      const students = await prisma.siswa.findMany({
+        where: { tenant_id: tenantId, kelas_id: { in: payload.kelas_ids } },
+        select: { id: true },
+      });
+      targetSiswaIds = students.map((s) => s.id);
+    } else {
+      const peserta = await prisma.cbtPesertaUjian.findMany({
+        where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId },
+        select: { siswa_id: true },
+      });
+      targetSiswaIds = peserta.map((p) => p.siswa_id);
+    }
+
+    if (targetSiswaIds.length === 0) {
+      throw new Error('Tidak ada siswa yang dipilih untuk dikosongkan nilainya.');
+    }
+
+    const [tpSumberCfg, globalSumberCfg, existingGrades] = await Promise.all([
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${effectiveTpId}` },
+      }),
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' },
+      }),
+      prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          mapel_id: effectiveMapelId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          siswa_id: { in: targetSiswaIds },
+        },
+      }),
+    ]);
+
+    const startYear = parseInt((tp.tahun || '').split('/')[0].trim(), 10) || 2024;
+    const defaultMode = startYear <= 2023 ? 'MURNI_CP_MANUAL' : 'FORMULA_SUMATIF';
+    const activeSumberNilai = (tpSumberCfg?.value || globalSumberCfg?.value || defaultMode) as
+      | 'FORMULA_SUMATIF'
+      | 'MURNI_CP_MANUAL';
+
+    const operations: Prisma.PrismaPromise<any>[] = [];
+    let clearedCount = 0;
+    let skippedCount = 0;
+
+    for (const g of existingGrades) {
+      const currentSlotVal =
+        payload.target_slot === 'sumatif_1'
+          ? g.sumatif_1
+          : payload.target_slot === 'sumatif_2'
+            ? g.sumatif_2
+            : payload.target_slot === 'sumatif_3'
+              ? g.sumatif_3
+              : payload.target_slot === 'sumatif_4'
+                ? g.sumatif_4
+                : g.nilai_akhir_sumatif;
+
+      if (currentSlotVal === null || currentSlotVal === undefined) {
+        skippedCount++;
+        continue;
+      }
+
+      const sum1 = payload.target_slot === 'sumatif_1' ? null : (g.sumatif_1 ?? null);
+      const sum2 = payload.target_slot === 'sumatif_2' ? null : (g.sumatif_2 ?? null);
+      const sum3 = payload.target_slot === 'sumatif_3' ? null : (g.sumatif_3 ?? null);
+      const sum4 = payload.target_slot === 'sumatif_4' ? null : (g.sumatif_4 ?? null);
+      const nilaiAkhir =
+        payload.target_slot === 'sumatif_akhir' ? null : (g.nilai_akhir_sumatif ?? null);
+
+      const sumatifList = [sum1, sum2, sum3, sum4].filter(
+        (v): v is number => v !== undefined && v !== null && !isNaN(v)
+      );
+
+      let rataRataSumatif: number | null = null;
+      if (sumatifList.length > 0) {
+        const total = sumatifList.reduce((acc, curr) => acc + curr, 0);
+        rataRataSumatif = Number((total / sumatifList.length).toFixed(2));
+      }
+
+      let nilaiRaporFinal: number | null = null;
+      if (activeSumberNilai === 'MURNI_CP_MANUAL') {
+        nilaiRaporFinal = g.nilai_rapor_final ?? nilaiAkhir ?? rataRataSumatif ?? null;
+      } else {
+        if (rataRataSumatif !== null && nilaiAkhir !== null) {
+          nilaiRaporFinal = Number(((rataRataSumatif + nilaiAkhir) / 2).toFixed(2));
+        } else if (nilaiAkhir !== null) {
+          nilaiRaporFinal = nilaiAkhir;
+        } else if (rataRataSumatif !== null) {
+          nilaiRaporFinal = rataRataSumatif;
+        }
+      }
+
+      operations.push(
+        prisma.nilaiSiswa.update({
+          where: { id: g.id },
+          data: {
+            sumatif_1: sum1,
+            sumatif_2: sum2,
+            sumatif_3: sum3,
+            sumatif_4: sum4,
+            rata_rata_sumatif: rataRataSumatif,
+            nilai_akhir_sumatif: nilaiAkhir,
+            nilai_rapor_final: nilaiRaporFinal,
+            nilai: nilaiRaporFinal ?? 0,
+          },
+        })
+      );
+      clearedCount++;
+    }
+
+    if (operations.length > 0) {
+      await prisma.$transaction(operations);
+      void cacheInvalidationService.invalidateRaporCache(tenantId);
+    }
+
+    return {
+      cleared_count: clearedCount,
+      skipped_count: skippedCount,
+      target_slot: payload.target_slot,
+      mapel_id: effectiveMapelId,
+      tahun_pelajaran_id: effectiveTpId,
+      semester_id: effectiveSemId,
+    };
+  }
+
+  /**
    * Gabungkan (Merge) 2 sesi Remedial/Susulan pada Bank Soal yang sama menjadi 1 sesi tunggal.
    * - Peserta yang hanya ada di sesi sumber dipindahkan utuh (beserta jawaban & skor) ke sesi target.
    * - Jika siswa mengerjakan di keduanya, otomatis dipertahankan status terbaik (FINISHED > DISQUALIFIED > IN_PROGRESS > STANDBY)

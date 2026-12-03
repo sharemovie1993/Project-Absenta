@@ -187,6 +187,28 @@ export class CbtJadwalController {
     }
   }
 
+  static async clearRaporSlot(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id } = req.params;
+      const parsed = transferNilaiRaporSchema.parse(req.body);
+      const result = await CbtJadwalService.clearRaporSlot(tenant_id, id, parsed);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Berhasil mengosongkan ${result.cleared_count} nilai pada slot tujuan e-Rapor`,
+        result
+      );
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        const issues = (error as any).issues || error.errors || [];
+        return sendError(reply, 400, issues.map((e: any) => e.message).join(', '));
+      }
+      return sendError(reply, 400, error.message || 'Gagal mengosongkan slot nilai e-Rapor');
+    }
+  }
+
   static async mergeRemedialSessions(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;

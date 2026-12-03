@@ -22,6 +22,7 @@ import {
   AlertCircle,
   ShieldCheck,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
@@ -379,6 +380,44 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     },
     onError: (err: any) => {
       toast.error(err.response?.data?.message || err.message || 'Gagal mentransfer nilai ke e-Rapor');
+    },
+  });
+
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+
+  useEffect(() => {
+    setShowClearConfirm(false);
+  }, [isOpen, step, targetSlot]);
+
+  const clearSlotMutation = useMutation({
+    mutationFn: () => {
+      if (!jadwal) throw new Error('Jadwal tidak valid');
+      return cbtApi.clearRaporSlot(jadwal.id, {
+        target_slot: targetSlot,
+        tahun_pelajaran_id: effectiveTpId,
+        semester_id: effectiveSemId,
+        mapel_id: mapelId || undefined,
+        kelas_ids: selectedKelasIds.length > 0 ? selectedKelasIds : undefined,
+        siswa_ids: selectedSiswaIds.length > 0 ? selectedSiswaIds : undefined,
+      });
+    },
+    onSuccess: async (res) => {
+      const slotMeta = RAPOR_SLOTS.find((s) => s.key === res.target_slot);
+      setShowClearConfirm(false);
+      toast.success(
+        `Berhasil mengosongkan ${res.cleared_count} nilai pada kolom ${slotMeta?.shortLabel || res.target_slot} e-Rapor.`
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['grades'], exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['teacher-progress'], exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'], exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['academic-stats'], exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-nilai-existing'], exact: false, refetchType: 'all' }),
+        queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
+      ]);
+    },
+    onError: (err: any) => {
+      toast.error(err.response?.data?.message || err.message || 'Gagal mengosongkan slot nilai e-Rapor');
     },
   });
 
@@ -934,17 +973,64 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
               </div>
             </div>
 
+            {/* Inline Konfirmasi Kosongkan Slot e-Rapor */}
+            {showClearConfirm && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <div className="text-rose-900 dark:text-rose-200 leading-snug">
+                  <strong>Kosongkan kolom {selectedSlotMeta?.shortLabel}?</strong> Nilai pada kolom ini untuk{' '}
+                  <strong>{selectedSiswaIds.length} siswa</strong> terpilih akan dikosongkan kembali (<code>null</code>). Kolom sumatif lain &amp; capaian kompetensi tetap utuh.
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={clearSlotMutation.isPending}
+                    onClick={() => setShowClearConfirm(false)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={clearSlotMutation.isPending}
+                    onClick={() => clearSlotMutation.mutate()}
+                    className="h-7 px-3 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                  >
+                    {clearSlotMutation.isPending ? 'Mengosongkan...' : 'Ya, Kosongkan'}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {/* Footer Step 2 */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-200/80 dark:border-slate-800">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStep(1)}
-                className="flex items-center gap-1.5 text-xs font-bold"
-              >
-                <ArrowLeft size={13} />
-                <span>Kembali ke Konfigurasi</span>
-              </Button>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStep(1)}
+                  className="flex items-center gap-1.5 text-xs font-bold"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Kembali</span>
+                </Button>
+
+                {selectedSiswaIds.length > 0 && !showClearConfirm && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={clearSlotMutation.isPending || transferMutation.isPending}
+                    onClick={() => setShowClearConfirm(true)}
+                    className="flex items-center gap-1.5 text-xs font-bold border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                    title={`Kosongkan nilai eksisting pada slot ${selectedSlotMeta?.shortLabel} untuk siswa terpilih`}
+                  >
+                    <Trash2 size={13} />
+                    <span>Kosongkan {selectedSlotMeta?.shortLabel}</span>
+                  </Button>
+                )}
+              </div>
 
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" onClick={onClose}>
@@ -953,7 +1039,7 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={transferMutation.isPending || selectedSiswaIds.length === 0}
+                  disabled={transferMutation.isPending || clearSlotMutation.isPending || selectedSiswaIds.length === 0}
                   className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1.5"
                 >
                   <ArrowRightLeft size={15} />

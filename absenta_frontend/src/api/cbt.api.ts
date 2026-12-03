@@ -353,6 +353,18 @@ export const cbtApi = {
     return res.data?.data as CbtTransferNilaiResponse;
   },
 
+  clearRaporSlot: async (jadwalId: string, payload: CbtTransferNilaiPayload) => {
+    const res = await api.post(`/cbt/jadwal/${jadwalId}/clear-rapor-slot`, payload);
+    return res.data?.data as {
+      cleared_count: number;
+      skipped_count: number;
+      target_slot: string;
+      mapel_id: string;
+      tahun_pelajaran_id: string;
+      semester_id: string;
+    };
+  },
+
   mergeRemedialSessions: async (targetJadwalId: string, sourceJadwalId: string) => {
     const res = await api.post(`/cbt/jadwal/${targetJadwalId}/merge-remedial`, {
       source_jadwal_id: sourceJadwalId,

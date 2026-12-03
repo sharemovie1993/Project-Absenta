@@ -173,6 +173,10 @@ export async function cbtRoutes(fastify: any) {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.transferToRapor);
 
+  fastify.post('/jadwal/:id/clear-rapor-slot', {
+    preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
+  }, CbtJadwalController.clearRaporSlot);
+
   fastify.post('/jadwal/:id/merge-remedial', {
     preHandler: [requireCapability('cbt.jadwal.manage', cbtGuruExempt), determineDataScope()],
   }, CbtJadwalController.mergeRemedialSessions);
