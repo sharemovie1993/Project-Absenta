@@ -263,9 +263,29 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
 
   // 4. Withdrawal Specific Evaluation & State
   const withdrawableSavings = useMemo(() => {
-    return savings.filter(s => {
+    return savings.filter((s) => {
       const code = (s.category?.code || s.type || '').toUpperCase();
-      return code !== 'POKOK' && code !== 'WAJIB' && s.category?.isWithdrawable !== false;
+      const balance = parseFloat(s.amount) || 0;
+
+      // 1. Simpanan Pokok & Wajib tidak dapat ditarik selama masih aktif menjadi anggota
+      if (code === 'POKOK' || code === 'WAJIB') return false;
+
+      // 2. Patuh ke aturan penarikan pada SavingCategory
+      if (s.category?.isWithdrawable === false) return false;
+
+      // 3. Patuh ke status aktif SavingCategory (misal Simpanan Sukarela dinonaktifkan):
+      //    sembunyikan bila saldo 0; jika ada sisa saldo historis > 0 tetap boleh ditarik
+      if (s.category?.isActive === false && balance <= 0) return false;
+
+      // 4. Validasi kepesertaan program simpanan khusus non-wajib (misal SHR / Hari Raya):
+      //    hanya tampil jika anggota terdaftar di program (enrolledAt / monthlyCommitment > 0) atau punya saldo > 0
+      const isNonMandatoryProgram = code !== 'SUKARELA' && s.category?.isMandatory === false;
+      if (isNonMandatoryProgram) {
+        const isEnrolled = Boolean(s.enrolledAt) || Number(s.monthlyCommitment || 0) > 0;
+        if (!isEnrolled && balance <= 0) return false;
+      }
+
+      return true;
     });
   }, [savings]);
 

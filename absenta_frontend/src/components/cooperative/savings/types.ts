@@ -46,6 +46,9 @@ export interface Saving {
   transactions?: Transaction[];
   fiscalYearDepositAmount?: number;
   fiscalYearYear?: number;
+  monthlyCommitment?: number | string | null;
+  enrolledAt?: string | null;
+  accountNumber?: string | null;
 }
 
 export interface Transaction {
