@@ -14,6 +14,8 @@ import {
   Loader2,
   Check,
   Grid3X3,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Modal } from '@/components/ui/Modal';
@@ -133,6 +135,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
   const [step2Mode, setStep2Mode] = useState<'per_date' | 'full_matrix'>('per_date');
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [exceptionMap, setExceptionMap] = useState<Record<string, ExceptionStatus>>({});
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -340,8 +343,22 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)"
-      size={step === 2 && step2Mode === 'full_matrix' ? '6xl' : '4xl'}
+      title={
+        <div className="flex items-center justify-between gap-3 w-full pr-2">
+          <span className="truncate">Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)</span>
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            title={isFullscreen ? 'Keluar Mode Layar Penuh' : 'Perbesar ke Mode Layar Penuh'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-300 text-[11px] font-bold transition-colors cursor-pointer shrink-0"
+          >
+            {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            <span className="hidden sm:inline">{isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}</span>
+          </button>
+        </div>
+      }
+      size={isFullscreen ? 'full' : step === 2 && step2Mode === 'full_matrix' ? '6xl' : '4xl'}
+      className={isFullscreen ? '!max-w-[98vw] !w-[98vw] !max-h-[96vh]' : undefined}
     >
       <div className="space-y-4">
         {/* Guard Banner */}
@@ -651,7 +668,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
 
             {/* MODE 1: FOKUS PER TANGGAL */}
             {step2Mode === 'per_date' ? (
-              <div className="border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              <div className={`border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 ${isFullscreen ? 'max-h-[calc(100vh-330px)]' : 'max-h-72'}`}>
                 {loadingStudents ? (
                   <div className="p-6 text-center text-xs text-slate-400">Memuat daftar siswa...</div>
                 ) : filteredStudents.length === 0 ? (
@@ -705,7 +722,7 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                 ) : filteredStudents.length === 0 ? (
                   <div className="p-8 text-center text-xs text-slate-400">Siswa tidak ditemukan.</div>
                 ) : (
-                  <div className="max-h-[420px] overflow-auto">
+                  <div className={`overflow-auto ${isFullscreen ? 'max-h-[calc(100vh-290px)]' : 'max-h-[420px]'}`}>
                     <table className="w-max min-w-full border-collapse text-xs">
                       <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
                         <tr>
