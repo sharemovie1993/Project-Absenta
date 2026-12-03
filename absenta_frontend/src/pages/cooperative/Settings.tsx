@@ -93,6 +93,9 @@ const Settings: React.FC<SettingsProps> = React.memo(({ hideLayout = false, init
     cooperative_loan_min_membership_months: '3',
     cooperative_loan_require_simpanan_pokok: 'true',
     cooperative_show_member_shu_estimate: 'true',
+    cooperative_allow_member_teacher: 'true',
+    cooperative_allow_member_student: 'true',
+    cooperative_allow_member_general: 'true',
   });
 
   // Category Modal State

@@ -15,6 +15,12 @@ export interface CooperativeSettings {
   cooperative_loan_require_simpanan_pokok?: string; // 'true' | 'false'
   /** Tampilkan kartu Estimasi Dividen SHU pada Dashboard Anggota */
   cooperative_show_member_shu_estimate?: string; // 'true' | 'false'
+  /** Izinkan keanggotaan jenis Guru & Staf (TEACHER) */
+  cooperative_allow_member_teacher?: string; // 'true' | 'false'
+  /** Izinkan keanggotaan jenis Siswa (STUDENT) */
+  cooperative_allow_member_student?: string; // 'true' | 'false'
+  /** Izinkan keanggotaan jenis Umum / Eksternal (GENERAL) */
+  cooperative_allow_member_general?: string; // 'true' | 'false'
 }
 
 export interface SavingCategory {

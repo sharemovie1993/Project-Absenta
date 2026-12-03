@@ -145,7 +145,8 @@ export default async function memberRoutes(fastify: any) {
                 msg.includes('already a member') ||
                 msg.includes('is required') ||
                 msg.includes('registered') ||
-                msg.includes('PIN harus')
+                msg.includes('PIN harus') ||
+                msg.includes('dinonaktifkan pada Pengaturan Koperasi')
             ) {
                 reply.code(400).send({ message: msg });
             } else {
@@ -279,7 +280,8 @@ export default async function memberRoutes(fastify: any) {
                 msg.includes('already a member') ||
                 msg.includes('is required') ||
                 msg.includes('registered') ||
-                msg.includes('PIN harus')
+                msg.includes('PIN harus') ||
+                msg.includes('dinonaktifkan pada Pengaturan Koperasi')
             ) {
                 reply.code(400).send({ message: msg });
             } else {

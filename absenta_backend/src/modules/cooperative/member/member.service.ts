@@ -255,6 +255,23 @@ export class MemberService {
             throw new Error('Member must be linked to a Student, Teacher, or register as an External member (Core Data)');
         }
 
+        // [GUARD: Kebijakan Jenis Anggota Koperasi Tenant]
+        const targetType = isExternal ? 'GENERAL' : data.siswaId ? 'STUDENT' : 'TEACHER';
+        const policyKey =
+            targetType === 'GENERAL'
+                ? 'cooperative_allow_member_general'
+                : targetType === 'STUDENT'
+                    ? 'cooperative_allow_member_student'
+                    : 'cooperative_allow_member_teacher';
+        const policyCfg = await prisma.config.findFirst({
+            where: { tenant_id: tenantId, key: policyKey },
+            select: { value: true },
+        });
+        if (policyCfg?.value === 'false') {
+            const label = targetType === 'GENERAL' ? 'Anggota Umum / Eksternal' : targetType === 'STUDENT' ? 'Siswa' : 'Guru & Staf';
+            throw new Error(`Pendaftaran ${label} saat ini dinonaktifkan pada Pengaturan Koperasi.`);
+        }
+
         // Validate and hash transaction PIN (defaults to "123456" if empty)
         const pinToHash = data.pin || '123456';
         if (!/^\d{6}$/.test(pinToHash)) {

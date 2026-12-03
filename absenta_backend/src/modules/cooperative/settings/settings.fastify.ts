@@ -33,7 +33,10 @@ export default async function settingsRoutes(fastify: any) {
         'cooperative_loan_min_membership_enabled',
         'cooperative_loan_min_membership_months',
         'cooperative_loan_require_simpanan_pokok',
-        'cooperative_show_member_shu_estimate'
+        'cooperative_show_member_shu_estimate',
+        'cooperative_allow_member_teacher',
+        'cooperative_allow_member_student',
+        'cooperative_allow_member_general'
     ];
 
     // GET /cooperative/settings
@@ -124,6 +127,9 @@ export default async function settingsRoutes(fastify: any) {
                     cooperative_loan_min_membership_months: configMap['cooperative_loan_min_membership_months'] || '3',
                     cooperative_loan_require_simpanan_pokok: configMap['cooperative_loan_require_simpanan_pokok'] ?? 'true',
                     cooperative_show_member_shu_estimate: configMap['cooperative_show_member_shu_estimate'] ?? 'true',
+                    cooperative_allow_member_teacher: configMap['cooperative_allow_member_teacher'] ?? 'true',
+                    cooperative_allow_member_student: configMap['cooperative_allow_member_student'] ?? 'true',
+                    cooperative_allow_member_general: configMap['cooperative_allow_member_general'] ?? 'true',
                     signatures: {
                         bendahara: bendaharaName,
                         ketua: ketuaName,
@@ -165,6 +171,17 @@ export default async function settingsRoutes(fastify: any) {
         try {
             const tenantId = getTenantId(req);
             const body = req.body || {};
+
+            // Guard: minimal satu jenis anggota harus aktif
+            const nextTeacher = body.cooperative_allow_member_teacher;
+            const nextStudent = body.cooperative_allow_member_student;
+            const nextGeneral = body.cooperative_allow_member_general;
+            if (nextTeacher === 'false' && nextStudent === 'false' && nextGeneral === 'false') {
+                return reply.code(400).send({
+                    success: false,
+                    message: 'Minimal satu jenis anggota koperasi (Guru, Siswa, atau Umum) harus diaktifkan.'
+                });
+            }
 
             const updates = [];
             for (const key of COOP_CONFIG_KEYS) {

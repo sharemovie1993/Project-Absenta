@@ -3,12 +3,13 @@ import { Button } from '../../ui';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 import { Search, Upload, FileText, CreditCard, Download, Plus } from 'lucide-react';
 import { useCapabilities } from '../../../hooks/useCapabilities';
+import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
 
 interface MemberTableToolbarLeftProps {
   searchQuery: string;
   setSearchQuery: (val: string) => void;
-  filterType: 'ALL' | 'STUDENT' | 'TEACHER';
-  setFilterType: (val: 'ALL' | 'STUDENT' | 'TEACHER') => void;
+  filterType: 'ALL' | 'STUDENT' | 'TEACHER' | 'GENERAL';
+  setFilterType: (val: 'ALL' | 'STUDENT' | 'TEACHER' | 'GENERAL') => void;
   filterKelasId: string;
   setFilterKelasId: (val: string) => void;
   setPage: (val: number) => void;
@@ -47,20 +48,22 @@ export const MemberTableToolbarLeft: React.FC<MemberTableToolbarLeftProps> = Rea
         />
       </div>
 
-      <div className="w-full sm:w-auto">
-        <SearchableSelect
-          id="member-type-select"
-          value={filterType}
-          onValueChange={(val) => {
-            setFilterType(val as 'ALL' | 'STUDENT' | 'TEACHER');
-            setFilterKelasId('ALL');
-            setPage(1);
-          }}
-          options={filterTypeOptions}
-          placeholder="Semua Tipe"
-          triggerClassName="w-full sm:w-auto sm:min-w-[140px] text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
-        />
-      </div>
+      {filterTypeOptions.length > 1 && (
+        <div className="w-full sm:w-auto">
+          <SearchableSelect
+            id="member-type-select"
+            value={filterType}
+            onValueChange={(val) => {
+              setFilterType(val as 'ALL' | 'STUDENT' | 'TEACHER' | 'GENERAL');
+              setFilterKelasId('ALL');
+              setPage(1);
+            }}
+            options={filterTypeOptions}
+            placeholder="Semua Tipe"
+            triggerClassName="w-full sm:w-auto sm:min-w-[140px] text-xs font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
+          />
+        </div>
+      )}
 
       {filterType === 'STUDENT' && (
         <div className="w-full sm:w-auto animate-in fade-in slide-in-from-left-3 duration-200">
@@ -101,7 +104,9 @@ export const MemberTableToolbarRight: React.FC<MemberTableToolbarRightProps> = R
   setIsModalOpen,
 }) => {
   const { can } = useCapabilities();
+  const { allowTeacher, allowStudent } = useAllowedMemberTypes();
   const canCreate = can('cooperative.members.create');
+  const canBulkAddInternal = allowTeacher || allowStudent;
 
   return (
     <div className="flex flex-wrap gap-2 w-full md:w-auto justify-end">
@@ -150,15 +155,17 @@ export const MemberTableToolbarRight: React.FC<MemberTableToolbarRightProps> = R
       </Button>
       {canCreate && (
         <>
-          <Button
-            variant="toolbarOutline"
-            size="toolbar"
-            onClick={() => setIsBulkAddOpen(true)}
-            className="text-xs font-bold tracking-tight rounded-xl border-indigo-200 text-indigo-600 dark:text-indigo-400 dark:border-indigo-900 hover:bg-indigo-50/50 transition-all duration-200 shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5 mr-2" />
-            Tambah Massal
-          </Button>
+          {canBulkAddInternal && (
+            <Button
+              variant="toolbarOutline"
+              size="toolbar"
+              onClick={() => setIsBulkAddOpen(true)}
+              className="text-xs font-bold tracking-tight rounded-xl border-indigo-200 text-indigo-600 dark:text-indigo-400 dark:border-indigo-900 hover:bg-indigo-50/50 transition-all duration-200 shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5 mr-2" />
+              Tambah Massal
+            </Button>
+          )}
           <Button
             variant="toolbarPrimary"
             size="toolbar"

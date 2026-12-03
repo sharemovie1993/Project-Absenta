@@ -4,6 +4,7 @@ import type { Student } from '../../common/SmartStudentPicker';
 import type { Saving } from './types';
 import { Scan } from 'lucide-react';
 import { UnifiedPaymentPanel, MemberLoanItem } from './UnifiedPaymentPanel';
+import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
 
 export interface QuickTransactionPanelProps {
   scannedStudent: Student | null;
@@ -50,6 +51,8 @@ export const QuickTransactionPanel = React.memo(React.forwardRef<HTMLInputElemen
   },
   ref
 ) => {
+  const { allowedTypes } = useAllowedMemberTypes();
+
   return (
     <div className="space-y-4">
       {!scannedStudent ? (
@@ -61,7 +64,8 @@ export const QuickTransactionPanel = React.memo(React.forwardRef<HTMLInputElemen
             <SmartStudentPicker
               ref={ref}
               scope="global"
-              mode="universal"
+              mode="cooperative_member"
+              allowedMemberTypes={allowedTypes}
               placeholder="Pindai RFID / QR, atau ketik Nama / No. Anggota..."
               onSelect={onSelectStudent}
               autoFocus={!isStudent}

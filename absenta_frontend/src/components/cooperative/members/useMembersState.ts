@@ -11,6 +11,7 @@ import { useModuleAccess } from '../../../hooks/useModuleAccess';
 import { useKelasOptions } from '../../../hooks/useKelasOptions';
 import { useSocket } from '../../../hooks/useSocket';
 import { invalidateMembersCaches } from '../../../lib/coopQueryKeys';
+import { useAllowedMemberTypes, normalizeCoopMemberType } from '../../../hooks/useAllowedMemberTypes';
 
 interface AxiosErrorLike {
   response?: {
@@ -71,10 +72,24 @@ export const useMembersState = (subscription: any) => {
   const [deletingMember, setDeletingMember] = useState<Member | null>(null);
   const [isBulkPrinting, setIsBulkPrinting] = useState(false);
 
+  const { allowTeacher, allowStudent, allowGeneral } = useAllowedMemberTypes();
+
   // Filters state
-  const [filterType, setFilterType] = useState<'ALL' | 'STUDENT' | 'TEACHER'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'STUDENT' | 'TEACHER' | 'GENERAL'>('ALL');
   const [filterKelasId, setFilterKelasId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Reset filterType ke ALL jika jenis yang sedang dipilih ternyata dinonaktifkan
+  useEffect(() => {
+    if (
+      (filterType === 'TEACHER' && !allowTeacher) ||
+      (filterType === 'STUDENT' && !allowStudent) ||
+      (filterType === 'GENERAL' && !allowGeneral)
+    ) {
+      setFilterType('ALL');
+      setFilterKelasId('ALL');
+    }
+  }, [filterType, allowTeacher, allowStudent, allowGeneral]);
 
   const [memberType, setMemberType] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
   const [selectedEntityId, setSelectedEntityId] = useState<string>('');
@@ -649,11 +664,12 @@ export const useMembersState = (subscription: any) => {
           (m.email && m.email.toLowerCase().includes(search)) ||
           (m.phone && m.phone.toLowerCase().includes(search));
 
-        const matchType = filterType === 'ALL' || m.type === filterType;
+        const normalizedType = normalizeCoopMemberType(m.type);
+        const matchType = filterType === 'ALL' || normalizedType === filterType;
 
         const matchKelas =
           filterKelasId === 'ALL' ||
-          (m.type === 'STUDENT' && m.Siswa?.kelas_id === filterKelasId);
+          (normalizedType === 'STUDENT' && m.Siswa?.kelas_id === filterKelasId);
 
         return matchSearch && matchType && matchKelas;
       }) || []
@@ -679,14 +695,17 @@ export const useMembersState = (subscription: any) => {
 
   const totalPages = Math.ceil(sortedMembers.length / limit);
 
-  const filterTypeOptions = useMemo(
-    () => [
-      { label: 'Semua Tipe', value: 'ALL' },
-      { label: 'Siswa', value: 'STUDENT' },
-      { label: 'Guru & Staf', value: 'TEACHER' },
-    ],
-    []
-  );
+  const filterTypeOptions = useMemo(() => {
+    const opts: Array<{ label: string; value: string }> = [];
+    const enabledCount = [allowTeacher, allowStudent, allowGeneral].filter(Boolean).length;
+    if (enabledCount > 1) {
+      opts.push({ label: 'Semua Tipe', value: 'ALL' });
+    }
+    if (allowTeacher) opts.push({ label: 'Guru & Staf', value: 'TEACHER' });
+    if (allowStudent) opts.push({ label: 'Siswa', value: 'STUDENT' });
+    if (allowGeneral) opts.push({ label: 'Umum / Eksternal', value: 'GENERAL' });
+    return opts;
+  }, [allowTeacher, allowStudent, allowGeneral]);
 
   const filterKelasOptions = useMemo(() => {
     const base = [{ label: 'Semua Kelas', value: 'ALL' }];

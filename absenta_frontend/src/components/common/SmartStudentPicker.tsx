@@ -4,6 +4,8 @@ import { Search, Camera, QrCode, X, Check, Loader2, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { siswaApi, guruApi, academicSearchApi } from '../../api/academic.api';
+import api from '../../lib/axiosInstance';
+import { normalizeCoopMemberType, type CoopMemberTypeKey } from '../../hooks/useAllowedMemberTypes';
 import { useDebounce } from '../../hooks/useDebounce';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
@@ -35,7 +37,8 @@ interface SmartStudentPickerProps {
   onSelectStudent?: (student: Student) => void;
   placeholder?: string;
   scope?: 'teaching' | 'global' | 'piket';
-  mode?: 'siswa' | 'guru' | 'universal';
+  mode?: 'siswa' | 'guru' | 'universal' | 'cooperative_member';
+  allowedMemberTypes?: CoopMemberTypeKey[];
   filterJurusan?: string;
   personaMode?: 'UTAMA' | 'JURUSAN';
   className?: string;
@@ -94,6 +97,7 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
     placeholder,
     scope = 'global',
     mode = 'siswa',
+    allowedMemberTypes,
     filterJurusan,
     personaMode,
     className = "",
@@ -150,15 +154,82 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
     }
   }, [onSelect, onSelectStudent]);
 
+  // Cache daftar anggota koperasi saat mode === 'cooperative_member'
+  const coopMembersQuery = useQuery({
+    queryKey: ['koperasi-members-picker'],
+    queryFn: async () => {
+      const res = await api.get('/cooperative/members');
+      return Array.isArray(res.data) ? res.data : (res.data?.data || []);
+    },
+    enabled: mode === 'cooperative_member',
+    staleTime: 60 * 1000,
+  });
+
   // Search Query via useQuery
+  const allowedTypesKey = (allowedMemberTypes || []).join(',');
   const searchQuery = useQuery({
-    queryKey: ['smart-student-picker-search', debouncedSearch, mode, scope, filterJurusan],
+    queryKey: ['smart-student-picker-search', debouncedSearch, mode, scope, filterJurusan, allowedTypesKey, coopMembersQuery.data?.length ?? 0],
     queryFn: async () => {
       const term = debouncedSearch.trim();
       if (term.length < 2) return [];
 
       let list: Student[] = [];
-      if (mode === 'universal') {
+      if (mode === 'cooperative_member') {
+        const allMembers: any[] = coopMembersQuery.data || [];
+        const allowedSet = allowedMemberTypes && allowedMemberTypes.length > 0
+          ? new Set<CoopMemberTypeKey>(allowedMemberTypes)
+          : null;
+        const q = term.toLowerCase();
+
+        list = allMembers
+          .filter((m) => {
+            if (String(m.status || '').toUpperCase() !== 'ACTIVE') return false;
+            const normType = normalizeCoopMemberType(m.type);
+            if (allowedSet && !allowedSet.has(normType)) return false;
+
+            const haystacks = [
+              m.name,
+              m.memberNo,
+              m.phone,
+              m.email,
+              m.Guru?.nama_guru,
+              m.Guru?.nip,
+              m.Guru?.nik,
+              m.Guru?.no_rfid,
+              m.Siswa?.nama_siswa,
+              m.Siswa?.nis,
+              m.Siswa?.nisn,
+              m.Siswa?.no_rfid,
+            ]
+              .filter(Boolean)
+              .map((v) => String(v).toLowerCase());
+
+            return haystacks.some((h) => h.includes(q));
+          })
+          .slice(0, 15)
+          .map((m) => {
+            const normType = normalizeCoopMemberType(m.type);
+            const _type = normType === 'TEACHER' ? 'guru' : normType === 'STUDENT' ? 'siswa' : 'umum';
+            const displayName = m.name || m.Guru?.nama_guru || m.Siswa?.nama_siswa || 'Anggota';
+            return {
+              id: m.siswaId || m.guruId || m.id,
+              _type,
+              memberNo: m.memberNo,
+              full_name: displayName,
+              nama_siswa: _type === 'siswa' ? displayName : undefined,
+              nama_guru: _type === 'guru' ? displayName : undefined,
+              nip: m.Guru?.nip || null,
+              nik: m.Guru?.nik || null,
+              nis: m.Siswa?.nis || null,
+              nisn: m.Siswa?.nisn || null,
+              no_rfid: m.Guru?.no_rfid || m.Siswa?.no_rfid || null,
+              Kelas: m.Siswa?.Kelas || undefined,
+              foto_profile_url: m.Guru?.foto_profile_url || m.Siswa?.foto_profile_url || undefined,
+              user_id: m.userId || null,
+              status: m.status,
+            } as Student;
+          });
+      } else if (mode === 'universal') {
         const res = await academicSearchApi.universalSearch(term, 15);
         const results = res.data || [];
         list = results.map((item: any) => ({
@@ -375,11 +446,19 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-black text-slate-900 dark:text-white text-sm uppercase truncate group-hover:text-indigo-600 transition-colors">
-                        {((item as any)._type === 'guru' || mode === 'guru') ? item.nama_guru : item.nama_siswa}
+                        {((item as any)._type === 'guru' || mode === 'guru')
+                          ? (item.nama_guru || item.full_name)
+                          : ((item as any)._type === 'umum')
+                            ? (item.full_name || item.nama_siswa || item.nama_guru)
+                            : (item.nama_siswa || item.full_name)}
                       </p>
                       {((item as any)._type === 'guru' || mode === 'guru') ? (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 font-black">
                           GURU
+                        </span>
+                      ) : (item as any)._type === 'umum' ? (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 font-black">
+                          UMUM
                         </span>
                       ) : (
                         item.Kelas && (
@@ -390,9 +469,12 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium">
-                      {((item as any)._type === 'guru' || mode === 'guru') 
-                        ? (item.nip ? `NIP: ${item.nip}` : (item as any).nik ? `NIK: ${(item as any).nik}` : 'GURU') 
-                        : (item.nisn ? `NISN: ${item.nisn}` : item.nis ? `NIS: ${item.nis}` : 'Siswa')}
+                      {item.memberNo && <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">No. {item.memberNo} • </span>}
+                      {((item as any)._type === 'guru' || mode === 'guru')
+                        ? (item.nip ? `NIP: ${item.nip}` : (item as any).nik ? `NIK: ${(item as any).nik}` : 'GURU')
+                        : (item as any)._type === 'umum'
+                          ? 'Anggota Umum / Eksternal'
+                          : (item.nisn ? `NISN: ${item.nisn}` : item.nis ? `NIS: ${item.nis}` : 'Siswa')}
                       {item.no_rfid && ` • RFID: ${item.no_rfid}`}
                     </p>
                   </div>

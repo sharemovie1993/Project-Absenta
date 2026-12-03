@@ -302,15 +302,21 @@ export const useSavingsState = () => {
       return;
     }
 
+    const effectiveMemberNo = memberNo || student.memberNo || undefined;
     const matchingSavings = savings.filter(s => {
-      if (memberNo) {
-        return s.member.memberNo === memberNo;
+      if (effectiveMemberNo && s.member?.memberNo === effectiveMemberNo) {
+        return true;
       }
-      return (student.id && (s.member.siswaId === student.id || s.member.guruId === student.id));
+      if (student.id && s.memberId === student.id) {
+        return true;
+      }
+      return Boolean(student.id && (s.member.siswaId === student.id || s.member.guruId === student.id));
     });
 
+    const displayName = student.nama_siswa || student.nama_guru || student.full_name || 'Anggota';
+
     if (matchingSavings.length === 0) {
-      toast.error(`${student.nama_siswa || student.nama_guru || 'User'} belum terdaftar sebagai anggota koperasi.`);
+      toast.error(`${displayName} belum terdaftar sebagai anggota koperasi.`);
       setScannedStudent(null);
       setScannedMemberSavings([]);
       setMemberLoans([]);
@@ -319,7 +325,7 @@ export const useSavingsState = () => {
       return;
     }
 
-    toast.success(`Anggota ditemukan: ${student.nama_siswa || student.nama_guru}`);
+    toast.success(`Anggota ditemukan: ${displayName}`);
     setScannedStudent(student);
     setScannedMemberSavings(matchingSavings);
 

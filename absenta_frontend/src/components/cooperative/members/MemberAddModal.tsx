@@ -6,6 +6,7 @@ import { SearchableSelect } from '../../ui/SearchableSelect';
 import { useKelasOptions } from '../../../hooks/useKelasOptions';
 import { useSiswaOptions } from '../../../hooks/useSiswaOptions';
 import { useGuruOptions } from '../../../hooks/useGuruOptions';
+import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
 import { cn } from '../../../lib/utils';
 
 interface MemberAddModalProps {
@@ -49,8 +50,39 @@ export const MemberAddModal: React.FC<MemberAddModalProps> = React.memo(({
   isExternal,
   onExternalToggle
 }) => {
+  const { allowTeacher, allowStudent, allowGeneral } = useAllowedMemberTypes();
+  const allowInternal = allowTeacher || allowStudent;
+
   const [selectionMethod, setSelectionMethod] = useState<'smart' | 'siswa' | 'guru'>('smart');
   const [internalKelasId, setInternalKelasId] = useState<string>('');
+
+  // Sinkronkan mode Internal/Eksternal dengan pengaturan jenis anggota tenant
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!allowInternal && allowGeneral && !isExternal) {
+      onExternalToggle(true);
+    } else if (allowInternal && !allowGeneral && isExternal) {
+      onExternalToggle(false);
+    }
+  }, [isOpen, allowInternal, allowGeneral, isExternal, onExternalToggle]);
+
+  // Sinkronkan sub-selector siswa/guru agar tidak memilih metode yang dinonaktifkan
+  useEffect(() => {
+    if (selectionMethod === 'siswa' && !allowStudent) {
+      setSelectionMethod(allowTeacher ? 'guru' : 'smart');
+    } else if (selectionMethod === 'guru' && !allowTeacher) {
+      setSelectionMethod(allowStudent ? 'siswa' : 'smart');
+    }
+  }, [selectionMethod, allowStudent, allowTeacher]);
+
+  const smartPickerMode: 'universal' | 'guru' | 'siswa' =
+    allowTeacher && allowStudent ? 'universal' : allowTeacher ? 'guru' : 'siswa';
+  const internalTabLabel =
+    allowTeacher && allowStudent
+      ? 'Siswa / Guru (Internal)'
+      : allowTeacher
+        ? 'Guru & Staf (Internal)'
+        : 'Siswa (Internal)';
 
   // Canonical hooks for Single Source of Truth
   const { options: kelasOptions, isLoading: isKelasLoading } = useKelasOptions({ onlyActive: true });
@@ -77,33 +109,35 @@ export const MemberAddModal: React.FC<MemberAddModalProps> = React.memo(({
       size="md"
     >
       <form onSubmit={onSubmit} className="space-y-4">
-        {/* Toggle Internal / External */}
-        <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-2">
-          <button
-            type="button"
-            onClick={() => onExternalToggle(false)}
-            className={cn(
-              "flex-1 text-center py-2 text-xs font-black rounded-lg transition-all",
-              !isExternal
-                ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm"
-                 : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            )}
-          >
-            Siswa / Guru (Internal)
-          </button>
-          <button
-            type="button"
-            onClick={() => onExternalToggle(true)}
-            className={cn(
-              "flex-1 text-center py-2 text-xs font-black rounded-lg transition-all",
-              isExternal
-                ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm"
-                : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            )}
-          >
-            Umum / Kantin (Eksternal)
-          </button>
-        </div>
+        {/* Toggle Internal / External (hanya tampil jika keduanya aktif di Pengaturan Koperasi) */}
+        {allowInternal && allowGeneral && (
+          <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl mb-2">
+            <button
+              type="button"
+              onClick={() => onExternalToggle(false)}
+              className={cn(
+                "flex-1 text-center py-2 text-xs font-black rounded-lg transition-all",
+                !isExternal
+                  ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              )}
+            >
+              {internalTabLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => onExternalToggle(true)}
+              className={cn(
+                "flex-1 text-center py-2 text-xs font-black rounded-lg transition-all",
+                isExternal
+                  ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              )}
+            >
+              Umum / Kantin (Eksternal)
+            </button>
+          </div>
+        )}
 
         <Input
           label="Nomor Anggota"
@@ -115,7 +149,7 @@ export const MemberAddModal: React.FC<MemberAddModalProps> = React.memo(({
           required
         />
 
-        {!isExternal ? (
+        {!isExternal && allowInternal ? (
           <div className="space-y-3 bg-slate-50 dark:bg-slate-900/40 p-3 rounded-2xl border border-slate-200/60 dark:border-slate-800">
             {/* Sub-selector Mode */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
@@ -135,30 +169,34 @@ export const MemberAddModal: React.FC<MemberAddModalProps> = React.memo(({
                 >
                   Scan / Cari
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectionMethod('siswa')}
-                  className={cn(
-                    "px-2.5 py-1 rounded-md transition-all",
-                    selectionMethod === 'siswa'
-                      ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-                  )}
-                >
-                  Siswa (Kelas)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectionMethod('guru')}
-                  className={cn(
-                    "px-2.5 py-1 rounded-md transition-all",
-                    selectionMethod === 'guru'
-                      ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-                  )}
-                >
-                  Guru & Staf
-                </button>
+                {allowStudent && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMethod('siswa')}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md transition-all",
+                      selectionMethod === 'siswa'
+                        ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                    )}
+                  >
+                    Siswa (Kelas)
+                  </button>
+                )}
+                {allowTeacher && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectionMethod('guru')}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md transition-all",
+                      selectionMethod === 'guru'
+                        ? "bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm"
+                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                    )}
+                  >
+                    Guru & Staf
+                  </button>
+                )}
               </div>
             </div>
 
@@ -167,9 +205,15 @@ export const MemberAddModal: React.FC<MemberAddModalProps> = React.memo(({
                 <SmartStudentPicker
                   ref={undefined}
                   id="smart-student-picker-universal"
-                  mode="universal"
+                  mode={smartPickerMode}
                   scope="global"
-                  placeholder="Cari nama, NIS, NIP, scan kartu/QR..."
+                  placeholder={
+                    smartPickerMode === 'guru'
+                      ? 'Cari nama, NIP, NIK guru, scan kartu/QR...'
+                      : smartPickerMode === 'siswa'
+                        ? 'Cari nama, NIS, NISN siswa, scan kartu/QR...'
+                        : 'Cari nama, NIS, NIP, scan kartu/QR...'
+                  }
                   onSelect={onEntitySelect}
                 />
                 <p className="text-[10px] text-slate-400">

@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import { Table } from '../../ui/Table';
 import { useKelasOptions } from '../../../hooks/useKelasOptions';
 import { invalidateMembersCaches } from '../../../lib/coopQueryKeys';
+import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
 
 interface MemberBulkAddModalProps {
   isOpen: boolean;
@@ -34,12 +35,24 @@ export const MemberBulkAddModal: React.FC<MemberBulkAddModalProps> = React.memo(
   zIndex,
 }) => {
   const queryClient = useQueryClient();
+  const { allowTeacher, allowStudent } = useAllowedMemberTypes();
+  const defaultBulkType: 'STUDENT' | 'TEACHER' = allowStudent ? 'STUDENT' : 'TEACHER';
+
   const [step, setStep] = useState<number>(1);
-  const [memberType, setMemberType] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
+  const [memberType, setMemberType] = useState<'STUDENT' | 'TEACHER'>(defaultBulkType);
   const [kelasId, setKelasId] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [createdCount, setCreatedCount] = useState<number>(0);
+
+  // Pastikan memberType selalu sesuai pengaturan tenant
+  useEffect(() => {
+    if (memberType === 'STUDENT' && !allowStudent && allowTeacher) {
+      setMemberType('TEACHER');
+    } else if (memberType === 'TEACHER' && !allowTeacher && allowStudent) {
+      setMemberType('STUDENT');
+    }
+  }, [memberType, allowStudent, allowTeacher]);
 
   // Fetch kelas options via canonical hook
   const { options: canonicalKelasOptions } = useKelasOptions({ onlyActive: true });
@@ -219,34 +232,38 @@ export const MemberBulkAddModal: React.FC<MemberBulkAddModalProps> = React.memo(
           <div className="space-y-6 py-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <div className="space-y-2">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest block">Tipe Calon Anggota</label>
-              <div className="grid grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setMemberType('STUDENT')}
-                  className={`flex flex-col items-center justify-center p-6 border-2 rounded-2xl transition-all gap-2 text-center group ${
-                    memberType === 'STUDENT'
-                      ? 'border-indigo-600 bg-indigo-50/20 dark:bg-indigo-950/10 text-indigo-600 dark:text-indigo-400'
-                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <Users size={32} className="group-hover:scale-110 transition-transform" />
-                  <span className="font-bold text-sm">Siswa Sekolah</span>
-                  <span className="text-[10px] text-slate-400">Daftarkan siswa secara massal</span>
-                </button>
+              <div className={`grid ${allowStudent && allowTeacher ? 'grid-cols-2' : 'grid-cols-1'} gap-4`}>
+                {allowStudent && (
+                  <button
+                    type="button"
+                    onClick={() => setMemberType('STUDENT')}
+                    className={`flex flex-col items-center justify-center p-6 border-2 rounded-2xl transition-all gap-2 text-center group ${
+                      memberType === 'STUDENT'
+                        ? 'border-indigo-600 bg-indigo-50/20 dark:bg-indigo-950/10 text-indigo-600 dark:text-indigo-400'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <Users size={32} className="group-hover:scale-110 transition-transform" />
+                    <span className="font-bold text-sm">Siswa Sekolah</span>
+                    <span className="text-[10px] text-slate-400">Daftarkan siswa secara massal</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setMemberType('TEACHER')}
-                  className={`flex flex-col items-center justify-center p-6 border-2 rounded-2xl transition-all gap-2 text-center group ${
-                    memberType === 'TEACHER'
-                      ? 'border-indigo-600 bg-indigo-50/20 dark:bg-indigo-950/10 text-indigo-600 dark:text-indigo-400'
-                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <UserPlus size={32} className="group-hover:scale-110 transition-transform" />
-                  <span className="font-bold text-sm">Guru / Staf</span>
-                  <span className="text-[10px] text-slate-400">Daftarkan pendidik secara massal</span>
-                </button>
+                {allowTeacher && (
+                  <button
+                    type="button"
+                    onClick={() => setMemberType('TEACHER')}
+                    className={`flex flex-col items-center justify-center p-6 border-2 rounded-2xl transition-all gap-2 text-center group ${
+                      memberType === 'TEACHER'
+                        ? 'border-indigo-600 bg-indigo-50/20 dark:bg-indigo-950/10 text-indigo-600 dark:text-indigo-400'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <UserPlus size={32} className="group-hover:scale-110 transition-transform" />
+                    <span className="font-bold text-sm">Guru / Staf</span>
+                    <span className="text-[10px] text-slate-400">Daftarkan pendidik secara massal</span>
+                  </button>
+                )}
               </div>
             </div>
 

@@ -410,6 +410,98 @@ export const CooperativeProfileForm = React.memo<CooperativeProfileFormProps>(({
               </button>
             </div>
           </div>
+
+          {/* Toggle 4: Kebijakan Jenis Anggota Koperasi yang Diizinkan */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 space-y-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                Jenis Anggota Koperasi yang Diizinkan
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Tentukan kelompok yang boleh mendaftar dan dicari di <strong>Data Anggota</strong> maupun <strong>Loket Kasir Simpanan</strong>. Minimal satu jenis anggota harus aktif.
+              </p>
+            </div>
+            {(() => {
+              const teacherOn = formData.cooperative_allow_member_teacher !== 'false';
+              const studentOn = formData.cooperative_allow_member_student !== 'false';
+              const generalOn = formData.cooperative_allow_member_general !== 'false';
+              const activeCount = [teacherOn, studentOn, generalOn].filter(Boolean).length;
+
+              const items: Array<{
+                key: 'cooperative_allow_member_teacher' | 'cooperative_allow_member_student' | 'cooperative_allow_member_general';
+                label: string;
+                desc: string;
+                checked: boolean;
+              }> = [
+                {
+                  key: 'cooperative_allow_member_teacher',
+                  label: 'Guru & Staf (GTK)',
+                  desc: 'Pendidik & tenaga kependidikan internal sekolah',
+                  checked: teacherOn,
+                },
+                {
+                  key: 'cooperative_allow_member_student',
+                  label: 'Siswa',
+                  desc: 'Peserta didik aktif sekolah',
+                  checked: studentOn,
+                },
+                {
+                  key: 'cooperative_allow_member_general',
+                  label: 'Anggota Umum / Eksternal',
+                  desc: 'Kantin, komite, alumni, atau anggota eksternal lainnya',
+                  checked: generalOn,
+                },
+              ];
+
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {items.map((item) => {
+                    const isLastActive = item.checked && activeCount <= 1;
+                    return (
+                      <div
+                        key={item.key}
+                        className={`p-3 rounded-xl border transition-colors flex items-center justify-between gap-3 ${
+                          item.checked
+                            ? 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800/70'
+                            : 'bg-slate-100/70 dark:bg-slate-900/40 border-slate-200 dark:border-slate-800 opacity-75'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {item.label}
+                          </p>
+                          <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                            {item.desc}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canEditProfile || isLastActive}
+                          title={isLastActive ? 'Minimal satu jenis anggota harus aktif' : undefined}
+                          onClick={() => {
+                            if (isLastActive) return;
+                            onToggleChange?.(item.key, item.checked ? 'false' : 'true');
+                          }}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 shrink-0 ${
+                            item.checked ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                          } ${!canEditProfile || isLastActive ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                          aria-checked={item.checked}
+                          role="switch"
+                          aria-label={`Izinkan anggota ${item.label}`}
+                        >
+                          <span
+                            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                              item.checked ? 'translate-x-4.5' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+          </div>
         </div>
         {/* ─────────────────────────────────────────────────────────────────────────── */}
 

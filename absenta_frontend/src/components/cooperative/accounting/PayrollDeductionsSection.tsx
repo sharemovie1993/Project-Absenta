@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Printer, Download, CheckCircle2, Search } from 'lucide-react';
 import { SearchableSelect } from '../../ui/SearchableSelect';
 import { PayrollDeductionsTable } from './PayrollDeductionsTable';
+import { useAllowedMemberTypes } from '../../../hooks/useAllowedMemberTypes';
 import type { PayrollItem } from './types';
 
 const MEMBER_TYPE_FILTER_OPTIONS = [
@@ -62,8 +63,19 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
   setPayrollPage,
   setPayrollLimit
 }) => {
+  const { allowTeacher, allowStudent, allowGeneral } = useAllowedMemberTypes();
   const [memberTypeFilter, setMemberTypeFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const allowedMemberTypeOptions = useMemo(() => {
+    const opts: Array<{ label: string; value: string }> = [];
+    const activeCount = [allowTeacher, allowStudent, allowGeneral].filter(Boolean).length;
+    if (activeCount > 1) opts.push({ label: 'Semua Tipe Anggota', value: 'ALL' });
+    if (allowTeacher) opts.push({ label: 'Guru & Staf', value: 'TEACHER' });
+    if (allowStudent) opts.push({ label: 'Siswa', value: 'STUDENT' });
+    if (allowGeneral) opts.push({ label: 'Anggota Umum', value: 'GENERAL' });
+    return opts;
+  }, [allowTeacher, allowStudent, allowGeneral]);
 
   const filteredPayrollData = useMemo(() => {
     return (payrollData || []).filter((item) => {
@@ -129,7 +141,7 @@ export const PayrollDeductionsSection: React.FC<PayrollDeductionsSectionProps> =
                   setMemberTypeFilter(val || 'ALL');
                   setPayrollPage(1);
                 }}
-                options={MEMBER_TYPE_FILTER_OPTIONS}
+                options={allowedMemberTypeOptions}
                 placeholder="Semua Tipe Anggota"
               />
             </div>

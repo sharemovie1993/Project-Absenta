@@ -352,7 +352,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
             }
           ],
           loanInstallments: [],
-          notes: withdrawNote || `Tarik Tunai Kasir (${student.nama_siswa || student.nama_guru})`,
+          notes: withdrawNote || `Tarik Tunai Kasir (${student.nama_siswa || student.nama_guru || student.full_name || 'Anggota'})`,
         });
 
         if (res?.success) {
@@ -360,7 +360,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
           const slipPayload = {
             receiptNumber: res.receiptNumber,
             date: res.timestamp || new Date().toISOString(),
-            memberName: student.nama_siswa || student.nama_guru || 'Anggota Koperasi',
+            memberName: student.nama_siswa || student.nama_guru || student.full_name || 'Anggota Koperasi',
             memberNo: savings[0]?.member?.memberNo || student.memberNo || '-',
             transactionType: 'WITHDRAWAL' as const,
             items: [
@@ -441,7 +441,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
         memberId,
         savingsTransactions,
         loanInstallments,
-        notes: `Transaksi Terpadu Loket (${student.nama_siswa || student.nama_guru})`,
+        notes: `Transaksi Terpadu Loket (${student.nama_siswa || student.nama_guru || student.full_name || 'Anggota'})`,
       });
 
       if (res?.success) {
@@ -479,7 +479,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
         const slipPayload = {
           receiptNumber: res.receiptNumber,
           date: res.timestamp || new Date().toISOString(),
-          memberName: student.nama_siswa || student.nama_guru || 'Anggota Koperasi',
+          memberName: student.nama_siswa || student.nama_guru || student.full_name || 'Anggota Koperasi',
           memberNo: savings[0]?.member?.memberNo || student.memberNo || '-',
           transactionType: 'DEPOSIT' as const,
           items,
@@ -591,7 +591,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
         {/* Member Header Card */}
         <div className="md:col-span-7 flex items-center gap-3 p-2.5 sm:p-3 bg-gradient-to-r from-indigo-50/80 to-purple-50/50 dark:from-slate-800/80 dark:to-slate-800/40 rounded-xl border border-indigo-100/80 dark:border-slate-800/80 relative overflow-hidden shadow-xs">
           <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-sm shadow-sm shrink-0">
-            {student.nama_siswa?.charAt(0) || student.nama_guru?.charAt(0) || 'U'}
+            {student.nama_siswa?.charAt(0) || student.nama_guru?.charAt(0) || student.full_name?.charAt(0) || 'U'}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -599,7 +599,7 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
                 TERPADU
               </span>
               <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate uppercase">
-                {student.nama_siswa || student.nama_guru}
+                {student.nama_siswa || student.nama_guru || student.full_name}
               </h4>
             </div>
             <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-500 font-medium">
