@@ -73,7 +73,7 @@ export default async function savingRoutes(fastify: any) {
     });
 
     // POST /savings/transaction
-    fastify.post('/transaction', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.savings.withdraw'])] }, async (req: any, reply: any) => {
+    fastify.post('/transaction', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.savings.withdraw', 'cooperative.members.manage'])] }, async (req: any, reply: any) => {
         try {
             const parsed = processSavingTransactionSchema.parse(req.body);
             const { savingId, amount, type, description } = parsed;
@@ -134,7 +134,7 @@ export default async function savingRoutes(fastify: any) {
     });
 
     // POST /savings/unified-payment (Loket Transaksi Terpadu Simpan Pinjam)
-    fastify.post('/unified-payment', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.loans.repay', 'cooperative.store.orders.manage'])] }, async (req: any, reply: any) => {
+    fastify.post('/unified-payment', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.savings.withdraw', 'cooperative.loans.repay', 'cooperative.store.orders.manage', 'cooperative.members.manage'])] }, async (req: any, reply: any) => {
         try {
             const tenantId = getTenantId(req);
             const { memberId, savingsTransactions = [], loanInstallments = [], notes } = req.body || {};
@@ -236,7 +236,7 @@ export default async function savingRoutes(fastify: any) {
     });
 
     // POST /savings/transactions/:transactionId/reverse — Koreksi / Reversal transaksi simpanan (Contra-Journal)
-    fastify.post('/transactions/:transactionId/reverse', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.savings.withdraw'])] }, async (req: any, reply: any) => {
+    fastify.post('/transactions/:transactionId/reverse', { preHandler: [requireCapability(['cooperative.savings.deposit', 'cooperative.savings.withdraw', 'cooperative.members.manage'])] }, async (req: any, reply: any) => {
         try {
             const tenantId = getTenantId(req);
             const { transactionId } = req.params as { transactionId: string };

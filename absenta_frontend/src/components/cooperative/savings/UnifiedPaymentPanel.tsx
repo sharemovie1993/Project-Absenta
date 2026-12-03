@@ -24,6 +24,7 @@ import { formatIndonesianDate } from '../../../utils/cooperative/coopDocUtils';
 import type { PrintUnifiedThermalSlipData } from './savingsExportUtils';
 import { UnifiedReceiptPrintModal } from './UnifiedReceiptPrintModal';
 import { useAuthStore } from '../../../store/authStore';
+import toast from 'react-hot-toast';
 
 export interface LoanInstallmentItem {
   id: string;
@@ -492,8 +493,10 @@ export const UnifiedPaymentPanel: React.FC<UnifiedPaymentPanelProps> = React.mem
         setLastReceiptData(slipPayload);
         onSuccessTransaction?.();
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      const msg = err?.response?.data?.message || err?.message || 'Gagal memproses transaksi.';
+      toast.error(msg);
     }
   };
 
