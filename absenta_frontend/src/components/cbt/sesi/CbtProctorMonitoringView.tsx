@@ -264,6 +264,18 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     );
   }, [activeJadwal]);
 
+  // Selaras dengan SSOT backend (cbt-test-engine.service.ts):
+  // Sesi dianggap Bebas Token jika token_ujian === 'TOKENLESS', tokenless/bypass_token === true,
+  // atau sesi Remedial/Susulan yang tidak secara eksplisit menonaktifkan mode bebas token.
+  const isTokenlessSession = useMemo(() => {
+    if (!activeJadwal) return false;
+    const sec = (activeJadwal.setting_keamanan as any) || {};
+    if (activeJadwal.token_ujian === 'TOKENLESS') return true;
+    if (sec.tokenless === true || sec.bypass_token === true) return true;
+    if (isRemedialOrSusulanSession && sec.tokenless !== false && sec.bypass_token !== false) return true;
+    return false;
+  }, [activeJadwal, isRemedialOrSusulanSession]);
+
   // Mode Pra-Ujian Terkunci (Di Luar Jadwal Sesi):
   // Tidak terkunci jika panitia view, sesi remedial/susulan milik guru, environment simulasi/staging/demo/lokal, atau sudah masuk waktu ujian
   const isPraUjianLocked =
@@ -1472,7 +1484,15 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             {/* Token Ringkas Pojok Kanan Atas (Khusus Mode HP) */}
             {activeJadwal && (
               <div className="md:hidden shrink-0">
-                {isPraUjianLocked ? (
+                {isTokenlessSession ? (
+                  <div
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-black shadow-2xs"
+                    title="Mode Bebas Token: Siswa dapat langsung memulai ujian tanpa memasukkan token"
+                  >
+                    <ShieldCheck size={12} className="text-sky-600 dark:text-sky-400" />
+                    <span>Bebas Token</span>
+                  </div>
+                ) : isPraUjianLocked ? (
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-500 text-[11px] font-bold">
                     <Lock size={11} />
                     <span className="font-mono tracking-widest">••••••</span>
@@ -1565,7 +1585,22 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
         {/* Kanan: Hero Token Box (Desktop — di HP sudah dipindah ringkas ke pojok kanan atas) */}
         {activeJadwal && (
           <div className="hidden md:flex items-center gap-2 self-start md:self-center shrink-0">
-            {isPraUjianLocked ? (
+            {isTokenlessSession ? (
+              <div
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 border-2 border-sky-400/80 dark:border-sky-600 text-sky-900 dark:text-sky-100 select-none shadow-xs"
+                title="Mode Bebas Token aktif: Siswa terdaftar langsung dapat memulai ujian tanpa memasukkan token"
+              >
+                <ShieldCheck size={18} className="text-sky-600 dark:text-sky-400 shrink-0" />
+                <div className="text-left">
+                  <div className="text-[9px] uppercase font-black tracking-wider text-sky-600 dark:text-sky-400 leading-none">
+                    Mode Masuk Siswa
+                  </div>
+                  <div className="text-xs sm:text-sm font-black tracking-wide text-sky-800 dark:text-sky-200 leading-tight">
+                    BEBAS TOKEN
+                  </div>
+                </div>
+              </div>
+            ) : isPraUjianLocked ? (
               <div
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border-2 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 select-none shadow-xs"
                 title="Token ujian terkunci di luar jadwal sesi (akan dirilis saat hari pelaksanaan ujian)"

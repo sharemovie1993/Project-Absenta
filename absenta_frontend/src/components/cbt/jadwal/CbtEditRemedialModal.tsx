@@ -61,7 +61,13 @@ export const CbtEditRemedialModal: React.FC<CbtEditRemedialModalProps> = ({
       setToleransiMenit(Number(jadwal.toleransi_terlambat_menit ?? 0));
       setScorePolicy((sec.remedial_policy as RemedialScorePolicy) || 'max_kktp');
       setKktpThreshold(Number(sec.kktp_threshold ?? 75));
-      setIsTokenless(Boolean(sec.bypass_token ?? jadwal.token_ujian === 'TOKENLESS'));
+      setIsTokenless(
+        Boolean(
+          sec.tokenless ??
+          sec.bypass_token ??
+          (jadwal.token_ujian === 'TOKENLESS' || sec.is_remedial)
+        )
+      );
     }
   }, [isOpen, jadwal]);
 
@@ -91,6 +97,7 @@ export const CbtEditRemedialModal: React.FC<CbtEditRemedialModalProps> = ({
         setting_keamanan: {
           remedial_policy: scorePolicy,
           kktp_threshold: Math.min(100, Math.max(1, Math.round(kktpThreshold || 75))),
+          tokenless: isTokenless,
           bypass_token: isTokenless,
         } as any,
       });
