@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   CheckSquare, 
+  CheckCircle2,
   AlertCircle, 
   Clock, 
   Calendar, 
@@ -353,6 +354,14 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
             const isToday = item.urgency === 'TODAY';
             const isEventTask = item.urgency !== 'INFO' && (item.division === 'CBT' || item.id.startsWith('pkl_nilai_') || item.progress?.variant === 'rose');
             const isUrgentOrEvent = isCritical || isEventTask;
+            const isCompleted =
+              !isUrgentOrEvent &&
+              !isToday &&
+              (
+                (item.progress && item.progress.percent >= 100) ||
+                item.progress?.variant === 'emerald' ||
+                /^(lengkap|selesai|tuntas|terpenuhi|100%)$/i.test(String(item.badgeText || '').trim())
+              );
 
             return (
               <div
@@ -363,6 +372,8 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                     ? 'bg-rose-50/30 dark:bg-rose-950/20 border-l-4 border-l-rose-500'
                     : isToday
                     ? 'bg-amber-50/20 dark:bg-amber-950/10 border-l-4 border-l-amber-500'
+                    : isCompleted
+                    ? 'bg-emerald-50/20 dark:bg-emerald-950/10 border-l-4 border-l-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20'
                     : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
                 )}
               >
@@ -374,9 +385,11 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                       ? 'bg-rose-100/90 text-rose-600 dark:bg-rose-950/80 dark:text-rose-400 shadow-2xs'
                       : isToday
                       ? 'bg-amber-100/80 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
+                      : isCompleted
+                      ? 'bg-emerald-100/90 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400'
                       : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-400'
                   )}>
-                    <IconComp size={17} />
+                    {isCompleted ? <CheckCircle2 size={18} /> : <IconComp size={17} />}
                   </div>
 
                   {/* Area Konten: Bebas Pruning & Penuh Ruang */}
@@ -392,13 +405,16 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                         </span>
                       )}
                       <span className={cn(
-                        'text-[9.5px] font-semibold px-2 py-0.5 rounded-md',
+                        'inline-flex items-center gap-1 text-[9.5px] font-semibold px-2 py-0.5 rounded-md',
                         isUrgentOrEvent
                           ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/60'
                           : isToday
                           ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                          : isCompleted
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/70 font-bold'
                           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
                       )}>
+                        {isCompleted && <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400 shrink-0" />}
                         {item.badgeText}
                       </span>
                     </div>
@@ -414,6 +430,8 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                           'h-1.5 flex-1 rounded-full overflow-hidden',
                           isUrgentOrEvent
                             ? 'bg-rose-200/80 dark:bg-rose-950/70'
+                            : isCompleted
+                            ? 'bg-emerald-100 dark:bg-emerald-950/70'
                             : 'bg-slate-200 dark:bg-slate-700'
                         )}>
                           <div 
@@ -421,6 +439,8 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                               'h-full rounded-full transition-all',
                               isUrgentOrEvent
                                 ? 'bg-gradient-to-r from-rose-500 via-rose-600 to-red-600 shadow-xs'
+                                : isCompleted
+                                ? 'bg-emerald-500'
                                 : 'bg-indigo-600'
                             )}
                             style={{ width: `${item.progress.percent}%` }}
@@ -430,6 +450,8 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
                           'text-[9.5px] font-mono',
                           isUrgentOrEvent
                             ? 'text-rose-600 dark:text-rose-400 font-bold'
+                            : isCompleted
+                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                             : 'text-slate-400'
                         )}>
                           {item.progress.label}
