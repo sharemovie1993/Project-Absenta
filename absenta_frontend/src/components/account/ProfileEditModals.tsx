@@ -10,6 +10,7 @@ import { guruApi, siswaApi } from '@/api/academic.api';
 import type { Guru, Siswa } from '@/types/academic';
 import { SiswaOnboardingModal } from '@/components/academic/siswa/SiswaOnboardingModal';
 import { GuruForm } from '@/components/academic/guru/GuruForm';
+import { formatAllCaps, formatAutoCapitalize, formatBiodataText } from '@/utils/biodataTextFormatter';
 import {
   JENIS_KELAMIN_OPTIONS,
   AGAMA_OPTIONS,
@@ -126,11 +127,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
     mutationFn: async () => {
       if (isGuru && guruProfile?.id) {
         const payload: any = {
-          nama_guru: editNama,
+          nama_guru: formatBiodataText(editNama, 'uppercase', { trim: true }),
           nip: editKode || undefined,
           no_hp: editHp || undefined,
-          alamat: editAlamat || undefined,
-          tempat_lahir: editTempatLahir || undefined,
+          alamat: formatBiodataText(editAlamat, 'capitalize', { trim: true }) || undefined,
+          tempat_lahir: formatBiodataText(editTempatLahir, 'capitalize', { trim: true }) || undefined,
           tanggal_lahir: editLahir || undefined,
           jenis_kelamin: editJK || undefined,
           email: editEmail || undefined,
@@ -143,16 +144,16 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
         return { type: 'guru', data: res.data };
       } else if (isSiswa && siswaProfile?.id) {
         const payload: any = {
-          nama_siswa: editNama,
+          nama_siswa: formatBiodataText(editNama, 'uppercase', { trim: true }),
           nis: editKode || undefined,
           no_hp: editHp || undefined,
-          alamat: editAlamat || undefined,
+          alamat: formatBiodataText(editAlamat, 'capitalize', { trim: true }) || undefined,
           tanggal_lahir: editLahir || undefined,
           jenis_kelamin: editJK || undefined,
           nisn: editNisn || undefined,
           nik: editNik || undefined,
-          tempat_lahir: editTempatLahir || undefined,
-          dusun: editDusun || undefined,
+          tempat_lahir: formatBiodataText(editTempatLahir, 'capitalize', { trim: true }) || undefined,
+          dusun: formatBiodataText(editDusun, 'capitalize', { trim: true }) || undefined,
           kelurahan: editKelurahan || undefined,
           kecamatan: editKecamatan || undefined,
           kabupaten: editKabupaten || undefined,
@@ -161,17 +162,17 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
           rw: editRw || undefined,
           kode_pos: editKodePos || undefined,
           transportasi: editTransportasi || undefined,
-          nama_ayah: editNamaAyah || undefined,
+          nama_ayah: formatBiodataText(editNamaAyah, 'uppercase', { trim: true }) || undefined,
           nik_ayah: editNikAyah || undefined,
           pekerjaan_ayah: editPekerjaanAyah || undefined,
           pendidikan_ayah: editPendidikanAyah || undefined,
           penghasilan_ayah: editPenghasilanAyah || undefined,
-          nama_ibu: editNamaIbu || undefined,
+          nama_ibu: formatBiodataText(editNamaIbu, 'uppercase', { trim: true }) || undefined,
           nik_ibu: editNikIbu || undefined,
           pekerjaan_ibu: editPekerjaanIbu || undefined,
           pendidikan_ibu: editPendidikanIbu || undefined,
           penghasilan_ibu: editPenghasilanIbu || undefined,
-          nama_wali: editNamaWali || undefined,
+          nama_wali: formatBiodataText(editNamaWali, 'uppercase', { trim: true }) || undefined,
           hubungan_wali: editHubunganWali || undefined,
           pekerjaan_wali: editPekerjaanWali || undefined,
           penghasilan_wali: editPenghasilanWali || undefined,
@@ -290,7 +291,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <Label htmlFor="editNama">Nama Lengkap</Label>
-          <Input id="editNama" value={editNama} onChange={(e) => setEditNama(e.target.value)} />
+          <Input id="editNama" value={editNama} onChange={(e) => setEditNama(formatAllCaps(e.target.value))} className="uppercase" />
         </div>
         <div>
           <Label htmlFor="editKode">Kode</Label>
@@ -302,7 +303,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
         </div>
         <div>
           <Label htmlFor="editAlamat">Alamat</Label>
-          <Input id="editAlamat" value={editAlamat} onChange={(e) => setEditAlamat(e.target.value)} />
+          <Input id="editAlamat" value={editAlamat} onChange={(e) => setEditAlamat(formatAutoCapitalize(e.target.value))} />
         </div>
         <div>
           <Label htmlFor="editLahir">Tanggal Lahir</Label>

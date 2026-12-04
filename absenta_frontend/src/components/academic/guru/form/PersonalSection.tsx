@@ -14,6 +14,7 @@ import { SectionCard, DetailRow } from './FormShared';
 import { FieldDocumentTrigger } from '../../../documents/FieldDocumentTrigger';
 import toast from 'react-hot-toast';
 import { resolveProfilePhotoUrl } from '../../../../lib/utils';
+import { registerFormattedField } from '@/utils/biodataTextFormatter';
 
 interface PersonalSectionProps {
   register: any;
@@ -432,12 +433,12 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
                   disabled={isViewMode}
                 />
               </div>
-              <Input id="nama" {...register('nama')} placeholder="Entry Nama Lengkap..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl shadow-inner" />
+              <Input id="nama" {...registerFormattedField(register, 'nama', 'uppercase')} placeholder="Entry Nama Lengkap..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight uppercase bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl shadow-inner" />
               {errors.nama && <p className="text-[10px] font-bold text-red-500 mt-1 px-1">{errors.nama.message}</p>}
             </div>
             <div className="space-y-2 group">
               <Label htmlFor="nama_ibu_kandung" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Nama Ibu Kandung</Label>
-              <Input id="nama_ibu_kandung" {...register('nama_ibu_kandung')} placeholder="Entry Nama Ibu Kandung..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl" />
+              <Input id="nama_ibu_kandung" {...registerFormattedField(register, 'nama_ibu_kandung', 'uppercase')} placeholder="Entry Nama Ibu Kandung..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight uppercase bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl" />
             </div>
             <div className="space-y-2 group">
               <Label htmlFor="email" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Email Aktif</Label>
@@ -451,7 +452,7 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
             </div>
             <div className="space-y-2 group">
               <Label htmlFor="tempat_lahir" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Tempat Lahir</Label>
-              <Input id="tempat_lahir" {...register('tempat_lahir')} placeholder="Entry Tempat Lahir..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl" />
+              <Input id="tempat_lahir" {...registerFormattedField(register, 'tempat_lahir', 'capitalize')} placeholder="Entry Tempat Lahir..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl" />
             </div>
             <div className="space-y-2 group">
               <Label htmlFor="tanggal_lahir" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Tanggal Lahir</Label>
@@ -476,7 +477,7 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
           <SectionCard title="Domisili Pendidik (Sesuai Wilayah)" icon={MapPin}>
             <div className="md:col-span-2 space-y-2">
               <Label htmlFor="alamat" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Alamat Jalan / Kampung</Label>
-              <Textarea id="alamat" {...register('alamat')} placeholder="Jl. Raya No. 123 / Kampung Krajan..." disabled={isViewMode} rows={2} className="text-[13px] font-bold bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-blue-500/30 rounded-2xl resize-none p-4 shadow-inner" />
+              <Textarea id="alamat" {...registerFormattedField(register, 'alamat', 'capitalize')} placeholder="Jl. Raya No. 123 / Kampung Krajan..." disabled={isViewMode} rows={2} className="text-[13px] font-bold bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-blue-500/30 rounded-2xl resize-none p-4 shadow-inner" />
             </div>
 
             <div className="space-y-2 group">

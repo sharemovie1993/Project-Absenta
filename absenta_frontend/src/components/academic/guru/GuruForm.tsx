@@ -29,6 +29,7 @@ import toast from 'react-hot-toast';
 import { PersonalSection } from './form/PersonalSection';
 import { EmploymentSection } from './form/EmploymentSection';
 import { AssignmentSection } from './form/AssignmentSection';
+import { formatBiodataText } from '@/utils/biodataTextFormatter';
 
 interface GuruFormProps {
   guruId?: string;
@@ -410,12 +411,12 @@ export const GuruForm = React.memo<GuruFormProps>(({
           nik: data.nik || undefined,
           no_kk: data.no_kk || undefined,
           npwp: data.npwp || undefined,
-          nama_ibu_kandung: data.nama_ibu_kandung || undefined,
-          nama_guru: data.nama,
+          nama_ibu_kandung: formatBiodataText(data.nama_ibu_kandung, 'uppercase', { trim: true }) || undefined,
+          nama_guru: formatBiodataText(data.nama, 'uppercase', { trim: true }),
           email: data.email || undefined,
           no_hp: data.no_hp?.trim() ? data.no_hp : undefined,
-          alamat: data.alamat,
-          dusun: data.dusun || undefined,
+          alamat: formatBiodataText(data.alamat, 'capitalize', { trim: true }),
+          dusun: formatBiodataText(data.dusun, 'capitalize', { trim: true }) || undefined,
           kelurahan: data.kelurahan || undefined,
           kecamatan: data.kecamatan || undefined,
           kabupaten: data.kabupaten || undefined,
@@ -428,7 +429,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
           agama: data.agama,
           status_kepegawaian: data.status_kepegawaian,
           pendidikan_terakhir: data.pendidikan_terakhir,
-          pangkat_golongan: data.pangkat_golongan || undefined,
+          pangkat_golongan: formatBiodataText(data.pangkat_golongan, 'capitalize', { trim: true }) || undefined,
           tmt_guru: data.tmt_guru || undefined,
           no_rfid: data.rfid_tag?.trim() ? data.rfid_tag : undefined,
           max_jp: data.max_jp === '' ? undefined : Number(data.max_jp),
@@ -464,12 +465,12 @@ export const GuruForm = React.memo<GuruFormProps>(({
           nik: data.nik || undefined,
           no_kk: data.no_kk || undefined,
           npwp: data.npwp || undefined,
-          nama_ibu_kandung: data.nama_ibu_kandung || undefined,
-          nama_guru: data.nama,
+          nama_ibu_kandung: formatBiodataText(data.nama_ibu_kandung, 'uppercase', { trim: true }) || undefined,
+          nama_guru: formatBiodataText(data.nama, 'uppercase', { trim: true }),
           email: data.email || undefined,
           no_hp: data.no_hp?.trim() ? data.no_hp : '000000000',
-          alamat: data.alamat ?? '',
-          dusun: data.dusun || undefined,
+          alamat: formatBiodataText(data.alamat, 'capitalize', { trim: true }) ?? '',
+          dusun: formatBiodataText(data.dusun, 'capitalize', { trim: true }) || undefined,
           kelurahan: data.kelurahan || undefined,
           kecamatan: data.kecamatan || undefined,
           kabupaten: data.kabupaten || undefined,
@@ -482,7 +483,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
           agama: data.agama || 'ISLAM',
           status_kepegawaian: data.status_kepegawaian,
           pendidikan_terakhir: data.pendidikan_terakhir || 'S1',
-          pangkat_golongan: data.pangkat_golongan || undefined,
+          pangkat_golongan: formatBiodataText(data.pangkat_golongan, 'capitalize', { trim: true }) || undefined,
           tmt_guru: data.tmt_guru || undefined,
           no_rfid: data.rfid_tag?.trim() ? data.rfid_tag : undefined,
           max_jp: data.max_jp === '' ? undefined : Number(data.max_jp),

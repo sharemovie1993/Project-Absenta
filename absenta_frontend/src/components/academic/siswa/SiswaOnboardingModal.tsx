@@ -57,6 +57,7 @@ import {
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { formatAllCaps, formatAutoCapitalize, formatBiodataText } from '@/utils/biodataTextFormatter';
 
 // ─── Live Webcam Capture Modal Component ─────────────────────────────────────
 
@@ -552,21 +553,30 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
     const hasWali = Boolean(formData.nama_wali && String(formData.nama_wali).trim());
     const basePayload: Record<string, any> = {
       ...formData,
+      tempat_lahir: formatBiodataText(formData.tempat_lahir, 'capitalize', { trim: true }),
+      sekolah_asal: formatBiodataText(formData.sekolah_asal, 'capitalize', { trim: true }),
+      hobi: formatBiodataText(formData.hobi, 'capitalize', { trim: true }),
+      cita_cita: formatBiodataText(formData.cita_cita, 'capitalize', { trim: true }),
+      alamat: formatBiodataText(formData.alamat, 'capitalize', { trim: true }),
+      dusun: formatBiodataText(formData.dusun, 'capitalize', { trim: true }),
+      alamat_ortu: formatBiodataText(formData.alamat_ortu, 'capitalize', { trim: true }),
+      nama_ayah: formatBiodataText(formData.nama_ayah, 'uppercase', { trim: true }),
+      nama_ibu: formatBiodataText(formData.nama_ibu, 'uppercase', { trim: true }),
       tinggi_badan: formData.tinggi_badan === '' || formData.tinggi_badan === null ? null : Number(formData.tinggi_badan),
       berat_badan: formData.berat_badan === '' || formData.berat_badan === null ? null : Number(formData.berat_badan),
       anak_ke: formData.anak_ke === '' || formData.anak_ke === null ? null : Number(formData.anak_ke),
       tanggal_lahir: formData.tanggal_lahir || null,
-      nama_wali: hasWali ? String(formData.nama_wali).trim() : null,
+      nama_wali: hasWali ? formatBiodataText(formData.nama_wali, 'uppercase', { trim: true }) : null,
       nik_wali: hasWali ? (formData.nik_wali || null) : null,
       hubungan_wali: hasWali ? (formData.hubungan_wali || null) : null,
       pekerjaan_wali: hasWali ? (formData.pekerjaan_wali || null) : null,
       penghasilan_wali: hasWali ? (formData.penghasilan_wali || null) : null,
       no_hp_wali: hasWali ? (formData.no_hp_wali || null) : null,
-      kebutuhan_khusus: formData.kebutuhan_khusus?.trim() || null,
+      kebutuhan_khusus: formatBiodataText(formData.kebutuhan_khusus, 'capitalize', { trim: true }) || null,
       penerima_kps: Boolean(formData.penerima_kps),
       penerima_kip: Boolean(formData.penerima_kip),
       no_kip: formData.penerima_kip ? (formData.no_kip?.trim() || null) : null,
-      catatan: formData.catatan?.trim() || null,
+      catatan: formatBiodataText(formData.catatan, 'capitalize', { trim: true }) || null,
       lintang: formData.lintang?.trim() || null,
       bujur: formData.bujur?.trim() || null,
       koordinat:
@@ -592,7 +602,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
       delete basePayload.alasan_keluar;
     } else {
       const isPindahan = String(formData.jenis_pendaftaran || 'BARU').toUpperCase() === 'PINDAHAN';
-      basePayload.nama_siswa = formData.nama_siswa?.trim() || undefined;
+      basePayload.nama_siswa = formatBiodataText(formData.nama_siswa, 'uppercase', { trim: true }) || undefined;
       basePayload.nis = formData.nis?.trim() || undefined;
       basePayload.no_rfid = formData.no_rfid?.trim() || null;
       basePayload.email = formData.email?.trim() || undefined;
@@ -601,11 +611,11 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
       basePayload.kelas_awal_id =
         formData.kelas_awal_id || (isPindahan ? (formData.kelas_id || null) : null);
       basePayload.no_surat_pindah = isPindahan ? (formData.no_surat_pindah?.trim() || null) : null;
-      basePayload.alasan_pindah = isPindahan ? (formData.alasan_pindah?.trim() || null) : null;
+      basePayload.alasan_pindah = isPindahan ? (formatBiodataText(formData.alasan_pindah, 'capitalize', { trim: true }) || null) : null;
       basePayload.status = formData.status || 'AKTIF';
       basePayload.tanggal_masuk = formData.tanggal_masuk || null;
       basePayload.tanggal_keluar = formData.status !== 'AKTIF' ? (formData.tanggal_keluar || null) : null;
-      basePayload.alasan_keluar = formData.status !== 'AKTIF' ? (formData.alasan_keluar || null) : null;
+      basePayload.alasan_keluar = formData.status !== 'AKTIF' ? (formatBiodataText(formData.alasan_keluar, 'capitalize', { trim: true }) || null) : null;
     }
 
     return basePayload;
@@ -993,7 +1003,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           <input
                             type="text"
                             value={formData.sekolah_asal}
-                            onChange={e => setFormData({ ...formData, sekolah_asal: e.target.value })}
+                            onChange={e => setFormData({ ...formData, sekolah_asal: formatAutoCapitalize(e.target.value) })}
                             placeholder={`Contoh: ${jenjang} Negeri 2 ...`}
                             className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                           />
@@ -1028,7 +1038,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           <input
                             type="text"
                             value={formData.alasan_pindah}
-                            onChange={e => setFormData({ ...formData, alasan_pindah: e.target.value })}
+                            onChange={e => setFormData({ ...formData, alasan_pindah: formatAutoCapitalize(e.target.value) })}
                             placeholder="Contoh: Ikut Orang Tua / Pindah Domisili"
                             className="w-full h-9 px-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                           />
@@ -1068,9 +1078,9 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                       <input
                         type="text"
                         value={formData.nama_siswa}
-                        onChange={e => setFormData({ ...formData, nama_siswa: e.target.value })}
+                        onChange={e => setFormData({ ...formData, nama_siswa: formatAllCaps(e.target.value) })}
                         placeholder="Masukkan nama lengkap sesuai ijazah..."
-                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
                       />
                     </div>
 
@@ -1176,7 +1186,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           <input
                             type="text"
                             value={formData.alasan_keluar}
-                            onChange={e => setFormData({ ...formData, alasan_keluar: e.target.value })}
+                            onChange={e => setFormData({ ...formData, alasan_keluar: formatAutoCapitalize(e.target.value) })}
                             placeholder="Keterangan lulus / mutasi..."
                             className="w-full h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-800 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500 transition-all"
                           />
@@ -1315,7 +1325,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <input
                     type="text"
                     value={formData.tempat_lahir}
-                    onChange={e => setFormData({ ...formData, tempat_lahir: e.target.value })}
+                    onChange={e => setFormData({ ...formData, tempat_lahir: formatAutoCapitalize(e.target.value) })}
                     placeholder="Kota/Kabupaten kelahiran..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
@@ -1408,7 +1418,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <input
                     type="text"
                     value={formData.sekolah_asal}
-                    onChange={e => setFormData({ ...formData, sekolah_asal: e.target.value })}
+                    onChange={e => setFormData({ ...formData, sekolah_asal: formatAutoCapitalize(e.target.value) })}
                     placeholder="Contoh: SMP Negeri 1 Plered..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
@@ -1436,7 +1446,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <input
                     type="text"
                     value={formData.hobi}
-                    onChange={e => setFormData({ ...formData, hobi: e.target.value })}
+                    onChange={e => setFormData({ ...formData, hobi: formatAutoCapitalize(e.target.value) })}
                     placeholder="Contoh: Main Bola, Membaca..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
@@ -1450,7 +1460,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <input
                     type="text"
                     value={formData.cita_cita}
-                    onChange={e => setFormData({ ...formData, cita_cita: e.target.value })}
+                    onChange={e => setFormData({ ...formData, cita_cita: formatAutoCapitalize(e.target.value) })}
                     placeholder="Contoh: Ingin menjadi TNI, Dokter, Programmer..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
@@ -1470,7 +1480,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <input
                       type="text"
                       value={formData.kebutuhan_khusus}
-                      onChange={e => setFormData({ ...formData, kebutuhan_khusus: e.target.value })}
+                      onChange={e => setFormData({ ...formData, kebutuhan_khusus: formatAutoCapitalize(e.target.value) })}
                       placeholder="Kosongkan jika tidak ada (misal: Tidak Ada / Tuna Netra / dll)"
                       className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                     />
@@ -1519,7 +1529,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                       <textarea
                         rows={2}
                         value={formData.catatan}
-                        onChange={e => setFormData({ ...formData, catatan: e.target.value })}
+                        onChange={e => setFormData({ ...formData, catatan: formatAutoCapitalize(e.target.value) })}
                         placeholder="Catatan administratif, riwayat kesehatan, atau keterangan tambahan..."
                         className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none"
                       />
@@ -1596,7 +1606,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                       <input
                         type="text"
                         value={formData.ekskul_1}
-                        onChange={e => setFormData({ ...formData, ekskul_1: e.target.value })}
+                        onChange={e => setFormData({ ...formData, ekskul_1: formatAutoCapitalize(e.target.value) })}
                         placeholder="Contoh: Pramuka, PMR..."
                         className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                       />
@@ -1623,7 +1633,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                       <input
                         type="text"
                         value={formData.ekskul_2}
-                        onChange={e => setFormData({ ...formData, ekskul_2: e.target.value })}
+                        onChange={e => setFormData({ ...formData, ekskul_2: formatAutoCapitalize(e.target.value) })}
                         placeholder="Contoh: Futsal, Basket, Paskibra..."
                         className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                       />
@@ -1697,7 +1707,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <input
                       type="text"
                       value={formData.kecamatan}
-                      onChange={e => setFormData({ ...formData, kecamatan: e.target.value, kelurahan: '', kode_pos: '' })}
+                      onChange={e => setFormData({ ...formData, kecamatan: formatAutoCapitalize(e.target.value), kelurahan: '', kode_pos: '' })}
                       placeholder="Ketik nama Kecamatan..."
                       className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
                     />
@@ -1742,7 +1752,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <input
                       type="text"
                       value={formData.kelurahan}
-                      onChange={e => setFormData({ ...formData, kelurahan: e.target.value })}
+                      onChange={e => setFormData({ ...formData, kelurahan: formatAutoCapitalize(e.target.value) })}
                       placeholder="Ketik nama Kelurahan / Desa..."
                       className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
                     />
@@ -1815,7 +1825,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                 <textarea
                   rows={2}
                   value={formData.alamat}
-                  onChange={e => setFormData({ ...formData, alamat: e.target.value })}
+                  onChange={e => setFormData({ ...formData, alamat: formatAutoCapitalize(e.target.value) })}
                   placeholder="Contoh: Kp. Cihampelas No. 11 atau Jl. Merdeka No. 45..."
                   className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none"
                 />
@@ -1829,7 +1839,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <input
                     type="text"
                     value={formData.dusun}
-                    onChange={e => setFormData({ ...formData, dusun: e.target.value })}
+                    onChange={e => setFormData({ ...formData, dusun: formatAutoCapitalize(e.target.value) })}
                     placeholder="Contoh: Dusun Krajan..."
                     className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />
@@ -1960,9 +1970,9 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <input
                       type="text"
                       value={formData.nama_ayah}
-                      onChange={e => setFormData({ ...formData, nama_ayah: e.target.value })}
+                      onChange={e => setFormData({ ...formData, nama_ayah: formatAllCaps(e.target.value) })}
                       placeholder="Nama lengkap ayah..."
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -2048,9 +2058,9 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <input
                       type="text"
                       value={formData.nama_ibu}
-                      onChange={e => setFormData({ ...formData, nama_ibu: e.target.value })}
+                      onChange={e => setFormData({ ...formData, nama_ibu: formatAllCaps(e.target.value) })}
                       placeholder="Nama lengkap ibu..."
-                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                      className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -2164,7 +2174,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                         type="text"
                         value={formData.nama_wali}
                         onChange={e => {
-                          const nextNama = e.target.value;
+                          const nextNama = formatAllCaps(e.target.value);
                           if (!nextNama.trim()) {
                             setFormData({
                               ...formData,
@@ -2180,7 +2190,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           }
                         }}
                         placeholder="Nama lengkap wali (jika ada)..."
-                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs uppercase text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -2302,7 +2312,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           toast.error('Alamat siswa belum diisi');
                           return;
                         }
-                        setFormData({ ...formData, alamat_ortu: fullAddress });
+                        setFormData({ ...formData, alamat_ortu: formatAutoCapitalize(fullAddress) });
                       }}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
                     >
@@ -2312,7 +2322,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   <textarea
                     rows={2}
                     value={formData.alamat_ortu}
-                    onChange={e => setFormData({ ...formData, alamat_ortu: e.target.value })}
+                    onChange={e => setFormData({ ...formData, alamat_ortu: formatAutoCapitalize(e.target.value) })}
                     placeholder="Alamat lengkap orang tua..."
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                   />

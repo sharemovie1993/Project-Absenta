@@ -6,6 +6,7 @@ import { SearchableSelect } from '../../../ui/SearchableSelect';
 import { Controller } from 'react-hook-form';
 import { PENDIDIKAN_OPTIONS } from '../../../../api/dropdown.api';
 import { SectionCard, DetailRow } from './FormShared';
+import { registerFormattedField } from '@/utils/biodataTextFormatter';
 
 interface EmploymentSectionProps {
   register: any;
@@ -62,7 +63,7 @@ export const EmploymentSection = React.memo<EmploymentSectionProps>(({
       </div>
       <div className="space-y-2 group">
         <Label htmlFor="pangkat_golongan" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">Pangkat / Golongan</Label>
-        <Input id="pangkat_golongan" {...register('pangkat_golongan')} placeholder="misal: IV/a - Pembina" disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-emerald-500/30 transition-all rounded-xl shadow-inner" />
+        <Input id="pangkat_golongan" {...registerFormattedField(register, 'pangkat_golongan', 'capitalize')} placeholder="misal: IV/a - Pembina" disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-emerald-500/30 transition-all rounded-xl shadow-inner" />
       </div>
       <div className="space-y-2 group">
         <Label htmlFor="tmt_guru" className="text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest ml-1">TMT Guru (Terhitung Mulai Tanggal)</Label>
