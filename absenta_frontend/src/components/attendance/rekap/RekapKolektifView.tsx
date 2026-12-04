@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { 
@@ -10,6 +10,7 @@ import {
   RotateCcw, 
   Sparkles, 
   ArrowRight,
+  ArrowLeft,
   ShieldCheck,
   Calendar,
   Printer,
@@ -39,6 +40,12 @@ import { useAcademicFilter, AcademicFilterToolbar } from '@/components/common';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
 import { ViewModeSwitcher } from './RekapBulananKelasToolbar';
 import { RekapPresensiPrintModal } from './RekapPresensiPrintModal';
+
+const TrackingSiswaView = lazy(() =>
+  import('../tracking/TrackingSiswaView').then((m) => ({
+    default: m.TrackingSiswaView,
+  }))
+);
 import type { RekapBulananKelasRow, ViewMode } from './types';
 import { cn } from '@/lib/utils';
 
@@ -103,14 +110,15 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   onStudentTrackingClick,
 }) => {
   const navigate = useNavigate();
+  const [inlineTrackingTarget, setInlineTrackingTarget] = useState<{ siswaId: string; siswaNama?: string } | null>(null);
 
   const handleOpenTracking = useCallback((siswaId: string, siswaNama?: string) => {
     if (onStudentTrackingClick) {
       onStudentTrackingClick(siswaId, siswaNama);
     } else {
-      navigate(`/attendance/tracking-siswa?siswa_id=${siswaId}`);
+      setInlineTrackingTarget({ siswaId, siswaNama });
     }
-  }, [onStudentTrackingClick, navigate]);
+  }, [onStudentTrackingClick]);
   const { user } = useAuthStore();
   const { isKaprog, kaprogJurusan, isWaliKelas, walikelasKelas, isAdmin } = useCapabilities();
 
@@ -895,9 +903,54 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     </div>
   );
 
+  const inlineTrackingContent = inlineTrackingTarget ? (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setInlineTrackingTarget(null)}
+          className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 cursor-pointer shrink-0"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke Rekap</span>
+        </Button>
+        {inlineTrackingTarget.siswaNama && (
+          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 truncate">
+            {inlineTrackingTarget.siswaNama}
+          </span>
+        )}
+      </div>
+      <Suspense
+        fallback={
+          <div className="p-12 flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <Loader size="md" />
+            <span className="text-xs text-slate-500">Memuat matriks tracking presensi siswa...</span>
+          </div>
+        }
+      >
+        <TrackingSiswaView
+          hideLayout
+          hideHeader
+          hideScopeBanner
+          siswaId={inlineTrackingTarget.siswaId}
+          initialSiswaNama={inlineTrackingTarget.siswaNama}
+          kelasId={effectiveKelasId}
+          kelasNama={effectiveKelasNama}
+          jurusanId={effectiveJurusanId}
+          jurusanNama={effectiveJurusanNama}
+          tahunPelajaranId={propTpId}
+          semesterId={propSemesterId}
+          onClose={() => setInlineTrackingTarget(null)}
+        />
+      </Suspense>
+    </div>
+  ) : null;
+
   // If in Modal mode or hideLayout, render clean inline view without AcademicPageLayout
   if (isModal || hideLayout) {
-    return content;
+    return inlineTrackingContent || content;
   }
 
   return (
@@ -923,7 +976,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
       canView={true}
       hardeningModuleKey="attendance_rekap_bulanan_kelas"
     >
-      {content}
+      {inlineTrackingContent || content}
     </AcademicPageLayout>
   );
 });

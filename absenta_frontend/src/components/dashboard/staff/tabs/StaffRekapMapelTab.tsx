@@ -17,7 +17,8 @@ import {
   GraduationCap,
   Clock,
   CheckCircle2,
-  History
+  History,
+  ArrowLeft
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,11 @@ import { KbmExceptionBackfillModal } from '@/components/attendance/staging/KbmEx
 
 const Table = lazy(() => import('@/components/ui/Table').then(m => ({ default: m.Table })));
 const SearchableSelect = lazy(() => import('@/components/ui/SearchableSelect').then(m => ({ default: m.SearchableSelect })));
+const TrackingSiswaView = lazy(() =>
+  import('@/components/attendance/tracking/TrackingSiswaView').then((m) => ({
+    default: m.TrackingSiswaView,
+  }))
+);
 
 interface StaffRekapMapelTabProps {
   user?: any;
@@ -63,6 +69,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(({ user }) => {
   const navigate = useNavigate();
+  const [trackingTarget, setTrackingTarget] = useState<{ siswaId: string; siswaNama?: string } | null>(null);
 
   // Filter States
   const [bulan, setBulan] = useState<string>(toLocalMonth());
@@ -390,7 +397,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
     const NamaCell = (v: unknown, row: RekapBulananKelasRow) => (
       <button
         type="button"
-        onClick={() => navigate(`/attendance/tracking-siswa?siswa_id=${row.siswa_id}`)}
+        onClick={() => setTrackingTarget({ siswaId: row.siswa_id, siswaNama: row.nama_siswa })}
         className="group/name inline-flex items-center gap-1.5 font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline text-left cursor-pointer transition-all"
         title="Klik untuk Melacak Matriks Presensi Multi-Channel Siswa"
       >
@@ -428,7 +435,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
     const AksiCell = (_: unknown, row: RekapBulananKelasRow) => (
       <button
         type="button"
-        onClick={() => navigate(`/attendance/tracking-siswa?siswa_id=${row.siswa_id}`)}
+        onClick={() => setTrackingTarget({ siswaId: row.siswa_id, siswaNama: row.nama_siswa })}
         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60 transition-all cursor-pointer shadow-2xs"
         title="Buka Matriks Tracking Multi-Channel Siswa"
       >
@@ -506,6 +513,56 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
       { label: 'Aksi', key: 'aksi', className: 'text-center w-14', render: AksiCell },
     ];
   }, [viewMode, fullMonthDays, getDayOfWeek, navigate]);
+
+  if (trackingTarget) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2 bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setTrackingTarget(null)}
+              className="h-8 px-3 rounded-xl text-xs font-bold gap-1.5 cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke Rekap</span>
+            </Button>
+            {activeCard && (
+              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
+                {getShortSubjectName(activeCard.mapelName)} • {activeCard.kelasName}
+              </span>
+            )}
+          </div>
+          {trackingTarget.siswaNama && (
+            <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 truncate">
+              {trackingTarget.siswaNama}
+            </span>
+          )}
+        </div>
+        <Suspense
+          fallback={
+            <div className="p-12 flex flex-col items-center justify-center gap-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+              <Loader size="md" />
+              <span className="text-xs text-slate-500">Memuat matriks tracking presensi siswa...</span>
+            </div>
+          }
+        >
+          <TrackingSiswaView
+            hideLayout
+            hideHeader
+            hideScopeBanner
+            siswaId={trackingTarget.siswaId}
+            initialSiswaNama={trackingTarget.siswaNama}
+            kelasId={kelasId || undefined}
+            kelasNama={activeCard?.kelasName}
+            onClose={() => setTrackingTarget(null)}
+          />
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3.5">
@@ -806,7 +863,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
                           <td className="py-1 px-2.5 truncate">
                             <button
                               type="button"
-                              onClick={() => navigate(`/attendance/tracking-siswa?siswa_id=${row.siswa_id}`)}
+                              onClick={() => setTrackingTarget({ siswaId: row.siswa_id, siswaNama: row.nama_siswa })}
                               className="group inline-flex items-center gap-1 font-bold text-xs text-slate-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer truncate max-w-full text-left"
                               title={`Lacak presensi multi-channel: ${row.nama_siswa}`}
                             >
