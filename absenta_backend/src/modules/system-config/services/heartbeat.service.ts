@@ -378,7 +378,16 @@ export const heartbeatService = {
       }
 
       // 5. Collect all active tenants on this server (multi-tenant support)
-      let tenantList: Array<{ name: string; subdomain: string | null; activeUsers: number; lastTapped: string }> = [];
+      let tenantList: Array<{
+        name: string;
+        subdomain: string | null;
+        activeUsers: number;
+        lastTapped: string;
+        principalName?: string | null;
+        principalNip?: string | null;
+        schoolAddress?: string | null;
+        npsn?: string | null;
+      }> = [];
       let serverLabel: string | undefined = undefined;
       try {
         const tenants = await prisma.tenant.findMany({
@@ -430,11 +439,47 @@ export const heartbeatService = {
             } catch {}
           }
 
+          let schoolProfile: {
+            nama?: string | null;
+            kepala_sekolah?: string | null;
+            nip_kepala?: string | null;
+            alamat?: string | null;
+            kota?: string | null;
+            provinsi?: string | null;
+            npsn?: string | null;
+          } | null = null;
+          try {
+            schoolProfile = await prisma.sekolah.findFirst({
+              where: { tenant_id: t.id },
+              select: {
+                nama: true,
+                kepala_sekolah: true,
+                nip_kepala: true,
+                alamat: true,
+                kota: true,
+                provinsi: true,
+                npsn: true,
+              },
+            });
+          } catch {}
+
+          const fullAddress = [
+            schoolProfile?.alamat,
+            schoolProfile?.kota,
+            schoolProfile?.provinsi,
+          ]
+            .filter(Boolean)
+            .join(', ');
+
           tenantList.push({
-            name: t.name,
+            name: schoolProfile?.nama || t.name,
             subdomain: t.subdomain || null,
             activeUsers: tActiveUsers,
-            lastTapped: tLastTapped.toISOString()
+            lastTapped: tLastTapped.toISOString(),
+            principalName: schoolProfile?.kepala_sekolah || null,
+            principalNip: schoolProfile?.nip_kepala || null,
+            schoolAddress: fullAddress || null,
+            npsn: schoolProfile?.npsn || null,
           });
         }
 
