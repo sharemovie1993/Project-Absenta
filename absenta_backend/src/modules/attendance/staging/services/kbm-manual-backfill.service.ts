@@ -82,6 +82,26 @@ function parseTimeOnDateWib(dateStr: string, hhmm: string): Date {
 }
 
 export class KbmManualBackfillService {
+  // Write serialization lock per (tenantId:kelas_id:mapel_id) untuk menjamin idempotensi penuh
+  // terhadap double-click / concurrent retry agar mustahil tercipta SesiAbsensi ganda.
+  private static commitWriteLocks = new Map<string, Promise<unknown>>();
+
+  private static async withCommitLock<T>(lockKey: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.commitWriteLocks.get(lockKey) || Promise.resolve();
+    const next = prev.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    );
+    this.commitWriteLocks.set(lockKey, tail);
+    try {
+      return await next;
+    } finally {
+      if (this.commitWriteLocks.get(lockKey) === tail) {
+        this.commitWriteLocks.delete(lockKey);
+      }
+    }
+  }
   /**
    * Ambil daftar kombinasi (Kelas, Mapel) dari JadwalKBM aktif yang berhak di-backfill oleh aktor.
    * - Guru biasa: hanya kelas & mapel ampuannya (guru_id / guru_pelaksana_id).
@@ -378,6 +398,9 @@ export class KbmManualBackfillService {
       throw new Error('kelas_id, mapel_id, dan minimal 1 tanggal pertemuan wajib diisi.');
     }
 
+    const lockKey = `${tenantId}:${kelas_id}:${mapel_id}`;
+    return this.withCommitLock(lockKey, async () => {
+
     const [activeTp, activeSem, kelasRecord] = await Promise.all([
       prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
       prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
@@ -567,7 +590,7 @@ export class KbmManualBackfillService {
           }
 
           if (missingRows.length > 0) {
-            await tx.absenSiswa.createMany({ data: missingRows });
+            await tx.absenSiswa.createMany({ data: missingRows, skipDuplicates: true });
           }
 
           updatedSessions += 1;
@@ -635,7 +658,7 @@ export class KbmManualBackfillService {
           };
         });
 
-        await tx.absenSiswa.createMany({ data: rows });
+        await tx.absenSiswa.createMany({ data: rows, skipDuplicates: true });
         createdSessions += 1;
         totalAbsenRows += rows.length;
       });
@@ -651,5 +674,6 @@ export class KbmManualBackfillService {
       total_hadir: totalHadir,
       total_exceptions: totalExceptions,
     };
+    });
   }
 }
