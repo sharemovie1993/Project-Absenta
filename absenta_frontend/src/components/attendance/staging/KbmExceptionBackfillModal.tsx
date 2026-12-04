@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
@@ -160,8 +160,13 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
 
   const assignments: KbmAssignmentOption[] = assignRes?.data?.assignments || [];
 
+  const hasInitializedAssignmentRef = useRef(false);
+
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      hasInitializedAssignmentRef.current = false;
+      return;
+    }
     setStep(1);
     setExceptionMap({});
     setStudentSearch('');
@@ -169,13 +174,23 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
 
   useEffect(() => {
     if (!isOpen || assignments.length === 0) return;
-    if (defaultKelasId && defaultMapelId) {
-      const exact = assignments.find((a) => a.kelas_id === defaultKelasId && a.mapel_id === defaultMapelId);
-      if (exact) {
-        setSelectedAssignmentKey(exact.key);
-        return;
+
+    // Inisialisasi default hanya sekali saat modal dibuka agar perubahan manual dari dropdown
+    // tidak pernah tertimpa kembali oleh defaultKelasId/defaultMapelId.
+    if (!hasInitializedAssignmentRef.current) {
+      hasInitializedAssignmentRef.current = true;
+      if (defaultKelasId && defaultMapelId) {
+        const exact = assignments.find((a) => a.kelas_id === defaultKelasId && a.mapel_id === defaultMapelId);
+        if (exact) {
+          setSelectedAssignmentKey(exact.key);
+          return;
+        }
       }
+      setSelectedAssignmentKey(assignments[0].key);
+      return;
     }
+
+    // Fallback aman hanya jika key aktif tidak lagi ada dalam daftar assignments
     if (!selectedAssignmentKey || !assignments.some((a) => a.key === selectedAssignmentKey)) {
       setSelectedAssignmentKey(assignments[0].key);
     }
