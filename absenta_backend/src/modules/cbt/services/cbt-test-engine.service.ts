@@ -1531,7 +1531,36 @@ export class CbtTestEngineService {
 
     const now = new Date();
     const durasiTotalDetik = jadwal.durasi_menit * 60;
+    const tanggalMulai = new Date(jadwal.tanggal_mulai);
     const tanggalSelesai = new Date(jadwal.tanggal_selesai);
+
+    // Cari peserta eksisting terlebih dahulu untuk cek apakah sedang melanjutkan (IN_PROGRESS)
+    let peserta = await prisma.cbtPesertaUjian.findFirst({
+      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
+    });
+
+    const isRemedialOrSusulan = isRemedial || isSusulanStart;
+    const isEarlyAccessAllowed = Boolean(secStart.allow_early_start);
+    const isResumingInProgress = Boolean(peserta && peserta.status === 'IN_PROGRESS');
+
+    // Penegakan ketat jendela jadwal untuk Remedial / Susulan (meskipun status sesi ACTIVE)
+    if (isRemedialOrSusulan && !isEarlyAccessAllowed && now.getTime() < tanggalMulai.getTime()) {
+      const err: any = new Error(
+        `Sesi remedial/susulan "${mapelName}" belum dibuka sesuai jadwal yang ditentukan guru.`
+      );
+      err.statusCode = 400;
+      err.code = 'SCHEDULE_NOT_STARTED';
+      throw err;
+    }
+
+    if (isRemedialOrSusulan && !isResumingInProgress && now.getTime() >= tanggalSelesai.getTime()) {
+      const err: any = new Error(
+        `Waktu pelaksanaan sesi remedial/susulan "${mapelName}" telah berakhir.`
+      );
+      err.statusCode = 400;
+      err.code = 'SCHEDULE_EXPIRED';
+      throw err;
+    }
 
     // Hitung sisa detik menuju batas akhir jendela jadwal ujian
     const secondsUntilScheduleEnd = Math.max(0, Math.floor((tanggalSelesai.getTime() - now.getTime()) / 1000));
@@ -1551,11 +1580,6 @@ export class CbtTestEngineService {
 
     // Durasi awal: penuh jika floating, dibatasi sisa jendela jika strict
     const initialDuration = allowFloating ? durasiTotalDetik : Math.min(durasiTotalDetik, secondsUntilScheduleEnd);
-
-    // Cari atau buat record peserta ujian
-    let peserta = await prisma.cbtPesertaUjian.findFirst({
-      where: { tenant_id: tenantId, jadwal_ujian_id: jadwalId, siswa_id: siswaId },
-    });
 
     if (!peserta) {
       peserta = await prisma.cbtPesertaUjian.create({

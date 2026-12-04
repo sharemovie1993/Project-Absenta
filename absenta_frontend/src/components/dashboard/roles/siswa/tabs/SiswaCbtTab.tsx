@@ -382,22 +382,40 @@ const getPredikatMeta = (score: number) => {
 };
 
 /** Ujian yang masih bisa dikerjakan / dilanjutkan oleh siswa */
+const isRemedialNotStarted = (item: CbtStudentExamItem): boolean => {
+  if (!item.is_remedial && !item.is_susulan) return false;
+  if (!item.tanggal_mulai) return false;
+  const startMs = new Date(item.tanggal_mulai).getTime();
+  return !Number.isNaN(startMs) && Date.now() < startMs;
+};
+
+const isRemedialExpired = (item: CbtStudentExamItem): boolean => {
+  if (!item.is_remedial && !item.is_susulan) return false;
+  if (item.status_peserta === 'IN_PROGRESS') return false;
+  if (!item.tanggal_selesai) return false;
+  const endMs = new Date(item.tanggal_selesai).getTime();
+  return !Number.isNaN(endMs) && Date.now() >= endMs;
+};
+
 const isActionable = (item: CbtStudentExamItem) =>
   (item.status_jadwal === 'ACTIVE' || item.status_jadwal === 'PAUSED') &&
   item.status_peserta !== 'FINISHED' &&
-  item.status_peserta !== 'DISQUALIFIED';
+  item.status_peserta !== 'DISQUALIFIED' &&
+  !isRemedialNotStarted(item) &&
+  !isRemedialExpired(item);
 
-/** Ujian resmi yang sudah terbit namun belum dibuka pengawas */
+/** Ujian resmi yang sudah terbit namun belum dibuka pengawas (atau remedial belum masuk jam mulai) */
 const isUpcoming = (item: CbtStudentExamItem) =>
-  item.status_jadwal === 'DRAFT' &&
+  (item.status_jadwal === 'DRAFT' || (item.status_jadwal === 'ACTIVE' && isRemedialNotStarted(item))) &&
   item.status_peserta !== 'FINISHED' &&
   item.status_peserta !== 'DISQUALIFIED';
 
-/** Ujian yang sudah selesai, diskualifikasi, atau ditutup */
+/** Ujian yang sudah selesai, diskualifikasi, ditutup, atau remedial yang sudah melewati batas waktu */
 const isHistory = (item: CbtStudentExamItem) =>
   item.status_peserta === 'FINISHED' ||
   item.status_peserta === 'DISQUALIFIED' ||
-  item.status_jadwal === 'COMPLETED';
+  item.status_jadwal === 'COMPLETED' ||
+  isRemedialExpired(item);
 
 interface StatusMeta {
   label: string;

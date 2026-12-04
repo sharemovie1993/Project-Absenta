@@ -341,12 +341,19 @@ export default function CbtExamRoomPage() {
   });
 
   const activeDirectExams = useMemo(() => {
-    return (myExams || []).filter(
-      (e) =>
-        (Boolean(e.is_remedial) || Boolean(e.is_tokenless)) &&
-        e.status_jadwal === 'ACTIVE' &&
-        e.status_peserta !== 'FINISHED'
-    );
+    const nowMs = Date.now();
+    return (myExams || []).filter((e) => {
+      if (!(Boolean(e.is_remedial) || Boolean(e.is_tokenless))) return false;
+      if (e.status_jadwal !== 'ACTIVE' || e.status_peserta === 'FINISHED') return false;
+      // Patuhi jendela jadwal remedial/susulan secara ketat (kecuali siswa sedang melanjutkan IN_PROGRESS)
+      if (e.is_remedial || e.is_susulan) {
+        const startMs = e.tanggal_mulai ? new Date(e.tanggal_mulai).getTime() : NaN;
+        const endMs = e.tanggal_selesai ? new Date(e.tanggal_selesai).getTime() : NaN;
+        if (!Number.isNaN(startMs) && nowMs < startMs) return false;
+        if (e.status_peserta !== 'IN_PROGRESS' && !Number.isNaN(endMs) && nowMs >= endMs) return false;
+      }
+      return true;
+    });
   }, [myExams]);
   const hasDirectExams = activeDirectExams.length > 0;
 
