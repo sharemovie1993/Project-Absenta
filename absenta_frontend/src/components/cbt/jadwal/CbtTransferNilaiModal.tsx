@@ -290,6 +290,40 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     });
   }, [pesertaList, selectedKelasIds]);
 
+  // Kelompokkan & urutkan peserta per Kelas (natural sort A-Z) dan per Nama Siswa (A-Z)
+  const groupedFinishedPeserta = useMemo(() => {
+    const groupMap = new Map<string, typeof finishedPeserta>();
+    for (const p of finishedPeserta) {
+      const kelasName = p.Siswa?.Kelas?.nama_kelas || 'Tanpa Kelas';
+      const list = groupMap.get(kelasName) || [];
+      list.push(p);
+      groupMap.set(kelasName, list);
+    }
+
+    return Array.from(groupMap.entries())
+      .sort(([kelasA], [kelasB]) =>
+        kelasA.localeCompare(kelasB, 'id', { numeric: true, sensitivity: 'base' })
+      )
+      .map(([kelasName, items]) => ({
+        kelasName,
+        items: [...items].sort((a, b) => {
+          const nameA = (a.Siswa as any)?.nama_siswa || a.Siswa?.nama_lengkap || '';
+          const nameB = (b.Siswa as any)?.nama_siswa || b.Siswa?.nama_lengkap || '';
+          return nameA.localeCompare(nameB, 'id', { sensitivity: 'base' });
+        }),
+      }));
+  }, [finishedPeserta]);
+
+  const toggleSelectGroup = (siswaIdsInGroup: string[]) => {
+    const allChecked = siswaIdsInGroup.every((id) => selectedSiswaIds.includes(id));
+    if (allChecked) {
+      const removeSet = new Set(siswaIdsInGroup);
+      setSelectedSiswaIds((prev) => prev.filter((id) => !removeSet.has(id)));
+    } else {
+      setSelectedSiswaIds((prev) => Array.from(new Set([...prev, ...siswaIdsInGroup])));
+    }
+  };
+
   const effectiveTpId = tpId || activeTpYear?.id || activeAcademicYear?.id || '';
   const effectiveSemId = semId || activeSemester?.id || '';
 
@@ -950,7 +984,45 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
                         </td>
                       </tr>
                     ) : (
-                      finishedPeserta.map((p, idx) => {
+                      groupedFinishedPeserta.map((group) => {
+                        const groupIds = group.items.map((it) => it.siswa_id);
+                        const selectedInGroup = groupIds.filter((id) => selectedSiswaIds.includes(id)).length;
+                        const allGroupSelected = groupIds.length > 0 && selectedInGroup === groupIds.length;
+
+                        return (
+                          <React.Fragment key={group.kelasName}>
+                            {/* Header Pemisah Grup Per Kelas */}
+                            <tr
+                              onClick={() => toggleSelectGroup(groupIds)}
+                              className="bg-indigo-50/85 dark:bg-indigo-950/50 border-y border-indigo-200/80 dark:border-indigo-800/70 cursor-pointer hover:bg-indigo-100/70 dark:hover:bg-indigo-950/70 transition-colors select-none"
+                            >
+                              <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                <input
+                                  type="checkbox"
+                                  checked={allGroupSelected}
+                                  onChange={() => toggleSelectGroup(groupIds)}
+                                  className="rounded border-indigo-400 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                  title={`Pilih / Batalkan seluruh siswa kelas ${group.kelasName}`}
+                                />
+                              </td>
+                              <td colSpan={8} className="py-2 px-2">
+                                <div className="flex items-center justify-between gap-2 pr-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-black tracking-wide">
+                                      {group.kelasName}
+                                    </span>
+                                    <span className="text-[11px] font-bold text-indigo-900 dark:text-indigo-200">
+                                      {group.items.length} Siswa
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                    {selectedInGroup}/{group.items.length} dipilih
+                                  </span>
+                                </div>
+                              </td>
+                            </tr>
+
+                            {group.items.map((p, idx) => {
                         const rawVal = Number(p.nilai_akhir ?? 0);
                         const finalVal = roundInteger ? Math.round(rawVal) : Math.round(rawVal * 100) / 100;
                         const studentName = (p.Siswa as any)?.nama_siswa || p.Siswa?.nama_lengkap || 'Siswa';
@@ -1089,6 +1161,9 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
                               )}
                             </td>
                           </tr>
+                        );
+                      })}
+                          </React.Fragment>
                         );
                       })
                     )}
