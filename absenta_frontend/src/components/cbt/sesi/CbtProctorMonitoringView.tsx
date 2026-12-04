@@ -415,6 +415,49 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     onError: (err: any) => toast.error(err.response?.data?.message || 'Gagal menghapus sesi ujian'),
   });
 
+  const retakeAllMutation = useMutation({
+    mutationFn: (jadwalId: string) =>
+      cbtApi.bulkMonitoringAction({
+        jadwal_ids: [jadwalId],
+        action: 'RETAKE_ALL',
+      }),
+    onSuccess: async (res: any) => {
+      toast.success(res?.message || 'Seluruh peserta berhasil di-reset ulang dari nol ke status STANDBY.');
+      await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
+      await queryClient.invalidateQueries({ queryKey: ['my-pengawas-cbt-schedules'], exact: false, refetchType: 'all' });
+      await refetch();
+    },
+    onError: (err: any) =>
+      toast.error(err.response?.data?.message || err.message || 'Gagal mereset ulang massal seluruh peserta'),
+  });
+
+  const handleRetakeAllSession = async () => {
+    if (!activeJadwal) return;
+    const isConfirmed = await confirm({
+      title: 'Ulang Massal Seluruh Peserta dari Nol?',
+      message: (
+        <div className="space-y-2 text-xs">
+          <p className="font-bold text-slate-800 dark:text-slate-200">{activeJadwal.nama_sesi}</p>
+          <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+            Seluruh <strong>{totalPeserta} peserta</strong> pada sesi ini akan di-reset ke status{' '}
+            <strong>STANDBY</strong>. Semua jawaban tersimpan, skor/nilai, log pelanggaran, serta cache naskah soal
+            lama akan dibersihkan sehingga siswa dapat mengerjakan ulang dari nol dengan Bank Soal terbaru.
+          </p>
+          <p className="text-rose-600 dark:text-rose-400 font-semibold">
+            Tindakan ini tidak dapat dibatalkan. Pastikan sesi diaktifkan kembali (ACTIVE) jika ingin siswa mulai
+            mengerjakan.
+          </p>
+        </div>
+      ),
+      confirmText: 'Ya, Ulang Semua dari Nol',
+      cancelText: 'Batal',
+      style: 'danger',
+    });
+    if (isConfirmed) {
+      retakeAllMutation.mutate(activeJadwal.id);
+    }
+  };
+
   const handleDeleteSession = async () => {
     if (!activeJadwal) return;
     const isConfirmed = await confirm({
@@ -2033,6 +2076,20 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <RotateCw size={12} className={isLoading ? 'animate-spin text-emerald-600' : ''} />
             <span className="hidden lg:inline text-[11px] font-medium">Segarkan</span>
           </button>
+
+          {/* 7b. Ulang Massal Seluruh Peserta dari Nol (Panitia / Pengendali Remedial) */}
+          {(isPanitia || isRemedialController) && activeJadwal && totalPeserta > 0 && (
+            <button
+              type="button"
+              onClick={handleRetakeAllSession}
+              disabled={retakeAllMutation.isPending}
+              className="h-7 px-2.5 rounded-lg border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 font-bold text-xs flex items-center gap-1 cursor-pointer transition-all active:scale-95 shrink-0 shadow-2xs disabled:opacity-50"
+              title="Reset ulang seluruh peserta di sesi ini dari nol (hapus jawaban, nilai & cache soal lama)"
+            >
+              <RotateCcw size={12} className={retakeAllMutation.isPending ? 'animate-spin' : ''} />
+              <span>Ulang Semua</span>
+            </button>
+          )}
 
           {/* 8. Hapus Sesi Ujian (Panitia untuk semua sesi, Guru Mapel khusus sesi Remedial/Susulan) */}
           {(isPanitia || isRemedialController) && activeJadwal && (

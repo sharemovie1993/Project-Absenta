@@ -2552,11 +2552,12 @@ export class CbtJadwalService {
           jumlah_salah: 0,
           nilai_akhir: 0,
           log_pelanggaran_json: [],
+          metadata_perangkat: {},
         },
       });
 
       await this.invalidateScheduleCaches(tenantId, jadwals, {
-        preserveBundles: true,
+        preserveBundles: false,
         reason: 'bulk_retake_all',
       });
 
