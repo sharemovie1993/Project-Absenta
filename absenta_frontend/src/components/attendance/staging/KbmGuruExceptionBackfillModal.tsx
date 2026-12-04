@@ -130,7 +130,16 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   useEffect(() => {
     const selectable = dateCandidates.filter((d) => !d.fully_filled).map((d) => d.tanggal);
     setSelectedDates(selectable);
-    setActiveExceptionDate(selectable[0] || '');
+    setActiveExceptionDate(selectable[0] || dateCandidates[0]?.tanggal || '');
+
+    // Preload pengecualian non-hadir eksisting agar koreksi in-place langsung menampilkan status lama
+    const preloaded: Record<string, ExceptionStatus> = {};
+    for (const d of dateCandidates) {
+      for (const ex of d.existing_exceptions || []) {
+        preloaded[`${d.tanggal}::${ex.guru_id}`] = ex.status;
+      }
+    }
+    setExceptionMap(preloaded);
   }, [datesRes]);
 
   const activeDateCandidate = useMemo(
@@ -261,11 +270,17 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
 
     setIsSubmitting(true);
     try {
+      const overwriteDates = selectedDates.filter((tgl) => {
+        const cand = dateCandidates.find((d) => d.tanggal === tgl);
+        return Boolean(cand && cand.existing_absen_guru_count > 0);
+      });
+
       const res = await attendanceStagingApi.commitKbmGuruBackfill({
         dates: selectedDates,
         guru_ids: selectedGuruId ? [selectedGuruId] : undefined,
         exceptions: activeExceptionsList,
         skip_existing: true,
+        overwrite_dates: overwriteDates.length > 0 ? overwriteDates : undefined,
       });
 
       toast.success(res.message || 'Backfill kehadiran guru KBM berhasil disimpan!');
@@ -455,15 +470,22 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1">
                   {dateCandidates.map((d) => {
                     const checked = selectedDates.includes(d.tanggal);
+                    const isCorrection = d.fully_filled && checked;
                     return (
                       <button
                         key={d.tanggal}
                         type="button"
-                        disabled={d.fully_filled}
                         onClick={() => toggleDate(d.tanggal)}
-                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                        title={
                           d.fully_filled
-                            ? 'border-slate-200 bg-slate-100/80 text-slate-400 cursor-not-allowed dark:border-slate-800 dark:bg-slate-900/60'
+                            ? 'Tanggal sudah lengkap. Klik untuk memilih dan mengoreksi status kehadiran guru secara in-place.'
+                            : 'Klik untuk memilih tanggal backfill'
+                        }
+                        className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all cursor-pointer ${
+                          isCorrection
+                            ? 'border-amber-500 bg-amber-50/90 text-amber-950 shadow-2xs dark:border-amber-500 dark:bg-amber-950/40 dark:text-amber-100'
+                            : d.fully_filled
+                            ? 'border-emerald-200/80 bg-emerald-50/40 text-slate-600 hover:border-amber-400 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-slate-300'
                             : checked
                             ? 'border-indigo-500 bg-indigo-50/90 text-indigo-900 shadow-2xs dark:border-indigo-500 dark:bg-indigo-950/40 dark:text-indigo-100'
                             : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -471,7 +493,11 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                       >
                         <div className="flex w-full items-center justify-between gap-1">
                           <span className="text-[11px] font-bold">{formatDateId(d.tanggal)}</span>
-                          {d.fully_filled ? (
+                          {isCorrection ? (
+                            <span className="rounded bg-amber-500 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                              Koreksi
+                            </span>
+                          ) : d.fully_filled ? (
                             <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                               Lengkap
                             </span>
@@ -483,6 +509,8 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                           {d.total_scheduled_teachers} guru · {d.total_scheduled_jp} JP
                           {d.existing_absen_guru_count > 0 && !d.fully_filled
                             ? ` (${d.existing_absen_guru_count} ada)`
+                            : d.fully_filled && !checked
+                            ? ' · Klik koreksi'
                             : ''}
                         </span>
                       </button>

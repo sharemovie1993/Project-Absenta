@@ -267,6 +267,7 @@ export const attendanceStagingApi = {
       created_sessions: number;
       reconciled_sessions: number;
       created_absen_guru: number;
+      updated_absen_guru?: number;
       skipped_existing: number;
       total_hadir: number;
       total_exceptions: number;
@@ -296,6 +297,7 @@ export interface KbmGuruDateCandidate {
   fully_filled: boolean;
   scheduled_guru_ids: string[];
   guru_session_counts: Record<string, { sessions: number; jp: number }>;
+  existing_exceptions?: Array<{ guru_id: string; status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN' }>;
 }
 
 export interface KbmGuruBackfillException {
@@ -310,6 +312,7 @@ export interface KbmGuruBackfillPayload {
   guru_ids?: string[];
   exceptions: KbmGuruBackfillException[];
   skip_existing?: boolean;
+  overwrite_dates?: string[];
 }
 
 export interface KbmAssignmentOption {

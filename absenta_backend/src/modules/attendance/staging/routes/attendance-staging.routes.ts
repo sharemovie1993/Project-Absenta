@@ -96,10 +96,11 @@ export default async function attendanceStagingRoutes(fastify: any) {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
       const data = await KbmGuruBackfillService.commitGuruBackfill(tenantId, req.user, req.body || {});
+      const updatedPart = data.updated_absen_guru > 0 ? `, ${data.updated_absen_guru} dikoreksi` : '';
       return reply.send({
         success: true,
         data,
-        message: `Backfill Guru KBM berhasil: ${data.created_absen_guru} sesi guru diproses (${data.total_hadir} Hadir / ${data.total_jp_recorded} JP, ${data.total_exceptions} Non-Hadir).`,
+        message: `Backfill Guru KBM berhasil: ${data.created_absen_guru} sesi baru${updatedPart} (${data.total_hadir} Hadir / ${data.total_jp_recorded} JP, ${data.total_exceptions} Non-Hadir).`,
       });
     } catch (err: any) {
       return reply.status(err?.statusCode || 400).send({

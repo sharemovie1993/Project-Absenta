@@ -1,6 +1,7 @@
+import { randomUUID } from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { AttendanceStagingService } from './attendance-staging.service';
-import { resolveKbmOperationalFilter } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { cacheService } from '@/utils/cache.service';
 import type { Hari } from '@prisma/client';
@@ -15,12 +16,27 @@ const JS_DAY_TO_HARI: Hari[] = [
   'SABTU',
 ];
 
+const PLACEHOLDER_GURU_STATUSES = new Set([
+  'BELUM HADIR',
+  'BELUM_HADIR',
+  'BELUM_ABSEN',
+  'PENDING',
+  '',
+]);
+
+const NON_HADIR_GURU_STATUSES = new Set(['SAKIT', 'IZIN', 'ALPA', 'DISPEN']);
+
 export interface KbmGuruOption {
   guru_id: string;
   nama_guru: string;
   nip: string | null;
   total_slot_per_minggu: number;
   hari_list: Hari[];
+}
+
+export interface KbmGuruExistingException {
+  guru_id: string;
+  status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
 }
 
 export interface KbmGuruDateCandidate {
@@ -33,6 +49,7 @@ export interface KbmGuruDateCandidate {
   fully_filled: boolean;
   scheduled_guru_ids: string[];
   guru_session_counts: Record<string, { sessions: number; jp: number }>;
+  existing_exceptions?: KbmGuruExistingException[];
 }
 
 export interface KbmGuruBackfillException {
@@ -47,6 +64,7 @@ export interface KbmGuruBackfillPayload {
   guru_ids?: string[]; // Opsional: batasi hanya guru tertentu; kosong = semua guru terjadwal
   exceptions: KbmGuruBackfillException[];
   skip_existing?: boolean;
+  overwrite_dates?: string[]; // Tanggal eksisting yang dipilih eksplisit untuk koreksi in-place
 }
 
 interface DailyTeacherSessionBlock {
@@ -76,6 +94,10 @@ function parseTimeOnDateWib(dateStr: string, hhmm: string): Date {
   const hh = String(Math.min(23, Math.max(0, h))).padStart(2, '0');
   const mm = String(Math.min(59, Math.max(0, m))).padStart(2, '0');
   return new Date(`${dateStr}T${hh}:${mm}:00+07:00`);
+}
+
+function toWibDateStr(d: Date): string {
+  return new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function buildDailyTeacherBlocks(jadwals: any[]): {
@@ -148,9 +170,29 @@ function buildDailyTeacherBlocks(jadwals: any[]): {
 }
 
 export class KbmGuruBackfillService {
+  // Concurrency write-serialization lock per tenant untuk mencegah double-submit / race condition
+  private static commitWriteLocks = new Map<string, Promise<unknown>>();
+
+  private static async withCommitLock<T>(lockKey: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.commitWriteLocks.get(lockKey) || Promise.resolve();
+    const next = prev.then(task, task);
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    );
+    this.commitWriteLocks.set(lockKey, tail);
+    try {
+      return await next;
+    } finally {
+      if (this.commitWriteLocks.get(lockKey) === tail) {
+        this.commitWriteLocks.delete(lockKey);
+      }
+    }
+  }
+
   /**
    * Ambil daftar guru terjadwal KBM + tanggal efektif mengajar dalam rentang [start_date, end_date].
-   * Otomatis melewati hari libur kalender & PeriodeOperasionalKbm (PKL / KBM Blok / CBT).
+   * Optimasi: 1x range fetch PeriodeOperasionalKbm (zero N+1 query per hari) + preload existing_exceptions.
    */
   static async getScheduledDates(
     tenantId: string,
@@ -167,8 +209,10 @@ export class KbmGuruBackfillService {
     assertKurikulumOrAdmin(user);
 
     const { start_date, end_date, guru_id } = params;
-    const startUtc = new Date(`${String(start_date || '').slice(0, 10)}T00:00:00.000Z`);
-    const endUtc = new Date(`${String(end_date || '').slice(0, 10)}T00:00:00.000Z`);
+    const cleanStart = String(start_date || '').slice(0, 10);
+    const cleanEnd = String(end_date || '').slice(0, 10);
+    const startUtc = new Date(`${cleanStart}T00:00:00.000Z`);
+    const endUtc = new Date(`${cleanEnd}T00:00:00.000Z`);
     if (Number.isNaN(startUtc.getTime()) || Number.isNaN(endUtc.getTime()) || startUtc > endUtc) {
       throw new Error('Rentang tanggal tidak valid.');
     }
@@ -233,8 +277,9 @@ export class KbmGuruBackfillService {
       };
     }
 
-    const endInclusive = new Date(`${end_date.slice(0, 10)}T23:59:59.999Z`);
-    const [existingAbsenGuru, holidayList] = await Promise.all([
+    const endInclusive = new Date(`${cleanEnd}T23:59:59.999Z`);
+    // Parallel 1x fetch: existing AbsenGuru, libur kalender, & range PeriodeOperasionalKbm
+    const [existingAbsenGuru, holidayList, opRangeFilter] = await Promise.all([
       prisma.absenGuru.findMany({
         where: {
           tenant_id: tenantId,
@@ -248,6 +293,7 @@ export class KbmGuruBackfillService {
         },
         select: {
           guru_id: true,
+          status: true,
           SesiAbsensi: { select: { tanggal: true, kelas_id: true, mapel_id: true } },
         },
       }),
@@ -264,14 +310,29 @@ export class KbmGuruBackfillService {
             })
             .catch(() => [])
         : Promise.resolve([]),
+      resolveKbmOperationalFilterRange(tenantId, cleanStart, cleanEnd),
     ]);
 
     const existingKeys = new Set<string>();
+    const existingExceptionsByDate = new Map<string, Map<string, 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN'>>();
+
     for (const ag of existingAbsenGuru) {
       const sesiTgl = ag.SesiAbsensi?.tanggal;
       if (!sesiTgl) continue;
-      const wibDate = new Date(sesiTgl.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      const statusNorm = String(ag.status || '').trim().toUpperCase();
+      if (PLACEHOLDER_GURU_STATUSES.has(statusNorm)) continue;
+
+      const wibDate = toWibDateStr(sesiTgl);
       existingKeys.add(`${wibDate}::${ag.guru_id}::${ag.SesiAbsensi.kelas_id}::${ag.SesiAbsensi.mapel_id || ''}`);
+
+      if (NON_HADIR_GURU_STATUSES.has(statusNorm)) {
+        let mapForDate = existingExceptionsByDate.get(wibDate);
+        if (!mapForDate) {
+          mapForDate = new Map();
+          existingExceptionsByDate.set(wibDate, mapForDate);
+        }
+        mapForDate.set(ag.guru_id, statusNorm as 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN');
+      }
     }
 
     const isHolidayDate = (dateStr: string): boolean => {
@@ -299,8 +360,9 @@ export class KbmGuruBackfillService {
         continue;
       }
 
-      const opFilter = await resolveKbmOperationalFilter(tenantId, dateStr);
-      const activeBlocks = dayBlocks.filter((b) => !opFilter.checkSchedule({ kelas_id: b.kelas_id, mapel_id: b.mapel_id }).suspended);
+      const activeBlocks = dayBlocks.filter(
+        (b) => !opRangeFilter.checkScheduleOnDate(dateStr, { kelas_id: b.kelas_id, mapel_id: b.mapel_id }).suspended
+      );
       if (activeBlocks.length === 0) {
         skippedOperational += 1;
         continue;
@@ -325,6 +387,13 @@ export class KbmGuruBackfillService {
       }
 
       const scheduledGuruIds = Object.keys(guruSessionCounts);
+      const exMapForDate = existingExceptionsByDate.get(dateStr);
+      const existingExceptions: KbmGuruExistingException[] = exMapForDate
+        ? Array.from(exMapForDate.entries())
+            .filter(([gId]) => Boolean(guruSessionCounts[gId]))
+            .map(([guru_id, status]) => ({ guru_id, status }))
+        : [];
+
       dates.push({
         tanggal: dateStr,
         hari,
@@ -335,6 +404,7 @@ export class KbmGuruBackfillService {
         fully_filled: existingCount >= activeBlocks.length,
         scheduled_guru_ids: scheduledGuruIds,
         guru_session_counts: guruSessionCounts,
+        existing_exceptions: existingExceptions,
       });
     }
 
@@ -350,8 +420,10 @@ export class KbmGuruBackfillService {
 
   /**
    * Commit Backfill Kehadiran Guru KBM (Metode Pengecualian Non-Hadir S/I/A/D -> selainnya otomatis HADIR).
-   * Idempoten & rekonsiliatif: jika SesiAbsensi sudah dibuat (misal oleh backfill siswa),
-   * cukup menempelkan AbsenGuru tanpa menduplikasi SesiAbsensi.
+   * - Idempoten & Concurrency-Safe via withCommitLock per tenant + skipDuplicates.
+   * - Optimasi Bulk Read & Bulk Write (1x prefetch SesiAbsensi + AbsenGuru + range PeriodeOperasionalKbm,
+   *   lalu chunked createMany & chunked $transaction).
+   * - Mendukung koreksi in-place pada tanggal yang tercantum di `overwrite_dates` (atau saat `skip_existing: false`).
    */
   static async commitGuruBackfill(
     tenantId: string,
@@ -363,118 +435,172 @@ export class KbmGuruBackfillService {
     // 1. Wajib lolos Toggle Guard Admin
     await AttendanceStagingService.assertGuardEnabled(tenantId);
 
-    const { dates, guru_ids, exceptions = [], skip_existing = true } = payload;
+    const { dates, guru_ids, exceptions = [], skip_existing = true, overwrite_dates = [] } = payload;
     if (!Array.isArray(dates) || dates.length === 0) {
       throw new Error('Minimal 1 tanggal KBM wajib dipilih.');
-    }
-
-    const [activeTp, activeSem] = await Promise.all([
-      prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
-      prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
-    ]);
-
-    if (!activeTp || !activeSem) {
-      throw new Error('Tahun pelajaran atau semester aktif tidak ditemukan.');
-    }
-
-    const guruFilterSet = Array.isArray(guru_ids) && guru_ids.length > 0 ? new Set(guru_ids) : null;
-
-    const jadwals = await prisma.jadwalKBM.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: activeTp.id,
-        semester_id: activeSem.id,
-        jenis_kegiatan: 'KBM',
-        mapel_id: { not: null },
-      },
-      include: {
-        Guru: { select: { id: true, nama_guru: true, nip: true } },
-        GuruPelaksana: { select: { id: true, nama_guru: true, nip: true } },
-      },
-      orderBy: [{ slot_index: 'asc' }],
-    });
-
-    const { blocksByDay } = buildDailyTeacherBlocks(jadwals);
-
-    // Index pengecualian non-hadir per (tanggal::guru_id)
-    const exceptionMap = new Map<string, { status: string; catatan?: string }>();
-    for (const ex of exceptions) {
-      const cleanTgl = String(ex.tanggal || '').slice(0, 10);
-      const cleanStatus = String(ex.status || '').toUpperCase();
-      if (cleanTgl && ex.guru_id && ['SAKIT', 'IZIN', 'ALPA', 'DISPEN'].includes(cleanStatus)) {
-        exceptionMap.set(`${cleanTgl}::${ex.guru_id}`, {
-          status: cleanStatus,
-          catatan: ex.catatan,
-        });
-      }
     }
 
     const uniqueDates = Array.from(
       new Set(dates.map((d) => String(d).slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))
     ).sort();
 
-    let createdSessions = 0;
-    let reconciledSessions = 0;
-    let createdAbsenGuru = 0;
-    let skippedExisting = 0;
-    let totalHadir = 0;
-    let totalExceptions = 0;
-    let totalJpRecorded = 0;
+    if (uniqueDates.length === 0) {
+      throw new Error('Minimal 1 tanggal KBM valid wajib dipilih.');
+    }
 
-    for (const dateStr of uniqueDates) {
-      const hari = JS_DAY_TO_HARI[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
-      const dayBlocks = blocksByDay.get(hari) || [];
-      if (dayBlocks.length === 0) continue;
+    const overwriteDateSet = new Set(
+      (overwrite_dates || []).map((d) => String(d).slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    );
 
-      const opFilter = await resolveKbmOperationalFilter(tenantId, dateStr);
-      const dayStart = new Date(`${dateStr}T00:00:00+07:00`);
-      const dayEnd = new Date(`${dateStr}T23:59:59+07:00`);
+    return this.withCommitLock(`guru-backfill:${tenantId}`, async () => {
+      const [activeTp, activeSem] = await Promise.all([
+        prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+        prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+      ]);
 
-      for (const block of dayBlocks) {
-        if (guruFilterSet && !guruFilterSet.has(block.guru_id)) continue;
-        if (opFilter.checkSchedule({ kelas_id: block.kelas_id, mapel_id: block.mapel_id }).suspended) {
-          continue;
-        }
+      if (!activeTp || !activeSem) {
+        throw new Error('Tahun pelajaran atau semester aktif tidak ditemukan.');
+      }
 
-        const ex = exceptionMap.get(`${dateStr}::${block.guru_id}`);
-        const finalStatus = ex ? ex.status : 'HADIR';
-        const waktuMulai = parseTimeOnDateWib(dateStr, block.jam_mulai);
-        const waktuSelesai = parseTimeOnDateWib(dateStr, block.jam_selesai);
+      const guruFilterSet = Array.isArray(guru_ids) && guru_ids.length > 0 ? new Set(guru_ids) : null;
 
-        // Cek apakah SesiAbsensi untuk (kelas, mapel, tanggal) sudah ada
-        const existingSesi = await prisma.sesiAbsensi.findFirst({
+      const minDate = uniqueDates[0];
+      const maxDate = uniqueDates[uniqueDates.length - 1];
+      const rangeStart = new Date(`${minDate}T00:00:00+07:00`);
+      const rangeEnd = new Date(`${maxDate}T23:59:59+07:00`);
+
+      // Parallel 1x bulk prefetch: JadwalKBM, range PeriodeOperasionalKbm, & SesiAbsensi+AbsenGuru eksisting
+      const [jadwals, opRangeFilter, existingSessions] = await Promise.all([
+        prisma.jadwalKBM.findMany({
           where: {
             tenant_id: tenantId,
-            kelas_id: block.kelas_id,
-            mapel_id: block.mapel_id,
+            tahun_pelajaran_id: activeTp.id,
+            semester_id: activeSem.id,
             jenis_kegiatan: 'KBM',
-            tanggal: { gte: dayStart, lte: dayEnd },
+            mapel_id: { not: null },
           },
-          select: { id: true, slot_kbm: true },
-        });
-
-        if (existingSesi) {
-          const existingAg = await prisma.absenGuru.findUnique({
-            where: {
-              sesi_id_guru_id: {
-                sesi_id: existingSesi.id,
-                guru_id: block.guru_id,
-              },
+          include: {
+            Guru: { select: { id: true, nama_guru: true, nip: true } },
+            GuruPelaksana: { select: { id: true, nama_guru: true, nip: true } },
+          },
+          orderBy: [{ slot_index: 'asc' }],
+        }),
+        resolveKbmOperationalFilterRange(tenantId, minDate, maxDate),
+        prisma.sesiAbsensi.findMany({
+          where: {
+            tenant_id: tenantId,
+            jenis_kegiatan: 'KBM',
+            tanggal: { gte: rangeStart, lte: rangeEnd },
+          },
+          select: {
+            id: true,
+            kelas_id: true,
+            mapel_id: true,
+            tanggal: true,
+            slot_kbm: true,
+            AbsenGuru: {
+              select: { id: true, guru_id: true, status: true },
             },
-            select: { id: true, status: true },
+          },
+        }),
+      ]);
+
+      const { blocksByDay } = buildDailyTeacherBlocks(jadwals);
+
+      // Index SesiAbsensi eksisting per (wibDate::kelas_id::mapel_id)
+      const existingSesiMap = new Map<
+        string,
+        {
+          id: string;
+          slot_kbm: number | null;
+          absenByGuru: Map<string, { id: string; status: string }>;
+        }
+      >();
+
+      for (const sesi of existingSessions) {
+        if (!sesi.tanggal || !sesi.kelas_id) continue;
+        const wibDate = toWibDateStr(sesi.tanggal);
+        const key = `${wibDate}::${sesi.kelas_id}::${sesi.mapel_id || ''}`;
+        if (!existingSesiMap.has(key)) {
+          const absenByGuru = new Map<string, { id: string; status: string }>();
+          for (const ag of sesi.AbsenGuru || []) {
+            absenByGuru.set(ag.guru_id, { id: ag.id, status: ag.status });
+          }
+          existingSesiMap.set(key, {
+            id: sesi.id,
+            slot_kbm: sesi.slot_kbm ?? null,
+            absenByGuru,
           });
+        }
+      }
 
-          const existingStatusNorm = String(existingAg?.status || '').trim().toUpperCase();
-          const isPlaceholderStatus = ['BELUM HADIR', 'BELUM_HADIR', 'BELUM_ABSEN', 'PENDING', ''].includes(existingStatusNorm);
+      // Index pengecualian non-hadir per (tanggal::guru_id)
+      const exceptionMap = new Map<string, { status: string; catatan?: string }>();
+      for (const ex of exceptions) {
+        const cleanTgl = String(ex.tanggal || '').slice(0, 10);
+        const cleanStatus = String(ex.status || '').toUpperCase();
+        if (cleanTgl && ex.guru_id && NON_HADIR_GURU_STATUSES.has(cleanStatus)) {
+          exceptionMap.set(`${cleanTgl}::${ex.guru_id}`, {
+            status: cleanStatus,
+            catatan: ex.catatan,
+          });
+        }
+      }
 
-          if (existingAg && !isPlaceholderStatus && skip_existing) {
-            skippedExisting += 1;
+      let createdSessions = 0;
+      let reconciledSessions = 0;
+      let createdAbsenGuru = 0;
+      let updatedAbsenGuru = 0;
+      let skippedExisting = 0;
+      let totalHadir = 0;
+      let totalExceptions = 0;
+      let totalJpRecorded = 0;
+
+      const newSesiRows: any[] = [];
+      const newAbsenGuruRows: any[] = [];
+      const sesiUpdateOps: Array<{ id: string; data: any }> = [];
+      const absenGuruUpdateOps: Array<{ id: string; data: any }> = [];
+
+      for (const dateStr of uniqueDates) {
+        const hari = JS_DAY_TO_HARI[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
+        const dayBlocks = blocksByDay.get(hari) || [];
+        if (dayBlocks.length === 0) continue;
+
+        const allowOverwriteThisDate = !skip_existing || overwriteDateSet.has(dateStr);
+
+        for (const block of dayBlocks) {
+          if (guruFilterSet && !guruFilterSet.has(block.guru_id)) continue;
+          if (
+            opRangeFilter.checkScheduleOnDate(dateStr, {
+              kelas_id: block.kelas_id,
+              mapel_id: block.mapel_id,
+            }).suspended
+          ) {
             continue;
           }
 
-          await prisma.$transaction(async (tx) => {
-            await tx.sesiAbsensi.update({
-              where: { id: existingSesi.id },
+          const ex = exceptionMap.get(`${dateStr}::${block.guru_id}`);
+          const finalStatus = ex ? ex.status : 'HADIR';
+          const waktuMulai = parseTimeOnDateWib(dateStr, block.jam_mulai);
+          const waktuSelesai = parseTimeOnDateWib(dateStr, block.jam_selesai);
+          const catatanText =
+            ex?.catatan || (ex ? 'Backfill Guru KBM Kurikulum (Pengecualian)' : 'Backfill Guru KBM Kurikulum');
+
+          const sesiKey = `${dateStr}::${block.kelas_id}::${block.mapel_id}`;
+          const existingSesi = existingSesiMap.get(sesiKey);
+
+          if (existingSesi) {
+            const existingAg = existingSesi.absenByGuru.get(block.guru_id);
+            const existingStatusNorm = String(existingAg?.status || '').trim().toUpperCase();
+            const isPlaceholderStatus = PLACEHOLDER_GURU_STATUSES.has(existingStatusNorm);
+
+            if (existingAg && !isPlaceholderStatus && !allowOverwriteThisDate) {
+              skippedExisting += 1;
+              continue;
+            }
+
+            sesiUpdateOps.push({
+              id: existingSesi.id,
               data: {
                 ...(existingSesi.slot_kbm ? {} : { slot_kbm: block.slot_count }),
                 status: finalStatus === 'HADIR' ? 'SELESAI' : 'BATAL',
@@ -482,99 +608,129 @@ export class KbmGuruBackfillService {
             });
 
             if (existingAg) {
-              await tx.absenGuru.update({
-                where: { id: existingAg.id },
+              absenGuruUpdateOps.push({
+                id: existingAg.id,
                 data: {
                   status: finalStatus,
                   waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
-                  catatan: ex?.catatan || (ex ? 'Backfill Guru KBM Kurikulum (Pengecualian)' : 'Backfill Guru KBM Kurikulum'),
+                  catatan: catatanText,
                 },
               });
+              updatedAbsenGuru += 1;
             } else {
-              await tx.absenGuru.create({
-                data: {
-                  tenant_id: tenantId,
-                  sesi_id: existingSesi.id,
-                  guru_id: block.guru_id,
-                  status: finalStatus,
-                  waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
-                  tahun_pelajaran_id: activeTp.id,
-                  semester_id: activeSem.id,
-                  catatan: ex?.catatan || (ex ? 'Backfill Guru KBM Kurikulum (Pengecualian)' : 'Backfill Guru KBM Kurikulum'),
-                },
-              });
-            }
-          });
-
-          reconciledSessions += 1;
-          createdAbsenGuru += 1;
-        } else {
-          await prisma.$transaction(async (tx) => {
-            const sesi = await tx.sesiAbsensi.create({
-              data: {
+              newAbsenGuruRows.push({
                 tenant_id: tenantId,
-                guru_id: block.guru_id,
-                guru_pelaksana_id: block.guru_id,
-                kelas_id: block.kelas_id,
-                mapel_id: block.mapel_id,
-                semester_id: activeSem.id,
-                tahun_pelajaran_id: activeTp.id,
-                tanggal: waktuMulai,
-                waktu_mulai: waktuMulai,
-                waktu_selesai: waktuSelesai,
-                jenis_kegiatan: 'KBM',
-                slot_kbm: block.slot_count,
-                status: finalStatus === 'HADIR' ? 'SELESAI' : 'BATAL',
-                sumber_sesi: 'MANUAL',
-                jadwal_kbm_id: block.jadwal_kbm_id,
-                keterangan:
-                  finalStatus === 'HADIR'
-                    ? 'Backfill Kehadiran Guru KBM (Kurikulum)'
-                    : `Backfill Kehadiran Guru KBM — ${finalStatus} (Kurikulum)`,
-              },
-              select: { id: true },
-            });
-
-            await tx.absenGuru.create({
-              data: {
-                tenant_id: tenantId,
-                sesi_id: sesi.id,
+                sesi_id: existingSesi.id,
                 guru_id: block.guru_id,
                 status: finalStatus,
                 waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
                 tahun_pelajaran_id: activeTp.id,
                 semester_id: activeSem.id,
-                catatan: ex?.catatan || (ex ? 'Backfill Guru KBM Kurikulum (Pengecualian)' : 'Backfill Guru KBM Kurikulum'),
-              },
+                catatan: catatanText,
+              });
+              createdAbsenGuru += 1;
+            }
+
+            reconciledSessions += 1;
+          } else {
+            const newSesiId = randomUUID();
+            newSesiRows.push({
+              id: newSesiId,
+              tenant_id: tenantId,
+              guru_id: block.guru_id,
+              guru_pelaksana_id: block.guru_id,
+              kelas_id: block.kelas_id,
+              mapel_id: block.mapel_id,
+              semester_id: activeSem.id,
+              tahun_pelajaran_id: activeTp.id,
+              tanggal: waktuMulai,
+              waktu_mulai: waktuMulai,
+              waktu_selesai: waktuSelesai,
+              jenis_kegiatan: 'KBM',
+              slot_kbm: block.slot_count,
+              status: finalStatus === 'HADIR' ? 'SELESAI' : 'BATAL',
+              sumber_sesi: 'MANUAL',
+              jadwal_kbm_id: block.jadwal_kbm_id,
+              keterangan:
+                finalStatus === 'HADIR'
+                  ? 'Backfill Kehadiran Guru KBM (Kurikulum)'
+                  : `Backfill Kehadiran Guru KBM — ${finalStatus} (Kurikulum)`,
             });
-          });
 
-          createdSessions += 1;
-          createdAbsenGuru += 1;
-        }
+            newAbsenGuruRows.push({
+              tenant_id: tenantId,
+              sesi_id: newSesiId,
+              guru_id: block.guru_id,
+              status: finalStatus,
+              waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
+              tahun_pelajaran_id: activeTp.id,
+              semester_id: activeSem.id,
+              catatan: catatanText,
+            });
 
-        if (ex) {
-          totalExceptions += 1;
-        } else {
-          totalHadir += 1;
-          totalJpRecorded += block.slot_count;
+            // Catat ke map agar mustahil ada blok duplikat di hari yang sama
+            existingSesiMap.set(sesiKey, {
+              id: newSesiId,
+              slot_kbm: block.slot_count,
+              absenByGuru: new Map([[block.guru_id, { id: 'pending', status: finalStatus }]]),
+            });
+
+            createdSessions += 1;
+            createdAbsenGuru += 1;
+          }
+
+          if (ex) {
+            totalExceptions += 1;
+          } else {
+            totalHadir += 1;
+            totalJpRecorded += block.slot_count;
+          }
         }
       }
-    }
 
-    await Promise.all([
-      cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => null),
-      cacheService.deletePattern(`academic:${tenantId}:rekap_kbm_guru:*`).catch(() => null),
-    ]);
+      // Bulk Write: SesiAbsensi baru -> AbsenGuru baru -> Chunked Update eksisting
+      const CREATE_CHUNK = 500;
+      const UPDATE_CHUNK = 100;
 
-    return {
-      created_sessions: createdSessions,
-      reconciled_sessions: reconciledSessions,
-      created_absen_guru: createdAbsenGuru,
-      skipped_existing: skippedExisting,
-      total_hadir: totalHadir,
-      total_exceptions: totalExceptions,
-      total_jp_recorded: totalJpRecorded,
-    };
+      for (let i = 0; i < newSesiRows.length; i += CREATE_CHUNK) {
+        await prisma.sesiAbsensi.createMany({
+          data: newSesiRows.slice(i, i + CREATE_CHUNK),
+          skipDuplicates: true,
+        });
+      }
+
+      for (let i = 0; i < newAbsenGuruRows.length; i += CREATE_CHUNK) {
+        await prisma.absenGuru.createMany({
+          data: newAbsenGuruRows.slice(i, i + CREATE_CHUNK),
+          skipDuplicates: true,
+        });
+      }
+
+      if (sesiUpdateOps.length > 0 || absenGuruUpdateOps.length > 0) {
+        const allUpdates = [
+          ...sesiUpdateOps.map((op) => prisma.sesiAbsensi.update({ where: { id: op.id }, data: op.data })),
+          ...absenGuruUpdateOps.map((op) => prisma.absenGuru.update({ where: { id: op.id }, data: op.data })),
+        ];
+        for (let i = 0; i < allUpdates.length; i += UPDATE_CHUNK) {
+          await prisma.$transaction(allUpdates.slice(i, i + UPDATE_CHUNK));
+        }
+      }
+
+      await Promise.all([
+        cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => null),
+        cacheService.deletePattern(`academic:${tenantId}:rekap_kbm_guru:*`).catch(() => null),
+      ]);
+
+      return {
+        created_sessions: createdSessions,
+        reconciled_sessions: reconciledSessions,
+        created_absen_guru: createdAbsenGuru,
+        updated_absen_guru: updatedAbsenGuru,
+        skipped_existing: skippedExisting,
+        total_hadir: totalHadir,
+        total_exceptions: totalExceptions,
+        total_jp_recorded: totalJpRecorded,
+      };
+    });
   }
 }

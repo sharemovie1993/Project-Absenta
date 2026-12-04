@@ -1,7 +1,7 @@
 import { KbmGuruBackfillService } from '../kbm-guru-backfill.service';
 import { AttendanceStagingService } from '../attendance-staging.service';
 import { prisma } from '@/utils/prisma';
-import { resolveKbmOperationalFilter } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { cacheService } from '@/utils/cache.service';
 
@@ -10,15 +10,15 @@ jest.mock('@/utils/prisma', () => ({
     tahunPelajaran: { findFirst: jest.fn() },
     semester: { findFirst: jest.fn() },
     jadwalKBM: { findMany: jest.fn() },
-    sesiAbsensi: { findFirst: jest.fn() },
-    absenGuru: { findUnique: jest.fn(), findMany: jest.fn() },
+    sesiAbsensi: { findMany: jest.fn(), createMany: jest.fn(), update: jest.fn() },
+    absenGuru: { findMany: jest.fn(), createMany: jest.fn(), update: jest.fn() },
     $transaction: jest.fn(),
   },
 }));
 
 jest.mock('@/modules/attendance/helpers/kbm-operational-period.helper', () => ({
-  resolveKbmOperationalFilter: jest.fn().mockResolvedValue({
-    checkSchedule: () => ({ suspended: false }),
+  resolveKbmOperationalFilterRange: jest.fn().mockResolvedValue({
+    checkScheduleOnDate: () => ({ suspended: false }),
   }),
 }));
 
@@ -41,9 +41,16 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (resolveKbmOperationalFilter as jest.Mock).mockResolvedValue({
-      checkSchedule: () => ({ suspended: false }),
+    (resolveKbmOperationalFilterRange as jest.Mock).mockResolvedValue({
+      checkScheduleOnDate: () => ({ suspended: false }),
     });
+    (prisma.sesiAbsensi.createMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (prisma.absenGuru.createMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (prisma.sesiAbsensi.update as jest.Mock).mockImplementation((args: any) => args);
+    (prisma.absenGuru.update as jest.Mock).mockImplementation((args: any) => args);
+    (prisma.$transaction as jest.Mock).mockImplementation(async (ops: any) =>
+      Array.isArray(ops) ? ops : ops(prisma)
+    );
   });
 
   it('rejects with 403 when invoked by a regular GURU (non-Kurikulum/Admin)', async () => {
@@ -70,7 +77,7 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
     ).rejects.toMatchObject({ code: 'STAGING_GUARD_LOCKED' });
   });
 
-  it('reconciles existing SesiAbsensi without duplication, records HADIR vs SAKIT exceptions, and invalidates caches', async () => {
+  it('reconciles existing SesiAbsensi via bulk writes, records HADIR vs SAKIT exceptions, and invalidates caches', async () => {
     jest.spyOn(AttendanceStagingService, 'assertGuardEnabled').mockResolvedValueOnce(undefined);
     (prisma.tahunPelajaran.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'tp-1' });
     (prisma.semester.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'sem-1' });
@@ -117,21 +124,16 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
 
     // Block 1 (guru-1): SesiAbsensi already exists (e.g. from student backfill) without AbsenGuru
     // Block 2 (guru-2): SesiAbsensi does not exist yet
-    (prisma.sesiAbsensi.findFirst as jest.Mock)
-      .mockResolvedValueOnce({ id: 'sesi-existing-1', slot_kbm: null })
-      .mockResolvedValueOnce(null);
-    (prisma.absenGuru.findUnique as jest.Mock).mockResolvedValueOnce(null);
-
-    const txSesiCreate = jest.fn().mockResolvedValue({ id: 'sesi-new-2' });
-    const txSesiUpdate = jest.fn().mockResolvedValue({});
-    const txAgCreate = jest.fn().mockResolvedValue({});
-
-    (prisma.$transaction as jest.Mock).mockImplementation(async (cb: any) =>
-      cb({
-        sesiAbsensi: { create: txSesiCreate, update: txSesiUpdate },
-        absenGuru: { create: txAgCreate, update: jest.fn() },
-      })
-    );
+    (prisma.sesiAbsensi.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'sesi-existing-1',
+        kelas_id: 'kls-1',
+        mapel_id: 'mpl-1',
+        tanggal: new Date('2026-08-10T07:30:00+07:00'),
+        slot_kbm: null,
+        AbsenGuru: [],
+      },
+    ]);
 
     const res = await KbmGuruBackfillService.commitGuruBackfill(tenantId, kurikulumUser, {
       dates: ['2026-08-10'],
@@ -143,24 +145,78 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
       created_sessions: 1,
       reconciled_sessions: 1,
       created_absen_guru: 2,
+      updated_absen_guru: 0,
       skipped_existing: 0,
       total_hadir: 1,
       total_exceptions: 1,
       total_jp_recorded: 2,
     });
 
-    // Block 1 updated existing sesi's slot_kbm=2 & status=SELESAI & attached AbsenGuru HADIR
-    expect(txSesiUpdate).toHaveBeenCalledWith({
+    // Block 1 updated existing sesi's slot_kbm=2 & status=SELESAI
+    expect(prisma.sesiAbsensi.update).toHaveBeenCalledWith({
       where: { id: 'sesi-existing-1' },
       data: { slot_kbm: 2, status: 'SELESAI' },
     });
-    expect(txAgCreate.mock.calls[0][0].data.status).toBe('HADIR');
 
-    // Block 2 created SesiAbsensi with status BATAL (teacher was SAKIT) & AbsenGuru SAKIT
-    expect(txSesiCreate.mock.calls[0][0].data.status).toBe('BATAL');
-    expect(txAgCreate.mock.calls[1][0].data.status).toBe('SAKIT');
+    // Block 2 created SesiAbsensi with status BATAL via bulk createMany
+    const sesiCreateArgs = (prisma.sesiAbsensi.createMany as jest.Mock).mock.calls[0][0];
+    expect(sesiCreateArgs.skipDuplicates).toBe(true);
+    expect(sesiCreateArgs.data).toHaveLength(1);
+    expect(sesiCreateArgs.data[0].status).toBe('BATAL');
+
+    // Both AbsenGuru rows created via bulk createMany (1 HADIR + 1 SAKIT)
+    const agCreateArgs = (prisma.absenGuru.createMany as jest.Mock).mock.calls[0][0];
+    expect(agCreateArgs.skipDuplicates).toBe(true);
+    expect(agCreateArgs.data).toHaveLength(2);
+    expect(agCreateArgs.data.map((r: any) => r.status)).toEqual(['HADIR', 'SAKIT']);
 
     expect(cacheInvalidationService.invalidateAttendanceCache).toHaveBeenCalledWith(tenantId);
     expect(cacheService.deletePattern).toHaveBeenCalledWith(`academic:${tenantId}:rekap_kbm_guru:*`);
+  });
+
+  it('supports in-place correction when date is listed in overwrite_dates', async () => {
+    jest.spyOn(AttendanceStagingService, 'assertGuardEnabled').mockResolvedValueOnce(undefined);
+    (prisma.tahunPelajaran.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'tp-1' });
+    (prisma.semester.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'sem-1' });
+    (prisma.jadwalKBM.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'jdw-1',
+        hari: 'SENIN',
+        guru_id: 'guru-1',
+        guru_pelaksana_id: null,
+        kelas_id: 'kls-1',
+        mapel_id: 'mpl-1',
+        jam_mulai: '07:30',
+        jam_selesai: '09:00',
+        Guru: { id: 'guru-1', nama_guru: 'Bu Ani', nip: '111' },
+        GuruPelaksana: null,
+      },
+    ]);
+    (prisma.sesiAbsensi.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'sesi-existing-1',
+        kelas_id: 'kls-1',
+        mapel_id: 'mpl-1',
+        tanggal: new Date('2026-08-10T07:30:00+07:00'),
+        slot_kbm: 1,
+        AbsenGuru: [{ id: 'ag-1', guru_id: 'guru-1', status: 'HADIR' }],
+      },
+    ]);
+
+    const res = await KbmGuruBackfillService.commitGuruBackfill(tenantId, kurikulumUser, {
+      dates: ['2026-08-10'],
+      overwrite_dates: ['2026-08-10'],
+      exceptions: [{ tanggal: '2026-08-10', guru_id: 'guru-1', status: 'IZIN' }],
+      skip_existing: true,
+    });
+
+    expect(res.updated_absen_guru).toBe(1);
+    expect(res.skipped_existing).toBe(0);
+    expect(prisma.absenGuru.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'ag-1' },
+        data: expect.objectContaining({ status: 'IZIN' }),
+      })
+    );
   });
 });
