@@ -2679,36 +2679,46 @@ export class CbtJadwalService {
 
     const existingMap = new Map(existingGrades.map((g) => [g.siswa_id, g]));
 
-    // Pastikan SiswaAkademik ter-snapshot untuk periode tujuan
+    // Pastikan SiswaAkademik ter-snapshot secara BULK (1x findMany + 1x createMany, nol N+1 connection spike!)
     const saMap = new Map<string, string>();
     const pesertaWithKelas = pesertaList.filter((p) => Boolean(p.Siswa?.kelas_id));
     if (pesertaWithKelas.length > 0) {
-      const saRecords = await Promise.all(
-        pesertaWithKelas.map((p) =>
-          prisma.siswaAkademik.upsert({
-            where: {
-              siswa_id_tahun_pelajaran_id_semester_id: {
-                siswa_id: p.siswa_id,
-                tahun_pelajaran_id: effectiveTpId,
-                semester_id: effectiveSemId,
-              },
-            },
-            create: {
-              siswa_id: p.siswa_id,
-              kelas_id: p.Siswa!.kelas_id!,
-              tahun_pelajaran_id: effectiveTpId,
-              semester_id: effectiveSemId,
-              status: 'AKTIF',
-            },
-            update: {
-              kelas_id: p.Siswa!.kelas_id!,
-              status: 'AKTIF',
-            },
-            select: { id: true, siswa_id: true },
-          })
-        )
-      );
-      saRecords.forEach((sa) => saMap.set(sa.siswa_id, sa.id));
+      const targetSiswaIds = Array.from(new Set(pesertaWithKelas.map((p) => p.siswa_id)));
+      const existingSa = await prisma.siswaAkademik.findMany({
+        where: {
+          siswa_id: { in: targetSiswaIds },
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        },
+        select: { id: true, siswa_id: true },
+      });
+      existingSa.forEach((sa) => saMap.set(sa.siswa_id, sa.id));
+
+      const missingSaPayload = pesertaWithKelas
+        .filter((p) => !saMap.has(p.siswa_id))
+        .map((p) => ({
+          siswa_id: p.siswa_id,
+          kelas_id: p.Siswa!.kelas_id!,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: 'AKTIF' as const,
+        }));
+
+      if (missingSaPayload.length > 0) {
+        await prisma.siswaAkademik.createMany({
+          data: missingSaPayload,
+          skipDuplicates: true,
+        });
+        const createdSa = await prisma.siswaAkademik.findMany({
+          where: {
+            siswa_id: { in: missingSaPayload.map((m) => m.siswa_id) },
+            tahun_pelajaran_id: effectiveTpId,
+            semester_id: effectiveSemId,
+          },
+          select: { id: true, siswa_id: true },
+        });
+        createdSa.forEach((sa) => saMap.set(sa.siswa_id, sa.id));
+      }
     }
 
     const operations: Prisma.PrismaPromise<any>[] = [];
@@ -2816,7 +2826,10 @@ export class CbtJadwalService {
     }
 
     if (operations.length > 0) {
-      await prisma.$transaction(operations);
+      const TX_CHUNK_SIZE = 100;
+      for (let i = 0; i < operations.length; i += TX_CHUNK_SIZE) {
+        await prisma.$transaction(operations.slice(i, i + TX_CHUNK_SIZE));
+      }
       void cacheInvalidationService.invalidateRaporCache(tenantId);
     }
 
@@ -2999,7 +3012,10 @@ export class CbtJadwalService {
     }
 
     if (operations.length > 0) {
-      await prisma.$transaction(operations);
+      const TX_CHUNK_SIZE = 100;
+      for (let i = 0; i < operations.length; i += TX_CHUNK_SIZE) {
+        await prisma.$transaction(operations.slice(i, i + TX_CHUNK_SIZE));
+      }
       void cacheInvalidationService.invalidateRaporCache(tenantId);
     }
 
