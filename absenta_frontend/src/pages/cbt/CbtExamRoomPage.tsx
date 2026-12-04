@@ -291,8 +291,24 @@ export default function CbtExamRoomPage() {
               return;
             }
           } catch (err: any) {
-            if (isMounted && !urlToken) {
-              setTokenInput('');
+            if (isMounted) {
+              if (!urlToken) {
+                setTokenInput('');
+              }
+              const errData = err?.response?.data;
+              const code = errData?.code || 'AUTO_VERIFY_FAILED';
+              const msg = errData?.message || err?.message || 'Gagal memverifikasi sesi ujian.';
+              // Jangan sembunyikan alasan penolakan (mis. SCHEDULE_NOT_STARTED, SCHEDULE_EXPIRED, NOT_WHITELISTED)
+              // agar siswa tidak mengira mereka sedang dimintai token padahal sesinya bebas token.
+              if (code !== 'TOKEN_REQUIRED') {
+                setErrorDiagnosis({
+                  code,
+                  message: msg,
+                  hint: errData?.details?.hint,
+                  details: errData?.details,
+                });
+                toast.error(msg, { duration: 6000 });
+              }
             }
             console.warn('[CBT Auto verify with urlJadwalId failed, fallback to TOKEN_GATE]', err?.message);
           } finally {
@@ -324,11 +340,15 @@ export default function CbtExamRoomPage() {
     refetchOnWindowFocus: false,
   });
 
-  const activeRemedial = useMemo(() => {
-    return (myExams || []).find(
-      (e) => Boolean(e.is_remedial) && e.status_peserta !== 'FINISHED'
+  const activeDirectExams = useMemo(() => {
+    return (myExams || []).filter(
+      (e) =>
+        (Boolean(e.is_remedial) || Boolean(e.is_tokenless)) &&
+        e.status_jadwal === 'ACTIVE' &&
+        e.status_peserta !== 'FINISHED'
     );
   }, [myExams]);
+  const hasDirectExams = activeDirectExams.length > 0;
 
   const [prefetchedHashes, setPrefetchedHashes] = useState<Record<string, string>>({});
 
@@ -387,12 +407,12 @@ export default function CbtExamRoomPage() {
     return { res, loadedSoal: res.soal || [] };
   };
 
-  const handleStartDirectRemedial = async (remedial: typeof activeRemedial) => {
+  const handleStartDirectRemedial = async (remedial: (typeof activeDirectExams)[number] | undefined) => {
     if (!remedial) return;
     try {
       setLoadingVerify(true);
       setErrorDiagnosis(null);
-      const token = remedial.token_ujian || 'TOKENLESS';
+      const token = remedial.is_tokenless ? 'TOKENLESS' : (remedial.token_ujian || 'TOKENLESS');
       setTokenInput(token);
       const res = await cbtApi.verifyToken(token, remedial.id);
       setExamOverview(res);
@@ -1207,11 +1227,11 @@ export default function CbtExamRoomPage() {
 
             <div className="space-y-1">
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                {activeRemedial && !showManualToken ? 'Sesi Ujian CBT Tersedia' : 'Masuk Ruang Ujian CBT'}
+                {hasDirectExams && !showManualToken ? 'Sesi Ujian CBT Tersedia' : 'Masuk Ruang Ujian CBT'}
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {activeRemedial && !showManualToken
-                  ? 'Sesi ujian Anda telah disiapkan oleh guru dan siap untuk dikerjakan'
+                {hasDirectExams && !showManualToken
+                  ? 'Sesi ujian bebas token Anda telah disiapkan oleh guru dan siap langsung dikerjakan'
                   : 'Masukkan 6 digit token ujian resmi dari pengawas ruangan'}
               </p>
               {Object.keys(prefetchedHashes).length > 0 && (
@@ -1221,41 +1241,48 @@ export default function CbtExamRoomPage() {
               )}
             </div>
 
-            {/* 1-Click Remedial Entry Card (Bebas Token) */}
-            {activeRemedial && !showManualToken && (
-              <div className="text-left p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/50 dark:from-indigo-950/40 dark:to-purple-950/30 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-bold text-xs">
-                    <Sparkles size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <span>Sesi Siap Dikerjakan</span>
+            {/* 1-Click Direct Entry Cards (Seluruh Sesi Remedial / Bebas Token Aktif) */}
+            {hasDirectExams && !showManualToken && (
+              <div className="space-y-3">
+                {activeDirectExams.map((directExam) => (
+                  <div
+                    key={directExam.id}
+                    className="text-left p-4 rounded-2xl border border-indigo-200 dark:border-indigo-800/60 bg-gradient-to-br from-indigo-50/80 to-purple-50/50 dark:from-indigo-950/40 dark:to-purple-950/30 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-bold text-xs">
+                        <Sparkles size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                        <span>{directExam.is_remedial ? 'Sesi Remedial / Susulan Siap' : 'Sesi Siap Dikerjakan'}</span>
+                      </div>
+                      <Badge variant="success" className="text-[10px] px-2 py-0.5 shrink-0">
+                        {directExam.is_tokenless ? 'Bebas Token' : `Token: ${directExam.token_ujian || '-'}`}
+                      </Badge>
+                    </div>
+                    <div className="space-y-1">
+                      <div className="font-bold text-base text-slate-900 dark:text-white">
+                        {directExam.mapel || directExam.judul_bank}
+                      </div>
+                      <div className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2 flex-wrap">
+                        <span>Guru: {directExam.guru || 'Guru Mapel'}</span>
+                        <span>•</span>
+                        <span>{directExam.total_soal} Butir Soal ({directExam.durasi_menit} Menit)</span>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={() => handleStartDirectRemedial(directExam)}
+                      disabled={loadingVerify}
+                      className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer mt-2"
+                    >
+                      <Sparkles size={16} />
+                      <span>{loadingVerify ? 'Menghubungkan...' : 'Mulai Ujian Sekarang →'}</span>
+                    </Button>
                   </div>
-                  <Badge variant="success" className="text-[10px] px-2 py-0.5">
-                    {activeRemedial.is_tokenless ? 'Bebas Token' : `Token: ${activeRemedial.token_ujian || '-'}`}
-                  </Badge>
-                </div>
-                <div className="space-y-1">
-                  <div className="font-bold text-base text-slate-900 dark:text-white">
-                    {activeRemedial.mapel || activeRemedial.judul_bank}
-                  </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2 flex-wrap">
-                    <span>Guru: {activeRemedial.guru || 'Guru Mapel'}</span>
-                    <span>•</span>
-                    <span>{activeRemedial.total_soal} Butir Soal ({activeRemedial.durasi_menit} Menit)</span>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  onClick={() => handleStartDirectRemedial(activeRemedial)}
-                  disabled={loadingVerify}
-                  className="w-full h-11 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer mt-2"
-                >
-                  <Sparkles size={16} />
-                  <span>{loadingVerify ? 'Menghubungkan...' : 'Mulai Ujian Sekarang →'}</span>
-                </Button>
+                ))}
               </div>
             )}
 
-            {activeRemedial && !showManualToken && (
+            {hasDirectExams && !showManualToken && (
               <div className="pt-2">
                 <button
                   type="button"
@@ -1267,7 +1294,7 @@ export default function CbtExamRoomPage() {
               </div>
             )}
 
-            {(!activeRemedial || showManualToken) && (
+            {(!hasDirectExams || showManualToken) && (
               <form onSubmit={handleVerifyToken} className="space-y-4">
                 <div>
                   <input
@@ -1295,7 +1322,7 @@ export default function CbtExamRoomPage() {
                   {loadingVerify ? 'Memeriksa Token...' : 'Verifikasi Token'}
                 </Button>
 
-                {activeRemedial && showManualToken && (
+                {hasDirectExams && showManualToken && (
                   <button
                     type="button"
                     onClick={() => setShowManualToken(false)}

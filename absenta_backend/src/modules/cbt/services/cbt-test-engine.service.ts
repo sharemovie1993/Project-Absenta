@@ -544,8 +544,16 @@ export class CbtTestEngineService {
         const displayMapel = isKuisUnit && unitNama ? `${baseMapel} — ${unitNama}` : baseMapel;
 
         const isRemedialSchedule = Boolean(sec.is_remedial);
+        const isSusulanSchedule =
+          Boolean(sec.is_susulan) ||
+          String(j.nama_sesi || '').toUpperCase().includes('SUSULAN');
         const isEventTokenless = Boolean(sec.event_id && tokenlessEventIds.has(String(sec.event_id)));
-        const isTokenless = (isRemedialSchedule && sec.tokenless !== false) || isEventTokenless || sec.tokenless === true;
+        const isTokenless =
+          (j as any).token_ujian === 'TOKENLESS' ||
+          sec.tokenless === true ||
+          sec.bypass_token === true ||
+          isEventTokenless ||
+          ((isRemedialSchedule || isSusulanSchedule) && sec.tokenless !== false && sec.bypass_token !== false);
         const parentJadwalId = (sec.parent_jadwal_id || sec.original_jadwal_id || null) as string | null;
 
         // Deteksi Otomatis Susulan vs Remedial Berbasis Hak Regulasi Kurikulum Merdeka
@@ -934,10 +942,13 @@ export class CbtTestEngineService {
       : null;
 
     if (jadwalId) {
+      const sec = (jadwal.setting_keamanan as any) || {};
       const isTokenless =
-        (isRemedial && (jadwal.setting_keamanan as any)?.tokenless !== false) ||
+        jadwal.token_ujian === 'TOKENLESS' ||
+        sec.tokenless === true ||
+        sec.bypass_token === true ||
         Boolean(linkedEvent?.tokenless) ||
-        (jadwal.setting_keamanan as any)?.tokenless === true;
+        ((isRemedial || isSusulan) && sec.tokenless !== false && sec.bypass_token !== false);
 
       if (!isTokenless && jadwal.token_ujian !== cleanToken) {
         const err: any = new Error(
@@ -1466,11 +1477,17 @@ export class CbtTestEngineService {
     }
 
     const mapelName = (jadwal.BankSoal as any)?.judul || jadwal.nama_sesi;
-    const isRemedial = Boolean((jadwal.setting_keamanan as any)?.is_remedial);
+    const secStart = (jadwal.setting_keamanan as any) || {};
+    const isRemedial = Boolean(secStart.is_remedial);
+    const isSusulanStart =
+      Boolean(secStart.is_susulan) ||
+      String(jadwal.nama_sesi || '').toUpperCase().includes('SUSULAN');
     const isTokenless =
-      (isRemedial && (jadwal.setting_keamanan as any)?.tokenless !== false) ||
+      jadwal.token_ujian === 'TOKENLESS' ||
+      secStart.tokenless === true ||
+      secStart.bypass_token === true ||
       linkedEventTokenless ||
-      (jadwal.setting_keamanan as any)?.tokenless === true;
+      ((isRemedial || isSusulanStart) && secStart.tokenless !== false && secStart.bypass_token !== false);
 
     if (!isRemedial && jadwal.status === 'DRAFT') {
       const err: any = new Error(
