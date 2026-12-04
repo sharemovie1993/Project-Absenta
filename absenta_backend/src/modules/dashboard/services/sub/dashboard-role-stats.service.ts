@@ -115,13 +115,19 @@ export class DashboardRoleStatsService {
       pklWhere.pembimbing_id = guruId;
     }
 
-    // Batasi siswa PKL pada Tahun Pelajaran yang sedang aktif jika ada
-    if (activeTp) {
-      pklWhere.OR = [
-        { SiswaAkademik: { tahun_pelajaran_id: activeTp.id } },
-        { Siswa: { tahun_pelajaran_id: activeTp.id } }
-      ];
-    }
+    // Batasi siswa PKL pada Tahun Pelajaran yang sedang aktif & siswa berstatus akademik AKTIF
+    pklWhere.AND = [
+      { Siswa: { status: 'AKTIF' } },
+      { OR: [{ siswa_akademik_id: null }, { SiswaAkademik: { status: 'AKTIF' } }] },
+      ...(activeTp
+        ? [{
+            OR: [
+              { SiswaAkademik: { tahun_pelajaran_id: activeTp.id } },
+              { Siswa: { tahun_pelajaran_id: activeTp.id } }
+            ]
+          }]
+        : []),
+    ];
 
     const thirtyDaysFromNow = new Date();
     thirtyDaysFromNow.setDate(thirtyDaysFromNow.getDate() + 30);
@@ -204,7 +210,14 @@ export class DashboardRoleStatsService {
       }),
       prisma.siswaPkl.groupBy({
         by: ['mitra_id'],
-        where: { tenant_id: tenantId, status: 'AKTIF' },
+        where: {
+          tenant_id: tenantId,
+          status: 'AKTIF',
+          AND: [
+            { Siswa: { status: 'AKTIF' } },
+            { OR: [{ siswa_akademik_id: null }, { SiswaAkademik: { status: 'AKTIF' } }] },
+          ],
+        },
         _count: { siswa_id: true },
         orderBy: { _count: { siswa_id: 'desc' } },
         take: 5

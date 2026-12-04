@@ -459,13 +459,14 @@ export class DashboardKaprogStatsService {
         }
       }).catch(() => []),
 
-      // 4.8 Siswa yang Sedang Menjalani Periode PKL Aktif
+      // 4.8 Siswa yang Sedang Menjalani Periode PKL Aktif (hanya siswa berstatus akademik AKTIF)
       prisma.siswaPkl.findMany({
         where: {
           tenant_id: tenantId,
           status: 'AKTIF',
-          Siswa: { kelas_id: { in: kelasIds } },
+          Siswa: { kelas_id: { in: kelasIds }, status: 'AKTIF' },
           AND: [
+            { OR: [{ siswa_akademik_id: null }, { SiswaAkademik: { status: 'AKTIF' } }] },
             { tanggal_mulai: { lte: todayEnd } },
             { OR: [{ tanggal_selesai: null }, { tanggal_selesai: { gte: todayStart } }] }
           ]

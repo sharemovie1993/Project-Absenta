@@ -8,7 +8,7 @@ import { getRedisConnection } from '@/queue/redis';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
-import { HubinCommonHelper } from './hubin-common.helper';
+import { HubinCommonHelper, ACTIVE_PKL_STUDENT_FILTER } from './hubin-common.helper';
 
 export class HubinAbsensiService extends HubinCommonHelper {
   async getAbsensiSiswa(tenantId: string, siswaPklId: string, params?: { page?: number; limit?: number }) {
@@ -923,6 +923,9 @@ export class HubinAbsensiService extends HubinCommonHelper {
             ]
           });
         }
+
+        // Wajib: hanya siswa berstatus akademik AKTIF
+        andConditions.push(ACTIVE_PKL_STUDENT_FILTER);
 
         if (andConditions.length > 0) {
           where.AND = andConditions;

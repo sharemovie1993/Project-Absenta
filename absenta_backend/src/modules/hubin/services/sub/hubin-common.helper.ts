@@ -9,6 +9,33 @@ import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
 import { getTenantTimezone } from '@/utils/timezone.utils';
+
+/**
+ * Filter SSOT keaktifan akademik siswa di seluruh ekosistem Hubin / PKL.
+ * Memastikan siswa non-aktif (PINDAH / KELUAR / LULUS / DO / NONAKTIF)
+ * pada tabel Siswa maupun SiswaAkademik tidak muncul di penempatan,
+ * plotting pembimbing/penguji sidang, penilaian, absensi, mitra, maupun Action Hub.
+ */
+export const ACTIVE_PKL_STUDENT_FILTER = {
+  Siswa: { status: 'AKTIF' },
+  OR: [
+    { siswa_akademik_id: null },
+    { SiswaAkademik: { status: 'AKTIF' } },
+  ],
+} as const;
+
+export function buildActivePklStudentWhere<T extends Record<string, any>>(where: T): T {
+  const existingAnd = Array.isArray(where.AND)
+    ? where.AND
+    : where.AND
+      ? [where.AND]
+      : [];
+  return {
+    ...where,
+    AND: [...existingAnd, ACTIVE_PKL_STUDENT_FILTER],
+  };
+}
+
 export class HubinCommonHelper {
   protected async ensureOwnership(tenantId: string, id: string, userId: string, org?: any) {
     if (org?.tenant_wide === true) return true;

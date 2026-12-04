@@ -8,7 +8,7 @@ import { getRedisConnection } from '@/queue/redis';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
-import { HubinCommonHelper } from './hubin-common.helper';
+import { HubinCommonHelper, ACTIVE_PKL_STUDENT_FILTER } from './hubin-common.helper';
 
 export class HubinPenilaianService extends HubinCommonHelper {
   async updatePenilaian(tenantId: string, id: string, nilai: any, requesterId?: string, org?: any) {
@@ -1089,6 +1089,9 @@ export class HubinPenilaianService extends HubinCommonHelper {
           });
         }
 
+        // Wajib: hanya siswa berstatus akademik AKTIF
+        andConditions.push(ACTIVE_PKL_STUDENT_FILTER);
+
         if (andConditions.length > 0) {
           where.AND = andConditions;
         }
@@ -1484,19 +1487,18 @@ export class HubinPenilaianService extends HubinCommonHelper {
     // 2. Query Siswa PKL yang relevan (jurusan binaan atau seluruh tenant jika Hubin tanpa filter)
     const pklWhere: any = {
       tenant_id: tenantId,
-      status: { in: ['AKTIF', 'SELESAI'] }
+      status: { in: ['AKTIF', 'SELESAI'] },
+      AND: [ACTIVE_PKL_STUDENT_FILTER],
     };
 
     if (jurusanId) {
-      pklWhere.AND = [
-        {
-          OR: [
-            { Siswa: { jurusan_id: jurusanId } },
-            { Siswa: { Kelas: { jurusan_id: jurusanId } } },
-            { SiswaAkademik: { kelas: { jurusan_id: jurusanId } } }
-          ]
-        }
-      ];
+      pklWhere.AND.push({
+        OR: [
+          { Siswa: { jurusan_id: jurusanId } },
+          { Siswa: { Kelas: { jurusan_id: jurusanId } } },
+          { SiswaAkademik: { kelas: { jurusan_id: jurusanId } } }
+        ]
+      });
     }
 
     if (resolvedOptions?.tahunPelajaranId || resolvedOptions?.semesterId) {

@@ -8,7 +8,7 @@ import { getRedisConnection } from '@/queue/redis';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
-import { HubinCommonHelper } from './hubin-common.helper';
+import { HubinCommonHelper, ACTIVE_PKL_STUDENT_FILTER } from './hubin-common.helper';
 
 export class HubinMitraService extends HubinCommonHelper {
   async getMitra(tenantId: string, params?: { search?: string; page?: number; limit?: number; mou_status?: string }) {
@@ -87,7 +87,7 @@ export class HubinMitraService extends HubinCommonHelper {
           _count: {
             select: {
               SiswaPkl: {
-                where: { status: 'AKTIF' }
+                where: { status: 'AKTIF', AND: [ACTIVE_PKL_STUDENT_FILTER] }
               }
             }
           }

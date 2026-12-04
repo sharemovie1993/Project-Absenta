@@ -615,12 +615,16 @@ export class DashboardActionHubService {
 
       const items: UnifiedActionItem[] = [];
 
-      // 1. Channel Penginputan Nilai PKL (Kandidat Guru dari Ploting Penempatan Siswa PKL)
+      // 1. Channel Penginputan Nilai PKL (Kandidat Guru dari Ploting Penempatan Siswa PKL — hanya siswa AKTIF)
       const bimbinganStudents = await prisma.siswaPkl.findMany({
         where: {
           tenant_id: tenantId,
           pembimbing_id: guruId,
           status: { in: ['AKTIF', 'SELESAI'] },
+          AND: [
+            { Siswa: { status: 'AKTIF' } },
+            { OR: [{ siswa_akademik_id: null }, { SiswaAkademik: { status: 'AKTIF' } }] },
+          ],
           ...tpFilter,
         },
         select: {
@@ -697,7 +701,7 @@ export class DashboardActionHubService {
         });
       }
 
-      // 2. Channel Penginputan Nilai Sidang (Kandidat Guru dari Ploting Penguji Sidang PKL)
+      // 2. Channel Penginputan Nilai Sidang (Kandidat Guru dari Ploting Penguji Sidang PKL — hanya siswa AKTIF)
       const sidangStudents = await prisma.siswaPkl.findMany({
         where: {
           tenant_id: tenantId,
@@ -706,6 +710,10 @@ export class DashboardActionHubService {
             path: ['penguji_id'],
             equals: guruId,
           },
+          AND: [
+            { Siswa: { status: 'AKTIF' } },
+            { OR: [{ siswa_akademik_id: null }, { SiswaAkademik: { status: 'AKTIF' } }] },
+          ],
           ...tpFilter,
         },
         select: {

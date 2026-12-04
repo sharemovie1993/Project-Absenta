@@ -8,7 +8,7 @@ import { getRedisConnection } from '@/queue/redis';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
-import { HubinCommonHelper } from './hubin-common.helper';
+import { HubinCommonHelper, ACTIVE_PKL_STUDENT_FILTER } from './hubin-common.helper';
 
 export class HubinPenempatanService extends HubinCommonHelper {
   async getPenempatan(tenantId: string, userId?: string, params?: { search?: string; page?: number; limit?: number; tahun_pelajaran_id?: string; semester_id?: string; status?: string; mitra_id?: string; pembimbing_id?: string; kelas_id?: string; penguji_id?: string }, org?: any) {
@@ -170,6 +170,9 @@ export class HubinPenempatanService extends HubinCommonHelper {
         ]
       });
     }
+
+    // Wajib: hanya siswa berstatus akademik AKTIF di seluruh lingkungan Hubin (Penempatan, Ploting, Sidang)
+    andConditions.push(ACTIVE_PKL_STUDENT_FILTER);
 
     if (andConditions.length > 0) {
       where.AND = andConditions;
@@ -406,8 +409,14 @@ export class HubinPenempatanService extends HubinCommonHelper {
     // Ambil info akademik saat ini (Fallback ke periode aktif server jika kosong)
     const siswa = await prisma.siswa.findUnique({
       where: { id: data.siswa_id },
-      select: { kelas_id: true, tahun_pelajaran_id: true, semester_id: true, nama_siswa: true }
+      select: { kelas_id: true, tahun_pelajaran_id: true, semester_id: true, nama_siswa: true, status: true }
     });
+    if (!siswa) {
+      throw new Error('Data siswa tidak ditemukan.');
+    }
+    if (String(siswa.status || '').toUpperCase() !== 'AKTIF') {
+      throw new Error(`Siswa ${siswa.nama_siswa} berstatus ${siswa.status} (non-aktif) dan tidak dapat ditempatkan PKL.`);
+    }
 
     let activeTpId = siswa?.tahun_pelajaran_id;
     let activeSemId = siswa?.semester_id;
@@ -654,7 +663,7 @@ export class HubinPenempatanService extends HubinCommonHelper {
       select: { nama: true, kuota_pkl: true }
     }) : null;
     let runningActiveCount = firstMitraId ? await prisma.siswaPkl.count({
-      where: { tenant_id: tenantId, mitra_id: firstMitraId, status: 'AKTIF' }
+      where: { tenant_id: tenantId, mitra_id: firstMitraId, status: 'AKTIF', AND: [ACTIVE_PKL_STUDENT_FILTER] }
     }) : 0;
 
     // Fallback SSOT Tahun Pelajaran & Semester Aktif jika data siswa belum lengkap
@@ -667,8 +676,11 @@ export class HubinPenempatanService extends HubinCommonHelper {
     for (const item of items) {
       const siswa = await prisma.siswa.findUnique({
         where: { id: item.siswa_id },
-        select: { kelas_id: true, tahun_pelajaran_id: true, semester_id: true, nama_siswa: true }
+        select: { kelas_id: true, tahun_pelajaran_id: true, semester_id: true, nama_siswa: true, status: true }
       });
+      if (!siswa || String(siswa.status || '').toUpperCase() !== 'AKTIF') {
+        throw new Error(`Siswa ${siswa?.nama_siswa || item.siswa_id} berstatus non-aktif (${siswa?.status || 'TIDAK DITEMUKAN'}) dan tidak dapat ditempatkan PKL.`);
+      }
 
       const targetTpId = (item as any).tahun_pelajaran_id || (data && (data as any).tahun_pelajaran_id) || siswa?.tahun_pelajaran_id || fallbackActiveTp?.id;
       const targetSemId = (item as any).semester_id || (data && (data as any).semester_id) || siswa?.semester_id || fallbackActiveSem?.id;
@@ -1251,7 +1263,8 @@ export class HubinPenempatanService extends HubinCommonHelper {
     // 4. Susun where SiswaAkademik untuk siswa aktif yang belum diploting
     const baseAnd: any[] = [
       { tenant_id: tenantId },
-      { siswa: { status_aktif: true } }
+      { status: 'AKTIF' },
+      { siswa: { status: 'AKTIF' } }
     ];
     if (targetTpId) {
       baseAnd.push({ tahun_pelajaran_id: targetTpId });
