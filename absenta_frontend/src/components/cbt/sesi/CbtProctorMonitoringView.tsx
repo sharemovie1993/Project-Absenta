@@ -1997,8 +1997,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <span className="hidden lg:inline text-[11px] font-medium">Segarkan</span>
           </button>
 
-          {/* 8. Hapus Sesi Ujian (HANYA PANITIA YANG BERHAK) */}
-          {isPanitia && activeJadwal && (
+          {/* 8. Hapus Sesi Ujian (Panitia untuk semua sesi, Guru Mapel khusus sesi Remedial/Susulan) */}
+          {(isPanitia || isRemedialController) && activeJadwal && (
             <button
               type="button"
               onClick={handleDeleteSession}

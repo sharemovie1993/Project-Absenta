@@ -988,19 +988,32 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                 </Button>
               )}
 
-              {/* Edit Sesi Remedial / Susulan khusus Guru Pembuat Sesi */}
+              {/* Edit & Hapus Sesi Remedial / Susulan khusus Guru Pembuat Sesi */}
               {canEditRemedialSession && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditRemedialJadwal(row)}
-                  className="text-xs font-semibold h-7 px-2 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 cursor-pointer"
-                  title="Edit Tanggal, Jam, Durasi & Pengaturan Sesi Remedial/Susulan"
-                >
-                  <Edit2 size={12} className="mr-1" />
-                  <span>Edit</span>
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditRemedialJadwal(row)}
+                    className="text-xs font-semibold h-7 px-2 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40 cursor-pointer"
+                    title="Edit Tanggal, Jam, Durasi & Pengaturan Sesi Remedial/Susulan"
+                  >
+                    <Edit2 size={12} className="mr-1" />
+                    <span>Edit</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleDeleteJadwal(row)}
+                    disabled={deleteMutation.isPending}
+                    className="text-xs h-7 px-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                    title="Hapus Sesi Remedial/Susulan"
+                  >
+                    <Trash2 size={12} />
+                  </Button>
+                </>
               )}
 
               {/* Penerbitan Sesi Remedial CBT (Khusus Guru Pengampu Mapel di Tab Sesi Binaan) */}
@@ -1334,17 +1347,31 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     </span>
                     <div className="flex items-center gap-2">
                       {!readOnly && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditRemedialJadwal(item);
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold text-[11px]"
-                        >
-                          <Edit2 size={11} />
-                          <span>Edit</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditRemedialJadwal(item);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold text-[11px]"
+                          >
+                            <Edit2 size={11} />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteJadwal(item);
+                            }}
+                            disabled={deleteMutation.isPending}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 font-bold text-[11px]"
+                            title="Hapus Sesi Remedial"
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </>
                       )}
                       <span className="text-indigo-600 dark:text-indigo-400 font-bold text-xs flex items-center gap-1">
                         Buka Monitor ➔
@@ -1600,19 +1627,35 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                         String(item.nama_sesi || '').toUpperCase().includes('REMEDIAL') ||
                         String(item.nama_sesi || '').toUpperCase().includes('SUSULAN')) &&
                       (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditRemedialJadwal(item);
-                        }}
-                        className="text-xs h-7 px-2 font-bold border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40"
-                      >
-                        <Edit2 size={12} className="mr-1" />
-                        <span>Edit</span>
-                      </Button>
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditRemedialJadwal(item);
+                          }}
+                          className="text-xs h-7 px-2 font-bold border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 bg-amber-50/70 hover:bg-amber-100 dark:bg-amber-950/40"
+                        >
+                          <Edit2 size={12} className="mr-1" />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteJadwal(item);
+                          }}
+                          disabled={deleteMutation.isPending}
+                          className="text-xs h-7 px-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          title="Hapus Sesi Remedial/Susulan"
+                        >
+                          <Trash2 size={12} />
+                        </Button>
+                      </>
                     )}
 
                     {canPublishRemedial && (

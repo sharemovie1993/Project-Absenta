@@ -1223,14 +1223,65 @@ export class CbtJadwalService {
   /**
    * Menghapus Jadwal Ujian / Sesi CBT beserta relasi peserta secara permanen
    */
-  static async delete(tenantId: string, id: string) {
+  static async delete(tenantId: string, id: string, currentUser?: any) {
     const jadwal = await prisma.cbtJadwalUjian.findFirst({
       where: { id, tenant_id: tenantId },
-      select: { id: true, bank_soal_id: true, token_ujian: true, target_kelas_ids: true },
+      select: {
+        id: true,
+        nama_sesi: true,
+        status: true,
+        bank_soal_id: true,
+        token_ujian: true,
+        target_kelas_ids: true,
+        setting_keamanan: true,
+      },
     });
 
     if (!jadwal) {
       throw new Error('Jadwal ujian tidak ditemukan');
+    }
+
+    // Otorisasi Hapus Sesi:
+    // - Panitia CBT / Admin / Kurikulum: berhak menghapus seluruh sesi
+    // - Guru non-panitia: HANYA berhak menghapus sesi Remedial/Susulan atau sesi Mandiri/Draft
+    //   (Sesi Utama / Orkestrasi Panitia mutlak terkunci dari penghapusan guru)
+    if (currentUser) {
+      const role = String(
+        currentUser.roleName || currentUser.role?.name || currentUser.role || ''
+      ).toUpperCase();
+      const isPrivileged = [
+        'ADMIN',
+        'SUPERADMIN',
+        'KEPALA_SEKOLAH',
+        'WAKIL_KURIKULUM',
+        'KURIKULUM',
+        'PANITIA_CBT',
+        'ADMIN_CBT',
+      ].includes(role);
+
+      if (!isPrivileged) {
+        const sec = (jadwal.setting_keamanan as Record<string, any>) || {};
+        const upperName = String(jadwal.nama_sesi || '').toUpperCase();
+        const isRemedialOrSusulan = Boolean(
+          sec.is_remedial ||
+          sec.parent_jadwal_id ||
+          upperName.includes('REMEDIAL') ||
+          upperName.includes('SUSULAN')
+        );
+        const isMandiriEvent = Boolean(
+          !sec.event_id ||
+          String(sec.event_id).toLowerCase().includes('mandiri')
+        );
+        const isOrchestratedParent = Boolean(sec.event_id) && !isMandiriEvent && !isRemedialOrSusulan;
+
+        if (!isRemedialOrSusulan && !isMandiriEvent && (isOrchestratedParent || jadwal.status !== 'DRAFT')) {
+          const err: any = new Error(
+            'Sesi ujian utama/orkestrasi tidak dapat dihapus oleh guru. Hanya sesi Remedial/Susulan atau jadwal mandiri yang dapat dihapus.'
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
     }
 
     await this.invalidateScheduleCaches(tenantId, [jadwal], { reason: 'schedule_deleted' });
