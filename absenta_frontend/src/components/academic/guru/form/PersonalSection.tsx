@@ -433,7 +433,7 @@ export const PersonalSection = React.memo<PersonalSectionProps>(({
                   disabled={isViewMode}
                 />
               </div>
-              <Input id="nama" {...registerFormattedField(register, 'nama', 'uppercase')} placeholder="Entry Nama Lengkap..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight uppercase bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl shadow-inner" />
+              <Input id="nama" {...registerFormattedField(register, 'nama', 'name_with_title')} placeholder="Entry Nama Lengkap..." disabled={isViewMode} className="h-10 text-[13px] font-bold tracking-tight bg-slate-50/50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl shadow-inner" />
               {errors.nama && <p className="text-[10px] font-bold text-red-500 mt-1 px-1">{errors.nama.message}</p>}
             </div>
             <div className="space-y-2 group">

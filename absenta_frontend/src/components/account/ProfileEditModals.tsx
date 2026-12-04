@@ -127,7 +127,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = React.memo(({
     mutationFn: async () => {
       if (isGuru && guruProfile?.id) {
         const payload: any = {
-          nama_guru: formatBiodataText(editNama, 'uppercase', { trim: true }),
+          nama_guru: formatBiodataText(editNama, 'name_with_title', { trim: true }),
           nip: editKode || undefined,
           no_hp: editHp || undefined,
           alamat: formatBiodataText(editAlamat, 'capitalize', { trim: true }) || undefined,

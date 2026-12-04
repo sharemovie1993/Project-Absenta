@@ -73,11 +73,52 @@ const PRESERVED_CASE_TOKENS: Record<string, string> = {
 };
 
 /**
- * Wajib KAPITAL SEMUA — untuk nama siswa, nama guru, nama ayah, nama ibu, nama wali, nama ibu kandung.
+ * Wajib KAPITAL SEMUA — untuk nama siswa, nama ayah, nama ibu, nama wali, nama ibu kandung.
  */
 export function formatAllCaps(value: string): string {
   if (!value) return value;
   return value.toUpperCase();
+}
+
+const PREFIX_TITLE_MAP: Record<string, string> = {
+  'prof.': 'Prof.',
+  'drs.': 'Drs.',
+  'dra.': 'Dra.',
+  'dr.': 'Dr.',
+  'ir.': 'Ir.',
+  'hj.': 'Hj.',
+  'h.': 'H.',
+  'kh.': 'KH.',
+  'ust.': 'Ust.',
+  'ns.': 'Ns.',
+  'apt.': 'Apt.',
+};
+
+/**
+ * KAPITAL SEMUA untuk nama guru dengan tetap mempertahankan gelar depan (Drs., Hj., Dr., Prof., Ir., dll.)
+ * dan gelar belakang setelah koma (misal: ", S.Pd., M.Pd.", ", S.Kom.").
+ */
+export function formatNamePreserveGelar(value: string): string {
+  if (!value) return value;
+
+  const commaIdx = value.indexOf(',');
+  const namePart = commaIdx >= 0 ? value.slice(0, commaIdx) : value;
+  const suffixPart = commaIdx >= 0 ? value.slice(commaIdx) : '';
+
+  const prefixRegex = /^((?:\s*(?:prof|drs|dra|dr|ir|hj|h|kh|ust|ns|apt)\.\s*)+)/i;
+  const match = namePart.match(prefixRegex);
+
+  if (match) {
+    const rawPrefix = match[1];
+    const normalizedPrefix = rawPrefix.replace(
+      /(prof|drs|dra|dr|ir|hj|h|kh|ust|ns|apt)\./gi,
+      (token) => PREFIX_TITLE_MAP[token.toLowerCase()] || token
+    );
+    const restOfName = namePart.slice(rawPrefix.length).toUpperCase();
+    return normalizedPrefix + restOfName + suffixPart;
+  }
+
+  return namePart.toUpperCase() + suffixPart;
 }
 
 /**
@@ -102,7 +143,7 @@ export function formatAutoCapitalize(value: string): string {
   );
 }
 
-export type BiodataFormatMode = 'uppercase' | 'capitalize';
+export type BiodataFormatMode = 'uppercase' | 'capitalize' | 'name_with_title';
 
 /**
  * Format nilai teks biodata (bisa dipakai saat onChange maupun saat normalisasi payload submit).
@@ -115,7 +156,9 @@ export function formatBiodataText(
   if (value === null || value === undefined) return '';
   const raw = options?.trim ? String(value).trim() : String(value);
   if (!raw) return '';
-  return mode === 'uppercase' ? formatAllCaps(raw) : formatAutoCapitalize(raw);
+  if (mode === 'uppercase') return formatAllCaps(raw);
+  if (mode === 'name_with_title') return formatNamePreserveGelar(raw);
+  return formatAutoCapitalize(raw);
 }
 
 /**
@@ -133,7 +176,12 @@ export function registerFormattedField(
   const applyFormat = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const target = e.target;
     const prev = target.value;
-    const next = mode === 'uppercase' ? formatAllCaps(prev) : formatAutoCapitalize(prev);
+    const next =
+      mode === 'uppercase'
+        ? formatAllCaps(prev)
+        : mode === 'name_with_title'
+          ? formatNamePreserveGelar(prev)
+          : formatAutoCapitalize(prev);
     if (next !== prev) {
       const start = target.selectionStart;
       const end = target.selectionEnd;
