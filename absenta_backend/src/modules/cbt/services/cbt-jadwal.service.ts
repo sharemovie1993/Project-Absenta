@@ -853,11 +853,46 @@ export class CbtJadwalService {
 
     if (isAssigned) return;
 
-    if (assignedIds.length === 0 && effectiveGuruId) {
+    // Khusus Sesi Remedial / Susulan: Guru pemilik Bank Soal / pembuat sesi / guru mapel pengampu
+    // otomatis berhak penuh mengontrol sesi (aktifkan, jeda, selesaikan, lihat/regenerate token,
+    // buka blokir, dispensasi, ulang dari nol / retake) meski ada pengawas sisa dari sesi induk.
+    const upperName = String(jadwal?.nama_sesi || '').toUpperCase();
+    const isRemedialOrSusulan = Boolean(
+      sec.is_remedial ||
+      sec.parent_jadwal_id ||
+      upperName.includes('REMEDIAL') ||
+      upperName.includes('SUSULAN')
+    );
+
+    if (effectiveGuruId) {
       const ownerGuruIds = [sec.created_by_guru_id, jadwal?.BankSoal?.guru_id]
         .map((v: any) => String(v || '').trim())
         .filter(Boolean);
-      if (ownerGuruIds.includes(effectiveGuruId)) {
+
+      if (isRemedialOrSusulan) {
+        if (ownerGuruIds.includes(effectiveGuruId)) {
+          return;
+        }
+        // Cek juga apakah guru ini adalah kontributor Bank Soal atau pengampu mapel kelas target
+        if (jadwal?.bank_soal_id) {
+          const isContributor = await prisma.cbtBankSoalKontributor.findFirst({
+            where: { bank_soal_id: jadwal.bank_soal_id, guru_id: effectiveGuruId },
+            select: { id: true },
+          });
+          if (isContributor) return;
+        }
+        if (jadwal?.BankSoal?.mapel_id) {
+          const isMapelTeacher = await prisma.guruMapel.findFirst({
+            where: {
+              tenant_id: tenantId,
+              guru_id: effectiveGuruId,
+              mapel_id: jadwal.BankSoal.mapel_id,
+            },
+            select: { id: true },
+          });
+          if (isMapelTeacher) return;
+        }
+      } else if (assignedIds.length === 0 && ownerGuruIds.includes(effectiveGuruId)) {
         return;
       }
     }

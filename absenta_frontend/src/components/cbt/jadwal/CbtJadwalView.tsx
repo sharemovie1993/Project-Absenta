@@ -886,13 +886,24 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           // Live Monitoring: Panitia, Pengawas Ruang resmi, atau Guru Mapel pemilik soal (Mode Spectator)
           const canOpenMonitor = isPrivilegedPanitia || isAssignedProctor || isSubjectTeacherOwner || isSessionUsed;
 
+          const upperSessionName = String(row.nama_sesi || '').toUpperCase();
+          const isRemedialOrSusulanRow = Boolean(
+            row._isChildRow ||
+            (row.setting_keamanan as any)?.is_remedial ||
+            (row.setting_keamanan as any)?.parent_jadwal_id ||
+            upperSessionName.includes('REMEDIAL') ||
+            upperSessionName.includes('SUSULAN')
+          );
+
           // KONTROL OPERASIONAL SESI (JEDA, SELESAIKAN, AKTIFKAN, REGENERATE TOKEN):
-          // - Pada Mode Orkestrasi Massal: HANYA Panitia CBT / Admin resmi di tingkat manajemen sekolah.
-          // - Pada Mode Mandiri Harian (KBM Normal): Guru pengampu mapel pemilik soal juga berhak mengontrol
-          //   sesi ujian harian buatannya sendiri.
+          // - Pada Mode Orkestrasi Massal (sesi induk): HANYA Panitia CBT / Admin resmi di tingkat manajemen sekolah.
+          // - Pada Mode Mandiri Harian (KBM Normal): Guru pengampu mapel pemilik soal berhak mengontrol sesi buatannya.
+          // - Pada Sesi Remedial / Susulan: Guru pengampu mapel berhak penuh mengontrol sesi remedial buatannya
+          //   (Aktifkan, Tunda/Jeda, Selesaikan, Regenerate Token).
           const canControlSession = !readOnly && (
             (isPrivilegedPanitia && !guruId) ||
-            (isMandiri && isSubjectTeacherOwner)
+            (isMandiri && isSubjectTeacherOwner) ||
+            (isRemedialOrSusulanRow && (isSubjectTeacherOwner || Boolean(guruId)))
           );
 
           // Transfer Nilai ke Rapor: Guru Pengampu Mapel (Sesi Utama maupun Remedial/Susulan) atau Panitia, ketika sesi aktif/selesai & ada peserta
@@ -907,15 +918,6 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) &&
             (row.status === 'ACTIVE' || row.status === 'COMPLETED') &&
             pesertaCount > 0;
-
-          const upperSessionName = String(row.nama_sesi || '').toUpperCase();
-          const isRemedialOrSusulanRow = Boolean(
-            row._isChildRow ||
-            (row.setting_keamanan as any)?.is_remedial ||
-            (row.setting_keamanan as any)?.parent_jadwal_id ||
-            upperSessionName.includes('REMEDIAL') ||
-            upperSessionName.includes('SUSULAN')
-          );
 
           // Edit & Hapus Jadwal (Full Panitia Form):
           // - Panitia berhak mengedit/menghapus seluruh sesi

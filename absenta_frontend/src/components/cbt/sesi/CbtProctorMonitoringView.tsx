@@ -252,9 +252,26 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     return nowTime >= start - 30 * 60 * 1000 && nowTime <= end + 60 * 60 * 1000;
   }, [activeJadwal]);
 
+  const isRemedialOrSusulanSession = useMemo(() => {
+    if (!activeJadwal) return false;
+    const sec = (activeJadwal.setting_keamanan as any) || {};
+    const upperName = String(activeJadwal.nama_sesi || '').toUpperCase();
+    return Boolean(
+      sec.is_remedial ||
+      sec.parent_jadwal_id ||
+      upperName.includes('REMEDIAL') ||
+      upperName.includes('SUSULAN')
+    );
+  }, [activeJadwal]);
+
   // Mode Pra-Ujian Terkunci (Di Luar Jadwal Sesi):
-  // Tidak terkunci jika panitia view, environment simulasi/staging/demo/lokal, atau sudah masuk waktu ujian
-  const isPraUjianLocked = !isPanitiaView && !isSimulationEnv && !isWithinExamWindow && activeJadwal?.status === 'DRAFT';
+  // Tidak terkunci jika panitia view, sesi remedial/susulan milik guru, environment simulasi/staging/demo/lokal, atau sudah masuk waktu ujian
+  const isPraUjianLocked =
+    !isPanitiaView &&
+    !isRemedialOrSusulanSession &&
+    !isSimulationEnv &&
+    !isWithinExamWindow &&
+    activeJadwal?.status === 'DRAFT';
 
   // Fetch live peserta dengan interval 10 detik
   const { data: pesertaList = [], isLoading, refetch } = useQuery({
@@ -495,7 +512,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       (activeJadwal?.setting_keamanan as any)?.tanda_tangan_digital
     );
 
-    if (!isPanitia && !hasSignature) {
+    if (!isPanitia && !isRemedialOrSusulanSession && !hasSignature) {
       const wantToSign = await confirm({
         title: 'Tanda Tangan Pengawas Diperlukan',
         style: 'warning',
@@ -956,17 +973,22 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     return false;
   }, [activeJadwal, myPengawasData, currentUserId, currentGuruId]);
 
-  // 3. Hak Kontrol Sesi & Peserta (Proctor Execution Permission)
-  const canControlSession = isPanitia || isAssignedProctor;
-
-  // 4. Mode Spectator: Jika bukan Panitia dan bukan Pengawas terplot di sesi ini (Guru Mapel murni)
-  const isSpectatorOnly = !canControlSession;
-
-  // 5. Hak Akses Transfer Nilai ke e-Rapor (Khusus Guru Mapel pemilik Bank Soal atau Panitia)
+  // 3. Hak Akses Pemilik Bank Soal / Pembuat Sesi & Pengendali Sesi Remedial/Susulan
   const isOwnerOrAdmin =
     isPanitia ||
-    (currentGuruId && activeJadwal?.BankSoal?.guru_id === currentGuruId) ||
-    (currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId);
+    Boolean(currentGuruId && activeJadwal?.BankSoal?.guru_id === currentGuruId) ||
+    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId);
+
+  // Khusus Sesi Remedial / Susulan: Guru mapel pembuat/pemilik sesi otomatis memegang
+  // hak kontrol penuh layaknya Pengawas Ruang & Panitia (aktifkan, tunda/jeda, selesaikan,
+  // lihat & regenerate token, buka blokir, dispensasi, ulang dari nol / retake).
+  const isRemedialController = isRemedialOrSusulanSession && (isOwnerOrAdmin || Boolean(currentGuruId));
+
+  // 4. Hak Kontrol Sesi & Peserta (Proctor Execution Permission)
+  const canControlSession = isPanitia || isAssignedProctor || isRemedialController;
+
+  // 5. Mode Spectator: Jika bukan Panitia, bukan Pengawas terplot, dan bukan pengendali sesi Remedial
+  const isSpectatorOnly = !canControlSession;
 
   const filteredItems = useMemo(() => {
     const filtered = pesertaList.filter((p) => {
@@ -1585,7 +1607,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
                   </button>
                 </div>
 
-                {isPanitiaView && (
+                {(isPanitiaView || isRemedialController) && (
                   <button
                     type="button"
                     onClick={() => regenerateTokenMutation.mutate(activeJadwal.id)}
@@ -1865,7 +1887,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           )}
 
           {/* 1c. Reaktivasi Sesi Darurat (KHUSUS PANITIA / ADMIN saat sesi sudah COMPLETED) */}
-          {isPanitiaView && activeJadwal?.status === 'COMPLETED' && (
+          {(isPanitiaView || isRemedialController) && activeJadwal?.status === 'COMPLETED' && (
             <button
               type="button"
               onClick={async () => {

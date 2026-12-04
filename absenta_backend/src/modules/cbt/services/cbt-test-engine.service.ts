@@ -1119,9 +1119,26 @@ export class CbtTestEngineService {
     const isEarlyAccessAllowed = Boolean((jadwal.setting_keamanan as any)?.allow_early_start);
     const allowFloating = (jadwal.setting_keamanan as any)?.floating_duration !== false;
 
-    // 8A. Belum Jam Ujian (Lebih dari 15 menit sebelum tanggal_mulai)
-    // Mode Fleksibel: Jika sesi sudah di-ACTIVE-kan oleh pengawas di ruang ujian,
-    // izinkan siswa masuk langsung tanpa menunggu jam mulai resmi.
+    // 8A. Belum Jam Ujian
+    // - Untuk Sesi Remedial / Susulan: WAJIB patuh ketat pada tanggal_mulai yang ditentukan guru
+    //   meskipun status sesi sudah ACTIVE, agar siswa tidak bisa masuk sebelum hari/jam remedial.
+    // - Untuk Sesi Reguler: jika sudah di-ACTIVE-kan oleh pengawas di ruang ujian, siswa boleh langsung masuk.
+    if (isRemedial && !isEarlyAccessAllowed && now.getTime() < tanggalMulai.getTime()) {
+      const jamMulaiStr = CbtTestEngineService.formatJamIndo(tanggalMulai, tenantTz);
+      const tglMulaiStr = CbtTestEngineService.formatTanggalIndo(tanggalMulai, tenantTz);
+      const err: any = new Error(
+        `Sesi remedial/susulan "${mapelName}" belum dibuka. Dijadwalkan mulai pada ${tglMulaiStr}, pukul ${jamMulaiStr} ${tzLabel}.`
+      );
+      err.statusCode = 400;
+      err.code = 'SCHEDULE_NOT_STARTED';
+      err.details = {
+        mapel: mapelName,
+        tanggal_mulai: jadwal.tanggal_mulai,
+        hint: `Mohon tunggu hingga tanggal ${tglMulaiStr} pukul ${jamMulaiStr} ${tzLabel}.`,
+      };
+      throw err;
+    }
+
     if (!isRemedial && !isEarlyAccessAllowed && jadwal.status !== 'ACTIVE' && now.getTime() < (tanggalMulai.getTime() - EARLY_ACCESS_BUFFER_MS)) {
       const jamMulaiStr = CbtTestEngineService.formatJamIndo(tanggalMulai, tenantTz);
       const tglMulaiStr = CbtTestEngineService.formatTanggalIndo(tanggalMulai, tenantTz);
@@ -1139,27 +1156,34 @@ export class CbtTestEngineService {
     }
 
     // 8B. Waktu Pelaksanaan Sesi Ujian Telah Berakhir (Expired)
-    // Mode Fleksibel: Jika jadwal berstatus ACTIVE pada hari yang sama (atau floating_duration aktif),
-    // siswa diizinkan masuk untuk mengakomodasi siswa yang kesiangan, susulan di hari yang sama,
-    // maupun pemulihan siswa yang mengalami kendala teknis/restart perangkat.
+    // - Untuk Sesi Remedial / Susulan: WAJIB patuh ketat pada tanggal_selesai (kecuali siswa yang sudah
+    //   telanjur IN_PROGRESS atau mendapat dispensasi eksplisit).
+    // - Untuk Sesi Reguler: Mode Fleksibel ACTIVE pada hari yang sama / floating_duration tetap berlaku.
     const nowDateKey = CbtTestEngineService.formatLocalDateKey(now, tenantTz);
     const isSameDay =
       nowDateKey === CbtTestEngineService.formatLocalDateKey(tanggalMulai, tenantTz) ||
       nowDateKey === CbtTestEngineService.formatLocalDateKey(tanggalSelesai, tenantTz);
-    const allowFlexibleActive = jadwal.status === 'ACTIVE' && (isSameDay || allowFloating);
+    const isResumingInProgress = Boolean(existingPeserta && existingPeserta.status === 'IN_PROGRESS');
+    const allowFlexibleActive = isRemedial
+      ? isResumingInProgress
+      : jadwal.status === 'ACTIVE' && (isSameDay || allowFloating);
 
     if (!allowFlexibleActive && now.getTime() >= tanggalSelesai.getTime()) {
       const jamSelesaiStr = CbtTestEngineService.formatJamIndo(tanggalSelesai, tenantTz);
       const tglSelesaiStr = CbtTestEngineService.formatTanggalIndo(tanggalSelesai, tenantTz);
       const err: any = new Error(
-        `Waktu pelaksanaan sesi ujian "${mapelName}" telah berakhir (${tglSelesaiStr}, pukul ${jamSelesaiStr} ${tzLabel}). Pintu masuk telah ditutup.`
+        isRemedial
+          ? `Waktu pelaksanaan sesi remedial/susulan "${mapelName}" telah berakhir (${tglSelesaiStr}, pukul ${jamSelesaiStr} ${tzLabel}). Silakan hubungi guru mata pelajaran.`
+          : `Waktu pelaksanaan sesi ujian "${mapelName}" telah berakhir (${tglSelesaiStr}, pukul ${jamSelesaiStr} ${tzLabel}). Pintu masuk telah ditutup.`
       );
       err.statusCode = 400;
       err.code = 'SCHEDULE_EXPIRED';
       err.details = {
         mapel: mapelName,
         tanggal_selesai: jadwal.tanggal_selesai,
-        hint: 'Sesi ujian telah melewati batas waktu pengerjaan. Silakan temui Panitia CBT untuk jadwal susulan.',
+        hint: isRemedial
+          ? 'Batas waktu sesi remedial/susulan telah berakhir. Hubungi guru mata pelajaran jika memerlukan perpanjangan jadwal.'
+          : 'Sesi ujian telah melewati batas waktu pengerjaan. Silakan temui Panitia CBT untuk jadwal susulan.',
       };
       throw err;
     }
