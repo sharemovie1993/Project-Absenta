@@ -1,6 +1,7 @@
 import { appLogger } from '@/utils/app-logger';
 import { sendResponse, sendError } from '@/utils/response';
 import { AttendanceStagingService } from '../services/attendance-staging.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { z } from 'zod';
 
 const fetchUrlSchema = z.object({
@@ -68,6 +69,21 @@ export class AttendanceStagingController {
 
       const actorName = user.name || user.username || user.email || 'Administrator';
       const status = await AttendanceStagingService.setGuardStatus(tenantId, enabled, actorName, event_label);
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_BACKFILL_GUARD_TOGGLED',
+        tenant_id: tenantId,
+        user_id: user.id || user.userId || null,
+        entity: 'ATTENDANCE_BACKFILL_GUARD',
+        entity_id: tenantId,
+        metadata: {
+          enabled,
+          event_label: event_label || null,
+          actor_name: actorName,
+          actor_role: roleName,
+          ip: req.ip || null,
+        },
+      });
 
       return sendResponse(
         reply,
@@ -154,6 +170,21 @@ export class AttendanceStagingController {
       await AttendanceStagingService.assertGuardEnabled(tenantId);
 
       const result = await AttendanceStagingService.syncSheet(tenantId, id, userId);
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_STAGING_SYNCED',
+        tenant_id: tenantId,
+        user_id: userId !== 'system' ? userId : null,
+        entity: 'ATTENDANCE_STAGING_SHEET',
+        entity_id: id,
+        metadata: {
+          mode: 'SINGLE_SYNC',
+          actor_role: String(req.user?.roleName || req.user?.role || '').toUpperCase(),
+          ip: req.ip || null,
+          summary: result?.message || 'Sinkronisasi presensi berhasil',
+        },
+      });
+
       return sendResponse(
         reply,
         200,
@@ -180,6 +211,23 @@ export class AttendanceStagingController {
       await AttendanceStagingService.assertGuardEnabled(tenantId);
 
       const result = await AttendanceStagingService.bulkSyncSheets(tenantId, ids, userId);
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_STAGING_SYNCED',
+        tenant_id: tenantId,
+        user_id: userId !== 'system' ? userId : null,
+        entity: 'ATTENDANCE_STAGING_SHEET',
+        entity_id: 'BULK_SYNC',
+        metadata: {
+          mode: 'BULK_SYNC',
+          sheet_ids: ids.slice(0, 50),
+          synced_count: result.syncedCount,
+          failed_count: result.failedCount,
+          actor_role: String(req.user?.roleName || req.user?.role || '').toUpperCase(),
+          ip: req.ip || null,
+        },
+      });
+
       return sendResponse(
         reply,
         200,
@@ -379,6 +427,21 @@ export class AttendanceStagingController {
       await AttendanceStagingService.assertGuardEnabled(tenantId);
 
       const result = await AttendanceStagingService.createManualBackfill(tenantId, userId, body);
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_STAGING_MANUAL_BACKFILL',
+        tenant_id: tenantId,
+        user_id: userId !== 'SYSTEM_MANUAL' ? userId : null,
+        entity: 'ATTENDANCE_STAGING_SHEET',
+        entity_id: 'MANUAL_BACKFILL',
+        metadata: {
+          total_sheets_created: result.totalSheetsCreated,
+          total_sessions_per_sheet: result.totalSessionsPerSheet,
+          actor_role: String(req.user?.roleName || req.user?.role || '').toUpperCase(),
+          ip: req.ip || null,
+        },
+      });
+
       return sendResponse(
         reply,
         201,

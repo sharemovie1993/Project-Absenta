@@ -4,6 +4,7 @@ import { AttendanceStagingService } from './attendance-staging.service';
 import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { cacheService } from '@/utils/cache.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import type { Hari } from '@prisma/client';
 
 const JS_DAY_TO_HARI: Hari[] = [
@@ -762,6 +763,34 @@ export class KbmGuruBackfillService {
         cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => null),
         cacheService.deletePattern(`academic:${tenantId}:rekap_kbm_guru:*`).catch(() => null),
       ]);
+
+      // Audit Log Anti-Manipulasi untuk setiap eksekusi Backfill Kehadiran Guru KBM
+      const actorUserId = user?.id || user?.userId || user?.user_id || null;
+      const actorRole = String(user?.roleName || user?.Role?.name || user?.role || '').toUpperCase();
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_KBM_GURU_BACKFILL',
+        tenant_id: tenantId,
+        user_id: actorUserId ? String(actorUserId) : null,
+        entity: 'ABSEN_GURU',
+        entity_id: Array.isArray(guru_ids) && guru_ids.length === 1 ? guru_ids[0] : 'BULK_GURU',
+        metadata: {
+          source: 'KBM_GURU_BACKFILL',
+          actor_role: actorRole,
+          dates_count: uniqueDates.length,
+          dates: uniqueDates.slice(0, 40),
+          overwrite_dates: Array.from(overwriteDateSet).slice(0, 40),
+          guru_ids_filter: guru_ids || null,
+          created_sessions: createdSessions,
+          reconciled_sessions: reconciledSessions,
+          created_absen_guru: createdAbsenGuru,
+          updated_absen_guru: updatedAbsenGuru,
+          skipped_existing: skippedExisting,
+          total_hadir: totalHadir,
+          total_exceptions: totalExceptions,
+          total_jp_recorded: totalJpRecorded,
+          exceptions_sample: (exceptions || []).slice(0, 30),
+        },
+      });
 
       return {
         created_sessions: createdSessions,

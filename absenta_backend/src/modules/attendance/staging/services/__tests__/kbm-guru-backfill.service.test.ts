@@ -4,6 +4,7 @@ import { prisma } from '@/utils/prisma';
 import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { cacheService } from '@/utils/cache.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 
 jest.mock('@/utils/prisma', () => ({
   prisma: {
@@ -31,6 +32,12 @@ jest.mock('@/utils/cache-invalidation.service', () => ({
 jest.mock('@/utils/cache.service', () => ({
   cacheService: {
     deletePattern: jest.fn().mockResolvedValue(undefined),
+  },
+}));
+
+jest.mock('@/modules/activity/services/activity-log.service', () => ({
+  activityLogService: {
+    logEvent: jest.fn(),
   },
 }));
 
@@ -172,6 +179,13 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
 
     expect(cacheInvalidationService.invalidateAttendanceCache).toHaveBeenCalledWith(tenantId);
     expect(cacheService.deletePattern).toHaveBeenCalledWith(`academic:${tenantId}:rekap_kbm_guru:*`);
+    expect(activityLogService.logEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_type: 'ATTENDANCE_KBM_GURU_BACKFILL',
+        tenant_id: tenantId,
+        user_id: 'u-kur',
+      })
+    );
   });
 
   it('supports in-place correction when date is listed in overwrite_dates', async () => {

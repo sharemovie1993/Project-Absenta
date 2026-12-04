@@ -1,5 +1,6 @@
 import { historicalBackfillService } from '../services/historical-backfill.service';
 import { AttendanceStagingService } from '../../staging/services/attendance-staging.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 
 export class HistoricalBackfillController {
   /**
@@ -158,6 +159,25 @@ export class HistoricalBackfillController {
         semesterId,
         dateList,
         students,
+      });
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_HISTORICAL_BACKFILL',
+        tenant_id: tenantId,
+        user_id: userId !== 'system-admin' ? String(userId) : null,
+        entity: 'SESI_ABSENSI',
+        entity_id: String(kelasId),
+        metadata: {
+          source: 'HISTORICAL_EXCEL_BACKFILL',
+          kelas_id: kelasId,
+          mapel_id: mapelId || mapel_id || null,
+          guru_id: guruId || guru_id || null,
+          jenis_kegiatan: jenisKegiatan || jenis_kegiatan || null,
+          dates_count: Array.isArray(dateList) ? dateList.length : 0,
+          students_count: Array.isArray(students) ? students.length : 0,
+          actor_role: String(request.user?.roleName || request.user?.role || '').toUpperCase(),
+          ip: request.ip || null,
+        },
       });
 
       return reply.status(200).send({

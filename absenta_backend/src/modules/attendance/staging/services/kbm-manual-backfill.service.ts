@@ -3,6 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { AttendanceStagingService } from './attendance-staging.service';
 import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import type { Hari } from '@prisma/client';
 
 const JS_DAY_TO_HARI: Hari[] = [
@@ -785,6 +786,33 @@ export class KbmManualBackfillService {
     );
 
     await cacheInvalidationService.invalidateAttendanceCache(tenantId).catch(() => null);
+
+    // Audit Log Anti-Manipulasi untuk setiap eksekusi Backfill Presensi KBM Siswa
+    const actorUserId = user?.id || user?.userId || user?.user_id || null;
+    const actorRole = String(user?.roleName || user?.Role?.name || user?.role || '').toUpperCase();
+    activityLogService.logEvent({
+      event_type: 'ATTENDANCE_KBM_SISWA_BACKFILL',
+      tenant_id: tenantId,
+      user_id: actorUserId ? String(actorUserId) : null,
+      entity: 'SESI_ABSENSI',
+      entity_id: `${kelas_id}:${mapel_id}`,
+      metadata: {
+        source: 'KBM_SISWA_BACKFILL',
+        actor_role: actorRole,
+        kelas_id,
+        mapel_id,
+        guru_id: effectiveGuruId,
+        dates_count: uniqueDates.length,
+        dates: uniqueDates.slice(0, 40),
+        created_sessions: createdSessions,
+        updated_sessions: updatedSessions,
+        skipped_sessions: skippedSessions,
+        total_absen_rows: totalAbsenRows,
+        total_hadir: totalHadir,
+        total_exceptions: totalExceptions,
+        exceptions_sample: (exceptions || []).slice(0, 30),
+      },
+    });
 
     return {
       created_sessions: createdSessions,
