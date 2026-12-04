@@ -731,22 +731,42 @@ export class CbtJadwalService {
       ].includes(role);
 
       if (!isPrivileged) {
-        const existingSec = (existing.setting_keamanan as Record<string, any>) || {};
-        const upperName = String(existing.nama_sesi || '').toUpperCase();
-        const isRemedialOrSusulan = Boolean(
-          existingSec.is_remedial ||
-          existingSec.parent_jadwal_id ||
-          upperName.includes('REMEDIAL') ||
-          upperName.includes('SUSULAN')
+        // Izinkan guru pengawas / mapel menyimpan metadata operasional (Berita Acara, TTD Pengawas,
+        // Daftar Hadir, catatan proktor) yang hanya memperbarui `setting_keamanan` tanpa mengubah jadwal inti.
+        const isChangingCoreSchedule = Boolean(
+          data.bank_soal_id !== undefined ||
+          data.tahun_pelajaran_id !== undefined ||
+          data.semester_id !== undefined ||
+          data.nama_sesi !== undefined ||
+          data.tanggal_mulai !== undefined ||
+          data.tanggal_selesai !== undefined ||
+          data.durasi_menit !== undefined ||
+          data.toleransi_terlambat_menit !== undefined ||
+          data.target_kelas_ids !== undefined
         );
-        const isOrchestratedParent = Boolean(existingSec.event_id) && !isRemedialOrSusulan;
 
-        if (!isRemedialOrSusulan && (isOrchestratedParent || existing.status !== 'DRAFT')) {
-          const err: any = new Error(
-            'Sesi ujian utama/orkestrasi tidak dapat diubah oleh guru. Hanya sesi Remedial/Susulan atau jadwal draft mandiri yang dapat diedit.'
+        if (isChangingCoreSchedule) {
+          const existingSec = (existing.setting_keamanan as Record<string, any>) || {};
+          const upperName = String(existing.nama_sesi || '').toUpperCase();
+          const isRemedialOrSusulan = Boolean(
+            existingSec.is_remedial ||
+            existingSec.parent_jadwal_id ||
+            upperName.includes('REMEDIAL') ||
+            upperName.includes('SUSULAN')
           );
-          err.statusCode = 403;
-          throw err;
+          const isMandiriEvent = Boolean(
+            !existingSec.event_id ||
+            String(existingSec.event_id).toLowerCase().includes('mandiri')
+          );
+          const isOrchestratedParent = Boolean(existingSec.event_id) && !isMandiriEvent && !isRemedialOrSusulan;
+
+          if (!isRemedialOrSusulan && !isMandiriEvent && (isOrchestratedParent || existing.status !== 'DRAFT')) {
+            const err: any = new Error(
+              'Sesi ujian utama/orkestrasi tidak dapat diubah oleh guru. Hanya sesi Remedial/Susulan atau jadwal mandiri yang dapat diedit.'
+            );
+            err.statusCode = 403;
+            throw err;
+          }
         }
       }
     }
