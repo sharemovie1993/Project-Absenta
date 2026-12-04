@@ -91,7 +91,10 @@ export class UkkSklService {
       tahun_ajaran?: string;
     }
   ) {
-    const siswaConditions: any[] = [];
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
+    const siswaConditions: any[] = [
+      { status: { notIn: EXIT_STATUSES } },
+    ];
 
     if (filter.jurusan_id) {
       siswaConditions.push({
@@ -703,9 +706,11 @@ export class UkkSklService {
   }
 
   static async getSkl(tenantId: string, filter: { siswa_id?: string; query?: string }) {
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
     return prisma.kelulusanSiswa.findMany({
       where: {
         tenant_id: tenantId,
+        Siswa: { status: { notIn: EXIT_STATUSES } },
         ...(filter.siswa_id ? { siswa_id: filter.siswa_id } : {}),
         ...(filter.query
           ? {

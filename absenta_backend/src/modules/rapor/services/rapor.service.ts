@@ -683,12 +683,19 @@ export class RaporService {
     }
 
     // Resolusi siswa: Utamakan siswa historis yang tercatat di RaporSiswa / SiswaAkademik untuk tahun & semester ini
+    // Saring siswa yang berstatus keluar/pindah/DO/non-aktif, sambil tetap menjaga status historis NAIK & LULUS untuk arsip
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
     const historicalRapor = await prisma.raporSiswa.findMany({
       where: {
         tenant_id: tenantId,
         kelas_id: params.kelas_id,
         tahun_pelajaran_id: params.tahun_pelajaran_id,
         semester_id: params.semester_id,
+        Siswa: { status: { notIn: EXIT_STATUSES } },
+        OR: [
+          { siswa_akademik_id: null },
+          { SiswaAkademik: { status: { not: 'PINDAH' } } },
+        ],
       },
       include: {
         Siswa: true,
@@ -707,7 +714,8 @@ export class RaporService {
           kelas_id: params.kelas_id,
           tahun_pelajaran_id: params.tahun_pelajaran_id,
           semester_id: params.semester_id,
-          siswa: { tenant_id: tenantId },
+          status: { not: 'PINDAH' },
+          siswa: { tenant_id: tenantId, status: { notIn: EXIT_STATUSES } },
         },
         include: {
           siswa: true,

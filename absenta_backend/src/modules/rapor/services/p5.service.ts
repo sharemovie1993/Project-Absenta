@@ -490,9 +490,15 @@ export class P5Service {
       dimensi?: string;
     }
   ) {
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
     return prisma.p5NilaiSiswa.findMany({
       where: {
         tenant_id: tenantId,
+        Siswa: { status: { notIn: EXIT_STATUSES } },
+        OR: [
+          { siswa_akademik_id: null },
+          { SiswaAkademik: { status: { not: 'PINDAH' } } },
+        ],
         ...(filter.projek_id ? { projek_id: filter.projek_id } : {}),
         ...(filter.siswa_id ? { siswa_id: filter.siswa_id } : {}),
         ...(filter.dimensi ? { dimensi: filter.dimensi } : {}),

@@ -339,14 +339,20 @@ export class NilaiMonitoringService {
       : null;
 
     // 1. Ambil daftar siswa untuk kelas, tahun pelajaran, dan semester ini.
-    // Utamakan data riwayat akademik resmi (RaporSiswa / SiswaAkademik) agar ketika membuka tahun lampau,
-    // siswa yang terambil adalah siswa yang memang berada di kelas tersebut pada masa itu.
+    // Utamakan data riwayat akademik resmi (RaporSiswa / SiswaAkademik) sambil menyaring siswa keluar/pindah/DO/non-aktif
+    // (tetap mempertahankan NAIK & LULUS agar arsip tahun ajaran lampau tetap akurat).
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
     const historicalRapor = await prisma.raporSiswa.findMany({
       where: {
         tenant_id: tenantId,
         kelas_id: kelasId,
         tahun_pelajaran_id: tp.id,
         semester_id: sem.id,
+        Siswa: { status: { notIn: EXIT_STATUSES } },
+        OR: [
+          { siswa_akademik_id: null },
+          { SiswaAkademik: { status: { not: 'PINDAH' } } },
+        ],
       },
       select: { siswa_id: true },
     });
@@ -360,7 +366,8 @@ export class NilaiMonitoringService {
           kelas_id: kelasId,
           tahun_pelajaran_id: tp.id,
           semester_id: sem.id,
-          siswa: { tenant_id: tenantId },
+          status: { not: 'PINDAH' },
+          siswa: { tenant_id: tenantId, status: { notIn: EXIT_STATUSES } },
         },
         select: { siswa_id: true },
       });
