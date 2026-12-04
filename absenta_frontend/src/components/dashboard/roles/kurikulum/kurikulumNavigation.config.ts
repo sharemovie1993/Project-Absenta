@@ -19,6 +19,7 @@ import {
   QrCode,
   Activity,
   MessageSquare,
+  History,
   type LucideIcon,
 } from 'lucide-react';
 import type { KurikulumTabId, KurikulumNavTabItem } from './types';
@@ -66,6 +67,7 @@ export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   { id: 'monitoring_kbm', label: 'Live KBM', shortLabel: 'Live KBM', category: 'operasional', icon: Activity, targetPath: '/dashboard?tab=kurikulum&subtab=monitoring_kbm', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'delegasi', label: 'Delegasi', shortLabel: 'Delegasi', category: 'operasional', icon: ArrowRightLeft, targetPath: '/dashboard?tab=kurikulum&subtab=delegasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'rekap_kbm', label: 'Realisasi', shortLabel: 'Realisasi', category: 'operasional', icon: BarChart2, targetPath: '/dashboard?tab=kurikulum&subtab=rekap_kbm', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
+  { id: 'backfill_guru', label: 'Backfill Guru', shortLabel: 'Backfill', category: 'operasional', icon: History, targetPath: '/dashboard?tab=kurikulum&subtab=backfill_guru', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'perangkat', label: 'Perangkat', shortLabel: 'Perangkat', category: 'operasional', icon: FileText, targetPath: '/dashboard?tab=kurikulum&subtab=perangkat', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'supervisi', label: 'Supervisi', shortLabel: 'Supervisi', category: 'operasional', icon: CheckCircle2, targetPath: '/dashboard?tab=kurikulum&subtab=supervisi', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
   { id: 'evaluasi_kinerja', label: 'Evaluasi Kinerja', shortLabel: 'Evaluasi', category: 'operasional', icon: Award, targetPath: '/dashboard?tab=kurikulum&subtab=evaluasi_kinerja', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },

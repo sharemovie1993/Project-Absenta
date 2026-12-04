@@ -14,6 +14,7 @@ import {
   Loader2,
   Check,
   Clock,
+  History,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Modal } from '@/components/ui/Modal';
@@ -31,6 +32,7 @@ export interface KbmGuruExceptionBackfillModalProps {
   onClose: () => void;
   defaultGuruId?: string;
   onSuccess?: () => void;
+  embedded?: boolean;
 }
 
 type ExceptionStatus = 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
@@ -66,6 +68,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   onClose,
   defaultGuruId,
   onSuccess,
+  embedded = false,
 }) => {
   const queryClient = useQueryClient();
   const { isAdmin } = useCapabilities();
@@ -267,8 +270,14 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
 
       toast.success(res.message || 'Backfill kehadiran guru KBM berhasil disimpan!');
       queryClient.invalidateQueries({ queryKey: ['rekap-kbm-guru'] });
+      queryClient.invalidateQueries({ queryKey: ['kbm-guru-backfill-dates'] });
       onSuccess?.();
-      onClose();
+      if (embedded) {
+        setStep(1);
+        setExceptionMap({});
+      } else {
+        onClose();
+      }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Gagal menyimpan backfill kehadiran guru KBM.');
     } finally {
@@ -278,13 +287,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
 
   const canProceedStep1 = isGuardEnabled && selectedDates.length > 0;
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Backfill Kehadiran Guru KBM (Kurikulum)"
-      size="4xl"
-    >
+  const content = (
       <div className="space-y-4">
         {/* Banner Status Guard Admin */}
         <div
@@ -673,11 +676,11 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                 <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />
                 Kembali
               </Button>
-            ) : (
+            ) : !embedded ? (
               <Button variant="outline" size="sm" onClick={onClose}>
                 Tutup
               </Button>
-            )}
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -726,6 +729,39 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
           </div>
         </div>
       </div>
+  );
+
+  if (embedded) {
+    return (
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+              <History className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white tracking-tight">
+                Backfill Kehadiran Guru KBM
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Pengisian masif kehadiran guru pada sesi KBM berbasis pengecualian non-hadir (S/I/A/D) yang terintegrasi otomatis ke Realisasi JP.
+              </p>
+            </div>
+          </div>
+        </div>
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Backfill Kehadiran Guru KBM (Kurikulum)"
+      size="4xl"
+    >
+      {content}
     </Modal>
   );
 };

@@ -74,6 +74,11 @@ const KurikulumJamKbmTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJa
 const KurikulumDelegasiTab = React.lazy(() => import('./kurikulum/tabs/KurikulumDelegasiTab').then((m) => ({ default: m.KurikulumDelegasiTab })));
 const KurikulumCetakTab = React.lazy(() => import('./kurikulum/tabs/KurikulumCetakTab').then((m) => ({ default: m.KurikulumCetakTab })));
 const KurikulumRekapKbmTab = React.lazy(() => import('./kurikulum/tabs/KurikulumRekapKbmTab').then((m) => ({ default: m.KurikulumRekapKbmTab })));
+const KbmGuruExceptionBackfillModal = React.lazy(() =>
+  import('@/components/attendance/staging/KbmGuruExceptionBackfillModal').then((m) => ({
+    default: m.KbmGuruExceptionBackfillModal,
+  }))
+);
 const TeacherHolisticAnalyticsView = React.lazy(() =>
   import('@/components/dashboard/analytics/TeacherHolisticAnalyticsView').then((m) => ({
     default: m.TeacherHolisticAnalyticsView,
@@ -124,6 +129,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'monitoring_kbm',
     'delegasi',
     'rekap_kbm',
+    'backfill_guru',
     'perangkat',
     'supervisi',
     'evaluasi_kinerja',
@@ -945,6 +951,23 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                 <KurikulumRekapKbmTab
                   tahunPelajaranId={resolvedTahunPelajaranId}
                   semesterId={resolvedSemesterId}
+                />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB BACKFILL KEHADIRAN GURU KBM */}
+          {visitedTabs.has('backfill_guru') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'backfill_guru'}
+              className={cn('w-full min-w-0', activeTab === 'backfill_guru' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Backfill Kehadiran Guru KBM..." />}>
+                <KbmGuruExceptionBackfillModal
+                  isOpen={activeTab === 'backfill_guru'}
+                  embedded={true}
+                  onClose={() => {}}
                 />
               </Suspense>
             </div>

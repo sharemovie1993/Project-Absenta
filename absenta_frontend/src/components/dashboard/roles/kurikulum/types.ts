@@ -6,6 +6,7 @@ export type KurikulumTabId =
   | 'monitoring_kbm'
   | 'delegasi'
   | 'rekap_kbm'
+  | 'backfill_guru'
   | 'perangkat'
   | 'supervisi'
   | 'evaluasi_kinerja'
