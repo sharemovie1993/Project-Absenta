@@ -388,3 +388,249 @@ export async function resolveKbmOperationalFilter(
       items.filter((it) => !checkSchedule(it).suspended),
   };
 }
+
+/**
+ * Versi Multi-Tenant High-Performance (O(1) per tanggal) untuk rentang tanggal panjang (misal 1 semester / 210 hari).
+ * Cukup melakukan 1x batch query ke database untuk seluruh rentang [startDate, endDate] lalu mengevaluasi
+ * setiap tanggal secara murni di memori (0 query tambahan di dalam loop!).
+ */
+export async function resolveKbmOperationalFilterRange(
+  tenantId: string,
+  startDate: string,
+  endDate: string
+): Promise<{
+  checkScheduleOnDate: (dateStr: string, item: KbmScheduleCandidate) => KbmSuspensionCheckResult;
+}> {
+  const cleanStart = String(startDate || '').slice(0, 10);
+  const cleanEnd = String(endDate || '').slice(0, 10);
+  const startUtc = new Date(`${cleanStart}T00:00:00.000Z`);
+  const endUtc = new Date(`${cleanEnd}T23:59:59.999Z`);
+  if (!tenantId || isNaN(startUtc.getTime()) || isNaN(endUtc.getTime())) {
+    return { checkScheduleOnDate: () => ({ suspended: false }) };
+  }
+
+  let rawRules: any[] = [];
+  let activeCbtEvents: any[] = [];
+  try {
+    [rawRules, activeCbtEvents] = await Promise.all([
+      (prisma as any).periodeOperasionalKbm.findMany({
+        where: {
+          tenant_id: tenantId,
+          aktif: true,
+          tanggal_mulai: { lte: endUtc },
+          tanggal_selesai: { gte: startUtc },
+        },
+        orderBy: { created_at: 'desc' },
+      }),
+      prisma.cbtEvent
+        .findMany({
+          where: {
+            tenant_id: tenantId,
+            is_active: true,
+          },
+        })
+        .catch(() => []),
+    ]);
+  } catch {
+    return { checkScheduleOnDate: () => ({ suspended: false }) };
+  }
+
+  // Pre-extract tanggal ujian tiap CBT event massal
+  const cbtEventsByDate = new Map<string, any[]>();
+  for (const evt of activeCbtEvents || []) {
+    const tipePelaksanaan = String(evt.tipe_pelaksanaan || 'MASSAL').toUpperCase();
+    if (tipePelaksanaan === 'MANDIRI') continue;
+    if (evt.suspend_kbm_during_exam === false) continue;
+    const examDates = extractCbtEventExamDates(evt);
+    for (const d of examDates) {
+      if (d >= cleanStart && d <= cleanEnd) {
+        const list = cbtEventsByDate.get(d) || [];
+        list.push(evt);
+        cbtEventsByDate.set(d, list);
+      }
+    }
+  }
+
+  if ((!rawRules || rawRules.length === 0) && cbtEventsByDate.size === 0) {
+    return { checkScheduleOnDate: () => ({ suspended: false }) };
+  }
+
+  const manualRules = (rawRules || []).map((r: any) => ({
+    id: r.id,
+    nama: r.nama,
+    tipe: String(r.tipe || '').toUpperCase(),
+    kelompok_aktif: r.kelompok_aktif ? String(r.kelompok_aktif).toUpperCase() : null,
+    startStr: new Date(r.tanggal_mulai).toISOString().slice(0, 10),
+    endStr: new Date(r.tanggal_selesai).toISOString().slice(0, 10),
+    target_semua_kelas: Boolean(r.target_semua_kelas),
+    target_kelas_ids: Array.isArray(r.target_kelas_ids) ? r.target_kelas_ids : [],
+  }));
+
+  const hasBlokRule = manualRules.some((r: any) => r.tipe === 'KBM_BLOK');
+  const needsKelasLookup = hasBlokRule || cbtEventsByDate.size > 0;
+
+  const mapelMetaMap = new Map<string, { nama_mapel: string; kelompok_mapel: string | null }>();
+  const strukturKelompokMap = new Map<string, string>();
+  const kelasTingkatMap = new Map<string, number>();
+  let tenantKelasList: Array<{ id: string; tingkat: number }> = [];
+
+  if (needsKelasLookup) {
+    const activeTp = hasBlokRule
+      ? await prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true },
+        })
+      : null;
+
+    const [mapels, strukturs, kelasList] = await Promise.all([
+      hasBlokRule
+        ? prisma.mapel.findMany({
+            where: { tenant_id: tenantId },
+            select: { id: true, nama_mapel: true, kelompok_mapel: true },
+          })
+        : Promise.resolve([]),
+      hasBlokRule
+        ? prisma.strukturKurikulum.findMany({
+            where: {
+              tenant_id: tenantId,
+              is_active: true,
+              ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+            },
+            select: { mapel_id: true, tingkat: true, kelompok: true },
+          })
+        : Promise.resolve([]),
+      prisma.kelas.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, tingkat: true },
+      }),
+    ]);
+
+    tenantKelasList = kelasList;
+    for (const m of mapels) {
+      mapelMetaMap.set(m.id, { nama_mapel: m.nama_mapel, kelompok_mapel: m.kelompok_mapel });
+    }
+    for (const k of kelasList) {
+      if (k.tingkat !== null && k.tingkat !== undefined) {
+        kelasTingkatMap.set(k.id, Number(k.tingkat));
+      }
+    }
+    for (const st of strukturs) {
+      if (st.kelompok) {
+        strukturKelompokMap.set(`${st.mapel_id}_${st.tingkat}`, st.kelompok);
+        if (!strukturKelompokMap.has(st.mapel_id)) {
+          strukturKelompokMap.set(st.mapel_id, st.kelompok);
+        }
+      }
+    }
+  }
+
+  // Pre-compute affected kelas set per CBT event
+  const cbtAffectedKelasMap = new Map<string, Set<string>>();
+  for (const evtList of cbtEventsByDate.values()) {
+    for (const evt of evtList) {
+      if (cbtAffectedKelasMap.has(evt.id)) continue;
+      const targetTingkats: number[] = Array.isArray(evt.target_tingkat)
+        ? evt.target_tingkat.map(Number).filter(Number.isFinite)
+        : [10, 11, 12];
+      const extraTingkats: number[] = Array.isArray(evt.non_kbm_extra_tingkat)
+        ? evt.non_kbm_extra_tingkat.map(Number).filter(Number.isFinite)
+        : [];
+      const suspendedTingkatSet = new Set<number>([...targetTingkats, ...extraTingkats]);
+      const affectedIds = new Set<string>(
+        tenantKelasList.filter((k) => suspendedTingkatSet.has(Number(k.tingkat))).map((k) => k.id)
+      );
+      cbtAffectedKelasMap.set(evt.id, affectedIds);
+    }
+  }
+
+  const ruleMatchesKelas = (rule: { target_semua_kelas: boolean; target_kelas_ids: string[] }, kelasId?: string | null) => {
+    if (rule.target_semua_kelas) return true;
+    if (!kelasId) return false;
+    return rule.target_kelas_ids.includes(kelasId);
+  };
+
+  const checkScheduleOnDate = (dateStr: string, item: KbmScheduleCandidate): KbmSuspensionCheckResult => {
+    const cleanDate = dateStr.slice(0, 10);
+    const kelasId = item.kelas_id || item.Kelas?.id || null;
+
+    // 1. Cek aturan manual aktif di tanggal ini
+    const activeManual = manualRules.filter((r: any) => cleanDate >= r.startStr && cleanDate <= r.endStr);
+
+    const matchedPkl = activeManual.find((r: any) => r.tipe === 'PKL' && ruleMatchesKelas(r, kelasId));
+    if (matchedPkl) {
+      return {
+        suspended: true,
+        tipe: 'PKL',
+        periodeNama: matchedPkl.nama,
+        reason: `Kelas sedang periode PKL (${matchedPkl.nama})`,
+      };
+    }
+
+    const matchedNonKbm = activeManual.find((r: any) => r.tipe === 'NON_KBM' && ruleMatchesKelas(r, kelasId));
+    if (matchedNonKbm) {
+      return {
+        suspended: true,
+        tipe: 'NON_KBM',
+        periodeNama: matchedNonKbm.nama,
+        reason: `Kelas sedang agenda non-KBM (${matchedNonKbm.nama})`,
+      };
+    }
+
+    // 2. Cek Event CBT Massal pada tanggal ini
+    const cbtToday = cbtEventsByDate.get(cleanDate);
+    if (cbtToday && kelasId) {
+      for (const evt of cbtToday) {
+        const affectedSet = cbtAffectedKelasMap.get(evt.id);
+        if (affectedSet?.has(kelasId)) {
+          return {
+            suspended: true,
+            tipe: 'NON_KBM',
+            periodeNama: evt.nama_event || evt.kode_event || 'Asesmen CBT',
+            reason: `Kelas sedang agenda non-KBM (${evt.nama_event || evt.kode_event || 'Asesmen CBT'})`,
+          };
+        }
+      }
+    }
+
+    // 3. Cek KBM_BLOK
+    const matchedBlok = activeManual.find((r: any) => r.tipe === 'KBM_BLOK' && ruleMatchesKelas(r, kelasId));
+    if (matchedBlok && matchedBlok.kelompok_aktif) {
+      const mapelId = item.mapel_id || item.Mapel?.id || null;
+      if (!mapelId) return { suspended: false };
+
+      const tingkat = item.Kelas?.tingkat ?? (kelasId ? kelasTingkatMap.get(kelasId) : undefined);
+      const meta = mapelMetaMap.get(mapelId);
+      const rawKelompok =
+        (tingkat !== undefined ? strukturKelompokMap.get(`${mapelId}_${tingkat}`) : undefined) ||
+        strukturKelompokMap.get(mapelId) ||
+        item.Mapel?.kelompok_mapel ||
+        meta?.kelompok_mapel ||
+        null;
+      const namaMapel = item.Mapel?.nama_mapel || meta?.nama_mapel || null;
+      const mapelCategory = classifyMapelKelompok(rawKelompok, namaMapel);
+      const activeGroup = matchedBlok.kelompok_aktif;
+
+      let isAllowedInBlock = true;
+      if (activeGroup === 'PRODUKTIF' || activeGroup === 'KEJURUAN') {
+        isAllowedInBlock = mapelCategory === 'PRODUKTIF';
+      } else if (activeGroup === 'UMUM') {
+        isAllowedInBlock = mapelCategory === 'UMUM' || mapelCategory === 'MUATAN_LOKAL';
+      } else if (activeGroup === 'MUATAN_LOKAL') {
+        isAllowedInBlock = mapelCategory === 'MUATAN_LOKAL';
+      }
+
+      if (!isAllowedInBlock) {
+        return {
+          suspended: true,
+          tipe: 'KBM_BLOK',
+          periodeNama: matchedBlok.nama,
+          reason: `Sedang giliran ${matchedBlok.nama} (kelompok ${activeGroup})`,
+        };
+      }
+    }
+
+    return { suspended: false };
+  };
+
+  return { checkScheduleOnDate };
+}
