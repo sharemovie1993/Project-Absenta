@@ -216,6 +216,7 @@ export const attendanceStagingApi = {
     success: boolean;
     data: {
       dates: KbmDateCandidate[];
+      existing_exceptions?: KbmManualBackfillException[];
       skipped_holidays: number;
       skipped_operational: number;
     };
@@ -229,6 +230,7 @@ export const attendanceStagingApi = {
     message: string;
     data: {
       created_sessions: number;
+      updated_sessions?: number;
       skipped_sessions: number;
       total_absen_rows: number;
       total_hadir: number;

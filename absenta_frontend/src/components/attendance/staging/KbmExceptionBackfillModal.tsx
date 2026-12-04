@@ -218,10 +218,22 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
   const dateCandidates: KbmDateCandidate[] = datesRes?.data?.dates || [];
 
   useEffect(() => {
-    // Secara default pilih hanya tanggal yang BELUM memiliki sesi eksisting
+    // Secara default pilih tanggal yang BELUM memiliki sesi eksisting (aman agar sesi lama tidak terubah tanpa sengaja).
+    // Namun guru tetap dapat mengklik tanggal "Sudah ada sesi" untuk memeriksa & mengoreksi status kehadiran siswa.
     const selectable = dateCandidates.filter((d) => !d.has_existing_session).map((d) => d.tanggal);
     setSelectedDates(selectable);
-    setActiveExceptionDate(selectable[0] || '');
+    setActiveExceptionDate(selectable[0] || dateCandidates[0]?.tanggal || '');
+
+    // Pre-populate exceptionMap dengan data S/I/A/D eksisting dari database agar saat guru mengklik
+    // tanggal yang sudah ada sesi, status aktual siswa langsung tampil untuk diaudit/dikoreksi.
+    const existingEx = datesRes?.data?.existing_exceptions || [];
+    const preloaded: Record<string, ExceptionStatus> = {};
+    for (const ex of existingEx) {
+      if (ex.tanggal && ex.siswa_id && ['SAKIT', 'IZIN', 'ALPA', 'DISPEN'].includes(ex.status)) {
+        preloaded[`${ex.tanggal}::${ex.siswa_id}`] = ex.status;
+      }
+    }
+    setExceptionMap(preloaded);
   }, [datesRes]);
 
   // 4. Ambil Daftar Siswa Kelas
@@ -333,10 +345,18 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
         guru_id: activeAssignment.guru_id,
         dates: selectedDates,
         exceptions: exceptionsList,
-        skip_existing: true,
+        skip_existing: false,
       });
       if (res.success) {
-        toast.success(res.message || 'Backfill presensi KBM berhasil disimpan!', { id: tid });
+        const created = res.data?.created_sessions ?? 0;
+        const updated = res.data?.updated_sessions ?? 0;
+        const summaryMsg =
+          updated > 0 && created > 0
+            ? `${created} sesi baru dibuat & ${updated} sesi eksisting berhasil diperbarui!`
+            : updated > 0
+            ? `${updated} sesi eksisting berhasil diperbarui!`
+            : res.message || 'Backfill presensi KBM berhasil disimpan!';
+        toast.success(summaryMsg, { id: tid });
         queryClient.invalidateQueries({ queryKey: ['rekap-bulanan'], exact: false });
         queryClient.invalidateQueries({ queryKey: ['rekap-semester'], exact: false });
         queryClient.invalidateQueries({ queryKey: ['kbm-backfill-dates'], exact: false });
@@ -522,13 +542,20 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                   <Calendar size={14} className="text-indigo-500" />
                   <span>Tanggal Pertemuan Sesuai Jadwal KBM</span>
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
                     onClick={() => setSelectedDates(dateCandidates.filter((d) => !d.has_existing_session).map((d) => d.tanggal))}
                     className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer"
                   >
                     Pilih Semua Kosong
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDates(dateCandidates.map((d) => d.tanggal))}
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                  >
+                    Pilih Semua (Audit)
                   </button>
                   <button
                     type="button"
@@ -556,22 +583,37 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                       <button
                         key={d.tanggal}
                         type="button"
-                        disabled={d.has_existing_session}
                         onClick={() => toggleDate(d.tanggal)}
-                        className={`p-2 rounded-xl border text-left text-[11px] transition-all ${
+                        title={
                           d.has_existing_session
-                            ? 'bg-slate-100 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed'
+                            ? 'Sesi sudah ada di database — klik untuk membuka, memeriksa, dan memperbaiki status kehadiran siswa'
+                            : 'Klik untuk memilih tanggal ini'
+                        }
+                        className={`p-2 rounded-xl border text-left text-[11px] transition-all cursor-pointer ${
+                          d.has_existing_session
+                            ? checked
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 dark:border-emerald-600 text-emerald-900 dark:text-emerald-200 shadow-2xs'
+                              : 'bg-slate-100/90 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:border-emerald-400 hover:bg-emerald-50/40'
                             : checked
-                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200 cursor-pointer'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer hover:border-indigo-300'
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-400 dark:border-indigo-700 text-indigo-800 dark:text-indigo-200'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-indigo-300'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-extrabold">{formatIndoDateShort(d.tanggal)}</span>
-                          {checked && !d.has_existing_session && <Check size={12} className="text-indigo-600 shrink-0" />}
+                          {checked && (
+                            <Check
+                              size={12}
+                              className={d.has_existing_session ? 'text-emerald-600 shrink-0' : 'text-indigo-600 shrink-0'}
+                            />
+                          )}
                         </div>
-                        <div className="text-[10px] mt-0.5 text-slate-400 font-mono">
-                          {d.has_existing_session ? '✓ Sudah ada sesi' : `${d.jam_mulai}–${d.jam_selesai}`}
+                        <div className={`text-[10px] mt-0.5 font-mono ${d.has_existing_session ? (checked ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-slate-400') : 'text-slate-400'}`}>
+                          {d.has_existing_session
+                            ? checked
+                              ? '✎ Koreksi sesi eksisting'
+                              : '✓ Ada sesi (klik utk koreksi)'
+                            : `${d.jam_mulai}–${d.jam_selesai}`}
                         </div>
                       </button>
                     );

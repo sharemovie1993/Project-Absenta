@@ -180,6 +180,7 @@ export class KbmManualBackfillService {
     params: { kelas_id: string; mapel_id: string; start_date: string; end_date: string }
   ): Promise<{
     dates: KbmDateCandidate[];
+    existing_exceptions: KbmManualBackfillException[];
     skipped_holidays: number;
     skipped_operational: number;
   }> {
@@ -230,7 +231,7 @@ export class KbmManualBackfillService {
     });
 
     if (jadwals.length === 0) {
-      return { dates: [], skipped_holidays: 0, skipped_operational: 0 };
+      return { dates: [], existing_exceptions: [], skipped_holidays: 0, skipped_operational: 0 };
     }
 
     // Kelompokkan 1 sesi gabungan per hari (jam mulai terawal -> jam selesai terakhir)
@@ -260,7 +261,19 @@ export class KbmManualBackfillService {
           // harus tetap terbuka agar guru dapat melakukan backfill kehadiran siswa.
           AbsenSiswa: { some: {} },
         },
-        select: { id: true, tanggal: true },
+        select: {
+          id: true,
+          tanggal: true,
+          AbsenSiswa: {
+            where: {
+              status: { in: ['SAKIT', 'IZIN', 'ALPA', 'DISPEN'] },
+            },
+            select: {
+              siswa_id: true,
+              status: true,
+            },
+          },
+        },
       }),
       (prisma as any).kalenderPendidikan
         ? (prisma as any).kalenderPendidikan
@@ -278,9 +291,22 @@ export class KbmManualBackfillService {
     ]);
 
     const existingByDate = new Map<string, string>();
+    const existingExceptions: KbmManualBackfillException[] = [];
     for (const s of existingSessions) {
       const wibDate = new Date(s.tanggal.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
-      if (!existingByDate.has(wibDate)) existingByDate.set(wibDate, s.id);
+      if (!existingByDate.has(wibDate)) {
+        existingByDate.set(wibDate, s.id);
+        for (const a of s.AbsenSiswa || []) {
+          const st = String(a.status || '').toUpperCase();
+          if (a.siswa_id && (st === 'SAKIT' || st === 'IZIN' || st === 'ALPA' || st === 'DISPEN')) {
+            existingExceptions.push({
+              tanggal: wibDate,
+              siswa_id: a.siswa_id,
+              status: st,
+            });
+          }
+        }
+      }
     }
 
     const isHolidayDate = (dateStr: string): boolean => {
@@ -329,6 +355,7 @@ export class KbmManualBackfillService {
 
     return {
       dates,
+      existing_exceptions: existingExceptions,
       skipped_holidays: skippedHolidays,
       skipped_operational: skippedOperational,
     };
@@ -459,6 +486,7 @@ export class KbmManualBackfillService {
     const uniqueDates = Array.from(new Set(dates.map((d) => String(d).slice(0, 10)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
 
     let createdSessions = 0;
+    let updatedSessions = 0;
     let skippedSessions = 0;
     let totalAbsenRows = 0;
     let totalHadir = 0;
@@ -491,6 +519,62 @@ export class KbmManualBackfillService {
       const sched = dayScheduleMap.get(hari) || jadwals[0] || null;
       const waktuMulai = parseTimeOnDateWib(dateStr, sched?.jam_mulai || '07:30');
       const waktuSelesai = parseTimeOnDateWib(dateStr, sched?.jam_selesai || '09:00');
+
+      // Mode Koreksi Sesi Eksisting (sudah punya AbsenSiswa & skip_existing === false):
+      // Update status kehadiran siswa pada sesi tersebut tanpa membuat duplikat SesiAbsensi.
+      if (existingSesi && existingSesi._count.AbsenSiswa > 0) {
+        await prisma.$transaction(async (tx) => {
+          const existingRows = await tx.absenSiswa.findMany({
+            where: { sesi_id: existingSesi.id },
+            select: { id: true, siswa_id: true, status: true },
+          });
+          const existingBySiswa = new Map(existingRows.map((r) => [r.siswa_id, r]));
+
+          const missingRows: any[] = [];
+          for (const st of students) {
+            const ex = exceptionMap.get(`${dateStr}::${st.id}`);
+            const finalStatus = ex ? ex.status : 'HADIR';
+            if (ex) totalExceptions += 1;
+            else totalHadir += 1;
+
+            const currentRow = existingBySiswa.get(st.id);
+            if (currentRow) {
+              if (currentRow.status !== finalStatus) {
+                await tx.absenSiswa.updateMany({
+                  where: { id: currentRow.id, sesi_id: existingSesi.id },
+                  data: {
+                    status: finalStatus,
+                    waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
+                    catatan: ex?.catatan || (ex ? 'Koreksi Backfill KBM' : null),
+                  },
+                });
+              }
+            } else {
+              missingRows.push({
+                tenant_id: tenantId,
+                sesi_id: existingSesi.id,
+                siswa_id: st.id,
+                siswa_akademik_id: saMap.get(st.id)!,
+                status: finalStatus,
+                waktu_tap: finalStatus === 'HADIR' ? waktuMulai : null,
+                kelas_id_snapshot: kelasRecord.id,
+                kelas_nama_snapshot: kelasRecord.nama_kelas,
+                tingkat_snapshot: kelasRecord.tingkat,
+                tahun_pelajaran_id_snapshot: activeTp.id,
+                catatan: ex?.catatan || (ex ? 'Koreksi Backfill KBM' : null),
+              });
+            }
+          }
+
+          if (missingRows.length > 0) {
+            await tx.absenSiswa.createMany({ data: missingRows });
+          }
+
+          updatedSessions += 1;
+          totalAbsenRows += students.length;
+        });
+        continue;
+      }
 
       await prisma.$transaction(async (tx) => {
         // Jika sudah ada cangkang SesiAbsensi kosong (0 AbsenSiswa), isi cangkang tersebut
@@ -561,6 +645,7 @@ export class KbmManualBackfillService {
 
     return {
       created_sessions: createdSessions,
+      updated_sessions: updatedSessions,
       skipped_sessions: skippedSessions,
       total_absen_rows: totalAbsenRows,
       total_hadir: totalHadir,
