@@ -9,6 +9,8 @@ import { useKelasOptions } from '@/components/common';
 import { useAcademicFilter } from '@/components/common/academic-filter';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
 import { raporApi } from '@/api/rapor.api';
+import { listGuruMapel } from '@/api/kurikulum/guru-mapel.api';
+import { useAuthStore } from '@/store/authStore';
 import type { CbtJadwalUjian, CbtRaporSlot } from '@/types/cbt.types';
 import {
   ArrowRightLeft,
@@ -82,6 +84,18 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const { rawList: rawKelasList } = useKelasOptions();
+  const { user } = useAuthStore();
+  const roleName = String(user?.role?.name || '').toUpperCase();
+  const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || '';
+  const isPrivilegedPanitia = [
+    'ADMIN',
+    'SUPERADMIN',
+    'KEPALA_SEKOLAH',
+    'WAKIL_KURIKULUM',
+    'KURIKULUM',
+    'PANITIA_CBT',
+    'ADMIN_CBT',
+  ].includes(roleName);
 
   // ── WIZARD STEP: 1 = KONFIGURASI TARGET, 2 = TABEL DAFTAR NILAI ──
   const [step, setStep] = useState<1 | 2>(1);
@@ -193,7 +207,40 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     enabled: Boolean(isOpen && jadwal?.id),
   });
 
-  // Available classes from target_kelas_ids + participants' classes
+  // Fetch penugasan mengajar (GuruMapel) milik guru yang login agar transfer nilai
+  // otomatis ter-scope ke kelas binaannya sendiri (tidak ikut memilih kelas guru paralel MGMP lain).
+  const scopeTpId = tpId || activeTpYear?.id || activeAcademicYear?.id || '';
+  const { data: myGuruMapelRes } = useQuery({
+    queryKey: ['cbt-transfer-guru-mapel-scope', currentGuruId, scopeTpId],
+    queryFn: () =>
+      listGuruMapel({
+        guru_id: currentGuruId,
+        ...(scopeTpId ? { tahun_pelajaran_id: scopeTpId } : {}),
+      }).catch(() => null),
+    enabled: Boolean(isOpen && !isPrivilegedPanitia && currentGuruId),
+    staleTime: 60_000,
+  });
+
+  const teacherAssignedKelasIds = useMemo(() => {
+    if (isPrivilegedPanitia || !currentGuruId) return null;
+    const list = (myGuruMapelRes as any)?.data || [];
+    if (!Array.isArray(list) || list.length === 0) return null;
+
+    const targetMapelId = mapelId || jadwal?.BankSoal?.mapel_id || (jadwal?.BankSoal?.Mapel as any)?.id || '';
+    const mapelMatched = targetMapelId
+      ? list.filter((gm: any) => gm.mapel_id === targetMapelId)
+      : list;
+    const effectiveList = mapelMatched.length > 0 ? mapelMatched : list;
+
+    const set = new Set<string>();
+    effectiveList.forEach((gm: any) => {
+      const kId = gm.kelas_id || gm.Kelas?.id;
+      if (kId) set.add(kId);
+    });
+    return set.size > 0 ? set : null;
+  }, [isPrivilegedPanitia, currentGuruId, myGuruMapelRes, mapelId, jadwal]);
+
+  // Available classes from target_kelas_ids + participants' classes (di-scope ke kelas binaan guru bila non-panitia)
   const availableClasses = useMemo(() => {
     const classIds = new Set<string>(Array.isArray(jadwal?.target_kelas_ids) ? jadwal!.target_kelas_ids : []);
     pesertaList.forEach((p) => {
@@ -201,13 +248,35 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
       if (kId) classIds.add(kId);
     });
 
-    return rawKelasList
+    const allSessionClasses = rawKelasList
       .filter((k: any) => classIds.has(k.id))
       .map((k: any) => ({
         id: k.id,
         nama_kelas: k.nama_kelas || k.nama || 'Kelas',
       }));
-  }, [jadwal?.target_kelas_ids, pesertaList, rawKelasList]);
+
+    if (teacherAssignedKelasIds) {
+      const scoped = allSessionClasses.filter((k) => teacherAssignedKelasIds.has(k.id));
+      if (scoped.length > 0) return scoped;
+    }
+
+    return allSessionClasses;
+  }, [jadwal?.target_kelas_ids, pesertaList, rawKelasList, teacherAssignedKelasIds]);
+
+  // Sinkronkan selectedKelasIds agar guru non-panitia otomatis hanya memilih kelas binaannya sendiri
+  useEffect(() => {
+    if (!isOpen || !teacherAssignedKelasIds) return;
+    const scopedIds = availableClasses
+      .filter((k) => teacherAssignedKelasIds.has(k.id))
+      .map((k) => k.id);
+    if (scopedIds.length > 0) {
+      setSelectedKelasIds((prev) => {
+        const filteredPrev = prev.filter((id) => teacherAssignedKelasIds.has(id));
+        if (filteredPrev.length > 0 && filteredPrev.length === prev.length) return prev;
+        return scopedIds;
+      });
+    }
+  }, [isOpen, availableClasses, teacherAssignedKelasIds]);
 
   // Finished participants matching selected classes
   const finishedPeserta = useMemo(() => {
