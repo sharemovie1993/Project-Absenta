@@ -8,6 +8,7 @@ import type { Column } from '@/components/ui/Table';
 import {
   RotateCcw,
   ShieldAlert,
+  ShieldCheck,
   Search,
   ArrowRightLeft,
   ArrowLeft,
