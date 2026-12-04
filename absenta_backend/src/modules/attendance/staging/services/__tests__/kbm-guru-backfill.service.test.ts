@@ -233,4 +233,50 @@ describe('KbmGuruBackfillService.commitGuruBackfill', () => {
       })
     );
   });
+
+  it('supports partial per-session exceptions on the same day (e.g. session 1 HADIR, session 2 IZIN)', async () => {
+    jest.spyOn(AttendanceStagingService, 'assertGuardEnabled').mockResolvedValueOnce(undefined);
+    (prisma.tahunPelajaran.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'tp-1' });
+    (prisma.semester.findFirst as jest.Mock).mockResolvedValueOnce({ id: 'sem-1' });
+    (prisma.jadwalKBM.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'jdw-s1',
+        hari: 'SENIN',
+        guru_id: 'guru-1',
+        guru_pelaksana_id: null,
+        kelas_id: 'kls-1',
+        mapel_id: 'mpl-1',
+        jam_mulai: '07:15',
+        jam_selesai: '08:45',
+        Guru: { id: 'guru-1', nama_guru: 'Pak Budi', nip: '111' },
+        GuruPelaksana: null,
+      },
+      {
+        id: 'jdw-s2',
+        hari: 'SENIN',
+        guru_id: 'guru-1',
+        guru_pelaksana_id: null,
+        kelas_id: 'kls-2',
+        mapel_id: 'mpl-1',
+        jam_mulai: '09:00',
+        jam_selesai: '10:30',
+        Guru: { id: 'guru-1', nama_guru: 'Pak Budi', nip: '111' },
+        GuruPelaksana: null,
+      },
+    ]);
+    (prisma.sesiAbsensi.findMany as jest.Mock).mockResolvedValueOnce([]);
+
+    const res = await KbmGuruBackfillService.commitGuruBackfill(tenantId, kurikulumUser, {
+      dates: ['2026-08-10'],
+      exceptions: [
+        { tanggal: '2026-08-10', guru_id: 'guru-1', kelas_id: 'kls-2', mapel_id: 'mpl-1', status: 'IZIN' },
+      ],
+      skip_existing: true,
+    });
+
+    expect(res.total_hadir).toBe(1);
+    expect(res.total_exceptions).toBe(1);
+    const agRows = (prisma.absenGuru.createMany as jest.Mock).mock.calls[0][0].data;
+    expect(agRows.map((r: any) => r.status)).toEqual(['HADIR', 'IZIN']);
+  });
 });

@@ -287,6 +287,17 @@ export interface KbmGuruOption {
   hari_list: string[];
 }
 
+export interface KbmGuruSessionItem {
+  kelas_id: string;
+  kelas_nama: string;
+  mapel_id: string;
+  mapel_nama: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  jp: number;
+  existing_status?: string | null;
+}
+
 export interface KbmGuruDateCandidate {
   tanggal: string;
   hari: string;
@@ -297,12 +308,15 @@ export interface KbmGuruDateCandidate {
   fully_filled: boolean;
   scheduled_guru_ids: string[];
   guru_session_counts: Record<string, { sessions: number; jp: number }>;
-  existing_exceptions?: Array<{ guru_id: string; status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN' }>;
+  guru_sessions?: Record<string, KbmGuruSessionItem[]>;
+  existing_exceptions?: Array<{ guru_id: string; kelas_id?: string; mapel_id?: string; status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN' }>;
 }
 
 export interface KbmGuruBackfillException {
   tanggal: string;
   guru_id: string;
+  kelas_id?: string;
+  mapel_id?: string;
   status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
   catatan?: string;
 }

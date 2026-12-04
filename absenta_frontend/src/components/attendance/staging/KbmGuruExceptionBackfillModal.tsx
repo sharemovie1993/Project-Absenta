@@ -15,6 +15,8 @@ import {
   Check,
   Clock,
   History,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Modal } from '@/components/ui/Modal';
@@ -25,6 +27,7 @@ import {
   type KbmGuruOption,
   type KbmGuruDateCandidate,
   type KbmGuruBackfillException,
+  type KbmGuruSessionItem,
 } from '@/api/attendance-staging.api';
 
 export interface KbmGuruExceptionBackfillModalProps {
@@ -84,6 +87,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
   const [exceptionMap, setExceptionMap] = useState<Record<string, ExceptionStatus>>({});
+  const [expandedGuruIds, setExpandedGuruIds] = useState<Record<string, boolean>>({});
   const [guruSearch, setGuruSearch] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTogglingGuard, setIsTogglingGuard] = useState(false);
@@ -133,11 +137,22 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     setSelectedDates(selectable);
     setActiveExceptionDate(selectable[0] || dateCandidates[0]?.tanggal || '');
 
-    // Preload pengecualian non-hadir eksisting agar koreksi in-place langsung menampilkan status lama
+    // Preload pengecualian non-hadir eksisting (mendukung parsial per sesi maupun full-day)
     const preloaded: Record<string, ExceptionStatus> = {};
     for (const d of dateCandidates) {
       for (const ex of d.existing_exceptions || []) {
-        preloaded[`${d.tanggal}::${ex.guru_id}`] = ex.status;
+        if (ex.kelas_id && ex.mapel_id) {
+          preloaded[`${d.tanggal}::${ex.guru_id}::${ex.kelas_id}::${ex.mapel_id}`] = ex.status;
+        } else {
+          const sessions = d.guru_sessions?.[ex.guru_id] || [];
+          if (sessions.length > 0) {
+            sessions.forEach((s) => {
+              preloaded[`${d.tanggal}::${ex.guru_id}::${s.kelas_id}::${s.mapel_id}`] = ex.status;
+            });
+          } else {
+            preloaded[`${d.tanggal}::${ex.guru_id}`] = ex.status;
+          }
+        }
       }
     }
     setExceptionMap(preloaded);
@@ -198,12 +213,49 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     setSelectedDates([]);
   };
 
-  const toggleTeacherException = (tanggal: string, guruId: string, status: ExceptionStatus) => {
-    const key = `${tanggal}::${guruId}`;
+  const toggleTeacherDayException = (
+    tanggal: string,
+    guruId: string,
+    sessions: KbmGuruSessionItem[],
+    status: ExceptionStatus
+  ) => {
+    setExceptionMap((prev) => {
+      const next = { ...prev };
+      if (sessions.length > 0) {
+        const keys = sessions.map((s) => `${tanggal}::${guruId}::${s.kelas_id}::${s.mapel_id}`);
+        const allSame = keys.every((k) => next[k] === status);
+        keys.forEach((k) => {
+          if (allSame) {
+            delete next[k];
+          } else {
+            next[k] = status;
+          }
+        });
+        delete next[`${tanggal}::${guruId}`];
+      } else {
+        const key = `${tanggal}::${guruId}`;
+        if (next[key] === status) {
+          delete next[key];
+        } else {
+          next[key] = status;
+        }
+      }
+      return next;
+    });
+  };
+
+  const toggleSessionException = (
+    tanggal: string,
+    guruId: string,
+    kelasId: string,
+    mapelId: string,
+    status: ExceptionStatus
+  ) => {
+    const key = `${tanggal}::${guruId}::${kelasId}::${mapelId}`;
     setExceptionMap((prev) => {
       const next = { ...prev };
       if (next[key] === status) {
-        delete next[key]; // Kembali ke HADIR
+        delete next[key]; // Kembali ke HADIR untuk sesi ini saja
       } else {
         next[key] = status;
       }
@@ -224,9 +276,18 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     const selectedSet = new Set(selectedDates);
     const list: KbmGuruBackfillException[] = [];
     Object.entries(exceptionMap).forEach(([k, status]) => {
-      const [tanggal, guru_id] = k.split('::');
+      const parts = k.split('::');
+      const tanggal = parts[0];
+      const guru_id = parts[1];
+      const kelas_id = parts[2];
+      const mapel_id = parts[3];
       if (selectedSet.has(tanggal)) {
-        list.push({ tanggal, guru_id, status });
+        list.push({
+          tanggal,
+          guru_id,
+          ...(kelas_id && mapel_id ? { kelas_id, mapel_id } : {}),
+          status,
+        });
       }
     });
     return list;
@@ -243,7 +304,17 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
       totalSessions += d.total_scheduled_sessions;
       totalJp += d.total_scheduled_jp;
       for (const [gId, info] of Object.entries(d.guru_session_counts || {})) {
-        if (exceptionMap[`${d.tanggal}::${gId}`]) {
+        const sessions = d.guru_sessions?.[gId] || [];
+        if (sessions.length > 0) {
+          for (const s of sessions) {
+            if (
+              exceptionMap[`${d.tanggal}::${gId}::${s.kelas_id}::${s.mapel_id}`] ||
+              exceptionMap[`${d.tanggal}::${gId}`]
+            ) {
+              nonHadirSessions += 1;
+            }
+          }
+        } else if (exceptionMap[`${d.tanggal}::${gId}`]) {
           nonHadirSessions += info.sessions;
         }
       }
@@ -588,58 +659,154 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                 </div>
               ) : (
                 scheduledTeachersForActiveDate.map((guru, idx) => {
-                  const key = `${activeExceptionDate}::${guru.guru_id}`;
-                  const currentEx = exceptionMap[key];
+                  const sessions = activeDateCandidate?.guru_sessions?.[guru.guru_id] || [];
                   const sessInfo = activeDateCandidate?.guru_session_counts?.[guru.guru_id];
+                  const sessionStatuses = sessions.map(
+                    (s) => exceptionMap[`${activeExceptionDate}::${guru.guru_id}::${s.kelas_id}::${s.mapel_id}`] || null
+                  );
+                  const nonHadirCount = sessionStatuses.filter(Boolean).length;
+                  const allSameStatus: ExceptionStatus | null =
+                    sessions.length > 0 && nonHadirCount === sessions.length && new Set(sessionStatuses).size === 1
+                      ? (sessionStatuses[0] as ExceptionStatus)
+                      : sessions.length === 0
+                        ? exceptionMap[`${activeExceptionDate}::${guru.guru_id}`] || null
+                        : null;
+                  const isPartial = sessions.length > 1 && nonHadirCount > 0 && nonHadirCount < sessions.length;
+                  const expandKey = `${activeExceptionDate}::${guru.guru_id}`;
+                  const isExpanded = Boolean(expandedGuruIds[expandKey]) || isPartial;
+
                   return (
                     <div
                       key={guru.guru_id}
-                      className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs ${
-                        currentEx ? 'bg-amber-50/40 dark:bg-amber-950/15' : 'bg-white dark:bg-slate-900'
-                      }`}
+                      className={
+                        nonHadirCount > 0 || allSameStatus
+                          ? 'bg-amber-50/40 dark:bg-amber-950/15'
+                          : 'bg-white dark:bg-slate-900'
+                      }
                     >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
-                          {idx + 1}. {guru.nama_guru}
-                        </p>
-                        <p className="text-[11px] text-slate-500 flex items-center gap-2">
-                          <span>NIP: {guru.nip || '-'}</span>
-                          {sessInfo && (
-                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                              <Clock className="h-2.5 w-2.5" />
-                              {sessInfo.sessions} kelas · {sessInfo.jp} JP
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                              {idx + 1}. {guru.nama_guru}
+                            </p>
+                            {isPartial && (
+                              <span className="rounded-md bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                Parsial ({nonHadirCount}/{sessions.length} sesi)
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                            <span>NIP: {guru.nip || '-'}</span>
+                            {sessInfo && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedGuruIds((prev) => ({ ...prev, [expandKey]: !isExpanded }))
+                                }
+                                className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-indigo-700 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                                title="Klik untuk atur status per sesi (parsial)"
+                              >
+                                <Clock className="h-2.5 w-2.5" />
+                                <span>{sessInfo.sessions} sesi · {sessInfo.jp} JP</span>
+                                {sessions.length > 0 &&
+                                  (isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />)}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {nonHadirCount === 0 && !allSameStatus && (
+                            <span className="mr-1 rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                              HADIR
                             </span>
                           )}
-                        </p>
+                          {STATUS_BUTTONS.map((btn) => {
+                            const isSelected = allSameStatus === btn.code;
+                            return (
+                              <button
+                                key={btn.code}
+                                type="button"
+                                title={`${btn.label} (Semua Sesi Hari Ini)`}
+                                onClick={() =>
+                                  toggleTeacherDayException(activeExceptionDate, guru.guru_id, sessions, btn.code)
+                                }
+                                className={`h-7 w-7 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? btn.activeClass
+                                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                }`}
+                              >
+                                {btn.short}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-1">
-                        {!currentEx && (
-                          <span className="mr-1 rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-                            HADIR
-                          </span>
-                        )}
-                        {STATUS_BUTTONS.map((btn) => {
-                          const isSelected = currentEx === btn.code;
-                          return (
-                            <button
-                              key={btn.code}
-                              type="button"
-                              title={btn.label}
-                              onClick={() =>
-                                toggleTeacherException(activeExceptionDate, guru.guru_id, btn.code)
-                              }
-                              className={`h-7 w-7 rounded-lg border text-[11px] font-bold transition-all ${
-                                isSelected
-                                  ? btn.activeClass
-                                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                              }`}
-                            >
-                              {btn.short}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {/* Rincian Per Sesi KBM (Mode Parsial) */}
+                      {isExpanded && sessions.length > 0 && (
+                        <div className="px-4 pb-2.5 pt-1 space-y-1.5 border-t border-dashed border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40">
+                          {sessions.map((s) => {
+                            const sKey = `${activeExceptionDate}::${guru.guru_id}::${s.kelas_id}::${s.mapel_id}`;
+                            const sStatus = exceptionMap[sKey] || null;
+                            return (
+                              <div
+                                key={`${s.kelas_id}::${s.mapel_id}`}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                      {s.jam_mulai}–{s.jam_selesai}
+                                    </span>
+                                    <span className="font-bold text-slate-800 dark:text-slate-100">
+                                      {s.kelas_nama}
+                                    </span>
+                                    <span className="text-slate-500 dark:text-slate-400 truncate">
+                                      · {s.mapel_nama} ({s.jp} JP)
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {!sStatus && (
+                                    <span className="mr-1 rounded bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                                      HADIR
+                                    </span>
+                                  )}
+                                  {STATUS_BUTTONS.map((btn) => {
+                                    const isSelected = sStatus === btn.code;
+                                    return (
+                                      <button
+                                        key={btn.code}
+                                        type="button"
+                                        title={`${btn.label} (${s.kelas_nama})`}
+                                        onClick={() =>
+                                          toggleSessionException(
+                                            activeExceptionDate,
+                                            guru.guru_id,
+                                            s.kelas_id,
+                                            s.mapel_id,
+                                            btn.code
+                                          )
+                                        }
+                                        className={`h-6 w-6 rounded-md border text-[10px] font-bold transition-all cursor-pointer ${
+                                          isSelected
+                                            ? btn.activeClass
+                                            : 'border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                                        }`}
+                                      >
+                                        {btn.short}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })

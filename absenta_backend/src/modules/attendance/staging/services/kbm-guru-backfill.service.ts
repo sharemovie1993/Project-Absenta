@@ -37,7 +37,20 @@ export interface KbmGuruOption {
 
 export interface KbmGuruExistingException {
   guru_id: string;
+  kelas_id?: string;
+  mapel_id?: string;
   status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
+}
+
+export interface KbmGuruSessionItem {
+  kelas_id: string;
+  kelas_nama: string;
+  mapel_id: string;
+  mapel_nama: string;
+  jam_mulai: string;
+  jam_selesai: string;
+  jp: number;
+  existing_status?: string | null;
 }
 
 export interface KbmGuruDateCandidate {
@@ -50,12 +63,15 @@ export interface KbmGuruDateCandidate {
   fully_filled: boolean;
   scheduled_guru_ids: string[];
   guru_session_counts: Record<string, { sessions: number; jp: number }>;
+  guru_sessions: Record<string, KbmGuruSessionItem[]>;
   existing_exceptions?: KbmGuruExistingException[];
 }
 
 export interface KbmGuruBackfillException {
   tanggal: string; // YYYY-MM-DD
   guru_id: string;
+  kelas_id?: string; // Opsional: jika diisi bersama mapel_id -> pengecualian parsial khusus 1 sesi
+  mapel_id?: string;
   status: 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN';
   catatan?: string;
 }
@@ -71,7 +87,9 @@ export interface KbmGuruBackfillPayload {
 interface DailyTeacherSessionBlock {
   guru_id: string;
   kelas_id: string;
+  kelas_nama: string;
   mapel_id: string;
+  mapel_nama: string;
   jadwal_kbm_id: string;
   jam_mulai: string;
   jam_selesai: string;
@@ -180,7 +198,9 @@ function buildDailyTeacherBlocks(jadwals: any[]): {
         block: {
           guru_id: effectiveGuruId,
           kelas_id: j.kelas_id,
+          kelas_nama: j.Kelas?.nama_kelas || 'Kelas',
           mapel_id: j.mapel_id,
+          mapel_nama: j.Mapel?.nama_mapel || 'Mapel',
           jadwal_kbm_id: j.id,
           jam_mulai: j.jam_mulai || '07:30',
           jam_selesai: j.jam_selesai || '09:00',
@@ -303,6 +323,8 @@ export class KbmGuruBackfillService {
       include: {
         Guru: { select: { id: true, nama_guru: true, nip: true } },
         GuruPelaksana: { select: { id: true, nama_guru: true, nip: true } },
+        Kelas: { select: { id: true, nama_kelas: true } },
+        Mapel: { select: { id: true, nama_mapel: true } },
       },
       orderBy: [{ slot_index: 'asc' }],
     });
@@ -356,8 +378,8 @@ export class KbmGuruBackfillService {
       resolveKbmOperationalFilterRange(tenantId, cleanStart, cleanEnd),
     ]);
 
-    const existingKeys = new Set<string>();
-    const existingExceptionsByDate = new Map<string, Map<string, 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN'>>();
+    const existingStatusBySessionKey = new Map<string, string>();
+    const existingExceptionsByDate = new Map<string, Map<string, KbmGuruExistingException>>();
 
     for (const ag of existingAbsenGuru) {
       const sesiTgl = ag.SesiAbsensi?.tanggal;
@@ -366,7 +388,10 @@ export class KbmGuruBackfillService {
       if (PLACEHOLDER_GURU_STATUSES.has(statusNorm)) continue;
 
       const wibDate = toWibDateStr(sesiTgl);
-      existingKeys.add(`${wibDate}::${ag.guru_id}::${ag.SesiAbsensi.kelas_id}::${ag.SesiAbsensi.mapel_id || ''}`);
+      const kelasIdVal = ag.SesiAbsensi.kelas_id || '';
+      const mapelIdVal = ag.SesiAbsensi.mapel_id || '';
+      const sessionKey = `${wibDate}::${ag.guru_id}::${kelasIdVal}::${mapelIdVal}`;
+      existingStatusBySessionKey.set(sessionKey, statusNorm);
 
       if (NON_HADIR_GURU_STATUSES.has(statusNorm)) {
         let mapForDate = existingExceptionsByDate.get(wibDate);
@@ -374,7 +399,12 @@ export class KbmGuruBackfillService {
           mapForDate = new Map();
           existingExceptionsByDate.set(wibDate, mapForDate);
         }
-        mapForDate.set(ag.guru_id, statusNorm as 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN');
+        mapForDate.set(`${ag.guru_id}::${kelasIdVal}::${mapelIdVal}`, {
+          guru_id: ag.guru_id,
+          kelas_id: kelasIdVal || undefined,
+          mapel_id: mapelIdVal || undefined,
+          status: statusNorm as 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN',
+        });
       }
     }
 
@@ -412,6 +442,7 @@ export class KbmGuruBackfillService {
       }
 
       const guruSessionCounts: Record<string, { sessions: number; jp: number }> = {};
+      const guruSessions: Record<string, KbmGuruSessionItem[]> = {};
       let totalJp = 0;
       let existingCount = 0;
 
@@ -424,17 +455,35 @@ export class KbmGuruBackfillService {
         guruSessionCounts[b.guru_id].jp += b.slot_count;
 
         const exKey = `${dateStr}::${b.guru_id}::${b.kelas_id}::${b.mapel_id}`;
-        if (existingKeys.has(exKey)) {
+        const existingStatus = existingStatusBySessionKey.get(exKey) || null;
+        if (existingStatus) {
           existingCount += 1;
         }
+
+        if (!guruSessions[b.guru_id]) {
+          guruSessions[b.guru_id] = [];
+        }
+        guruSessions[b.guru_id].push({
+          kelas_id: b.kelas_id,
+          kelas_nama: b.kelas_nama,
+          mapel_id: b.mapel_id,
+          mapel_nama: b.mapel_nama,
+          jam_mulai: b.jam_mulai,
+          jam_selesai: b.jam_selesai,
+          jp: b.slot_count,
+          existing_status: existingStatus,
+        });
+      }
+
+      // Urutkan sesi tiap guru berdasarkan jam_mulai
+      for (const gId of Object.keys(guruSessions)) {
+        guruSessions[gId].sort((a, b) => a.jam_mulai.localeCompare(b.jam_mulai));
       }
 
       const scheduledGuruIds = Object.keys(guruSessionCounts);
       const exMapForDate = existingExceptionsByDate.get(dateStr);
       const existingExceptions: KbmGuruExistingException[] = exMapForDate
-        ? Array.from(exMapForDate.entries())
-            .filter(([gId]) => Boolean(guruSessionCounts[gId]))
-            .map(([guru_id, status]) => ({ guru_id, status }))
+        ? Array.from(exMapForDate.values()).filter((ex) => Boolean(guruSessionCounts[ex.guru_id]))
         : [];
 
       dates.push({
@@ -447,6 +496,7 @@ export class KbmGuruBackfillService {
         fully_filled: existingCount >= activeBlocks.length,
         scheduled_guru_ids: scheduledGuruIds,
         guru_session_counts: guruSessionCounts,
+        guru_sessions: guruSessions,
         existing_exceptions: existingExceptions,
       });
     }
@@ -577,13 +627,20 @@ export class KbmGuruBackfillService {
         }
       }
 
-      // Index pengecualian non-hadir per (tanggal::guru_id)
-      const exceptionMap = new Map<string, { status: string; catatan?: string }>();
+      // Index pengecualian non-hadir: mendukung parsial per sesi (tanggal::guru::kelas::mapel) maupun full-day (tanggal::guru)
+      const sessionExceptionMap = new Map<string, { status: string; catatan?: string }>();
+      const dayExceptionMap = new Map<string, { status: string; catatan?: string }>();
       for (const ex of exceptions) {
         const cleanTgl = String(ex.tanggal || '').slice(0, 10);
         const cleanStatus = String(ex.status || '').toUpperCase();
-        if (cleanTgl && ex.guru_id && NON_HADIR_GURU_STATUSES.has(cleanStatus)) {
-          exceptionMap.set(`${cleanTgl}::${ex.guru_id}`, {
+        if (!cleanTgl || !ex.guru_id || !NON_HADIR_GURU_STATUSES.has(cleanStatus)) continue;
+        if (ex.kelas_id && ex.mapel_id) {
+          sessionExceptionMap.set(`${cleanTgl}::${ex.guru_id}::${ex.kelas_id}::${ex.mapel_id}`, {
+            status: cleanStatus,
+            catatan: ex.catatan,
+          });
+        } else {
+          dayExceptionMap.set(`${cleanTgl}::${ex.guru_id}`, {
             status: cleanStatus,
             catatan: ex.catatan,
           });
@@ -622,7 +679,9 @@ export class KbmGuruBackfillService {
             continue;
           }
 
-          const ex = exceptionMap.get(`${dateStr}::${block.guru_id}`);
+          const ex =
+            sessionExceptionMap.get(`${dateStr}::${block.guru_id}::${block.kelas_id}::${block.mapel_id}`) ||
+            dayExceptionMap.get(`${dateStr}::${block.guru_id}`);
           const finalStatus = ex ? ex.status : 'HADIR';
           const waktuMulai = parseTimeOnDateWib(dateStr, block.jam_mulai);
           const waktuSelesai = parseTimeOnDateWib(dateStr, block.jam_selesai);
