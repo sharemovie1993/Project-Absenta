@@ -3,8 +3,8 @@
  */
 
 const KNOWN_SUBJECT_MAP: Record<string, string> = {
-  'pendidikan agama dan budi pekerti': 'PAI',
-  'pendidikan agama islam dan budi pekerti': 'PAI',
+  'pendidikan agama dan budi pekerti': 'PABP',
+  'pendidikan agama islam dan budi pekerti': 'PABP',
   'pendidikan agama kristen dan budi pekerti': 'PA-Kristen',
   'pendidikan agama katolik dan budi pekerti': 'PA-Katolik',
   'pendidikan agama hindu dan budi pekerti': 'PA-Hindu',
@@ -68,8 +68,8 @@ export function getShortSubjectName(fullSubjectName?: string): string {
 
   // 4. Fallback smart abbreviation generator for custom long subject names
   return cleanName
-    .replace(/Pendidikan Agama Islam/gi, 'PAI')
-    .replace(/Pendidikan Agama/gi, 'Agama')
+    .replace(/Pendidikan Agama Islam/gi, 'PABP')
+    .replace(/Pendidikan Agama/gi, 'PABP')
     .replace(/Pendidikan/gi, 'Pend.')
     .replace(/dan Budi Pekerti/gi, '')
     .replace(/Ilmu Pengetahuan/gi, 'IP')

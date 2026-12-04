@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { getShortSubjectName } from '@/utils/mapelAbbreviator';
 
 import { Card } from '@/components/ui/Card';
 import { Button, Input, Badge, Loader } from '@/components/ui';
@@ -608,7 +609,9 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
                       )}
                     >
                       <GraduationCap className={cn("w-3.5 h-3.5 shrink-0", isActive ? "text-white" : "text-indigo-500")} />
-                      <span className="truncate max-w-[120px]">{card.mapelName}</span>
+                      <span className="truncate max-w-[120px]" title={card.mapelName}>
+                        {getShortSubjectName(card.mapelName)}
+                      </span>
                       <span className={cn(
                         "text-[10px] font-bold px-1.5 py-0.2 rounded-md leading-none",
                         isActive ? "bg-white/20 text-white" : "bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
