@@ -106,7 +106,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   }, [isOpen, defaultGuruId]);
 
   // 2. Ambil Daftar Guru & Tanggal Efektif KBM (Auto-filter jadwal, libur, PKL/CBT)
-  const { data: datesRes, isLoading: loadingDates } = useQuery({
+  const { data: datesRes, isLoading: loadingDates, isError: isDatesError, error: datesError } = useQuery({
     queryKey: ['kbm-guru-backfill-dates', startDate, endDate, selectedGuruId],
     queryFn: () =>
       attendanceStagingApi.getKbmGuruDates({
@@ -116,6 +116,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
       }),
     enabled: Boolean(isOpen && startDate && endDate && startDate <= endDate),
     staleTime: 30_000,
+    retry: false,
   });
 
   const teachers: KbmGuruOption[] = datesRes?.data?.teachers || [];
@@ -461,6 +462,10 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                 <div className="flex items-center justify-center py-10 text-xs text-slate-500 gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Menghitung tanggal efektif KBM guru...
+                </div>
+              ) : isDatesError ? (
+                <div className="py-6 px-4 text-center text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-950/30 rounded-xl border border-rose-200 dark:border-rose-900/60">
+                  {(datesError as any)?.response?.data?.message || (datesError as any)?.message || 'Gagal memuat daftar guru & tanggal KBM.'}
                 </div>
               ) : dateCandidates.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">

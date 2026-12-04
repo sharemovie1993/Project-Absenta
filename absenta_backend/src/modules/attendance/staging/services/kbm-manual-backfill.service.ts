@@ -57,8 +57,30 @@ export interface KbmManualBackfillPayload {
 }
 
 function isPrivilegedBackfillRole(user: any): boolean {
-  const role = String(user?.role || '').toUpperCase();
-  return ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'KEPSEK', 'WAKAKUR'].includes(role);
+  const allowed = new Set([
+    'ADMIN',
+    'SUPERADMIN',
+    'KURIKULUM',
+    'WAKAKUR',
+    'WAKA_KURIKULUM',
+    'STAF_KURIKULUM',
+    'KEPSEK',
+    'KEPALA_SEKOLAH',
+  ]);
+  const rawRole =
+    user?.roleName ||
+    user?.Role?.name ||
+    (typeof user?.role === 'string' ? user.role : user?.role?.name) ||
+    '';
+  if (allowed.has(String(rawRole).trim().toUpperCase())) return true;
+
+  const positions: any[] = Array.isArray(user?.organizationalScope?.positions)
+    ? user.organizationalScope.positions
+    : [];
+  return positions.some((p: any) => {
+    const code = String(p?.code || p?.name || p || '').trim().toUpperCase();
+    return allowed.has(code) || code.includes('KURIKULUM') || code.includes('KEPALA_SEKOLAH');
+  });
 }
 
 async function resolveActorGuruId(tenantId: string, user: any): Promise<string | null> {

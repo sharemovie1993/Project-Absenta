@@ -24,8 +24,9 @@ export default async function attendanceStagingRoutes(fastify: any) {
   fastify.get('/kbm-assignments', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
       const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
-      const data = await KbmManualBackfillService.getAssignments(tenantId, req.user);
+      const data = await KbmManualBackfillService.getAssignments(tenantId, actor);
       return reply.send({ success: true, data });
     } catch (err: any) {
       return reply.status(err?.statusCode || 500).send({ success: false, message: err?.message || 'Gagal memuat penugasan KBM' });
@@ -36,9 +37,10 @@ export default async function attendanceStagingRoutes(fastify: any) {
   fastify.get('/kbm-dates', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
       const q = (req.query as any) || {};
       const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
-      const data = await KbmManualBackfillService.getKbmDates(tenantId, req.user, {
+      const data = await KbmManualBackfillService.getKbmDates(tenantId, actor, {
         kelas_id: q.kelas_id,
         mapel_id: q.mapel_id,
         start_date: q.start_date,
@@ -54,8 +56,9 @@ export default async function attendanceStagingRoutes(fastify: any) {
   fastify.post('/kbm-manual-backfill', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
       const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
-      const data = await KbmManualBackfillService.commitManualBackfill(tenantId, req.user, req.body || {});
+      const data = await KbmManualBackfillService.commitManualBackfill(tenantId, actor, req.body || {});
       return reply.send({
         success: true,
         data,
@@ -74,9 +77,10 @@ export default async function attendanceStagingRoutes(fastify: any) {
   fastify.get('/kbm-guru-dates', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
       const q = (req.query as any) || {};
       const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
-      const data = await KbmGuruBackfillService.getScheduledDates(tenantId, req.user, {
+      const data = await KbmGuruBackfillService.getScheduledDates(tenantId, actor, {
         start_date: q.start_date,
         end_date: q.end_date,
         guru_id: q.guru_id || undefined,
@@ -94,8 +98,9 @@ export default async function attendanceStagingRoutes(fastify: any) {
   fastify.post('/kbm-guru-backfill', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
       const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
-      const data = await KbmGuruBackfillService.commitGuruBackfill(tenantId, req.user, req.body || {});
+      const data = await KbmGuruBackfillService.commitGuruBackfill(tenantId, actor, req.body || {});
       const updatedPart = data.updated_absen_guru > 0 ? `, ${data.updated_absen_guru} dikoreksi` : '';
       return reply.send({
         success: true,

@@ -78,13 +78,55 @@ interface DailyTeacherSessionBlock {
 }
 
 function assertKurikulumOrAdmin(user: any): void {
-  const role = String(user?.role || '').toUpperCase();
-  const allowed = ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'WAKAKUR', 'KEPSEK'];
-  if (!allowed.includes(role)) {
-    const err: any = new Error('Akses ditolak: Hanya Kurikulum atau Admin yang berhak melakukan Backfill Kehadiran Guru KBM.');
-    err.statusCode = 403;
-    throw err;
+  const allowed = new Set([
+    'ADMIN',
+    'SUPERADMIN',
+    'KURIKULUM',
+    'WAKAKUR',
+    'WAKA_KURIKULUM',
+    'STAF_KURIKULUM',
+    'KEPSEK',
+    'KEPALA_SEKOLAH',
+  ]);
+
+  const rawRole =
+    user?.roleName ||
+    user?.Role?.name ||
+    (typeof user?.role === 'string' ? user.role : user?.role?.name) ||
+    '';
+  const primaryRole = String(rawRole).trim().toUpperCase();
+  if (allowed.has(primaryRole)) return;
+
+  // Cek structural positions dari organizationalScope (misal Guru dengan jabatan Kurikulum / Kepsek)
+  const positions: any[] = Array.isArray(user?.organizationalScope?.positions)
+    ? user.organizationalScope.positions
+    : Array.isArray(user?.positions)
+      ? user.positions
+      : [];
+  const hasAllowedPosition = positions.some((p: any) => {
+    const code = String(p?.code || p?.name || p || '').trim().toUpperCase();
+    return allowed.has(code) || code.includes('KURIKULUM') || code.includes('KEPALA_SEKOLAH');
+  });
+  if (hasAllowedPosition) return;
+
+  // Cek additional roles / capabilities bila tersedia
+  const extraRoles: any[] = Array.isArray(user?.roles)
+    ? user.roles
+    : Array.isArray(user?.additional_roles)
+      ? user.additional_roles
+      : [];
+  if (extraRoles.some((r: any) => allowed.has(String(r?.name || r || '').trim().toUpperCase()))) {
+    return;
   }
+
+  const caps: string[] = Array.isArray(user?.capabilities) ? user.capabilities : [];
+  if (caps.some((c) => c.startsWith('curriculum.') || c === 'organization.scope.tenant_wide')) {
+    return;
+  }
+
+  const err: any = new Error('Akses ditolak: Hanya Kurikulum atau Admin yang berhak melakukan Backfill Kehadiran Guru KBM.');
+  err.statusCode = 403;
+  throw err;
 }
 
 function parseTimeOnDateWib(dateStr: string, hhmm: string): Date {
