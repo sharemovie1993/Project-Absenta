@@ -255,6 +255,10 @@ export class KbmManualBackfillService {
           mapel_id,
           jenis_kegiatan: 'KBM',
           tanggal: { gte: startUtc, lte: endInclusive },
+          // Hanya anggap "Sudah ada sesi" jika benar-benar sudah memiliki rekaman kehadiran siswa.
+          // Cangkang sesi kosong (0/0 siswa, misal bekas GURU ALPA / sesi virtual tanpa absen siswa)
+          // harus tetap terbuka agar guru dapat melakukan backfill kehadiran siswa.
+          AbsenSiswa: { some: {} },
         },
         select: { id: true, tanggal: true },
       }),
@@ -464,21 +468,23 @@ export class KbmManualBackfillService {
       const dayStart = new Date(`${dateStr}T00:00:00+07:00`);
       const dayEnd = new Date(`${dateStr}T23:59:59+07:00`);
 
-      if (skip_existing) {
-        const alreadyExists = await prisma.sesiAbsensi.findFirst({
-          where: {
-            tenant_id: tenantId,
-            kelas_id,
-            mapel_id,
-            jenis_kegiatan: 'KBM',
-            tanggal: { gte: dayStart, lte: dayEnd },
-          },
-          select: { id: true },
-        });
-        if (alreadyExists) {
-          skippedSessions += 1;
-          continue;
-        }
+      const existingSesi = await prisma.sesiAbsensi.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kelas_id,
+          mapel_id,
+          jenis_kegiatan: 'KBM',
+          tanggal: { gte: dayStart, lte: dayEnd },
+        },
+        select: {
+          id: true,
+          _count: { select: { AbsenSiswa: true } },
+        },
+      });
+
+      if (skip_existing && existingSesi && existingSesi._count.AbsenSiswa > 0) {
+        skippedSessions += 1;
+        continue;
       }
 
       const hari = JS_DAY_TO_HARI[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
@@ -487,26 +493,43 @@ export class KbmManualBackfillService {
       const waktuSelesai = parseTimeOnDateWib(dateStr, sched?.jam_selesai || '09:00');
 
       await prisma.$transaction(async (tx) => {
-        const sesi = await tx.sesiAbsensi.create({
-          data: {
-            tenant_id: tenantId,
-            guru_id: effectiveGuruId,
-            guru_pelaksana_id: effectiveGuruId,
-            kelas_id,
-            mapel_id,
-            semester_id: activeSem.id,
-            tahun_pelajaran_id: activeTp.id,
-            tanggal: waktuMulai,
-            waktu_mulai: waktuMulai,
-            waktu_selesai: waktuSelesai,
-            jenis_kegiatan: 'KBM',
-            status: 'SELESAI',
-            sumber_sesi: 'MANUAL',
-            jadwal_kbm_id: sched?.id || null,
-            keterangan: 'Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)',
-          },
-          select: { id: true },
-        });
+        // Jika sudah ada cangkang SesiAbsensi kosong (0 AbsenSiswa), isi cangkang tersebut
+        // agar tidak menimbulkan duplikat SesiAbsensi di tanggal yang sama.
+        const sesi =
+          existingSesi && existingSesi._count.AbsenSiswa === 0
+            ? await tx.sesiAbsensi.update({
+                where: { id: existingSesi.id },
+                data: {
+                  guru_id: effectiveGuruId,
+                  guru_pelaksana_id: effectiveGuruId,
+                  waktu_mulai: waktuMulai,
+                  waktu_selesai: waktuSelesai,
+                  status: 'SELESAI',
+                  jadwal_kbm_id: sched?.id || null,
+                  keterangan: 'Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)',
+                },
+                select: { id: true },
+              })
+            : await tx.sesiAbsensi.create({
+                data: {
+                  tenant_id: tenantId,
+                  guru_id: effectiveGuruId,
+                  guru_pelaksana_id: effectiveGuruId,
+                  kelas_id,
+                  mapel_id,
+                  semester_id: activeSem.id,
+                  tahun_pelajaran_id: activeTp.id,
+                  tanggal: waktuMulai,
+                  waktu_mulai: waktuMulai,
+                  waktu_selesai: waktuSelesai,
+                  jenis_kegiatan: 'KBM',
+                  status: 'SELESAI',
+                  sumber_sesi: 'MANUAL',
+                  jadwal_kbm_id: sched?.id || null,
+                  keterangan: 'Backfill Presensi KBM Semester (Mode Pengecualian Non-Hadir)',
+                },
+                select: { id: true },
+              });
 
         const rows = students.map((st) => {
           const ex = exceptionMap.get(`${dateStr}::${st.id}`);
