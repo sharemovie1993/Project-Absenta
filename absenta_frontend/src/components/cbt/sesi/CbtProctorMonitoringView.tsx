@@ -990,7 +990,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   const isOwnerOrAdmin =
     isPanitia ||
     Boolean(currentGuruId && activeJadwal?.BankSoal?.guru_id === currentGuruId) ||
-    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId);
+    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId) ||
+    Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.guru_mapel_id === currentGuruId);
 
   // Khusus Sesi Remedial / Susulan: Guru mapel pembuat/pemilik sesi otomatis memegang
   // hak kontrol penuh layaknya Pengawas Ruang & Panitia (aktifkan, tunda/jeda, selesaikan,
@@ -2009,8 +2010,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <span>Denah</span>
           </button>
 
-          {/* 6. Transfer Nilai (Jika owner & ada peserta) */}
-          {isOwnerOrAdmin && activeJadwal && activeJadwal.status !== 'DRAFT' && totalPeserta > 0 && (
+          {/* 6. Transfer Nilai (Jika owner atau pengendali remedial & ada peserta) */}
+          {(isOwnerOrAdmin || isRemedialController) && activeJadwal && activeJadwal.status !== 'DRAFT' && totalPeserta > 0 && (
             <button
               type="button"
               onClick={() => setIsTransferModalOpen(true)}

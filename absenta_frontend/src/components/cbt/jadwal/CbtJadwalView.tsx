@@ -497,7 +497,8 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           const isOwner =
             !guruId ||
             row.BankSoal?.guru_id === guruId ||
-            row.setting_keamanan?.created_by_guru_id === guruId;
+            row.setting_keamanan?.created_by_guru_id === guruId ||
+            row.setting_keamanan?.guru_mapel_id === guruId;
           const isProktorDuty =
             Boolean(guruId) &&
             !isOwner &&
@@ -878,7 +879,9 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           // Guru Pengampu Mapel Pemilik Bank Soal / Pembuat Jadwal ini
           const isSubjectTeacherOwner = Boolean(
             currentGuruId &&
-            (row.BankSoal?.guru_id === currentGuruId || sec.created_by_guru_id === currentGuruId)
+            (row.BankSoal?.guru_id === currentGuruId ||
+              sec.created_by_guru_id === currentGuruId ||
+              sec.guru_mapel_id === currentGuruId)
           );
 
           const isSessionUsed = row.status !== 'DRAFT' || pesertaCount > 0;
@@ -1396,12 +1399,26 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
 
             const isSubjectTeacherOwner = Boolean(
               currentGuruId &&
-              (item.BankSoal?.guru_id === currentGuruId || sec.created_by_guru_id === currentGuruId)
+              (item.BankSoal?.guru_id === currentGuruId ||
+                sec.created_by_guru_id === currentGuruId ||
+                sec.guru_mapel_id === currentGuruId)
+            );
+
+            const isRemedialOrSusulanMobile = Boolean(
+              item._isChildRow ||
+              sec.is_remedial ||
+              sec.parent_jadwal_id ||
+              String(item.nama_sesi || '').toUpperCase().includes('REMEDIAL') ||
+              String(item.nama_sesi || '').toUpperCase().includes('SUSULAN')
             );
 
             const isSessionUsed = item.status !== 'DRAFT' || pesertaCount > 0;
             const canOpenMonitor = isPrivilegedPanitia || isAssignedProctor || isSubjectTeacherOwner || isSessionUsed;
-            const canControlSession = !readOnly && isPrivilegedPanitia && !guruId;
+            const canControlSession = !readOnly && (
+              (isPrivilegedPanitia && !guruId) ||
+              (isMandiri && isSubjectTeacherOwner) ||
+              (isRemedialOrSusulanMobile && (isSubjectTeacherOwner || Boolean(guruId)))
+            );
             const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && isSessionUsed;
             const canPublishRemedial =
               !readOnly &&

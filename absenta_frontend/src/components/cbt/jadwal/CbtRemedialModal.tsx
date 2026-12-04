@@ -256,6 +256,7 @@ export const CbtRemedialModal: React.FC<CbtRemedialModalProps> = ({
           pengawas_1_id: null,
           pengawas_1_nama: null,
           pengawas_1_nip: null,
+          created_by_guru_id: guruMapelId || null,
           guru_mapel_id: guruMapelId,
           guru_mapel_nama: guruMapelNama,
           guru_mapel_nip: guruMapelNip,

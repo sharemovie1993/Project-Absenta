@@ -157,7 +157,10 @@ export class CbtJadwalService {
           select: { mapel_id: true, kelas_id: true },
         }),
         prisma.jadwalKBM.findMany({
-          where: { tenant_id: tenantId, guru_pelaksana_id: query.guru_id },
+          where: {
+            tenant_id: tenantId,
+            OR: [{ guru_id: query.guru_id }, { guru_pelaksana_id: query.guru_id }],
+          },
           select: { mapel_id: true, kelas_id: true },
         }),
       ]);
@@ -166,6 +169,12 @@ export class CbtJadwalService {
         {
           setting_keamanan: {
             path: ['created_by_guru_id'],
+            equals: query.guru_id,
+          },
+        },
+        {
+          setting_keamanan: {
+            path: ['guru_mapel_id'],
             equals: query.guru_id,
           },
         },
@@ -853,10 +862,42 @@ export class CbtJadwalService {
 
     if (isAssigned) return;
 
+    // Self-hydration: pastikan nama_sesi, bank_soal_id, target_kelas_ids, dan metadata BankSoal
+    // selalu tersedia meski pemanggil hanya melakukan select parsial (resetPeserta, blockAbsent, dispensasi, bulk).
+    let effectiveJadwal = jadwal;
+    if (
+      jadwal?.id &&
+      (!jadwal.nama_sesi ||
+        !jadwal.bank_soal_id ||
+        !jadwal.BankSoal ||
+        jadwal.BankSoal.mapel_id === undefined ||
+        jadwal.BankSoal.is_shared === undefined)
+    ) {
+      const hydrated = await prisma.cbtJadwalUjian.findFirst({
+        where: { id: jadwal.id, ...(tenantId ? { tenant_id: tenantId } : {}) },
+        select: {
+          id: true,
+          nama_sesi: true,
+          bank_soal_id: true,
+          target_kelas_ids: true,
+          setting_keamanan: true,
+          BankSoal: { select: { guru_id: true, mapel_id: true, is_shared: true } },
+        },
+      });
+      if (hydrated) {
+        effectiveJadwal = {
+          ...jadwal,
+          ...hydrated,
+          BankSoal: { ...(jadwal.BankSoal || {}), ...(hydrated.BankSoal || {}) },
+        };
+      }
+    }
+
     // Khusus Sesi Remedial / Susulan: Guru pemilik Bank Soal / pembuat sesi / guru mapel pengampu
-    // otomatis berhak penuh mengontrol sesi (aktifkan, jeda, selesaikan, lihat/regenerate token,
-    // buka blokir, dispensasi, ulang dari nol / retake) meski ada pengawas sisa dari sesi induk.
-    const upperName = String(jadwal?.nama_sesi || '').toUpperCase();
+    // kelas binaan (termasuk bila memakai Bank Soal yang di-share rekan sejawat) otomatis berhak penuh
+    // mengontrol sesi (aktifkan, jeda, selesaikan, lihat/regenerate token, buka blokir, dispensasi,
+    // ulang dari nol / retake) layaknya Pengawas Ruang.
+    const upperName = String(effectiveJadwal?.nama_sesi || '').toUpperCase();
     const isRemedialOrSusulan = Boolean(
       sec.is_remedial ||
       sec.parent_jadwal_id ||
@@ -865,7 +906,11 @@ export class CbtJadwalService {
     );
 
     if (effectiveGuruId) {
-      const ownerGuruIds = [sec.created_by_guru_id, jadwal?.BankSoal?.guru_id]
+      const ownerGuruIds = [
+        sec.created_by_guru_id,
+        sec.guru_mapel_id,
+        effectiveJadwal?.BankSoal?.guru_id,
+      ]
         .map((v: any) => String(v || '').trim())
         .filter(Boolean);
 
@@ -873,24 +918,60 @@ export class CbtJadwalService {
         if (ownerGuruIds.includes(effectiveGuruId)) {
           return;
         }
-        // Cek juga apakah guru ini adalah kontributor Bank Soal atau pengampu mapel kelas target
-        if (jadwal?.bank_soal_id) {
+        // Cek apakah guru ini adalah kontributor Bank Soal
+        if (effectiveJadwal?.bank_soal_id) {
           const isContributor = await prisma.cbtBankSoalKontributor.findFirst({
-            where: { bank_soal_id: jadwal.bank_soal_id, guru_id: effectiveGuruId },
+            where: { bank_soal_id: effectiveJadwal.bank_soal_id, guru_id: effectiveGuruId },
             select: { id: true },
           });
           if (isContributor) return;
         }
-        if (jadwal?.BankSoal?.mapel_id) {
+        const bankMapelId = effectiveJadwal?.BankSoal?.mapel_id;
+        const isSharedBank = Boolean(effectiveJadwal?.BankSoal?.is_shared);
+        const targetKelasIds = Array.isArray(effectiveJadwal?.target_kelas_ids)
+          ? (effectiveJadwal.target_kelas_ids as any[]).map((k) => String(k || '').trim()).filter(Boolean)
+          : [];
+
+        // Cek pengampu mapel di GuruMapel
+        if (bankMapelId) {
           const isMapelTeacher = await prisma.guruMapel.findFirst({
             where: {
               tenant_id: tenantId,
               guru_id: effectiveGuruId,
-              mapel_id: jadwal.BankSoal.mapel_id,
+              mapel_id: bankMapelId,
             },
             select: { id: true },
           });
           if (isMapelTeacher) return;
+        }
+
+        // Cek penugasan kelas binaan di UnitPengajaran & JadwalKBM (krusial untuk Bank Soal shared)
+        if (targetKelasIds.length > 0 || bankMapelId) {
+          const classScopeFilter = targetKelasIds.length > 0 ? { kelas_id: { in: targetKelasIds } } : {};
+          const mapelScopeFilter = !isSharedBank && bankMapelId ? { mapel_id: bankMapelId } : {};
+
+          const [isUnitTeacher, isKbmTeacher] = await Promise.all([
+            prisma.unitPengajaran.findFirst({
+              where: {
+                tenant_id: tenantId,
+                guru_id: effectiveGuruId,
+                is_active: true,
+                ...classScopeFilter,
+                ...mapelScopeFilter,
+              },
+              select: { id: true },
+            }),
+            prisma.jadwalKBM.findFirst({
+              where: {
+                tenant_id: tenantId,
+                OR: [{ guru_id: effectiveGuruId }, { guru_pelaksana_id: effectiveGuruId }],
+                ...classScopeFilter,
+                ...mapelScopeFilter,
+              },
+              select: { id: true },
+            }),
+          ]);
+          if (isUnitTeacher || isKbmTeacher) return;
         }
       } else if (assignedIds.length === 0 && ownerGuruIds.includes(effectiveGuruId)) {
         return;
@@ -971,8 +1052,16 @@ export class CbtJadwalService {
     await this.assertProctorOrPanitiaPermission(tenantId, jadwal, currentUser);
 
     if (jadwal.status === 'COMPLETED' && currentUser) {
+      const sec = (jadwal.setting_keamanan as Record<string, any>) || {};
+      const upperName = String(jadwal.nama_sesi || '').toUpperCase();
+      const isRemedialOrSusulan = Boolean(
+        sec.is_remedial ||
+        sec.parent_jadwal_id ||
+        upperName.includes('REMEDIAL') ||
+        upperName.includes('SUSULAN')
+      );
       const isPanitia = await this.isPanitiaOrAdmin(currentUser);
-      if (!isPanitia) {
+      if (!isPanitia && !isRemedialOrSusulan) {
         throw new Error(
           'Sesi yang sudah selesai (COMPLETED) hanya dapat direaktivasi oleh Panitia CBT atau Admin.'
         );
@@ -2164,10 +2253,12 @@ export class CbtJadwalService {
       where: { id: jadwalId, tenant_id: tenantId },
       select: {
         id: true,
+        nama_sesi: true,
+        bank_soal_id: true,
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
-        BankSoal: { select: { guru_id: true } },
+        BankSoal: { select: { guru_id: true, mapel_id: true, is_shared: true } },
       },
     });
     if (!jadwal) {
@@ -2263,10 +2354,12 @@ export class CbtJadwalService {
       where: { id: jadwalId, tenant_id: tenantId },
       select: {
         id: true,
+        nama_sesi: true,
+        bank_soal_id: true,
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
-        BankSoal: { select: { guru_id: true } },
+        BankSoal: { select: { guru_id: true, mapel_id: true, is_shared: true } },
       },
     });
     if (!jadwal) {
@@ -2371,11 +2464,13 @@ export class CbtJadwalService {
       where: { tenant_id: tenantId, id: { in: cleanIds } },
       select: {
         id: true,
+        nama_sesi: true,
+        bank_soal_id: true,
         status: true,
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
-        BankSoal: { select: { event_id: true, guru_id: true } },
+        BankSoal: { select: { event_id: true, guru_id: true, mapel_id: true, is_shared: true } },
       },
     });
 
@@ -2524,10 +2619,12 @@ export class CbtJadwalService {
       where: { id: jadwalId, tenant_id: tenantId },
       select: {
         id: true,
+        nama_sesi: true,
+        bank_soal_id: true,
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
-        BankSoal: { select: { guru_id: true } },
+        BankSoal: { select: { guru_id: true, mapel_id: true, is_shared: true } },
       },
     });
     if (!jadwal) throw new Error('Jadwal tidak ditemukan');
