@@ -787,6 +787,18 @@ export class CbtJadwalService {
         }
       : undefined;
 
+    // Jika sesi yang sudah COMPLETED di-reschedule ke waktu masa depan tanpa memaksa status,
+    // otomatis kembalikan status ke DRAFT dan bersihkan waktu_diaktifkan lama agar di dashboard siswa
+    // muncul sebagai "Akan Datang" (bukan "Sesi Terlewat").
+    const nextEndDate = data.tanggal_selesai ? new Date(data.tanggal_selesai) : null;
+    const shouldReopenToDraft = Boolean(
+      existing.status === 'COMPLETED' &&
+      !data.status &&
+      nextEndDate &&
+      !Number.isNaN(nextEndDate.getTime()) &&
+      nextEndDate.getTime() > Date.now()
+    );
+
     const updated = await prisma.cbtJadwalUjian.update({
       where: { id },
       data: {
@@ -800,7 +812,7 @@ export class CbtJadwalService {
         ...(data.toleransi_terlambat_menit !== undefined ? { toleransi_terlambat_menit: data.toleransi_terlambat_menit } : {}),
         ...(data.target_kelas_ids ? { target_kelas_ids: data.target_kelas_ids } : {}),
         ...(mergedSecurity ? { setting_keamanan: mergedSecurity } : {}),
-        ...(data.status ? { status: data.status } : {}),
+        ...(data.status ? { status: data.status } : shouldReopenToDraft ? { status: 'DRAFT', waktu_diaktifkan: null } : {}),
       },
     });
 
@@ -2467,6 +2479,7 @@ export class CbtJadwalService {
         nama_sesi: true,
         bank_soal_id: true,
         status: true,
+        tanggal_selesai: true,
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
@@ -2555,6 +2568,19 @@ export class CbtJadwalService {
           metadata_perangkat: {},
         },
       });
+
+      // Jika sesi masih berstatus COMPLETED namun jadwalnya di-reschedule ke masa depan,
+      // kembalikan ke DRAFT & reset waktu_diaktifkan agar siswa melihatnya sebagai "Akan Datang" (bukan "Terlewat")
+      const nowMs = Date.now();
+      const futureCompletedIds = jadwals
+        .filter((j) => j.status === 'COMPLETED' && j.tanggal_selesai && new Date(j.tanggal_selesai).getTime() > nowMs)
+        .map((j) => j.id);
+      if (futureCompletedIds.length > 0) {
+        await prisma.cbtJadwalUjian.updateMany({
+          where: { tenant_id: tenantId, id: { in: futureCompletedIds } },
+          data: { status: 'DRAFT', waktu_diaktifkan: null },
+        });
+      }
 
       await this.invalidateScheduleCaches(tenantId, jadwals, {
         preserveBundles: false,
