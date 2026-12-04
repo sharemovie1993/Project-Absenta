@@ -583,6 +583,7 @@ export class KbmManualBackfillService {
     }> = [];
     const allNewAbsenRows: any[] = [];
     // Kelompokkan update koreksi berdasarkan status (maksimal 5 query batch updateMany!)
+    const updatedSesiIds = new Set<string>();
     const statusUpdateBuckets: Record<
       'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA' | 'DISPEN',
       string[]
@@ -626,6 +627,7 @@ export class KbmManualBackfillService {
           if (currentRow) {
             if (currentRow.status !== finalStatus) {
               statusUpdateBuckets[finalStatus].push(currentRow.id);
+              updatedSesiIds.add(existingSesi.id);
             }
           } else {
             allNewAbsenRows.push({
@@ -739,12 +741,15 @@ export class KbmManualBackfillService {
         }
 
         // Batch update koreksi per status (maksimal 5 query updateMany lintas seluruh semester!)
+        // Menyertakan sesi_id IN (...) agar PostgreSQL langsung mengenai composite index [tenant_id, sesi_id, status].
+        const targetSesiIdList = Array.from(updatedSesiIds);
         for (const statusKey of ['HADIR', 'SAKIT', 'IZIN', 'ALPA', 'DISPEN'] as const) {
           const ids = statusUpdateBuckets[statusKey];
           if (ids.length === 0) continue;
           await tx.absenSiswa.updateMany({
             where: {
               tenant_id: tenantId,
+              ...(targetSesiIdList.length > 0 ? { sesi_id: { in: targetSesiIdList } } : {}),
               id: { in: ids },
             },
             data: {

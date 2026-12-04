@@ -1297,6 +1297,7 @@ model SesiAbsensi {
   @@index([tenant_id])
   @@index([tenant_id, tanggal])
   @@index([tenant_id, kelas_id, tanggal])
+  @@index([tenant_id, kelas_id, mapel_id, jenis_kegiatan, tanggal])
   @@index([tenant_id, kelas_id, status, tanggal])
   @@index([tenant_id, kelas_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, created_by_user_id])
