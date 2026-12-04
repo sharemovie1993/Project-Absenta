@@ -375,6 +375,7 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
         setting_keamanan: {
           is_remedial: true,
           parent_bank_soal_id: bankSoal.id,
+          parent_jadwal_ids: sourceJadwals.map((j) => j.id),
           kktp_threshold: kktpThreshold,
           remedial_policy: scorePolicy,
           target_siswa_ids: selectedSiswaIds,

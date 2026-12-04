@@ -2036,16 +2036,75 @@ export class CbtTestEngineService {
     // ── LOGIKA ENGINE KEPUTUSAN NILAI AKHIR (SUSULAN VS REMEDIAL VS REGULER) ──
     const sec = (peserta.JadwalUjian.setting_keamanan as any) || {};
     const isRemedialSchedule = Boolean(sec.is_remedial);
-    const originalJadwalId = sec.parent_jadwal_id || sec.original_jadwal_id;
+    const parentJadwalIdSet = new Set<string>();
+    if (sec.parent_jadwal_id) parentJadwalIdSet.add(String(sec.parent_jadwal_id));
+    if (sec.original_jadwal_id) parentJadwalIdSet.add(String(sec.original_jadwal_id));
+    if (Array.isArray(sec.parent_jadwal_ids)) {
+      for (const pid of sec.parent_jadwal_ids) {
+        if (pid) parentJadwalIdSet.add(String(pid));
+      }
+    }
+    const parentJadwalIds = Array.from(parentJadwalIdSet).filter((pid) => pid !== peserta.jadwal_ujian_id);
 
     let initialScore: number | null = null;
     let hasFinishedParent = false;
 
-    if (isRemedialSchedule && originalJadwalId) {
-      const originalPeserta = await prisma.cbtPesertaUjian.findFirst({
-        where: { tenant_id: tenantId, jadwal_ujian_id: originalJadwalId, siswa_id: siswaId },
-        select: { nilai_akhir: true, status: true },
-      });
+    if (isRemedialSchedule) {
+      let originalPeserta: { nilai_akhir: any; status: string } | null = null;
+
+      // 1. Cek pada sesi induk eksplisit (Remedial per sesi maupun Remedial Akbar multi-parent)
+      if (parentJadwalIds.length > 0) {
+        originalPeserta = await prisma.cbtPesertaUjian.findFirst({
+          where: {
+            tenant_id: tenantId,
+            jadwal_ujian_id: { in: parentJadwalIds },
+            siswa_id: siswaId,
+            status: 'FINISHED',
+          },
+          orderBy: { waktu_selesai: 'desc' },
+          select: { nilai_akhir: true, status: true },
+        });
+      }
+
+      // 2. Fallback untuk Remedial Akbar (Multi-Rombel) yang hanya menyimpan `parent_bank_soal_id` / `bank_soal_id`:
+      // Cari riwayat ujian reguler (non-remedial) milik siswa pada Bank Soal induk yang sama.
+      if (!originalPeserta) {
+        const refBankSoalId = sec.parent_bank_soal_id || peserta.JadwalUjian.bank_soal_id;
+        if (refBankSoalId) {
+          const siblingCandidates = await prisma.cbtPesertaUjian.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: siswaId,
+              jadwal_ujian_id: { not: peserta.jadwal_ujian_id },
+              status: 'FINISHED',
+              JadwalUjian: {
+                tenant_id: tenantId,
+                bank_soal_id: refBankSoalId,
+              },
+            },
+            orderBy: { waktu_selesai: 'desc' },
+            select: {
+              nilai_akhir: true,
+              status: true,
+              JadwalUjian: { select: { setting_keamanan: true, nama_sesi: true } },
+            },
+          });
+
+          const matchedRegularParent = siblingCandidates.find((c) => {
+            const cSec = (c.JadwalUjian?.setting_keamanan as any) || {};
+            const cName = String(c.JadwalUjian?.nama_sesi || '').toUpperCase();
+            return !cSec.is_remedial && !cName.includes('[REMEDIAL');
+          });
+
+          if (matchedRegularParent) {
+            originalPeserta = {
+              nilai_akhir: matchedRegularParent.nilai_akhir,
+              status: matchedRegularParent.status,
+            };
+          }
+        }
+      }
+
       if (originalPeserta && originalPeserta.status === 'FINISHED' && originalPeserta.nilai_akhir !== null) {
         initialScore = Number(originalPeserta.nilai_akhir);
         hasFinishedParent = true;
