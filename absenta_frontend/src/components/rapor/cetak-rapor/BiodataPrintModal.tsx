@@ -538,9 +538,9 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
               </div>
             </div>
 
-            {/* Bagian Paling Bawah: Footer Kementerian (Cambria 16pt Bold) */}
-            <div className="mt-auto pt-[16mm] w-full text-center font-bold text-[16pt] leading-[1.35] text-black uppercase tracking-[0.5px]">
-              <div>KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI</div>
+            {/* Bagian Paling Bawah: Footer Kementerian (1 Baris Utuh + REPUBLIK INDONESIA) */}
+            <div className="mt-auto pt-[14mm] w-full text-center font-bold text-[13.5pt] leading-[1.45] text-black uppercase tracking-[0.2px]">
+              <div className="whitespace-nowrap">KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI</div>
               <div>REPUBLIK INDONESIA</div>
             </div>
           </div>

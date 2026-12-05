@@ -108,10 +108,10 @@ export const renderOfficialCoverRaporPage = (doc: jsPDF, opts: RenderCoverRaporO
 
   // 5. Footer Kementerian - Ukuran sama dengan Nama SMK (Cambria 16 Bold)
   doc.setFont(font, 'bold');
-  doc.setFontSize(16);
+  doc.setFontSize(13.5);
   doc.setTextColor(0, 0, 0);
   doc.text('KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI', pageWidth / 2, 258, { align: 'center' });
-  doc.text('REPUBLIK INDONESIA', pageWidth / 2, 266, { align: 'center' });
+  doc.text('REPUBLIK INDONESIA', pageWidth / 2, 265.5, { align: 'center' });
 };
 
 /**
