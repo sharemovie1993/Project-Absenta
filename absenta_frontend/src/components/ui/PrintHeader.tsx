@@ -1737,12 +1737,12 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
                 {isBatchDownloading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Mengunduh...</span>
+                    <span>{batchDownloadButtonText || 'Menyusun...'}</span>
                   </>
                 ) : (
                   <>
                     <Users className="w-3.5 h-3.5" />
-                    <span>{batchDownloadButtonText || `Unduh Massal (${batchTotal})`}</span>
+                    <span>{batchDownloadButtonText || `Cetak Sekaligus (${batchTotal})`}</span>
                   </>
                 )}
               </Button>

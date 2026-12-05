@@ -11,7 +11,8 @@ import { hubinApi } from '@/api/hubin.api';
 import { raporApi } from '@/api/rapor.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { getMyTenant } from '@/api/tenants.api';
-import { generateRaporPklSinglePdf, type RaporPklItemData } from '@/utils/print/modules/pdfRaporPkl';
+import { generateRaporPklSinglePdf, generateRaporPklBatchPdf, type RaporPklItemData } from '@/utils/print/modules/pdfRaporPkl';
+import { toast } from 'react-hot-toast';
 import { formatTanggalIndonesia } from '@/utils/print/modules/pdfSertifikatPkl';
 import { useAuthStore } from '@/store/authStore';
 import { useWaliKelasOptions } from '@/hooks/useWaliKelasOptions';
@@ -49,6 +50,8 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
   waliKelasNip: propWaliKelasNip,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const [batchProgressText, setBatchProgressText] = useState('');
 
   const currentUser = useAuthStore((s) => s.user);
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
@@ -282,6 +285,100 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
     }
   }, [raporItem, isExportingPdf]);
 
+  const handleDownloadBatchPdf = useCallback(async () => {
+    if (!students.length || isBatchExporting) return;
+    setIsBatchExporting(true);
+    setBatchProgressText(`Memuat data PKL (${students.length})...`);
+    try {
+      const res = await hubinApi.getPenempatan({
+        kelas_id: selectedKelas || undefined,
+        limit: 200,
+      } as any);
+      const rawList = ((res as any)?.data?.data || (res as any)?.data || []) as any[];
+      const placementBySiswaId = new Map<string, any>();
+      const placementByNis = new Map<string, any>();
+      rawList.forEach((p: any) => {
+        const sid = p?.siswa_id || p?.Siswa?.id;
+        const pNis = p?.Siswa?.nis || p?.nis;
+        if (sid) placementBySiswaId.set(sid, p);
+        if (pNis) placementByNis.set(String(pNis), p);
+      });
+
+      const items: RaporPklItemData[] = students.map((st) => {
+        const pl = placementBySiswaId.get(st.id) || (st.nis ? placementByNis.get(String(st.nis)) : undefined);
+        const idNorm = normalizeStudentIdentity({ ...st, ...(pl?.Siswa || {}) });
+        return {
+          siswa: {
+            id: idNorm.id,
+            nama_siswa: idNorm.nama,
+            nis: idNorm.nis,
+            nisn: idNorm.nisn,
+            nama_kelas: idNorm.namaKelas,
+            program_keahlian: idNorm.programKeahlian,
+            konsentrasi_keahlian: idNorm.jurusanNama,
+          },
+          pkl: {
+            mitra_nama: pl?.Mitra?.nama || pl?.mitra_nama || 'DUDI MITRA',
+            mitra_alamat: pl?.alamat_dudi || pl?.Mitra?.alamat || '',
+            tanggal_mulai: pl?.tanggal_mulai,
+            tanggal_selesai: pl?.tanggal_selesai,
+            instruktur_nama: pl?.instruktur_nama || pl?.Mitra?.pic_nama || pl?.penanggung_jawab_nama || '-',
+            pembimbing_nama: pl?.Pembimbing?.nama_guru || pl?.Pembimbing?.nama || 'Guru Pembimbing',
+            pembimbing_nip: pl?.Pembimbing?.nip || '-',
+            catatan_pkl: pl?.catatan_pkl || 'Rajin dan bertanggung jawab dalam praktek',
+            deskripsi_tp: pl?.deskripsi_tp || '',
+            sakit_pkl: pl?.sakit_pkl ?? (st.sakit ?? 0),
+            izin_pkl: pl?.izin_pkl ?? (st.izin ?? 0),
+            alpa_pkl: pl?.alpa_pkl ?? (st.alpa ?? 0),
+          },
+          penilaian: {
+            hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? 88,
+            hard_sop_k3lh: pl?.hard_sop_k3lh ?? 89,
+            hard_alur_bisnis: pl?.hard_alur_bisnis ?? 87,
+            soft_kedisiplinan: pl?.soft_kedisiplinan ?? 83,
+            soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? 84,
+            soft_kerjasama: pl?.soft_kerjasama ?? 86,
+            soft_kejujuran: pl?.soft_kejujuran ?? 88,
+            soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? 85,
+            nilai_akhir_pkl: pl?.nilai_akhir_pkl ?? null,
+            predikat_pkl: pl?.predikat_pkl || null,
+          },
+          sekolah: {
+            nama: rawSekolah?.nama || tenantInfo?.name || 'SMK NEGERI 1 PLERED',
+            kota: resolvedKota,
+            kepala_sekolah: resolvedKepsek.nama,
+            nip_kepala: resolvedKepsek.nip,
+          },
+          wali_kelas: {
+            nama: resolvedWalas.nama,
+            nip: resolvedWalas.nip,
+          },
+          tahun_pelajaran: tahunPelajaranNama || '2025 / 2026',
+          semester: semesterNama || 'Ganjil',
+          tanggal_terbit: resolvedTitimangsa,
+        };
+      });
+
+      const kelasNama = studentIdentity.namaKelas || 'Sekelas';
+      const { blobUrl, filename } = await generateRaporPklBatchPdf(items, kelasNama, (curr, total) =>
+        setBatchProgressText(`Menyusun ${curr}/${total}...`)
+      );
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.open(blobUrl, '_blank');
+      toast.success(`PDF Rapor PKL Sekelas (${items.length} siswa) siap dicetak!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyusun PDF Rapor PKL sekelas.');
+    } finally {
+      setIsBatchExporting(false);
+      setBatchProgressText('');
+    }
+  }, [students, selectedKelas, rawSekolah, tenantInfo, resolvedKota, resolvedKepsek, resolvedWalas, tahunPelajaranNama, semesterNama, resolvedTitimangsa, studentIdentity.namaKelas, isBatchExporting]);
+
   if (!isOpen || !selectedStudent) return null;
 
   // Skor & Deskripsi Capaian
@@ -334,6 +431,9 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
+      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      isBatchDownloading={isBatchExporting}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
     >
       <div className="flex flex-col gap-10 items-center w-full py-4 print:py-0 print:gap-0">

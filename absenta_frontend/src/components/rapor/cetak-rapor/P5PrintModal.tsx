@@ -9,7 +9,8 @@ import {
 } from '@/components/ui/PrintHeader';
 import { siswaApi } from '@/api/academic.api';
 import { raporApi } from '@/api/rapor.api';
-import { generateP5RaporPdf } from '@/utils/print/rapor/renderRaporP5';
+import { generateP5RaporPdf, generateP5KelasBatchPdf } from '@/utils/print/rapor/renderRaporP5';
+import { toast } from 'react-hot-toast';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
 import { Loader2 } from 'lucide-react';
 import type { LegerStudent } from './LegerStudentTable';
@@ -83,6 +84,8 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
   kelasNama = '',
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const [batchProgressText, setBatchProgressText] = useState('');
 
   // Ambil data kop resmi sekolah & tenant
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
@@ -187,6 +190,36 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
     }
   }, [siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, isExportingPdf]);
 
+  const handleDownloadBatchPdf = useCallback(async () => {
+    if (!students.length || isBatchExporting) return;
+    setIsBatchExporting(true);
+    setBatchProgressText(`Menyusun 0/${students.length}...`);
+    try {
+      const { blobUrl, filename } = await generateP5KelasBatchPdf({
+        students,
+        tahunPelajaranId,
+        semesterId,
+        tahunPelajaranNama,
+        semesterNama,
+        kelasNama: kelasNama || 'Sekelas',
+        onProgress: (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
+      });
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.open(blobUrl, '_blank');
+      toast.success(`PDF Rapor P5 Sekelas (${students.length} siswa) siap dicetak!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyusun PDF Rapor P5 sekelas.');
+    } finally {
+      setIsBatchExporting(false);
+      setBatchProgressText('');
+    }
+  }, [students, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, kelasNama, isBatchExporting]);
+
   // Metadata Format (Universal Academic Identity Engine) - Diposisikan sebelum early return mematuhi Rules of Hooks
   const normalizedStudent = useMemo(
     () => normalizeStudentIdentity(siswa || {}),
@@ -286,6 +319,9 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
+      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      isBatchDownloading={isBatchExporting}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
     >
       <div className="flex flex-col gap-10 items-center w-full py-4 print:py-0 print:gap-0">

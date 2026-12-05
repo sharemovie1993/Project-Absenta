@@ -13,7 +13,7 @@ import { siswaApi } from '@/api/academic.api';
 import { getKelasAwalCandidates, bulkUpdateKelasAwal } from '@/api/academic/siswa.api';
 import { raporApi } from '@/api/rapor.api';
 import { useJenjang } from '@/hooks/useJenjang';
-import { generateBiodataSiswaPdf } from '@/utils/print/rapor/renderBiodata';
+import { generateBiodataSiswaPdf, generateBiodataKelasBatchPdf } from '@/utils/print/rapor/renderBiodata';
 import {
   resolveJenjangLines,
   formatAlamatDuaBaris,
@@ -45,6 +45,8 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
   semesterId,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const [batchProgressText, setBatchProgressText] = useState('');
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(true);
 
@@ -205,6 +207,40 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     }
   }, [siswaId, tahunPelajaranId, semesterId, isExportingPdf, includeStudentPhoto]);
 
+  const handleDownloadBatchPdf = useCallback(async () => {
+    if (!students.length || isBatchExporting) return;
+    setIsBatchExporting(true);
+    setBatchProgressText(`Menyusun 0/${students.length}...`);
+    try {
+      const kelasNama =
+        (selectedStudent as any)?.kelas ||
+        (selectedStudent as any)?.nama_kelas ||
+        (selectedStudent as any)?.kelas_nama ||
+        'Sekelas';
+      const { blobUrl, filename } = await generateBiodataKelasBatchPdf({
+        students,
+        tahunPelajaranId,
+        semesterId,
+        kelasNama,
+        includePhoto: includeStudentPhoto,
+        onProgress: (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
+      });
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.open(blobUrl, '_blank');
+      toast.success(`PDF Biodata Sekelas (${students.length} siswa) siap dicetak!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyusun PDF Biodata sekelas.');
+    } finally {
+      setIsBatchExporting(false);
+      setBatchProgressText('');
+    }
+  }, [students, selectedStudent, tahunPelajaranId, semesterId, includeStudentPhoto, isBatchExporting]);
+
   // Resolusi Jenjang Judul Sampul (e.g. SEKOLAH MENENGAH KEJURUAN / (SMK))
   const { jenjangLine1, jenjangLine2 } = useMemo(() => {
     return resolveJenjangLines(rawSekolah, tenantInfo, siswa);
@@ -334,6 +370,9 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
+      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      isBatchDownloading={isBatchExporting}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
     >
       <div className="flex flex-col gap-10 items-center w-full py-4 print:py-0 print:gap-0">

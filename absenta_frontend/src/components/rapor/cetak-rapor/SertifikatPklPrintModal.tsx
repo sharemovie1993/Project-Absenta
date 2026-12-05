@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/Button';
 import { hubinApi } from '@/api/hubin.api';
 import { siswaApi } from '@/api/academic.api';
 import { useDocumentSigners } from '@/hooks/useDocumentSigners';
-import { generateSertifikatSinglePdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
+import { generateSertifikatSinglePdf, generateSertifikatBatchPdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
+import { toast } from 'react-hot-toast';
 import {
   PengaturanCetakSertifikatModal,
   getStoredSertifikatSettings,
@@ -58,6 +59,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
 }) => {
   const queryClient = useQueryClient();
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const [batchProgressText, setBatchProgressText] = useState('');
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(showLogoKananInitial);
   const [previewTemplateOverride, setPreviewTemplateOverride] = useState<SertifikatTemplateVariant | null>(null);
@@ -379,6 +382,98 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     }
   }, [certData, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
 
+  const handleDownloadBatchPdf = useCallback(async () => {
+    if (!students.length || isBatchExporting) return;
+    setIsBatchExporting(true);
+    setBatchProgressText(`Memuat sertifikat (${students.length})...`);
+    try {
+      const res = await hubinApi.getPenempatan({
+        kelas_id: selectedKelas || undefined,
+        limit: 200,
+      } as any);
+      const rawList = ((res as any)?.data?.data || (res as any)?.data || []) as any[];
+      const placementBySiswaId = new Map<string, any>();
+      const placementByNis = new Map<string, any>();
+      rawList.forEach((p: any) => {
+        const sid = p?.siswa_id || p?.Siswa?.id;
+        const pNis = p?.Siswa?.nis || p?.nis;
+        if (sid) placementBySiswaId.set(sid, p);
+        if (pNis) placementByNis.set(String(pNis), p);
+      });
+
+      const items: SertifikatPklPrintData[] = students.map((st) => {
+        const pl = placementBySiswaId.get(st.id) || (st.nis ? placementByNis.get(String(st.nis)) : undefined);
+        const idNorm = normalizeStudentIdentity({ ...st, ...(pl?.Siswa || {}) });
+        return {
+          ...(certData || {}),
+          nomor_sertifikat: pl?.nomor_sertifikat || certData?.nomor_sertifikat || '-',
+          tanggal_terbit: pl?.tanggal_selesai || certData?.tanggal_terbit || new Date().toISOString().slice(0, 10),
+          siswa: {
+            ...(certData?.siswa || {}),
+            id: idNorm.id,
+            nama_siswa: idNorm.nama,
+            nis: idNorm.nis,
+            nisn: idNorm.nisn,
+            nama_kelas: idNorm.namaKelas,
+            jurusan: idNorm.jurusanNama,
+            program_keahlian: idNorm.programKeahlian,
+            foto: idNorm.fotoUrl || null,
+          },
+          pkl: {
+            ...(certData?.pkl || {}),
+            mitra_nama: pl?.Mitra?.nama || pl?.mitra_nama || certData?.pkl?.mitra_nama || 'DUDI MITRA',
+            mitra_alamat: pl?.alamat_dudi || pl?.Mitra?.alamat || certData?.pkl?.mitra_alamat || '',
+            tanggal_mulai: pl?.tanggal_mulai || certData?.pkl?.tanggal_mulai,
+            tanggal_selesai: pl?.tanggal_selesai || certData?.pkl?.tanggal_selesai,
+            pic_nama: pl?.instruktur_nama || pl?.Mitra?.pic_nama || certData?.pkl?.pic_nama || '-',
+          },
+          pembimbing: {
+            nama: pl?.Pembimbing?.nama_guru || certData?.pembimbing?.nama || null,
+            nip: pl?.Pembimbing?.nip || certData?.pembimbing?.nip || null,
+          },
+          penilaian: {
+            hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? 0,
+            hard_sop_k3lh: pl?.hard_sop_k3lh ?? 0,
+            hard_alur_bisnis: pl?.hard_alur_bisnis ?? 0,
+            soft_kedisiplinan: pl?.soft_kedisiplinan ?? 0,
+            soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? 0,
+            soft_kerjasama: pl?.soft_kerjasama ?? 0,
+            soft_kejujuran: pl?.soft_kejujuran ?? 0,
+            soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? 0,
+            nilai_akhir_pkl: pl?.nilai_akhir_pkl ?? null,
+            predikat_pkl: pl?.predikat_pkl || null,
+            nilai_laporan: pl?.nilai_laporan ?? null,
+            nilai_sidang: pl?.nilai_sidang ?? null,
+          },
+        } as SertifikatPklPrintData;
+      });
+
+      const kelasNama = certData?.siswa?.nama_kelas || 'Sekelas';
+      const { blobUrl, filename } = await generateSertifikatBatchPdf(
+        items,
+        kelasNama,
+        (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
+        {
+          logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
+          logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
+        }
+      );
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.open(blobUrl, '_blank');
+      toast.success(`PDF Sertifikat PKL Sekelas (${items.length} siswa) siap dicetak!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyusun PDF Sertifikat PKL sekelas.');
+    } finally {
+      setIsBatchExporting(false);
+      setBatchProgressText('');
+    }
+  }, [students, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting]);
+
   if (!isOpen || !selectedStudent) return null;
 
   // Nilai & Predikat Rata-rata
@@ -457,6 +552,9 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
+      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      isBatchDownloading={isBatchExporting}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
     >
       <div className="flex flex-col gap-10 items-center w-full py-4 print:py-0 print:gap-0">

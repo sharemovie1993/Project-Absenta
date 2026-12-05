@@ -8,7 +8,8 @@ import {
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
 import { raporApi } from '@/api/rapor.api';
-import { generateRaporPdf } from '@/utils/print/rapor/renderRaporCk';
+import { generateRaporPdf, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
+import { toast } from 'react-hot-toast';
 import { getMapelCanonicalPriority, resolveCapaianKompetensi } from '@/utils/print/rapor/raporShared';
 import { resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 import { Loader2, CalendarRange } from 'lucide-react';
@@ -95,6 +96,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   isJenjangSmk = true,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isBatchExporting, setIsBatchExporting] = useState(false);
+  const [batchProgressText, setBatchProgressText] = useState('');
 
   // Active Semester & TP selector state (Mendukung pemilihan Semester 1 - 6)
   const [activeTpId, setActiveTpId] = useState<string>(initialTahunPelajaranId);
@@ -222,6 +225,41 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       setIsExportingPdf(false);
     }
   }, [siswaId, activeTpId, activeSemId, effectiveTahunPelajaranNama, effectiveSemesterNama, isExportingPdf]);
+
+  const handleDownloadBatchPdf = useCallback(async () => {
+    if (!students.length || !activeTpId || !activeSemId || isBatchExporting) return;
+    setIsBatchExporting(true);
+    setBatchProgressText(`Menyusun 0/${students.length}...`);
+    try {
+      const kelasNama =
+        (selectedStudent as any)?.kelas ||
+        (selectedStudent as any)?.nama_kelas ||
+        (selectedStudent as any)?.kelas_nama ||
+        'Sekelas';
+      const { blobUrl, filename } = await generateRaporKelasBatchPdf({
+        students,
+        tahunPelajaranId: activeTpId,
+        semesterId: activeSemId,
+        tahunPelajaranNama: effectiveTahunPelajaranNama,
+        semesterNama: effectiveSemesterNama,
+        kelasNama,
+        onProgress: (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
+      });
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.open(blobUrl, '_blank');
+      toast.success(`PDF Rapor Semester Sekelas (${students.length} siswa) siap dicetak!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menyusun PDF Rapor Semester sekelas.');
+    } finally {
+      setIsBatchExporting(false);
+      setBatchProgressText('');
+    }
+  }, [students, selectedStudent, activeTpId, activeSemId, effectiveTahunPelajaranNama, effectiveSemesterNama, isBatchExporting]);
 
   // Metadata Siswa (Universal Academic Identity Engine) - Diposisikan sebelum early return mematuhi Rules of Hooks
   const normalizedStudent = useMemo(
@@ -366,6 +404,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       onPrint={() => window.print()}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
+      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      isBatchDownloading={isBatchExporting}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
       subHeader={
         semesterOptions.length > 0 ? (
