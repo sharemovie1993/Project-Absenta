@@ -287,32 +287,83 @@ export const formatAlamatDuaBaris = (
   kecamatan?: string,
   kabupaten?: string
 ): string => {
-  if (rawAlamat && (/kec\b|kecamatan\b/i.test(rawAlamat) || /kab\b|kabupaten\b/i.test(rawAlamat))) {
-    const splitMatch = rawAlamat.split(/(?=\b(?:Kec|Kecamatan)\b)/i);
+  const cleanStr = (v?: string) => (v || '').trim().replace(/\s+/g, ' ');
+  const normalizeCmp = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/^(kp\.?|kampung|dusun|dsn\.?|jl\.?|jalan|desa\/kel\.?|desa|kel\.?|kelurahan|kec\.?|kecamatan|kab\.?|kabupaten|kota)\s+/i, '')
+      .replace(/[^a-z0-9]/g, '');
+
+  const alamat = cleanStr(rawAlamat);
+
+  // Jika rawAlamat sudah berisi alamat lengkap (termasuk Kec / Kab), pisahkan rapi menjadi 2 baris
+  if (alamat && (/\b(?:kec\.?|kecamatan)\b/i.test(alamat) || /\b(?:kab\.?|kabupaten)\b/i.test(alamat))) {
+    const splitMatch = alamat.split(/(?=\b(?:Desa\/Kel\.?|Desa|Kel\.?|Kelurahan|Kec\.?|Kecamatan)\b)/i);
     if (splitMatch.length >= 2) {
-      return `${splitMatch[0].trim()}\n${splitMatch.slice(1).join('').trim()}`;
+      const l1 = splitMatch[0].trim().replace(/,\s*$/, '');
+      const l2 = splitMatch.slice(1).join('').trim().replace(/^,\s*/, '');
+      return l1 && l2 ? `${l1}\n${l2}` : alamat;
     }
+    return alamat;
   }
-  const p1 = [
-    rawAlamat || '',
-    dusun ? `Dusun ${dusun}` : '',
-    (rt || rw) ? `RT ${rt || '01'} RW ${rw || '01'}` : '',
-    kelurahan ? `Desa ${kelurahan}` : '',
-  ].filter(Boolean).map(s => s.trim()).filter(Boolean);
 
-  const p2 = [
-    kecamatan ? `Kecamatan ${kecamatan.replace(/^kec(amatan)?\.?\s*/i, '')}` : '',
-    kabupaten ? `Kabupaten ${kabupaten.replace(/^kab(upaten)?\.?\s*/i, '')}` : '',
-  ].filter(Boolean).map(s => s.trim()).filter(Boolean);
+  const dusunClean = cleanStr(dusun);
+  const rtClean = cleanStr(rt);
+  const rwClean = cleanStr(rw);
+  const kelClean = cleanStr(kelurahan);
+  const kecClean = cleanStr(kecamatan);
+  const kabClean = cleanStr(kabupaten);
 
-  let l1 = p1.join(' ');
-  let l2 = p2.join(' ');
+  // Deduplikasi dusun agar tidak dobel dengan alamat jalan/kampung (mis. "Kp. Cibogo Girang" & "Kp. Cibogo Girang")
+  const alamatNorm = normalizeCmp(alamat);
+  const dusunNorm = normalizeCmp(dusunClean);
+  const includeDusun =
+    Boolean(dusunClean) &&
+    (!alamatNorm || (dusunNorm !== alamatNorm && !alamatNorm.includes(dusunNorm) && !dusunNorm.includes(alamatNorm)));
+
+  const dusunFormatted = includeDusun
+    ? /^(dusun|dsn\.?|kp\.?|kampung)\b/i.test(dusunClean)
+      ? dusunClean
+      : `Dusun ${dusunClean}`
+    : '';
+
+  const rtRwFormatted =
+    rtClean || rwClean
+      ? rtClean && rwClean
+        ? `RT ${rtClean} / RW ${rwClean}`
+        : rtClean
+        ? `RT ${rtClean}`
+        : `RW ${rwClean}`
+      : '';
+
+  const kelFormatted = kelClean
+    ? /^(desa\/kel\.?|desa|kel\.?|kelurahan)\b/i.test(kelClean)
+      ? kelClean
+      : `Desa/Kel. ${kelClean}`
+    : '';
+
+  const kecFormatted = kecClean
+    ? `Kec. ${kecClean.replace(/^kec(amatan)?\.?\s*/i, '').trim()}`
+    : '';
+
+  const kabFormatted = kabClean
+    ? /^(kota|kab\.?|kabupaten)\b/i.test(kabClean)
+      ? kabClean.replace(/^kabupaten\s+/i, 'Kab. ')
+      : `Kab. ${kabClean}`
+    : '';
+
+  const p1 = [alamat, dusunFormatted, rtRwFormatted].filter(Boolean);
+  const p2 = [kelFormatted, kecFormatted, kabFormatted].filter(Boolean);
+
+  const l1 = p1.join(', ');
+  const l2 = p2.join(', ');
+
   if (l1 && l2) return `${l1}\n${l2}`;
   const comb = l1 || l2 || '-';
-  if (comb.length > 40 && comb.includes(' ')) {
-    const words = comb.split(' ');
-    const half = Math.ceil(words.length / 2);
-    return `${words.slice(0, half).join(' ')}\n${words.slice(half).join(' ')}`;
+  if (comb.length > 48 && comb.includes(', ')) {
+    const parts = comb.split(', ');
+    const half = Math.ceil(parts.length / 2);
+    return `${parts.slice(0, half).join(', ')}\n${parts.slice(half).join(', ')}`;
   }
   return comb;
 };
