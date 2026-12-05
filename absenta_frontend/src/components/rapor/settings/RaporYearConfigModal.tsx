@@ -192,11 +192,8 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      size="lg"
-      className={cn(
-        'p-0 overflow-hidden rounded-2xl transition-all duration-200',
-        modalTab === 'urutan_mapel' ? 'max-w-4xl' : 'max-w-lg'
-      )}
+      size={modalTab === 'urutan_mapel' ? '4xl' : '3xl'}
+      className="p-0 overflow-hidden rounded-2xl transition-all duration-200"
     >
       <div className="flex flex-col bg-white dark:bg-slate-900">
         {/* Header Bersih & Ringkas */}
