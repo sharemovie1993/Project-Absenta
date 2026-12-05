@@ -52,7 +52,44 @@ const saveRekapSchema = z.object({
   is_locked: z.boolean().optional(),
 });
 
+const updateConfigSchema = z.object({
+  is_active: z.boolean(),
+  program_label: z.string().max(120).optional(),
+  start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  require_photo: z.boolean().optional(),
+});
+
 class KaihController {
+  async getConfig(request: any, reply: any) {
+    try {
+      const tenantId = (request as any).tenantId || (request.user as any)?.tenant_id;
+      const data = await kaihService.getProgramConfig(tenantId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err?.message || 'Gagal memuat pengaturan 7 KAIH.' });
+    }
+  }
+
+  async updateConfig(request: any, reply: any) {
+    try {
+      const tenantId = (request as any).tenantId || (request.user as any)?.tenant_id;
+      const parsed = updateConfigSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ success: false, message: 'Pengaturan program 7 KAIH tidak valid.' });
+      }
+      const data = await kaihService.updateProgramConfig(tenantId, parsed.data);
+      return reply.send({
+        success: true,
+        data,
+        message: data.is_active
+          ? 'Program 7 KAIH berhasil diaktifkan!'
+          : 'Program 7 KAIH berhasil dinonaktifkan.',
+      });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err?.message || 'Gagal menyimpan pengaturan 7 KAIH.' });
+    }
+  }
   async getMyJournal(request: any, reply: any) {
     try {
       const tenantId = (request as any).tenantId || (request.user as any)?.tenant_id;

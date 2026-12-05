@@ -81,7 +81,98 @@ export function buildAutoKaihNarrative(
   return text;
 }
 
+export interface KaihProgramConfig {
+  is_active: boolean;
+  program_label: string;
+  start_date: string | null;
+  end_date: string | null;
+  require_photo: boolean;
+  is_within_schedule: boolean;
+  effectively_open: boolean;
+}
+
+const KAIH_CONFIG_KEY = 'KAIH_PROGRAM_CONFIG';
+
 class KaihService {
+  async getProgramConfig(tenantId: string): Promise<KaihProgramConfig> {
+    const row = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: KAIH_CONFIG_KEY },
+      orderBy: { updated_at: 'desc' },
+    });
+
+    let parsed: Partial<KaihProgramConfig> = {};
+    if (row?.value) {
+      try {
+        parsed = JSON.parse(row.value);
+      } catch {
+        parsed = {};
+      }
+    }
+
+    const is_active = Boolean(parsed.is_active ?? false);
+    const program_label = (parsed.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat').trim();
+    const start_date = parsed.start_date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.start_date) ? parsed.start_date : null;
+    const end_date = parsed.end_date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.end_date) ? parsed.end_date : null;
+    const require_photo = Boolean(parsed.require_photo ?? false);
+
+    const todayStr = formatDateYMD(toDateOnlyUTC());
+    const afterStart = !start_date || todayStr >= start_date;
+    const beforeEnd = !end_date || todayStr <= end_date;
+    const is_within_schedule = afterStart && beforeEnd;
+    const effectively_open = is_active && is_within_schedule;
+
+    return {
+      is_active,
+      program_label,
+      start_date,
+      end_date,
+      require_photo,
+      is_within_schedule,
+      effectively_open,
+    };
+  }
+
+  async updateProgramConfig(
+    tenantId: string,
+    payload: {
+      is_active: boolean;
+      program_label?: string;
+      start_date?: string | null;
+      end_date?: string | null;
+      require_photo?: boolean;
+    }
+  ): Promise<KaihProgramConfig> {
+    const cleanValue = JSON.stringify({
+      is_active: Boolean(payload.is_active),
+      program_label: (payload.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat').trim(),
+      start_date: payload.start_date || null,
+      end_date: payload.end_date || null,
+      require_photo: Boolean(payload.require_photo ?? false),
+    });
+
+    const existing = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: KAIH_CONFIG_KEY },
+    });
+
+    if (existing) {
+      await prisma.config.update({
+        where: { id: existing.id },
+        data: { value: cleanValue, description: 'Pengaturan Aktivasi & Periode Program 7 KAIH' },
+      });
+    } else {
+      await prisma.config.create({
+        data: {
+          tenant_id: tenantId,
+          key: KAIH_CONFIG_KEY,
+          value: cleanValue,
+          description: 'Pengaturan Aktivasi & Periode Program 7 KAIH',
+        },
+      });
+    }
+
+    return this.getProgramConfig(tenantId);
+  }
+
   async resolveActivePeriod(tenantId: string, tpId?: string, semId?: string) {
     let tahun_pelajaran_id = tpId;
     let semester_id = semId;
@@ -426,6 +517,14 @@ class KaihService {
       foto_bukti_json?: Record<string, string> | null;
     }
   ) {
+    const programConfig = await this.getProgramConfig(tenantId);
+    if (!programConfig.is_active) {
+      throw new Error('Program 7 KAIH sedang dinonaktifkan oleh sekolah.');
+    }
+    if (!programConfig.is_within_schedule) {
+      throw new Error('Pengisian Jurnal 7 KAIH berada di luar rentang tanggal aktif program.');
+    }
+
     const { tahun_pelajaran_id, semester_id } = await this.resolveActivePeriod(
       tenantId,
       payload.tahun_pelajaran_id,
@@ -452,6 +551,16 @@ class KaihService {
       payload.bermasyarakat,
       payload.tidur_cepat,
     ].filter(Boolean).length;
+
+    if (programConfig.require_photo && skor_harian > 0) {
+      const photoCount =
+        payload.foto_bukti_json && typeof payload.foto_bukti_json === 'object'
+          ? Object.values(payload.foto_bukti_json).filter(Boolean).length
+          : 0;
+      if (photoCount === 0) {
+        throw new Error('Sekolah mewajibkan minimal 1 foto bukti kegiatan pada jurnal hari ini.');
+      }
+    }
 
     const saved = await prisma.kaihJurnalHarian.upsert({
       where: {

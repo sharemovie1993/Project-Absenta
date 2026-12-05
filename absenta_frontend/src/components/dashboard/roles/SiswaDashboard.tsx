@@ -38,6 +38,7 @@ import { DEFAULT_CONFIG } from '@/components/academic/student-card/constants';
 import { calculateProfileCompleteness, type SectionEditType } from '@/components/academic/siswa/profileCompleteness';
 import { useGerbangAttendanceData } from '@/hooks/attendance/useGerbangAttendanceData';
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
+import { kaihApi } from '@/api/kaih.api';
 import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
 import { sendStudentAppTelemetryPing } from '@/services/appTelemetryService';
 
@@ -378,6 +379,13 @@ export const SiswaDashboard: React.FC = () => {
     ];
   }, [isExamLockdown]);
 
+  const { data: kaihConfig } = useQuery({
+    queryKey: ['kaih-program-config'],
+    queryFn: () => kaihApi.getConfig(),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
   const navTabs: SiswaNavTabItem[] = useMemo(() => {
     if (isExamLockdown) {
       return [
@@ -399,9 +407,11 @@ export const SiswaDashboard: React.FC = () => {
     }
     tabs.push(
       { id: 'jadwal', label: 'Jadwal Pelajaran', shortLabel: 'Jadwal', icon: Calendar, category: 'akademik' },
-      { id: 'ekskul', label: 'Ekstrakurikuler', shortLabel: 'Ekskul', icon: Compass, category: 'akademik' },
-      { id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', icon: Sparkles, category: 'akademik' }
+      { id: 'ekskul', label: 'Ekstrakurikuler', shortLabel: 'Ekskul', icon: Compass, category: 'akademik' }
     );
+    if (kaihConfig?.effectively_open) {
+      tabs.push({ id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', icon: Sparkles, category: 'akademik' });
+    }
     if (data.isAktifPkl || data.myPenempatan) {
       tabs.push({
         id: 'pkl',
@@ -421,7 +431,7 @@ export const SiswaDashboard: React.FC = () => {
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
-  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount]);
+  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open]);
 
   const activeTabMeta = useMemo(() => {
     return navTabs.find((t) => t.id === activeTab) || navTabs[0];

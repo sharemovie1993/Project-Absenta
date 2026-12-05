@@ -161,6 +161,12 @@ export const SiswaKaihTab: React.FC = () => {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; label: string } | null>(null);
 
+  const { data: programConfig } = useQuery({
+    queryKey: ['kaih-program-config'],
+    queryFn: () => kaihApi.getConfig(),
+    staleTime: 5 * 60 * 1000,
+  });
+
   const { data, isLoading } = useQuery({
     queryKey: ['kaih-my-journal', selectedDate],
     queryFn: () => kaihApi.getMyJournal({ tanggal: selectedDate }),
@@ -276,6 +282,22 @@ export const SiswaKaihTab: React.FC = () => {
     return list;
   }, [data?.today, data?.history]);
 
+  if (programConfig && !programConfig.effectively_open) {
+    return (
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-2">
+        <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+          <Sparkles className="w-6 h-6" />
+        </div>
+        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+          Program 7 KAIH Sedang Tidak Aktif
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+          Jurnal 7 Kebiasaan Anak Indonesia Hebat hanya dibuka pada periode aktif yang ditentukan sekolah (misalnya selama Bulan Ramadhan).
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {/* Header Banner & KPI Ringkas */}
@@ -284,7 +306,7 @@ export const SiswaKaihTab: React.FC = () => {
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur text-[11px] font-bold">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Gerakan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)</span>
+              <span>{programConfig?.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat (7 KAIH)'}</span>
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold tracking-tight">
               Jurnal Pembiasaan Harian Saya

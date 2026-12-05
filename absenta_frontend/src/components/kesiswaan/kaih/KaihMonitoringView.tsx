@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Camera,
   X,
+  Power,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { kaihApi, type KaihMonitoringStudentRow } from '@/api/kaih.api';
@@ -66,6 +67,47 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayWib());
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeStudent, setActiveStudent] = useState<KaihMonitoringStudentRow | null>(null);
+
+  // Program Activation Config (Toggle Aktif/Nonaktif + Periode Ramadhan/Semester + Wajib Foto)
+  const { data: programConfig } = useQuery({
+    queryKey: ['kaih-program-config'],
+    queryFn: () => kaihApi.getConfig(),
+    staleTime: 60 * 1000,
+  });
+
+  const [cfgActive, setCfgActive] = useState(false);
+  const [cfgLabel, setCfgLabel] = useState('Gerakan 7 Kebiasaan Anak Indonesia Hebat');
+  const [cfgStart, setCfgStart] = useState('');
+  const [cfgEnd, setCfgEnd] = useState('');
+  const [cfgRequirePhoto, setCfgRequirePhoto] = useState(false);
+  const [showScheduleConfig, setShowScheduleConfig] = useState(false);
+
+  useEffect(() => {
+    if (!programConfig) return;
+    setCfgActive(Boolean(programConfig.is_active));
+    setCfgLabel(programConfig.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat');
+    setCfgStart(programConfig.start_date || '');
+    setCfgEnd(programConfig.end_date || '');
+    setCfgRequirePhoto(Boolean(programConfig.require_photo));
+  }, [programConfig]);
+
+  const updateConfigMutation = useMutation({
+    mutationFn: (override?: Partial<{ is_active: boolean; program_label: string; start_date: string | null; end_date: string | null; require_photo: boolean }>) =>
+      kaihApi.updateConfig({
+        is_active: override?.is_active ?? cfgActive,
+        program_label: override?.program_label ?? cfgLabel,
+        start_date: override?.start_date !== undefined ? override.start_date : (cfgStart || null),
+        end_date: override?.end_date !== undefined ? override.end_date : (cfgEnd || null),
+        require_photo: override?.require_photo ?? cfgRequirePhoto,
+      }),
+    onSuccess: (res) => {
+      toast.success(res.message || 'Pengaturan program 7 KAIH berhasil disimpan');
+      queryClient.invalidateQueries({ queryKey: ['kaih-program-config'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan pengaturan 7 KAIH');
+    },
+  });
 
   // Sync lockedKelasId when prop updates (e.g. Wali Kelas dashboard resolves homeroom)
   useEffect(() => {
@@ -188,6 +230,140 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
             <span>{autoGenerateMutation.isPending ? 'Menyusun...' : 'Auto-Susun Narasi Rapor'}</span>
           </Button>
         </div>
+      </div>
+
+      {/* Banner Aktivasi & Periode Program 7 KAIH (Toggle Ramadhan / Insidental) */}
+      <div
+        className={cn(
+          'rounded-2xl border p-4 transition-colors space-y-3',
+          programConfig?.effectively_open
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/70'
+            : 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200 dark:border-amber-800/70'
+        )}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+                programConfig?.effectively_open
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-amber-500 text-white'
+              )}
+            >
+              <Power className="w-4.5 h-4.5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  Status Program: {programConfig?.effectively_open ? 'AKTIF (Tampil di Dashboard Siswa)' : 'NONAKTIF (Tersembunyi di Siswa)'}
+                </span>
+                {programConfig?.is_active && !programConfig?.is_within_schedule && (
+                  <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                    Di luar rentang tanggal
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                {programConfig?.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat'}
+                {programConfig?.start_date || programConfig?.end_date
+                  ? ` · Periode ${programConfig.start_date || '...'} s.d. ${programConfig.end_date || '...'}`
+                  : ' · Tanpa batasan tanggal (manual on/off)'}
+                {programConfig?.require_photo ? ' · Wajib Foto Bukti' : ''}
+              </p>
+            </div>
+          </div>
+
+          {!lockedKelasId && (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowScheduleConfig((v) => !v)}
+                className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-indigo-400"
+              >
+                {showScheduleConfig ? 'Tutup Jadwal' : 'Atur Periode'}
+              </button>
+              <button
+                type="button"
+                disabled={updateConfigMutation.isPending}
+                onClick={() => {
+                  const next = !cfgActive;
+                  setCfgActive(next);
+                  updateConfigMutation.mutate({ is_active: next });
+                }}
+                className={cn(
+                  'h-8 px-3.5 rounded-lg text-[11px] font-extrabold text-white transition-colors inline-flex items-center gap-1.5',
+                  cfgActive
+                    ? 'bg-rose-600 hover:bg-rose-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
+                )}
+              >
+                <Power className="w-3.5 h-3.5" />
+                <span>{cfgActive ? 'Nonaktifkan KAIH' : 'Aktifkan KAIH'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!lockedKelasId && showScheduleConfig && (
+          <div className="pt-3 border-t border-slate-200/70 dark:border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="sm:col-span-2">
+              <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                Nama / Momentum Program
+              </label>
+              <input
+                type="text"
+                value={cfgLabel}
+                onChange={(e) => setCfgLabel(e.target.value)}
+                placeholder="Contoh: 7 KAIH Ramadhan 1447 H"
+                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                Tanggal Mulai (Opsional)
+              </label>
+              <input
+                type="date"
+                value={cfgStart}
+                onChange={(e) => setCfgStart(e.target.value)}
+                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                Tanggal Selesai (Opsional)
+              </label>
+              <input
+                type="date"
+                value={cfgEnd}
+                onChange={(e) => setCfgEnd(e.target.value)}
+                className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={cfgRequirePhoto}
+                  onChange={(e) => setCfgRequirePhoto(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded text-indigo-600"
+                />
+                <span>Wajibkan siswa melampirkan minimal 1 foto bukti saat mengisi jurnal</span>
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => updateConfigMutation.mutate(undefined)}
+                disabled={updateConfigMutation.isPending}
+                className="h-8 px-3.5 text-xs font-bold gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>Simpan Pengaturan</span>
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Filter Toolbar */}

@@ -11,6 +11,10 @@ async function requireStaffForKaih(request: any, reply: any) {
 }
 
 export async function kaihRoutes(fastify: any) {
+  // ─── PENGATURAN AKTIVASI PROGRAM (Bisa dibaca Siswa & Staff, diubah oleh Staff) ──
+  fastify.get('/config', kaihController.getConfig);
+  fastify.put('/config', { preHandler: [requireStaffForKaih] }, kaihController.updateConfig);
+
   // ─── PORTAL SISWA (Self Check-in & History) ────────────────────────────────
   fastify.get('/my-journal', kaihController.getMyJournal);
   fastify.post('/my-journal', kaihController.upsertMyJournal);

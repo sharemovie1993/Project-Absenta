@@ -9,6 +9,16 @@ export type KaihHabitKey =
   | 'bermasyarakat'
   | 'tidur_cepat';
 
+export interface KaihProgramConfig {
+  is_active: boolean;
+  program_label: string;
+  start_date: string | null;
+  end_date: string | null;
+  require_photo: boolean;
+  is_within_schedule: boolean;
+  effectively_open: boolean;
+}
+
 export interface KaihJournalEntry {
   id: string;
   tanggal: string;
@@ -144,6 +154,25 @@ export interface KaihStudentDetailResponse {
 }
 
 export const kaihApi = {
+  getConfig: async () => {
+    const res = await apiClient.get<{ success: boolean; data: KaihProgramConfig }>('/kesiswaan/kaih/config');
+    return res.data.data;
+  },
+
+  updateConfig: async (payload: {
+    is_active: boolean;
+    program_label?: string;
+    start_date?: string | null;
+    end_date?: string | null;
+    require_photo?: boolean;
+  }) => {
+    const res = await apiClient.put<{ success: boolean; data: KaihProgramConfig; message?: string }>(
+      '/kesiswaan/kaih/config',
+      payload
+    );
+    return res.data;
+  },
+
   getMyJournal: async (params?: { tanggal?: string; tahun_pelajaran_id?: string; semester_id?: string }) => {
     const res = await apiClient.get<{ success: boolean; data: KaihMyJournalResponse }>('/kesiswaan/kaih/my-journal', {
       params,
