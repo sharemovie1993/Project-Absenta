@@ -380,21 +380,40 @@ export const transformDataToTree = (
               forceVertical: true, 
               isCoordinator: true 
             },
-            children: [...(n.members || [])]
-              .sort((a: any, b: any) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime())
-              .slice(1)
-              .map((m: any) => {
-                const isBPBK = kode === 'BPBK';
-                const isGerbang = kode === 'GERBANG';
-                const isStruct = isBPBK || isGerbang || isEskul;
-                return {
-                  id: isStruct ? `staff-${kode}-${n.id}-${m.id}` : `member-${kode}-${n.id}-${m.id}`,
-                  label: isBPBK ? 'STAF BP/BK' : isGerbang ? 'PETUGAS GERBANG' : isEskul ? 'STAF PEMBINA' : m.name,
-                  subLabel: isStruct ? m.name : cleanDetails(m.details),
-                  type: (isStruct ? 'STRUCT' : 'MEMBER') as any,
-                  data: { roleCode: kode, realMemberId: m.id, realStrukturId: n.id, unit_id: n.unit_id, jenis_kegiatan_id: n.jenis_kegiatan_id }
-                };
-              })
+            children: [
+              ...[...(n.members || [])]
+                .sort((a: any, b: any) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime())
+                .slice(1)
+                .map((m: any) => {
+                  const isBPBK = kode === 'BPBK';
+                  const isGerbang = kode === 'GERBANG';
+                  const isStruct = isBPBK || isGerbang || isEskul;
+                  return {
+                    id: isStruct ? `staff-${kode}-${n.id}-${m.id}` : `member-${kode}-${n.id}-${m.id}`,
+                    label: isBPBK ? 'STAF BP/BK' : isGerbang ? 'PETUGAS GERBANG' : isEskul ? 'PEMBINA PENDAMPING' : m.name,
+                    subLabel: isStruct ? m.name : cleanDetails(m.details),
+                    type: (isStruct ? 'STRUCT' : 'MEMBER') as any,
+                    data: { roleCode: kode, realMemberId: m.id, realStrukturId: n.id, unit_id: n.unit_id, jenis_kegiatan_id: n.jenis_kegiatan_id }
+                  };
+                }),
+              ...(isEskul && headMember
+                ? [
+                    {
+                      id: `add-new-PEMBINA_ESKUL-${n.id}-${n.jenis_kegiatan_id || 'eskul'}`,
+                      label: '+ Tambah Pembina',
+                      subLabel: eskulLabel ? `Tambah Pembina ${eskulLabel}` : 'Tambah Pembina Pendamping',
+                      type: 'ACTION' as any,
+                      actionType: 'MEMBER_ADD' as any,
+                      parentStrukturId: n.id,
+                      data: {
+                        roleCode: kode,
+                        realStrukturId: n.id,
+                        jenis_kegiatan_id: n.jenis_kegiatan_id,
+                      },
+                    },
+                  ]
+                : []),
+            ]
           };
         });
 

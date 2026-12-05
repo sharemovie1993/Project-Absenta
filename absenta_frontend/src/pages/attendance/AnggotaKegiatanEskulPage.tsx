@@ -27,6 +27,7 @@ import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 
 // Modular Lazy Loaded Modals
 const MethodChoiceModal = lazy(() => import('@/components/attendance/eskul/MethodChoiceModal').then(m => ({ default: m.MethodChoiceModal })));
@@ -176,8 +177,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
 
   const addPembinaMutation = useMutation({
     mutationFn: addPembinaKegiatanEskul,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
+    onSuccess: async (res) => {
+      await syncStrukturCache(queryClient);
       toast.success(res?.message || 'Pembina eskul berhasil ditambahkan');
       setIsAddModalOpen(false);
       resetPembinaForm();
@@ -190,8 +191,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
 
   const removePembinaMutation = useMutation({
     mutationFn: removePembinaKegiatanEskul,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
+    onSuccess: async (res) => {
+      await syncStrukturCache(queryClient);
       toast.success(res?.message || 'Pembina eskul berhasil dihapus');
     },
     onError: (err: unknown) => {

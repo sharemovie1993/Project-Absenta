@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { organizationalContextCache } from '../../auth/services/organizational-context-cache';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 
 export const pembinaKegiatanEskulService = {
 
@@ -73,6 +74,13 @@ export const pembinaKegiatanEskulService = {
       throw new Error('Jabatan Pembina Eskul tidak ditemukan.');
     }
 
+    const activeTp = await prisma.tahunPelajaran.findFirst({
+      where: { tenant_id: tenantId, is_active: true },
+      select: { id: true }
+    });
+    const activeTpId = activeTp?.id || null;
+    const affectedUserIds: string[] = [];
+
     const results = await Promise.allSettled(
       guruIds.map(async (guruId) => {
         const guru = await prisma.guru.findUnique({
@@ -96,20 +104,27 @@ export const pembinaKegiatanEskulService = {
             position_id: position.id,
             user_id: guru.user_id,
             jenis_kegiatan_id: jenisKegiatanId,
+            ...(activeTpId ? { tahun_pelajaran_id: activeTpId } : {}),
             is_active: true,
             start_date: new Date()
           },
           update: {
             is_active: true,
             end_date: null,
+            ...(activeTpId ? { tahun_pelajaran_id: activeTpId } : {}),
             updated_at: new Date()
           }
         });
 
+        affectedUserIds.push(String(guru.user_id));
         await organizationalContextCache.invalidateUser(String(guru.user_id));
         return res;
       })
     );
+
+    if (affectedUserIds.length > 0) {
+      await cacheInvalidationService.invalidateStrukturTree(tenantId, affectedUserIds);
+    }
 
     const added = results.filter(r => r.status === 'fulfilled').length;
     return { added, total: guruIds.length };
@@ -137,6 +152,7 @@ export const pembinaKegiatanEskulService = {
     });
 
     await organizationalContextCache.invalidateUser(String(existing.user_id));
+    await cacheInvalidationService.invalidateStrukturTree(tenantId, [String(existing.user_id)]);
     return { success: true };
   },
 
