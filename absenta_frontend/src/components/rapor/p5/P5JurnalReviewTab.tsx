@@ -18,6 +18,8 @@ import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 export interface P5JurnalReviewTabProps {
+  tahunPelajaranId?: string;
+  semesterId?: string;
   projekId?: string;
   kelasId?: string;
   projekOptions?: Array<{ value: string; label: string }>;
@@ -25,6 +27,8 @@ export interface P5JurnalReviewTabProps {
 }
 
 export const P5JurnalReviewTab: React.FC<P5JurnalReviewTabProps> = ({
+  tahunPelajaranId,
+  semesterId,
   projekId: initialProjekId,
   kelasId: initialKelasId,
   projekOptions = [],
@@ -43,9 +47,20 @@ export const P5JurnalReviewTab: React.FC<P5JurnalReviewTabProps> = ({
   const effectiveKelasId = selectedKelasId || initialKelasId || undefined;
 
   const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['p5-jurnal-review', effectiveProjekId, effectiveKelasId, selectedTahap, selectedStatus, search],
+    queryKey: [
+      'p5-jurnal-review',
+      tahunPelajaranId,
+      semesterId,
+      effectiveProjekId,
+      effectiveKelasId,
+      selectedTahap,
+      selectedStatus,
+      search,
+    ],
     queryFn: () =>
       p5Api.getJurnalForReview({
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        semester_id: semesterId || undefined,
         projek_id: effectiveProjekId,
         kelas_id: effectiveKelasId,
         tahap: selectedTahap || undefined,

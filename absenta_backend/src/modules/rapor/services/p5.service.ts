@@ -785,7 +785,10 @@ export class P5Service {
   // === REVIEW JURNAL P5 (FASILITATOR / WALI KELAS / KURIKULUM) ===
   static async getJurnalForReview(
     tenantId: string,
+    user: any,
     filter: {
+      tahun_pelajaran_id?: string;
+      semester_id?: string;
       projek_id?: string;
       kelas_id?: string;
       tahap?: string;
@@ -793,6 +796,90 @@ export class P5Service {
       search?: string;
     }
   ) {
+    // Role Scoping: Admin / Kepsek / Kurikulum / Kesiswaan bebas pantau lintas kelas;
+    // Guru biasa / Fasilitator / Wali Kelas hanya melihat jurnal dari projek/kelas binaannya.
+    const role = String(user?.role || '').toUpperCase();
+    const globalRoles = new Set([
+      'SUPER_ADMIN',
+      'SUPERADMIN',
+      'ADMIN',
+      'ADMIN_SEKOLAH',
+      'KEPALA_SEKOLAH',
+      'WAKA_KURIKULUM',
+      'WAKA_KESISWAAN',
+      'OPERATOR',
+    ]);
+
+    let scopeOrConditions: any[] | null = null;
+    if (!globalRoles.has(role)) {
+      const userId = user?.id;
+      const [assignments, guru] = await Promise.all([
+        userId
+          ? prisma.organizationalAssignment.findMany({
+              where: { tenant_id: tenantId, user_id: userId, is_active: true },
+              select: { kelas_id: true, Position: { select: { code: true } } },
+            })
+          : Promise.resolve([]),
+        prisma.guru.findFirst({
+          where: {
+            tenant_id: tenantId,
+            OR: [
+              ...(user?.guru_id ? [{ id: user.guru_id }] : []),
+              ...(userId ? [{ user_id: userId }] : []),
+            ],
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      const globalPositionCodes = new Set([
+        'KEPALA_SEKOLAH',
+        'WAKA_KURIKULUM',
+        'WAKA_KESISWAAN',
+        'KOORDINATOR_P5',
+      ]);
+      const hasGlobalPosition = assignments.some((a) =>
+        globalPositionCodes.has(String(a.Position?.code || '').toUpperCase())
+      );
+
+      if (!hasGlobalPosition) {
+        const walasKelasIds = assignments
+          .map((a) => a.kelas_id)
+          .filter((id): id is string => Boolean(id));
+
+        const fasilitatorRows = guru
+          ? await prisma.p5Fasilitator.findMany({
+              where: { tenant_id: tenantId, guru_id: guru.id },
+              include: { Kelas: { select: { kelas_id: true } } },
+            })
+          : [];
+
+        scopeOrConditions = [];
+        if (walasKelasIds.length > 0) {
+          scopeOrConditions.push({ kelas_id: { in: walasKelasIds } });
+        }
+        for (const f of fasilitatorRows) {
+          const coveredKelasIds = f.Kelas.map((k) => k.kelas_id);
+          if (coveredKelasIds.length > 0) {
+            scopeOrConditions.push({ projek_id: f.projek_id, kelas_id: { in: coveredKelasIds } });
+          } else {
+            scopeOrConditions.push({ projek_id: f.projek_id });
+          }
+        }
+
+        if (scopeOrConditions.length === 0) {
+          return {
+            kpi: { total: 0, pending: 0, approved: 0, revision: 0, unique_students: 0 },
+            items: [],
+          };
+        }
+      }
+    }
+
+    const projekFilter: any = {};
+    if (filter.tahun_pelajaran_id) projekFilter.tahun_pelajaran_id = filter.tahun_pelajaran_id;
+    if (filter.semester_id) projekFilter.semester_id = filter.semester_id;
+
     const rows = await prisma.p5JurnalSiswa.findMany({
       where: {
         tenant_id: tenantId,
@@ -800,11 +887,13 @@ export class P5Service {
         ...(filter.kelas_id ? { kelas_id: filter.kelas_id } : {}),
         ...(filter.tahap ? { tahap: filter.tahap } : {}),
         ...(filter.status_review ? { status_review: filter.status_review } : {}),
+        ...(Object.keys(projekFilter).length > 0 ? { Projek: projekFilter } : {}),
+        ...(scopeOrConditions ? { OR: scopeOrConditions } : {}),
       },
       include: {
         Siswa: { select: { id: true, nis: true, nama_siswa: true } },
         Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-        Projek: { select: { id: true, judul: true } },
+        Projek: { select: { id: true, judul: true, tahun_pelajaran_id: true, semester_id: true } },
       },
       orderBy: [{ created_at: 'desc' }],
       take: 200,

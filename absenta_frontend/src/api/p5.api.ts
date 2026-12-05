@@ -124,6 +124,8 @@ export const p5Api = {
   },
 
   getJurnalForReview: async (params?: {
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
     projek_id?: string;
     kelas_id?: string;
     tahap?: string;

@@ -295,7 +295,9 @@ export class P5Controller {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const q = (req.query || {}) as Record<string, string | undefined>;
-      const data = await P5Service.getJurnalForReview(tenantId, {
+      const data = await P5Service.getJurnalForReview(tenantId, req.user, {
+        tahun_pelajaran_id: q.tahun_pelajaran_id,
+        semester_id: q.semester_id,
         projek_id: q.projek_id,
         kelas_id: q.kelas_id,
         tahap: q.tahap,

@@ -662,6 +662,8 @@ export const P5Page: React.FC = React.memo(() => {
               {/* ── Scoring Area / Jurnal Review Area ── */}
               {activeRoleTab === 'jurnal_siswa' ? (
                 <P5JurnalReviewTab
+                  tahunPelajaranId={academicCtx.selectedTahunPelajaran || undefined}
+                  semesterId={academicCtx.selectedSemester || undefined}
                   projekId={selectedProjek || undefined}
                   kelasId={selectedKelas || undefined}
                   projekOptions={smartProjekOptions}
