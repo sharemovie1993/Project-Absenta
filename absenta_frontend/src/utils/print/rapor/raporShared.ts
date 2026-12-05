@@ -280,7 +280,7 @@ export const resolveJenjangLines = (sekolah: any, tenantInfo: any, siswa: any) =
 
 export const formatAlamatDuaBaris = (
   rawAlamat?: string,
-  dusun?: string,
+  _dusun?: string, // Sengaja tidak disertakan di dokumen Rapor sesuai standar format sekolah
   rt?: string,
   rw?: string,
   kelurahan?: string,
@@ -288,12 +288,6 @@ export const formatAlamatDuaBaris = (
   kabupaten?: string
 ): string => {
   const cleanStr = (v?: string) => (v || '').trim().replace(/\s+/g, ' ');
-  const normalizeCmp = (v: string) =>
-    v
-      .toLowerCase()
-      .replace(/^(kp\.?|kampung|dusun|dsn\.?|jl\.?|jalan|desa\/kel\.?|desa|kel\.?|kelurahan|kec\.?|kecamatan|kab\.?|kabupaten|kota)\s+/i, '')
-      .replace(/[^a-z0-9]/g, '');
-
   const alamat = cleanStr(rawAlamat);
 
   // Jika rawAlamat sudah berisi alamat lengkap (termasuk Kec / Kab), pisahkan rapi menjadi 2 baris
@@ -307,25 +301,11 @@ export const formatAlamatDuaBaris = (
     return alamat;
   }
 
-  const dusunClean = cleanStr(dusun);
   const rtClean = cleanStr(rt);
   const rwClean = cleanStr(rw);
   const kelClean = cleanStr(kelurahan);
   const kecClean = cleanStr(kecamatan);
   const kabClean = cleanStr(kabupaten);
-
-  // Deduplikasi dusun agar tidak dobel dengan alamat jalan/kampung (mis. "Kp. Cibogo Girang" & "Kp. Cibogo Girang")
-  const alamatNorm = normalizeCmp(alamat);
-  const dusunNorm = normalizeCmp(dusunClean);
-  const includeDusun =
-    Boolean(dusunClean) &&
-    (!alamatNorm || (dusunNorm !== alamatNorm && !alamatNorm.includes(dusunNorm) && !dusunNorm.includes(alamatNorm)));
-
-  const dusunFormatted = includeDusun
-    ? /^(dusun|dsn\.?|kp\.?|kampung)\b/i.test(dusunClean)
-      ? dusunClean
-      : `Dusun ${dusunClean}`
-    : '';
 
   const rtRwFormatted =
     rtClean || rwClean
@@ -350,7 +330,7 @@ export const formatAlamatDuaBaris = (
       : `Kab. ${kabClean}`
     : '';
 
-  const p1 = [alamat, dusunFormatted, rtRwFormatted].filter(Boolean);
+  const p1 = [alamat, rtRwFormatted].filter(Boolean);
   const p2 = [kelFormatted, kecFormatted, kabFormatted].filter(Boolean);
 
   const l1 = p1.join(', ');
