@@ -337,9 +337,7 @@ export const formatAlamatDuaBaris = (
       : '';
 
   const kelFormatted = kelClean
-    ? /^(desa\/kel\.?|desa|kel\.?|kelurahan)\b/i.test(kelClean)
-      ? kelClean
-      : `Desa/Kel. ${kelClean}`
+    ? `Desa ${kelClean.replace(/^(desa\/kel\.?|desa|kel\.?|kelurahan)\s+/i, '').trim()}`
     : '';
 
   const kecFormatted = kecClean
