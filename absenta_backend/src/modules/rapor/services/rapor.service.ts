@@ -554,10 +554,13 @@ export class RaporService {
       currentKelas: effectiveKelas || null,
     });
 
-    // Resolusi Sumber Kokurikuler Dinamis per Tingkat (10 / 11 / 12) sesuai Pengaturan Rapor periode akademik ini
+    // Resolusi Sumber Kokurikuler Dinamis per Tingkat (Multi-Jenjang: SD 1-6, SMP 7-9, SMA/SMK 10-13)
+    const romanToDigit: Record<string, string> = {
+      I: '1', II: '2', III: '3', IV: '4', V: '5', VI: '6',
+      VII: '7', VIII: '8', IX: '9', X: '10', XI: '11', XII: '12', XIII: '13',
+    };
     const rawTingkat = String((effectiveKelas as any)?.tingkat ?? '').trim().toUpperCase();
-    const normalizedTingkat =
-      rawTingkat === 'X' ? '10' : rawTingkat === 'XI' ? '11' : rawTingkat === 'XII' ? '12' : rawTingkat;
+    const normalizedTingkat = romanToDigit[rawTingkat] || rawTingkat;
     const perTingkatConfig = ((raporSettings as any)?.kokurikuler_per_tingkat || null) as Record<string, string> | null;
     const kokurikulerSource = (
       (normalizedTingkat && perTingkatConfig?.[normalizedTingkat]) ||

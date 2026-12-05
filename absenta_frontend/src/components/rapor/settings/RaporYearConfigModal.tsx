@@ -12,7 +12,15 @@ import toast from 'react-hot-toast';
 import { Modal, Button, Input } from '@/components/ui';
 import { raporApi, type RaporSettingSummaryRow } from '@/api/rapor.api';
 import { RaporMapelOrderingPanel } from './RaporMapelOrderingPanel';
+import { useJenjang } from '@/hooks/useJenjang';
 import { cn } from '@/lib/utils';
+
+type KokurikulerSourceType = 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF';
+
+const ROMAN_TINGKAT: Record<number, string> = {
+  1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI',
+  7: 'VII', 8: 'VIII', 9: 'IX', 10: 'X', 11: 'XI', 12: 'XII', 13: 'XIII',
+};
 
 // Zod Schema Validation Guard (Pilar 25)
 const raporSlotSchema = z.object({
@@ -37,6 +45,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   onSuccess,
 }) => {
   const queryClient = useQueryClient();
+  const { jenjang, tingkatList } = useJenjang();
   const [modalTab, setModalTab] = useState<'titimangsa' | 'penandatangan' | 'format' | 'urutan_mapel'>('titimangsa');
   const [showAdvancedDates, setShowAdvancedDates] = useState(false);
 
@@ -61,13 +70,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   const [tampilkanKop, setTampilkanKop] = useState(true);
   const [tampilkanQr, setTampilkanQr] = useState(true);
   const [tampilkanKokurikuler, setTampilkanKokurikuler] = useState(true);
-  const [kokurikulerPerTingkat, setKokurikulerPerTingkat] = useState<
-    Record<'10' | '11' | '12', 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF'>
-  >({
-    '10': 'MANUAL',
-    '11': 'MANUAL',
-    '12': 'MANUAL',
-  });
+  const [kokurikulerPerTingkat, setKokurikulerPerTingkat] = useState<Record<string, KokurikulerSourceType>>({});
   const [modeCetakRapor, setModeCetakRapor] = useState<'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY'>('CP_ONLY');
   const [sumberNilaiRapor, setSumberNilaiRapor] = useState<'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL'>('FORMULA_SUMATIF');
 
@@ -92,18 +95,19 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       setTampilkanKop(yearRow.tampilkan_kop !== false);
       setTampilkanQr(yearRow.tampilkan_qr !== false);
       setTampilkanKokurikuler(yearRow.tampilkan_kokurikuler !== false);
-      const savedPerTingkat = ((yearRow as any).kokurikuler_per_tingkat || {}) as Record<string, any>;
-      setKokurikulerPerTingkat({
-        '10': savedPerTingkat['10'] || 'MANUAL',
-        '11': savedPerTingkat['11'] || 'MANUAL',
-        '12': savedPerTingkat['12'] || 'MANUAL',
+      const savedPerTingkat = ((yearRow as any).kokurikuler_per_tingkat || {}) as Record<string, KokurikulerSourceType>;
+      const mappedPerTingkat: Record<string, KokurikulerSourceType> = {};
+      tingkatList.forEach((t) => {
+        const key = String(t);
+        mappedPerTingkat[key] = savedPerTingkat[key] || 'MANUAL';
       });
+      setKokurikulerPerTingkat(mappedPerTingkat);
       setModeCetakRapor(yearRow.mode_cetak_rapor || 'CP_ONLY');
       setSumberNilaiRapor(yearRow.sumber_nilai_rapor || 'FORMULA_SUMATIF');
       setModalTab('titimangsa');
       setShowAdvancedDates(Boolean(yearRow.tanggal_p5_ganjil || yearRow.tanggal_pts_ganjil || yearRow.tanggal_pleno_genap));
     }
-  }, [yearRow, isOpen]);
+  }, [yearRow, isOpen, tingkatList]);
 
   const saveMutation = useMutation({
     mutationFn: (payload: any) => raporApi.updateRaporSettings(payload),
@@ -475,41 +479,44 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                   <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
                     <div>
                       <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
-                        Sumber Data Kokurikuler per Tingkat ({yearRow.tahun_ajaran})
+                        Sumber Data Kokurikuler per Tingkat · Jenjang {jenjang} ({yearRow.tahun_ajaran})
                       </p>
                       <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                        Setiap tingkat dapat memilih sumber kokurikuler yang berbeda (mis. Tingkat X dari Ketarunaan Realtime, XI Manual Wali Kelas, XII Projek P5 / Nonaktif).
+                        Setiap tingkat pada jenjang {jenjang} dapat memilih sumber kokurikuler yang berbeda (Ketarunaan Realtime, Input Manual Wali Kelas, Projek P5 Realtime, atau Nonaktif).
                       </p>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {(
-                        [
-                          { key: '10', label: 'Tingkat X (Kelas 10)' },
-                          { key: '11', label: 'Tingkat XI (Kelas 11)' },
-                          { key: '12', label: 'Tingkat XII (Kelas 12)' },
-                        ] as const
-                      ).map((t) => (
-                        <div key={t.key} className="space-y-1">
-                          <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block">
-                            {t.label}
-                          </label>
-                          <select
-                            value={kokurikulerPerTingkat[t.key]}
-                            onChange={(e) =>
-                              setKokurikulerPerTingkat((prev) => ({
-                                ...prev,
-                                [t.key]: e.target.value as 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF',
-                              }))
-                            }
-                            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-800 dark:text-slate-200"
-                          >
-                            <option value="KETARUNAAN">Ketarunaan (Realtime)</option>
-                            <option value="MANUAL">Input Manual Wali Kelas</option>
-                            <option value="P5">Projek P5 (Realtime)</option>
-                            <option value="NONAKTIF">Nonaktif (Sembunyikan)</option>
-                          </select>
-                        </div>
-                      ))}
+                    <div
+                      className={cn(
+                        'grid grid-cols-1 gap-2.5',
+                        tingkatList.length >= 4 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-3'
+                      )}
+                    >
+                      {tingkatList.map((tingkatNum) => {
+                        const key = String(tingkatNum);
+                        const roman = ROMAN_TINGKAT[tingkatNum] || key;
+                        return (
+                          <div key={key} className="space-y-1">
+                            <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block">
+                              Tingkat {roman} (Kelas {tingkatNum})
+                            </label>
+                            <select
+                              value={kokurikulerPerTingkat[key] || 'MANUAL'}
+                              onChange={(e) =>
+                                setKokurikulerPerTingkat((prev) => ({
+                                  ...prev,
+                                  [key]: e.target.value as KokurikulerSourceType,
+                                }))
+                              }
+                              className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                            >
+                              <option value="KETARUNAAN">Ketarunaan (Realtime)</option>
+                              <option value="MANUAL">Input Manual Wali Kelas</option>
+                              <option value="P5">Projek P5 (Realtime)</option>
+                              <option value="NONAKTIF">Nonaktif (Sembunyikan)</option>
+                            </select>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
