@@ -423,6 +423,7 @@ class KaihService {
       tidur_cepat: boolean;
       jam_tidur?: string | null;
       catatan_siswa?: string | null;
+      foto_bukti_json?: Record<string, string> | null;
     }
   ) {
     const { tahun_pelajaran_id, semester_id } = await this.resolveActivePeriod(
@@ -483,6 +484,7 @@ class KaihService {
         jam_tidur: payload.jam_tidur || null,
         skor_harian,
         catatan_siswa: payload.catatan_siswa || null,
+        foto_bukti_json: (payload.foto_bukti_json ?? undefined) as any,
       },
       update: {
         kelas_id: siswa.effectiveKelasId,
@@ -502,6 +504,9 @@ class KaihService {
         jam_tidur: payload.jam_tidur || null,
         skor_harian,
         catatan_siswa: payload.catatan_siswa || null,
+        ...(payload.foto_bukti_json !== undefined
+          ? { foto_bukti_json: (payload.foto_bukti_json ?? null) as any }
+          : {}),
       },
     });
 
@@ -830,6 +835,10 @@ class KaihService {
         skor_hari_ini: todayRow?.skor_harian ?? null,
         today_jurnal_id: todayRow?.id ?? null,
         today_verified: todayRow?.verified_by_walas ?? false,
+        today_photo_count:
+          todayRow?.foto_bukti_json && typeof todayRow.foto_bukti_json === 'object'
+            ? Object.values(todayRow.foto_bukti_json as Record<string, unknown>).filter(Boolean).length
+            : 0,
         total_hari_isi: agg.count,
         verified_hari: agg.verified,
         rata_skor: rataSkor,

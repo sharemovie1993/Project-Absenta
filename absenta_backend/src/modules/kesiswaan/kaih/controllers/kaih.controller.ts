@@ -1,6 +1,19 @@
 import { z } from 'zod';
 import { kaihService } from '../services/kaih.service';
 
+const safePhotoUrlSchema = z
+  .string()
+  .max(400_000)
+  .refine(
+    (val) =>
+      val.startsWith('https://') ||
+      val.startsWith('http://') ||
+      val.startsWith('/uploads/') ||
+      val.startsWith('/api/') ||
+      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val),
+    { message: 'Format URL/foto bukti tidak valid.' }
+  );
+
 const upsertJournalSchema = z.object({
   tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   tahun_pelajaran_id: z.string().optional(),
@@ -20,6 +33,7 @@ const upsertJournalSchema = z.object({
   tidur_cepat: z.boolean(),
   jam_tidur: z.string().max(10).nullable().optional(),
   catatan_siswa: z.string().max(500).nullable().optional(),
+  foto_bukti_json: z.record(z.string().max(40), safePhotoUrlSchema).nullable().optional(),
 });
 
 const verifySchema = z.object({

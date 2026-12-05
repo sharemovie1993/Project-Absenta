@@ -15,6 +15,9 @@ import {
   Save,
   Sparkles,
   ShieldCheck,
+  Camera,
+  X,
+  Loader2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { kaihApi, type KaihHabitKey } from '@/api/kaih.api';
@@ -154,6 +157,10 @@ export const SiswaKaihTab: React.FC = () => {
     catatan_siswa: '',
   });
 
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; label: string } | null>(null);
+
   const { data, isLoading } = useQuery({
     queryKey: ['kaih-my-journal', selectedDate],
     queryFn: () => kaihApi.getMyJournal({ tanggal: selectedDate }),
@@ -182,6 +189,11 @@ export const SiswaKaihTab: React.FC = () => {
       jam_tidur: e?.jam_tidur || '',
       catatan_siswa: e?.catatan_siswa || '',
     });
+    setPhotos(
+      e?.foto_bukti_json && typeof e.foto_bukti_json === 'object'
+        ? { ...(e.foto_bukti_json as Record<string, string>) }
+        : {}
+    );
   }, [data]);
 
   const saveMutation = useMutation({
@@ -197,6 +209,7 @@ export const SiswaKaihTab: React.FC = () => {
         catatan_masyarakat: details.catatan_masyarakat || null,
         jam_tidur: details.jam_tidur || null,
         catatan_siswa: details.catatan_siswa || null,
+        foto_bukti_json: Object.keys(photos).length > 0 ? photos : null,
       }),
     onSuccess: (res) => {
       toast.success(res.message || 'Jurnal 7 Kebiasaan berhasil disimpan!');
@@ -214,6 +227,32 @@ export const SiswaKaihTab: React.FC = () => {
 
   const toggleHabit = (key: KaihHabitKey) => {
     setHabits((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handlePhotoUpload = async (habitKey: string, file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('File harus berupa gambar (JPG/PNG/WebP).');
+      return;
+    }
+    try {
+      setUploadingKey(habitKey);
+      const url = await kaihApi.uploadPhoto(file);
+      setPhotos((prev) => ({ ...prev, [habitKey]: url }));
+      toast.success('Foto bukti berhasil diunggah! Jangan lupa klik Simpan Jurnal.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengunggah foto bukti.');
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const removePhoto = (habitKey: string) => {
+    setPhotos((prev) => {
+      const next = { ...prev };
+      delete next[habitKey];
+      return next;
+    });
   };
 
   // Build 14-day quick date strip
@@ -423,7 +462,7 @@ export const SiswaKaihTab: React.FC = () => {
                   </button>
 
                   {checked && detailKey && (
-                    <div className="mt-2.5 pl-12">
+                    <div className="mt-2.5 pl-12 space-y-2">
                       <input
                         type={item.detailType === 'time' ? 'time' : 'text'}
                         value={details[detailKey]}
@@ -433,6 +472,55 @@ export const SiswaKaihTab: React.FC = () => {
                         placeholder={item.detailPlaceholder}
                         className="w-full h-8 px-2.5 rounded-lg border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-200"
                       />
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {photos[item.key] ? (
+                          <div className="relative inline-flex items-center gap-2 p-1 pr-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPhoto({ url: photos[item.key], label: item.title })}
+                              className="w-10 h-10 rounded-md overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0"
+                            >
+                              <img
+                                src={photos[item.key]}
+                                alt={item.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                            <span className="text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                              Foto terlampir
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removePhoto(item.key)}
+                              title="Hapus foto"
+                              className="p-0.5 rounded-full hover:bg-rose-50 text-slate-400 hover:text-rose-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-white/80 dark:bg-slate-900/80 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 cursor-pointer transition-colors">
+                            {uploadingKey === item.key ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                            ) : (
+                              <Camera className="w-3.5 h-3.5" />
+                            )}
+                            <span>{uploadingKey === item.key ? 'Mengunggah...' : 'Tambah Foto Bukti'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="environment"
+                              className="hidden"
+                              disabled={uploadingKey === item.key}
+                              onChange={(e) => {
+                                handlePhotoUpload(item.key, e.target.files?.[0]);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -515,6 +603,37 @@ export const SiswaKaihTab: React.FC = () => {
                 <strong>Catatan Wali Kelas:</strong> {data.rekap_semester.catatan_wali}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Pratinjau Foto Bukti */}
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="relative max-w-xl w-full bg-white dark:bg-slate-900 rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                Foto Bukti · {previewPhoto.label}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={previewPhoto.url}
+              alt={previewPhoto.label}
+              className="w-full max-h-[75vh] object-contain bg-slate-950"
+            />
           </div>
         </div>
       )}

@@ -5434,6 +5434,7 @@ model KaihJurnalHarian {
 
   skor_harian        Int             @default(0) // 0..7
   catatan_siswa      String?         @db.Text
+  foto_bukti_json    Json?           // Map habitKey -> URL / compressed image data URL
 
   // Verifikasi Wali Kelas / Pembina
   verified_by_walas  Boolean         @default(false)

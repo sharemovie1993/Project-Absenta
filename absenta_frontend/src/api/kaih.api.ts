@@ -28,6 +28,7 @@ export interface KaihJournalEntry {
   jam_tidur?: string | null;
   skor_harian: number;
   catatan_siswa?: string | null;
+  foto_bukti_json?: Record<string, string> | null;
   verified_by_walas: boolean;
   verified_at?: string | null;
   catatan_verifikasi?: string | null;
@@ -87,6 +88,7 @@ export interface KaihMonitoringStudentRow {
   skor_hari_ini: number | null;
   today_jurnal_id: string | null;
   today_verified: boolean;
+  today_photo_count?: number;
   total_hari_isi: number;
   verified_hari: number;
   rata_skor: number;
@@ -168,6 +170,7 @@ export const kaihApi = {
     tidur_cepat: boolean;
     jam_tidur?: string | null;
     catatan_siswa?: string | null;
+    foto_bukti_json?: Record<string, string> | null;
   }) => {
     const res = await apiClient.post<{ success: boolean; data: KaihJournalEntry; message?: string }>(
       '/kesiswaan/kaih/my-journal',
@@ -236,5 +239,68 @@ export const kaihApi = {
       message?: string;
     }>('/kesiswaan/kaih/auto-generate', payload);
     return res.data;
+  },
+
+  uploadPhoto: async (file: File): Promise<string> => {
+    // Kompresi otomatis di sisi klien (maks 960px, JPEG 0.75) agar cepat & hemat storage
+    const { blob, dataUrl } = await new Promise<{ blob: Blob; dataUrl: string }>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file foto'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+        img.onload = () => {
+          const maxDim = 960;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas tidak tersedia'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+          canvas.toBlob(
+            (b) => {
+              if (!b) {
+                reject(new Error('Gagal mengompresi foto'));
+                return;
+              }
+              resolve({ blob: b, dataUrl: compressedDataUrl });
+            },
+            'image/jpeg',
+            0.75
+          );
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append('file', blob, `kaih-${Date.now()}.jpg`);
+      const res = await apiClient.post<any>('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const uploadedUrl = res.data?.url || res.data?.data?.url || res.data?.path;
+      if (typeof uploadedUrl === 'string' && uploadedUrl.length > 0) {
+        return uploadedUrl;
+      }
+    } catch {
+      // Fallback aman ke compressed data URL (<150KB) jika endpoint upload sedang sibuk
+    }
+    return dataUrl;
   },
 };
