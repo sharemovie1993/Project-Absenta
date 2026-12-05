@@ -83,6 +83,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
       const res = await jenisKegiatanMasterApi.getAll({ limit: 200 });
       const eskulOnly = (res.data ?? []).filter(e => e.tipe !== 'KBM' && e.aktif);
       return [...eskulOnly].sort((a, b) => {
+        if (a.tipe === 'ESKUL' && b.tipe !== 'ESKUL') return -1;
+        if (a.tipe !== 'ESKUL' && b.tipe === 'ESKUL') return 1;
         const isAOsis = a.nama.toUpperCase().includes('OSIS');
         const isBOsis = b.nama.toUpperCase().includes('OSIS');
         if (isAOsis && !isBOsis) return -1;
@@ -316,8 +318,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
     return members.filter(m => 
       m.nama_siswa?.toLowerCase().includes(q) ||
       m.nis?.toLowerCase().includes(q) ||
-      m.nama_kelas?.toLowerCase().includes(q) ||
-      m.nama_kegiatan?.toLowerCase().includes(q)
+      (m.nama_kelas || (m as any).kelas)?.toLowerCase().includes(q) ||
+      (m.nama_kegiatan || (m as any).eskul_nama)?.toLowerCase().includes(q)
     );
   }, [members, memberSearch]);
 
@@ -327,11 +329,19 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
       groups[e.id] = { eskul: e, items: [] };
     });
     (filteredMembers ?? []).forEach(m => {
-      if (groups[m.jenis_kegiatan_id]) {
-        groups[m.jenis_kegiatan_id].items.push(m);
+      const targetId = m.jenis_kegiatan_id || (m as any).eskul_id;
+      if (targetId && groups[targetId]) {
+        groups[targetId].items.push({
+          ...m,
+          jenis_kegiatan_id: targetId,
+          nama_kelas: m.nama_kelas || (m as any).kelas || '-',
+          nama_kegiatan: m.nama_kegiatan || (m as any).eskul_nama || '-',
+        });
       }
     });
-    return Object.values(groups).filter(g => g.eskul !== undefined);
+    return Object.values(groups)
+      .filter(g => g.eskul !== undefined)
+      .sort((a, b) => (b.items.length > 0 ? 1 : 0) - (a.items.length > 0 ? 1 : 0));
   }, [eskulList, filteredMembers]);
 
   // Grouped pembinas by eskul
@@ -341,7 +351,7 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
     return pembinas.filter(p => 
       p.nama_guru?.toLowerCase().includes(q) ||
       p.nip?.toLowerCase().includes(q) ||
-      p.nama_kegiatan?.toLowerCase().includes(q)
+      (p.nama_kegiatan || (p as any).eskul_nama)?.toLowerCase().includes(q)
     );
   }, [pembinas, pembinaSearch]);
 
@@ -351,11 +361,18 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
       groups[e.id] = { eskul: e, items: [] };
     });
     (filteredPembinas ?? []).forEach(p => {
-      if (groups[p.jenis_kegiatan_id]) {
-        groups[p.jenis_kegiatan_id].items.push(p);
+      const targetId = p.jenis_kegiatan_id || (p as any).eskul_id;
+      if (targetId && groups[targetId]) {
+        groups[targetId].items.push({
+          ...p,
+          jenis_kegiatan_id: targetId,
+          nama_kegiatan: p.nama_kegiatan || (p as any).eskul_nama || '-',
+        });
       }
     });
-    return Object.values(groups).filter(g => g.eskul !== undefined);
+    return Object.values(groups)
+      .filter(g => g.eskul !== undefined)
+      .sort((a, b) => (b.items.length > 0 ? 1 : 0) - (a.items.length > 0 ? 1 : 0));
   }, [eskulList, filteredPembinas]);
 
   const wizardEskulName = useMemo(() => {

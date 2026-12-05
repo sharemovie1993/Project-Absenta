@@ -158,8 +158,11 @@ export const anggotaKegiatanEskulService = {
       nis: m.SiswaAkademik.siswa.nis,
       nama_siswa: m.SiswaAkademik.siswa.nama_siswa,
       kelas: m.SiswaAkademik.kelas?.nama_kelas || '-',
+      nama_kelas: m.SiswaAkademik.kelas?.nama_kelas || '-',
       kelas_id: m.SiswaAkademik.kelas_id,
+      jenis_kegiatan_id: m.jenis_kegiatan_id,
       eskul_id: m.jenis_kegiatan_id,
+      nama_kegiatan: m.JenisKegiatanMaster?.nama || '-',
       eskul_nama: m.JenisKegiatanMaster?.nama || '-',
       joined_at: m.created_at,
     }));

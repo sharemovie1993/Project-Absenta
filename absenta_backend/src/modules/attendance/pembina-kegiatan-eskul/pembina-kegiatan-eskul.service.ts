@@ -54,7 +54,9 @@ export const pembinaKegiatanEskulService = {
         guru_id: a.User.Guru.id,
         nip: a.User.Guru.nip ?? '-',
         nama_guru: a.User.Guru.nama_guru,
+        jenis_kegiatan_id: a.jenis_kegiatan_id,
         eskul_id: a.jenis_kegiatan_id,
+        nama_kegiatan: a.JenisKegiatanMaster?.nama || '-',
         eskul_nama: a.JenisKegiatanMaster?.nama || '-',
         joined_at: a.start_date || a.created_at || new Date(),
       }));
