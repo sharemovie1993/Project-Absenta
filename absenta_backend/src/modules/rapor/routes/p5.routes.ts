@@ -21,4 +21,13 @@ export default async function p5Routes(fastify: any) {
   fastify.post('/nilai/bulk', { preHandler: [requireCapability(['academic.teaching.view', 'academic.homeroom.manage', 'academic.manage.academic'], { exemptRoles: [RoleName.GURU] }), determineDataScope()]}, P5Controller.upsertBulkNilai);
   fastify.post('/nilai/matrix', { preHandler: [requireCapability(['academic.teaching.view', 'academic.homeroom.manage', 'academic.manage.academic'], { exemptRoles: [RoleName.GURU] }), determineDataScope()]}, P5Controller.upsertMatrixNilai);
   fastify.get('/nilai', { preHandler: [requireCapability(['academic.teaching.view', 'academic.homeroom.manage', 'academic.manage.academic'], { exemptRoles: [RoleName.GURU] }), determineDataScope()]}, P5Controller.getNilai);
+
+  // Portal Siswa P5 (Dashboard, Logbook & Bukti Karya)
+  fastify.get('/student/dashboard', P5Controller.getStudentDashboard);
+  fastify.post('/student/jurnal', P5Controller.createStudentJurnal);
+  fastify.delete('/student/jurnal/:id', P5Controller.deleteStudentJurnal);
+
+  // Review Jurnal P5 Siswa (Fasilitator / Wali Kelas / Kurikulum)
+  fastify.get('/jurnal', { preHandler: [requireCapability(['academic.teaching.view', 'academic.homeroom.manage', 'academic.manage.academic'], { exemptRoles: [RoleName.GURU] }), determineDataScope()]}, P5Controller.getJurnalForReview);
+  fastify.put('/jurnal/:id/review', { preHandler: [requireCapability(['academic.teaching.view', 'academic.homeroom.manage', 'academic.manage.academic'], { exemptRoles: [RoleName.GURU] }), determineDataScope()]}, P5Controller.reviewJurnal);
 }

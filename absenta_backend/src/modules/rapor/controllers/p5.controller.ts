@@ -7,6 +7,8 @@ import {
   p5NilaiSiswaUpsertSchema,
   bulkP5NilaiSiswaSchema,
   matrixP5NilaiSiswaSchema,
+  p5JurnalCreateSchema,
+  p5JurnalReviewSchema,
 } from '../services/p5.schema';
 import { z } from 'zod';
 
@@ -245,6 +247,84 @@ export class P5Controller {
     } catch (error) {
       appLogger.error({ err: error }, 'P5 Fasilitator controller error');
       return sendError(reply, 500, 'Gagal menghapus guru dari tim fasilitator', error);
+    }
+  }
+
+  // === PORTAL SISWA P5 ===
+  static async getStudentDashboard(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const data = await P5Service.getStudentP5Dashboard(tenantId, req.user);
+      return sendResponse(reply, 200, true, 'Dashboard P5 siswa berhasil dimuat', data);
+    } catch (error) {
+      appLogger.error({ err: error }, 'P5 Student Dashboard error');
+      return sendError(reply, 500, 'Gagal memuat dashboard P5 siswa', error);
+    }
+  }
+
+  static async createStudentJurnal(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const parsed = p5JurnalCreateSchema.parse(req.body);
+      const data = await P5Service.createStudentJurnal(tenantId, req.user, parsed);
+      return sendResponse(reply, 201, true, 'Jurnal proses P5 berhasil dikirim!', data);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+        });
+      }
+      return reply.status(400).send({ success: false, message: error?.message || 'Gagal menyimpan jurnal P5' });
+    }
+  }
+
+  static async deleteStudentJurnal(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const { id } = req.params;
+      await P5Service.deleteStudentJurnal(tenantId, req.user, id);
+      return sendResponse(reply, 200, true, 'Jurnal P5 berhasil dihapus');
+    } catch (error: any) {
+      return reply.status(400).send({ success: false, message: error?.message || 'Gagal menghapus jurnal P5' });
+    }
+  }
+
+  // === REVIEW JURNAL P5 (STAFF) ===
+  static async getJurnalForReview(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const q = (req.query || {}) as Record<string, string | undefined>;
+      const data = await P5Service.getJurnalForReview(tenantId, {
+        projek_id: q.projek_id,
+        kelas_id: q.kelas_id,
+        tahap: q.tahap,
+        status_review: q.status_review,
+        search: q.search,
+      });
+      return sendResponse(reply, 200, true, 'Daftar jurnal P5 siswa berhasil dimuat', data);
+    } catch (error) {
+      appLogger.error({ err: error }, 'P5 Jurnal Review list error');
+      return sendError(reply, 500, 'Gagal memuat jurnal P5 siswa', error);
+    }
+  }
+
+  static async reviewJurnal(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || '';
+      const { id } = req.params;
+      const parsed = p5JurnalReviewSchema.parse(req.body);
+      const data = await P5Service.reviewJurnal(tenantId, userId, id, parsed);
+      return sendResponse(reply, 200, true, 'Review jurnal P5 berhasil disimpan', data);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+        });
+      }
+      return reply.status(400).send({ success: false, message: error?.message || 'Gagal menyimpan review jurnal P5' });
     }
   }
 }

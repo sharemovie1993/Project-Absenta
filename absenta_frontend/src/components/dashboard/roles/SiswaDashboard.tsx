@@ -39,6 +39,7 @@ import { calculateProfileCompleteness, type SectionEditType } from '@/components
 import { useGerbangAttendanceData } from '@/hooks/attendance/useGerbangAttendanceData';
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
 import { kaihApi } from '@/api/kaih.api';
+import { p5Api } from '@/api/p5.api';
 import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
 import { sendStudentAppTelemetryPing } from '@/services/appTelemetryService';
 
@@ -62,6 +63,9 @@ import { SiswaJadwalTab } from './siswa/tabs/SiswaJadwalTab';
 import { SiswaEkskulTab } from './siswa/tabs/SiswaEkskulTab';
 const SiswaKaihTab = lazy(() =>
   import('./siswa/tabs/SiswaKaihTab').then((m) => ({ default: m.SiswaKaihTab }))
+);
+const SiswaP5Tab = lazy(() =>
+  import('./siswa/tabs/SiswaP5Tab').then((m) => ({ default: m.SiswaP5Tab }))
 );
 import { SiswaPklTab } from './siswa/tabs/SiswaPklTab';
 import { SiswaCbtTab } from './siswa/tabs/SiswaCbtTab';
@@ -106,7 +110,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'kaih', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'kaih', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -386,6 +390,14 @@ export const SiswaDashboard: React.FC = () => {
     retry: false,
   });
 
+  const { data: p5StudentData } = useQuery({
+    queryKey: ['p5-student-dashboard'],
+    queryFn: () => p5Api.getStudentDashboard(),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const hasActiveP5 = (p5StudentData?.projects?.length ?? 0) > 0;
+
   const navTabs: SiswaNavTabItem[] = useMemo(() => {
     if (isExamLockdown) {
       return [
@@ -412,6 +424,16 @@ export const SiswaDashboard: React.FC = () => {
     if (kaihConfig?.effectively_open) {
       tabs.push({ id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', icon: Sparkles, category: 'akademik' });
     }
+    if (hasActiveP5) {
+      tabs.push({
+        id: 'p5',
+        label: 'Projek P5',
+        shortLabel: 'P5',
+        icon: Trophy,
+        badge: p5StudentData?.projects?.length,
+        category: 'akademik',
+      });
+    }
     if (data.isAktifPkl || data.myPenempatan) {
       tabs.push({
         id: 'pkl',
@@ -431,7 +453,7 @@ export const SiswaDashboard: React.FC = () => {
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
-  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open]);
+  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open, hasActiveP5, p5StudentData?.projects?.length]);
 
   const activeTabMeta = useMemo(() => {
     return navTabs.find((t) => t.id === activeTab) || navTabs[0];
@@ -448,6 +470,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'jadwal': return 'Jadwal Pelajaran';
       case 'ekskul': return 'Ekstrakurikuler Saya';
       case 'kaih': return '7 Kebiasaan Anak Indonesia Hebat';
+      case 'p5': return 'Projek P5 (Profil Pelajar Pancasila)';
       case 'kehadiran': return 'Riwayat Presensi';
       case 'pkl': return 'Praktik Kerja (PKL)';
       case 'cbt': return 'Ujian Online (CBT)';
@@ -800,6 +823,18 @@ export const SiswaDashboard: React.FC = () => {
             >
               <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Jurnal 7 Kebiasaan...</div>}>
                 <SiswaKaihTab />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('p5') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'p5'}
+              className={cn('w-full min-w-0', activeTab === 'p5' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Workspace Projek P5...</div>}>
+                <SiswaP5Tab />
               </Suspense>
             </div>
           )}

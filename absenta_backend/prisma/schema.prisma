@@ -162,6 +162,7 @@ model Tenant {
   KelulusanSiswa           KelulusanSiswa[]
   P5Projek                 P5Projek[]
   P5NilaiSiswa             P5NilaiSiswa[]
+  P5JurnalSiswa            P5JurnalSiswa[]
   NilaiEskul               NilaiEskul[]
   P5Fasilitator            P5Fasilitator[]
   PerangkatAjar            PerangkatAjar[]
@@ -874,6 +875,7 @@ model Kelas {
   AbsensiKejadianKhusus     AbsensiKejadianKhusus[]
   JurnalWaliKelas           JurnalWaliKelas[]
   P5FasilitatorKelas        P5FasilitatorKelas[]
+  P5JurnalSiswa             P5JurnalSiswa[]
   JadwalPembinaUpacara      JadwalPembinaUpacara[]
   AcademicPlenoRombel       AcademicPlenoRombel[]
   KetarunaanNilaiSiswa      KetarunaanNilaiSiswa[]
@@ -1218,6 +1220,7 @@ model Siswa {
   SertifikatUkk       SertifikatUkk[]
   KelulusanSiswa      KelulusanSiswa[]
   P5NilaiSiswa        P5NilaiSiswa[]
+  P5JurnalSiswa       P5JurnalSiswa[]
   NilaiEskul          NilaiEskul[]
   BkKonsultasiBooking BkKonsultasiBooking[]
   AcademicPlenoDecision AcademicPlenoDecision[]
@@ -5224,20 +5227,25 @@ model KelulusanSiswa {
 }
 
 model P5Projek {
-  id                 String   @id @default(uuid())
-  tenant_id          String
-  judul              String
-  deskripsi          String?  @db.Text
-  tahun_pelajaran_id String
-  semester_id        String
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
+  id                  String          @id @default(uuid())
+  tenant_id           String
+  judul               String
+  deskripsi           String?         @db.Text
+  tahun_pelajaran_id  String
+  semester_id         String
+  is_active           Boolean         @default(true)
+  target_tingkat_json Json?           // Array string tingkat mis. ["10","11"] atau [] untuk semua tingkat
+  tanggal_mulai       DateTime?       @db.Date
+  tanggal_selesai     DateTime?       @db.Date
+  created_at          DateTime        @default(now())
+  updated_at          DateTime        @updatedAt
 
-  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id])
-  Semester       Semester       @relation(fields: [semester_id], references: [id])
+  Tenant         Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran  @relation(fields: [tahun_pelajaran_id], references: [id])
+  Semester       Semester        @relation(fields: [semester_id], references: [id])
   Nilai          P5NilaiSiswa[]
   Fasilitator    P5Fasilitator[]
+  Jurnal         P5JurnalSiswa[]
 
   @@index([tenant_id])
 }
@@ -5295,6 +5303,36 @@ model P5NilaiSiswa {
   @@index([tenant_id, siswa_id])
   @@index([tenant_id, projek_id])
   @@index([tenant_id, siswa_akademik_id])
+}
+
+model P5JurnalSiswa {
+  id                  String    @id @default(uuid())
+  tenant_id           String
+  projek_id           String
+  siswa_id            String
+  kelas_id            String?
+  tanggal             DateTime  @db.Date
+  tahap               String    @default("AKSI") // PENGENALAN | KONTEKSTUALISASI | AKSI | REFLEKSI | TINDAK_LANJUT
+  judul_aktivitas     String    @db.VarChar(160)
+  deskripsi           String    @db.Text
+  refleksi_siswa      String?   @db.Text
+  foto_bukti_url      String?   @db.Text
+  status_review       String    @default("PENDING") // PENDING | APPROVED | REVISION
+  catatan_fasilitator String?   @db.Text
+  reviewed_by_id      String?
+  reviewed_at         DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  Tenant Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Projek P5Projek @relation(fields: [projek_id], references: [id], onDelete: Cascade)
+  Siswa  Siswa    @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas  Kelas?   @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, projek_id])
+  @@index([tenant_id, siswa_id, projek_id])
+  @@index([tenant_id, kelas_id, status_review])
+  @@map("p5_jurnal_siswa")
 }
 
 model NilaiEskul {

@@ -5,9 +5,41 @@ export const p5ProjekCreateSchema = z.object({
   deskripsi: z.string().max(2000).optional().nullable(),
   tahun_pelajaran_id: z.string().uuid('ID Tahun Pelajaran wajib diisi'),
   semester_id: z.string().uuid('ID Semester wajib diisi'),
+  is_active: z.boolean().optional(),
+  target_tingkat_json: z.array(z.string().max(5)).optional().nullable(),
+  tanggal_mulai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  tanggal_selesai: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 });
 
 export const p5ProjekUpdateSchema = p5ProjekCreateSchema.partial();
+
+const safeP5PhotoSchema = z
+  .string()
+  .max(400_000)
+  .refine(
+    (val) =>
+      val.startsWith('https://') ||
+      val.startsWith('http://') ||
+      val.startsWith('/uploads/') ||
+      val.startsWith('/api/') ||
+      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val),
+    { message: 'Format URL/foto bukti tidak valid.' }
+  );
+
+export const p5JurnalCreateSchema = z.object({
+  projek_id: z.string().uuid('ID Projek P5 wajib diisi'),
+  tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  tahap: z.enum(['PENGENALAN', 'KONTEKSTUALISASI', 'AKSI', 'REFLEKSI', 'TINDAK_LANJUT']).default('AKSI'),
+  judul_aktivitas: z.string().min(3, 'Judul aktivitas minimal 3 karakter').max(160),
+  deskripsi: z.string().min(5, 'Deskripsi aktivitas minimal 5 karakter').max(2000),
+  refleksi_siswa: z.string().max(1000).optional().nullable(),
+  foto_bukti_url: safeP5PhotoSchema.optional().nullable(),
+});
+
+export const p5JurnalReviewSchema = z.object({
+  status_review: z.enum(['PENDING', 'APPROVED', 'REVISION']),
+  catatan_fasilitator: z.string().max(1000).optional().nullable(),
+});
 
 export const p5NilaiSiswaUpsertSchema = z.object({
   projek_id: z.string().uuid('ID Projek P5 wajib diisi'),

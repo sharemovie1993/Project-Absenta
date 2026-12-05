@@ -9,6 +9,10 @@ export class P5Service {
       deskripsi?: string | null;
       tahun_pelajaran_id: string;
       semester_id: string;
+      is_active?: boolean;
+      target_tingkat_json?: string[] | null;
+      tanggal_mulai?: string | null;
+      tanggal_selesai?: string | null;
     }
   ) {
     return prisma.p5Projek.create({
@@ -18,6 +22,10 @@ export class P5Service {
         deskripsi: data.deskripsi,
         tahun_pelajaran_id: data.tahun_pelajaran_id,
         semester_id: data.semester_id,
+        is_active: data.is_active ?? true,
+        target_tingkat_json: (data.target_tingkat_json ?? []) as any,
+        tanggal_mulai: data.tanggal_mulai ? new Date(`${data.tanggal_mulai}T00:00:00.000Z`) : null,
+        tanggal_selesai: data.tanggal_selesai ? new Date(`${data.tanggal_selesai}T00:00:00.000Z`) : null,
       },
     });
   }
@@ -30,11 +38,22 @@ export class P5Service {
       deskripsi?: string | null;
       tahun_pelajaran_id?: string;
       semester_id?: string;
+      is_active?: boolean;
+      target_tingkat_json?: string[] | null;
+      tanggal_mulai?: string | null;
+      tanggal_selesai?: string | null;
     }
   ) {
+    const updatePayload: any = { ...data };
+    if (data.tanggal_mulai !== undefined) {
+      updatePayload.tanggal_mulai = data.tanggal_mulai ? new Date(`${data.tanggal_mulai}T00:00:00.000Z`) : null;
+    }
+    if (data.tanggal_selesai !== undefined) {
+      updatePayload.tanggal_selesai = data.tanggal_selesai ? new Date(`${data.tanggal_selesai}T00:00:00.000Z`) : null;
+    }
     return prisma.p5Projek.updateMany({
       where: { id, tenant_id: tenantId },
-      data,
+      data: updatePayload,
     });
   }
 
@@ -525,5 +544,329 @@ export class P5Service {
         { dimensi: 'asc' },
       ],
     });
+  }
+
+  // === PORTAL SISWA P5 (END-TO-END DASHBOARD & JURNAL PROSES) ===
+  static async getStudentP5Dashboard(tenantId: string, user: any) {
+    const [activeTp, activeSem] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true, tahun: true } }),
+      prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true, nama_semester: true } }),
+    ]);
+
+    const siswa = await prisma.siswa.findFirst({
+      where: {
+        tenant_id: tenantId,
+        OR: [
+          ...(user?.siswa_id ? [{ id: user.siswa_id }] : []),
+          ...(user?.id ? [{ user_id: user.id }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        nis: true,
+        nama_siswa: true,
+        kelas_id: true,
+        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+      },
+    });
+
+    if (!siswa) {
+      return {
+        siswa: null,
+        periode: { tahun_pelajaran_id: activeTp?.id || null, semester_id: activeSem?.id || null },
+        projects: [],
+      };
+    }
+
+    const sa = activeTp?.id
+      ? await prisma.siswaAkademik.findFirst({
+          where: { siswa_id: siswa.id, tahun_pelajaran_id: activeTp.id },
+          select: { kelas_id: true, kelas: { select: { id: true, nama_kelas: true, tingkat: true } } },
+        })
+      : null;
+
+    const effectiveKelasId = sa?.kelas_id || siswa.kelas_id || null;
+    const effectiveKelas = sa?.kelas || siswa.Kelas || null;
+    const studentTingkat = effectiveKelas?.tingkat != null ? String(effectiveKelas.tingkat) : '';
+
+    // Ambil seluruh projek aktif pada periode aktif (atau terbaru jika belum ada periode aktif)
+    const allProjects = await prisma.p5Projek.findMany({
+      where: {
+        tenant_id: tenantId,
+        is_active: true,
+        ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+        ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+      },
+      include: {
+        TahunPelajaran: { select: { id: true, tahun: true } },
+        Semester: { select: { id: true, nama_semester: true } },
+        Fasilitator: {
+          include: {
+            Guru: { select: { id: true, nama_guru: true } },
+            Kelas: { select: { kelas_id: true } },
+          },
+        },
+        Nilai: {
+          where: { siswa_id: siswa.id },
+          orderBy: { dimensi: 'asc' },
+        },
+        Jurnal: {
+          where: { siswa_id: siswa.id },
+          orderBy: [{ tanggal: 'desc' }, { created_at: 'desc' }],
+        },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    // Filter selektif: projek cocok jika target_tingkat_json kosong/mencakup tingkat siswa ATAU kelas siswa ter-plot ke fasilitator projek
+    const eligibleProjects = allProjects.filter((p) => {
+      const assignedToMyClass = effectiveKelasId
+        ? p.Fasilitator.some((f) => f.Kelas.some((k) => k.kelas_id === effectiveKelasId))
+        : false;
+      const targetList = Array.isArray(p.target_tingkat_json)
+        ? (p.target_tingkat_json as any[]).map((x) => String(x).trim()).filter(Boolean)
+        : [];
+      if (targetList.length > 0) {
+        return (studentTingkat && targetList.includes(studentTingkat)) || assignedToMyClass;
+      }
+      // Jika tidak ada target_tingkat_json, tapi ada ploting kelas fasilitator, cek apakah ada ploting kelas sama sekali
+      const hasAnyClassMapping = p.Fasilitator.some((f) => f.Kelas.length > 0);
+      if (hasAnyClassMapping && effectiveKelasId) {
+        return assignedToMyClass;
+      }
+      return true;
+    });
+
+    const formatYmd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+    return {
+      siswa: {
+        id: siswa.id,
+        nis: siswa.nis,
+        nama_siswa: siswa.nama_siswa,
+        kelas_id: effectiveKelasId,
+        nama_kelas: effectiveKelas?.nama_kelas || '-',
+        tingkat: effectiveKelas?.tingkat ?? null,
+      },
+      periode: {
+        tahun_pelajaran_id: activeTp?.id || null,
+        tahun_ajaran: activeTp?.tahun || null,
+        semester_id: activeSem?.id || null,
+        nama_semester: activeSem?.nama_semester || null,
+      },
+      projects: eligibleProjects.map((p) => {
+        const myFacilitators = p.Fasilitator
+          .filter((f) => !effectiveKelasId || f.Kelas.length === 0 || f.Kelas.some((k) => k.kelas_id === effectiveKelasId))
+          .map((f) => ({ id: f.Guru.id, nama_guru: f.Guru.nama_guru }));
+
+        const completedPhases = Array.from(new Set(p.Jurnal.map((j) => j.tahap)));
+        return {
+          id: p.id,
+          judul: p.judul,
+          deskripsi: p.deskripsi,
+          is_active: p.is_active,
+          target_tingkat_json: p.target_tingkat_json || [],
+          tanggal_mulai: formatYmd(p.tanggal_mulai),
+          tanggal_selesai: formatYmd(p.tanggal_selesai),
+          tahun_ajaran: p.TahunPelajaran?.tahun || null,
+          nama_semester: p.Semester?.nama_semester || null,
+          fasilitator: myFacilitators,
+          completed_phases: completedPhases,
+          jurnal: p.Jurnal.map((j) => ({
+            ...j,
+            tanggal: j.tanggal.toISOString().slice(0, 10),
+          })),
+          nilai: p.Nilai.map((n) => ({
+            id: n.id,
+            dimensi: n.dimensi,
+            sub_elemen: n.sub_elemen,
+            kualifikasi: n.kualifikasi,
+            catatan_proses: n.catatan_proses,
+          })),
+        };
+      }),
+    };
+  }
+
+  static async createStudentJurnal(
+    tenantId: string,
+    user: any,
+    payload: {
+      projek_id: string;
+      tanggal?: string;
+      tahap: string;
+      judul_aktivitas: string;
+      deskripsi: string;
+      refleksi_siswa?: string | null;
+      foto_bukti_url?: string | null;
+    }
+  ) {
+    const siswa = await prisma.siswa.findFirst({
+      where: {
+        tenant_id: tenantId,
+        OR: [
+          ...(user?.siswa_id ? [{ id: user.siswa_id }] : []),
+          ...(user?.id ? [{ user_id: user.id }] : []),
+        ],
+      },
+      select: { id: true, kelas_id: true },
+    });
+    if (!siswa) {
+      throw new Error('Data siswa tidak ditemukan.');
+    }
+
+    const projek = await prisma.p5Projek.findFirst({
+      where: { id: payload.projek_id, tenant_id: tenantId, is_active: true },
+      select: { id: true, tahun_pelajaran_id: true },
+    });
+    if (!projek) {
+      throw new Error('Projek P5 tidak ditemukan atau sedang nonaktif.');
+    }
+
+    const sa = await prisma.siswaAkademik.findFirst({
+      where: { siswa_id: siswa.id, tahun_pelajaran_id: projek.tahun_pelajaran_id },
+      select: { kelas_id: true },
+    });
+
+    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const defaultYmd = nowWib.toISOString().slice(0, 10);
+    const tanggalDate = new Date(`${payload.tanggal || defaultYmd}T00:00:00.000Z`);
+
+    const created = await prisma.p5JurnalSiswa.create({
+      data: {
+        tenant_id: tenantId,
+        projek_id: projek.id,
+        siswa_id: siswa.id,
+        kelas_id: sa?.kelas_id || siswa.kelas_id || null,
+        tanggal: tanggalDate,
+        tahap: payload.tahap,
+        judul_aktivitas: payload.judul_aktivitas.trim(),
+        deskripsi: payload.deskripsi.trim(),
+        refleksi_siswa: payload.refleksi_siswa?.trim() || null,
+        foto_bukti_url: payload.foto_bukti_url || null,
+        status_review: 'PENDING',
+      },
+    });
+
+    return {
+      ...created,
+      tanggal: created.tanggal.toISOString().slice(0, 10),
+    };
+  }
+
+  static async deleteStudentJurnal(tenantId: string, user: any, jurnalId: string) {
+    const siswa = await prisma.siswa.findFirst({
+      where: {
+        tenant_id: tenantId,
+        OR: [
+          ...(user?.siswa_id ? [{ id: user.siswa_id }] : []),
+          ...(user?.id ? [{ user_id: user.id }] : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (!siswa) {
+      throw new Error('Data siswa tidak ditemukan.');
+    }
+    const existing = await prisma.p5JurnalSiswa.findFirst({
+      where: { id: jurnalId, tenant_id: tenantId, siswa_id: siswa.id },
+      select: { id: true, status_review: true },
+    });
+    if (!existing) {
+      throw new Error('Jurnal P5 tidak ditemukan.');
+    }
+    if (existing.status_review === 'APPROVED') {
+      throw new Error('Jurnal yang sudah disetujui fasilitator tidak dapat dihapus.');
+    }
+    await prisma.p5JurnalSiswa.delete({ where: { id: existing.id } });
+    return { deleted: true };
+  }
+
+  // === REVIEW JURNAL P5 (FASILITATOR / WALI KELAS / KURIKULUM) ===
+  static async getJurnalForReview(
+    tenantId: string,
+    filter: {
+      projek_id?: string;
+      kelas_id?: string;
+      tahap?: string;
+      status_review?: string;
+      search?: string;
+    }
+  ) {
+    const rows = await prisma.p5JurnalSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(filter.projek_id ? { projek_id: filter.projek_id } : {}),
+        ...(filter.kelas_id ? { kelas_id: filter.kelas_id } : {}),
+        ...(filter.tahap ? { tahap: filter.tahap } : {}),
+        ...(filter.status_review ? { status_review: filter.status_review } : {}),
+      },
+      include: {
+        Siswa: { select: { id: true, nis: true, nama_siswa: true } },
+        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+        Projek: { select: { id: true, judul: true } },
+      },
+      orderBy: [{ created_at: 'desc' }],
+      take: 200,
+    });
+
+    const filtered =
+      filter.search && filter.search.trim()
+        ? rows.filter((r) => {
+            const q = filter.search!.trim().toLowerCase();
+            return (
+              r.Siswa?.nama_siswa?.toLowerCase().includes(q) ||
+              r.Siswa?.nis?.toLowerCase().includes(q) ||
+              r.judul_aktivitas.toLowerCase().includes(q) ||
+              r.Kelas?.nama_kelas?.toLowerCase().includes(q)
+            );
+          })
+        : rows;
+
+    const kpi = {
+      total: filtered.length,
+      pending: filtered.filter((r) => r.status_review === 'PENDING').length,
+      approved: filtered.filter((r) => r.status_review === 'APPROVED').length,
+      revision: filtered.filter((r) => r.status_review === 'REVISION').length,
+      unique_students: new Set(filtered.map((r) => r.siswa_id)).size,
+    };
+
+    return {
+      kpi,
+      items: filtered.map((r) => ({
+        ...r,
+        tanggal: r.tanggal.toISOString().slice(0, 10),
+      })),
+    };
+  }
+
+  static async reviewJurnal(
+    tenantId: string,
+    reviewerUserId: string,
+    jurnalId: string,
+    payload: { status_review: 'PENDING' | 'APPROVED' | 'REVISION'; catatan_fasilitator?: string | null }
+  ) {
+    const existing = await prisma.p5JurnalSiswa.findFirst({
+      where: { id: jurnalId, tenant_id: tenantId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new Error('Jurnal P5 tidak ditemukan.');
+    }
+
+    const updated = await prisma.p5JurnalSiswa.update({
+      where: { id: existing.id },
+      data: {
+        status_review: payload.status_review,
+        catatan_fasilitator: payload.catatan_fasilitator?.trim() || null,
+        reviewed_by_id: reviewerUserId,
+        reviewed_at: new Date(),
+      },
+    });
+
+    return {
+      ...updated,
+      tanggal: updated.tanggal.toISOString().slice(0, 10),
+    };
   }
 }

@@ -37,6 +37,7 @@ import {
   parseProjekMetadata,
   getDefaultSubElemen
 } from './components/p5/p5Constants';
+import { P5JurnalReviewTab } from '@/components/rapor/p5/P5JurnalReviewTab';
 
 // Zod Schema Validation Guard (Pilar 25)
 const matrixScoreSchema = z.object({
@@ -126,7 +127,7 @@ export const P5Page: React.FC = React.memo(() => {
   const isAssignedFacilitator = myP5Assignments.length > 0;
 
   // Tab State
-  const [activeRoleTab, setActiveRoleTab] = useState<'my_tasks' | 'supervisi' | 'wali_kelas'>('my_tasks');
+  const [activeRoleTab, setActiveRoleTab] = useState<'my_tasks' | 'supervisi' | 'wali_kelas' | 'jurnal_siswa'>('my_tasks');
   const [tabInitialized, setTabInitialized] = useState(false);
 
   useEffect(() => {
@@ -168,6 +169,11 @@ export const P5Page: React.FC = React.memo(() => {
         icon: GraduationCap,
       });
     }
+    opts.push({
+      id: 'jurnal_siswa',
+      label: isMobile ? 'Jurnal' : 'Jurnal & Bukti Karya Siswa',
+      icon: BookOpen,
+    });
     return opts;
   }, [isAssignedFacilitator, canSupervise, isWaliKelas, waliKelasNama, isMobile]);
 
@@ -653,8 +659,15 @@ export const P5Page: React.FC = React.memo(() => {
               )}
             </div>
 
-              {/* ── Scoring Area (MATRIKS KOLOM TERBUKA PENUH TANPA PAGINASI) ── */}
-              {!selectedProjek || !selectedKelas ? (
+              {/* ── Scoring Area / Jurnal Review Area ── */}
+              {activeRoleTab === 'jurnal_siswa' ? (
+                <P5JurnalReviewTab
+                  projekId={selectedProjek || undefined}
+                  kelasId={selectedKelas || undefined}
+                  projekOptions={smartProjekOptions}
+                  kelasOptions={smartKelasOptions}
+                />
+              ) : !selectedProjek || !selectedKelas ? (
                 <Card className="p-12 text-center border-dashed border-2 border-slate-200 dark:border-slate-800 bg-transparent rounded-2xl space-y-2">
                   <Sparkles className="w-12 h-12 text-indigo-300 dark:text-indigo-800 mx-auto" />
                   <h4 className="font-bold text-slate-700 dark:text-slate-300 text-sm">
