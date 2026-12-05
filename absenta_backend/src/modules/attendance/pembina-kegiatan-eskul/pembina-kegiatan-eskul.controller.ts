@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { appLogger } from '@/utils/app-logger';
 
 export const addPembinaSchema = z.object({
-  guru_ids: z.array(z.string()).min(1, 'guru_ids harus berupa array yang tidak kosong.')
+  guru_ids: z.array(z.string()).min(1, 'guru_ids harus berupa array yang tidak kosong.'),
+  tahun_pelajaran_id: z.string().uuid().optional(),
 });
 
 export const pembinaKegiatanEskulController = {
@@ -23,7 +24,8 @@ export const pembinaKegiatanEskulController = {
     try {
       const tenantId = request.tenantId as string;
       const { jenisKegiatanId } = request.params as { jenisKegiatanId: string };
-      const data = await pembinaKegiatanEskulService.getPembinas(tenantId, jenisKegiatanId);
+      const { tahun_pelajaran_id } = (request.query || {}) as { tahun_pelajaran_id?: string };
+      const data = await pembinaKegiatanEskulService.getPembinas(tenantId, jenisKegiatanId, tahun_pelajaran_id);
       return reply.status(200).send({ success: true, message: 'Daftar pembina berhasil dimuat', data });
     } catch (err: any) {
       appLogger.error({ err }, 'getPembinas error');
@@ -36,9 +38,9 @@ export const pembinaKegiatanEskulController = {
       const tenantId = request.tenantId as string;
       const { jenisKegiatanId } = request.params as { jenisKegiatanId: string };
       const parsedBody = addPembinaSchema.parse(request.body || {});
-      const { guru_ids } = parsedBody;
+      const { guru_ids, tahun_pelajaran_id } = parsedBody;
 
-      const result = await pembinaKegiatanEskulService.addPembinas(tenantId, jenisKegiatanId, guru_ids);
+      const result = await pembinaKegiatanEskulService.addPembinas(tenantId, jenisKegiatanId, guru_ids, tahun_pelajaran_id);
       appLogger.info({ count: result.added, tenantId }, 'Pembina added');
       return reply.status(200).send({ success: true, message: `${result.added} pembina berhasil ditambahkan.`, data: result });
     } catch (err: any) {

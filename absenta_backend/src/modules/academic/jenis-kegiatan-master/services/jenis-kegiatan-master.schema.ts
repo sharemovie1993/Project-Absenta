@@ -35,6 +35,7 @@ export const eskulPengurusPositionSchema = z.object({
 
 export const updateStrukturOrganisasiEskulSchema = z.object({
   positions: z.array(eskulPengurusPositionSchema).min(1, 'Minimal 1 posisi kepengurusan wajib ada'),
+  tahun_pelajaran_id: z.string().uuid().nullable().optional(),
 });
 
 const safeImageUrlSchema = z

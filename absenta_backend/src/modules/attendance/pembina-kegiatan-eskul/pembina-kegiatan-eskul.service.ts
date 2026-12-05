@@ -8,12 +8,27 @@ export const pembinaKegiatanEskulService = {
    * Ambil daftar pembina eskul berdasarkan jenis_kegiatan_id
    * Diambil langsung dari tabel OrganizationalAssignment dengan posisi PEMBINA_ESKUL
    */
-  async getPembinas(tenantId: string, jenisKegiatanId: string) {
+  async getPembinas(tenantId: string, jenisKegiatanId: string, tahunPelajaranId?: string) {
     const isAll = jenisKegiatanId === 'ALL';
+    let tpFilter: any = {};
+    if (tahunPelajaranId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+      // Untuk TP aktif, sertakan juga assignment legacy yang tahun_pelajaran_id-nya null agar tidak hilang
+      if (activeTp && activeTp.id === tahunPelajaranId) {
+        tpFilter = { OR: [{ tahun_pelajaran_id: tahunPelajaranId }, { tahun_pelajaran_id: null }] };
+      } else {
+        tpFilter = { tahun_pelajaran_id: tahunPelajaranId };
+      }
+    }
+
     const assigns = await prisma.organizationalAssignment.findMany({
       where: {
         tenant_id: tenantId,
         ...(isAll ? {} : { jenis_kegiatan_id: jenisKegiatanId }),
+        ...tpFilter,
         Position: {
           code: 'PEMBINA_ESKUL'
         },
@@ -66,7 +81,7 @@ export const pembinaKegiatanEskulService = {
    * Tambah pembina ke eskul (bulk)
    * Menyimpan langsung ke tabel OrganizationalAssignment
    */
-  async addPembinas(tenantId: string, jenisKegiatanId: string, guruIds: string[]) {
+  async addPembinas(tenantId: string, jenisKegiatanId: string, guruIds: string[], tahunPelajaranId?: string) {
     const position = await prisma.organizationalPosition.findFirst({
       where: { tenant_id: tenantId, code: 'PEMBINA_ESKUL' },
       select: { id: true }
@@ -76,11 +91,14 @@ export const pembinaKegiatanEskulService = {
       throw new Error('Jabatan Pembina Eskul tidak ditemukan.');
     }
 
-    const activeTp = await prisma.tahunPelajaran.findFirst({
-      where: { tenant_id: tenantId, is_active: true },
-      select: { id: true }
-    });
-    const activeTpId = activeTp?.id || null;
+    let activeTpId = tahunPelajaranId || null;
+    if (!activeTpId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true }
+      });
+      activeTpId = activeTp?.id || null;
+    }
     const affectedUserIds: string[] = [];
 
     const results = await Promise.allSettled(

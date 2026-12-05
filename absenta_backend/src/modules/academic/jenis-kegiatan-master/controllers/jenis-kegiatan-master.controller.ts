@@ -150,7 +150,8 @@ export const jenisKegiatanMasterController = {
       const user = request.user!
       const tenantId = (request as any).tenantId || user.tenantId
       const { id } = request.params
-      const result = await service.getStrukturOrganisasi(id, tenantId)
+      const tahunPelajaranId = request.query?.tahun_pelajaran_id as string | undefined
+      const result = await service.getStrukturOrganisasi(id, tenantId, tahunPelajaranId)
       return reply.status(200).send({ success: true, message: 'Struktur organisasi eskul berhasil dimuat', data: result })
     } catch (error: any) {
       appLogger.error({ err: error }, 'Controller error')
@@ -164,10 +165,16 @@ export const jenisKegiatanMasterController = {
       const tenantId = (request as any).tenantId || user.tenantId
       const { id } = request.params
       const parsed = updateStrukturOrganisasiEskulSchema.parse(request.body)
-      const result = await service.updateStrukturOrganisasi(id, tenantId, parsed.positions, {
-        ...user,
-        organizationalScope: (request as any).organizationalScope,
-      })
+      const result = await service.updateStrukturOrganisasi(
+        id,
+        tenantId,
+        parsed.positions,
+        {
+          ...user,
+          organizationalScope: (request as any).organizationalScope,
+        },
+        parsed.tahun_pelajaran_id || undefined
+      )
       return reply.status(200).send({ success: true, message: 'Struktur organisasi eskul berhasil disimpan', data: result })
     } catch (error: any) {
       appLogger.error({ err: error }, 'Controller error')

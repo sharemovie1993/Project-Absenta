@@ -21,16 +21,30 @@ export interface SiswaAkademikPickerItem {
   kelas_id: string;
 }
 
-export async function getAnggotaKegiatanEskul(jenisKegiatanId: string = 'ALL'): Promise<AnggotaKegiatanEskulItem[]> {
+export async function getAnggotaKegiatanEskul(
+  jenisKegiatanId: string = 'ALL',
+  tahunPelajaranId?: string
+): Promise<AnggotaKegiatanEskulItem[]> {
   const targetId = jenisKegiatanId || 'ALL';
-  const res = await requestWithFallback<{ success: boolean; data: AnggotaKegiatanEskulItem[] }>('get', `/attendance/anggota-kegiatan-eskul/${targetId}`);
+  const params: Record<string, string> = {};
+  if (tahunPelajaranId) params.tahun_pelajaran_id = tahunPelajaranId;
+  const res = await requestWithFallback<{ success: boolean; data: AnggotaKegiatanEskulItem[] }>(
+    'get',
+    `/attendance/anggota-kegiatan-eskul/${targetId}`,
+    { params }
+  );
   return res.data ?? [];
 }
 
-export async function getSiswaAkademikPickerList(search?: string, kelasId?: string): Promise<SiswaAkademikPickerItem[]> {
+export async function getSiswaAkademikPickerList(
+  search?: string,
+  kelasId?: string,
+  tahunPelajaranId?: string
+): Promise<SiswaAkademikPickerItem[]> {
   const params: Record<string, string> = {};
   if (search) params.search = search;
   if (kelasId) params.kelas_id = kelasId;
+  if (tahunPelajaranId) params.tahun_pelajaran_id = tahunPelajaranId;
   const res = await requestWithFallback<{ success: boolean; data: SiswaAkademikPickerItem[] }>('get', '/attendance/anggota-kegiatan-eskul/siswa-picker', { params });
   return res.data ?? [];
 }

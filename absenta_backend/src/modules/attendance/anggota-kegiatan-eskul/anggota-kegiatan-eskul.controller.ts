@@ -10,8 +10,12 @@ export const anggotaKegiatanEskulController = {
   async getSiswaAkademikList(request: any, reply: any) {
     try {
       const tenantId = request.tenantId as string;
-      const { search, kelas_id } = request.query as { search?: string; kelas_id?: string };
-      const data = await anggotaKegiatanEskulService.getSiswaAkademikList(tenantId, search, kelas_id);
+      const { search, kelas_id, tahun_pelajaran_id } = request.query as {
+        search?: string;
+        kelas_id?: string;
+        tahun_pelajaran_id?: string;
+      };
+      const data = await anggotaKegiatanEskulService.getSiswaAkademikList(tenantId, search, kelas_id, tahun_pelajaran_id);
       return reply.status(200).send({ success: true, message: 'Daftar siswa berhasil dimuat', data });
     } catch (err: any) {
       appLogger.error({ err }, 'getSiswaAkademikList error');
@@ -23,7 +27,8 @@ export const anggotaKegiatanEskulController = {
     try {
       const tenantId = request.tenantId as string;
       const { jenisKegiatanId } = request.params as { jenisKegiatanId: string };
-      const data = await anggotaKegiatanEskulService.getMembers(tenantId, jenisKegiatanId);
+      const { tahun_pelajaran_id } = (request.query || {}) as { tahun_pelajaran_id?: string };
+      const data = await anggotaKegiatanEskulService.getMembers(tenantId, jenisKegiatanId, tahun_pelajaran_id);
       return reply.status(200).send({ success: true, message: 'Daftar anggota eskul berhasil dimuat', data });
     } catch (err: any) {
       appLogger.error({ err }, 'getMembers error');

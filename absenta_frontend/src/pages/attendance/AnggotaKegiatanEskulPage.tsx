@@ -44,9 +44,13 @@ const eskulAssignmentSchema = z.object({
 
 export interface AnggotaKegiatanEskulPageProps {
   hideLayout?: boolean;
+  tahunPelajaranId?: string;
 }
 
-export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false }: AnggotaKegiatanEskulPageProps = {}) {
+export default React.memo(function AnggotaKegiatanEskulPage({
+  hideLayout = false,
+  tahunPelajaranId,
+}: AnggotaKegiatanEskulPageProps = {}) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -110,10 +114,10 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
   const allEskulList = eskulQuery.data || [];
   const loadingEskul = eskulQuery.isLoading;
 
-  // Query pembina selalu aktif untuk menentukan scope isolasi Pembina Eskul
+  // Query pembina selalu aktif untuk menentukan scope isolasi Pembina Eskul (terikat TP)
   const allPembinaScopeQuery = useQuery({
-    queryKey: ['eskul-members-pembinas-global', 'PEMBINA'],
-    queryFn: () => getPembinaKegiatanEskul('ALL'),
+    queryKey: ['eskul-members-pembinas-global', 'PEMBINA', tahunPelajaranId],
+    queryFn: () => getPembinaKegiatanEskul('ALL', tahunPelajaranId),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -159,15 +163,15 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
 
   const classes = kelasQuery.data || [];
 
-  // -- Global Members / Pembinas Query
+  // -- Global Members / Pembinas Query (terikat Konteks Akademik tahunPelajaranId)
   const globalDataQuery = useQuery({
-    queryKey: ['eskul-members-pembinas-global', activeTab],
+    queryKey: ['eskul-members-pembinas-global', activeTab, tahunPelajaranId],
     queryFn: async () => {
       if (activeTab === 'ANGGOTA') {
-        const data = await getAnggotaKegiatanEskul('ALL');
+        const data = await getAnggotaKegiatanEskul('ALL', tahunPelajaranId);
         return { members: data ?? [], pembinas: [] };
       } else {
-        const data = await getPembinaKegiatanEskul('ALL');
+        const data = await getPembinaKegiatanEskul('ALL', tahunPelajaranId);
         return { members: [], pembinas: data ?? [] };
       }
     },
@@ -189,12 +193,16 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
 
   const loadingData = globalDataQuery.isLoading;
 
-  // -- Pickers Query
+  // -- Pickers Query (terikat Konteks Akademik tahunPelajaranId)
   const pickerQuery = useQuery({
-    queryKey: ['eskul-pickers', activeTab, wizardSiswaSearch, wizardSiswaKelasId],
+    queryKey: ['eskul-pickers', activeTab, wizardSiswaSearch, wizardSiswaKelasId, tahunPelajaranId],
     queryFn: async () => {
       if (activeTab === 'ANGGOTA') {
-        const students = await getSiswaAkademikPickerList(wizardSiswaSearch || undefined, wizardSiswaKelasId || undefined);
+        const students = await getSiswaAkademikPickerList(
+          wizardSiswaSearch || undefined,
+          wizardSiswaKelasId || undefined,
+          tahunPelajaranId
+        );
         return { siswa: students ?? [], guru: [] };
       } else {
         const teachers = await getGuruPickerList();
@@ -237,10 +245,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
   });
 
   const addPembinaMutation = useMutation({
-    mutationFn: addPembinaKegiatanEskul,
-    onSuccess: async (res) => {
+    mutationFn: (payload: { guru_id: string; jenis_kegiatan_id: string }) =>
+      addPembinaKegiatanEskul(payload.jenis_kegiatan_id, [payload.guru_id], tahunPelajaranId),
+    onSuccess: async () => {
       await syncStrukturCache(queryClient);
-      toast.success(res?.message || 'Pembina eskul berhasil ditambahkan');
+      toast.success('Pembina eskul berhasil ditambahkan');
       setIsAddModalOpen(false);
       resetPembinaForm();
     },

@@ -5,7 +5,11 @@ const AnggotaKegiatanEskulPage = lazy(
   () => import('@/pages/attendance/AnggotaKegiatanEskulPage')
 );
 
-export const EkskulAnggotaTab: React.FC = () => {
+export interface EkskulAnggotaTabProps {
+  tahunPelajaranId?: string;
+}
+
+export const EkskulAnggotaTab: React.FC<EkskulAnggotaTabProps> = ({ tahunPelajaranId }) => {
   return (
     <Suspense
       fallback={
@@ -14,7 +18,7 @@ export const EkskulAnggotaTab: React.FC = () => {
         </div>
       }
     >
-      <AnggotaKegiatanEskulPage hideLayout={true} />
+      <AnggotaKegiatanEskulPage hideLayout={true} tahunPelajaranId={tahunPelajaranId} />
     </Suspense>
   );
 };

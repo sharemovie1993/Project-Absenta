@@ -38,6 +38,7 @@ export interface EkskulStrukturTabProps {
   eskulList: JenisKegiatanMaster[];
   anggotaList: any[];
   pembinaList: any[];
+  tahunPelajaranId?: string;
   tpTahun?: string;
 }
 
@@ -147,6 +148,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   eskulList,
   anggotaList,
   pembinaList,
+  tahunPelajaranId,
   tpTahun = '2026/2027',
 }) => {
   const queryClient = useQueryClient();
@@ -237,11 +239,11 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
     return myAssignedEskulIds.has(activeEskul.id);
   }, [activeEskul, isPrivilegedManager, myAssignedEskulIds]);
 
-  // Fetch struktur organisasi terisolasi dari backend DB
+  // Fetch struktur organisasi terisolasi per Eskul & per Tahun Pelajaran dari backend DB
   const { data: strukturRes, isLoading: isLoadingStruktur } = useQuery({
-    queryKey: ['eskul-struktur-organisasi', activeEskul?.id],
+    queryKey: ['eskul-struktur-organisasi', activeEskul?.id, tahunPelajaranId],
     queryFn: () =>
-      activeEskul ? jenisKegiatanMasterApi.getStrukturOrganisasi(activeEskul.id) : Promise.resolve(null),
+      activeEskul ? jenisKegiatanMasterApi.getStrukturOrganisasi(activeEskul.id, tahunPelajaranId) : Promise.resolve(null),
     enabled: Boolean(activeEskul?.id),
     staleTime: 30 * 1000,
   });
@@ -258,11 +260,11 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   const saveMutation = useMutation({
     mutationFn: (nextPositions: EskulPengurusPosition[]) => {
       if (!activeEskul) throw new Error('Ekstrakurikuler belum dipilih');
-      return jenisKegiatanMasterApi.updateStrukturOrganisasi(activeEskul.id, nextPositions);
+      return jenisKegiatanMasterApi.updateStrukturOrganisasi(activeEskul.id, nextPositions, tahunPelajaranId);
     },
     onSuccess: async () => {
       toast.success(`Struktur organisasi ${activeEskul?.nama || 'eskul'} berhasil disimpan`);
-      await queryClient.invalidateQueries({ queryKey: ['eskul-struktur-organisasi', activeEskul?.id] });
+      await queryClient.invalidateQueries({ queryKey: ['eskul-struktur-organisasi', activeEskul?.id, tahunPelajaranId] });
       setEditingPos(null);
     },
     onError: (err: any) => {

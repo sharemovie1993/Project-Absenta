@@ -50,11 +50,16 @@ export const anggotaKegiatanEskulService = {
    * Ambil daftar siswa akademik aktif untuk digunakan sebagai picker tambah anggota.
    * Filter berdasarkan tahun_pelajaran aktif saja.
    */
-  async getSiswaAkademikList(tenantId: string, search?: string, kelasId?: string) {
-    const activeTp = await prisma.tahunPelajaran.findFirst({
-      where: { tenant_id: tenantId, is_active: true }
-    });
-    if (!activeTp) return [];
+  async getSiswaAkademikList(tenantId: string, search?: string, kelasId?: string, tahunPelajaranId?: string) {
+    let targetTpId = tahunPelajaranId || '';
+    if (!targetTpId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+      if (!activeTp) return [];
+      targetTpId = activeTp.id;
+    }
 
     const siswaFilter: any = { tenant_id: tenantId };
     if (search) {
@@ -67,7 +72,7 @@ export const anggotaKegiatanEskulService = {
     const rows = await prisma.siswaAkademik.findMany({
       where: {
         siswa: siswaFilter,
-        tahun_pelajaran_id: activeTp.id,
+        tahun_pelajaran_id: targetTpId,
         status: 'AKTIF' as any,
         ...(kelasId ? { kelas_id: kelasId } : {}),
       },
@@ -175,7 +180,7 @@ export const anggotaKegiatanEskulService = {
     }
   },
 
-  async getMembers(tenantId: string, jenisKegiatanId: string) {
+  async getMembers(tenantId: string, jenisKegiatanId: string, tahunPelajaranId?: string) {
     // Auto-sync any student biodata choices into AnggotaKegiatanEskul table
     await this.syncSiswaBiodataEskul(tenantId);
 
@@ -184,6 +189,7 @@ export const anggotaKegiatanEskulService = {
       where: {
         tenant_id: tenantId,
         ...(isAll ? {} : { jenis_kegiatan_id: jenisKegiatanId }),
+        ...(tahunPelajaranId ? { SiswaAkademik: { tahun_pelajaran_id: tahunPelajaranId } } : {}),
       },
       include: {
         SiswaAkademik: {

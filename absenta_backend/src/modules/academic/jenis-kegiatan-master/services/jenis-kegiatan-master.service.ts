@@ -287,9 +287,9 @@ export class JenisKegiatanMasterService {
   }
 
   /**
-   * Ambil Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler
+   * Ambil Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler per Tahun Pelajaran
    */
-  async getStrukturOrganisasi(id: string, tenantId: string) {
+  async getStrukturOrganisasi(id: string, tenantId: string, tahunPelajaranId?: string) {
     const item = await prisma.jenisKegiatanMaster.findFirst({
       where: { id, tenant_id: tenantId },
       select: {
@@ -303,13 +303,31 @@ export class JenisKegiatanMasterService {
     })
     if (!item) throw new Error('Ekstrakurikuler tidak ditemukan')
     const raw = (item.struktur_organisasi_json as any) || null
+    const byTp = raw?.by_tp && typeof raw.by_tp === 'object' ? raw.by_tp : null
+
+    let resolvedPositions: any[] | null = null
+    let resolvedUpdatedAt: string | null = raw?.updated_at || null
+
+    if (tahunPelajaranId && byTp) {
+      const tpEntry = byTp[tahunPelajaranId]
+      if (tpEntry && Array.isArray(tpEntry.positions)) {
+        resolvedPositions = tpEntry.positions
+        resolvedUpdatedAt = tpEntry.updated_at || resolvedUpdatedAt
+      } else {
+        resolvedPositions = null
+      }
+    } else if (Array.isArray(raw?.positions)) {
+      resolvedPositions = raw.positions
+    }
+
     return {
       jenis_kegiatan_id: item.id,
       nama: item.nama,
       tipe: item.tipe,
+      tahun_pelajaran_id: tahunPelajaranId || null,
       jurusan: item.Jurusan || null,
-      positions: Array.isArray(raw?.positions) ? raw.positions : null,
-      updated_at: raw?.updated_at || null,
+      positions: resolvedPositions,
+      updated_at: resolvedUpdatedAt,
     }
   }
 
@@ -382,14 +400,43 @@ export class JenisKegiatanMasterService {
     id: string,
     tenantId: string,
     positions: any[],
-    currentUser?: any
+    currentUser?: any,
+    tahunPelajaranId?: string
   ) {
     const item = await this.assertCanManageEskul(id, tenantId, currentUser)
+    const existingRow = await prisma.jenisKegiatanMaster.findFirst({
+      where: { id, tenant_id: tenantId },
+      select: { struktur_organisasi_json: true },
+    })
+
+    let targetTpId = tahunPelajaranId || null
+    if (!targetTpId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      })
+      targetTpId = activeTp?.id || null
+    }
+
+    const nowIso = new Date().toISOString()
+    const updatedBy = currentUser?.id || currentUser?.userId || null
+    const prevRaw = ((existingRow?.struktur_organisasi_json as any) || {}) as Record<string, any>
+    const prevByTp = prevRaw.by_tp && typeof prevRaw.by_tp === 'object' ? { ...prevRaw.by_tp } : {}
+
+    if (targetTpId) {
+      prevByTp[targetTpId] = {
+        positions,
+        updated_at: nowIso,
+        updated_by_user_id: updatedBy,
+      }
+    }
 
     const payload = {
+      ...prevRaw,
+      by_tp: prevByTp,
       positions,
-      updated_at: new Date().toISOString(),
-      updated_by_user_id: currentUser?.id || currentUser?.userId || null,
+      updated_at: nowIso,
+      updated_by_user_id: updatedBy,
     }
 
     await prisma.jenisKegiatanMaster.update({
@@ -402,8 +449,9 @@ export class JenisKegiatanMasterService {
     return {
       jenis_kegiatan_id: item.id,
       nama: item.nama,
+      tahun_pelajaran_id: targetTpId,
       positions,
-      updated_at: payload.updated_at,
+      updated_at: nowIso,
     }
   }
 

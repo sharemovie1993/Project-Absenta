@@ -16,9 +16,18 @@ export interface GuruPickerItem {
   nama_guru: string;
 }
 
-export async function getPembinaKegiatanEskul(jenisKegiatanId: string = 'ALL'): Promise<PembinaKegiatanEskulItem[]> {
+export async function getPembinaKegiatanEskul(
+  jenisKegiatanId: string = 'ALL',
+  tahunPelajaranId?: string
+): Promise<PembinaKegiatanEskulItem[]> {
   const targetId = jenisKegiatanId || 'ALL';
-  const res = await requestWithFallback<{ success: boolean; data: PembinaKegiatanEskulItem[] }>('get', `/attendance/pembina-kegiatan-eskul/${targetId}`);
+  const params: Record<string, string> = {};
+  if (tahunPelajaranId) params.tahun_pelajaran_id = tahunPelajaranId;
+  const res = await requestWithFallback<{ success: boolean; data: PembinaKegiatanEskulItem[] }>(
+    'get',
+    `/attendance/pembina-kegiatan-eskul/${targetId}`,
+    { params }
+  );
   return res.data ?? [];
 }
 
@@ -29,9 +38,16 @@ export async function getGuruPickerList(search?: string): Promise<GuruPickerItem
   return res.data ?? [];
 }
 
-export async function addPembinaKegiatanEskul(jenisKegiatanId: string, guruIds: string[]): Promise<void> {
+export async function addPembinaKegiatanEskul(
+  jenisKegiatanId: string,
+  guruIds: string[],
+  tahunPelajaranId?: string
+): Promise<void> {
   await requestWithFallback<void>('post', `/attendance/pembina-kegiatan-eskul/${jenisKegiatanId}/add`, {
-    data: { guru_ids: guruIds }
+    data: {
+      guru_ids: guruIds,
+      ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+    }
   });
 }
 

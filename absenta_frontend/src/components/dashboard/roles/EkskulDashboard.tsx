@@ -124,20 +124,22 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const tpTahun = academicFilter.activeTpYear?.tahun || '';
   const semesterNama = academicFilter.activeSemester?.nama || '';
 
-  // Data Queries
+  const activeTpId = academicFilter.values.tahunPelajaranId || undefined;
+
+  // Data Queries (terikat Konteks Akademik tahunPelajaranId dari AcademicFilterToolbar)
   const { data: eskulListRes, refetch: refetchEskulList } = useQuery({
     queryKey: ['jenis-kegiatan-master-all'],
     queryFn: () => jenisKegiatanMasterApi.getAll({ limit: 200 }),
   });
 
   const { data: anggotaRes, refetch: refetchAnggota } = useQuery({
-    queryKey: ['anggota-kegiatan-eskul-summary'],
-    queryFn: () => getAnggotaKegiatanEskul('ALL'),
+    queryKey: ['anggota-kegiatan-eskul-summary', activeTpId],
+    queryFn: () => getAnggotaKegiatanEskul('ALL', activeTpId),
   });
 
   const { data: pembinaRes, refetch: refetchPembina } = useQuery({
-    queryKey: ['pembina-kegiatan-eskul-summary'],
-    queryFn: () => getPembinaKegiatanEskul('ALL'),
+    queryKey: ['pembina-kegiatan-eskul-summary', activeTpId],
+    queryFn: () => getPembinaKegiatanEskul('ALL', activeTpId),
   });
 
   const { data: jadwalRes, refetch: refetchJadwal } = useQuery({
@@ -457,6 +459,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   eskulList={normalizedData.rawEskul}
                   anggotaList={normalizedData.rawAnggota}
                   pembinaList={normalizedData.rawPembina}
+                  tahunPelajaranId={activeTpId}
                   tpTahun={tpTahun}
                 />
               </div>
@@ -485,7 +488,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                 aria-hidden={activeTab !== 'anggota'}
                 className={cn('w-full min-w-0', activeTab === 'anggota' ? 'block' : 'hidden')}
               >
-                <EkskulAnggotaTab />
+                <EkskulAnggotaTab tahunPelajaranId={activeTpId} />
               </div>
             )}
 

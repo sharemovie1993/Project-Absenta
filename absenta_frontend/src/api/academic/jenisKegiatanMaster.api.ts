@@ -142,14 +142,22 @@ export const jenisKegiatanMasterApi = {
   generateJurusanEskul: async (items: Array<{ jurusan_id: string; nama: string }>): Promise<{ success: boolean; message: string; data: { created: JenisKegiatanMaster[]; skipped: string[] } }> => {
     return requestWithFallback('post', '/academic/jenis-kegiatan-master/generate-jurusan', { data: { items } });
   },
-  getStrukturOrganisasi: async (id: string): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
+  getStrukturOrganisasi: async (id: string, tahunPelajaranId?: string): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
     return requestWithFallback('get', `/academic/jenis-kegiatan-master/${id}/struktur-organisasi`, {
+      params: tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined,
       headers: { 'X-Skip-403-Redirect': 'true' }
     });
   },
-  updateStrukturOrganisasi: async (id: string, positions: EskulPengurusPosition[]): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
+  updateStrukturOrganisasi: async (
+    id: string,
+    positions: EskulPengurusPosition[],
+    tahunPelajaranId?: string
+  ): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
     return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/struktur-organisasi`, {
-      data: { positions },
+      data: {
+        positions,
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+      },
     });
   },
   // Jurnal Latihan & Dokumentasi per Eskul
