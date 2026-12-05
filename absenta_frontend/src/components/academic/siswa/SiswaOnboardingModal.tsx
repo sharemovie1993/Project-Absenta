@@ -1817,16 +1817,16 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                 </div>
               </div>
 
-              {/* 5. ALAMAT JALAN / KAMPUNG / PATOKAN RUMAH & DUSUN */}
+              {/* 5. NAMA KAMPUNG */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  5. Alamat Jalan / Kampung / Patokan Rumah
+                  5. Nama Kampung
                 </label>
                 <textarea
                   rows={2}
                   value={formData.alamat}
                   onChange={e => setFormData({ ...formData, alamat: formatAutoCapitalize(e.target.value) })}
-                  placeholder="Contoh: Kp. Cihampelas No. 11 atau Jl. Merdeka No. 45..."
+                  placeholder="Contoh: Kp. Cibogo Girang..."
                   className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all resize-none"
                 />
               </div>
