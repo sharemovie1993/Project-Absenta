@@ -28,6 +28,7 @@ import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { syncStrukturCache } from '@/helpers/strukturQuerySync';
+import { useAuthStore } from '@/store/authStore';
 
 // Modular Lazy Loaded Modals
 const MethodChoiceModal = lazy(() => import('@/components/attendance/eskul/MethodChoiceModal').then(m => ({ default: m.MethodChoiceModal })));
@@ -50,6 +51,17 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const { user } = useAuthStore();
+
+  const roleName = String((user as any)?.role?.name || (user as any)?.roleName || '').toUpperCase();
+  const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || null;
+  const orgPositions: string[] = Array.isArray((user as any)?.organizational_assignments)
+    ? (user as any).organizational_assignments.map((a: any) => String(a?.position?.code || a?.code || '').toUpperCase())
+    : [];
+  const isPrivilegedManager =
+    ['ADMIN', 'SUPERADMIN', 'KEPALA_SEKOLAH', 'KESISWAAN', 'KURIKULUM', 'WAKIL_KURIKULUM'].includes(roleName) ||
+    orgPositions.includes('KESISWAAN') ||
+    orgPositions.includes('KURIKULUM');
 
   // -- Tab Selector ('ANGGOTA' | 'PEMBINA')
   const [activeTab, setActiveTab] = useState<'ANGGOTA' | 'PEMBINA'>('ANGGOTA');
@@ -95,8 +107,44 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
     staleTime: 5 * 60 * 1000,
   });
 
-  const eskulList = eskulQuery.data || [];
+  const allEskulList = eskulQuery.data || [];
   const loadingEskul = eskulQuery.isLoading;
+
+  // Query pembina selalu aktif untuk menentukan scope isolasi Pembina Eskul
+  const allPembinaScopeQuery = useQuery({
+    queryKey: ['eskul-members-pembinas-global', 'PEMBINA'],
+    queryFn: () => getPembinaKegiatanEskul('ALL'),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const myAssignedEskulIds = useMemo(() => {
+    const ids = new Set<string>();
+    const pembinaRows = allPembinaScopeQuery.data || [];
+    if (currentGuruId) {
+      pembinaRows.forEach((p: any) => {
+        if (p.guru_id === currentGuruId) {
+          const eid = p.jenis_kegiatan_id || p.eskul_id;
+          if (eid) ids.add(String(eid));
+        }
+      });
+    }
+    if (Array.isArray((user as any)?.organizational_assignments)) {
+      (user as any).organizational_assignments.forEach((a: any) => {
+        if (String(a?.position?.code || '').toUpperCase() === 'PEMBINA_ESKUL' && a?.jenis_kegiatan_id) {
+          ids.add(String(a.jenis_kegiatan_id));
+        }
+      });
+    }
+    return ids;
+  }, [allPembinaScopeQuery.data, currentGuruId, user]);
+
+  // Isolasi ketat: Guru Pembina Eskul HANYA melihat & mengelola eskul yang dibinanya
+  const isScopedToPembina = !isPrivilegedManager && myAssignedEskulIds.size > 0;
+
+  const eskulList = useMemo(() => {
+    if (!isScopedToPembina) return allEskulList;
+    return allEskulList.filter((e) => myAssignedEskulIds.has(e.id));
+  }, [allEskulList, isScopedToPembina, myAssignedEskulIds]);
 
   // -- Kelas Query
   const kelasQuery = useQuery({
@@ -126,8 +174,19 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
     staleTime: 5 * 60 * 1000,
   });
 
-  const members = globalDataQuery.data?.members || [];
-  const pembinas = globalDataQuery.data?.pembinas || [];
+  const rawMembers = globalDataQuery.data?.members || [];
+  const rawPembinas = activeTab === 'PEMBINA' ? (globalDataQuery.data?.pembinas || allPembinaScopeQuery.data || []) : (allPembinaScopeQuery.data || []);
+
+  const members = useMemo(() => {
+    if (!isScopedToPembina) return rawMembers;
+    return rawMembers.filter((m: any) => myAssignedEskulIds.has(String(m.jenis_kegiatan_id || m.eskul_id || '')));
+  }, [rawMembers, isScopedToPembina, myAssignedEskulIds]);
+
+  const pembinas = useMemo(() => {
+    if (!isScopedToPembina) return rawPembinas;
+    return rawPembinas.filter((p: any) => myAssignedEskulIds.has(String(p.jenis_kegiatan_id || p.eskul_id || '')));
+  }, [rawPembinas, isScopedToPembina, myAssignedEskulIds]);
+
   const loadingData = globalDataQuery.isLoading;
 
   // -- Pickers Query

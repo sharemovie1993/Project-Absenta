@@ -23,6 +23,7 @@ import { getPembinaKegiatanEskul } from '@/api/attendance/pembinaKegiatanEskul.a
 import { getJadwalKegiatan } from '@/api/attendance/jadwalKegiatan.api';
 import { raporApi } from '@/api/rapor.api';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
+import { useAuthStore } from '@/store/authStore';
 import toast from 'react-hot-toast';
 
 // Types & Skeletons
@@ -55,6 +56,7 @@ export interface EkskulDashboardProps {
 export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
@@ -163,24 +165,69 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       : Array.isArray(eskulListRes)
         ? (eskulListRes as any)
         : [];
-    const rawEskul = rawEskulAll.filter((e: any) => e.tipe === 'ESKUL' && e.aktif);
-    const rawAnggota = Array.isArray(anggotaRes)
+    const activeEskuls = rawEskulAll.filter((e: any) => e.tipe === 'ESKUL' && e.aktif);
+    const allAnggota = Array.isArray(anggotaRes)
       ? anggotaRes
       : Array.isArray((anggotaRes as any)?.data)
         ? (anggotaRes as any).data
         : [];
-    const rawPembina = Array.isArray(pembinaRes)
+    const allPembina = Array.isArray(pembinaRes)
       ? pembinaRes
       : Array.isArray((pembinaRes as any)?.data)
         ? (pembinaRes as any).data
         : [];
-    const rawJadwal = Array.isArray(jadwalRes?.data)
+    const allJadwal = Array.isArray(jadwalRes?.data)
       ? jadwalRes.data
       : Array.isArray(jadwalRes)
         ? (jadwalRes as any)
         : [];
+
+    // Isolasi per Pembina Eskul: jika login sebagai Guru Pembina non-Admin/Kesiswaan,
+    // hanya hitung & tampilkan eskul binaannya di Beranda dan seluruh tab.
+    const roleName = String((user as any)?.role?.name || (user as any)?.roleName || '').toUpperCase();
+    const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || null;
+    const orgPositions: string[] = Array.isArray((user as any)?.organizational_assignments)
+      ? (user as any).organizational_assignments.map((a: any) => String(a?.position?.code || a?.code || '').toUpperCase())
+      : [];
+    const isPrivileged =
+      ['ADMIN', 'SUPERADMIN', 'KEPALA_SEKOLAH', 'KESISWAAN', 'KURIKULUM', 'WAKIL_KURIKULUM'].includes(roleName) ||
+      orgPositions.includes('KESISWAAN') ||
+      orgPositions.includes('KURIKULUM');
+
+    const myEskulIds = new Set<string>();
+    if (!isPrivileged) {
+      if (currentGuruId) {
+        allPembina.forEach((p: any) => {
+          if (p.guru_id === currentGuruId) {
+            const eid = p.jenis_kegiatan_id || p.eskul_id;
+            if (eid) myEskulIds.add(String(eid));
+          }
+        });
+      }
+      if (Array.isArray((user as any)?.organizational_assignments)) {
+        (user as any).organizational_assignments.forEach((a: any) => {
+          if (String(a?.position?.code || '').toUpperCase() === 'PEMBINA_ESKUL' && a?.jenis_kegiatan_id) {
+            myEskulIds.add(String(a.jenis_kegiatan_id));
+          }
+        });
+      }
+    }
+
+    const shouldScope = !isPrivileged && myEskulIds.size > 0;
+    const rawEskul = shouldScope ? activeEskuls.filter((e: any) => myEskulIds.has(e.id)) : activeEskuls;
+    const scopedNames = new Set(rawEskul.map((e: any) => String(e.nama || '').toLowerCase().trim()));
+    const rawAnggota = shouldScope
+      ? allAnggota.filter((a: any) => myEskulIds.has(String(a.jenis_kegiatan_id || a.eskul_id || '')))
+      : allAnggota;
+    const rawPembina = shouldScope
+      ? allPembina.filter((p: any) => myEskulIds.has(String(p.jenis_kegiatan_id || p.eskul_id || '')))
+      : allPembina;
+    const rawJadwal = shouldScope
+      ? allJadwal.filter((j: any) => scopedNames.has(String(j.nama || '').toLowerCase().trim()))
+      : allJadwal;
+
     return { rawEskul, rawAnggota, rawPembina, rawJadwal };
-  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes]);
+  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes, user]);
 
   // Compute Stats
   const stats: EkskulStats = useMemo(() => {
