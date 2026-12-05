@@ -46,28 +46,28 @@ export async function jadwalKegiatanRoutes(fastify: any) {
 
   fastify.get('/:id', {
     preHandler: [
-      requireCapability(['attendance.schedules.view.list', 'academic.schedules.view.list']),
+      requireCapability(['attendance.schedules.view.list', 'academic.schedules.view.list', 'kesiswaan.schedules.view.list']),
       determineDataScope()
     ]
   }, jadwalKegiatanController.getDetail);
 
   fastify.post('/', {
     preHandler: [
-      requireCapability(['attendance.schedules.create', 'academic.schedules.create']),
+      requireCapability(['attendance.schedules.create', 'academic.schedules.create', 'kesiswaan.schedules.create', 'attendance.schedules.manage']),
       determineDataScope()
     ]
   }, jadwalKegiatanController.create);
 
   fastify.put('/:id', {
     preHandler: [
-      requireCapability(['attendance.schedules.update', 'academic.schedules.update']),
+      requireCapability(['attendance.schedules.update', 'academic.schedules.update', 'kesiswaan.schedules.update', 'attendance.schedules.manage']),
       determineDataScope()
     ]
   }, jadwalKegiatanController.update);
 
   fastify.delete('/:id', {
     preHandler: [
-      requireCapability(['attendance.schedules.delete', 'academic.schedules.delete']),
+      requireCapability(['attendance.schedules.delete', 'academic.schedules.delete', 'kesiswaan.schedules.delete', 'attendance.schedules.manage']),
       determineDataScope()
     ]
   }, jadwalKegiatanController.delete);
