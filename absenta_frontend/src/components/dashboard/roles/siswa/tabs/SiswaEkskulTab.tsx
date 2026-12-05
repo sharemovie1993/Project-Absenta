@@ -16,7 +16,7 @@ import {
 import { useAuthStore } from '@/store/authStore';
 import { getAnggotaKegiatanEskul, type AnggotaKegiatanEskulItem } from '@/api/attendance/anggotaKegiatanEskul.api';
 import { getPembinaKegiatanEskul, type PembinaKegiatanEskulItem } from '@/api/attendance/pembinaKegiatanEskul.api';
-import { jenisKegiatanMasterApi, type JenisKegiatanMasterItem } from '@/api/academic/jenisKegiatanMaster.api';
+import { jenisKegiatanMasterApi, type JenisKegiatanMaster } from '@/api/academic/jenisKegiatanMaster.api';
 import { getJadwalKegiatan, type JadwalKegiatanItem } from '@/api/attendance/jadwalKegiatan.api';
 import { EskulWorkspaceHub } from '../../ekskul/components/EskulWorkspaceHub';
 import { Loader } from '@/components/ui';
@@ -72,20 +72,22 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: eskulMasters = [], isLoading: loadingMasters } = useQuery({
+  const { data: eskulMasters = [], isLoading: loadingMasters } = useQuery<JenisKegiatanMaster[]>({
     queryKey: ['siswa-ekskul-masters'],
     queryFn: async () => {
-      const all = await jenisKegiatanMasterApi.getAll();
-      return (all || []).filter((item: JenisKegiatanMasterItem) => item.kategori === 'ESKUL');
+      const res: any = await jenisKegiatanMasterApi.getAll({ limit: 200 });
+      const rows: JenisKegiatanMaster[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      return rows.filter((item) => item.tipe === 'ESKUL' && item.aktif);
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: jadwalList = [], isLoading: loadingJadwal } = useQuery({
+  const { data: jadwalList = [], isLoading: loadingJadwal } = useQuery<JadwalKegiatanItem[]>({
     queryKey: ['siswa-ekskul-jadwal-all'],
     queryFn: async () => {
-      const res = await getJadwalKegiatan({ aktif: true });
-      return (res || []).filter((j: JadwalKegiatanItem) => j.kategori === 'ESKUL');
+      const res: any = await getJadwalKegiatan({ aktif: true });
+      const rows: JadwalKegiatanItem[] = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      return rows.filter((j: any) => String(j.jenis_kegiatan || j.kategori || '').toUpperCase() === 'ESKUL');
     },
     staleTime: 5 * 60 * 1000,
   });
@@ -117,17 +119,25 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
     const enrolledMap = new Map<string, EnrolledEskulInfo>();
 
     // Tambahkan dari membership
-    myMemberships.forEach((m) => {
-      const eskulKey = (m.eskul_id || m.eskul_nama || 'unknown').toLowerCase();
+    myMemberships.forEach((m: any) => {
+      const mEskulId = m.jenis_kegiatan_id || m.eskul_id;
+      const mEskulNama = m.nama_kegiatan || m.eskul_nama;
+      const eskulKey = String(mEskulId || mEskulNama || 'unknown').toLowerCase();
       if (!enrolledMap.has(eskulKey)) {
-        const master = eskulMasters.find((mas) => mas.id === m.eskul_id || mas.nama.toLowerCase() === (m.eskul_nama || '').toLowerCase());
-        const eskulNama = m.eskul_nama || master?.nama || 'Ekstrakurikuler';
-        const eskulId = m.eskul_id || master?.id || eskulKey;
+        const master = eskulMasters.find(
+          (mas) => mas.id === mEskulId || mas.nama.toLowerCase() === String(mEskulNama || '').toLowerCase()
+        );
+        const eskulNama = mEskulNama || master?.nama || 'Ekstrakurikuler';
+        const eskulId = mEskulId || master?.id || eskulKey;
 
         // Ambil pembina untuk eskul ini
         const pembinas = pembinaList
-          .filter((p) => p.jenis_kegiatan_id === eskulId || (p.eskul_nama && p.eskul_nama.toLowerCase() === eskulNama.toLowerCase()))
-          .map((p) => ({
+          .filter((p: any) => {
+            const pId = p.jenis_kegiatan_id || p.eskul_id;
+            const pNama = p.nama_kegiatan || p.eskul_nama;
+            return pId === eskulId || (pNama && pNama.toLowerCase() === eskulNama.toLowerCase());
+          })
+          .map((p: any) => ({
             id: p.id,
             nama_guru: p.nama_guru || p.guru?.nama || 'Guru Pembina',
             nip: p.nip || p.guru?.nip,
@@ -136,19 +146,20 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
 
         // Ambil jadwal untuk eskul ini
         const jadwals = jadwalList.filter(
-          (j) => j.jenis_kegiatan_id === eskulId || j.nama.toLowerCase().includes(eskulNama.toLowerCase())
+          (j: any) => j.jenis_kegiatan_id === eskulId || j.nama.toLowerCase().includes(eskulNama.toLowerCase())
         );
 
         // Ambil sesama anggota eskul ini
-        const groupMembers = anggotaList.filter(
-          (item) => (item.eskul_id && item.eskul_id === eskulId) || (item.eskul_nama && item.eskul_nama.toLowerCase() === eskulNama.toLowerCase())
-        );
+        const groupMembers = anggotaList.filter((item: any) => {
+          const itemId = item.jenis_kegiatan_id || item.eskul_id;
+          const itemNama = item.nama_kegiatan || item.eskul_nama;
+          return (itemId && itemId === eskulId) || (itemNama && itemNama.toLowerCase() === eskulNama.toLowerCase());
+        });
 
         enrolledMap.set(eskulKey, {
           id: eskulId,
           nama: eskulNama,
-          kategori: master?.tipe || 'Ekstrakurikuler Pilihan',
-          deskripsi: master?.deskripsi,
+          kategori: master?.Jurusan?.kode ? `Eskul Binaan ${master.Jurusan.kode}` : 'Ekstrakurikuler Pilihan',
           pembinaList: pembinas,
           jadwalList: jadwals,
           members: groupMembers,
@@ -163,8 +174,12 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
       const masNameKey = mas.nama.trim().toLowerCase();
       if (profileEskulNames.has(masNameKey) && !enrolledMap.has(masKey) && !enrolledMap.has(masNameKey)) {
         const pembinas = pembinaList
-          .filter((p) => p.jenis_kegiatan_id === mas.id || (p.eskul_nama && p.eskul_nama.toLowerCase() === mas.nama.toLowerCase()))
-          .map((p) => ({
+          .filter((p: any) => {
+            const pId = p.jenis_kegiatan_id || p.eskul_id;
+            const pNama = p.nama_kegiatan || p.eskul_nama;
+            return pId === mas.id || (pNama && pNama.toLowerCase() === mas.nama.toLowerCase());
+          })
+          .map((p: any) => ({
             id: p.id,
             nama_guru: p.nama_guru || p.guru?.nama || 'Guru Pembina',
             nip: p.nip || p.guru?.nip,
@@ -172,18 +187,19 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
           }));
 
         const jadwals = jadwalList.filter(
-          (j) => j.jenis_kegiatan_id === mas.id || j.nama.toLowerCase().includes(mas.nama.toLowerCase())
+          (j: any) => j.jenis_kegiatan_id === mas.id || j.nama.toLowerCase().includes(mas.nama.toLowerCase())
         );
 
-        const groupMembers = anggotaList.filter(
-          (item) => (item.eskul_id && item.eskul_id === mas.id) || (item.eskul_nama && item.eskul_nama.toLowerCase() === mas.nama.toLowerCase())
-        );
+        const groupMembers = anggotaList.filter((item: any) => {
+          const itemId = item.jenis_kegiatan_id || item.eskul_id;
+          const itemNama = item.nama_kegiatan || item.eskul_nama;
+          return (itemId && itemId === mas.id) || (itemNama && itemNama.toLowerCase() === mas.nama.toLowerCase());
+        });
 
         enrolledMap.set(masKey, {
           id: mas.id,
           nama: mas.nama,
-          kategori: mas.tipe || 'Ekstrakurikuler Pilihan',
-          deskripsi: mas.deskripsi,
+          kategori: mas.Jurusan?.kode ? `Eskul Binaan ${mas.Jurusan.kode}` : 'Ekstrakurikuler Pilihan',
           pembinaList: pembinas,
           jadwalList: jadwals,
           members: groupMembers,
@@ -198,6 +214,35 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
   // Handle fallback jika selected index di luar batas
   const safeIndex = selectedEskulIndex < enrolledEskuls.length ? selectedEskulIndex : 0;
   const activeEskul = enrolledEskuls[safeIndex];
+
+  // 3. Fetch live Struktur Organisasi, Program Kerja & Jurnal/Galeri untuk eskul aktif siswa
+  const { data: strukturRes } = useQuery({
+    queryKey: ['siswa-eskul-struktur', activeEskul?.id],
+    queryFn: () => (activeEskul?.id ? jenisKegiatanMasterApi.getStrukturOrganisasi(activeEskul.id) : Promise.resolve(null)),
+    enabled: Boolean(activeEskul?.id),
+    staleTime: 60 * 1000,
+  });
+
+  const { data: prokerRes } = useQuery({
+    queryKey: ['siswa-eskul-proker', activeEskul?.id],
+    queryFn: () => (activeEskul?.id ? jenisKegiatanMasterApi.listProker(activeEskul.id) : Promise.resolve({ success: true, data: [] })),
+    enabled: Boolean(activeEskul?.id),
+    staleTime: 60 * 1000,
+  });
+
+  const { data: jurnalRes } = useQuery({
+    queryKey: ['siswa-eskul-jurnal', activeEskul?.id],
+    queryFn: () => (activeEskul?.id ? jenisKegiatanMasterApi.listJurnal(activeEskul.id) : Promise.resolve({ success: true, data: [] })),
+    enabled: Boolean(activeEskul?.id),
+    staleTime: 60 * 1000,
+  });
+
+  const liveStrukturPositions = strukturRes?.data?.positions || [];
+  const liveProkerList = useMemo(
+    () => (prokerRes?.data || []).filter((p) => p.tampil_di_siswa !== false),
+    [prokerRes]
+  );
+  const liveJurnalList = useMemo(() => jurnalRes?.data || [], [jurnalRes]);
 
   if (isLoading) {
     return (
@@ -314,14 +359,17 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
           eskulKategori={activeEskul.kategori}
           pembinaList={activeEskul.pembinaList}
           jadwalList={activeEskul.jadwalList}
-          members={activeEskul.members.map((m) => ({
+          members={activeEskul.members.map((m: any) => ({
             id: m.id,
             nis: m.nis,
             nama_siswa: m.nama_siswa,
-            kelas: m.kelas,
+            kelas: m.nama_kelas || m.kelas || '-',
             joined_at: m.joined_at,
           }))}
           memberCount={activeEskul.memberCount}
+          strukturPositions={liveStrukturPositions}
+          prokerList={liveProkerList}
+          jurnalList={liveJurnalList}
           studentProfile={{
             id: studentProfile?.id || (user as any)?.siswa_id,
             nis: studentProfile?.nis || (user as any)?.username,

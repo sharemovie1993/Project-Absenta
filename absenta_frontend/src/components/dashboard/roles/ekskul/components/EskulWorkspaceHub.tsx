@@ -23,11 +23,20 @@ import {
   Check,
   ChevronRight,
   ExternalLink,
+  GitBranch,
+  BookOpen,
+  Image as ImageIcon,
+  MapPin,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui';
+import { Button, Modal } from '@/components/ui';
 import { toast } from 'react-hot-toast';
+import type {
+  EskulPengurusPosition,
+  EskulProkerItem,
+  EskulJurnalItem,
+} from '@/api/academic/jenisKegiatanMaster.api';
 
 export interface EskulWorkspaceHubProps {
   role: 'SISWA' | 'PEMBINA' | 'KESISWAAN';
@@ -69,11 +78,14 @@ export interface EskulWorkspaceHubProps {
     predikat?: 'A' | 'B' | 'C' | 'D';
     keterangan?: string;
   };
+  strukturPositions?: EskulPengurusPosition[];
+  prokerList?: EskulProkerItem[];
+  jurnalList?: EskulJurnalItem[];
   onOpenScheduleEdit?: () => void;
   className?: string;
 }
 
-export type EskulWorkspaceSubtab = 'mading' | 'jadwal' | 'kta' | 'nilai';
+export type EskulWorkspaceSubtab = 'mading' | 'struktur' | 'galeri' | 'jadwal' | 'kta' | 'nilai';
 
 const parseArray = (val: unknown): string[] => {
   if (!val) return [];
@@ -98,11 +110,15 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
   members = [],
   studentProfile,
   raporGrade,
+  strukturPositions = [],
+  prokerList = [],
+  jurnalList = [],
   onOpenScheduleEdit,
   className,
 }) => {
   const [activeSubtab, setActiveSubtab] = useState<EskulWorkspaceSubtab>('mading');
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; title: string; date: string } | null>(null);
 
   // Matched pembina for this eskul
   const currentPembinas = useMemo(() => {
@@ -130,25 +146,54 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
       .catch(() => {});
   }, [studentProfile, eskulNama]);
 
-  // Mock sample announcements (can be extended with live backend posts)
-  const announcements = useMemo(() => [
-    {
-      id: 'ann-1',
-      judul: `Persiapan Latihan Rutin ${eskulNama}`,
-      tanggal: 'Sabtu Ini',
-      penulis: currentPembinas[0]?.nama_guru || 'Pembina Eskul',
-      konten: `Dihimbau kepada seluruh anggota ${eskulNama} untuk hadir tepat waktu mengenakan seragam latihan resmi. Bawa perlengkapan pendukung masing-masing.`,
-      tag: 'PENTING',
-    },
-    {
-      id: 'ann-2',
-      judul: 'Pembaruan Silabus & Target Keterampilan Semester',
-      tanggal: 'Semester Berjalan',
-      penulis: currentPembinas[0]?.nama_guru || 'Tim Pembina',
-      konten: 'Target pembelajaran semester ini difokuskan pada penguasaan teknik dasar lanjutan, kekompakan tim, dan kesiapan seleksi perlombaan antar sekolah.',
-      tag: 'INFO',
-    },
-  ], [eskulNama, currentPembinas]);
+  const formatDateIndo = (iso?: string | null) => {
+    if (!iso) return '-';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '-';
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  // Live announcements & agenda dari Program Kerja (fallback sopan jika belum ada)
+  const announcements = useMemo(() => {
+    if (prokerList.length > 0) {
+      return prokerList.map((p) => ({
+        id: p.id,
+        judul: p.judul,
+        tanggal: formatDateIndo(p.tanggal_mulai),
+        penulis: p.penanggung_jawab || currentPembinas[0]?.nama_guru || 'Pembina Eskul',
+        konten: p.deskripsi || `Agenda ${p.kategori.replace('_', ' ')} ${eskulNama}${p.lokasi ? ` di ${p.lokasi}` : ''}.`,
+        tag: p.status === 'TERLAKSANA' ? 'TERLAKSANA' : p.status === 'BERJALAN' ? 'BERJALAN' : p.kategori.replace('_', ' '),
+      }));
+    }
+    return [
+      {
+        id: 'ann-default',
+        judul: `Latihan Rutin ${eskulNama}`,
+        tanggal: 'Semester Berjalan',
+        penulis: currentPembinas[0]?.nama_guru || 'Pembina Eskul',
+        konten: `Selamat datang di ruang kerja ${eskulNama}. Agenda dan program kerja terbaru dari Pembina akan otomatis tampil di sini.`,
+        tag: 'INFO',
+      },
+    ];
+  }, [prokerList, eskulNama, currentPembinas]);
+
+  const galleryPhotos = useMemo(() => {
+    const items: Array<{ url: string; title: string; date: string }> = [];
+    jurnalList.forEach((j) => {
+      (Array.isArray(j.foto_urls) ? j.foto_urls : []).forEach((url) => {
+        if (url) items.push({ url, title: j.materi, date: formatDateIndo(j.tanggal) });
+      });
+    });
+    prokerList.forEach((p) => {
+      if (p.foto_url) items.push({ url: p.foto_url, title: p.judul, date: formatDateIndo(p.tanggal_mulai) });
+    });
+    return items;
+  }, [jurnalList, prokerList]);
+
+  const pelatihPosition = useMemo(
+    () => strukturPositions.find((p) => p.category === 'PELATIH' || p.roleCode === 'PELATIH'),
+    [strukturPositions]
+  );
 
   // Sample competitions / achievements
   const achievements = useMemo(() => [
@@ -215,19 +260,19 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
             <div className="px-2 py-1">
               <span className="text-xs text-indigo-300 font-bold block">Anggota</span>
               <span className="text-base sm:text-lg font-black text-white">
-                {memberCount || members.length || 36}
+                {memberCount || members.length || 0}
               </span>
             </div>
             <div className="px-2 py-1 border-x border-white/10">
-              <span className="text-xs text-indigo-300 font-bold block">Jadwal</span>
+              <span className="text-xs text-indigo-300 font-bold block">Agenda</span>
               <span className="text-base sm:text-lg font-black text-white">
-                {currentSchedules.length > 0 ? `${parseArray(currentSchedules[0].hari).length} Hari` : '1x / Mgg'}
+                {prokerList.length}
               </span>
             </div>
             <div className="px-2 py-1">
-              <span className="text-xs text-indigo-300 font-bold block">Kehadiran</span>
+              <span className="text-xs text-indigo-300 font-bold block">Jurnal</span>
               <span className="text-base sm:text-lg font-black text-emerald-400">
-                {role === 'SISWA' ? '88%' : 'Aktif'}
+                {jurnalList.length} Sesi
               </span>
             </div>
           </div>
@@ -236,8 +281,10 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
         {/* Workspace Subtab Navigation Pills */}
         <div className="relative z-10 mt-6 pt-4 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
-            { id: 'mading', label: 'Beranda & Mading', icon: Megaphone },
-            { id: 'jadwal', label: 'Jadwal & Presensi', icon: Calendar },
+            { id: 'mading', label: 'Agenda & Info', icon: Megaphone },
+            { id: 'struktur', label: 'Struktur Pengurus', icon: GitBranch },
+            { id: 'galeri', label: 'Jurnal & Galeri', icon: BookOpen },
+            { id: 'jadwal', label: 'Jadwal Latihan', icon: Calendar },
             { id: 'kta', label: role === 'SISWA' ? 'KTA Digital Saya' : 'Daftar Anggota & KTA', icon: QrCode },
             { id: 'nilai', label: 'Rapor & Prestasi', icon: Award },
           ].map((tab) => {
@@ -327,13 +374,26 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
                         {p.nama_guru}
                       </h5>
                       <p className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                        NIP: {p.nip || '–'}
+                        Pembina • NIP: {p.nip || '–'}
                       </p>
                     </div>
                   </div>
                 ))
               ) : (
                 <p className="text-xs text-slate-400 italic">Belum ada pemetaan guru pembina.</p>
+              )}
+
+              {pelatihPosition && pelatihPosition.assignedStudentNames.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    {pelatihPosition.roleTitle}
+                  </span>
+                  {pelatihPosition.assignedStudentNames.map((nama, idx) => (
+                    <div key={idx} className="px-3 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60 text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {nama}
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -350,6 +410,144 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
               </ul>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── Subtab 1B: Struktur Organisasi Eskul (Read-Only Live dari Pembina) ── */}
+      {activeSubtab === 'struktur' && (
+        <div className="p-4 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-5">
+          <div className="text-center space-y-1">
+            <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+              Struktur Kepengurusan {eskulNama}
+            </span>
+          </div>
+
+          <div className="max-w-md mx-auto p-3.5 rounded-2xl border-2 border-rose-200 dark:border-rose-800 bg-rose-50/40 dark:bg-rose-950/30 text-center">
+            <p className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
+              Pembina Ekstrakurikuler
+            </p>
+            <p className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+              {currentPembinas.length > 0 ? currentPembinas.map((p) => p.nama_guru).join(' • ') : 'Belum ditetapkan'}
+            </p>
+          </div>
+
+          {pelatihPosition && pelatihPosition.assignedStudentNames.length > 0 && (
+            <div className="max-w-md mx-auto p-3 rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20 text-center">
+              <p className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                {pelatihPosition.roleTitle}
+              </p>
+              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5">
+                {pelatihPosition.assignedStudentNames.join(' • ')}
+              </p>
+            </div>
+          )}
+
+          {strukturPositions.filter((p) => p.category !== 'PELATIH' && p.roleCode !== 'PELATIH').length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-6">
+              Struktur kepengurusan siswa belum ditetapkan oleh Pembina {eskulNama}.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {strukturPositions
+                .filter((p) => p.category !== 'PELATIH' && p.roleCode !== 'PELATIH')
+                .map((pos) => (
+                  <div
+                    key={pos.id}
+                    className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-1.5"
+                  >
+                    <p className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      {pos.roleTitle}
+                    </p>
+                    {pos.assignedStudentIds.length > 0 ? (
+                      <div className="space-y-1">
+                        {pos.assignedStudentNames.map((nm, i) => (
+                          <p key={i} className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                            {nm}
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 italic">Belum ditentukan</p>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Subtab 1C: Jurnal Latihan & Galeri Dokumentasi ── */}
+      {activeSubtab === 'galeri' && (
+        <div className="space-y-4">
+          {galleryPhotos.length > 0 && (
+            <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                <ImageIcon size={14} className="text-rose-500" />
+                <span>Galeri Dokumentasi ({galleryPhotos.length} Foto)</span>
+              </h4>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                {galleryPhotos.map((ph, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setLightboxPhoto(ph)}
+                    className="group relative aspect-video rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 cursor-pointer text-left"
+                  >
+                    <img src={ph.url} alt={ph.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2 text-white">
+                      <p className="text-[10px] font-bold line-clamp-1">{ph.title}</p>
+                      <p className="text-[9px] text-white/80">{ph.date}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <BookOpen size={14} className="text-indigo-500" />
+              <span>Riwayat Jurnal Latihan ({jurnalList.length} Pertemuan)</span>
+            </h4>
+            {jurnalList.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-6">
+                Belum ada catatan jurnal latihan dari Pembina {eskulNama}.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {jurnalList.map((j) => (
+                  <div key={j.id} className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400">
+                        {formatDateIndo(j.tanggal)}
+                      </span>
+                      <div className="flex items-center gap-2 text-[10px] text-slate-500 font-semibold">
+                        <span>{j.jumlah_hadir} Peserta Hadir</span>
+                        {j.lokasi && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <MapPin size={10} /> {j.lokasi}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <h5 className="text-xs font-extrabold text-slate-900 dark:text-white">{j.materi}</h5>
+                    {j.ringkasan && <p className="text-[11px] text-slate-600 dark:text-slate-300">{j.ringkasan}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <Modal
+            isOpen={Boolean(lightboxPhoto)}
+            onClose={() => setLightboxPhoto(null)}
+            title={lightboxPhoto ? `${lightboxPhoto.title} (${lightboxPhoto.date})` : ''}
+            size="lg"
+          >
+            {lightboxPhoto && (
+              <img src={lightboxPhoto.url} alt={lightboxPhoto.title} className="w-full max-h-[70vh] object-contain rounded-xl bg-slate-950" />
+            )}
+          </Modal>
         </div>
       )}
 
