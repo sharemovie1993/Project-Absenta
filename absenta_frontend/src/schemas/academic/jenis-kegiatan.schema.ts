@@ -6,7 +6,8 @@ export const jenisKegiatanSchema = z.object({
     message: 'Pilih tipe kegiatan yang valid'
   }),
   urutan: z.coerce.number().optional(),
-  aktif: z.boolean().default(true)
+  aktif: z.boolean().default(true),
+  jurusan_id: z.string().nullable().optional(),
 });
 
 export interface JenisKegiatanFormValues {
@@ -14,4 +15,5 @@ export interface JenisKegiatanFormValues {
   tipe: 'PEMBIASAAN' | 'KBM' | 'ESKUL';
   urutan?: number;
   aktif: boolean;
+  jurusan_id?: string | null;
 }

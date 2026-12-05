@@ -7,6 +7,13 @@ export interface JenisKegiatanMaster {
   tipe: string;
   urutan?: number;
   aktif: boolean;
+  jurusan_id?: string | null;
+  Jurusan?: {
+    id: string;
+    nama: string;
+    kode?: string | null;
+    singkatan?: string | null;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -34,6 +41,7 @@ export interface CreateJKMPayload {
   tipe: string;
   urutan?: number;
   aktif?: boolean;
+  jurusan_id?: string | null;
 }
 
 export interface UpdateJKMPayload {
@@ -41,10 +49,11 @@ export interface UpdateJKMPayload {
   tipe?: string;
   urutan?: number;
   aktif?: boolean;
+  jurusan_id?: string | null;
 }
 
 export const jenisKegiatanMasterApi = {
-  getAll: async (params?: { page?: number; limit?: number; search?: string }): Promise<PaginatedResponse<JenisKegiatanMaster>> => {
+  getAll: async (params?: { page?: number; limit?: number; search?: string; tipe?: string; jurusan_id?: string }): Promise<PaginatedResponse<JenisKegiatanMaster>> => {
     return requestWithFallback<PaginatedResponse<JenisKegiatanMaster>>(
       'get',
       '/academic/jenis-kegiatan-master',
@@ -65,6 +74,12 @@ export const jenisKegiatanMasterApi = {
   },
   delete: async (id: string): Promise<{ success: boolean; message: string }> => {
     return requestWithFallback<{ success: boolean; message: string }>('delete', `/academic/jenis-kegiatan-master/${id}`);
-  }
+  },
+  syncDefaults: async (): Promise<{ success: boolean; message: string; data: { added: string[]; skipped: number } }> => {
+    return requestWithFallback('post', '/academic/jenis-kegiatan-master/sync-defaults', {});
+  },
+  generateJurusanEskul: async (items: Array<{ jurusan_id: string; nama: string }>): Promise<{ success: boolean; message: string; data: { created: JenisKegiatanMaster[]; skipped: string[] } }> => {
+    return requestWithFallback('post', '/academic/jenis-kegiatan-master/generate-jurusan', { data: { items } });
+  },
 };
 

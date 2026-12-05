@@ -1,6 +1,10 @@
 import { appLogger } from '@/utils/app-logger';
 import { JenisKegiatanMasterService, CreateJKMInput, UpdateJKMInput } from '../services/jenis-kegiatan-master.service';
-import { createJenisKegiatanMasterSchema, updateJenisKegiatanMasterSchema } from '../services/jenis-kegiatan-master.schema';
+import {
+  createJenisKegiatanMasterSchema,
+  updateJenisKegiatanMasterSchema,
+  generateJurusanEskulSchema,
+} from '../services/jenis-kegiatan-master.schema';
 
 const service = new JenisKegiatanMasterService()
 
@@ -24,7 +28,13 @@ export const jenisKegiatanMasterController = {
       const page = parseInt(request.query.page as string) || 1
       const limit = parseInt(request.query.limit as string) || 10
       const search = request.query.search as string
-      const result = await service.getAll(user.roleName, tenantId, { page, limit, search, tipe: request.query.tipe })
+      const result = await service.getAll(user.roleName, tenantId, {
+        page,
+        limit,
+        search,
+        tipe: request.query.tipe,
+        jurusan_id: request.query.jurusan_id as string | undefined,
+      })
       return reply.status(200).send({ success: true, message: 'Jenis Kegiatan retrieved successfully', data: result.data, pagination: result.pagination })
     } catch (error) {
       appLogger.error({ err: error }, 'Controller error');
@@ -89,6 +99,42 @@ export const jenisKegiatanMasterController = {
       appLogger.error({ err: error }, 'Controller error');
       if (error instanceof Error && error.message.includes('not found')) {
         return reply.status(400).send({ success: false, message: error.message, data: null })
+      }
+      return reply.status(500).send({ success: false, message: 'Internal server error', data: null })
+    }
+  },
+
+  async syncDefaults(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const result = await service.syncDefaults(tenantId)
+      const msg =
+        result.added.length > 0
+          ? `Berhasil menambahkan ${result.added.length} kegiatan default: ${result.added.join(', ')}`
+          : 'Semua jenis kegiatan default sudah lengkap'
+      return reply.status(200).send({ success: true, message: msg, data: result })
+    } catch (error) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(500).send({ success: false, message: 'Internal server error', data: null })
+    }
+  },
+
+  async generateJurusanEskul(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const parsed = generateJurusanEskulSchema.parse(request.body)
+      const result = await service.generateJurusanEskul(tenantId, parsed.items)
+      const msg =
+        result.created.length > 0
+          ? `Berhasil membuat ${result.created.length} eskul binaan jurusan${result.skipped.length > 0 ? ` (${result.skipped.length} dilewati karena sudah ada)` : ''}`
+          : 'Tidak ada eskul baru dibuat (semua nama sudah terdaftar)'
+      return reply.status(201).send({ success: true, message: msg, data: result })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input tidak valid', data: null })
       }
       return reply.status(500).send({ success: false, message: 'Internal server error', data: null })
     }

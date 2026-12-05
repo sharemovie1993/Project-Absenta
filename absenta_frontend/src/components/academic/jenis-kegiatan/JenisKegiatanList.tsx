@@ -9,7 +9,9 @@ import {
   Plus, 
   RefreshCw, 
   FileSpreadsheet,
-  ListChecks
+  ListChecks,
+  GraduationCap,
+  Sparkles
 } from 'lucide-react';
 import { 
   Button, 
@@ -35,6 +37,9 @@ interface JenisKegiatanListProps {
   onDelete: (id: string) => void;
   onView: (item: JenisKegiatanMaster) => void;
   onToggleActive?: (item: JenisKegiatanMaster) => void;
+  onSyncDefaults?: () => void;
+  isSyncingDefaults?: boolean;
+  onOpenJurusanGenerator?: () => void;
   canManage: boolean;
 }
 
@@ -50,6 +55,9 @@ export const JenisKegiatanList: React.FC<JenisKegiatanListProps> = React.memo(({
   onDelete,
   onView,
   onToggleActive,
+  onSyncDefaults,
+  isSyncingDefaults = false,
+  onOpenJurusanGenerator,
   canManage
 }) => {
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -59,12 +67,25 @@ export const JenisKegiatanList: React.FC<JenisKegiatanListProps> = React.memo(({
       label: 'Nama Kegiatan', 
       key: 'nama', 
       sortable: true, 
-      render: (v: string) => (
-        <div className="flex flex-col">
-          <span className="font-bold text-slate-900 dark:text-slate-100">{v}</span>
-          <span className="text-[10px] text-slate-400 font-medium uppercase tracking-tight">Kategori Aktivitas</span>
-        </div>
-      ) 
+      render: (v: string, item: JenisKegiatanMaster) => {
+        const jurKode = item.Jurusan?.kode || item.Jurusan?.singkatan || item.Jurusan?.nama;
+        return (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="font-bold text-slate-900 dark:text-slate-100">{v}</span>
+              {jurKode && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/70">
+                  <GraduationCap size={10} />
+                  <span>Binaan {jurKode}</span>
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] text-slate-400 font-medium uppercase tracking-tight">
+              {item.Jurusan?.nama ? `Eskul Kejuruan • ${item.Jurusan.nama}` : 'Kategori Aktivitas'}
+            </span>
+          </div>
+        );
+      } 
     },
     { 
       label: 'Tipe', 
@@ -198,6 +219,11 @@ export const JenisKegiatanList: React.FC<JenisKegiatanListProps> = React.memo(({
             <span className="text-[10px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-1.5 py-0.5 rounded-md">
               {item.tipe}
             </span>
+            {(item.Jurusan?.kode || item.Jurusan?.singkatan) && (
+              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 px-1.5 py-0.5 rounded-md">
+                Binaan {item.Jurusan?.kode || item.Jurusan?.singkatan}
+              </span>
+            )}
             {!item.aktif && (
               <span className="text-[10px] font-bold text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded-md">
                 Nonaktif
@@ -277,6 +303,31 @@ export const JenisKegiatanList: React.FC<JenisKegiatanListProps> = React.memo(({
                     >
                       <Plus className="w-4 h-4 mr-1.5" />
                       Tambah Jenis
+                    </Button>
+                 )}
+
+                 {canManage && onOpenJurusanGenerator && (
+                    <Button
+                      onClick={onOpenJurusanGenerator}
+                      variant="toolbarOutline"
+                      size="toolbar"
+                      className="border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100/70"
+                    >
+                      <GraduationCap className="w-3.5 h-3.5 mr-1.5" />
+                      Eskul Jurusan
+                    </Button>
+                 )}
+
+                 {canManage && onSyncDefaults && (
+                    <Button
+                      onClick={onSyncDefaults}
+                      disabled={isSyncingDefaults}
+                      variant="toolbarOutline"
+                      size="toolbar"
+                      title="Tambahkan jenis kegiatan default yang belum ada (mis. Jurnalistik, Pramuka) tanpa mengubah data lama"
+                    >
+                      <Sparkles className={`w-3.5 h-3.5 mr-1.5 ${isSyncingDefaults ? 'animate-spin' : ''}`} />
+                      {isSyncingDefaults ? 'Menyinkron...' : 'Sinkron Default'}
                     </Button>
                  )}
                  

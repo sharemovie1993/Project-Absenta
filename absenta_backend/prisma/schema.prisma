@@ -811,6 +811,7 @@ model Jurusan {
   SettingDeskripsiPkl   SettingDeskripsiPkl[]
   KetarunaanSkemaConfig KetarunaanSkemaConfig[]
   CbtBankSoal           CbtBankSoal[]
+  JenisKegiatanMaster   JenisKegiatanMaster[]
 
   @@unique([tenant_id, kode])
   @@index([tenant_id])
@@ -1639,15 +1640,18 @@ model JenisKegiatanMaster {
   tipe                  JenisKegiatan
   urutan                Int?
   aktif                 Boolean                    @default(true)
+  jurusan_id            String? // Opsional: jika diisi, menandakan eskul binaan jurusan spesifik (mis. Robotik -> TOI)
   created_at            DateTime                   @default(now())
   updated_at            DateTime                   @updatedAt
   Tenant                Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Jurusan               Jurusan?                   @relation(fields: [jurusan_id], references: [id], onDelete: SetNull)
   AnggotaKegiatanEskul  AnggotaKegiatanEskul[]
   organizationalAssigns OrganizationalAssignment[]
   NilaiEskul            NilaiEskul[]
 
   @@unique([tenant_id, nama])
   @@index([tenant_id])
+  @@index([tenant_id, jurusan_id])
 }
 
 model Config {

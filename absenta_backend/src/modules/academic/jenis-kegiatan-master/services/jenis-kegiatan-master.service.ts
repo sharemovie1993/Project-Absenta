@@ -3,8 +3,8 @@ import { RoleName, JenisKegiatan } from '../../../../constants/enums'
 import { isSystemSuperAdmin } from '@/utils/rbac'
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service'
 
-export interface CreateJKMInput { nama: string; tipe: JenisKegiatan; urutan?: number; aktif?: boolean }
-export interface UpdateJKMInput { nama?: string; tipe?: JenisKegiatan; urutan?: number | null; aktif?: boolean }
+export interface CreateJKMInput { nama: string; tipe: JenisKegiatan; urutan?: number | null; aktif?: boolean; jurusan_id?: string | null }
+export interface UpdateJKMInput { nama?: string; tipe?: JenisKegiatan; urutan?: number | null; aktif?: boolean; jurusan_id?: string | null }
 
 export interface JenisKegiatanMasterResponse {
   id: string
@@ -13,11 +13,13 @@ export interface JenisKegiatanMasterResponse {
   tipe: JenisKegiatan
   urutan?: number | null
   aktif: boolean
+  jurusan_id?: string | null
+  Jurusan?: { id: string; nama: string; kode?: string | null; singkatan?: string | null } | null
   created_at: Date
   updated_at: Date
 }
 
-export interface PaginationParams { page: number; limit: number; search?: string; tipe?: JenisKegiatan }
+export interface PaginationParams { page: number; limit: number; search?: string; tipe?: JenisKegiatan; jurusan_id?: string }
 export interface PaginatedJKMResponse {
   data: JenisKegiatanMasterResponse[]
   pagination: { page: number; limit: number; total: number; totalPages: number }
@@ -67,12 +69,24 @@ export async function seedDefaultJenisKegiatanForTenant(tenantId: string): Promi
   }
 }
 
+const JURUSAN_SELECT = {
+  Jurusan: {
+    select: {
+      id: true,
+      nama: true,
+      kode: true,
+      singkatan: true,
+    },
+  },
+} as const
+
 export class JenisKegiatanMasterService {
   async getGrouped(role: RoleName, tenantId?: string): Promise<Array<{ kategori: JenisKegiatan; items: JenisKegiatanMasterResponse[] }>> {
     const where: any = {}
     if (!isSystemSuperAdmin(role, tenantId)) where.tenant_id = tenantId
     const items = await prisma.jenisKegiatanMaster.findMany({
       where,
+      include: JURUSAN_SELECT,
       orderBy: [{ tipe: 'asc' }, { urutan: 'asc' }, { nama: 'asc' }],
     })
     const grouped = new Map<JenisKegiatan, JenisKegiatanMasterResponse[]>()
@@ -95,12 +109,14 @@ export class JenisKegiatanMasterService {
       ]
     }
     if (params?.tipe) where.tipe = params.tipe
+    if (params?.jurusan_id) where.jurusan_id = params.jurusan_id
     const page = params?.page || 1
     const limit = params?.limit || 10
     const skip = (page - 1) * limit
     const total = await prisma.jenisKegiatanMaster.count({ where })
     const items = await prisma.jenisKegiatanMaster.findMany({
       where,
+      include: JURUSAN_SELECT,
       orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
       skip,
       take: limit,
@@ -111,23 +127,27 @@ export class JenisKegiatanMasterService {
   async getById(id: string, role: RoleName, tenantId?: string): Promise<JenisKegiatanMasterResponse | null> {
     const where: any = { id }
     if (!isSystemSuperAdmin(role, tenantId)) where.tenant_id = tenantId
-    const found = await prisma.jenisKegiatanMaster.findFirst({ where })
+    const found = await prisma.jenisKegiatanMaster.findFirst({ where, include: JURUSAN_SELECT })
     return found as JenisKegiatanMasterResponse | null
   }
 
   async create(input: CreateJKMInput, tenantId: string): Promise<JenisKegiatanMasterResponse> {
-    const duplicate = await prisma.jenisKegiatanMaster.findFirst({ where: { tenant_id: tenantId, nama: input.nama } })
+    const duplicate = await prisma.jenisKegiatanMaster.findFirst({ where: { tenant_id: tenantId, nama: input.nama.trim() } })
     if (duplicate) throw new Error('Jenis Kegiatan name already exists in this tenant')
+    const normalizedJurusanId = input.tipe === JenisKegiatan.ESKUL ? (input.jurusan_id || null) : null
     const created = await prisma.jenisKegiatanMaster.create({
       data: {
         tenant_id: tenantId,
-        nama: input.nama,
+        nama: input.nama.trim(),
         tipe: input.tipe,
-        urutan: input.urutan,
+        urutan: input.urutan ?? null,
         aktif: input.aktif ?? true,
+        jurusan_id: normalizedJurusanId,
       },
+      include: JURUSAN_SELECT,
     })
     await cacheInvalidationService.invalidateAttendanceCache(tenantId)
+    await cacheInvalidationService.invalidateStrukturTree(tenantId)
     return created as JenisKegiatanMasterResponse
   }
 
@@ -136,22 +156,33 @@ export class JenisKegiatanMasterService {
     if (!isSystemSuperAdmin(role, tenantId)) where.tenant_id = tenantId
     const existing = await prisma.jenisKegiatanMaster.findFirst({ where })
     if (!existing) throw new Error('Jenis Kegiatan not found or not in the same tenant')
-    if (input.nama && input.nama !== existing.nama) {
+    const nextNama = input.nama ? input.nama.trim() : undefined
+    if (nextNama && nextNama !== existing.nama) {
       const dupeNama = await prisma.jenisKegiatanMaster.findFirst({
-        where: { tenant_id: existing.tenant_id, nama: input.nama, id: { not: id } },
+        where: { tenant_id: existing.tenant_id, nama: nextNama, id: { not: id } },
       })
       if (dupeNama) throw new Error('Jenis Kegiatan name already exists in this tenant')
     }
+    const effectiveTipe = input.tipe ?? (existing.tipe as JenisKegiatan)
+    const nextJurusanId =
+      effectiveTipe !== JenisKegiatan.ESKUL
+        ? null
+        : input.jurusan_id !== undefined
+        ? input.jurusan_id || null
+        : undefined
     const updated = await prisma.jenisKegiatanMaster.update({
       where: { id },
       data: {
-        ...(input.nama && { nama: input.nama }),
+        ...(nextNama && { nama: nextNama }),
         ...(input.tipe && { tipe: input.tipe }),
         ...(input.urutan !== undefined && { urutan: input.urutan }),
         ...(input.aktif !== undefined && { aktif: input.aktif }),
+        ...(nextJurusanId !== undefined && { jurusan_id: nextJurusanId }),
       },
+      include: JURUSAN_SELECT,
     })
     await cacheInvalidationService.invalidateAttendanceCache(existing.tenant_id)
+    await cacheInvalidationService.invalidateStrukturTree(existing.tenant_id)
     return updated as JenisKegiatanMasterResponse
   }
 
@@ -162,5 +193,96 @@ export class JenisKegiatanMasterService {
     if (!existing) throw new Error('Jenis Kegiatan not found or not in the same tenant')
     await prisma.jenisKegiatanMaster.delete({ where: { id } })
     await cacheInvalidationService.invalidateAttendanceCache(existing.tenant_id)
+    await cacheInvalidationService.invalidateStrukturTree(existing.tenant_id)
+  }
+
+  /**
+   * Sinkronisasi aman preset default platform (hanya menambahkan yang belum ada, tidak menimpa kustomisasi sekolah)
+   */
+  async syncDefaults(tenantId: string): Promise<{ added: string[]; skipped: number }> {
+    const existing = await prisma.jenisKegiatanMaster.findMany({
+      where: { tenant_id: tenantId },
+      select: { nama: true },
+    })
+    const existingLower = new Set(existing.map((e) => e.nama.trim().toLowerCase()))
+    const added: string[] = []
+
+    for (const def of PLATFORM_DEFAULT_JENIS_KEGIATAN) {
+      if (existingLower.has(def.nama.trim().toLowerCase())) continue
+      await prisma.jenisKegiatanMaster.create({
+        data: {
+          tenant_id: tenantId,
+          nama: def.nama,
+          tipe: def.tipe,
+          urutan: def.urutan,
+          aktif: true,
+        },
+      })
+      added.push(def.nama)
+    }
+
+    if (added.length > 0) {
+      await cacheInvalidationService.invalidateAttendanceCache(tenantId)
+      await cacheInvalidationService.invalidateStrukturTree(tenantId)
+    }
+
+    return { added, skipped: PLATFORM_DEFAULT_JENIS_KEGIATAN.length - added.length }
+  }
+
+  /**
+   * Generator opt-in Eskul Binaan Jurusan (SMK): hanya membuat eskul untuk jurusan yang dipilih sekolah
+   * dengan nama natural (mis. "Robotik" -> TOI, "Barista" -> PHT).
+   */
+  async generateJurusanEskul(
+    tenantId: string,
+    items: Array<{ jurusan_id: string; nama: string }>
+  ): Promise<{ created: JenisKegiatanMasterResponse[]; skipped: string[] }> {
+    const validJurusans = await prisma.jurusan.findMany({
+      where: { tenant_id: tenantId, id: { in: items.map((i) => i.jurusan_id) } },
+      select: { id: true },
+    })
+    const validJurusanSet = new Set(validJurusans.map((j) => j.id))
+
+    const existing = await prisma.jenisKegiatanMaster.findMany({
+      where: { tenant_id: tenantId },
+      select: { nama: true, urutan: true },
+    })
+    const existingLower = new Set(existing.map((e) => e.nama.trim().toLowerCase()))
+    let nextUrutan = existing.reduce((max, e) => Math.max(max, e.urutan ?? 0), 20) + 1
+
+    const created: JenisKegiatanMasterResponse[] = []
+    const skipped: string[] = []
+
+    for (const item of items) {
+      const cleanName = item.nama.trim()
+      if (!validJurusanSet.has(item.jurusan_id) || !cleanName) {
+        skipped.push(cleanName || item.jurusan_id)
+        continue
+      }
+      if (existingLower.has(cleanName.toLowerCase())) {
+        skipped.push(cleanName)
+        continue
+      }
+      const row = await prisma.jenisKegiatanMaster.create({
+        data: {
+          tenant_id: tenantId,
+          nama: cleanName,
+          tipe: JenisKegiatan.ESKUL,
+          urutan: nextUrutan++,
+          aktif: true,
+          jurusan_id: item.jurusan_id,
+        },
+        include: JURUSAN_SELECT,
+      })
+      existingLower.add(cleanName.toLowerCase())
+      created.push(row as JenisKegiatanMasterResponse)
+    }
+
+    if (created.length > 0) {
+      await cacheInvalidationService.invalidateAttendanceCache(tenantId)
+      await cacheInvalidationService.invalidateStrukturTree(tenantId)
+    }
+
+    return { created, skipped }
   }
 }

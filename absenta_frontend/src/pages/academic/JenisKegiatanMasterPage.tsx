@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState, useCallback, lazy, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
-  SectionCard
+  SectionCard,
+  Button,
+  Input
 } from '../../components/ui';
 import { 
-  ListChecks 
+  ListChecks,
+  GraduationCap,
+  CheckCircle2,
+  Sparkles
 } from 'lucide-react';
 import { jenisKegiatanMasterApi, type JenisKegiatanMaster } from '../../api/academic/jenisKegiatanMaster.api';
+import { getJurusanList } from '../../api/academic/jurusan.api';
+import { syncStrukturCache } from '../../helpers/strukturQuerySync';
 import { useAuthStore } from '../../store/authStore';
 import { useCapabilities } from '../../hooks/useCapabilities';
 import toast from 'react-hot-toast';
@@ -28,8 +35,10 @@ export default React.memo(function JenisKegiatanMasterPage() {
 
   const invalidateJenisKegiatanCache = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['jenis-kegiatan-list'] });
+    queryClient.invalidateQueries({ queryKey: ['jenis-kegiatan-eskul-list'] });
     queryClient.invalidateQueries({ queryKey: ['attendance-config'] });
     queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+    void syncStrukturCache(queryClient);
   }, [queryClient]);
 
   const showConfirm = useConfirm();
@@ -39,6 +48,12 @@ export default React.memo(function JenisKegiatanMasterPage() {
   const [search, setSearch] = useState('');
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
+  const [isSyncingDefaults, setIsSyncingDefaults] = useState(false);
+  const [isJurusanGenOpen, setIsJurusanGenOpen] = useState(false);
+  const [jurusanList, setJurusanList] = useState<Array<{ id: string; nama: string; kode?: string; singkatan?: string }>>([]);
+  const [loadingJurusan, setLoadingJurusan] = useState(false);
+  const [selectedJurusanMap, setSelectedJurusanMap] = useState<Record<string, { checked: boolean; nama: string }>>({});
+  const [isGeneratingJurusan, setIsGeneratingJurusan] = useState(false);
 
   const { data: jenisKegiatanRes, isLoading: loading, refetch: fetchList } = useQuery({
     queryKey: ['jenis-kegiatan-list', search],
@@ -99,6 +114,73 @@ export default React.memo(function JenisKegiatanMasterPage() {
       toast.error(err.response?.data?.message || 'Gagal mengubah status');
     }
   }, [fetchList]);
+
+  const handleSyncDefaults = useCallback(async () => {
+    try {
+      setIsSyncingDefaults(true);
+      const res = await jenisKegiatanMasterApi.syncDefaults();
+      if (res.success) {
+        toast.success(res.message || 'Sinkronisasi kegiatan default selesai');
+        invalidateJenisKegiatanCache();
+        fetchList();
+      } else {
+        toast.error(res.message || 'Gagal menyinkronkan default');
+      }
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Gagal menyinkronkan kegiatan default');
+    } finally {
+      setIsSyncingDefaults(false);
+    }
+  }, [invalidateJenisKegiatanCache, fetchList]);
+
+  const handleOpenJurusanGenerator = useCallback(async () => {
+    setIsJurusanGenOpen(true);
+    try {
+      setLoadingJurusan(true);
+      const res: any = await getJurusanList({ limit: 100 });
+      const rows = Array.isArray(res) ? res : res?.data || [];
+      setJurusanList(rows);
+      const nextMap: Record<string, { checked: boolean; nama: string }> = {};
+      rows.forEach((j: any) => {
+        const kode = j.kode || j.singkatan || j.nama;
+        nextMap[j.id] = {
+          checked: false,
+          nama: `Eskul ${kode}`,
+        };
+      });
+      setSelectedJurusanMap(nextMap);
+    } catch {
+      toast.error('Gagal memuat daftar jurusan');
+    } finally {
+      setLoadingJurusan(false);
+    }
+  }, []);
+
+  const handleSubmitJurusanGenerator = useCallback(async () => {
+    const chosen = Object.entries(selectedJurusanMap)
+      .filter(([, cfg]) => cfg.checked && cfg.nama.trim().length >= 2)
+      .map(([jurusan_id, cfg]) => ({ jurusan_id, nama: cfg.nama.trim() }));
+    if (chosen.length === 0) {
+      toast.error('Centang minimal 1 jurusan dan isi nama eskulnya');
+      return;
+    }
+    try {
+      setIsGeneratingJurusan(true);
+      const res = await jenisKegiatanMasterApi.generateJurusanEskul(chosen);
+      if (res.success) {
+        toast.success(res.message || 'Eskul binaan jurusan berhasil dibuat');
+        setIsJurusanGenOpen(false);
+        invalidateJenisKegiatanCache();
+        fetchList();
+      } else {
+        toast.error(res.message || 'Gagal membuat eskul jurusan');
+      }
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || 'Gagal membuat eskul jurusan');
+    } finally {
+      setIsGeneratingJurusan(false);
+    }
+  }, [selectedJurusanMap, invalidateJenisKegiatanCache, fetchList]);
 
   const handleExport = useCallback(() => {
     try {
@@ -177,6 +259,9 @@ export default React.memo(function JenisKegiatanMasterPage() {
           onDelete={deleteItem}
           onView={openView}
           onToggleActive={handleToggleActive}
+          onSyncDefaults={handleSyncDefaults}
+          isSyncingDefaults={isSyncingDefaults}
+          onOpenJurusanGenerator={handleOpenJurusanGenerator}
           canManage={canManage}
         />
       </SectionCard>
@@ -208,6 +293,127 @@ export default React.memo(function JenisKegiatanMasterPage() {
               onSuccess={onFormSuccess}
             />
           )}
+        </Modal>
+
+        <Modal
+          isOpen={isJurusanGenOpen}
+          onClose={() => setIsJurusanGenOpen(false)}
+          title={
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-indigo-50 dark:bg-indigo-900/30 rounded-xl flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                <GraduationCap size={20} />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-slate-900 dark:text-slate-100 uppercase tracking-tight">
+                  Generator Eskul Binaan Jurusan (Opt-In)
+                </h2>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Centang hanya jurusan yang memiliki eskul aktif dan ubah namanya sesuai nama eskul asli (mis. Robotik, Barista).
+                </p>
+              </div>
+            </div>
+          }
+          size="lg"
+        >
+          <div className="space-y-4">
+            {loadingJurusan ? (
+              <div className="py-10 flex justify-center">
+                <Loader size="md" />
+              </div>
+            ) : jurusanList.length === 0 ? (
+              <p className="text-sm text-slate-500 text-center py-6">
+                Belum ada data jurusan terdaftar pada sekolah ini.
+              </p>
+            ) : (
+              <div className="max-h-[55vh] overflow-y-auto space-y-2 pr-1">
+                {jurusanList.map((jur) => {
+                  const cfg = selectedJurusanMap[jur.id] || { checked: false, nama: `Eskul ${jur.kode || jur.nama}` };
+                  const linkedEskuls = items.filter((it) => it.jurusan_id === jur.id);
+                  return (
+                    <div
+                      key={jur.id}
+                      className={`p-3 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center gap-3 ${
+                        cfg.checked
+                          ? 'bg-indigo-50/50 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-700'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                      }`}
+                    >
+                      <label className="flex items-center gap-2.5 flex-1 cursor-pointer min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={cfg.checked}
+                          onChange={(e) =>
+                            setSelectedJurusanMap((prev) => ({
+                              ...prev,
+                              [jur.id]: { ...cfg, checked: e.target.checked },
+                            }))
+                          }
+                          className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-black text-slate-900 dark:text-slate-100">
+                              {jur.kode || jur.singkatan || jur.nama}
+                            </span>
+                            <span className="text-xs text-slate-500 truncate">{jur.nama}</span>
+                          </div>
+                          {linkedEskuls.length > 0 && (
+                            <div className="flex items-center gap-1 mt-1 flex-wrap">
+                              <CheckCircle2 size={11} className="text-emerald-500 shrink-0" />
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                Sudah ada: {linkedEskuls.map((e) => e.nama).join(', ')}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                      <div className="sm:w-56 shrink-0">
+                        <Input
+                          value={cfg.nama}
+                          disabled={!cfg.checked}
+                          onChange={(e) =>
+                            setSelectedJurusanMap((prev) => ({
+                              ...prev,
+                              [jur.id]: { ...cfg, nama: e.target.value },
+                            }))
+                          }
+                          placeholder="Nama eskul (mis. Robotik)"
+                          className="h-9 text-xs font-bold rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="toolbarOutline"
+                size="toolbar"
+                onClick={() => setIsJurusanGenOpen(false)}
+                disabled={isGeneratingJurusan}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="toolbarPrimary"
+                size="toolbar"
+                onClick={handleSubmitJurusanGenerator}
+                disabled={
+                  isGeneratingJurusan ||
+                  Object.values(selectedJurusanMap).filter((v) => v.checked).length === 0
+                }
+              >
+                <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                {isGeneratingJurusan
+                  ? 'Membuat...'
+                  : `Buat ${Object.values(selectedJurusanMap).filter((v) => v.checked).length} Eskul Terpilih`}
+              </Button>
+            </div>
+          </div>
         </Modal>
       </Suspense>
     </AcademicPageLayout>

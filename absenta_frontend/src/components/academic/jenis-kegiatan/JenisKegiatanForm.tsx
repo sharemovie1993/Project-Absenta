@@ -11,6 +11,7 @@ import {
   ModalFooter
 } from '../../ui';
 import { jenisKegiatanMasterApi } from '../../../api/academic/jenisKegiatanMaster.api';
+import { getJurusanList } from '../../../api/academic/jurusan.api';
 import toast from 'react-hot-toast';
 import { jenisKegiatanSchema, type JenisKegiatanFormValues } from '../../../schemas/academic/jenis-kegiatan.schema';
 
@@ -39,6 +40,27 @@ export const JenisKegiatanForm: React.FC<JenisKegiatanFormProps> = React.memo(({
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [submitError, setSubmitError] = useState<string>('');
+  const [jurusanOptions, setJurusanOptions] = useState<{ value: string; label: string }[]>([
+    { value: '', label: 'Umum / Lintas Jurusan' },
+  ]);
+
+  useEffect(() => {
+    let mounted = true;
+    getJurusanList({ limit: 100 })
+      .then((res: any) => {
+        if (!mounted) return;
+        const rows = Array.isArray(res) ? res : res?.data || [];
+        const opts = rows.map((j: any) => ({
+          value: j.id,
+          label: `${j.kode || j.singkatan || j.nama}${j.nama && (j.kode || j.singkatan) ? ` — ${j.nama}` : ''}`,
+        }));
+        setJurusanOptions([{ value: '', label: 'Umum / Lintas Jurusan' }, ...opts]);
+      })
+      .catch(() => null);
+    return () => {
+      mounted = false;
+    };
+  }, []);
   
 
 
@@ -58,7 +80,8 @@ export const JenisKegiatanForm: React.FC<JenisKegiatanFormProps> = React.memo(({
       nama: '',
       tipe: 'KBM',
       urutan: undefined,
-      aktif: true
+      aktif: true,
+      jurusan_id: null,
     }
   });
 
@@ -78,7 +101,8 @@ export const JenisKegiatanForm: React.FC<JenisKegiatanFormProps> = React.memo(({
             nama: item.nama || '',
             tipe: item.tipe as 'PEMBIASAAN' | 'KBM' | 'ESKUL',
             urutan: item.urutan,
-            aktif: item.aktif
+            aktif: item.aktif,
+            jurusan_id: item.jurusan_id || null,
           } as any);
         }
       } catch (error) {
@@ -99,11 +123,16 @@ export const JenisKegiatanForm: React.FC<JenisKegiatanFormProps> = React.memo(({
       setLoading(true);
       setSubmitError('');
 
+      const payload = {
+        ...data,
+        jurusan_id: data.tipe === 'ESKUL' ? (data.jurusan_id || null) : null,
+      };
+
       if (isEditMode && itemId) {
-        await jenisKegiatanMasterApi.update(itemId, data as any);
+        await jenisKegiatanMasterApi.update(itemId, payload as any);
         toast.success('Jenis kegiatan berhasil diperbarui');
       } else {
-        await jenisKegiatanMasterApi.create(data as any);
+        await jenisKegiatanMasterApi.create(payload as any);
         toast.success('Jenis kegiatan berhasil dibuat');
       }
 
@@ -140,6 +169,7 @@ export const JenisKegiatanForm: React.FC<JenisKegiatanFormProps> = React.memo(({
           isViewMode={isViewMode}
           watch={watch}
           tipeOptions={TIPE_OPTIONS}
+          jurusanOptions={jurusanOptions}
         />
 
         <ModalFooter className="mt-4 pt-6 border-t border-slate-100 dark:border-slate-800 gap-3">

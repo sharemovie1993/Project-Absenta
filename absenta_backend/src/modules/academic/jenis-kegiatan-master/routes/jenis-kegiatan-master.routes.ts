@@ -32,9 +32,29 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
     return jenisKegiatanMasterController.getById(request, reply);
   });
 
+  const manageCaps = ['academic.activities.types.manage', 'kesiswaan.schedules.create', 'kesiswaan.schedules.update'];
+
+  fastify.post('/sync-defaults', {
+    preHandler: [
+      requireCapability(manageCaps),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.syncDefaults(request, reply);
+  });
+
+  fastify.post('/generate-jurusan', {
+    preHandler: [
+      requireCapability(manageCaps),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.generateJurusanEskul(request, reply);
+  });
+
   fastify.post('/', {
     preHandler: [
-      requireCapability('academic.activities.types.manage'),
+      requireCapability(manageCaps),
       determineDataScope()
     ]
   }, async (request: any, reply: any) => {
@@ -43,7 +63,7 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
 
   fastify.put('/:id', {
     preHandler: [
-      requireCapability('academic.activities.types.manage'),
+      requireCapability(manageCaps),
       determineDataScope()
     ]
   }, async (request: any, reply: any) => {
@@ -52,7 +72,7 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
 
   fastify.delete('/:id', {
     preHandler: [
-      requireCapability('academic.activities.types.manage'),
+      requireCapability(manageCaps),
       determineDataScope()
     ]
   }, async (request: any, reply: any) => {

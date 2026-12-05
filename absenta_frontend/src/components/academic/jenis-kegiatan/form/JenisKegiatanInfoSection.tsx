@@ -1,5 +1,5 @@
 import React from 'react';
-import { ListChecks, Info as InfoIcon, Settings2, Hash, CheckCircle2 } from 'lucide-react';
+import { ListChecks, Info as InfoIcon, Settings2, Hash, CheckCircle2, GraduationCap } from 'lucide-react';
 import { Input } from '../../../ui/Input';
 import { Label } from '../../../ui/Label';
 import { Switch } from '../../../ui/Switch';
@@ -15,6 +15,7 @@ interface JenisKegiatanInfoSectionProps {
   isViewMode: boolean;
   watch: UseFormWatch<JenisKegiatanFormValues>;
   tipeOptions: { value: string; label: string }[];
+  jurusanOptions?: { value: string; label: string }[];
 }
 
 export const JenisKegiatanInfoSection = React.memo<JenisKegiatanInfoSectionProps>(({
@@ -23,15 +24,23 @@ export const JenisKegiatanInfoSection = React.memo<JenisKegiatanInfoSectionProps
   errors,
   isViewMode,
   watch,
-  tipeOptions = []
+  tipeOptions = [],
+  jurusanOptions = []
 }) => {
   const watchAktif = watch('aktif');
+  const watchTipe = watch('tipe');
+  const watchJurusanId = watch('jurusan_id');
+  const selectedJurusanLabel =
+    jurusanOptions.find((j) => j.value === (watchJurusanId || ''))?.label || 'Umum / Lintas Jurusan';
 
   if (isViewMode) {
     return (
       <SectionCard title="Informasi Jenis Kegiatan" icon={ListChecks}>
         <DetailRow icon={<ListChecks size={16} />} label="Nama Kegiatan" value={watch('nama')} />
         <DetailRow icon={<Settings2 size={16} />} label="Tipe" value={watch('tipe')} />
+        {watchTipe === 'ESKUL' && (
+          <DetailRow icon={<GraduationCap size={16} />} label="Binaan Jurusan" value={selectedJurusanLabel} />
+        )}
         <DetailRow icon={<Hash size={16} />} label="Urutan" value={watch('urutan')} />
         <DetailRow 
           icon={<CheckCircle2 size={16} />} 
@@ -107,6 +116,34 @@ export const JenisKegiatanInfoSection = React.memo<JenisKegiatanInfoSectionProps
           className="h-10 text-[13px] font-bold tracking-tight bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl"
         />
       </div>
+
+      {watchTipe === 'ESKUL' && (
+        <div className="space-y-2 md:col-span-2 group">
+          <div className="flex items-center justify-between px-1">
+            <Label htmlFor="jurusan_id" className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-tighter">
+              Binaan Jurusan (Opsional — Khusus Eskul Kejuruan SMK)
+            </Label>
+            <span className="text-[10px] text-slate-400 font-medium">Kosongkan untuk eskul umum</span>
+          </div>
+          <Controller
+            control={control}
+            name="jurusan_id"
+            render={({ field }) => (
+              <SearchableSelect
+                value={field.value || ''}
+                onValueChange={(val) => field.onChange(val || null)}
+                options={jurusanOptions}
+                placeholder="Umum / Lintas Jurusan"
+                disabled={isViewMode}
+                triggerClassName="h-10 text-[13px] font-bold tracking-tight bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 focus:ring-1 focus:ring-blue-500/30 transition-all rounded-xl"
+              />
+            )}
+          />
+          <p className="text-[10px] text-slate-500 px-1">
+            Contoh: Eskul <strong>Robotik</strong> dapat ditautkan ke jurusan <strong>TOI</strong> agar terhubung ke binaan Kaprog tanpa membuat slot kosong di jurusan lain.
+          </p>
+        </div>
+      )}
 
       <div className="md:col-span-2 pt-2">
         <div className={`relative overflow-hidden rounded-xl border transition-all duration-300 p-4 ${

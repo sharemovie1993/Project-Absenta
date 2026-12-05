@@ -186,7 +186,12 @@ export class StrukturOrganisasiService {
 
     const allEskuls = await prisma.jenisKegiatanMaster.findMany({
       where: { tenant_id: tenantId, tipe: 'ESKUL', aktif: true },
-      select: { id: true, nama: true }
+      select: {
+        id: true,
+        nama: true,
+        jurusan_id: true,
+        Jurusan: { select: { id: true, kode: true, singkatan: true, nama: true } },
+      }
     });
     allEskuls.sort((a, b) => {
       const isAOsis = a.nama.toUpperCase().includes('OSIS');
@@ -299,6 +304,8 @@ export class StrukturOrganisasiService {
             scope: pos.scope_type,
             jenis_kegiatan_id: eskul.id,
             eskul_name: eskul.nama,
+            jurusan_id: eskul.jurusan_id || null,
+            jurusan_kode: eskul.Jurusan?.kode || eskul.Jurusan?.singkatan || null,
             members: assignedMembers,
           });
         }
