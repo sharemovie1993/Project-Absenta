@@ -575,7 +575,7 @@ export class RaporService {
     if (!effectiveTampilkanKokurikuler) {
       effectiveCatatanKokurikuler = '';
     } else if (kokurikulerSource === 'KETARUNAAN') {
-      // Realtime langsung menarik narasi Ketarunaan siswa pada periode akademik ini
+      // Realtime langsung menarik predikat & narasi Ketarunaan siswa pada periode akademik ini
       const ketarunaanRow = await prisma.ketarunaanNilaiSiswa.findFirst({
         where: {
           tenant_id: tenantId,
@@ -583,10 +583,27 @@ export class RaporService {
           tahun_pelajaran_id: filter.tahun_pelajaran_id,
           semester_id: filter.semester_id,
         },
-        select: { deskripsi_rapor: true },
+        select: { deskripsi_rapor: true, predikat: true },
       });
-      if (ketarunaanRow?.deskripsi_rapor && ketarunaanRow.deskripsi_rapor.trim()) {
-        effectiveCatatanKokurikuler = ketarunaanRow.deskripsi_rapor.trim();
+      if (ketarunaanRow) {
+        const predikatCode = String(ketarunaanRow.predikat || '').trim().toUpperCase();
+        const predikatLabelMap: Record<string, string> = {
+          A: 'Sangat Baik (A)',
+          B: 'Baik (B)',
+          C: 'Cukup (C)',
+          D: 'Kurang (D)',
+        };
+        const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
+        const rawDesc = (ketarunaanRow.deskripsi_rapor || '').trim();
+        if (rawDesc) {
+          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
+          effectiveCatatanKokurikuler =
+            predikatLabel && !alreadyHasPredikat
+              ? `Predikat: ${predikatLabel} — ${rawDesc}`
+              : rawDesc;
+        } else if (predikatLabel) {
+          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel}`;
+        }
       }
     } else if (kokurikulerSource === 'P5') {
       // Realtime merangkum capaian Projek P5 siswa pada periode akademik ini
