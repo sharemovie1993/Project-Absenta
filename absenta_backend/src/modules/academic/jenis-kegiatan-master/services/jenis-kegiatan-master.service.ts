@@ -38,7 +38,8 @@ const PLATFORM_DEFAULT_JENIS_KEGIATAN: Array<{ nama: string; tipe: JenisKegiatan
   { nama: 'Olahraga', tipe: JenisKegiatan.ESKUL, urutan: 16 },
   { nama: 'OSIS', tipe: JenisKegiatan.ESKUL, urutan: 17 },
   { nama: 'Seni', tipe: JenisKegiatan.ESKUL, urutan: 18 },
-  { nama: 'Jurusan', tipe: JenisKegiatan.ESKUL, urutan: 19 },
+  { nama: 'Jurnalistik', tipe: JenisKegiatan.ESKUL, urutan: 19 },
+  { nama: 'Jurusan', tipe: JenisKegiatan.ESKUL, urutan: 20 },
 ]
 
 export async function seedDefaultJenisKegiatanForTenant(tenantId: string): Promise<void> {
