@@ -37,7 +37,43 @@ export const updateStrukturOrganisasiEskulSchema = z.object({
   positions: z.array(eskulPengurusPositionSchema).min(1, 'Minimal 1 posisi kepengurusan wajib ada'),
 });
 
+export const createEskulJurnalSchema = z.object({
+  tanggal: z.string().min(1, 'Tanggal wajib diisi'),
+  materi: z.string().trim().min(2, 'Materi kegiatan wajib diisi').max(200),
+  ringkasan: z.string().max(4000).nullable().optional(),
+  catatan_evaluasi: z.string().max(2000).nullable().optional(),
+  lokasi: z.string().max(150).nullable().optional(),
+  jumlah_hadir: z.coerce.number().int().min(0).max(2000).default(0),
+  foto_urls: z.array(z.string()).max(6, 'Maksimal 6 foto per jurnal').optional().default([]),
+  tahun_pelajaran_id: z.string().uuid().nullable().optional(),
+  semester_id: z.string().uuid().nullable().optional(),
+});
+
+export const updateEskulJurnalSchema = createEskulJurnalSchema.partial();
+
+export const createEskulProkerSchema = z.object({
+  judul: z.string().trim().min(2, 'Judul program kerja wajib diisi').max(200),
+  kategori: z.enum(['LATIHAN_RUTIN', 'DIKLAT', 'LOMBA', 'BAKSOS', 'EVENT', 'LAINNYA']).default('LATIHAN_RUTIN'),
+  deskripsi: z.string().max(4000).nullable().optional(),
+  tanggal_mulai: z.string().min(1, 'Tanggal mulai wajib diisi'),
+  tanggal_selesai: z.string().nullable().optional(),
+  lokasi: z.string().max(150).nullable().optional(),
+  penanggung_jawab: z.string().max(150).nullable().optional(),
+  estimasi_biaya: z.coerce.number().int().min(0).default(0),
+  status: z.enum(['RENCANA', 'BERJALAN', 'TERLAKSANA', 'DIBATALKAN']).default('RENCANA'),
+  foto_url: z.string().nullable().optional(),
+  tampil_di_siswa: z.boolean().default(true),
+  tahun_pelajaran_id: z.string().uuid().nullable().optional(),
+  semester_id: z.string().uuid().nullable().optional(),
+});
+
+export const updateEskulProkerSchema = createEskulProkerSchema.partial();
+
 export type CreateJenisKegiatanMasterSchema = z.infer<typeof createJenisKegiatanMasterSchema>;
 export type UpdateJenisKegiatanMasterSchema = z.infer<typeof updateJenisKegiatanMasterSchema>;
 export type GenerateJurusanEskulSchema = z.infer<typeof generateJurusanEskulSchema>;
 export type UpdateStrukturOrganisasiEskulSchema = z.infer<typeof updateStrukturOrganisasiEskulSchema>;
+export type CreateEskulJurnalSchema = z.infer<typeof createEskulJurnalSchema>;
+export type UpdateEskulJurnalSchema = z.infer<typeof updateEskulJurnalSchema>;
+export type CreateEskulProkerSchema = z.infer<typeof createEskulProkerSchema>;
+export type UpdateEskulProkerSchema = z.infer<typeof updateEskulProkerSchema>;

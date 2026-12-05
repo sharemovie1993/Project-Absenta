@@ -56,6 +56,47 @@ export interface EskulStrukturOrganisasiResponse {
   updated_at?: string | null;
 }
 
+export interface EskulJurnalItem {
+  id: string;
+  tenant_id: string;
+  jenis_kegiatan_id: string;
+  tahun_pelajaran_id?: string | null;
+  semester_id?: string | null;
+  tanggal: string;
+  materi: string;
+  ringkasan?: string | null;
+  catatan_evaluasi?: string | null;
+  lokasi?: string | null;
+  jumlah_hadir: number;
+  foto_urls?: string[] | null;
+  created_by_nama?: string | null;
+  created_at: string;
+}
+
+export type EskulProkerKategori = 'LATIHAN_RUTIN' | 'DIKLAT' | 'LOMBA' | 'BAKSOS' | 'EVENT' | 'LAINNYA';
+export type EskulProkerStatus = 'RENCANA' | 'BERJALAN' | 'TERLAKSANA' | 'DIBATALKAN';
+
+export interface EskulProkerItem {
+  id: string;
+  tenant_id: string;
+  jenis_kegiatan_id: string;
+  tahun_pelajaran_id?: string | null;
+  semester_id?: string | null;
+  judul: string;
+  kategori: EskulProkerKategori;
+  deskripsi?: string | null;
+  tanggal_mulai: string;
+  tanggal_selesai?: string | null;
+  lokasi?: string | null;
+  penanggung_jawab?: string | null;
+  estimasi_biaya: number;
+  status: EskulProkerStatus;
+  foto_url?: string | null;
+  tampil_di_siswa: boolean;
+  created_by_nama?: string | null;
+  created_at: string;
+}
+
 export interface CreateJKMPayload {
   nama: string;
   tipe: string;
@@ -110,6 +151,38 @@ export const jenisKegiatanMasterApi = {
     return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/struktur-organisasi`, {
       data: { positions },
     });
+  },
+  // Jurnal Latihan & Dokumentasi per Eskul
+  listJurnal: async (id: string, params?: { tahun_pelajaran_id?: string; semester_id?: string }): Promise<{ success: boolean; data: EskulJurnalItem[] }> => {
+    return requestWithFallback('get', `/academic/jenis-kegiatan-master/${id}/jurnal`, {
+      params,
+      headers: { 'X-Skip-403-Redirect': 'true' },
+    });
+  },
+  createJurnal: async (id: string, payload: Partial<EskulJurnalItem>): Promise<SingleResponse<EskulJurnalItem>> => {
+    return requestWithFallback('post', `/academic/jenis-kegiatan-master/${id}/jurnal`, { data: payload });
+  },
+  updateJurnal: async (id: string, jurnalId: string, payload: Partial<EskulJurnalItem>): Promise<SingleResponse<EskulJurnalItem>> => {
+    return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/jurnal/${jurnalId}`, { data: payload });
+  },
+  deleteJurnal: async (id: string, jurnalId: string): Promise<{ success: boolean; message: string }> => {
+    return requestWithFallback('delete', `/academic/jenis-kegiatan-master/${id}/jurnal/${jurnalId}`);
+  },
+  // Program Kerja & Agenda Event per Eskul
+  listProker: async (id: string, params?: { tahun_pelajaran_id?: string; semester_id?: string }): Promise<{ success: boolean; data: EskulProkerItem[] }> => {
+    return requestWithFallback('get', `/academic/jenis-kegiatan-master/${id}/proker`, {
+      params,
+      headers: { 'X-Skip-403-Redirect': 'true' },
+    });
+  },
+  createProker: async (id: string, payload: Partial<EskulProkerItem>): Promise<SingleResponse<EskulProkerItem>> => {
+    return requestWithFallback('post', `/academic/jenis-kegiatan-master/${id}/proker`, { data: payload });
+  },
+  updateProker: async (id: string, prokerId: string, payload: Partial<EskulProkerItem>): Promise<SingleResponse<EskulProkerItem>> => {
+    return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/proker/${prokerId}`, { data: payload });
+  },
+  deleteProker: async (id: string, prokerId: string): Promise<{ success: boolean; message: string }> => {
+    return requestWithFallback('delete', `/academic/jenis-kegiatan-master/${id}/proker/${prokerId}`);
   },
 };
 

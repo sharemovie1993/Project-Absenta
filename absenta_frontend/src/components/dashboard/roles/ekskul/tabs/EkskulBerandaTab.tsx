@@ -12,6 +12,7 @@ import {
   Printer,
   Plus,
   GitBranch,
+  BookOpen,
 } from 'lucide-react';
 import { HubBentoGrid, HubActionGrid, type HubBentoCell, type HubActionItem } from '@/components/ui/hub';
 import { cn } from '@/lib/utils';
@@ -90,6 +91,13 @@ export const EkskulBerandaTab: React.FC<EkskulBerandaTabProps> = ({
         icon: GitBranch,
         iconColorClass: 'text-rose-600 dark:text-rose-400',
         onClick: () => onSelectTab('struktur'),
+      },
+      {
+        id: 'act-jurnal',
+        label: 'Jurnal & Proker',
+        icon: BookOpen,
+        iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+        onClick: () => onSelectTab('jurnal_proker'),
       },
       {
         id: 'act-anggota',

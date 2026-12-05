@@ -41,6 +41,80 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
     return jenisKegiatanMasterController.updateStrukturOrganisasi(request, reply);
   });
 
+  // Jurnal Latihan & Dokumentasi per Eskul
+  fastify.get('/:id/jurnal', {
+    preHandler: [
+      requireCapability('academic.activities.types.view', { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.listJurnal(request, reply);
+  });
+
+  fastify.post('/:id/jurnal', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.create', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.createJurnal(request, reply);
+  });
+
+  fastify.put('/:id/jurnal/:jurnalId', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.updateJurnal(request, reply);
+  });
+
+  fastify.delete('/:id/jurnal/:jurnalId', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.deleteJurnal(request, reply);
+  });
+
+  // Program Kerja & Agenda Event per Eskul
+  fastify.get('/:id/proker', {
+    preHandler: [
+      requireCapability('academic.activities.types.view', { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.listProker(request, reply);
+  });
+
+  fastify.post('/:id/proker', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.create', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.createProker(request, reply);
+  });
+
+  fastify.put('/:id/proker/:prokerId', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.updateProker(request, reply);
+  });
+
+  fastify.delete('/:id/proker/:prokerId', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.deleteProker(request, reply);
+  });
+
   fastify.get('/:id', {
     preHandler: [
       requireCapability('academic.activities.types.view', { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),

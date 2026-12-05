@@ -1646,13 +1646,63 @@ model JenisKegiatanMaster {
   updated_at            DateTime                   @updatedAt
   Tenant                Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   Jurusan               Jurusan?                   @relation(fields: [jurusan_id], references: [id], onDelete: SetNull)
-  AnggotaKegiatanEskul  AnggotaKegiatanEskul[]
-  organizationalAssigns OrganizationalAssignment[]
-  NilaiEskul            NilaiEskul[]
+  AnggotaKegiatanEskul     AnggotaKegiatanEskul[]
+  organizationalAssigns    OrganizationalAssignment[]
+  NilaiEskul               NilaiEskul[]
+  EskulJurnalKegiatan      EskulJurnalKegiatan[]
+  EskulProgramKerja        EskulProgramKerja[]
 
   @@unique([tenant_id, nama])
   @@index([tenant_id])
   @@index([tenant_id, jurusan_id])
+}
+
+model EskulJurnalKegiatan {
+  id                 String              @id @default(uuid())
+  tenant_id          String
+  jenis_kegiatan_id  String
+  tahun_pelajaran_id String?
+  semester_id        String?
+  tanggal            DateTime
+  materi             String
+  ringkasan          String?             @db.Text
+  catatan_evaluasi   String?             @db.Text
+  lokasi             String?
+  jumlah_hadir       Int                 @default(0)
+  foto_urls          Json? // Array of photo URLs / data URIs
+  created_by_user_id String?
+  created_by_nama    String?
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
+  JenisKegiatan      JenisKegiatanMaster @relation(fields: [jenis_kegiatan_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, jenis_kegiatan_id, tanggal])
+}
+
+model EskulProgramKerja {
+  id                 String              @id @default(uuid())
+  tenant_id          String
+  jenis_kegiatan_id  String
+  tahun_pelajaran_id String?
+  semester_id        String?
+  judul              String
+  kategori           String              @default("LATIHAN_RUTIN") // LATIHAN_RUTIN | DIKLAT | LOMBA | BAKSOS | EVENT | LAINNYA
+  deskripsi          String?             @db.Text
+  tanggal_mulai      DateTime
+  tanggal_selesai    DateTime?
+  lokasi             String?
+  penanggung_jawab   String?
+  estimasi_biaya     Int                 @default(0)
+  status             String              @default("RENCANA") // RENCANA | BERJALAN | TERLAKSANA | DIBATALKAN
+  foto_url           String?
+  tampil_di_siswa    Boolean             @default(true)
+  created_by_user_id String?
+  created_by_nama    String?
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @updatedAt
+  JenisKegiatan      JenisKegiatanMaster @relation(fields: [jenis_kegiatan_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, jenis_kegiatan_id, tanggal_mulai])
 }
 
 model Config {

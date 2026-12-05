@@ -314,20 +314,20 @@ export class JenisKegiatanMasterService {
   }
 
   /**
-   * Simpan Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler.
-   * Guard Isolasi Ketat: Guru Pembina HANYA boleh mengubah struktur pada eskul yang dibinanya.
+   * Guard Isolasi Ketat Per Ekstrakurikuler:
+   * - Admin / Kepsek / Kesiswaan / Kurikulum berhak mengelola semua eskul.
+   * - Guru Pembina HANYA boleh mengubah Struktur, Jurnal, & Proker pada eskul yang dibinanya.
    */
-  async updateStrukturOrganisasi(
-    id: string,
-    tenantId: string,
-    positions: any[],
-    currentUser?: any
-  ) {
+  private async assertCanManageEskul(id: string, tenantId: string, currentUser?: any) {
     const item = await prisma.jenisKegiatanMaster.findFirst({
       where: { id, tenant_id: tenantId },
       select: { id: true, nama: true, tipe: true },
     })
-    if (!item) throw new Error('Ekstrakurikuler tidak ditemukan')
+    if (!item) {
+      const err: any = new Error('Ekstrakurikuler tidak ditemukan')
+      err.statusCode = 404
+      throw err
+    }
 
     if (currentUser) {
       const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase()
@@ -372,6 +372,20 @@ export class JenisKegiatanMasterService {
       }
     }
 
+    return item
+  }
+
+  /**
+   * Simpan Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler.
+   */
+  async updateStrukturOrganisasi(
+    id: string,
+    tenantId: string,
+    positions: any[],
+    currentUser?: any
+  ) {
+    const item = await this.assertCanManageEskul(id, tenantId, currentUser)
+
     const payload = {
       positions,
       updated_at: new Date().toISOString(),
@@ -391,5 +405,171 @@ export class JenisKegiatanMasterService {
       positions,
       updated_at: payload.updated_at,
     }
+  }
+
+  // ==========================================
+  // JURNAL LATIHAN & DOKUMENTASI ESKUL (PER ESKUL)
+  // ==========================================
+
+  async listJurnal(jenisKegiatanId: string, tenantId: string, filters?: { tahun_pelajaran_id?: string; semester_id?: string }) {
+    return prisma.eskulJurnalKegiatan.findMany({
+      where: {
+        tenant_id: tenantId,
+        jenis_kegiatan_id: jenisKegiatanId,
+        ...(filters?.tahun_pelajaran_id ? { tahun_pelajaran_id: filters.tahun_pelajaran_id } : {}),
+        ...(filters?.semester_id ? { semester_id: filters.semester_id } : {}),
+      },
+      orderBy: [{ tanggal: 'desc' }, { created_at: 'desc' }],
+    })
+  }
+
+  async createJurnal(jenisKegiatanId: string, tenantId: string, input: any, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const creatorName =
+      currentUser?.guru_profile?.nama_guru ||
+      currentUser?.full_name ||
+      currentUser?.name ||
+      'Pembina Eskul'
+    return prisma.eskulJurnalKegiatan.create({
+      data: {
+        tenant_id: tenantId,
+        jenis_kegiatan_id: jenisKegiatanId,
+        tahun_pelajaran_id: input.tahun_pelajaran_id || null,
+        semester_id: input.semester_id || null,
+        tanggal: new Date(input.tanggal),
+        materi: input.materi.trim(),
+        ringkasan: input.ringkasan || null,
+        catatan_evaluasi: input.catatan_evaluasi || null,
+        lokasi: input.lokasi || null,
+        jumlah_hadir: Number(input.jumlah_hadir) || 0,
+        foto_urls: Array.isArray(input.foto_urls) ? input.foto_urls : [],
+        created_by_user_id: currentUser?.id || currentUser?.userId || null,
+        created_by_nama: creatorName,
+      },
+    })
+  }
+
+  async updateJurnal(jenisKegiatanId: string, jurnalId: string, tenantId: string, input: any, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const existing = await prisma.eskulJurnalKegiatan.findFirst({
+      where: { id: jurnalId, tenant_id: tenantId, jenis_kegiatan_id: jenisKegiatanId },
+    })
+    if (!existing) {
+      const err: any = new Error('Jurnal kegiatan tidak ditemukan')
+      err.statusCode = 404
+      throw err
+    }
+    return prisma.eskulJurnalKegiatan.update({
+      where: { id: jurnalId },
+      data: {
+        ...(input.tanggal ? { tanggal: new Date(input.tanggal) } : {}),
+        ...(input.materi ? { materi: input.materi.trim() } : {}),
+        ...(input.ringkasan !== undefined ? { ringkasan: input.ringkasan } : {}),
+        ...(input.catatan_evaluasi !== undefined ? { catatan_evaluasi: input.catatan_evaluasi } : {}),
+        ...(input.lokasi !== undefined ? { lokasi: input.lokasi } : {}),
+        ...(input.jumlah_hadir !== undefined ? { jumlah_hadir: Number(input.jumlah_hadir) || 0 } : {}),
+        ...(input.foto_urls !== undefined ? { foto_urls: Array.isArray(input.foto_urls) ? input.foto_urls : [] } : {}),
+      },
+    })
+  }
+
+  async deleteJurnal(jenisKegiatanId: string, jurnalId: string, tenantId: string, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const existing = await prisma.eskulJurnalKegiatan.findFirst({
+      where: { id: jurnalId, tenant_id: tenantId, jenis_kegiatan_id: jenisKegiatanId },
+    })
+    if (!existing) {
+      const err: any = new Error('Jurnal kegiatan tidak ditemukan')
+      err.statusCode = 404
+      throw err
+    }
+    await prisma.eskulJurnalKegiatan.delete({ where: { id: jurnalId } })
+  }
+
+  // ==========================================
+  // PROGRAM KERJA & AGENDA EVENT ESKUL (PER ESKUL)
+  // ==========================================
+
+  async listProker(jenisKegiatanId: string, tenantId: string, filters?: { tahun_pelajaran_id?: string; semester_id?: string }) {
+    return prisma.eskulProgramKerja.findMany({
+      where: {
+        tenant_id: tenantId,
+        jenis_kegiatan_id: jenisKegiatanId,
+        ...(filters?.tahun_pelajaran_id ? { tahun_pelajaran_id: filters.tahun_pelajaran_id } : {}),
+        ...(filters?.semester_id ? { semester_id: filters.semester_id } : {}),
+      },
+      orderBy: [{ tanggal_mulai: 'asc' }, { created_at: 'desc' }],
+    })
+  }
+
+  async createProker(jenisKegiatanId: string, tenantId: string, input: any, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const creatorName =
+      currentUser?.guru_profile?.nama_guru ||
+      currentUser?.full_name ||
+      currentUser?.name ||
+      'Pembina Eskul'
+    return prisma.eskulProgramKerja.create({
+      data: {
+        tenant_id: tenantId,
+        jenis_kegiatan_id: jenisKegiatanId,
+        tahun_pelajaran_id: input.tahun_pelajaran_id || null,
+        semester_id: input.semester_id || null,
+        judul: input.judul.trim(),
+        kategori: input.kategori || 'LATIHAN_RUTIN',
+        deskripsi: input.deskripsi || null,
+        tanggal_mulai: new Date(input.tanggal_mulai),
+        tanggal_selesai: input.tanggal_selesai ? new Date(input.tanggal_selesai) : null,
+        lokasi: input.lokasi || null,
+        penanggung_jawab: input.penanggung_jawab || null,
+        estimasi_biaya: Number(input.estimasi_biaya) || 0,
+        status: input.status || 'RENCANA',
+        foto_url: input.foto_url || null,
+        tampil_di_siswa: input.tampil_di_siswa !== false,
+        created_by_user_id: currentUser?.id || currentUser?.userId || null,
+        created_by_nama: creatorName,
+      },
+    })
+  }
+
+  async updateProker(jenisKegiatanId: string, prokerId: string, tenantId: string, input: any, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const existing = await prisma.eskulProgramKerja.findFirst({
+      where: { id: prokerId, tenant_id: tenantId, jenis_kegiatan_id: jenisKegiatanId },
+    })
+    if (!existing) {
+      const err: any = new Error('Program kerja tidak ditemukan')
+      err.statusCode = 404
+      throw err
+    }
+    return prisma.eskulProgramKerja.update({
+      where: { id: prokerId },
+      data: {
+        ...(input.judul ? { judul: input.judul.trim() } : {}),
+        ...(input.kategori ? { kategori: input.kategori } : {}),
+        ...(input.deskripsi !== undefined ? { deskripsi: input.deskripsi } : {}),
+        ...(input.tanggal_mulai ? { tanggal_mulai: new Date(input.tanggal_mulai) } : {}),
+        ...(input.tanggal_selesai !== undefined ? { tanggal_selesai: input.tanggal_selesai ? new Date(input.tanggal_selesai) : null } : {}),
+        ...(input.lokasi !== undefined ? { lokasi: input.lokasi } : {}),
+        ...(input.penanggung_jawab !== undefined ? { penanggung_jawab: input.penanggung_jawab } : {}),
+        ...(input.estimasi_biaya !== undefined ? { estimasi_biaya: Number(input.estimasi_biaya) || 0 } : {}),
+        ...(input.status ? { status: input.status } : {}),
+        ...(input.foto_url !== undefined ? { foto_url: input.foto_url } : {}),
+        ...(input.tampil_di_siswa !== undefined ? { tampil_di_siswa: Boolean(input.tampil_di_siswa) } : {}),
+      },
+    })
+  }
+
+  async deleteProker(jenisKegiatanId: string, prokerId: string, tenantId: string, currentUser?: any) {
+    await this.assertCanManageEskul(jenisKegiatanId, tenantId, currentUser)
+    const existing = await prisma.eskulProgramKerja.findFirst({
+      where: { id: prokerId, tenant_id: tenantId, jenis_kegiatan_id: jenisKegiatanId },
+    })
+    if (!existing) {
+      const err: any = new Error('Program kerja tidak ditemukan')
+      err.statusCode = 404
+      throw err
+    }
+    await prisma.eskulProgramKerja.delete({ where: { id: prokerId } })
   }
 }

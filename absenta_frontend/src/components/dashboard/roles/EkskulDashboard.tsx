@@ -13,6 +13,7 @@ import {
   UserCheck,
   Shield,
   GitBranch,
+  BookOpen,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -31,6 +32,7 @@ import { EkskulDashboardSkeleton } from './ekskul/EkskulDashboardSkeleton';
 // Subtabs
 import { EkskulBerandaTab } from './ekskul/tabs/EkskulBerandaTab';
 import { EkskulStrukturTab } from './ekskul/tabs/EkskulStrukturTab';
+import { EkskulJurnalProkerTab } from './ekskul/tabs/EkskulJurnalProkerTab';
 import { EkskulAnggotaTab } from './ekskul/tabs/EkskulAnggotaTab';
 import { EkskulNilaiTab } from './ekskul/tabs/EkskulNilaiTab';
 import { EkskulJadwalTab } from './ekskul/tabs/EkskulJadwalTab';
@@ -56,7 +58,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
-  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'anggota', 'nilai', 'jadwal', 'aturan_presensi', 'rekap'];
+  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'jadwal', 'aturan_presensi', 'rekap'];
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -223,6 +225,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
     () => [
       { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', icon: Compass },
       { id: 'struktur', label: 'Struktur Organisasi', shortLabel: 'Struktur', icon: GitBranch },
+      { id: 'jurnal_proker', label: 'Jurnal & Proker', shortLabel: 'Jurnal', icon: BookOpen },
       { id: 'anggota', label: 'Anggota', shortLabel: 'Anggota', icon: Users, badge: stats.total_anggota },
       { id: 'nilai', label: 'Nilai', shortLabel: 'Nilai', icon: Award },
       { id: 'jadwal', label: 'Jadwal', shortLabel: 'Jadwal', icon: Calendar, badge: stats.total_pembina },
@@ -240,6 +243,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
     switch (activeTab) {
       case 'ringkasan': return 'Pusat Kendali';
       case 'struktur': return 'Struktur Organisasi Eskul';
+      case 'jurnal_proker': return 'Jurnal, Proker & Dokumentasi';
       case 'anggota': return 'Anggota Eskul';
       case 'nilai': return 'Penilaian Eskul';
       case 'jadwal': return 'Jadwal Latihan';
@@ -403,6 +407,23 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   anggotaList={normalizedData.rawAnggota}
                   pembinaList={normalizedData.rawPembina}
                   tpTahun={tpTahun}
+                />
+              </div>
+            )}
+
+            {visitedTabs.has('jurnal_proker') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'jurnal_proker'}
+                className={cn('w-full min-w-0', activeTab === 'jurnal_proker' ? 'block' : 'hidden')}
+              >
+                <EkskulJurnalProkerTab
+                  eskulList={normalizedData.rawEskul}
+                  pembinaList={normalizedData.rawPembina}
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId}
+                  semesterId={academicFilter.values.semesterId}
+                  tpTahun={tpTahun}
+                  semesterNama={semesterNama}
                 />
               </div>
             )}

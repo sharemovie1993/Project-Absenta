@@ -5,6 +5,10 @@ import {
   updateJenisKegiatanMasterSchema,
   generateJurusanEskulSchema,
   updateStrukturOrganisasiEskulSchema,
+  createEskulJurnalSchema,
+  updateEskulJurnalSchema,
+  createEskulProkerSchema,
+  updateEskulProkerSchema,
 } from '../services/jenis-kegiatan-master.schema';
 
 const service = new JenisKegiatanMasterService()
@@ -171,6 +175,150 @@ export const jenisKegiatanMasterController = {
         return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Format struktur tidak valid', data: null })
       }
       return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal menyimpan struktur organisasi eskul', data: null })
+    }
+  },
+
+  async listJurnal(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const rows = await service.listJurnal(id, tenantId, {
+        tahun_pelajaran_id: request.query?.tahun_pelajaran_id,
+        semester_id: request.query?.semester_id,
+      })
+      return reply.status(200).send({ success: true, message: 'Jurnal kegiatan eskul berhasil dimuat', data: rows })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 500).send({ success: false, message: error?.message || 'Gagal memuat jurnal', data: null })
+    }
+  },
+
+  async createJurnal(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const parsed = createEskulJurnalSchema.parse(request.body)
+      const created = await service.createJurnal(id, tenantId, parsed, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(201).send({ success: true, message: 'Jurnal latihan berhasil dicatat', data: created })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input jurnal tidak valid', data: null })
+      }
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal mencatat jurnal', data: null })
+    }
+  },
+
+  async updateJurnal(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id, jurnalId } = request.params
+      const parsed = updateEskulJurnalSchema.parse(request.body)
+      const updated = await service.updateJurnal(id, jurnalId, tenantId, parsed, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({ success: true, message: 'Jurnal latihan berhasil diperbarui', data: updated })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input jurnal tidak valid', data: null })
+      }
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal memperbarui jurnal', data: null })
+    }
+  },
+
+  async deleteJurnal(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id, jurnalId } = request.params
+      await service.deleteJurnal(id, jurnalId, tenantId, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({ success: true, message: 'Jurnal latihan berhasil dihapus', data: null })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal menghapus jurnal', data: null })
+    }
+  },
+
+  async listProker(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const rows = await service.listProker(id, tenantId, {
+        tahun_pelajaran_id: request.query?.tahun_pelajaran_id,
+        semester_id: request.query?.semester_id,
+      })
+      return reply.status(200).send({ success: true, message: 'Program kerja eskul berhasil dimuat', data: rows })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 500).send({ success: false, message: error?.message || 'Gagal memuat program kerja', data: null })
+    }
+  },
+
+  async createProker(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const parsed = createEskulProkerSchema.parse(request.body)
+      const created = await service.createProker(id, tenantId, parsed, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(201).send({ success: true, message: 'Program kerja & agenda berhasil ditambahkan', data: created })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input program kerja tidak valid', data: null })
+      }
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal menambahkan program kerja', data: null })
+    }
+  },
+
+  async updateProker(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id, prokerId } = request.params
+      const parsed = updateEskulProkerSchema.parse(request.body)
+      const updated = await service.updateProker(id, prokerId, tenantId, parsed, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({ success: true, message: 'Program kerja berhasil diperbarui', data: updated })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input program kerja tidak valid', data: null })
+      }
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal memperbarui program kerja', data: null })
+    }
+  },
+
+  async deleteProker(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id, prokerId } = request.params
+      await service.deleteProker(id, prokerId, tenantId, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({ success: true, message: 'Program kerja berhasil dihapus', data: null })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal menghapus program kerja', data: null })
     }
   },
 }
