@@ -554,6 +554,72 @@ export class RaporService {
       currentKelas: effectiveKelas || null,
     });
 
+    // Resolusi Sumber Kokurikuler Dinamis per Tingkat (10 / 11 / 12) sesuai Pengaturan Rapor periode akademik ini
+    const rawTingkat = String((effectiveKelas as any)?.tingkat ?? '').trim().toUpperCase();
+    const normalizedTingkat =
+      rawTingkat === 'X' ? '10' : rawTingkat === 'XI' ? '11' : rawTingkat === 'XII' ? '12' : rawTingkat;
+    const perTingkatConfig = ((raporSettings as any)?.kokurikuler_per_tingkat || null) as Record<string, string> | null;
+    const kokurikulerSource = (
+      (normalizedTingkat && perTingkatConfig?.[normalizedTingkat]) ||
+      'MANUAL'
+    ) as 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF';
+
+    const effectiveTampilkanKokurikuler =
+      (raporSettings?.tampilkan_kokurikuler ?? true) && kokurikulerSource !== 'NONAKTIF';
+
+    let effectiveCatatanKokurikuler = kokurikulerCfg?.value || '';
+
+    if (!effectiveTampilkanKokurikuler) {
+      effectiveCatatanKokurikuler = '';
+    } else if (kokurikulerSource === 'KETARUNAAN') {
+      // Realtime langsung menarik narasi Ketarunaan siswa pada periode akademik ini
+      const ketarunaanRow = await prisma.ketarunaanNilaiSiswa.findFirst({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: filter.siswa_id,
+          tahun_pelajaran_id: filter.tahun_pelajaran_id,
+          semester_id: filter.semester_id,
+        },
+        select: { deskripsi_rapor: true },
+      });
+      if (ketarunaanRow?.deskripsi_rapor && ketarunaanRow.deskripsi_rapor.trim()) {
+        effectiveCatatanKokurikuler = ketarunaanRow.deskripsi_rapor.trim();
+      }
+    } else if (kokurikulerSource === 'P5') {
+      // Realtime merangkum capaian Projek P5 siswa pada periode akademik ini
+      const p5Rows = await prisma.p5NilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: filter.siswa_id,
+          Projek: {
+            tahun_pelajaran_id: filter.tahun_pelajaran_id,
+            semester_id: filter.semester_id,
+          },
+        },
+        include: {
+          Projek: { select: { judul: true } },
+        },
+        take: 5,
+      });
+      if (p5Rows.length > 0) {
+        const summaries = Array.from(
+          new Set(
+            p5Rows
+              .map((r) =>
+                r.catatan_proses?.trim() ||
+                (r.Projek?.judul
+                  ? `Menunjukkan capaian ${r.kualifikasi || 'Berkembang Sesuai Harapan'} pada projek "${r.Projek.judul}".`
+                  : '')
+              )
+              .filter(Boolean)
+          )
+        );
+        if (summaries.length > 0) {
+          effectiveCatatanKokurikuler = summaries.join(' ');
+        }
+      }
+    }
+
     return {
       ekskul: studentEkskuls,
       siswa: {
@@ -616,8 +682,9 @@ export class RaporService {
       referensi_absensi_harian: referensiAbsensiHarian,
       catatan_wali: raporSummary?.catatan_wali || '',
       keputusan_transisi: raporSummary?.keputusan_transisi || '',
-      catatan_kokurikuler: kokurikulerCfg?.value || '',
-      tampilkan_kokurikuler: raporSettings?.tampilkan_kokurikuler ?? true,
+      catatan_kokurikuler: effectiveCatatanKokurikuler,
+      tampilkan_kokurikuler: effectiveTampilkanKokurikuler,
+      sumber_kokurikuler_aktif: kokurikulerSource,
       rapor_settings: raporSettings,
       wali_kelas_nama: walasNama,
       wali_kelas_nip: walasNip,
@@ -1879,6 +1946,20 @@ export class RaporService {
           tampilkan_kop: resolvedTampilkanKop,
           tampilkan_qr: resolvedTampilkanQr,
           tampilkan_kokurikuler: resolvedTampilkanKokurikuler,
+          kokurikuler_per_tingkat: (() => {
+            if (activeRow?.kokurikuler_per_tingkat && typeof activeRow.kokurikuler_per_tingkat === 'object') {
+              return activeRow.kokurikuler_per_tingkat as Record<string, string>;
+            }
+            const rawJson = tpId ? getCfg(`RAPOR_KOKURIKULER_PER_TINGKAT_${tpId}`) : undefined;
+            if (rawJson) {
+              try {
+                return JSON.parse(rawJson);
+              } catch {
+                return null;
+              }
+            }
+            return null;
+          })(),
           aktifkan_sumatif_arsip: resolvedAktifkanSumatifArsip,
           mode_cetak_rapor: resolvedModeCetakRapor,
           sumber_nilai_rapor: resolvedSumberNilaiRapor,
@@ -2003,6 +2084,17 @@ export class RaporService {
         tampilkan_kop: tpKop ? tpKop === 'true' : globalKop,
         tampilkan_qr: tpQr ? tpQr === 'true' : globalQr,
         tampilkan_kokurikuler: tpKokurikuler ? tpKokurikuler === 'true' : globalKokurikuler,
+        kokurikuler_per_tingkat: (() => {
+          const rawJson = configMap.get(`RAPOR_KOKURIKULER_PER_TINGKAT_${tpId}`);
+          if (rawJson) {
+            try {
+              return JSON.parse(rawJson);
+            } catch {
+              return null;
+            }
+          }
+          return null;
+        })(),
         mode_cetak_rapor: (tpMode || globalMode) as 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY',
         sumber_nilai_rapor: (tpSumber || globalSumber) as 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL',
       };
@@ -2038,6 +2130,7 @@ export class RaporService {
       tampilkan_kop?: boolean;
       tampilkan_qr?: boolean;
       tampilkan_kokurikuler?: boolean;
+      kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
     }
@@ -2161,6 +2254,7 @@ export class RaporService {
         ...(payload.tampilkan_kop !== undefined ? { tampilkan_kop: Boolean(payload.tampilkan_kop) } : {}),
         ...(payload.tampilkan_qr !== undefined ? { tampilkan_qr: Boolean(payload.tampilkan_qr) } : {}),
         ...(payload.tampilkan_kokurikuler !== undefined ? { tampilkan_kokurikuler: Boolean(payload.tampilkan_kokurikuler) } : {}),
+        ...(payload.kokurikuler_per_tingkat !== undefined ? { kokurikuler_per_tingkat: payload.kokurikuler_per_tingkat as any } : {}),
         ...(payload.mode_cetak_rapor !== undefined ? { mode_cetak_rapor: payload.mode_cetak_rapor } : {}),
         ...(payload.sumber_nilai_rapor !== undefined ? { sumber_nilai_rapor: payload.sumber_nilai_rapor } : {}),
       };
@@ -2229,6 +2323,13 @@ export class RaporService {
       }
       if (payload.tampilkan_kokurikuler !== undefined) {
         await this.updateConfig(tenantId, `RAPOR_SHOW_KOKURIKULER_${tpId}`, String(payload.tampilkan_kokurikuler));
+      }
+      if (payload.kokurikuler_per_tingkat !== undefined) {
+        await this.updateConfig(
+          tenantId,
+          `RAPOR_KOKURIKULER_PER_TINGKAT_${tpId}`,
+          JSON.stringify(payload.kokurikuler_per_tingkat || {})
+        );
       }
       if (payload.mode_cetak_rapor !== undefined) {
         await this.updateConfig(tenantId, `RAPOR_MODE_CETAK_${tpId}`, payload.mode_cetak_rapor);

@@ -1735,8 +1735,9 @@ model RaporSetting {
   ukuran_kertas         String?        @default("A4")
   tampilkan_kop         Boolean        @default(true)
   tampilkan_qr          Boolean        @default(true)
-  tampilkan_kokurikuler Boolean        @default(false)
-  mode_cetak_rapor      String?        @default("SUMATIF_AND_CP")
+  tampilkan_kokurikuler   Boolean        @default(false)
+  kokurikuler_per_tingkat Json?          // Sumber kokurikuler per tingkat, mis. { "10": "KETARUNAAN", "11": "MANUAL", "12": "P5" | "NONAKTIF" }
+  mode_cetak_rapor        String?        @default("SUMATIF_AND_CP")
   sumber_nilai_rapor    String?        @default("FORMULA_SUMATIF")
   created_at            DateTime       @default(now())
   updated_at            DateTime       @updatedAt

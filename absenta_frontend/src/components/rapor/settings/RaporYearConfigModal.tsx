@@ -61,6 +61,13 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   const [tampilkanKop, setTampilkanKop] = useState(true);
   const [tampilkanQr, setTampilkanQr] = useState(true);
   const [tampilkanKokurikuler, setTampilkanKokurikuler] = useState(true);
+  const [kokurikulerPerTingkat, setKokurikulerPerTingkat] = useState<
+    Record<'10' | '11' | '12', 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF'>
+  >({
+    '10': 'MANUAL',
+    '11': 'MANUAL',
+    '12': 'MANUAL',
+  });
   const [modeCetakRapor, setModeCetakRapor] = useState<'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY'>('CP_ONLY');
   const [sumberNilaiRapor, setSumberNilaiRapor] = useState<'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL'>('FORMULA_SUMATIF');
 
@@ -85,6 +92,12 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       setTampilkanKop(yearRow.tampilkan_kop !== false);
       setTampilkanQr(yearRow.tampilkan_qr !== false);
       setTampilkanKokurikuler(yearRow.tampilkan_kokurikuler !== false);
+      const savedPerTingkat = ((yearRow as any).kokurikuler_per_tingkat || {}) as Record<string, any>;
+      setKokurikulerPerTingkat({
+        '10': savedPerTingkat['10'] || 'MANUAL',
+        '11': savedPerTingkat['11'] || 'MANUAL',
+        '12': savedPerTingkat['12'] || 'MANUAL',
+      });
       setModeCetakRapor(yearRow.mode_cetak_rapor || 'CP_ONLY');
       setSumberNilaiRapor(yearRow.sumber_nilai_rapor || 'FORMULA_SUMATIF');
       setModalTab('titimangsa');
@@ -141,6 +154,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       tampilkan_kop: tampilkanKop,
       tampilkan_qr: tampilkanQr,
       tampilkan_kokurikuler: tampilkanKokurikuler,
+      kokurikuler_per_tingkat: kokurikulerPerTingkat,
       mode_cetak_rapor: modeCetakRapor,
       sumber_nilai_rapor: sumberNilaiRapor,
     });
@@ -162,6 +176,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     tampilkanKop,
     tampilkanQr,
     tampilkanKokurikuler,
+    kokurikulerPerTingkat,
     modeCetakRapor,
     sumberNilaiRapor,
     saveMutation,
@@ -453,8 +468,51 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                     onChange={(e) => setTampilkanKokurikuler(e.target.checked)}
                     className="w-3.5 h-3.5 text-indigo-600 rounded"
                   />
-                  <span className="font-medium text-slate-700 dark:text-slate-300">Tampilkan Nilai Kokurikuler (P5)</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">Tampilkan Bagian Kokurikuler di Rapor</span>
                 </label>
+
+                {tampilkanKokurikuler && (
+                  <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+                    <div>
+                      <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
+                        Sumber Data Kokurikuler per Tingkat ({yearRow.tahun_ajaran})
+                      </p>
+                      <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                        Setiap tingkat dapat memilih sumber kokurikuler yang berbeda (mis. Tingkat X dari Ketarunaan Realtime, XI Manual Wali Kelas, XII Projek P5 / Nonaktif).
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          { key: '10', label: 'Tingkat X (Kelas 10)' },
+                          { key: '11', label: 'Tingkat XI (Kelas 11)' },
+                          { key: '12', label: 'Tingkat XII (Kelas 12)' },
+                        ] as const
+                      ).map((t) => (
+                        <div key={t.key} className="space-y-1">
+                          <label className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 block">
+                            {t.label}
+                          </label>
+                          <select
+                            value={kokurikulerPerTingkat[t.key]}
+                            onChange={(e) =>
+                              setKokurikulerPerTingkat((prev) => ({
+                                ...prev,
+                                [t.key]: e.target.value as 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF',
+                              }))
+                            }
+                            className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-800 dark:text-slate-200"
+                          >
+                            <option value="KETARUNAAN">Ketarunaan (Realtime)</option>
+                            <option value="MANUAL">Input Manual Wali Kelas</option>
+                            <option value="P5">Projek P5 (Realtime)</option>
+                            <option value="NONAKTIF">Nonaktif (Sembunyikan)</option>
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
