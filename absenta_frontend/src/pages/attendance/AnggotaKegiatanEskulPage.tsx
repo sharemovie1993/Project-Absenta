@@ -81,7 +81,7 @@ export default React.memo(function AnggotaKegiatanEskulPage({ hideLayout = false
     queryKey: ['jenis-kegiatan-eskul-list'],
     queryFn: async () => {
       const res = await jenisKegiatanMasterApi.getAll({ limit: 200 });
-      const eskulOnly = (res.data ?? []).filter(e => e.tipe !== 'KBM' && e.aktif);
+      const eskulOnly = (res.data ?? []).filter(e => e.tipe === 'ESKUL' && e.aktif);
       return [...eskulOnly].sort((a, b) => {
         if (a.tipe === 'ESKUL' && b.tipe !== 'ESKUL') return -1;
         if (a.tipe !== 'ESKUL' && b.tipe === 'ESKUL') return 1;
