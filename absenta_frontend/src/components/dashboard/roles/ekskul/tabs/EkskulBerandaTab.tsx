@@ -11,6 +11,7 @@ import {
   Clock,
   Printer,
   Plus,
+  GitBranch,
 } from 'lucide-react';
 import { HubBentoGrid, HubActionGrid, type HubBentoCell, type HubActionItem } from '@/components/ui/hub';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,13 @@ export const EkskulBerandaTab: React.FC<EkskulBerandaTabProps> = ({
 
   const quickActions: HubActionItem[] = useMemo(
     () => [
+      {
+        id: 'act-struktur',
+        label: 'Struktur Organisasi',
+        icon: GitBranch,
+        iconColorClass: 'text-rose-600 dark:text-rose-400',
+        onClick: () => onSelectTab('struktur'),
+      },
       {
         id: 'act-anggota',
         label: 'Kelola Anggota',

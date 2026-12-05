@@ -1638,10 +1638,11 @@ model JenisKegiatanMaster {
   tenant_id             String
   nama                  String
   tipe                  JenisKegiatan
-  urutan                Int?
-  aktif                 Boolean                    @default(true)
-  jurusan_id            String? // Opsional: jika diisi, menandakan eskul binaan jurusan spesifik (mis. Robotik -> TOI)
-  created_at            DateTime                   @default(now())
+  urutan                   Int?
+  aktif                    Boolean                    @default(true)
+  jurusan_id               String? // Opsional: jika diisi, menandakan eskul binaan jurusan spesifik (mis. Robotik -> TOI)
+  struktur_organisasi_json Json? // Struktur kepengurusan siswa terisolasi per eskul (Ketua, Wakil, Sekretaris, Bendahara, Seksi)
+  created_at               DateTime                   @default(now())
   updated_at            DateTime                   @updatedAt
   Tenant                Tenant                     @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   Jurusan               Jurusan?                   @relation(fields: [jurusan_id], references: [id], onDelete: SetNull)

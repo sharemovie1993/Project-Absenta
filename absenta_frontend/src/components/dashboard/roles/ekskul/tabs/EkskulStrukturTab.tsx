@@ -1,0 +1,769 @@
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  Crown,
+  UserCheck,
+  FileText,
+  Wallet,
+  Sparkles,
+  ShieldCheck,
+  Megaphone,
+  Wrench,
+  Edit3,
+  RotateCcw,
+  Users,
+  GitBranch,
+  ListTree,
+  Printer,
+  Check,
+  Loader2,
+  GraduationCap,
+  Lock,
+} from 'lucide-react';
+import {
+  jenisKegiatanMasterApi,
+  type JenisKegiatanMaster,
+  type EskulPengurusPosition,
+} from '@/api/academic/jenisKegiatanMaster.api';
+import { Badge, Button, Input, Modal, SearchableSelect } from '@/components/ui';
+import { useAuthStore } from '@/store/authStore';
+import { cn } from '@/lib/utils';
+import toast from 'react-hot-toast';
+
+export interface EkskulStrukturTabProps {
+  eskulList: JenisKegiatanMaster[];
+  anggotaList: any[];
+  pembinaList: any[];
+  tpTahun?: string;
+}
+
+const DEFAULT_ESKUL_POSITIONS: EskulPengurusPosition[] = [
+  {
+    id: 'ketua',
+    roleTitle: 'Ketua Umum',
+    roleCode: 'KETUA',
+    category: 'PIMPINAN',
+    description: 'Penanggung jawab utama organisasi & koordinator seluruh kegiatan eskul',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 1,
+  },
+  {
+    id: 'wakil_ketua',
+    roleTitle: 'Wakil Ketua',
+    roleCode: 'WAKIL_KETUA',
+    category: 'PIMPINAN',
+    description: 'Pendamping ketua & koordinator operasional harian latihan',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 1,
+  },
+  {
+    id: 'sekretaris',
+    roleTitle: 'Sekretaris',
+    roleCode: 'SEKRETARIS',
+    category: 'ADMINISTRASI',
+    description: 'Pengelola presensi, surat-menyurat, arsip & notulensi kegiatan',
+    assignedStudentIds: [],
+    assignedStudentNames: ['Sekretaris 1', 'Sekretaris 2'],
+    maxPersons: 2,
+  },
+  {
+    id: 'bendahara',
+    roleTitle: 'Bendahara',
+    roleCode: 'BENDAHARA',
+    category: 'KEUANGAN',
+    description: 'Pengelola kas organisasi, iuran kegiatan & laporan keuangan',
+    assignedStudentIds: [],
+    assignedStudentNames: ['Bendahara 1', 'Bendahara 2'],
+    maxPersons: 2,
+  },
+  {
+    id: 'seksi_kegiatan',
+    roleTitle: 'Seksi Kegiatan & Latihan',
+    roleCode: 'SEKSI_KEGIATAN',
+    category: 'SEKSI',
+    description: 'Penyusun materi latihan rutin, jadwal event & lomba',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 2,
+  },
+  {
+    id: 'seksi_perlengkapan',
+    roleTitle: 'Seksi Perlengkapan & Logistik',
+    roleCode: 'SEKSI_PERLENGKAPAN',
+    category: 'SEKSI',
+    description: 'Pengelola inventaris alat, atribut & sarana latihan',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 2,
+  },
+  {
+    id: 'seksi_humas',
+    roleTitle: 'Seksi Humas & Dokumentasi',
+    roleCode: 'SEKSI_HUMAS',
+    category: 'SEKSI',
+    description: 'Publikasi mading, dokumentasi foto/video & komunikasi anggota',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 2,
+  },
+  {
+    id: 'seksi_kaderisasi',
+    roleTitle: 'Seksi Kaderisasi & Disiplin',
+    roleCode: 'SEKSI_KADERISASI',
+    category: 'SEKSI',
+    description: 'Pembinaan anggota baru, tata tertib & kekompakan tim',
+    assignedStudentIds: [],
+    assignedStudentNames: ['(Belum Ditentukan)'],
+    maxPersons: 2,
+  },
+];
+
+const cloneDefaults = (): EskulPengurusPosition[] =>
+  DEFAULT_ESKUL_POSITIONS.map((p) => ({
+    ...p,
+    assignedStudentIds: [...p.assignedStudentIds],
+    assignedStudentNames: [...p.assignedStudentNames],
+  }));
+
+export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
+  eskulList,
+  anggotaList,
+  pembinaList,
+  tpTahun = '2026/2027',
+}) => {
+  const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+
+  const roleName = String((user as any)?.role?.name || (user as any)?.roleName || '').toUpperCase();
+  const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || null;
+  const orgPositions: string[] = Array.isArray((user as any)?.organizational_assignments)
+    ? (user as any).organizational_assignments.map((a: any) => String(a?.position?.code || a?.code || '').toUpperCase())
+    : [];
+
+  const isPrivilegedManager =
+    ['ADMIN', 'SUPERADMIN', 'KEPALA_SEKOLAH', 'KESISWAAN', 'KURIKULUM', 'WAKIL_KURIKULUM'].includes(roleName) ||
+    orgPositions.includes('KESISWAAN') ||
+    orgPositions.includes('KURIKULUM');
+
+  // Daftar eskul yang dibina oleh guru login (isolasi ketat antar-eskul)
+  const myAssignedEskulIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (currentGuruId) {
+      pembinaList.forEach((p: any) => {
+        if (p.guru_id === currentGuruId) {
+          const eid = p.jenis_kegiatan_id || p.eskul_id;
+          if (eid) ids.add(eid);
+        }
+      });
+    }
+    if (Array.isArray((user as any)?.organizational_assignments)) {
+      (user as any).organizational_assignments.forEach((a: any) => {
+        if (String(a?.position?.code || '').toUpperCase() === 'PEMBINA_ESKUL' && a?.jenis_kegiatan_id) {
+          ids.add(String(a.jenis_kegiatan_id));
+        }
+      });
+    }
+    return ids;
+  }, [pembinaList, currentGuruId, user]);
+
+  // Isolasi Eskul: Pembina hanya melihat eskul binaannya; Admin/Kesiswaan dapat memilih semua eskul aktif
+  const visibleEskuls = useMemo(() => {
+    const activeEskuls = (eskulList || []).filter((e) => e.tipe === 'ESKUL' && e.aktif);
+    if (isPrivilegedManager) return activeEskuls;
+    if (myAssignedEskulIds.size > 0) {
+      return activeEskuls.filter((e) => myAssignedEskulIds.has(e.id));
+    }
+    return activeEskuls;
+  }, [eskulList, isPrivilegedManager, myAssignedEskulIds]);
+
+  const [selectedEskulId, setSelectedEskulId] = useState<string>('');
+  const [viewMode, setViewMode] = useState<'diagram' | 'list'>('diagram');
+  const [editingPos, setEditingPos] = useState<EskulPengurusPosition | null>(null);
+  const [editRoleTitle, setEditRoleTitle] = useState('');
+  const [selectedIdsDraft, setSelectedIdsDraft] = useState<string[]>([]);
+  const [isPrintOpen, setIsPrintOpen] = useState(false);
+
+  useEffect(() => {
+    if (visibleEskuls.length > 0 && !visibleEskuls.some((e) => e.id === selectedEskulId)) {
+      setSelectedEskulId(visibleEskuls[0].id);
+    }
+  }, [visibleEskuls, selectedEskulId]);
+
+  const activeEskul = useMemo(
+    () => visibleEskuls.find((e) => e.id === selectedEskulId) || visibleEskuls[0] || null,
+    [visibleEskuls, selectedEskulId]
+  );
+
+  // Isolasi Pembina & Anggota HANYA untuk eskul yang sedang aktif dipilih
+  const activePembinas = useMemo(() => {
+    if (!activeEskul) return [];
+    return (pembinaList || []).filter((p: any) => (p.jenis_kegiatan_id || p.eskul_id) === activeEskul.id);
+  }, [pembinaList, activeEskul]);
+
+  const activeMembers = useMemo(() => {
+    if (!activeEskul) return [];
+    return (anggotaList || []).filter((a: any) => (a.jenis_kegiatan_id || a.eskul_id) === activeEskul.id);
+  }, [anggotaList, activeEskul]);
+
+  const canEditActiveEskul = useMemo(() => {
+    if (!activeEskul) return false;
+    if (isPrivilegedManager) return true;
+    return myAssignedEskulIds.has(activeEskul.id);
+  }, [activeEskul, isPrivilegedManager, myAssignedEskulIds]);
+
+  // Fetch struktur organisasi terisolasi dari backend DB
+  const { data: strukturRes, isLoading: isLoadingStruktur } = useQuery({
+    queryKey: ['eskul-struktur-organisasi', activeEskul?.id],
+    queryFn: () =>
+      activeEskul ? jenisKegiatanMasterApi.getStrukturOrganisasi(activeEskul.id) : Promise.resolve(null),
+    enabled: Boolean(activeEskul?.id),
+    staleTime: 30 * 1000,
+  });
+
+  const positions: EskulPengurusPosition[] = useMemo(() => {
+    const saved = strukturRes?.data?.positions;
+    if (Array.isArray(saved) && saved.length > 0) return saved;
+    return cloneDefaults();
+  }, [strukturRes]);
+
+  const saveMutation = useMutation({
+    mutationFn: (nextPositions: EskulPengurusPosition[]) => {
+      if (!activeEskul) throw new Error('Ekstrakurikuler belum dipilih');
+      return jenisKegiatanMasterApi.updateStrukturOrganisasi(activeEskul.id, nextPositions);
+    },
+    onSuccess: async () => {
+      toast.success(`Struktur organisasi ${activeEskul?.nama || 'eskul'} berhasil disimpan`);
+      await queryClient.invalidateQueries({ queryKey: ['eskul-struktur-organisasi', activeEskul?.id] });
+      setEditingPos(null);
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan struktur organisasi');
+    },
+  });
+
+  const memberOptions = useMemo(() => {
+    return activeMembers.map((m: any) => {
+      const kls = m.nama_kelas || m.kelas || '-';
+      return {
+        value: String(m.siswa_akademik_id || m.id),
+        label: `${m.nama_siswa} (${kls}${m.nis ? ` • ${m.nis}` : ''})`,
+        shortName: `${m.nama_siswa} (${kls})`,
+      };
+    });
+  }, [activeMembers]);
+
+  const openEditModal = useCallback(
+    (pos: EskulPengurusPosition) => {
+      if (!canEditActiveEskul) {
+        toast.error('Anda hanya dapat mengubah struktur pada eskul yang Anda bina.');
+        return;
+      }
+      setEditingPos(pos);
+      setEditRoleTitle(pos.roleTitle);
+      setSelectedIdsDraft(pos.assignedStudentIds || []);
+    },
+    [canEditActiveEskul]
+  );
+
+  const handleSavePosition = useCallback(() => {
+    if (!editingPos) return;
+    const cleanIds = selectedIdsDraft.filter(Boolean).slice(0, editingPos.maxPersons);
+    const cleanNames =
+      cleanIds.length > 0
+        ? cleanIds.map((id) => memberOptions.find((o) => o.value === id)?.shortName || 'Siswa')
+        : ['(Belum Ditentukan)'];
+
+    const nextPositions = positions.map((p) =>
+      p.id === editingPos.id
+        ? {
+            ...p,
+            roleTitle: editRoleTitle.trim() || p.roleTitle,
+            assignedStudentIds: cleanIds,
+            assignedStudentNames: cleanNames,
+          }
+        : p
+    );
+    saveMutation.mutate(nextPositions);
+  }, [editingPos, selectedIdsDraft, editRoleTitle, memberOptions, positions, saveMutation]);
+
+  const handleResetDefaults = useCallback(() => {
+    if (!canEditActiveEskul) return;
+    saveMutation.mutate(cloneDefaults());
+  }, [canEditActiveEskul, saveMutation]);
+
+  const ketuaPos = positions.find((p) => p.roleCode === 'KETUA');
+  const wakilPos = positions.find((p) => p.roleCode === 'WAKIL_KETUA');
+  const sekretarisPos = positions.find((p) => p.roleCode === 'SEKRETARIS');
+  const bendaharaPos = positions.find((p) => p.roleCode === 'BENDAHARA');
+  const seksiList = positions.filter((p) => p.category === 'SEKSI');
+
+  const getRoleIcon = (code: string) => {
+    switch (code) {
+      case 'KETUA':
+        return <Crown className="w-4 h-4 text-amber-500" />;
+      case 'WAKIL_KETUA':
+        return <UserCheck className="w-4 h-4 text-indigo-500" />;
+      case 'SEKRETARIS':
+        return <FileText className="w-4 h-4 text-sky-500" />;
+      case 'BENDAHARA':
+        return <Wallet className="w-4 h-4 text-emerald-500" />;
+      case 'SEKSI_KEGIATAN':
+        return <Sparkles className="w-4 h-4 text-purple-500" />;
+      case 'SEKSI_PERLENGKAPAN':
+        return <Wrench className="w-4 h-4 text-orange-500" />;
+      case 'SEKSI_HUMAS':
+        return <Megaphone className="w-4 h-4 text-pink-500" />;
+      case 'SEKSI_KADERISASI':
+        return <ShieldCheck className="w-4 h-4 text-teal-500" />;
+      default:
+        return <Users className="w-4 h-4 text-slate-500" />;
+    }
+  };
+
+  if (visibleEskuls.length === 0) {
+    return (
+      <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+        <GitBranch className="w-8 h-8 mx-auto text-slate-400" />
+        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">Belum Ada Ekstrakurikuler Aktif</h3>
+        <p className="text-xs text-slate-500">
+          Pastikan ekstrakurikuler sudah terdaftar pada Master Jenis Kegiatan (tipe ESKUL) dan Pembina sudah di-assign pada Struktur Organisasi.
+        </p>
+      </div>
+    );
+  }
+
+  const renderNodeCard = (pos?: EskulPengurusPosition, accent: 'amber' | 'indigo' | 'sky' | 'emerald' | 'slate' = 'slate') => {
+    if (!pos) return null;
+    const isFilled = pos.assignedStudentIds.length > 0;
+    const accentClasses: Record<string, string> = {
+      amber: 'border-amber-200/90 dark:border-amber-800/70 bg-gradient-to-b from-amber-50/60 to-white dark:from-amber-950/30 dark:to-slate-900',
+      indigo: 'border-indigo-200/90 dark:border-indigo-800/70 bg-gradient-to-b from-indigo-50/50 to-white dark:from-indigo-950/30 dark:to-slate-900',
+      sky: 'border-sky-200/90 dark:border-sky-800/70 bg-gradient-to-b from-sky-50/50 to-white dark:from-sky-950/30 dark:to-slate-900',
+      emerald: 'border-emerald-200/90 dark:border-emerald-800/70 bg-gradient-to-b from-emerald-50/50 to-white dark:from-emerald-950/30 dark:to-slate-900',
+      slate: 'border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900',
+    };
+
+    return (
+      <div
+        key={pos.id}
+        onClick={() => canEditActiveEskul && openEditModal(pos)}
+        className={cn(
+          'relative rounded-2xl border p-3.5 shadow-2xs transition-all group',
+          accentClasses[accent],
+          canEditActiveEskul && 'cursor-pointer hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500'
+        )}
+      >
+        <div className="flex items-start justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex items-center justify-center shrink-0 shadow-2xs">
+              {getRoleIcon(pos.roleCode)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 leading-none">
+                {pos.category}
+              </p>
+              <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+                {pos.roleTitle}
+              </h4>
+            </div>
+          </div>
+          {canEditActiveEskul && (
+            <span className="p-1 rounded-lg text-slate-400 group-hover:text-indigo-600 group-hover:bg-indigo-50 dark:group-hover:bg-indigo-950/60 transition-colors shrink-0">
+              <Edit3 size={12} />
+            </span>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          {isFilled ? (
+            pos.assignedStudentNames.map((name, i) => (
+              <div
+                key={i}
+                className="px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-1.5"
+              >
+                <span className="truncate">{name}</span>
+                {pos.maxPersons > 1 && (
+                  <span className="text-[9px] font-black text-indigo-500 shrink-0">#{i + 1}</span>
+                )}
+              </div>
+            ))
+          ) : (
+            <div className="px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-400 text-center">
+              {canEditActiveEskul ? '+ Klik untuk pilih siswa' : '(Belum Ditentukan)'}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4 w-full max-w-full min-w-0 pb-12 animate-in fade-in duration-200">
+      {/* 1. Eskul Switcher (Isolasi Per Ekstrakurikuler) */}
+      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <GitBranch className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <span className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Struktur Organisasi Ekstrakurikuler
+            </span>
+            {!isPrivilegedManager && (
+              <Badge variant="outline" className="text-[10px] border-emerald-200 text-emerald-700 dark:text-emerald-300">
+                <Lock size={10} className="mr-1" />
+                Terisolasi Per Eskul Binaan
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setViewMode('diagram')}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all',
+                  viewMode === 'diagram'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                )}
+              >
+                <GitBranch size={12} />
+                <span>Bagan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-all',
+                  viewMode === 'list'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                )}
+              >
+                <ListTree size={12} />
+                <span>Daftar</span>
+              </button>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsPrintOpen(true)}
+              className="h-7 px-2.5 text-xs font-bold"
+            >
+              <Printer size={12} className="mr-1" />
+              Cetak Bagan
+            </Button>
+
+            {canEditActiveEskul && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleResetDefaults}
+                disabled={saveMutation.isPending}
+                className="h-7 px-2 text-xs text-slate-500 hover:text-rose-600"
+                title="Reset formasi struktur ke posisi default kosong"
+              >
+                <RotateCcw size={12} />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Pill selector per Eskul */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          {visibleEskuls.map((e) => {
+            const isSelected = e.id === activeEskul?.id;
+            const jurKode = e.Jurusan?.kode || e.Jurusan?.singkatan;
+            return (
+              <button
+                key={e.id}
+                type="button"
+                onClick={() => setSelectedEskulId(e.id)}
+                className={cn(
+                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 border',
+                  isSelected
+                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                    : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                )}
+              >
+                <span>{e.nama}</span>
+                {jurKode && (
+                  <span
+                    className={cn(
+                      'text-[9px] px-1.5 py-0.2 rounded font-black',
+                      isSelected ? 'bg-white/20 text-white' : 'bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300'
+                    )}
+                  >
+                    {jurKode}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 2. Kanvas Struktur Organisasi (Mirip BaganStrukturOrganisasi Wali Kelas) */}
+      <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xs space-y-6">
+        {isLoadingStruktur ? (
+          <div className="py-16 flex flex-col items-center justify-center gap-2 text-slate-500">
+            <Loader2 className="w-6 h-6 animate-spin text-indigo-500" />
+            <span className="text-xs font-medium">Memuat struktur organisasi {activeEskul?.nama}...</span>
+          </div>
+        ) : viewMode === 'diagram' ? (
+          <div className="space-y-5">
+            {/* Header Info */}
+            <div className="text-center space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-black uppercase tracking-wider border border-indigo-200/70 dark:border-indigo-800">
+                <span>Struktur Organisasi {activeEskul?.nama}</span>
+                {activeEskul?.Jurusan?.kode && (
+                  <span className="inline-flex items-center gap-0.5 text-indigo-500">
+                    • <GraduationCap size={11} /> {activeEskul.Jurusan.kode}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Tahun Pelajaran {tpTahun} • {activeMembers.length} Anggota Terdaftar • {activePembinas.length} Pembina
+              </p>
+            </div>
+
+            {/* LEVEL 1: PEMBINA EKSTRAKURIKULER (Otomatis dari Struktur Organisasi Sekolah) */}
+            <div className="flex flex-col items-center">
+              <div className="w-full max-w-md rounded-2xl border-2 border-rose-200 dark:border-rose-800/80 bg-gradient-to-br from-rose-50 via-white to-indigo-50/40 dark:from-rose-950/40 dark:via-slate-900 dark:to-indigo-950/20 p-4 shadow-xs text-center">
+                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white mb-2">
+                  Pembina Ekstrakurikuler
+                </span>
+                {activePembinas.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {activePembinas.map((pb: any, idx: number) => (
+                      <div key={pb.id || idx}>
+                        <p className="text-sm font-black text-slate-900 dark:text-white">{pb.nama_guru}</p>
+                        {pb.nip && pb.nip !== '-' && (
+                          <p className="text-[11px] font-mono text-slate-500">NIP. {pb.nip}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs font-medium text-slate-400 italic">
+                    Belum ada Pembina terdaftar pada Struktur Organisasi Sekolah
+                  </p>
+                )}
+              </div>
+              <div className="w-0.5 h-6 bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            {/* LEVEL 2: PIMPINAN INTI (KETUA & WAKIL KETUA) */}
+            <div className="flex flex-col items-center">
+              <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderNodeCard(ketuaPos, 'amber')}
+                {renderNodeCard(wakilPos, 'indigo')}
+              </div>
+              <div className="w-0.5 h-6 bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            {/* LEVEL 3: ADMINISTRASI & KEUANGAN (SEKRETARIS & BENDAHARA) */}
+            <div className="flex flex-col items-center">
+              <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {renderNodeCard(sekretarisPos, 'sky')}
+                {renderNodeCard(bendaharaPos, 'emerald')}
+              </div>
+              <div className="w-0.5 h-6 bg-slate-300 dark:bg-slate-700" />
+            </div>
+
+            {/* LEVEL 4: SEKSI / BIDANG OPERASIONAL */}
+            <div className="space-y-2">
+              <p className="text-center text-[10px] font-black uppercase tracking-widest text-slate-400">
+                Koordinator Seksi &amp; Bidang
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {seksiList.map((sec) => renderNodeCard(sec, 'slate'))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* LIST VIEW */
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="py-3 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-black uppercase text-rose-600">Pembina Ekstrakurikuler</p>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  {activePembinas.length > 0
+                    ? activePembinas.map((p: any) => p.nama_guru).join(' • ')
+                    : '(Belum ada Pembina terdaftar)'}
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px]">Otomatis dari SK Struktur</Badge>
+            </div>
+            {positions.map((pos) => (
+              <div key={pos.id} className="py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                    {getRoleIcon(pos.roleCode)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100">{pos.roleTitle}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
+                      {pos.assignedStudentIds.length > 0 ? pos.assignedStudentNames.join(', ') : '(Belum Ditentukan)'}
+                    </p>
+                  </div>
+                </div>
+                {canEditActiveEskul && (
+                  <Button type="button" variant="outline" size="sm" onClick={() => openEditModal(pos)} className="h-7 text-xs shrink-0">
+                    <Edit3 size={12} className="mr-1" />
+                    Atur
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Modal Edit Posisi Pengurus (Picker Terisolasi Hanya Anggota Eskul Ini) */}
+      <Modal
+        isOpen={Boolean(editingPos)}
+        onClose={() => setEditingPos(null)}
+        title={`Atur Pengurus — ${activeEskul?.nama || ''}`}
+        size="md"
+      >
+        {editingPos && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Nama Jabatan (Bisa Disesuaikan, mis. Pradana / Komandan)
+              </label>
+              <Input
+                value={editRoleTitle}
+                onChange={(e) => setEditRoleTitle(e.target.value)}
+                placeholder="Nama jabatan..."
+                className="h-10 text-sm font-bold rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Pilih Siswa Anggota {activeEskul?.nama} (Maks. {editingPos.maxPersons})
+                </label>
+                <span className="text-[10px] text-slate-400">{activeMembers.length} anggota tersedia</span>
+              </div>
+
+              {activeMembers.length === 0 ? (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+                  Belum ada siswa yang terdaftar sebagai anggota <strong>{activeEskul?.nama}</strong>. Tambahkan anggota terlebih dahulu di tab <strong>Anggota</strong>.
+                </div>
+              ) : (
+                Array.from({ length: editingPos.maxPersons }).map((_, slotIdx) => (
+                  <div key={slotIdx} className="space-y-1">
+                    {editingPos.maxPersons > 1 && (
+                      <span className="text-[10px] font-bold text-slate-500">
+                        {editRoleTitle || editingPos.roleTitle} {slotIdx + 1}
+                      </span>
+                    )}
+                    <SearchableSelect
+                      value={selectedIdsDraft[slotIdx] || ''}
+                      onValueChange={(val) => {
+                        setSelectedIdsDraft((prev) => {
+                          const next = [...prev];
+                          next[slotIdx] = val;
+                          return next;
+                        });
+                      }}
+                      options={[{ value: '', label: '— Kosongkan Slot —' }, ...memberOptions]}
+                      placeholder={`Pilih anggota ${activeEskul?.nama}...`}
+                      triggerClassName="h-10 text-xs font-bold rounded-xl"
+                    />
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingPos(null)}>
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={handleSavePosition}
+                disabled={saveMutation.isPending}
+              >
+                {saveMutation.isPending ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Check size={14} className="mr-1.5" />}
+                Simpan Pengurus
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* 4. Modal Pratinjau Cetak Bagan Struktur Organisasi Eskul */}
+      <Modal
+        isOpen={isPrintOpen}
+        onClose={() => setIsPrintOpen(false)}
+        title={`Cetak Struktur Organisasi ${activeEskul?.nama || ''}`}
+        size="lg"
+      >
+        <div className="space-y-4">
+          <div id="print-eskul-struktur" className="p-6 bg-white text-slate-900 rounded-xl border border-slate-200 space-y-5">
+            <div className="text-center border-b-2 border-slate-900 pb-3">
+              <h2 className="text-base font-black uppercase tracking-wide">
+                STRUKTUR ORGANISASI EKSTRAKURIKULER {activeEskul?.nama?.toUpperCase()}
+              </h2>
+              <p className="text-xs text-slate-600 font-semibold mt-0.5">
+                Tahun Pelajaran {tpTahun}
+              </p>
+            </div>
+
+            <div className="text-center p-3 rounded-lg border-2 border-slate-800 max-w-md mx-auto">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Pembina Ekstrakurikuler</p>
+              <p className="text-sm font-black mt-0.5">
+                {activePembinas.length > 0 ? activePembinas.map((p: any) => p.nama_guru).join(' / ') : '-'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {[ketuaPos, wakilPos, sekretarisPos, bendaharaPos].filter(Boolean).map((p) => (
+                <div key={p!.id} className="p-3 rounded-lg border border-slate-300 text-center">
+                  <p className="text-[10px] font-bold uppercase text-slate-500">{p!.roleTitle}</p>
+                  <p className="text-xs font-extrabold mt-1">
+                    {p!.assignedStudentIds.length > 0 ? p!.assignedStudentNames.join(' & ') : '-'}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {seksiList.map((s) => (
+                <div key={s.id} className="p-2.5 rounded-lg border border-slate-300 text-center">
+                  <p className="text-[10px] font-bold uppercase text-slate-500">{s.roleTitle}</p>
+                  <p className="text-[11px] font-bold mt-1">
+                    {s.assignedStudentIds.length > 0 ? s.assignedStudentNames.join(', ') : '-'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsPrintOpen(false)}>
+              Tutup
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={() => window.print()}>
+              <Printer size={14} className="mr-1.5" />
+              Cetak / Simpan PDF
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+});
+
+EkskulStrukturTab.displayName = 'EkskulStrukturTab';

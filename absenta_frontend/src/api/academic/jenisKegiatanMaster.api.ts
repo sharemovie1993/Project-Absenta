@@ -36,6 +36,26 @@ export interface SingleResponse<T> {
   data: T;
 }
 
+export interface EskulPengurusPosition {
+  id: string;
+  roleTitle: string;
+  roleCode: string;
+  category: 'PEMBINA' | 'PIMPINAN' | 'ADMINISTRASI' | 'KEUANGAN' | 'SEKSI';
+  description: string;
+  assignedStudentIds: string[];
+  assignedStudentNames: string[];
+  maxPersons: number;
+}
+
+export interface EskulStrukturOrganisasiResponse {
+  jenis_kegiatan_id: string;
+  nama: string;
+  tipe: string;
+  jurusan?: { id: string; nama: string; kode?: string | null; singkatan?: string | null } | null;
+  positions: EskulPengurusPosition[] | null;
+  updated_at?: string | null;
+}
+
 export interface CreateJKMPayload {
   nama: string;
   tipe: string;
@@ -80,6 +100,16 @@ export const jenisKegiatanMasterApi = {
   },
   generateJurusanEskul: async (items: Array<{ jurusan_id: string; nama: string }>): Promise<{ success: boolean; message: string; data: { created: JenisKegiatanMaster[]; skipped: string[] } }> => {
     return requestWithFallback('post', '/academic/jenis-kegiatan-master/generate-jurusan', { data: { items } });
+  },
+  getStrukturOrganisasi: async (id: string): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
+    return requestWithFallback('get', `/academic/jenis-kegiatan-master/${id}/struktur-organisasi`, {
+      headers: { 'X-Skip-403-Redirect': 'true' }
+    });
+  },
+  updateStrukturOrganisasi: async (id: string, positions: EskulPengurusPosition[]): Promise<SingleResponse<EskulStrukturOrganisasiResponse>> => {
+    return requestWithFallback('put', `/academic/jenis-kegiatan-master/${id}/struktur-organisasi`, {
+      data: { positions },
+    });
   },
 };
 

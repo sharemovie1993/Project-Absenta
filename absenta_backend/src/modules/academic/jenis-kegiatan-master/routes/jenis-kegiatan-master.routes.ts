@@ -23,6 +23,24 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
   });
 
 
+  fastify.get('/:id/struktur-organisasi', {
+    preHandler: [
+      requireCapability('academic.activities.types.view', { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.getStrukturOrganisasi(request, reply);
+  });
+
+  fastify.put('/:id/struktur-organisasi', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.updateStrukturOrganisasi(request, reply);
+  });
+
   fastify.get('/:id', {
     preHandler: [
       requireCapability('academic.activities.types.view', { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),

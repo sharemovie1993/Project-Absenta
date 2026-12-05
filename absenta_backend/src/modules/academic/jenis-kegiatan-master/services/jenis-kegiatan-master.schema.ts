@@ -22,6 +22,22 @@ export const generateJurusanEskulSchema = z.object({
     .min(1, 'Pilih minimal 1 jurusan untuk dibuatkan eskul'),
 });
 
+export const eskulPengurusPositionSchema = z.object({
+  id: z.string().min(1),
+  roleTitle: z.string().trim().min(1).max(100),
+  roleCode: z.string().trim().min(1).max(50),
+  category: z.enum(['PEMBINA', 'PIMPINAN', 'ADMINISTRASI', 'KEUANGAN', 'SEKSI']),
+  description: z.string().max(250).default(''),
+  assignedStudentIds: z.array(z.string()).default([]),
+  assignedStudentNames: z.array(z.string()).default([]),
+  maxPersons: z.number().int().min(1).max(10).default(1),
+});
+
+export const updateStrukturOrganisasiEskulSchema = z.object({
+  positions: z.array(eskulPengurusPositionSchema).min(1, 'Minimal 1 posisi kepengurusan wajib ada'),
+});
+
 export type CreateJenisKegiatanMasterSchema = z.infer<typeof createJenisKegiatanMasterSchema>;
 export type UpdateJenisKegiatanMasterSchema = z.infer<typeof updateJenisKegiatanMasterSchema>;
 export type GenerateJurusanEskulSchema = z.infer<typeof generateJurusanEskulSchema>;
+export type UpdateStrukturOrganisasiEskulSchema = z.infer<typeof updateStrukturOrganisasiEskulSchema>;

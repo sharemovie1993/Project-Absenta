@@ -4,6 +4,7 @@ import {
   createJenisKegiatanMasterSchema,
   updateJenisKegiatanMasterSchema,
   generateJurusanEskulSchema,
+  updateStrukturOrganisasiEskulSchema,
 } from '../services/jenis-kegiatan-master.schema';
 
 const service = new JenisKegiatanMasterService()
@@ -137,6 +138,39 @@ export const jenisKegiatanMasterController = {
         return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Input tidak valid', data: null })
       }
       return reply.status(500).send({ success: false, message: 'Internal server error', data: null })
+    }
+  },
+
+  async getStrukturOrganisasi(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const result = await service.getStrukturOrganisasi(id, tenantId)
+      return reply.status(200).send({ success: true, message: 'Struktur organisasi eskul berhasil dimuat', data: result })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 404).send({ success: false, message: error?.message || 'Ekstrakurikuler tidak ditemukan', data: null })
+    }
+  },
+
+  async updateStrukturOrganisasi(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const parsed = updateStrukturOrganisasiEskulSchema.parse(request.body)
+      const result = await service.updateStrukturOrganisasi(id, tenantId, parsed.positions, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({ success: true, message: 'Struktur organisasi eskul berhasil disimpan', data: result })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      if (error?.name === 'ZodError') {
+        return reply.status(400).send({ success: false, message: error.errors?.[0]?.message || 'Format struktur tidak valid', data: null })
+      }
+      return reply.status(error?.statusCode || 400).send({ success: false, message: error?.message || 'Gagal menyimpan struktur organisasi eskul', data: null })
     }
   },
 }

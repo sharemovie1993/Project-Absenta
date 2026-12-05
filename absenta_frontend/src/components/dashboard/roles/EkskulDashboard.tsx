@@ -12,6 +12,7 @@ import {
   RefreshCw,
   UserCheck,
   Shield,
+  GitBranch,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -29,6 +30,7 @@ import { EkskulDashboardSkeleton } from './ekskul/EkskulDashboardSkeleton';
 
 // Subtabs
 import { EkskulBerandaTab } from './ekskul/tabs/EkskulBerandaTab';
+import { EkskulStrukturTab } from './ekskul/tabs/EkskulStrukturTab';
 import { EkskulAnggotaTab } from './ekskul/tabs/EkskulAnggotaTab';
 import { EkskulNilaiTab } from './ekskul/tabs/EkskulNilaiTab';
 import { EkskulJadwalTab } from './ekskul/tabs/EkskulJadwalTab';
@@ -54,7 +56,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
-  const validTabs: EkskulTabId[] = ['ringkasan', 'anggota', 'nilai', 'jadwal', 'aturan_presensi', 'rekap'];
+  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'anggota', 'nilai', 'jadwal', 'aturan_presensi', 'rekap'];
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -118,7 +120,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   // Data Queries
   const { data: eskulListRes, refetch: refetchEskulList } = useQuery({
     queryKey: ['jenis-kegiatan-master-all'],
-    queryFn: () => jenisKegiatanMasterApi.getAll(),
+    queryFn: () => jenisKegiatanMasterApi.getAll({ limit: 200 }),
   });
 
   const { data: anggotaRes, refetch: refetchAnggota } = useQuery({
@@ -153,13 +155,13 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
     }
   };
 
-  // Compute Stats
-  const stats: EkskulStats = useMemo(() => {
-    const rawEskul = Array.isArray(eskulListRes?.data)
+  const normalizedData = useMemo(() => {
+    const rawEskulAll = Array.isArray(eskulListRes?.data)
       ? eskulListRes.data
       : Array.isArray(eskulListRes)
         ? (eskulListRes as any)
         : [];
+    const rawEskul = rawEskulAll.filter((e: any) => e.tipe === 'ESKUL' && e.aktif);
     const rawAnggota = Array.isArray(anggotaRes)
       ? anggotaRes
       : Array.isArray((anggotaRes as any)?.data)
@@ -175,10 +177,16 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       : Array.isArray(jadwalRes)
         ? (jadwalRes as any)
         : [];
+    return { rawEskul, rawAnggota, rawPembina, rawJadwal };
+  }, [eskulListRes, anggotaRes, pembinaRes, jadwalRes]);
+
+  // Compute Stats
+  const stats: EkskulStats = useMemo(() => {
+    const { rawEskul, rawAnggota, rawPembina, rawJadwal } = normalizedData;
 
     const kegiatanAktif: EkskulItemSummary[] = rawEskul.map((e: any) => {
-      const anggotaCount = rawAnggota.filter((a: any) => a.jenis_kegiatan_id === e.id).length;
-      const pembinaCount = rawPembina.filter((p: any) => p.jenis_kegiatan_id === e.id).length;
+      const anggotaCount = rawAnggota.filter((a: any) => (a.jenis_kegiatan_id || a.eskul_id) === e.id).length;
+      const pembinaCount = rawPembina.filter((p: any) => (p.jenis_kegiatan_id || p.eskul_id) === e.id).length;
       return {
         id: e.id,
         nama: e.nama,
@@ -214,6 +222,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const navTabs: EkskulNavTabItem[] = useMemo(
     () => [
       { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', icon: Compass },
+      { id: 'struktur', label: 'Struktur Organisasi', shortLabel: 'Struktur', icon: GitBranch },
       { id: 'anggota', label: 'Anggota', shortLabel: 'Anggota', icon: Users, badge: stats.total_anggota },
       { id: 'nilai', label: 'Nilai', shortLabel: 'Nilai', icon: Award },
       { id: 'jadwal', label: 'Jadwal', shortLabel: 'Jadwal', icon: Calendar, badge: stats.total_pembina },
@@ -230,6 +239,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Pusat Kendali';
+      case 'struktur': return 'Struktur Organisasi Eskul';
       case 'anggota': return 'Anggota Eskul';
       case 'nilai': return 'Penilaian Eskul';
       case 'jadwal': return 'Jadwal Latihan';
@@ -378,6 +388,21 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                   tpTahun={tpTahun}
                   semesterNama={semesterNama}
                   onSelectTab={handleTabSelect}
+                />
+              </div>
+            )}
+
+            {visitedTabs.has('struktur') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'struktur'}
+                className={cn('w-full min-w-0', activeTab === 'struktur' ? 'block' : 'hidden')}
+              >
+                <EkskulStrukturTab
+                  eskulList={normalizedData.rawEskul}
+                  anggotaList={normalizedData.rawAnggota}
+                  pembinaList={normalizedData.rawPembina}
+                  tpTahun={tpTahun}
                 />
               </div>
             )}

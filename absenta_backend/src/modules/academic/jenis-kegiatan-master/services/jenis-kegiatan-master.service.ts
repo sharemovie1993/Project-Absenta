@@ -285,4 +285,111 @@ export class JenisKegiatanMasterService {
 
     return { created, skipped }
   }
+
+  /**
+   * Ambil Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler
+   */
+  async getStrukturOrganisasi(id: string, tenantId: string) {
+    const item = await prisma.jenisKegiatanMaster.findFirst({
+      where: { id, tenant_id: tenantId },
+      select: {
+        id: true,
+        nama: true,
+        tipe: true,
+        jurusan_id: true,
+        struktur_organisasi_json: true,
+        Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+      },
+    })
+    if (!item) throw new Error('Ekstrakurikuler tidak ditemukan')
+    const raw = (item.struktur_organisasi_json as any) || null
+    return {
+      jenis_kegiatan_id: item.id,
+      nama: item.nama,
+      tipe: item.tipe,
+      jurusan: item.Jurusan || null,
+      positions: Array.isArray(raw?.positions) ? raw.positions : null,
+      updated_at: raw?.updated_at || null,
+    }
+  }
+
+  /**
+   * Simpan Struktur Organisasi Kepengurusan Siswa terisolasi untuk 1 Ekstrakurikuler.
+   * Guard Isolasi Ketat: Guru Pembina HANYA boleh mengubah struktur pada eskul yang dibinanya.
+   */
+  async updateStrukturOrganisasi(
+    id: string,
+    tenantId: string,
+    positions: any[],
+    currentUser?: any
+  ) {
+    const item = await prisma.jenisKegiatanMaster.findFirst({
+      where: { id, tenant_id: tenantId },
+      select: { id: true, nama: true, tipe: true },
+    })
+    if (!item) throw new Error('Ekstrakurikuler tidak ditemukan')
+
+    if (currentUser) {
+      const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase()
+      const isPrivileged = [
+        'ADMIN',
+        'SUPERADMIN',
+        'KEPALA_SEKOLAH',
+        'KESISWAAN',
+        'KURIKULUM',
+        'WAKIL_KURIKULUM',
+      ].includes(role)
+
+      if (!isPrivileged) {
+        const userId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim()
+        const orgPositions: string[] = Array.isArray(currentUser.organizationalScope?.positions)
+          ? currentUser.organizationalScope.positions.map((p: any) => String(p?.code || p || '').toUpperCase())
+          : []
+        const isKesiswaanDiv = orgPositions.includes('KESISWAAN') || orgPositions.includes('KURIKULUM')
+
+        if (!isKesiswaanDiv) {
+          const pembinaAssign = userId
+            ? await prisma.organizationalAssignment.findFirst({
+                where: {
+                  tenant_id: tenantId,
+                  user_id: userId,
+                  jenis_kegiatan_id: id,
+                  is_active: true,
+                  Position: { code: 'PEMBINA_ESKUL' },
+                },
+                select: { id: true },
+              })
+            : null
+
+          if (!pembinaAssign) {
+            const err: any = new Error(
+              `Akses ditolak: Anda tidak terdaftar sebagai Pembina pada ekstrakurikuler ${item.nama}.`
+            )
+            err.statusCode = 403
+            throw err
+          }
+        }
+      }
+    }
+
+    const payload = {
+      positions,
+      updated_at: new Date().toISOString(),
+      updated_by_user_id: currentUser?.id || currentUser?.userId || null,
+    }
+
+    await prisma.jenisKegiatanMaster.update({
+      where: { id },
+      data: {
+        struktur_organisasi_json: payload as any,
+      },
+    })
+
+    return {
+      jenis_kegiatan_id: item.id,
+      nama: item.nama,
+      positions,
+      updated_at: payload.updated_at,
+    }
+  }
 }
