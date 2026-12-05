@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import apiClient from '../lib/axiosInstance';
 
 export type KaihHabitKey =
   | 'bangun_pagi'
