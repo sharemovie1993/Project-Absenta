@@ -58,13 +58,14 @@ const updateConfigSchema = z.object({
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   require_photo: z.boolean().optional(),
+  target_tingkat: z.array(z.string().max(5)).optional(),
 });
 
 class KaihController {
   async getConfig(request: any, reply: any) {
     try {
       const tenantId = (request as any).tenantId || (request.user as any)?.tenant_id;
-      const data = await kaihService.getProgramConfig(tenantId);
+      const data = await kaihService.getProgramConfig(tenantId, request.user);
       return reply.send({ success: true, data });
     } catch (err: any) {
       return reply.code(400).send({ success: false, message: err?.message || 'Gagal memuat pengaturan 7 KAIH.' });

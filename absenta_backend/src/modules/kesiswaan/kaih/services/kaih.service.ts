@@ -87,14 +87,16 @@ export interface KaihProgramConfig {
   start_date: string | null;
   end_date: string | null;
   require_photo: boolean;
+  target_tingkat: string[]; // [] = semua tingkat, mis. ['10', '11'] = khusus tingkat X & XI
   is_within_schedule: boolean;
+  is_eligible_for_student: boolean;
   effectively_open: boolean;
 }
 
 const KAIH_CONFIG_KEY = 'KAIH_PROGRAM_CONFIG';
 
 class KaihService {
-  async getProgramConfig(tenantId: string): Promise<KaihProgramConfig> {
+  async getProgramConfig(tenantId: string, user?: any): Promise<KaihProgramConfig> {
     const row = await prisma.config.findFirst({
       where: { tenant_id: tenantId, key: KAIH_CONFIG_KEY },
       orderBy: { updated_at: 'desc' },
@@ -114,12 +116,29 @@ class KaihService {
     const start_date = parsed.start_date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.start_date) ? parsed.start_date : null;
     const end_date = parsed.end_date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.end_date) ? parsed.end_date : null;
     const require_photo = Boolean(parsed.require_photo ?? false);
+    const target_tingkat = Array.isArray(parsed.target_tingkat)
+      ? Array.from(new Set(parsed.target_tingkat.map((t) => String(t).trim()).filter(Boolean)))
+      : [];
 
     const todayStr = formatDateYMD(toDateOnlyUTC());
     const afterStart = !start_date || todayStr >= start_date;
     const beforeEnd = !end_date || todayStr <= end_date;
     const is_within_schedule = afterStart && beforeEnd;
-    const effectively_open = is_active && is_within_schedule;
+
+    let is_eligible_for_student = true;
+    const role = String(user?.role || '').toUpperCase();
+    if (role === 'SISWA' && target_tingkat.length > 0) {
+      try {
+        const { tahun_pelajaran_id } = await this.resolveActivePeriod(tenantId);
+        const siswa = await this.resolveSiswaForUser(tenantId, user, tahun_pelajaran_id);
+        const studentTingkat = siswa.effectiveKelas?.tingkat != null ? String(siswa.effectiveKelas.tingkat) : '';
+        is_eligible_for_student = Boolean(studentTingkat && target_tingkat.includes(studentTingkat));
+      } catch {
+        is_eligible_for_student = false;
+      }
+    }
+
+    const effectively_open = is_active && is_within_schedule && is_eligible_for_student;
 
     return {
       is_active,
@@ -127,7 +146,9 @@ class KaihService {
       start_date,
       end_date,
       require_photo,
+      target_tingkat,
       is_within_schedule,
+      is_eligible_for_student,
       effectively_open,
     };
   }
@@ -140,18 +161,35 @@ class KaihService {
       start_date?: string | null;
       end_date?: string | null;
       require_photo?: boolean;
+      target_tingkat?: string[];
     }
   ): Promise<KaihProgramConfig> {
-    const cleanValue = JSON.stringify({
-      is_active: Boolean(payload.is_active),
-      program_label: (payload.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat').trim(),
-      start_date: payload.start_date || null,
-      end_date: payload.end_date || null,
-      require_photo: Boolean(payload.require_photo ?? false),
-    });
-
     const existing = await prisma.config.findFirst({
       where: { tenant_id: tenantId, key: KAIH_CONFIG_KEY },
+    });
+    let prevParsed: Partial<KaihProgramConfig> = {};
+    if (existing?.value) {
+      try {
+        prevParsed = JSON.parse(existing.value);
+      } catch {
+        prevParsed = {};
+      }
+    }
+
+    const cleanTargetTingkat =
+      payload.target_tingkat !== undefined
+        ? Array.from(new Set(payload.target_tingkat.map((t) => String(t).trim()).filter(Boolean)))
+        : Array.isArray(prevParsed.target_tingkat)
+        ? prevParsed.target_tingkat.map((t) => String(t))
+        : [];
+
+    const cleanValue = JSON.stringify({
+      is_active: Boolean(payload.is_active),
+      program_label: (payload.program_label || prevParsed.program_label || 'Gerakan 7 Kebiasaan Anak Indonesia Hebat').trim(),
+      start_date: payload.start_date !== undefined ? payload.start_date || null : prevParsed.start_date || null,
+      end_date: payload.end_date !== undefined ? payload.end_date || null : prevParsed.end_date || null,
+      require_photo: payload.require_photo !== undefined ? Boolean(payload.require_photo) : Boolean(prevParsed.require_photo ?? false),
+      target_tingkat: cleanTargetTingkat,
     });
 
     if (existing) {
@@ -517,12 +555,15 @@ class KaihService {
       foto_bukti_json?: Record<string, string> | null;
     }
   ) {
-    const programConfig = await this.getProgramConfig(tenantId);
+    const programConfig = await this.getProgramConfig(tenantId, user);
     if (!programConfig.is_active) {
       throw new Error('Program 7 KAIH sedang dinonaktifkan oleh sekolah.');
     }
     if (!programConfig.is_within_schedule) {
       throw new Error('Pengisian Jurnal 7 KAIH berada di luar rentang tanggal aktif program.');
+    }
+    if (!programConfig.is_eligible_for_student) {
+      throw new Error('Program 7 KAIH saat ini tidak ditujukan untuk tingkat kelas Anda.');
     }
 
     const { tahun_pelajaran_id, semester_id } = await this.resolveActivePeriod(

@@ -80,6 +80,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
   const [cfgStart, setCfgStart] = useState('');
   const [cfgEnd, setCfgEnd] = useState('');
   const [cfgRequirePhoto, setCfgRequirePhoto] = useState(false);
+  const [cfgTargetTingkat, setCfgTargetTingkat] = useState<string[]>([]);
   const [showScheduleConfig, setShowScheduleConfig] = useState(false);
 
   useEffect(() => {
@@ -89,16 +90,18 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
     setCfgStart(programConfig.start_date || '');
     setCfgEnd(programConfig.end_date || '');
     setCfgRequirePhoto(Boolean(programConfig.require_photo));
+    setCfgTargetTingkat(Array.isArray(programConfig.target_tingkat) ? programConfig.target_tingkat : []);
   }, [programConfig]);
 
   const updateConfigMutation = useMutation({
-    mutationFn: (override?: Partial<{ is_active: boolean; program_label: string; start_date: string | null; end_date: string | null; require_photo: boolean }>) =>
+    mutationFn: (override?: Partial<{ is_active: boolean; program_label: string; start_date: string | null; end_date: string | null; require_photo: boolean; target_tingkat: string[] }>) =>
       kaihApi.updateConfig({
         is_active: override?.is_active ?? cfgActive,
         program_label: override?.program_label ?? cfgLabel,
         start_date: override?.start_date !== undefined ? override.start_date : (cfgStart || null),
         end_date: override?.end_date !== undefined ? override.end_date : (cfgEnd || null),
         require_photo: override?.require_photo ?? cfgRequirePhoto,
+        target_tingkat: override?.target_tingkat ?? cfgTargetTingkat,
       }),
     onSuccess: (res) => {
       toast.success(res.message || 'Pengaturan program 7 KAIH berhasil disimpan');
@@ -269,6 +272,9 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
                 {programConfig?.start_date || programConfig?.end_date
                   ? ` · Periode ${programConfig.start_date || '...'} s.d. ${programConfig.end_date || '...'}`
                   : ' · Tanpa batasan tanggal (manual on/off)'}
+                {programConfig?.target_tingkat && programConfig.target_tingkat.length > 0
+                  ? ` · Target: Tingkat ${programConfig.target_tingkat.map((t) => ROMAN_TINGKAT[Number(t)] || t).join(', ')}`
+                  : ' · Target: Semua Tingkat'}
                 {programConfig?.require_photo ? ' · Wajib Foto Bukti' : ''}
               </p>
             </div>
@@ -340,6 +346,48 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
                 onChange={(e) => setCfgEnd(e.target.value)}
                 className="w-full h-8.5 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4 space-y-1.5 pt-1">
+              <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block">
+                Target Tingkat Sasaran · Jenjang {jenjang} (Kosongkan untuk Semua Tingkat)
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCfgTargetTingkat([])}
+                  className={cn(
+                    'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
+                    cfgTargetTingkat.length === 0
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                  )}
+                >
+                  Semua Tingkat
+                </button>
+                {tingkatList.map((t) => {
+                  const key = String(t);
+                  const active = cfgTargetTingkat.includes(key);
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() =>
+                        setCfgTargetTingkat((prev) =>
+                          prev.includes(key) ? prev.filter((x) => x !== key) : [...prev, key]
+                        )
+                      }
+                      className={cn(
+                        'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
+                        active
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                      )}
+                    >
+                      Tingkat {ROMAN_TINGKAT[t] || key} (Kelas {t})
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center justify-between gap-2 pt-1">
               <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">

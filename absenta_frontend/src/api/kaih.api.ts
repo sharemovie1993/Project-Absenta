@@ -15,7 +15,9 @@ export interface KaihProgramConfig {
   start_date: string | null;
   end_date: string | null;
   require_photo: boolean;
+  target_tingkat: string[];
   is_within_schedule: boolean;
+  is_eligible_for_student?: boolean;
   effectively_open: boolean;
 }
 
@@ -165,6 +167,7 @@ export const kaihApi = {
     start_date?: string | null;
     end_date?: string | null;
     require_photo?: boolean;
+    target_tingkat?: string[];
   }) => {
     const res = await apiClient.put<{ success: boolean; data: KaihProgramConfig; message?: string }>(
       '/kesiswaan/kaih/config',
