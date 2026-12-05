@@ -19,12 +19,16 @@ import {
   Loader2,
   GraduationCap,
   Lock,
+  Award,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   jenisKegiatanMasterApi,
   type JenisKegiatanMaster,
   type EskulPengurusPosition,
 } from '@/api/academic/jenisKegiatanMaster.api';
+import { getGuruPickerList } from '@/api/attendance/pembinaKegiatanEskul.api';
 import { Badge, Button, Input, Modal, SearchableSelect } from '@/components/ui';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
@@ -37,7 +41,19 @@ export interface EkskulStrukturTabProps {
   tpTahun?: string;
 }
 
+const DEFAULT_PELATIH_POSITION: EskulPengurusPosition = {
+  id: 'pelatih',
+  roleTitle: 'Pelatih Ekstrakurikuler',
+  roleCode: 'PELATIH',
+  category: 'PELATIH',
+  description: 'Pelatih / instruktur teknis latihan (bisa eksternal, alumni, maupun guru internal)',
+  assignedStudentIds: [],
+  assignedStudentNames: [],
+  maxPersons: 3,
+};
+
 const DEFAULT_ESKUL_POSITIONS: EskulPengurusPosition[] = [
+  DEFAULT_PELATIH_POSITION,
   {
     id: 'ketua',
     roleTitle: 'Ketua Umum',
@@ -183,7 +199,15 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   const [editingPos, setEditingPos] = useState<EskulPengurusPosition | null>(null);
   const [editRoleTitle, setEditRoleTitle] = useState('');
   const [selectedIdsDraft, setSelectedIdsDraft] = useState<string[]>([]);
+  const [pelatihNamesDraft, setPelatihNamesDraft] = useState<string[]>(['']);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+
+  const { data: guruPickerList = [] } = useQuery({
+    queryKey: ['eskul-struktur-guru-picker'],
+    queryFn: () => getGuruPickerList(),
+    enabled: editingPos?.category === 'PELATIH',
+    staleTime: 5 * 60 * 1000,
+  });
 
   useEffect(() => {
     if (visibleEskuls.length > 0 && !visibleEskuls.some((e) => e.id === selectedEskulId)) {
@@ -224,7 +248,10 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
 
   const positions: EskulPengurusPosition[] = useMemo(() => {
     const saved = strukturRes?.data?.positions;
-    if (Array.isArray(saved) && saved.length > 0) return saved;
+    if (Array.isArray(saved) && saved.length > 0) {
+      const hasPelatih = saved.some((p) => p.roleCode === 'PELATIH' || p.category === 'PELATIH');
+      return hasPelatih ? saved : [{ ...DEFAULT_PELATIH_POSITION, assignedStudentIds: [], assignedStudentNames: [] }, ...saved];
+    }
     return cloneDefaults();
   }, [strukturRes]);
 
@@ -262,13 +289,37 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
       }
       setEditingPos(pos);
       setEditRoleTitle(pos.roleTitle);
-      setSelectedIdsDraft(pos.assignedStudentIds || []);
+      if (pos.category === 'PELATIH') {
+        const existingNames = (pos.assignedStudentNames || []).filter(
+          (n) => n && n.trim() && !n.includes('(Belum Ditentukan)')
+        );
+        setPelatihNamesDraft(existingNames.length > 0 ? existingNames : ['']);
+      } else {
+        setSelectedIdsDraft(pos.assignedStudentIds || []);
+      }
     },
     [canEditActiveEskul]
   );
 
   const handleSavePosition = useCallback(() => {
     if (!editingPos) return;
+
+    if (editingPos.category === 'PELATIH') {
+      const cleanNames = pelatihNamesDraft.map((n) => n.trim()).filter(Boolean).slice(0, editingPos.maxPersons);
+      const nextPositions = positions.map((p) =>
+        p.id === editingPos.id
+          ? {
+              ...p,
+              roleTitle: editRoleTitle.trim() || p.roleTitle,
+              assignedStudentIds: cleanNames.map((_, idx) => `pelatih-${idx + 1}`),
+              assignedStudentNames: cleanNames,
+            }
+          : p
+      );
+      saveMutation.mutate(nextPositions);
+      return;
+    }
+
     const cleanIds = selectedIdsDraft.filter(Boolean).slice(0, editingPos.maxPersons);
     const cleanNames =
       cleanIds.length > 0
@@ -286,13 +337,14 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
         : p
     );
     saveMutation.mutate(nextPositions);
-  }, [editingPos, selectedIdsDraft, editRoleTitle, memberOptions, positions, saveMutation]);
+  }, [editingPos, pelatihNamesDraft, selectedIdsDraft, editRoleTitle, memberOptions, positions, saveMutation]);
 
   const handleResetDefaults = useCallback(() => {
     if (!canEditActiveEskul) return;
     saveMutation.mutate(cloneDefaults());
   }, [canEditActiveEskul, saveMutation]);
 
+  const pelatihPos = positions.find((p) => p.roleCode === 'PELATIH' || p.category === 'PELATIH');
   const ketuaPos = positions.find((p) => p.roleCode === 'KETUA');
   const wakilPos = positions.find((p) => p.roleCode === 'WAKIL_KETUA');
   const sekretarisPos = positions.find((p) => p.roleCode === 'SEKRETARIS');
@@ -301,6 +353,8 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
 
   const getRoleIcon = (code: string) => {
     switch (code) {
+      case 'PELATIH':
+        return <Award className="w-4 h-4 text-rose-500" />;
       case 'KETUA':
         return <Crown className="w-4 h-4 text-amber-500" />;
       case 'WAKIL_KETUA':
@@ -391,7 +445,11 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
             ))
           ) : (
             <div className="px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-400 text-center">
-              {canEditActiveEskul ? '+ Klik untuk pilih siswa' : '(Belum Ditentukan)'}
+              {canEditActiveEskul
+                ? pos.category === 'PELATIH'
+                  ? '+ Klik untuk isi nama pelatih'
+                  : '+ Klik untuk pilih siswa'
+                : '(Belum Ditentukan)'}
             </div>
           )}
         </div>
@@ -558,6 +616,16 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
               <div className="w-0.5 h-6 bg-slate-300 dark:bg-slate-700" />
             </div>
 
+            {/* LEVEL 1B: PELATIH EKSTRAKURIKULER (Eksternal / Alumni / Guru Internal) */}
+            {pelatihPos && (
+              <div className="flex flex-col items-center">
+                <div className="w-full max-w-md">
+                  {renderNodeCard(pelatihPos, 'amber')}
+                </div>
+                <div className="w-0.5 h-6 bg-slate-300 dark:bg-slate-700" />
+              </div>
+            )}
+
             {/* LEVEL 2: PIMPINAN INTI (KETUA & WAKIL KETUA) */}
             <div className="flex flex-col items-center">
               <div className="w-full max-w-2xl grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -646,43 +714,125 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
               />
             </div>
 
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Pilih Siswa Anggota {activeEskul?.nama} (Maks. {editingPos.maxPersons})
-                </label>
-                <span className="text-[10px] text-slate-400">{activeMembers.length} anggota tersedia</span>
-              </div>
-
-              {activeMembers.length === 0 ? (
-                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
-                  Belum ada siswa yang terdaftar sebagai anggota <strong>{activeEskul?.nama}</strong>. Tambahkan anggota terlebih dahulu di tab <strong>Anggota</strong>.
+            {editingPos.category === 'PELATIH' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Daftar Pelatih / Instruktur (Maks. {editingPos.maxPersons})
+                  </label>
+                  {pelatihNamesDraft.length < editingPos.maxPersons && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPelatihNamesDraft((prev) => [...prev, ''])}
+                      className="h-7 px-2 text-[11px] font-bold"
+                    >
+                      <Plus size={12} className="mr-1" />
+                      Tambah Pelatih
+                    </Button>
+                  )}
                 </div>
-              ) : (
-                Array.from({ length: editingPos.maxPersons }).map((_, slotIdx) => (
-                  <div key={slotIdx} className="space-y-1">
-                    {editingPos.maxPersons > 1 && (
-                      <span className="text-[10px] font-bold text-slate-500">
-                        {editRoleTitle || editingPos.roleTitle} {slotIdx + 1}
-                      </span>
-                    )}
+                <p className="text-[11px] text-slate-500">
+                  Ketik langsung nama pelatih eksternal/alumni, atau pilih cepat dari daftar guru internal di bawah.
+                </p>
+
+                <div className="space-y-2">
+                  {pelatihNamesDraft.map((nama, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Input
+                        value={nama}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPelatihNamesDraft((prev) => prev.map((item, i) => (i === idx ? val : item)));
+                        }}
+                        placeholder={`Nama Pelatih ${idx + 1} (mis. Budi Santoso / Alumni)`}
+                        className="h-9 text-xs font-bold rounded-xl flex-1"
+                      />
+                      {pelatihNamesDraft.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setPelatihNamesDraft((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          title="Hapus baris pelatih"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {guruPickerList.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Atau Sisipkan dari Guru Internal
+                    </span>
                     <SearchableSelect
-                      value={selectedIdsDraft[slotIdx] || ''}
-                      onValueChange={(val) => {
-                        setSelectedIdsDraft((prev) => {
-                          const next = [...prev];
-                          next[slotIdx] = val;
-                          return next;
+                      value=""
+                      onValueChange={(guruId) => {
+                        const found = guruPickerList.find((g: any) => g.id === guruId);
+                        if (!found) return;
+                        setPelatihNamesDraft((prev) => {
+                          const emptyIdx = prev.findIndex((v) => !v.trim());
+                          if (emptyIdx >= 0) {
+                            return prev.map((v, i) => (i === emptyIdx ? found.nama_guru : v));
+                          }
+                          if (prev.length < editingPos.maxPersons) {
+                            return [...prev, found.nama_guru];
+                          }
+                          return prev;
                         });
                       }}
-                      options={[{ value: '', label: '— Kosongkan Slot —' }, ...memberOptions]}
-                      placeholder={`Pilih anggota ${activeEskul?.nama}...`}
-                      triggerClassName="h-10 text-xs font-bold rounded-xl"
+                      options={guruPickerList.map((g: any) => ({
+                        value: g.id,
+                        label: `${g.nama_guru}${g.nip && g.nip !== '-' ? ` (${g.nip})` : ''}`,
+                      }))}
+                      placeholder="Pilih guru internal untuk ditambahkan..."
+                      triggerClassName="h-9 text-xs font-semibold rounded-xl"
                     />
                   </div>
-                ))
-              )}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Pilih Siswa Anggota {activeEskul?.nama} (Maks. {editingPos.maxPersons})
+                  </label>
+                  <span className="text-[10px] text-slate-400">{activeMembers.length} anggota tersedia</span>
+                </div>
+
+                {activeMembers.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300">
+                    Belum ada siswa yang terdaftar sebagai anggota <strong>{activeEskul?.nama}</strong>. Tambahkan anggota terlebih dahulu di tab <strong>Anggota</strong>.
+                  </div>
+                ) : (
+                  Array.from({ length: editingPos.maxPersons }).map((_, slotIdx) => (
+                    <div key={slotIdx} className="space-y-1">
+                      {editingPos.maxPersons > 1 && (
+                        <span className="text-[10px] font-bold text-slate-500">
+                          {editRoleTitle || editingPos.roleTitle} {slotIdx + 1}
+                        </span>
+                      )}
+                      <SearchableSelect
+                        value={selectedIdsDraft[slotIdx] || ''}
+                        onValueChange={(val) => {
+                          setSelectedIdsDraft((prev) => {
+                            const next = [...prev];
+                            next[slotIdx] = val;
+                            return next;
+                          });
+                        }}
+                        options={[{ value: '', label: '— Kosongkan Slot —' }, ...memberOptions]}
+                        placeholder={`Pilih anggota ${activeEskul?.nama}...`}
+                        triggerClassName="h-10 text-xs font-bold rounded-xl"
+                      />
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <Button type="button" variant="outline" size="sm" onClick={() => setEditingPos(null)}>
@@ -727,6 +877,15 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
                 {activePembinas.length > 0 ? activePembinas.map((p: any) => p.nama_guru).join(' / ') : '-'}
               </p>
             </div>
+
+            {pelatihPos && (
+              <div className="text-center p-2.5 rounded-lg border border-slate-400 max-w-md mx-auto">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{pelatihPos.roleTitle}</p>
+                <p className="text-xs font-extrabold mt-0.5">
+                  {pelatihPos.assignedStudentNames.length > 0 ? pelatihPos.assignedStudentNames.join(' • ') : '-'}
+                </p>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               {[ketuaPos, wakilPos, sekretarisPos, bendaharaPos].filter(Boolean).map((p) => (

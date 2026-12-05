@@ -40,7 +40,7 @@ export interface EskulPengurusPosition {
   id: string;
   roleTitle: string;
   roleCode: string;
-  category: 'PEMBINA' | 'PIMPINAN' | 'ADMINISTRASI' | 'KEUANGAN' | 'SEKSI';
+  category: 'PEMBINA' | 'PELATIH' | 'PIMPINAN' | 'ADMINISTRASI' | 'KEUANGAN' | 'SEKSI';
   description: string;
   assignedStudentIds: string[];
   assignedStudentNames: string[];

@@ -26,7 +26,7 @@ export const eskulPengurusPositionSchema = z.object({
   id: z.string().min(1),
   roleTitle: z.string().trim().min(1).max(100),
   roleCode: z.string().trim().min(1).max(50),
-  category: z.enum(['PEMBINA', 'PIMPINAN', 'ADMINISTRASI', 'KEUANGAN', 'SEKSI']),
+  category: z.enum(['PEMBINA', 'PELATIH', 'PIMPINAN', 'ADMINISTRASI', 'KEUANGAN', 'SEKSI']),
   description: z.string().max(250).default(''),
   assignedStudentIds: z.array(z.string()).default([]),
   assignedStudentNames: z.array(z.string()).default([]),
