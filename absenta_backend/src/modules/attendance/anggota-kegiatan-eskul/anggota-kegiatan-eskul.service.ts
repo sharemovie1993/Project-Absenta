@@ -1,5 +1,48 @@
 import { prisma } from '@/utils/prisma';
 
+// Cooldown 5 menit per tenant agar sinkronisasi biodata -> AnggotaKegiatanEskul tidak mengeksekusi
+// ratusan query pada setiap request GET (menghemat >99% beban DB saat ratusan siswa membuka tab Ekskul).
+const BIODATA_SYNC_TTL_MS = 5 * 60 * 1000;
+const lastBiodataSyncByTenant = new Map<string, number>();
+
+async function assertCanManageEskulMembers(tenantId: string, jenisKegiatanId: string, currentUser?: any) {
+  if (!currentUser) return;
+  const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase();
+  const isPrivileged = [
+    'ADMIN',
+    'SUPERADMIN',
+    'KEPALA_SEKOLAH',
+    'KESISWAAN',
+    'KURIKULUM',
+    'WAKIL_KURIKULUM',
+  ].includes(role);
+  if (isPrivileged) return;
+
+  const orgPositions: string[] = Array.isArray(currentUser.organizationalScope?.positions)
+    ? currentUser.organizationalScope.positions.map((p: any) => String(p?.code || p || '').toUpperCase())
+    : [];
+  if (orgPositions.includes('KESISWAAN') || orgPositions.includes('KURIKULUM')) return;
+
+  const userId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
+  const assign = userId
+    ? await prisma.organizationalAssignment.findFirst({
+        where: {
+          tenant_id: tenantId,
+          user_id: userId,
+          jenis_kegiatan_id: jenisKegiatanId,
+          is_active: true,
+          Position: { code: 'PEMBINA_ESKUL' },
+        },
+        select: { id: true },
+      })
+    : null;
+
+  if (!assign) {
+    const err: any = new Error('Akses ditolak: Anda hanya dapat mengelola anggota pada ekstrakurikuler yang Anda bina.');
+    err.statusCode = 403;
+    throw err;
+  }
+}
 
 export const anggotaKegiatanEskulService = {
 
@@ -49,35 +92,52 @@ export const anggotaKegiatanEskulService = {
 
   /**
    * Auto-sync siswa biodata ekskul (ekskul_1 & ekskul_2) to AnggotaKegiatanEskul table
+   * Dioptimasi dengan cooldown 5 menit per tenant + 1x bulk createMany(skipDuplicates) tanpa loop N+1.
    */
-  async syncSiswaBiodataEskul(tenantId: string) {
+  async syncSiswaBiodataEskul(tenantId: string, force = false) {
     try {
+      const now = Date.now();
+      const lastSync = lastBiodataSyncByTenant.get(tenantId) || 0;
+      if (!force && now - lastSync < BIODATA_SYNC_TTL_MS) {
+        return;
+      }
+      lastBiodataSyncByTenant.set(tenantId, now);
+
       const activeTp = await prisma.tahunPelajaran.findFirst({
-        where: { tenant_id: tenantId, is_active: true }
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
       });
       if (!activeTp) return;
 
       const eskulMasters = await prisma.jenisKegiatanMaster.findMany({
-        where: { tenant_id: tenantId, aktif: true, tipe: { not: 'KBM' } }
+        where: { tenant_id: tenantId, aktif: true, tipe: 'ESKUL' },
+        select: { id: true, nama: true },
       });
       if (eskulMasters.length === 0) return;
+
+      const masterByLowerName = new Map(eskulMasters.map((m) => [m.nama.trim().toLowerCase(), m.id]));
 
       const students = await prisma.siswa.findMany({
         where: {
           tenant_id: tenantId,
+          status: 'AKTIF',
           OR: [
             { ekskul_1: { not: null } },
             { ekskul_2: { not: null } },
           ]
         },
-        include: {
+        select: {
+          ekskul_1: true,
+          ekskul_2: true,
           SiswaAkademik: {
-            where: {
-              status: 'AKTIF',
-            }
+            where: { status: 'AKTIF' },
+            select: { id: true, tahun_pelajaran_id: true },
           }
         }
       });
+
+      const toInsert: Array<{ tenant_id: string; jenis_kegiatan_id: string; siswa_akademik_id: string }> = [];
+      const seenKeys = new Set<string>();
 
       for (const s of students) {
         const sa = s.SiswaAkademik.find(a => a.tahun_pelajaran_id === activeTp.id) || s.SiswaAkademik[0];
@@ -88,27 +148,29 @@ export const anggotaKegiatanEskulService = {
           .map(e => e.trim().toLowerCase());
 
         for (const targetName of targetEskulNames) {
-          const matchedMaster = eskulMasters.find(m => m.nama.trim().toLowerCase() === targetName);
-          if (matchedMaster) {
-            await prisma.anggotaKegiatanEskul.upsert({
-              where: {
-                tenant_id_jenis_kegiatan_id_siswa_akademik_id: {
-                  tenant_id: tenantId,
-                  jenis_kegiatan_id: matchedMaster.id,
-                  siswa_akademik_id: sa.id,
-                }
-              },
-              create: {
+          const matchedId = masterByLowerName.get(targetName);
+          if (matchedId) {
+            const key = `${matchedId}::${sa.id}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              toInsert.push({
                 tenant_id: tenantId,
-                jenis_kegiatan_id: matchedMaster.id,
+                jenis_kegiatan_id: matchedId,
                 siswa_akademik_id: sa.id,
-              },
-              update: {}
-            });
+              });
+            }
           }
         }
       }
+
+      if (toInsert.length > 0) {
+        await prisma.anggotaKegiatanEskul.createMany({
+          data: toInsert,
+          skipDuplicates: true,
+        });
+      }
     } catch (err: any) {
+      lastBiodataSyncByTenant.delete(tenantId);
       console.warn('[AutoSync Eskul] Failed syncing biodata eskul:', err.message || err);
     }
   },
@@ -171,14 +233,31 @@ export const anggotaKegiatanEskulService = {
   /**
    * Tambah anggota ke eskul (bulk) dengan sinkronisasi dua arah ke biodata siswa
    */
-  async addMembers(tenantId: string, jenisKegiatanId: string, siswaAkademikIds: string[]) {
+  async addMembers(tenantId: string, jenisKegiatanId: string, siswaAkademikIds: string[], currentUser?: any) {
+    await assertCanManageEskulMembers(tenantId, jenisKegiatanId, currentUser);
+
     const master = await prisma.jenisKegiatanMaster.findFirst({
       where: { id: jenisKegiatanId, tenant_id: tenantId }
     });
+    if (!master) {
+      const err: any = new Error('Ekstrakurikuler tidak ditemukan.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // Validasi tenant isolation pada daftar siswaAkademikIds sebelum insert
+    const validSaRows = await prisma.siswaAkademik.findMany({
+      where: {
+        id: { in: siswaAkademikIds },
+        siswa: { tenant_id: tenantId },
+      },
+      include: { siswa: true },
+    });
+    const saById = new Map(validSaRows.map((sa) => [sa.id, sa]));
 
     // Gunakan upsert untuk menghindari duplikat
     const results = await Promise.allSettled(
-      siswaAkademikIds.map(async siswaAkademikId => {
+      Array.from(saById.keys()).map(async siswaAkademikId => {
         const res = await prisma.anggotaKegiatanEskul.upsert({
           where: {
             tenant_id_jenis_kegiatan_id_siswa_akademik_id: {
@@ -196,35 +275,30 @@ export const anggotaKegiatanEskulService = {
         });
 
         // Sinkronkan ke biodata Siswa.ekskul_1 / Siswa.ekskul_2
-        if (master) {
-          try {
-            const sa = await prisma.siswaAkademik.findUnique({
-              where: { id: siswaAkademikId },
-              include: { siswa: true }
-            });
-            if (sa && sa.siswa) {
-              const currentSiswa = sa.siswa;
-              const eskulName = master.nama;
-              if (!currentSiswa.ekskul_1) {
-                await prisma.siswa.update({
-                  where: { id: currentSiswa.id },
-                  data: { ekskul_1: eskulName }
-                });
-              } else if (!currentSiswa.ekskul_2 && currentSiswa.ekskul_1 !== eskulName) {
-                await prisma.siswa.update({
-                  where: { id: currentSiswa.id },
-                  data: { ekskul_2: eskulName }
-                });
-              } else if (currentSiswa.ekskul_1 !== eskulName && currentSiswa.ekskul_2 !== eskulName) {
-                await prisma.siswa.update({
-                  where: { id: currentSiswa.id },
-                  data: { ekskul_1: eskulName }
-                });
-              }
+        try {
+          const sa = saById.get(siswaAkademikId);
+          if (sa && sa.siswa) {
+            const currentSiswa = sa.siswa;
+            const eskulName = master.nama;
+            if (!currentSiswa.ekskul_1) {
+              await prisma.siswa.update({
+                where: { id: currentSiswa.id },
+                data: { ekskul_1: eskulName }
+              });
+            } else if (!currentSiswa.ekskul_2 && currentSiswa.ekskul_1 !== eskulName) {
+              await prisma.siswa.update({
+                where: { id: currentSiswa.id },
+                data: { ekskul_2: eskulName }
+              });
+            } else if (currentSiswa.ekskul_1 !== eskulName && currentSiswa.ekskul_2 !== eskulName) {
+              await prisma.siswa.update({
+                where: { id: currentSiswa.id },
+                data: { ekskul_1: eskulName }
+              });
             }
-          } catch (syncErr: any) {
-            console.warn('[Sync-Add-Member] Failed updating student biodata:', syncErr.message || syncErr);
           }
+        } catch (syncErr: any) {
+          console.warn('[Sync-Add-Member] Failed updating student biodata:', syncErr.message || syncErr);
         }
 
         return res;
@@ -238,7 +312,7 @@ export const anggotaKegiatanEskulService = {
   /**
    * Hapus anggota dari eskul berdasarkan ID record dan sinkronkan ke biodata siswa
    */
-  async removeMember(tenantId: string, anggotaId: string) {
+  async removeMember(tenantId: string, anggotaId: string, currentUser?: any) {
     const existing = await prisma.anggotaKegiatanEskul.findFirst({
       where: { id: anggotaId, tenant_id: tenantId },
       include: {
@@ -249,6 +323,8 @@ export const anggotaKegiatanEskulService = {
       }
     });
     if (!existing) throw new Error('Data anggota tidak ditemukan.');
+
+    await assertCanManageEskulMembers(tenantId, existing.jenis_kegiatan_id, currentUser);
 
     await prisma.anggotaKegiatanEskul.delete({ where: { id: anggotaId } });
 

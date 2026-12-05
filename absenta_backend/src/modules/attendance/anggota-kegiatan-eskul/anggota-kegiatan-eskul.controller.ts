@@ -38,12 +38,15 @@ export const anggotaKegiatanEskulController = {
       const parsedBody = addAnggotaSchema.parse(request.body || {});
       const { siswa_akademik_ids } = parsedBody;
 
-      const result = await anggotaKegiatanEskulService.addMembers(tenantId, jenisKegiatanId, siswa_akademik_ids);
+      const result = await anggotaKegiatanEskulService.addMembers(tenantId, jenisKegiatanId, siswa_akademik_ids, {
+        ...(request.user || {}),
+        organizationalScope: request.organizationalScope,
+      });
       appLogger.info({ count: result.added, tenantId }, 'Anggota eskul added');
       return reply.status(200).send({ success: true, message: `${result.added} anggota berhasil ditambahkan.`, data: result });
     } catch (err: any) {
       appLogger.error({ err }, 'addMembers error');
-      return reply.status(400).send({ success: false, message: err.message });
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err.message });
     }
   },
 
@@ -51,11 +54,14 @@ export const anggotaKegiatanEskulController = {
     try {
       const tenantId = request.tenantId as string;
       const { anggotaId } = request.params as { anggotaId: string };
-      await anggotaKegiatanEskulService.removeMember(tenantId, anggotaId);
+      await anggotaKegiatanEskulService.removeMember(tenantId, anggotaId, {
+        ...(request.user || {}),
+        organizationalScope: request.organizationalScope,
+      });
       return reply.status(200).send({ success: true, message: 'Anggota berhasil dihapus dari eskul.' });
     } catch (err: any) {
       appLogger.error({ err }, 'removeMember error');
-      return reply.status(404).send({ success: false, message: err.message });
+      return reply.status(err?.statusCode || 404).send({ success: false, message: err.message });
     }
   }
 };

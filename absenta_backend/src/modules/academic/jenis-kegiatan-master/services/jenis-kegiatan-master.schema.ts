@@ -37,6 +37,18 @@ export const updateStrukturOrganisasiEskulSchema = z.object({
   positions: z.array(eskulPengurusPositionSchema).min(1, 'Minimal 1 posisi kepengurusan wajib ada'),
 });
 
+const safeImageUrlSchema = z
+  .string()
+  .max(450_000, 'Ukuran foto terlalu besar (maksimal ~330KB per foto)')
+  .refine(
+    (val) =>
+      val.startsWith('https://') ||
+      val.startsWith('http://') ||
+      val.startsWith('/') ||
+      /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(val),
+    'Format URL/gambar tidak diizinkan (hanya JPEG, PNG, WebP, atau URL valid)'
+  );
+
 export const createEskulJurnalSchema = z.object({
   tanggal: z.string().min(1, 'Tanggal wajib diisi'),
   materi: z.string().trim().min(2, 'Materi kegiatan wajib diisi').max(200),
@@ -44,7 +56,7 @@ export const createEskulJurnalSchema = z.object({
   catatan_evaluasi: z.string().max(2000).nullable().optional(),
   lokasi: z.string().max(150).nullable().optional(),
   jumlah_hadir: z.coerce.number().int().min(0).max(2000).default(0),
-  foto_urls: z.array(z.string()).max(6, 'Maksimal 6 foto per jurnal').optional().default([]),
+  foto_urls: z.array(safeImageUrlSchema).max(6, 'Maksimal 6 foto per jurnal').optional().default([]),
   tahun_pelajaran_id: z.string().uuid().nullable().optional(),
   semester_id: z.string().uuid().nullable().optional(),
 });
@@ -61,7 +73,7 @@ export const createEskulProkerSchema = z.object({
   penanggung_jawab: z.string().max(150).nullable().optional(),
   estimasi_biaya: z.coerce.number().int().min(0).default(0),
   status: z.enum(['RENCANA', 'BERJALAN', 'TERLAKSANA', 'DIBATALKAN']).default('RENCANA'),
-  foto_url: z.string().nullable().optional(),
+  foto_url: safeImageUrlSchema.nullable().optional(),
   tampil_di_siswa: z.boolean().default(true),
   tahun_pelajaran_id: z.string().uuid().nullable().optional(),
   semester_id: z.string().uuid().nullable().optional(),

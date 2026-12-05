@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,15 +30,18 @@ import toast from 'react-hot-toast';
 import type { EkskulTabId, EkskulNavTabItem, EkskulStats, EkskulItemSummary } from './ekskul/types';
 import { EkskulDashboardSkeleton } from './ekskul/EkskulDashboardSkeleton';
 
-// Subtabs
+import { Loader } from '@/components/ui';
+// Subtabs (Beranda eager untuk LCP instan; tab sekunder lazy-loaded untuk efisiensi bundle)
 import { EkskulBerandaTab } from './ekskul/tabs/EkskulBerandaTab';
-import { EkskulStrukturTab } from './ekskul/tabs/EkskulStrukturTab';
-import { EkskulJurnalProkerTab } from './ekskul/tabs/EkskulJurnalProkerTab';
-import { EkskulAnggotaTab } from './ekskul/tabs/EkskulAnggotaTab';
-import { EkskulNilaiTab } from './ekskul/tabs/EkskulNilaiTab';
-import { EkskulJadwalTab } from './ekskul/tabs/EkskulJadwalTab';
-import { EkskulRekapTab } from './ekskul/tabs/EkskulRekapTab';
-import { KegiatanWajibPolicyPanel } from '@/components/attendance/kegiatan/KegiatanWajibPolicyPanel';
+const EkskulStrukturTab = lazy(() => import('./ekskul/tabs/EkskulStrukturTab').then((m) => ({ default: m.EkskulStrukturTab })));
+const EkskulJurnalProkerTab = lazy(() => import('./ekskul/tabs/EkskulJurnalProkerTab').then((m) => ({ default: m.EkskulJurnalProkerTab })));
+const EkskulAnggotaTab = lazy(() => import('./ekskul/tabs/EkskulAnggotaTab').then((m) => ({ default: m.EkskulAnggotaTab })));
+const EkskulNilaiTab = lazy(() => import('./ekskul/tabs/EkskulNilaiTab').then((m) => ({ default: m.EkskulNilaiTab })));
+const EkskulJadwalTab = lazy(() => import('./ekskul/tabs/EkskulJadwalTab').then((m) => ({ default: m.EkskulJadwalTab })));
+const EkskulRekapTab = lazy(() => import('./ekskul/tabs/EkskulRekapTab').then((m) => ({ default: m.EkskulRekapTab })));
+const KegiatanWajibPolicyPanel = lazy(() =>
+  import('@/components/attendance/kegiatan/KegiatanWajibPolicyPanel').then((m) => ({ default: m.KegiatanWajibPolicyPanel }))
+);
 import { 
   UniversalMobileSubtabSidebar, 
   useMobileSubtabSidebar,
@@ -426,8 +429,9 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
             </nav>
           </aside>
 
-          {/* Right Column: Tab Panels with Keep-Alive Cache (0ms Switch) */}
+          {/* Right Column: Tab Panels with Keep-Alive Cache (0ms Switch) + Code Splitting */}
           <main className="min-w-0">
+            <Suspense fallback={<div className="py-16 flex justify-center"><Loader size="md" /></div>}>
             {visitedTabs.has('ringkasan') && (
               <div
                 role="tabpanel"
@@ -527,6 +531,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                 />
               </div>
             )}
+            </Suspense>
           </main>
         </div>
       </div>

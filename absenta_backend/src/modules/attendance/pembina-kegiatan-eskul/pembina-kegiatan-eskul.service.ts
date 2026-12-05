@@ -85,8 +85,8 @@ export const pembinaKegiatanEskulService = {
 
     const results = await Promise.allSettled(
       guruIds.map(async (guruId) => {
-        const guru = await prisma.guru.findUnique({
-          where: { id: guruId },
+        const guru = await prisma.guru.findFirst({
+          where: { id: guruId, tenant_id: tenantId },
           select: { user_id: true }
         });
         if (!guru?.user_id) {

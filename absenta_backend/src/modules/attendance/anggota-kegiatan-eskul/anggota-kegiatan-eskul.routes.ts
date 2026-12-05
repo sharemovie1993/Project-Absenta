@@ -11,16 +11,25 @@ export async function anggotaKegiatanEskulRoutes(fastify: any) {
 
   // GET /api/attendance/anggota-kegiatan-eskul/:jenisKegiatanId
   fastify.get('/:jenisKegiatanId', {
-    preHandler: [requireCapability('attendance.schedules.view.list'), determineDataScope()]
+    preHandler: [
+      requireCapability(['attendance.schedules.view.list', 'kesiswaan.schedules.view.list'], { exemptRoles: [RoleName.SISWA, RoleName.GURU] }),
+      determineDataScope()
+    ]
   }, anggotaKegiatanEskulController.getMembers);
 
   // POST /api/attendance/anggota-kegiatan-eskul/:jenisKegiatanId/add
   fastify.post('/:jenisKegiatanId/add', {
-    preHandler: [requireCapability('attendance.schedules.create'), determineDataScope()]
+    preHandler: [
+      requireCapability(['attendance.schedules.create', 'kesiswaan.schedules.create', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
   }, anggotaKegiatanEskulController.addMembers);
 
   // DELETE /api/attendance/anggota-kegiatan-eskul/member/:anggotaId
   fastify.delete('/member/:anggotaId', {
-    preHandler: [requireCapability('attendance.schedules.delete'), determineDataScope()]
+    preHandler: [
+      requireCapability(['attendance.schedules.delete', 'kesiswaan.schedules.delete', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
   }, anggotaKegiatanEskulController.removeMember);
 }
