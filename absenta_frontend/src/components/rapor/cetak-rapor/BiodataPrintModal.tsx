@@ -60,6 +60,17 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
   const { jenjang, config: jenjangConfig, isJenjangSmk } = useJenjang();
   const [selectedKelasAwalId, setSelectedKelasAwalId] = useState<string>('');
   const [savingKelasAwal, setSavingKelasAwal] = useState(false);
+  const [includeStudentPhoto, setIncludeStudentPhoto] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    return window.localStorage.getItem('absenta_biodata_include_photo') !== 'false';
+  });
+
+  const handleToggleIncludePhoto = useCallback((checked: boolean) => {
+    setIncludeStudentPhoto(checked);
+    try {
+      window.localStorage.setItem('absenta_biodata_include_photo', String(checked));
+    } catch {}
+  }, []);
 
   // Query detail siswa (17 butir lengkap)
   const siswaId = selectedStudent?.id;
@@ -178,6 +189,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
         siswaId,
         tahunPelajaranId,
         semesterId,
+        includePhoto: includeStudentPhoto,
       });
       const link = document.createElement('a');
       link.href = blobUrl;
@@ -191,7 +203,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     } finally {
       setIsExportingPdf(false);
     }
-  }, [siswaId, tahunPelajaranId, semesterId, isExportingPdf]);
+  }, [siswaId, tahunPelajaranId, semesterId, isExportingPdf, includeStudentPhoto]);
 
   // Resolusi Jenjang Judul Sampul (e.g. SEKOLAH MENENGAH KEJURUAN / (SMK))
   const { jenjangLine1, jenjangLine2 } = useMemo(() => {
@@ -422,6 +434,31 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
           </div>
         )}
 
+        {/* Opsi Penyertaan Foto Siswa pada Kotak Pas Foto 3x4 (print:hidden) */}
+        <div className="print:hidden w-full max-w-[210mm] px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              Penyertaan Foto Siswa (Kotak Pas Foto 3×4)
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {includeStudentPhoto
+                ? 'Foto profil siswa otomatis dicetak ke dalam kotak pas foto 3×4 (berlaku untuk Cetak & Unduh PDF).'
+                : 'Dinonaktifkan — kotak pas foto 3×4 dicetak kosong agar bisa ditempel pas foto fisik secara manual.'}
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 cursor-pointer shrink-0 select-none">
+            <input
+              type="checkbox"
+              checked={includeStudentPhoto}
+              onChange={(e) => handleToggleIncludePhoto(e.target.checked)}
+              className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+            />
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+              {includeStudentPhoto ? 'Sertakan Foto' : 'Kosongkan Kotak Foto'}
+            </span>
+          </label>
+        </div>
+
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* LEMBAR 1: COVER / SAMPUL LUAR RAPOR RESMI                     */}
         {/* Desain & Font Ukuran Sesuai dengan renderOfficialCoverRaporPage*/}
@@ -571,14 +608,24 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
             <div className="mt-[5mm] flex items-end justify-between w-full">
               {/* Kotak Pas Foto 3x4 Menggunakan Universal Photo Subsystem */}
               <div className="ml-[46mm] shrink-0">
-                <UniversalStudentIdentity
-                  identityOverride={studentIdentity}
-                  mode="print"
-                  showPhoto={true}
-                  photoSizeMm={{ width: 28, height: 36 }}
-                  variant="photo_only"
-                  fields={[]}
-                />
+                {includeStudentPhoto ? (
+                  <UniversalStudentIdentity
+                    identityOverride={studentIdentity}
+                    mode="print"
+                    showPhoto={true}
+                    photoSizeMm={{ width: 28, height: 36 }}
+                    variant="photo_only"
+                    fields={[]}
+                  />
+                ) : (
+                  <div
+                    className="border border-black flex flex-col items-center justify-center text-center text-[10pt] leading-tight text-black bg-white"
+                    style={{ width: '28mm', height: '36mm' }}
+                  >
+                    <span>Pas Foto</span>
+                    <span>3x4</span>
+                  </div>
+                )}
               </div>
 
               {/* Blok Tanda Tangan Kepala Sekolah (Sisi Kanan) Menggunakan Universal Engine */}

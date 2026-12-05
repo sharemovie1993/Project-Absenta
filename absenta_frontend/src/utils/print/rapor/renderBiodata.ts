@@ -228,8 +228,15 @@ export const generateBiodataSiswaPdf = async (options: {
   siswaId: string;
   tahunPelajaranId?: string;
   semesterId?: string;
+  includePhoto?: boolean;
 }): Promise<{ blobUrl: string; filename: string }> => {
   const { siswaId, tahunPelajaranId = '', semesterId = '' } = options;
+  const effectiveIncludePhoto =
+    options.includePhoto !== undefined
+      ? options.includePhoto
+      : typeof window !== 'undefined'
+      ? window.localStorage.getItem('absenta_biodata_include_photo') !== 'false'
+      : true;
 
   const [raporRes, siswaRes, sekolahRes, tenantRes, settingsRes] = await Promise.allSettled([
     raporApi.getRaporDetail({ siswa_id: siswaId, tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }),
@@ -278,7 +285,7 @@ export const generateBiodataSiswaPdf = async (options: {
   const logoSekolahUrl = tenantInfo?.logo_url || sekolah?.logo_url || null;
 
   const identity = normalizeStudentIdentity(siswa);
-  const photoUrl = identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
+  const photoUrl = effectiveIncludePhoto && identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
 
   const [topLogoBase64, midLogoBase64, photoBase64] = await Promise.all([
     resolveCoverImageBase64(logoDaerahUrl),
@@ -313,8 +320,16 @@ export const generateBiodataSiswaPdf = async (options: {
 /**
  * 📇 Cetak Massal Biodata & Cover Rapor Sekelas dalam 1 Berkas PDF Gabungan
  */
-export const generateBiodataKelasBatchPdf = async (options: PrintRaporBatchOptions): Promise<{ blobUrl: string; filename: string }> => {
+export const generateBiodataKelasBatchPdf = async (
+  options: PrintRaporBatchOptions & { includePhoto?: boolean }
+): Promise<{ blobUrl: string; filename: string }> => {
   const { students, tahunPelajaranId, semesterId, kelasNama = 'Sekelas', onProgress } = options;
+  const effectiveIncludePhoto =
+    options.includePhoto !== undefined
+      ? options.includePhoto
+      : typeof window !== 'undefined'
+      ? window.localStorage.getItem('absenta_biodata_include_photo') !== 'false'
+      : true;
   if (!students || students.length === 0) {
     throw new Error('Tidak ada data siswa untuk dicetak.');
   }
@@ -392,7 +407,7 @@ export const generateBiodataKelasBatchPdf = async (options: PrintRaporBatchOptio
       });
 
       const identity = normalizeStudentIdentity(siswa);
-      const photoUrl = identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
+      const photoUrl = effectiveIncludePhoto && identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
       const photoBase64 = photoUrl ? await resolveCoverImageBase64(photoUrl) : null;
 
       // Halaman 2: Biodata
