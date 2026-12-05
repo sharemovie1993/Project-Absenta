@@ -9,6 +9,7 @@
  * 4. Menghasilkan token publik aman (TTL 48 jam) dan mengirimkannya via WhatsApp ke Kepala Sekolah.
  */
 
+import { Hari } from '@prisma/client';
 import { defineCronJob } from '../infra/jobEngine';
 import { appLogger } from '../utils/app-logger';
 import { prisma } from '../utils/prisma';
@@ -17,17 +18,42 @@ import { WhatsappService } from '../modules/whatsapp/services/whatsapp.service';
 
 const whatsappService = new WhatsappService();
 
+const DAY_INDEX_TO_HARI: Hari[] = [
+  'MINGGU',
+  'SENIN',
+  'SELASA',
+  'RABU',
+  'KAMIS',
+  'JUMAT',
+  'SABTU',
+];
+
+function getTodayWibInfo(): { dateOnlyUtc: Date; ymd: string; hariEnum: Hari } {
+  const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = nowWib.getUTCFullYear();
+  const m = String(nowWib.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(nowWib.getUTCDate()).padStart(2, '0');
+  const ymd = `${y}-${m}-${d}`;
+  const dateOnlyUtc = new Date(`${ymd}T00:00:00.000Z`);
+  const hariEnum = DAY_INDEX_TO_HARI[dateOnlyUtc.getUTCDay()];
+  return { dateOnlyUtc, ymd, hariEnum };
+}
+
 export default defineCronJob({
   name: 'dailyExecutiveBriefing',
-  schedule: '0 19 * * *', // Setiap hari pukul 19:00
+  schedule: '0 19 * * *', // Dievaluasi setiap hari pukul 19:00 WIB, namun selektif hanya hari sekolah efektif
   lockTtlSeconds: 300,    // Lock 5 menit untuk batch processing
   async run() {
-    appLogger.info({ job: 'dailyExecutiveBriefing' }, 'Memulai siklus Daily Executive Briefing (19:00 WIB)...');
+    const { dateOnlyUtc, ymd, hariEnum } = getTodayWibInfo();
+    appLogger.info(
+      { job: 'dailyExecutiveBriefing', tanggal: ymd, hari: hariEnum },
+      `Memulai siklus Daily Executive Briefing (19:00 WIB) · ${hariEnum}, ${ymd}...`
+    );
 
     try {
       const activeTenants = await prisma.tenant.findMany({
         where: { status: 'ACTIVE' },
-        select: { id: true, name: true },
+        select: { id: true, name: true, hari_sekolah: true },
       });
 
       appLogger.info(
@@ -41,14 +67,67 @@ export default defineCronJob({
 
       for (const tenant of activeTenants) {
         try {
-          // 1. Cek apakah WA Gateway aktif untuk tenant ini
+          // Guard 1: Cek Hari Sekolah Tenant (default Senin-Jumat jika kosong)
+          const effectiveSchoolDays: Hari[] =
+            Array.isArray(tenant.hari_sekolah) && tenant.hari_sekolah.length > 0
+              ? tenant.hari_sekolah
+              : ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
+
+          if (!effectiveSchoolDays.includes(hariEnum)) {
+            skippedCount++;
+            appLogger.info(
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, hari: hariEnum },
+              `[Briefing] Dilewati untuk ${tenant.name}: ${hariEnum} bukan hari sekolah.`
+            );
+            continue;
+          }
+
+          // Guard 2: Cek Kejadian Khusus Global (Libur Darurat / Bencana)
+          const globalLibur = await prisma.absensiKejadianKhusus.findFirst({
+            where: {
+              tenant_id: tenant.id,
+              tanggal: dateOnlyUtc,
+              kelas_id: null,
+              mode_kejadian: 'LIBUR',
+            },
+            select: { keterangan: true },
+          });
+          if (globalLibur) {
+            skippedCount++;
+            appLogger.info(
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, reason: globalLibur.keterangan },
+              `[Briefing] Dilewati untuk ${tenant.name}: Sekolah diliburkan global (${globalLibur.keterangan || 'Kejadian Khusus'}).`
+            );
+            continue;
+          }
+
+          // Guard 3: Cek Kalender Akademik (Hari Libur Terjadwal)
+          const academicHoliday = await prisma.kalenderAkademik.findFirst({
+            where: {
+              tenant_id: tenant.id,
+              tanggal_mulai: { lte: dateOnlyUtc },
+              tanggal_selesai: { gte: dateOnlyUtc },
+              jenis: { startsWith: 'LIBUR' },
+            },
+            select: { judul: true, jenis: true },
+          });
+          if (academicHoliday) {
+            skippedCount++;
+            appLogger.info(
+              { job: 'dailyExecutiveBriefing', tenantId: tenant.id, holiday: academicHoliday.judul },
+              `[Briefing] Dilewati untuk ${tenant.name}: Hari libur Kalender Akademik (${academicHoliday.judul}).`
+            );
+            continue;
+          }
+
+          // Guard 4: Cek apakah WA Gateway aktif untuk tenant ini
           const waConfig = await whatsappService.getConfig(tenant.id);
           if (!waConfig || !waConfig.is_active) {
             skippedCount++;
             continue;
           }
 
-          // 2. Kirim laporan harian ke Kepala Sekolah
+          // Kirim laporan harian ke Kepala Sekolah
           const result = await dailyBriefingService.sendBriefingViaWhatsapp(
             tenant.id,
             'KEPALA_SEKOLAH'
