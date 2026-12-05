@@ -195,6 +195,8 @@ model Tenant {
   RapatPeserta             RapatPeserta[]
   KetarunaanSkemaConfig    KetarunaanSkemaConfig[]
   KetarunaanNilaiSiswa     KetarunaanNilaiSiswa[]
+  KaihJurnalHarian         KaihJurnalHarian[]
+  KaihRekapSemester        KaihRekapSemester[]
   RaporSetting             RaporSetting[]
   HubinSetting             HubinSetting[]
   CbtEvent                 CbtEvent[]
@@ -875,6 +877,8 @@ model Kelas {
   JadwalPembinaUpacara      JadwalPembinaUpacara[]
   AcademicPlenoRombel       AcademicPlenoRombel[]
   KetarunaanNilaiSiswa      KetarunaanNilaiSiswa[]
+  KaihJurnalHarian          KaihJurnalHarian[]
+  KaihRekapSemester         KaihRekapSemester[]
 
   @@index([tenant_id])
 }
@@ -1032,6 +1036,8 @@ model TahunPelajaran {
   OrganizationalAssignments OrganizationalAssignment[]
   KetarunaanSkemaConfig  KetarunaanSkemaConfig[]
   KetarunaanNilaiSiswa   KetarunaanNilaiSiswa[]
+  KaihJurnalHarian       KaihJurnalHarian[]
+  KaihRekapSemester      KaihRekapSemester[]
   RaporSetting           RaporSetting[]
   HubinSetting           HubinSetting[]
   CbtEvent               CbtEvent[]
@@ -1077,6 +1083,8 @@ model Semester {
   AcademicPlenoSession   AcademicPlenoSession[]
   KetarunaanSkemaConfig  KetarunaanSkemaConfig[]
   KetarunaanNilaiSiswa   KetarunaanNilaiSiswa[]
+  KaihJurnalHarian       KaihJurnalHarian[]
+  KaihRekapSemester      KaihRekapSemester[]
   RaporSetting           RaporSetting[]
 
   @@index([tenant_id])
@@ -1215,6 +1223,8 @@ model Siswa {
   AcademicPlenoDecision AcademicPlenoDecision[]
   CbtPesertaUjian     CbtPesertaUjian[]
   KetarunaanNilaiSiswa KetarunaanNilaiSiswa[]
+  KaihJurnalHarian     KaihJurnalHarian[]
+  KaihRekapSemester    KaihRekapSemester[]
 
   @@unique([tenant_id, nis])
   @@index([tenant_id])
@@ -5392,6 +5402,93 @@ model KetarunaanNilaiSiswa {
   @@index([tenant_id, siswa_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, siswa_akademik_id])
   @@map("ketarunaan_nilai_siswa")
+}
+
+// =========================================================================
+// MODUL 7 KEBIASAAN ANAK INDONESIA HEBAT (7 KAIH) — KOKURIKULER KEMENDIKDASMEN
+// =========================================================================
+model KaihJurnalHarian {
+  id                 String          @id @default(uuid())
+  tenant_id          String
+  siswa_id           String
+  kelas_id           String?
+  tahun_pelajaran_id String
+  semester_id        String
+  tanggal            DateTime        @db.Date
+
+  // 7 Kebiasaan Anak Indonesia Hebat
+  bangun_pagi        Boolean         @default(false)
+  jam_bangun         String?         @db.VarChar(10)
+  beribadah          Boolean         @default(false)
+  catatan_ibadah     String?         @db.VarChar(120)
+  berolahraga        Boolean         @default(false)
+  catatan_olahraga   String?         @db.VarChar(120)
+  makan_sehat        Boolean         @default(false)
+  catatan_makan      String?         @db.VarChar(120)
+  gemar_belajar      Boolean         @default(false)
+  catatan_belajar    String?         @db.VarChar(120)
+  bermasyarakat      Boolean         @default(false)
+  catatan_masyarakat String?         @db.VarChar(120)
+  tidur_cepat        Boolean         @default(false)
+  jam_tidur          String?         @db.VarChar(10)
+
+  skor_harian        Int             @default(0) // 0..7
+  catatan_siswa      String?         @db.Text
+
+  // Verifikasi Wali Kelas / Pembina
+  verified_by_walas  Boolean         @default(false)
+  verified_at        DateTime?
+  verified_by_id     String?
+  catatan_verifikasi String?         @db.VarChar(255)
+
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+
+  Tenant             Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa              Siswa           @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas              Kelas?          @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+  TahunPelajaran     TahunPelajaran  @relation(fields: [tahun_pelajaran_id], references: [id])
+  Semester           Semester        @relation(fields: [semester_id], references: [id])
+
+  @@unique([tenant_id, siswa_id, tanggal], name: "unique_kaih_jurnal_siswa_tanggal")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, kelas_id, tanggal])
+  @@index([tenant_id, siswa_id, tahun_pelajaran_id, semester_id])
+  @@map("kaih_jurnal_harian")
+}
+
+model KaihRekapSemester {
+  id                 String          @id @default(uuid())
+  tenant_id          String
+  siswa_id           String
+  kelas_id           String?
+  tahun_pelajaran_id String
+  semester_id        String
+
+  total_hari_isi     Int             @default(0)
+  rata_skor          Float           @default(0) // 0..7
+  persentase_capaian Float           @default(0) // 0..100
+  predikat           String          @default("B") // A, B, C, D
+  deskripsi_rapor    String?         @db.Text
+  catatan_wali       String?         @db.Text
+
+  is_locked          Boolean         @default(false)
+  locked_at          DateTime?
+  locked_by          String?
+
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+
+  Tenant             Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa              Siswa           @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas              Kelas?          @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+  TahunPelajaran     TahunPelajaran  @relation(fields: [tahun_pelajaran_id], references: [id])
+  Semester           Semester        @relation(fields: [semester_id], references: [id])
+
+  @@unique([tenant_id, siswa_id, tahun_pelajaran_id, semester_id], name: "unique_kaih_rekap_semester")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, kelas_id, tahun_pelajaran_id, semester_id])
+  @@map("kaih_rekap_semester")
 }
 
 model PerangkatAjar {

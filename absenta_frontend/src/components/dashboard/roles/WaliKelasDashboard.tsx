@@ -33,6 +33,9 @@ import { WalasJurnalTab } from './walikelas/tabs/WalasJurnalTab';
 import { WalasIzinTab } from './walikelas/tabs/WalasIzinTab';
 import { WalasDisiplinTab } from './walikelas/tabs/WalasDisiplinTab';
 import { WalasPrestasiTab } from './walikelas/tabs/WalasPrestasiTab';
+const KaihMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/kaih/KaihMonitoringView').then((m) => ({ default: m.KaihMonitoringView }))
+);
 import { WalasCetakRaporTab } from './walikelas/tabs/WalasCetakRaporTab';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -74,7 +77,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const subtabParam = searchParams.get('subtab') as WaliKelasTabId | null;
 
   const validTabs: WaliKelasTabId[] = [
-    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'rapor'
+    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'rapor'
   ];
 
   // Mobile Filter Collapsible State
@@ -583,6 +586,21 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                     kelasNama={activeKelasNama}
                     data={walasData}
                   />
+                </div>
+              )}
+
+              {visitedTabs.has('kaih') && (
+                <div
+                  key="tab-kaih"
+                  className={cn('w-full', activeTab === 'kaih' ? 'block animate-in fade-in duration-100' : 'hidden')}
+                >
+                  <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                    <KaihMonitoringView
+                      isEmbedded
+                      lockedKelasId={activeKelasId}
+                      lockedKelasName={activeKelasNama}
+                    />
+                  </React.Suspense>
                 </div>
               )}
 

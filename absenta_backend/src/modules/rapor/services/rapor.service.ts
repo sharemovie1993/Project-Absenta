@@ -565,7 +565,7 @@ export class RaporService {
     const kokurikulerSource = (
       (normalizedTingkat && perTingkatConfig?.[normalizedTingkat]) ||
       'MANUAL'
-    ) as 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF';
+    ) as 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
     const effectiveTampilkanKokurikuler =
       (raporSettings?.tampilkan_kokurikuler ?? true) && kokurikulerSource !== 'NONAKTIF';
@@ -603,6 +603,37 @@ export class RaporService {
               : rawDesc;
         } else if (predikatLabel) {
           effectiveCatatanKokurikuler = `Predikat: ${predikatLabel}`;
+        }
+      }
+    } else if (kokurikulerSource === 'KAIH') {
+      // Realtime menarik predikat & narasi 7 Kebiasaan Anak Indonesia Hebat (7 KAIH) pada periode akademik ini
+      const kaihRekap = await prisma.kaihRekapSemester.findFirst({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: filter.siswa_id,
+          tahun_pelajaran_id: filter.tahun_pelajaran_id,
+          semester_id: filter.semester_id,
+        },
+        select: { deskripsi_rapor: true, predikat: true, total_hari_isi: true },
+      });
+      if (kaihRekap && (kaihRekap.deskripsi_rapor?.trim() || kaihRekap.total_hari_isi > 0)) {
+        const predikatCode = String(kaihRekap.predikat || '').trim().toUpperCase();
+        const predikatLabelMap: Record<string, string> = {
+          A: 'Sangat Baik (A)',
+          B: 'Baik (B)',
+          C: 'Cukup (C)',
+          D: 'Perlu Bimbingan (D)',
+        };
+        const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
+        const rawDesc = (kaihRekap.deskripsi_rapor || '').trim();
+        if (rawDesc) {
+          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
+          effectiveCatatanKokurikuler =
+            predikatLabel && !alreadyHasPredikat
+              ? `Predikat: ${predikatLabel} — ${rawDesc}`
+              : rawDesc;
+        } else if (predikatLabel) {
+          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel} — Aktif mengisi Jurnal 7 Kebiasaan Anak Indonesia Hebat sebanyak ${kaihRekap.total_hari_isi} hari pada semester ini.`;
         }
       }
     } else if (kokurikulerSource === 'P5') {
@@ -2150,7 +2181,7 @@ export class RaporService {
       tampilkan_kop?: boolean;
       tampilkan_qr?: boolean;
       tampilkan_kokurikuler?: boolean;
-      kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
+      kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
     }

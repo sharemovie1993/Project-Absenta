@@ -59,6 +59,9 @@ import { SiswaHeaderBanner } from './siswa/components/SiswaHeaderBanner';
 import { SiswaRingkasanTab } from './siswa/tabs/SiswaRingkasanTab';
 import { SiswaJadwalTab } from './siswa/tabs/SiswaJadwalTab';
 import { SiswaEkskulTab } from './siswa/tabs/SiswaEkskulTab';
+const SiswaKaihTab = lazy(() =>
+  import('./siswa/tabs/SiswaKaihTab').then((m) => ({ default: m.SiswaKaihTab }))
+);
 import { SiswaPklTab } from './siswa/tabs/SiswaPklTab';
 import { SiswaCbtTab } from './siswa/tabs/SiswaCbtTab';
 import { SiswaKehadiranTab } from './siswa/tabs/SiswaKehadiranTab';
@@ -102,7 +105,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'kaih', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -396,7 +399,8 @@ export const SiswaDashboard: React.FC = () => {
     }
     tabs.push(
       { id: 'jadwal', label: 'Jadwal Pelajaran', shortLabel: 'Jadwal', icon: Calendar, category: 'akademik' },
-      { id: 'ekskul', label: 'Ekstrakurikuler', shortLabel: 'Ekskul', icon: Compass, category: 'akademik' }
+      { id: 'ekskul', label: 'Ekstrakurikuler', shortLabel: 'Ekskul', icon: Compass, category: 'akademik' },
+      { id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', icon: Sparkles, category: 'akademik' }
     );
     if (data.isAktifPkl || data.myPenempatan) {
       tabs.push({
@@ -433,6 +437,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'presensi-kelas': return 'Presensi Kelas (Petugas)';
       case 'jadwal': return 'Jadwal Pelajaran';
       case 'ekskul': return 'Ekstrakurikuler Saya';
+      case 'kaih': return '7 Kebiasaan Anak Indonesia Hebat';
       case 'kehadiran': return 'Riwayat Presensi';
       case 'pkl': return 'Praktik Kerja (PKL)';
       case 'cbt': return 'Ujian Online (CBT)';
@@ -774,6 +779,18 @@ export const SiswaDashboard: React.FC = () => {
                   ekskuls: (data.siswaProfile as any)?.ekskuls,
                 }}
               />
+            </div>
+          )}
+
+          {visitedTabs.has('kaih') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kaih'}
+              className={cn('w-full min-w-0', activeTab === 'kaih' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Jurnal 7 Kebiasaan...</div>}>
+                <SiswaKaihTab />
+              </Suspense>
             </div>
           )}
 

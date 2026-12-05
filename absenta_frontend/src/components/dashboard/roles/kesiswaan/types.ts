@@ -7,6 +7,7 @@ export type KesiswaanTabId =
   | 'prestasi'
   | 'dhuha'
   | 'ketarunaan'
+  | 'kaih'
   | 'kegiatan'
   | 'tatib'
   | 'rekap'

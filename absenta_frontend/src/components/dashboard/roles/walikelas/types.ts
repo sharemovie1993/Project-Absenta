@@ -219,4 +219,4 @@ export interface WalasDashboardData {
   totalJurnalWalasTercatat: number;
 }
 
-export type WaliKelasTabId = 'ringkasan' | 'analitik' | 'siswa' | 'cek-dapodik' | 'struktur' | 'presensi' | 'kegiatan' | 'deteksi' | 'ketuntasan' | 'jurnal' | 'izin' | 'disiplin' | 'prestasi' | 'rapor';
+export type WaliKelasTabId = 'ringkasan' | 'analitik' | 'siswa' | 'cek-dapodik' | 'struktur' | 'presensi' | 'kegiatan' | 'deteksi' | 'ketuntasan' | 'jurnal' | 'izin' | 'disiplin' | 'prestasi' | 'kaih' | 'rapor';

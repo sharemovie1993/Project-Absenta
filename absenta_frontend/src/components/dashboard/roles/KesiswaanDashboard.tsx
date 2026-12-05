@@ -40,6 +40,9 @@ import { KesiswaanPelanggaranTab } from './kesiswaan/tabs/KesiswaanPelanggaranTa
 import { KesiswaanPrestasiTab } from './kesiswaan/tabs/KesiswaanPrestasiTab';
 import { KesiswaanDhuhaTab } from './kesiswaan/tabs/KesiswaanDhuhaTab';
 import { KesiswaanKetarunaanTab } from './kesiswaan/tabs/KesiswaanKetarunaanTab';
+const KaihMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/kaih/KaihMonitoringView').then((m) => ({ default: m.KaihMonitoringView }))
+);
 import { KesiswaanTatibTab } from './kesiswaan/tabs/KesiswaanTatibTab';
 import { KesiswaanRekapTab } from './kesiswaan/tabs/KesiswaanRekapTab';
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
@@ -71,6 +74,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
     'pelanggaran',
     'prestasi',
     'dhuha',
+    'kaih',
     'ketarunaan',
     'kegiatan',
     'tatib',
@@ -217,6 +221,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
       case 'prestasi': return 'Prestasi Siswa';
       case 'dhuha': return 'Pembiasaan Dhuha';
       case 'ketarunaan': return 'Ketarunaan';
+      case 'kaih': return '7 Kebiasaan Anak Indonesia Hebat';
       case 'kegiatan': return 'Jadwal Kegiatan & Eskul';
       case 'tatib': return 'Tata Tertib & Poin';
       case 'rekap': return 'Cetak Dokumen';
@@ -429,6 +434,19 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
               className={cn('w-full min-w-0', activeTab === 'ketarunaan' ? 'block' : 'hidden')}
             >
               <KesiswaanKetarunaanTab />
+            </div>
+          )}
+
+          {/* TAB 5B: MONITORING 7 KAIH */}
+          {visitedTabs.has('kaih') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'kaih'}
+              className={cn('w-full min-w-0', activeTab === 'kaih' ? 'block' : 'hidden')}
+            >
+              <React.Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Monitoring 7 KAIH...</div>}>
+                <KaihMonitoringView isEmbedded />
+              </React.Suspense>
             </div>
           )}
 

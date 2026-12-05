@@ -15,7 +15,7 @@ import { RaporMapelOrderingPanel } from './RaporMapelOrderingPanel';
 import { useJenjang } from '@/hooks/useJenjang';
 import { cn } from '@/lib/utils';
 
-type KokurikulerSourceType = 'KETARUNAAN' | 'MANUAL' | 'P5' | 'NONAKTIF';
+type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
 const ROMAN_TINGKAT: Record<number, string> = {
   1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI',
@@ -479,7 +479,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                         Sumber Data Kokurikuler per Tingkat · Jenjang {jenjang} ({yearRow.tahun_ajaran})
                       </p>
                       <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                        Setiap tingkat pada jenjang {jenjang} dapat memilih sumber kokurikuler yang berbeda (Ketarunaan Realtime, Input Manual Wali Kelas, Projek P5 Realtime, atau Nonaktif).
+                        Setiap tingkat pada jenjang {jenjang} dapat memilih sumber kokurikuler yang berbeda (Ketarunaan Realtime, 7 KAIH Realtime, Input Manual Wali Kelas, Projek P5 Realtime, atau Nonaktif).
                       </p>
                     </div>
                     <div
@@ -507,6 +507,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                               className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-800 dark:text-slate-200"
                             >
                               <option value="KETARUNAAN">Ketarunaan (Realtime)</option>
+                              <option value="KAIH">7 KAIH (Realtime)</option>
                               <option value="MANUAL">Input Manual Wali Kelas</option>
                               <option value="P5">Projek P5 (Realtime)</option>
                               <option value="NONAKTIF">Nonaktif (Sembunyikan)</option>
