@@ -33,6 +33,7 @@ export interface TeacherDynamicPhaseCanvasProps {
   isWaliKelas?: boolean;
   waliKelasNama?: string | null;
   onSelectSubtab: (subtab: string) => void;
+  onOpenRekapFilter?: (kelasId: string, mapelId: string) => void;
 }
 
 interface PriorityCardItem {
@@ -88,6 +89,7 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
   isWaliKelas = false,
   waliKelasNama,
   onSelectSubtab,
+  onOpenRekapFilter,
 }) => {
   const navigate = useNavigate();
   const { phase } = useSchoolPhase();
@@ -437,7 +439,11 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
               return (
                 <div
                   key={`${a.kelas_id}-${a.mapel_id}`}
-                  onClick={() => onSelectSubtab('rekap')}
+                  onClick={() =>
+                    onOpenRekapFilter
+                      ? onOpenRekapFilter(a.kelas_id, a.mapel_id)
+                      : onSelectSubtab('rekap')
+                  }
                   className={cn(
                     'rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 transition-all hover:shadow-xs cursor-pointer',
                     isDone

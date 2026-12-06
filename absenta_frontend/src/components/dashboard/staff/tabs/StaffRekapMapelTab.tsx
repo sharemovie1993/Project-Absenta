@@ -48,6 +48,9 @@ const TrackingSiswaView = lazy(() =>
 
 interface StaffRekapMapelTabProps {
   user?: any;
+  initialKelasId?: string;
+  initialMapelId?: string;
+  filterNonce?: number;
 }
 
 interface MapelClassCard {
@@ -67,15 +70,20 @@ const STATUS_BADGE: Record<string, string> = {
   A: 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-black',
 };
 
-export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(({ user }) => {
+export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(({
+  user,
+  initialKelasId,
+  initialMapelId,
+  filterNonce,
+}) => {
   const navigate = useNavigate();
   const [trackingTarget, setTrackingTarget] = useState<{ siswaId: string; siswaNama?: string } | null>(null);
 
   // Filter States
   const [bulan, setBulan] = useState<string>(toLocalMonth());
   const [tahunPelajaranId, setTahunPelajaranId] = useState<string>('');
-  const [kelasId, setKelasId] = useState<string>('');
-  const [mapelId, setMapelId] = useState<string>('');
+  const [kelasId, setKelasId] = useState<string>(initialKelasId || '');
+  const [mapelId, setMapelId] = useState<string>(initialMapelId || '');
   const [searchKeyword, setSearchKeyword] = useState<string>('');
   const [viewMode, setViewMode] = useState<ViewMode>('MATRIX');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
@@ -190,6 +198,15 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
 
     return list;
   }, [assignmentsData, dropdownsQuery.data]);
+
+  // Sinkronkan filter langsung saat user mengklik kartu progres kelas-mapel dari Beranda Guru
+  useEffect(() => {
+    if (initialKelasId && initialMapelId) {
+      setKelasId(initialKelasId);
+      setMapelId(initialMapelId);
+      setPage(1);
+    }
+  }, [initialKelasId, initialMapelId, filterNonce]);
 
   // Auto-select kartu pertama jika belum terpilih
   useEffect(() => {

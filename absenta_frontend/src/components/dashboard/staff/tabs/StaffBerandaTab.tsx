@@ -402,6 +402,11 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   }, [myPengawasCbtData, nowMs]);
 
   const [showPengawasDispatchModal, setShowPengawasDispatchModal] = useState(false);
+  const [rekapFilterTarget, setRekapFilterTarget] = useState<{
+    kelasId: string;
+    mapelId: string;
+    nonce: number;
+  } | null>(null);
 
   // Auto prompt modal pengarahan menuju meja pengawas saat ada event ujian live atau sudah masuk jam
   useEffect(() => {
@@ -1001,6 +1006,14 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                     isWaliKelas={isWaliKelas}
                     waliKelasNama={waliKelasNama}
                     onSelectSubtab={(subtab) => handleSubTabChange(subtab as any)}
+                    onOpenRekapFilter={(targetKelasId, targetMapelId) => {
+                      setRekapFilterTarget({
+                        kelasId: targetKelasId,
+                        mapelId: targetMapelId,
+                        nonce: Date.now(),
+                      });
+                      handleSubTabChange('rekap');
+                    }}
                   />
 
                   {/* Klasemen & Poin Kinerja Guru (Ditempatkan di Area Analisis Kinerja Bawah) */}
@@ -1190,7 +1203,12 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   </div>
                 }
               >
-                <StaffRekapMapelTab user={user} />
+                <StaffRekapMapelTab
+                  user={user}
+                  initialKelasId={rekapFilterTarget?.kelasId}
+                  initialMapelId={rekapFilterTarget?.mapelId}
+                  filterNonce={rekapFilterTarget?.nonce}
+                />
               </Suspense>
             )}
 
