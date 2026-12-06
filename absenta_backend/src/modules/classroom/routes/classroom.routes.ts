@@ -51,6 +51,20 @@ export default async function classroomRoutes(fastify: any) {
     }
   });
 
+  // 3b. Daftar konten historis milik guru untuk di-reuse ke periode akademik berikutnya
+  fastify.get('/reusable-items', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+
+      const data = await ClassroomService.getReusableItems(tenantId, userId, String(req.query?.mapel_id || ''));
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal memuat daftar tugas sebelumnya.' });
+    }
+  });
+
   // 4. Hapus / Arsipkan item (Guru)
   fastify.delete('/items/:itemId', async (req: any, reply: any) => {
     try {

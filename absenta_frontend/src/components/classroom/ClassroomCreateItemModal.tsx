@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Image as ImageIcon, Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookOpen, ClipboardList, Image as ImageIcon, Link2, Paperclip, Plus, RotateCcw, Send, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   classroomApi,
   type ClassroomAttachment,
   type ClassroomCourseCard,
+  type ClassroomQuizQuestion,
 } from '@/api/classroom.api';
 import { cn, resolveMediaUrl } from '@/lib/utils';
 
@@ -156,6 +157,17 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     ].join('\n'),
   },
   {
+    id: 'pg',
+    emoji: '📝',
+    label: 'Latihan Pilihan Ganda (PG)',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Latihan Pemahaman Teks Bab 1 (Pilihan Ganda)',
+    instructionTemplate: [
+      '📖 Bacalah uraian teks dan amati gambar di bawah ini dengan saksama, lalu pilih jawaban yang paling tepat pada setiap soal Pilihan Ganda.',
+      '⚡ Nilai Anda akan langsung muncul otomatis setelah menekan tombol Kumpulkan.',
+    ].join('\n'),
+  },
+  {
     id: 'membaca',
     emoji: '📖',
     label: 'Membaca & Memahami',
@@ -219,6 +231,55 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [selectedTaskPresetId, setSelectedTaskPresetId] = useState<string>('');
   const [videoPlatformId, setVideoPlatformId] = useState<string>('all');
   const [wajibKumpul, setWajibKumpul] = useState<boolean>(true);
+  const [sourceItemId, setSourceItemId] = useState<string | null>(null);
+  const [quizQuestions, setQuizQuestions] = useState<ClassroomQuizQuestion[]>([]);
+
+  const { data: reusableRes } = useQuery({
+    queryKey: ['classroom-reusable-items', mapelId],
+    queryFn: () => classroomApi.getReusableItems(mapelId),
+    enabled: isOpen && Boolean(mapelId),
+    staleTime: 2 * 60 * 1000,
+  });
+  const reusableItems = reusableRes?.data || [];
+
+  const handleReuseItem = (reuseId: string) => {
+    if (!reuseId) {
+      setSourceItemId(null);
+      return;
+    }
+    const found = reusableItems.find((r) => r.id === reuseId);
+    if (!found) return;
+    setSourceItemId(found.id);
+    setTipe(found.tipe);
+    setJudul(found.judul);
+    setDeskripsi(found.deskripsi || '');
+    setWajibKumpul(found.wajib_kumpul);
+    setSkorMaks(String(found.skor_maksimal || 100));
+    setLampiran(found.lampiran || []);
+    setSelectedPerangkatId(found.perangkat_ajar_id || '');
+    setQuizQuestions(found.quiz_questions || []);
+    if ((found.quiz_questions || []).length > 0) {
+      setSelectedTaskPresetId('pg');
+    }
+    toast.success(`Konten "${found.judul}" dimuat dari TP ${found.tahun_pelajaran} (${found.semester}). Silakan sesuaikan tenggat & terbitkan.`);
+  };
+
+  const addEmptyQuizQuestion = () => {
+    setQuizQuestions((prev) => [
+      ...prev,
+      {
+        id: `q_${Date.now()}_${prev.length + 1}`,
+        pertanyaan: '',
+        opsi: { A: '', B: '', C: '', D: '' },
+        kunci: 'A',
+        pembahasan: '',
+      },
+    ]);
+  };
+
+  const updateQuizQuestion = (idx: number, updater: (q: ClassroomQuizQuestion) => ClassroomQuizQuestion) => {
+    setQuizQuestions((prev) => prev.map((q, i) => (i === idx ? updater(q) : q)));
+  };
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
   const [sumatifSlot, setSumatifSlot] = useState<string>('');
@@ -257,6 +318,9 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
     const prevPreset = CLASSROOM_TASK_PRESETS.find((p) => p.id === selectedTaskPresetId);
     setSelectedTaskPresetId(preset.id);
     if (preset.id === 'video') setVideoPlatformId('all');
+    if (preset.id === 'pg' && quizQuestions.length === 0) {
+      addEmptyQuizQuestion();
+    }
     setWajibKumpul(preset.wajibKumpul);
     setDeskripsi((curr) => {
       const trimmed = curr.trim();
@@ -306,10 +370,12 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         deskripsi: deskripsi.trim() || undefined,
         lampiran,
         perangkat_ajar_id: selectedPerangkatId || null,
-        wajib_kumpul: tipe === 'TUGAS' ? wajibKumpul : false,
+        source_item_id: sourceItemId,
+        wajib_kumpul: tipe === 'TUGAS' ? (quizQuestions.length > 0 ? true : wajibKumpul) : false,
+        quiz_questions: tipe === 'TUGAS' && quizQuestions.length > 0 ? quizQuestions : undefined,
         tenggat_waktu: tipe === 'TUGAS' && tenggat ? tenggat : null,
-        skor_maksimal: tipe === 'TUGAS' && wajibKumpul ? Number(skorMaks) || 100 : undefined,
-        target_sumatif_slot: tipe === 'TUGAS' && wajibKumpul && sumatifSlot ? Number(sumatifSlot) : null,
+        skor_maksimal: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) ? Number(skorMaks) || 100 : undefined,
+        target_sumatif_slot: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) && sumatifSlot ? Number(sumatifSlot) : null,
       }),
     onSuccess: (resp) => {
       const cnt = resp?.data?.count || 1;
@@ -320,6 +386,10 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
       setDeskripsi('');
       setLampiran([]);
       setTenggat('');
+      setSelectedPerangkatId('');
+      setSourceItemId(null);
+      setQuizQuestions([]);
+      setSelectedTaskPresetId('');
       onClose();
     },
     onError: (err: any) => {
@@ -433,6 +503,28 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
             </button>
           ))}
         </div>
+
+        {/* 1-Klik Reuse Tugas / Materi dari Periode Akademik Sebelumnya */}
+        {reusableItems.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 space-y-1">
+            <label className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reuse Tugas / Materi / Soal PG dari Periode Sebelumnya (Opsional)
+            </label>
+            <select
+              value={sourceItemId || ''}
+              onChange={(e) => handleReuseItem(e.target.value)}
+              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+            >
+              <option value="">— Buat konten baru dari awal —</option>
+              {reusableItems.map((r) => (
+                <option key={r.id} value={r.id}>
+                  [{r.tipe}{r.quiz_questions.length > 0 ? ` • ${r.quiz_questions.length} PG` : ''}] {r.judul} — TP {r.tahun_pelajaran} ({r.semester})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Multi-Kelas Broadcast (default difilter ke tingkat yang sama agar tidak salah kirim) */}
         {visibleParallelCourses.length > 1 && (
@@ -657,7 +749,104 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                 </button>
               </div>
 
-              <div className={cn('grid grid-cols-1 gap-2', wajibKumpul ? 'sm:grid-cols-3' : 'sm:grid-cols-1')}>
+              {/* Builder Soal Pilihan Ganda (PG) Internal — Auto-Grade & Siap Reuse */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <ClipboardList className="w-3.5 h-3.5 text-indigo-600" />
+                    Soal Pilihan Ganda (Opsional — Auto-Grade &amp; Tampil Gaya Buku Bacaan)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWajibKumpul(true);
+                      addEmptyQuizQuestion();
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> Tambah Soal PG
+                  </button>
+                </div>
+
+                {quizQuestions.length > 0 && (
+                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                    {quizQuestions.map((q, qIdx) => (
+                      <div
+                        key={q.id}
+                        className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-indigo-600">Soal #{qIdx + 1}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10.5px] font-bold text-slate-500">Kunci:</span>
+                            {(['A', 'B', 'C', 'D', 'E'] as const).map((k) => (
+                              <button
+                                key={k}
+                                type="button"
+                                onClick={() => updateQuizQuestion(qIdx, (cur) => ({ ...cur, kunci: k }))}
+                                className={cn(
+                                  'w-6 h-6 rounded-md text-[10.5px] font-black cursor-pointer border',
+                                  q.kunci === k
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                )}
+                              >
+                                {k}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => setQuizQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
+                              className="p-1 text-rose-500 hover:text-rose-600 cursor-pointer"
+                              title="Hapus soal"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={q.pertanyaan}
+                          onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pertanyaan: e.target.value }))}
+                          placeholder={`Tulis pertanyaan nomor ${qIdx + 1}...`}
+                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {(['A', 'B', 'C', 'D', 'E'] as const).map((optKey) => (
+                            <div key={optKey} className="flex items-center gap-1.5">
+                              <span className="w-5 text-center text-[11px] font-black text-slate-500">{optKey}.</span>
+                              <input
+                                type="text"
+                                value={q.opsi[optKey] || ''}
+                                onChange={(e) =>
+                                  updateQuizQuestion(qIdx, (cur) => ({
+                                    ...cur,
+                                    opsi: { ...cur.opsi, [optKey]: e.target.value },
+                                  }))
+                                }
+                                placeholder={optKey === 'E' ? 'Opsi E (opsional)' : `Jawaban ${optKey}`}
+                                className="flex-1 text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                              />
+                            </div>
+                          ))}
+                        </div>
+
+                        <input
+                          type="text"
+                          value={q.pembahasan || ''}
+                          onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pembahasan: e.target.value }))}
+                          placeholder="Pembahasan singkat (opsional — tampil ke siswa setelah mengumpulkan)"
+                          className="w-full text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-amber-50/40 dark:bg-slate-800"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={cn('grid grid-cols-1 gap-2', wajibKumpul || quizQuestions.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-1')}>
                 <div>
                   <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
                     {wajibKumpul ? 'Tenggat Pengumpulan' : 'Target Selesai Membaca (Opsional)'}

@@ -6,6 +6,35 @@ export interface ClassroomAttachment {
   tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR';
 }
 
+export interface ClassroomQuizQuestion {
+  id: string;
+  pertanyaan: string;
+  opsi: {
+    A: string;
+    B: string;
+    C: string;
+    D: string;
+    E?: string;
+  };
+  kunci?: 'A' | 'B' | 'C' | 'D' | 'E';
+  pembahasan?: string;
+}
+
+export interface ClassroomReusableItem {
+  id: string;
+  tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+  judul: string;
+  deskripsi: string;
+  lampiran: ClassroomAttachment[];
+  perangkat_ajar_id: string | null;
+  wajib_kumpul: boolean;
+  skor_maksimal: number;
+  quiz_questions: ClassroomQuizQuestion[];
+  tahun_pelajaran: string;
+  semester: string;
+  created_at: string;
+}
+
 export interface ClassroomCourseCard {
   kelas_id: string;
   nama_kelas: string;
@@ -44,6 +73,7 @@ export interface ClassroomSubmissionBrief {
   status: 'DISERAHKAN' | 'TERLAMBAT' | 'DINILAI' | 'DIKEMBALIKAN';
   jawaban_teks: string | null;
   lampiran_json: ClassroomAttachment[] | null;
+  quiz_answers_json?: Record<string, string> | null;
   submitted_at: string;
   nilai: number | null;
   feedback_guru: string | null;
@@ -58,6 +88,7 @@ export interface ClassroomStreamItem {
   lampiran: ClassroomAttachment[];
   perangkat_ajar_id?: string | null;
   wajib_kumpul?: boolean;
+  quiz_questions?: ClassroomQuizQuestion[];
   tenggat_waktu: string | null;
   izinkan_terlambat: boolean;
   skor_maksimal: number;
@@ -239,7 +270,9 @@ export const classroomApi = {
     deskripsi?: string;
     lampiran?: ClassroomAttachment[];
     perangkat_ajar_id?: string | null;
+    source_item_id?: string | null;
     wajib_kumpul?: boolean;
+    quiz_questions?: ClassroomQuizQuestion[];
     tenggat_waktu?: string | null;
     izinkan_terlambat?: boolean;
     skor_maksimal?: number;
@@ -250,6 +283,14 @@ export const classroomApi = {
     return res.data;
   },
 
+  getReusableItems: async (mapelId: string): Promise<{
+    success: boolean;
+    data: ClassroomReusableItem[];
+  }> => {
+    const res = await api.get('/classroom/reusable-items', { params: { mapel_id: mapelId } });
+    return res.data;
+  },
+
   deleteItem: async (itemId: string) => {
     const res = await api.delete(`/classroom/items/${itemId}`);
     return res.data;
@@ -257,7 +298,7 @@ export const classroomApi = {
 
   submitAssignment: async (
     itemId: string,
-    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[] }
+    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[]; quiz_answers?: Record<string, string> }
   ) => {
     const res = await api.post(`/classroom/items/${itemId}/submit`, payload);
     return res.data;

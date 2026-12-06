@@ -36,6 +36,7 @@ import { BahanAjarReaderModal } from '@/components/kurikulum/bahan-ajar/BahanAja
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { formatDate, formatDateTime } from '@/utils/date.utils';
 import { cn, resolveMediaUrl } from '@/lib/utils';
+import { ClassroomBookQuizModal } from './ClassroomBookQuizModal';
 import { ClassroomCreateItemModal } from './ClassroomCreateItemModal';
 import { ClassroomGradingDrawer } from './ClassroomGradingDrawer';
 
@@ -83,6 +84,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
   const [createOpen, setCreateOpen] = useState(false);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
+  const [activeQuizItem, setActiveQuizItem] = useState<ClassroomStreamItem | null>(null);
   const [readerModal, setReaderModal] = useState<{ isOpen: boolean; perangkatId?: string }>({ isOpen: false });
   const [filePreview, setFilePreview] = useState<{
     isOpen: boolean;
@@ -775,6 +777,16 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           Tugas Baca / Mandiri
                         </span>
                       )}
+                      {isGuru && item.tipe === 'TUGAS' && (item.quiz_questions?.length || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveQuizItem(item)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                        >
+                          <BookOpen className="w-3 h-3" />
+                          Pratinjau PG ({item.quiz_questions!.length})
+                        </button>
+                      )}
                       {isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (
                         <button
                           type="button"
@@ -795,6 +807,23 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         </button>
                       )}
                       {!isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (!isArchiveMode || item.my_submission) && (
+                        (item.quiz_questions?.length || 0) > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setActiveQuizItem(item)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer inline-flex items-center gap-1',
+                              item.my_submission
+                                ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80'
+                                : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                            )}
+                          >
+                            <BookOpen className="w-3 h-3" />
+                            {item.my_submission
+                              ? `Nilai PG: ${item.my_submission.nilai ?? 0} (Lihat)`
+                              : `Baca & Kerjakan PG (${item.quiz_questions!.length})`}
+                          </button>
+                        ) : (
                         <button
                           type="button"
                           disabled={isArchiveMode}
@@ -817,6 +846,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                               : 'Perbarui Jawaban'
                             : 'Kerjakan / Kumpul'}
                         </button>
+                        )
                       )}
                     </div>
                   </div>
@@ -1222,8 +1252,12 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     ) : (
                       <button
                         type="button"
-                        disabled={isArchiveMode}
+                        disabled={isArchiveMode && !(t.quiz_questions?.length && t.my_submission)}
                         onClick={() => {
+                          if ((t.quiz_questions?.length || 0) > 0) {
+                            setActiveQuizItem(t);
+                            return;
+                          }
                           if (isArchiveMode) return;
                           setRoomTab('stream');
                           handleOpenSubmit(t);
@@ -1234,6 +1268,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           ? `Nilai: ${t.my_submission.nilai}`
                           : t.my_submission
                           ? 'Sudah Dikumpulkan'
+                          : (t.quiz_questions?.length || 0) > 0
+                          ? `Baca & Kerjakan PG (${t.quiz_questions!.length})`
                           : 'Kerjakan Tugas'}
                       </button>
                     )}
@@ -1362,6 +1398,19 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
           onClose={() => setGradingItemId(null)}
         />
       )}
+
+      {/* Lembar Bacaan & Latihan PG Interaktif (Gaya Buku Bacaan + Auto-Grade) */}
+      <ClassroomBookQuizModal
+        key={activeQuizItem?.id || 'closed'}
+        item={
+          activeQuizItem
+            ? (stream?.items || []).find((it) => it.id === activeQuizItem.id) || activeQuizItem
+            : null
+        }
+        isGuru={isGuru}
+        isArchiveMode={isArchiveMode}
+        onClose={() => setActiveQuizItem(null)}
+      />
 
       {/* Live Preview Modul & Bahan Ajar (Guru & Siswa — terisolasi penuh pada mode Siswa) */}
       {stream && (

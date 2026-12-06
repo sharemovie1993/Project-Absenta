@@ -6714,6 +6714,8 @@ model ClassroomItem {
   lampiran_json       Json?                 // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR' }>
   perangkat_ajar_id   String?
   sesi_id             String?
+  source_item_id      String?               // Referensi asal saat tugas/materi di-reuse dari periode sebelumnya
+  quiz_questions_json Json?                 // Opsional: Array<{ id, pertanyaan, opsi: { A, B, C, D, E? }, kunci, pembahasan? }>
   tenggat_waktu       DateTime?
   wajib_kumpul        Boolean               @default(true)
   izinkan_terlambat   Boolean               @default(true)
@@ -6737,9 +6739,10 @@ model ClassroomSubmission {
   tenant_id     String
   item_id       String
   siswa_id      String
-  jawaban_teks  String?       @db.Text
-  lampiran_json Json?         // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' }>
-  status        String        @default("DISERAHKAN") // DISERAHKAN | TERLAMBAT | DINILAI | DIKEMBALIKAN
+  jawaban_teks      String?       @db.Text
+  lampiran_json     Json?         // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' }>
+  quiz_answers_json Json?         // Opsional: Record<questionId, 'A'|'B'|'C'|'D'|'E'>
+  status            String        @default("DISERAHKAN") // DISERAHKAN | TERLAMBAT | DINILAI | DIKEMBALIKAN
   submitted_at  DateTime      @default(now())
   nilai         Float?
   feedback_guru String?       @db.Text

@@ -43,6 +43,51 @@ export interface ClassroomAttachment {
   tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR';
 }
 
+export interface ClassroomQuizQuestion {
+  id: string;
+  pertanyaan: string;
+  opsi: {
+    A: string;
+    B: string;
+    C: string;
+    D: string;
+    E?: string;
+  };
+  kunci: 'A' | 'B' | 'C' | 'D' | 'E';
+  pembahasan?: string;
+}
+
+function normalizeQuizQuestions(raw: any): ClassroomQuizQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  const validKeys = new Set(['A', 'B', 'C', 'D', 'E']);
+  return raw
+    .filter((q) => q && typeof q.pertanyaan === 'string' && q.pertanyaan.trim().length > 0 && q.opsi)
+    .slice(0, 50)
+    .map((q, idx) => {
+      const opsiA = String(q.opsi?.A || '').trim().slice(0, 400);
+      const opsiB = String(q.opsi?.B || '').trim().slice(0, 400);
+      const opsiC = String(q.opsi?.C || '').trim().slice(0, 400);
+      const opsiD = String(q.opsi?.D || '').trim().slice(0, 400);
+      const opsiE = q.opsi?.E ? String(q.opsi.E).trim().slice(0, 400) : '';
+      const rawKunci = String(q.kunci || 'A').trim().toUpperCase();
+      const kunci = (validKeys.has(rawKunci) ? rawKunci : 'A') as 'A' | 'B' | 'C' | 'D' | 'E';
+      return {
+        id: String(q.id || `q_${idx + 1}`).slice(0, 40),
+        pertanyaan: String(q.pertanyaan).trim().slice(0, 1000),
+        opsi: {
+          A: opsiA,
+          B: opsiB,
+          C: opsiC,
+          D: opsiD,
+          ...(opsiE ? { E: opsiE } : {}),
+        },
+        kunci,
+        ...(q.pembahasan ? { pembahasan: String(q.pembahasan).trim().slice(0, 600) } : {}),
+      };
+    })
+    .filter((q) => q.opsi.A && q.opsi.B);
+}
+
 function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
@@ -727,6 +772,15 @@ export class ClassroomService {
 
     const formattedItems = items.map((item) => {
       const subs = item.Submissions as any[];
+      const mySub = isStudent ? subs[0] || null : null;
+      const rawQuiz = normalizeQuizQuestions((item as any).quiz_questions_json);
+      const canSeeAnswerKey = !isStudent || Boolean(mySub);
+      const safeQuiz = rawQuiz.map((q) => ({
+        id: q.id,
+        pertanyaan: q.pertanyaan,
+        opsi: q.opsi,
+        ...(canSeeAnswerKey ? { kunci: q.kunci, pembahasan: q.pembahasan } : {}),
+      }));
       return {
         id: item.id,
         tipe: item.tipe as 'PENGUMUMAN' | 'MATERI' | 'TUGAS',
@@ -735,13 +789,14 @@ export class ClassroomService {
         lampiran: normalizeAttachments(item.lampiran_json),
         perangkat_ajar_id: item.perangkat_ajar_id || null,
         wajib_kumpul: item.tipe === 'TUGAS' && item.wajib_kumpul !== false,
+        quiz_questions: safeQuiz,
         tenggat_waktu: item.tenggat_waktu ? item.tenggat_waktu.toISOString() : null,
         izinkan_terlambat: item.izinkan_terlambat,
         skor_maksimal: item.skor_maksimal,
         target_sumatif_slot: item.target_sumatif_slot,
         is_pinned: item.is_pinned,
         created_at: item.created_at.toISOString(),
-        my_submission: isStudent ? subs[0] || null : null,
+        my_submission: mySub,
         submission_stats: !isStudent
           ? {
               submitted: subs.length,
@@ -900,7 +955,9 @@ export class ClassroomService {
       deskripsi?: string;
       lampiran?: ClassroomAttachment[];
       perangkat_ajar_id?: string | null;
+      source_item_id?: string | null;
       wajib_kumpul?: boolean;
+      quiz_questions?: ClassroomQuizQuestion[];
       tenggat_waktu?: string | null;
       izinkan_terlambat?: boolean;
       skor_maksimal?: number;
@@ -930,7 +987,8 @@ export class ClassroomService {
       getTenantTimezone(tenantId),
     ]);
     const lampiran = normalizeAttachments(payload.lampiran);
-    const wajibKumpul = tipe === 'TUGAS' ? payload.wajib_kumpul !== false : false;
+    const quizQuestions = tipe === 'TUGAS' ? normalizeQuizQuestions(payload.quiz_questions) : [];
+    const wajibKumpul = tipe === 'TUGAS' ? (quizQuestions.length > 0 ? true : payload.wajib_kumpul !== false) : false;
     const tenggat = parseDateTimeInTenantTz(payload.tenggat_waktu, tenantTimezone);
     const slot =
       wajibKumpul && payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
@@ -952,6 +1010,8 @@ export class ClassroomService {
             deskripsi: payload.deskripsi ? String(payload.deskripsi).trim() : null,
             lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
             perangkat_ajar_id: payload.perangkat_ajar_id || null,
+            source_item_id: payload.source_item_id || null,
+            quiz_questions_json: quizQuestions.length > 0 ? (quizQuestions as any) : undefined,
             wajib_kumpul: wajibKumpul,
             tenggat_waktu: tenggat && !Number.isNaN(tenggat.getTime()) ? tenggat : null,
             izinkan_terlambat: payload.izinkan_terlambat !== false,
@@ -985,13 +1045,89 @@ export class ClassroomService {
   }
 
   /**
-   * Siswa menyerahkan atau memperbarui jawaban tugas.
+   * Daftar konten (Tugas, Tugas PG, Materi, Pengumuman) milik guru pada mapel yang sama
+   * dari seluruh periode akademik agar siap di-reuse 1 klik pada semester/TP berikutnya.
+   */
+  static async getReusableItems(tenantId: string, userId: string, mapelId: string) {
+    const guru = await prisma.guru.findFirst({
+      where: { tenant_id: tenantId, user_id: userId },
+      select: { id: true },
+    });
+    if (!guru) throw new Error('Akses khusus guru.');
+    if (!mapelId) return [];
+
+    const rows = await prisma.classroomItem.findMany({
+      where: {
+        tenant_id: tenantId,
+        guru_id: guru.id,
+        mapel_id: mapelId,
+        status: { in: ['PUBLISHED', 'DRAFT'] },
+      },
+      select: {
+        id: true,
+        tipe: true,
+        judul: true,
+        deskripsi: true,
+        lampiran_json: true,
+        perangkat_ajar_id: true,
+        wajib_kumpul: true,
+        skor_maksimal: true,
+        quiz_questions_json: true,
+        tahun_pelajaran_id: true,
+        semester_id: true,
+        created_at: true,
+      },
+      orderBy: { created_at: 'desc' },
+      take: 80,
+    });
+
+    const tpIds = Array.from(new Set(rows.map((r) => r.tahun_pelajaran_id).filter(Boolean) as string[]));
+    const semIds = Array.from(new Set(rows.map((r) => r.semester_id).filter(Boolean) as string[]));
+    const [tps, sems] = await Promise.all([
+      tpIds.length > 0
+        ? prisma.tahunPelajaran.findMany({ where: { id: { in: tpIds } }, select: { id: true, tahun: true } })
+        : Promise.resolve([]),
+      semIds.length > 0
+        ? prisma.semester.findMany({ where: { id: { in: semIds } }, select: { id: true, nama_semester: true } })
+        : Promise.resolve([]),
+    ]);
+    const tpMap = new Map(tps.map((t) => [t.id, t.tahun]));
+    const semMap = new Map(sems.map((s) => [s.id, s.nama_semester]));
+
+    // Deduplikasi item broadcast multi-kelas agar daftar reuse rapi
+    const seen = new Set<string>();
+    const result: any[] = [];
+    for (const r of rows) {
+      const key = `${r.tahun_pelajaran_id || ''}::${r.semester_id || ''}::${r.tipe}::${r.judul.trim().toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const quiz = normalizeQuizQuestions(r.quiz_questions_json);
+      result.push({
+        id: r.id,
+        tipe: r.tipe,
+        judul: r.judul,
+        deskripsi: r.deskripsi || '',
+        lampiran: normalizeAttachments(r.lampiran_json),
+        perangkat_ajar_id: r.perangkat_ajar_id || null,
+        wajib_kumpul: r.wajib_kumpul !== false,
+        skor_maksimal: r.skor_maksimal || 100,
+        quiz_questions: quiz,
+        tahun_pelajaran: r.tahun_pelajaran_id ? tpMap.get(r.tahun_pelajaran_id) || '-' : '-',
+        semester: r.semester_id ? semMap.get(r.semester_id) || '-' : '-',
+        created_at: r.created_at.toISOString(),
+      });
+    }
+    return result.slice(0, 40);
+  }
+
+  /**
+   * Siswa menyerahkan atau memperbarui jawaban tugas (termasuk auto-grade instan untuk Tugas PG).
    */
   static async submitAssignment(
     tenantId: string,
     userId: string,
     itemId: string,
-    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[] }
+    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[]; quiz_answers?: Record<string, string> }
   ) {
     const siswa = await prisma.siswa.findFirst({
       where: { tenant_id: tenantId, user_id: userId },
@@ -1011,6 +1147,65 @@ export class ClassroomService {
     const isLate = Boolean(item.tenggat_waktu && now.getTime() > item.tenggat_waktu.getTime());
     if (isLate && !item.izinkan_terlambat) {
       throw new Error('Batas waktu pengumpulan tugas ini sudah berakhir.');
+    }
+
+    const quizQuestions = normalizeQuizQuestions((item as any).quiz_questions_json);
+    const isQuizTask = quizQuestions.length > 0;
+
+    if (isQuizTask) {
+      const rawAnswers = payload.quiz_answers && typeof payload.quiz_answers === 'object' ? payload.quiz_answers : {};
+      const cleanAnswers: Record<string, string> = {};
+      let correctCount = 0;
+      for (const q of quizQuestions) {
+        const chosen = String(rawAnswers[q.id] || '').trim().toUpperCase();
+        if (['A', 'B', 'C', 'D', 'E'].includes(chosen)) {
+          cleanAnswers[q.id] = chosen;
+          if (chosen === q.kunci) correctCount++;
+        }
+      }
+      if (Object.keys(cleanAnswers).length < quizQuestions.length) {
+        throw new Error(`Mohon jawab seluruh ${quizQuestions.length} soal Pilihan Ganda sebelum mengumpulkan.`);
+      }
+
+      const maxScore = item.skor_maksimal > 0 ? item.skor_maksimal : 100;
+      const autoScore = round1((correctCount / quizQuestions.length) * maxScore);
+      const feedbackText = `Auto-Grade PG: ${correctCount}/${quizQuestions.length} jawaban benar.`;
+
+      const submission = await prisma.classroomSubmission.upsert({
+        where: { item_id_siswa_id: { item_id: item.id, siswa_id: siswa.id } },
+        create: {
+          tenant_id: tenantId,
+          item_id: item.id,
+          siswa_id: siswa.id,
+          jawaban_teks: feedbackText,
+          quiz_answers_json: cleanAnswers as any,
+          status: 'DINILAI',
+          submitted_at: now,
+          nilai: autoScore,
+          feedback_guru: feedbackText,
+          graded_at: now,
+          graded_by: 'AUTO_GRADE_PG',
+        },
+        update: {
+          jawaban_teks: feedbackText,
+          quiz_answers_json: cleanAnswers as any,
+          status: 'DINILAI',
+          submitted_at: now,
+          nilai: autoScore,
+          feedback_guru: feedbackText,
+          graded_at: now,
+          graded_by: 'AUTO_GRADE_PG',
+        },
+      });
+
+      return {
+        ...submission,
+        auto_grade: {
+          correct: correctCount,
+          total: quizQuestions.length,
+          score: autoScore,
+        },
+      };
     }
 
     const jawabanTeks = payload.jawaban_teks ? String(payload.jawaban_teks).trim() : null;
