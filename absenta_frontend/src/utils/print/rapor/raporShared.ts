@@ -73,21 +73,23 @@ export const getMapelCanonicalPriority = (
   }
 
   // 2. KELOMPOK KEJURUAN / PEMINATAN
+  const hasWord = (text: string, word: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
   if (grp.includes('kejuruan') || grp.includes('peminatan')) {
     if (name.includes('matematika')) return 110;
     if (name.includes('inggris')) return 120;
     if (name.includes('informatika')) return 130;
     if (name.includes('ipas') || (name.includes('alam') && name.includes('sosial'))) return 140;
-    if (name.includes('dasar') || name.includes('dptm') || name.includes('pdtm') || name.includes('gtm')) return 150;
-    if (name.includes('konsentrasi') || name.includes('program') || name.includes('pemesinan') || name.includes('otomotif') || name.includes('listrik') || name.includes('las') || name.includes('bangunan')) return 160;
-    if (name.includes('pkk') || name.includes('kewirausahaan') || name.includes('kreatif')) return 170;
-    if (name.includes('pkl') || name.includes('praktik kerja') || name.includes('lapangan')) return 180;
+    if (name.includes('dasar') || hasWord(name, 'ddpk') || hasWord(name, 'dptm') || hasWord(name, 'pdtm') || hasWord(name, 'gtm')) return 150;
+    if (hasWord(name, 'pkk') || name.includes('kewirausahaan') || name.includes('kreatif')) return 170;
+    if (name.includes('konsentrasi') || hasWord(name, 'kk') || name.includes('program') || name.includes('pemesinan') || name.includes('otomotif') || name.includes('listrik') || name.includes('las') || name.includes('bangunan')) return 160;
+    if (hasWord(name, 'pkl') || name.includes('praktik kerja') || name.includes('lapangan')) return 180;
     return 190;
   }
 
   // 3. MATA PELAJARAN PILIHAN
   if (grp.includes('pilihan')) {
-    if (name.includes('koding') || name.includes('kecerdasan') || name.includes('ai') || name.includes('robotika')) return 210;
+    if (name.includes('koding') || name.includes('kecerdasan') || hasWord(name, 'ai') || name.includes('robotika')) return 210;
+    if (hasWord(name, 'mpp') || name.includes('pilihan')) return 220;
     return 250;
   }
 

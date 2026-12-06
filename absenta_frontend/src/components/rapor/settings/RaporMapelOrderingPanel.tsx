@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { kurikulumApi, type StrukturKurikulum } from '@/api/kurikulum.api';
+import { useJurusanOptions } from '@/hooks/useJurusanOptions';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
 import { resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
@@ -131,9 +132,12 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
 }) => {
   const queryClient = useQueryClient();
   const [selectedTingkat, setSelectedTingkat] = useState<number>(10);
+  const [selectedJurusanId, setSelectedJurusanId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [localRows, setLocalRows] = useState<StrukturKurikulum[]>([]);
   const [isDirty, setIsDirty] = useState(false);
+
+  const { rawList: jurusanList } = useJurusanOptions();
 
   // Deteksi Era Otomatis: 2024/2025 ke belakang = legacy (2 kelompok), 2025/2026 ke depan = modern (4 kelompok)
   const autoEra: PresetEra = useMemo(() => {
@@ -387,16 +391,74 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
     saveMutation.mutate(payload);
   }, [localRows, currentPreset, saveMutation]);
 
-  // Search filter
+  // Search & Jurusan filter
   const searchedRows = useMemo(() => {
-    if (!searchQuery.trim()) return localRows;
     const q = searchQuery.toLowerCase().trim();
-    return localRows.filter(
-      (r) =>
+    return localRows.filter((r) => {
+      if (selectedJurusanId && r.jurusan_id && r.jurusan_id !== selectedJurusanId) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         (r.Mapel?.nama_mapel || '').toLowerCase().includes(q) ||
-        (r.Mapel?.kode_mapel || '').toLowerCase().includes(q)
-    );
-  }, [localRows, searchQuery]);
+        (r.Mapel?.kode_mapel || '').toLowerCase().includes(q) ||
+        (r.Jurusan?.nama || r.Jurusan?.nama_jurusan || '').toLowerCase().includes(q)
+      );
+    });
+  }, [localRows, selectedJurusanId, searchQuery]);
+
+  // Deteksi mapel lintas-jurusan (mis. PKK / PKL) yang hanya terpasang di sebagian jurusan
+  const partialCoverageWarnings = useMemo(() => {
+    if (!jurusanList || jurusanList.length <= 1 || localRows.length === 0) return [];
+    const byMapel = new Map<
+      string,
+      { nama: string; kode: string; hasGlobal: boolean; jurusanIds: Set<string>; jurusanNames: string[] }
+    >();
+
+    localRows.forEach((r) => {
+      const mId = r.mapel_id;
+      const nama = r.Mapel?.nama_mapel || '';
+      const kode = r.Mapel?.kode_mapel || '';
+      if (!mId) return;
+      if (!byMapel.has(mId)) {
+        byMapel.set(mId, { nama, kode, hasGlobal: false, jurusanIds: new Set(), jurusanNames: [] });
+      }
+      const entry = byMapel.get(mId)!;
+      if (!r.jurusan_id) {
+        entry.hasGlobal = true;
+      } else {
+        entry.jurusanIds.add(r.jurusan_id);
+        const jObj = jurusanList.find((j) => j.id === r.jurusan_id);
+        const jLabel = (jObj as any)?.kode || jObj?.singkatan || jObj?.nama || r.Jurusan?.nama || r.jurusan_id;
+        if (!entry.jurusanNames.includes(jLabel)) {
+          entry.jurusanNames.push(jLabel);
+        }
+      }
+    });
+
+    const warnings: Array<{ mapelId: string; nama: string; kode: string; count: number; total: number; jurusans: string[] }> = [];
+    byMapel.forEach((info, mapelId) => {
+      if (info.hasGlobal) return;
+      const lower = `${info.nama} ${info.kode}`.toLowerCase();
+      const isSharedCandidate =
+        /\bpkk\b/.test(lower) ||
+        lower.includes('kewirausahaan') ||
+        lower.includes('kreatif') ||
+        /\bpkl\b/.test(lower) ||
+        lower.includes('praktik kerja');
+      if (isSharedCandidate && info.jurusanIds.size > 0 && info.jurusanIds.size < jurusanList.length) {
+        warnings.push({
+          mapelId,
+          nama: info.nama,
+          kode: info.kode,
+          count: info.jurusanIds.size,
+          total: jurusanList.length,
+          jurusans: info.jurusanNames,
+        });
+      }
+    });
+    return warnings;
+  }, [localRows, jurusanList]);
 
   return (
     <div className={cn('space-y-4', className)}>
@@ -493,9 +555,25 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
           </div>
         </div>
 
-        {/* Search & Actions */}
-        <div className="flex items-center gap-2 flex-1 justify-end max-w-lg">
-          <div className="relative flex-1 max-w-xs">
+        {/* Search, Jurusan Filter & Actions */}
+        <div className="flex items-center gap-2 flex-1 justify-end flex-wrap">
+          {jurusanList.length > 0 && (
+            <select
+              value={selectedJurusanId}
+              onChange={(e) => setSelectedJurusanId(e.target.value)}
+              aria-label="Filter Jurusan"
+              className="text-xs font-semibold py-1.5 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 max-w-[190px]"
+            >
+              <option value="">Semua Jurusan ({localRows.length})</option>
+              {jurusanList.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {(j as any).kode || j.singkatan ? `${(j as any).kode || j.singkatan} — ` : ''}
+                  {j.nama || (j as any).nama_jurusan}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="relative flex-1 min-w-[160px] max-w-xs">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -537,6 +615,26 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
           </Button>
         </div>
       </div>
+
+      {/* Peringatan cakupan parsial mapel lintas-jurusan (mis. PKK / PKL) */}
+      {partialCoverageWarnings.length > 0 && (
+        <div className="p-3.5 rounded-2xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/30 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <p className="font-bold">
+              Perhatian: Ada mata pelajaran lintas-jurusan yang belum aktif untuk semua jurusan di Kelas {selectedTingkat}
+            </p>
+            <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+              {partialCoverageWarnings.map((w) => (
+                <li key={w.mapelId}>
+                  <span className="font-semibold">{w.nama}</span> ({w.kode}) hanya terdaftar di{' '}
+                  <span className="font-bold">{w.count}/{w.total}</span> jurusan ({w.jurusans.join(', ')}). Jurusan lain tidak akan menampilkan mapel ini bila belum ditambahkan di Struktur Kurikulum.
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
 
       {/* 3. VERTICAL STACKED RAPOR SECTIONS (PERSIS RAPOR ASLINYA) */}
       {isLoading ? (
@@ -676,13 +774,15 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
                                 </span>
                                 <span>•</span>
                                 <span>{item.jp_per_minggu || 2} JP/minggu</span>
-                                {item.Jurusan && (
-                                  <>
-                                    <span>•</span>
-                                    <span className="text-indigo-600 dark:text-indigo-400 font-medium truncate max-w-[150px]">
-                                      {item.Jurusan.nama || item.Jurusan.nama_jurusan}
-                                    </span>
-                                  </>
+                                <span>•</span>
+                                {item.Jurusan || item.jurusan_id ? (
+                                  <span className="text-indigo-600 dark:text-indigo-400 font-semibold bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.2 rounded truncate max-w-[160px]">
+                                    Jurusan: {(item.Jurusan as any)?.kode || item.Jurusan?.nama || item.Jurusan?.nama_jurusan || item.jurusan_id}
+                                  </span>
+                                ) : (
+                                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.2 rounded">
+                                    GLOBAL (Semua Jurusan)
+                                  </span>
                                 )}
                               </div>
                             </div>

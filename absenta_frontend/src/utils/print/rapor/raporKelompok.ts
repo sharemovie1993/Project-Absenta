@@ -27,6 +27,7 @@ const isMulokName = (n: string) => n.includes('sunda') || n.includes('jawa') || 
 
 const isPilihanName = (n: string) =>
   n.includes('pilihan') ||
+  hasWord(n, 'mpp') ||
   n.includes('koding') ||
   n.includes('kecerdasan artifisial') ||
   n.includes('kecerdasan buatan') ||
@@ -40,12 +41,15 @@ const isKejuruanName = (n: string) =>
   n.includes('ipas') ||
   (n.includes('alam') && n.includes('sosial')) ||
   n.includes('dasar') ||
+  hasWord(n, 'ddpk') ||
   n.includes('program keahlian') ||
   n.includes('konsentrasi') ||
   n.includes('kejuruan') ||
-  n.includes('pkk') ||
+  hasWord(n, 'kk') ||
+  hasWord(n, 'pkk') ||
+  n.includes('kreatif') ||
   n.includes('kewirausahaan') ||
-  n.includes('pkl') ||
+  hasWord(n, 'pkl') ||
   n.includes('praktik kerja') ||
   n.includes('gtm') ||
   n.includes('pdtm') ||

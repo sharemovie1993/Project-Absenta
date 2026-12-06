@@ -465,10 +465,11 @@ export class RaporStagingService {
           [detectedJurusan];
 
         for (const j of altJurusans) {
+          const kkWordRegex = new RegExp(`(^|[^A-Z])KK\\s*${j}([^A-Z]|$)`);
           const found = mapelList.find((m) => {
             const nm = m.nama_mapel.toUpperCase();
             const kd = (m.kode_mapel || '').toUpperCase();
-            return nm === `KK ${j}` || kd === `KK${j}` || nm.includes(`KK ${j}`);
+            return nm === `KK ${j}` || kd === `KK${j}` || kkWordRegex.test(nm);
           });
           if (found) return found;
         }
@@ -545,11 +546,18 @@ export class RaporStagingService {
 
     // G. PKK / Kewirausahaan
     if (clean === 'pkk' || clean.includes('kewirausahaan') || clean.includes('kreatif')) {
-      const found = mapelList.find(
-        (m) =>
-          m.nama_mapel.toLowerCase().includes('kewirausahaan') ||
-          m.nama_mapel.toLowerCase().includes('kreatif')
-      );
+      const found = mapelList.find((m) => {
+        const nm = m.nama_mapel.toLowerCase();
+        const kd = (m.kode_mapel || '').toLowerCase().trim();
+        return (
+          nm.includes('kewirausahaan') ||
+          nm.includes('kreatif') ||
+          /(^|[^a-z])pkk([^a-z]|$)/.test(nm) ||
+          kd === 'pkk' ||
+          /^pkk\d/.test(kd) ||
+          /^pkk[-_]/.test(kd)
+        );
+      });
       if (found) return found;
     }
 
@@ -1209,7 +1217,7 @@ export class RaporStagingService {
       ddpk: ['dasar-dasar program keahlian', 'dasar keahlian'],
       'kons. keahlian': ['konsentrasi keahlian'],
       kk: ['konsentrasi keahlian'],
-      pkk: ['produk kreatif dan kewirausahaan', 'pkwu'],
+      pkk: ['projek kreatif dan kewirausahaan', 'produk kreatif dan kewirausahaan', 'pkwu'],
     };
 
     const resolveMapelIdFallback = (name: string): string | null => {

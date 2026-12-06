@@ -533,6 +533,7 @@ export class StrukturKurikulumService {
 
     await prisma.$transaction(updates);
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
     return { success: true, count: items.length };
   }
 
@@ -561,16 +562,38 @@ export class StrukturKurikulumService {
       include: { Mapel: true },
     });
 
-    // Jika belum ada struktur di periode ini, otomatis generate dari data tahun lain atau master mapel
+    // Jika belum ada struktur di periode ini, otomatis generate dari TP lain yang paling lengkap
+    // (mempertahankan seluruh jurusan_id agar mapel bersama seperti PKK & PKL tidak terpangkas menjadi 1 jurusan saja)
     if (records.length === 0) {
-      const sourceFromOtherYears = await prisma.strukturKurikulum.findMany({
+      const tpCounts = await prisma.strukturKurikulum.groupBy({
+        by: ['tahun_pelajaran_id'],
         where: {
           tenant_id: tenantId,
           ...(tingkat ? { tingkat: Number(tingkat) } : {}),
         },
-        include: { Mapel: true },
-        distinct: ['mapel_id', 'tingkat'],
+        _count: { id: true },
       });
+
+      let sourceFromOtherYears: typeof records = [];
+      if (tpCounts.length > 0) {
+        tpCounts.sort((a, b) => (b._count?.id || 0) - (a._count?.id || 0));
+        const bestSourceTpId = tpCounts[0].tahun_pelajaran_id;
+        const rawSource = await prisma.strukturKurikulum.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: bestSourceTpId,
+            ...(tingkat ? { tingkat: Number(tingkat) } : {}),
+          },
+          include: { Mapel: true },
+        });
+        const seenKeys = new Set<string>();
+        sourceFromOtherYears = rawSource.filter((src) => {
+          const key = `${src.mapel_id}_${src.tingkat}_${src.jurusan_id || 'null'}`;
+          if (seenKeys.has(key)) return false;
+          seenKeys.add(key);
+          return true;
+        });
+      }
 
       if (sourceFromOtherYears.length > 0) {
         await prisma.strukturKurikulum.createMany({
@@ -620,10 +643,40 @@ export class StrukturKurikulumService {
       });
     }
 
+    const hasWord = (text: string, word: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
+
     const updates = records.map(rec => {
       const mapelName = rec.Mapel?.nama_mapel || '';
       const n = mapelName.toLowerCase().trim();
+      const kode = (rec.Mapel?.kode_mapel || '').toLowerCase().trim();
       const g = (rec.kelompok || rec.Mapel?.kelompok_mapel || '').toLowerCase().trim();
+
+      const isPkk =
+        hasWord(n, 'pkk') ||
+        hasWord(kode, 'pkk') ||
+        /^pkk(?![a-z])/.test(kode) ||
+        /^pkk\d/.test(kode) ||
+        n.includes('kewirausahaan') ||
+        n.includes('kreatif');
+      const isPkl =
+        hasWord(n, 'pkl') ||
+        hasWord(kode, 'pkl') ||
+        /^pkl(?![a-z])/.test(kode) ||
+        n.includes('praktik kerja');
+      const isDdpk = n.includes('dasar') || hasWord(n, 'ddpk') || kode.startsWith('ddpk');
+      const isKk =
+        !isPkk &&
+        !isDdpk &&
+        (n.includes('konsentrasi') || hasWord(n, 'kk') || /^kk[a-z0-9]/.test(kode));
+      const isPilihan =
+        n.includes('pilihan') ||
+        hasWord(n, 'mpp') ||
+        kode.startsWith('mpp') ||
+        n.includes('koding') ||
+        n.includes('kecerdasan artifisial') ||
+        n.includes('kecerdasan buatan') ||
+        n.includes('robotika') ||
+        hasWord(n, 'ai');
 
       let targetKelompok = isLegacy ? 'Kelompok Umum' : 'Mata Pelajaran Umum';
       let priority = 90;
@@ -638,13 +691,11 @@ export class StrukturKurikulumService {
           n.includes('informatika') ||
           n.includes('ipas') ||
           (n.includes('alam') && n.includes('sosial')) ||
-          n.includes('dasar') ||
-          n.includes('konsentrasi') ||
-          n.includes('kk ') ||
-          n.includes('pkk') ||
-          n.includes('kewirausahaan') ||
-          n.includes('pkl') ||
-          n.includes('pilihan');
+          isDdpk ||
+          isKk ||
+          isPkk ||
+          isPkl ||
+          isPilihan;
 
         if (isKejuruanLegacy) {
           targetKelompok = 'Kelompok Kejuruan';
@@ -652,11 +703,11 @@ export class StrukturKurikulumService {
           else if (n.includes('inggris')) priority = 120;
           else if (n.includes('informatika')) priority = 130;
           else if (n.includes('ipas') || (n.includes('alam') && n.includes('sosial'))) priority = 140;
-          else if (n.includes('dasar') || n.includes('ddpk')) priority = 150;
-          else if (n.includes('konsentrasi') || n.includes('kk')) priority = 160;
-          else if (n.includes('kreatif') || n.includes('pkk') || n.includes('kewirausahaan')) priority = 170;
-          else if (n.includes('pkl') || n.includes('praktik kerja')) priority = 180;
-          else if (n.includes('pilihan')) priority = 200;
+          else if (isDdpk) priority = 150;
+          else if (isKk) priority = 160;
+          else if (isPkk) priority = 170;
+          else if (isPkl) priority = 180;
+          else if (isPilihan) priority = 200;
           else priority = 190;
         } else {
           targetKelompok = 'Kelompok Umum';
@@ -689,20 +740,36 @@ export class StrukturKurikulumService {
           priority = 60;
         } else if (n.includes('bimbingan konseling') || n.includes('bk')) {
           priority = 70;
-        } else if (g.includes('pilihan') || n.includes('pilihan')) {
+        } else if (isPilihan) {
           targetKelompok = 'Mata Pelajaran Pilihan';
           priority = 200;
-        } else if (g.includes('kejuruan') || n.includes('matematika') || n.includes('inggris') || n.includes('informatika') || n.includes('ipas') || n.includes('dasar') || n.includes('konsentrasi') || n.includes('kk ') || n.includes('pkk') || n.includes('pkl')) {
+        } else if (
+          isPkk ||
+          isPkl ||
+          isKk ||
+          isDdpk ||
+          n.includes('matematika') ||
+          n.includes('inggris') ||
+          n.includes('informatika') ||
+          n.includes('ipas') ||
+          (n.includes('alam') && n.includes('sosial'))
+        ) {
           targetKelompok = 'Mata Pelajaran Kejuruan';
           if (n.includes('matematika')) priority = 110;
           else if (n.includes('inggris')) priority = 120;
           else if (n.includes('informatika')) priority = 130;
           else if (n.includes('ipas') || (n.includes('alam') && n.includes('sosial'))) priority = 140;
-          else if (n.includes('dasar') || n.includes('ddpk')) priority = 150;
-          else if (n.includes('konsentrasi') || n.includes('kk')) priority = 160;
-          else if (n.includes('kreatif') || n.includes('pkk') || n.includes('kewirausahaan')) priority = 170;
-          else if (n.includes('pkl') || n.includes('praktik kerja')) priority = 180;
+          else if (isDdpk) priority = 150;
+          else if (isKk) priority = 160;
+          else if (isPkk) priority = 170;
+          else if (isPkl) priority = 180;
           else priority = 190;
+        } else if (g.includes('pilihan')) {
+          targetKelompok = 'Mata Pelajaran Pilihan';
+          priority = 200;
+        } else if (g.includes('kejuruan')) {
+          targetKelompok = 'Mata Pelajaran Kejuruan';
+          priority = 190;
         }
       }
 
@@ -717,6 +784,7 @@ export class StrukturKurikulumService {
 
     await prisma.$transaction(updates);
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
     const eraLabel = isLegacy ? 'Preset 2 Kelompok (2024/2025 ke belakang)' : 'Preset 4 Kelompok (2025/2026 ke atas)';
     return { success: true, count: updates.length, message: `Berhasil menerapkan urutan standar ${eraLabel} untuk ${updates.length} mapel` };
   }
