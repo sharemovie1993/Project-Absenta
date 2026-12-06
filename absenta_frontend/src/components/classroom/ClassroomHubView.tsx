@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -83,12 +83,19 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
-    onFilterChange: () => {
-      setSelectedCourse(null);
-    },
   });
   const selectedTpId = academicFilter.values.tahunPelajaranId || undefined;
   const selectedSemId = academicFilter.values.semesterId || undefined;
+
+  // Reset ruang kelas terpilih HANYA jika pengguna benar-benar mengganti TP/Semester
+  const prevPeriodRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${selectedTpId || ''}::${selectedSemId || ''}`;
+    if (prevPeriodRef.current !== null && prevPeriodRef.current !== key) {
+      setSelectedCourse(null);
+    }
+    prevPeriodRef.current = key;
+  }, [selectedTpId, selectedSemId]);
 
   // Student inline submission state
   const [activeSubmitItemId, setActiveSubmitItemId] = useState<string | null>(null);
