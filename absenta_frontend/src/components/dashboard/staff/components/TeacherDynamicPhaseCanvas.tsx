@@ -366,15 +366,52 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
         })}
       </div>
 
-      {/* Progres Per Kelas × Mapel Ampuan Saya (1 Semester) */}
-      <div className="pt-1 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+      {/* Progres Pengisian Rekap Kehadiran 1 Semester (Amber Urgent saat masih ada sesi kosong) */}
+      <div
+        className={cn(
+          'rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors',
+          totalMissing > 0
+            ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-700/70'
+            : 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/60'
+        )}
+      >
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200">
-            <BookOpen size={14} className="text-indigo-500" />
-            <span>Progres KBM Kelas Ampuan Saya (1 Semester)</span>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div
+              className={cn(
+                'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
+                totalMissing > 0
+                  ? 'bg-amber-500 text-white'
+                  : 'bg-emerald-600 text-white'
+              )}
+            >
+              {totalMissing > 0 ? <AlertTriangle size={14} /> : <BookOpen size={14} />}
+            </div>
+            <span
+              className={cn(
+                'text-xs sm:text-sm font-black tracking-tight',
+                totalMissing > 0
+                  ? 'text-amber-950 dark:text-amber-100'
+                  : 'text-emerald-900 dark:text-emerald-100'
+              )}
+            >
+              Progres Pengisian Rekap Kehadiran 1 Semester
+            </span>
+            {totalMissing > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white shadow-2xs">
+                Urgent • Kurang {totalMissing} Sesi
+              </span>
+            )}
           </div>
           {myTeacherProgress && (
-            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+            <span
+              className={cn(
+                'text-[11px] font-bold',
+                totalMissing > 0
+                  ? 'text-amber-800 dark:text-amber-300'
+                  : 'text-emerald-700 dark:text-emerald-300'
+              )}
+            >
               {myTeacherProgress.filled_sessions}/{myTeacherProgress.expected_sessions} sesi terisi (Live{' '}
               {myTeacherProgress.live_sessions} &bull; Backfill {myTeacherProgress.backfill_sessions})
             </span>
@@ -383,24 +420,30 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
 
         {loadingProgress ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 animate-pulse">
-            <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
-            <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
-            <div className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
+            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
+            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
           </div>
         ) : myAssignments.length === 0 ? (
-          <div className="py-5 text-center text-xs text-slate-400 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+          <div className="py-5 text-center text-xs text-slate-500 bg-white/70 dark:bg-slate-900/50 rounded-xl border border-dashed border-amber-300/70 dark:border-amber-800/60">
             Belum ada penugasan jadwal KBM aktif pada semester ini.
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {myAssignments.map((a) => {
-              const isDone = a.progress_pct >= 90;
+              const isExempt = a.expected_sessions === 0;
+              const isDone = isExempt || a.progress_pct >= 90;
               const barColor = isDone ? 'bg-emerald-500' : a.progress_pct > 0 ? 'bg-amber-500' : 'bg-rose-500';
               return (
                 <div
                   key={`${a.kelas_id}-${a.mapel_id}`}
                   onClick={() => onSelectSubtab('rekap')}
-                  className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-50 dark:hover:bg-slate-800/70 p-3 space-y-2 transition-colors cursor-pointer"
+                  className={cn(
+                    'rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 transition-all hover:shadow-xs cursor-pointer',
+                    isDone
+                      ? 'border-emerald-200/80 dark:border-emerald-800/60'
+                      : 'border-amber-300/80 dark:border-amber-800/70'
+                  )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -417,7 +460,7 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
                         isDone ? 'text-emerald-600' : a.progress_pct > 0 ? 'text-amber-600' : 'text-rose-600'
                       )}
                     >
-                      {a.progress_pct}%
+                      {isExempt ? 'PKL/Non-KBM' : `${a.progress_pct}%`}
                     </span>
                   </div>
 
@@ -432,7 +475,7 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
                     <span className="inline-flex items-center gap-1">
                       <Clock size={10} />
                       <span>
-                        {a.filled_sessions}/{a.expected_sessions} sesi
+                        {isExempt ? 'Bebas KBM (PKL)' : `${a.filled_sessions}/${a.expected_sessions} sesi`}
                       </span>
                     </span>
                     {a.missing_sessions > 0 ? (
@@ -440,7 +483,9 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
                         Kurang {a.missing_sessions} sesi
                       </span>
                     ) : (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">Lengkap</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                        {isExempt ? 'Ditangguhkan' : 'Lengkap'}
+                      </span>
                     )}
                   </div>
                 </div>
