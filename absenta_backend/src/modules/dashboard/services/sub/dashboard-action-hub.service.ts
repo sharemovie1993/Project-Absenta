@@ -49,7 +49,7 @@ export interface ActionRoleGroup {
  * (mis. KURIKULUM, WALIKELAS, KESISWAAN).
  */
 const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = [
-  { prefixes: ['kbm_journal_', 'perangkat_', 'rapor_task_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
+  { prefixes: ['kbm_journal_', 'kbm_backfill_', 'perangkat_', 'rapor_task_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
   { prefixes: ['kaprog_'], group: { key: 'KAPROG', label: 'Sebagai Kajur', order: 2 } },
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
@@ -127,6 +127,7 @@ export class DashboardActionHubService {
     // 2. Query seluruh modul secara paralel (Promise.allSettled)
     const results = await Promise.allSettled([
       guruId ? this.detectKbmJournalDebts(tenantId, guruId, startOfDay, endOfDay, timeZone) : Promise.resolve([]),
+      guruId ? this.detectKbmBackfillTasks(tenantId, guruId, userId) : Promise.resolve([]),
       guruId ? this.detectOverlappingPembiasaanTasks(tenantId, guruId, startOfDay, endOfDay, timeZone) : Promise.resolve([]),
       guruId ? this.detectPiketDuty(tenantId, guruId, dateStr, timeZone) : Promise.resolve([]),
       guruId ? this.detectUpacaraDuty(tenantId, guruId, startOfDay) : Promise.resolve([]),
@@ -180,6 +181,70 @@ export class DashboardActionHubService {
     });
 
     return finalResult;
+  }
+
+  // --- DETECTOR 1B: Backfill Rekap Kehadiran KBM 1 Semester (Hanya jika Guard Engine Backfill Aktif) ---
+  private async detectKbmBackfillTasks(
+    tenantId: string,
+    guruId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const { AttendanceStagingService } = await import('@/modules/attendance/staging/services/attendance-staging.service');
+      const guardStatus = await AttendanceStagingService.getGuardStatus(tenantId);
+      if (!guardStatus?.enabled) {
+        return [];
+      }
+
+      const { KbmManualBackfillService } = await import('@/modules/attendance/staging/services/kbm-manual-backfill.service');
+      const progress = await KbmManualBackfillService.getBackfillProgress(
+        tenantId,
+        { id: userId, guru_id: guruId },
+        { mine_only: true }
+      );
+
+      const teacher = progress?.teachers?.[0];
+      if (!teacher || teacher.missing_sessions <= 0) {
+        return [];
+      }
+
+      const pendingAssignments = teacher.assignments.filter((a) => a.missing_sessions > 0);
+      const sampleNames = pendingAssignments
+        .slice(0, 2)
+        .map((a) => `${a.kelas_nama} · ${a.mapel_nama} (-${a.missing_sessions})`)
+        .join(', ');
+      const extraCount = pendingAssignments.length > 2 ? ` +${pendingAssignments.length - 2} kelas lainnya` : '';
+
+      return [
+        {
+          id: `kbm_backfill_semester_${guruId}`,
+          division: 'KURIKULUM',
+          urgency: teacher.progress_pct < 50 ? 'CRITICAL' : 'TODAY',
+          title: 'Lengkapi Backfill Rekap Kehadiran 1 Semester',
+          subtitle: `Kurang ${teacher.missing_sessions} sesi pada ${pendingAssignments.length} kelas-mapel (${sampleNames}${extraCount}). Segera lengkapi selagi izin Backfill dibuka.`,
+          badgeText: teacher.progress_pct < 50 ? 'URGENT • BACKFILL' : 'BACKFILL SEMESTER',
+          progress: {
+            current: teacher.filled_sessions,
+            total: teacher.expected_sessions,
+            percent: Math.round(teacher.progress_pct),
+            label: `${teacher.filled_sessions}/${teacher.expected_sessions} sesi (${teacher.progress_pct}%)`,
+            variant: 'amber',
+          },
+          action: {
+            label: 'Isi Backfill ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?subtab=rekap',
+          },
+          sourceModule: {
+            table: 'SesiAbsensi',
+            entityId: guruId,
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectKbmBackfillTasks:', err);
+      return [];
+    }
   }
 
   // --- DETECTOR 1: Hutang Jurnal KBM (Modul Kurikulum/Absensi) ---

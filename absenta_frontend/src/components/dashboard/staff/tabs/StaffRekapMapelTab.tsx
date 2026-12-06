@@ -1096,6 +1096,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
             rekapQuery.refetch();
             semesterRekapQuery.refetch();
             queryClient.invalidateQueries({ queryKey: ['kbm-backfill-progress'] });
+            queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
           }}
         />
       )}

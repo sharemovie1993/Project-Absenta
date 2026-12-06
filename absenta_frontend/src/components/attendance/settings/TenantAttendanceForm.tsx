@@ -162,6 +162,8 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
       if (res.success) {
         toast.success(res.message || (checked ? 'Mode Event Resmi diaktifkan' : 'Guard dikunci kembali'));
         queryClient.invalidateQueries({ queryKey: ['attendance-staging-guard'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
+        queryClient.invalidateQueries({ queryKey: ['kbm-backfill-progress'] });
         queryClient.invalidateQueries({ queryKey: ['tenant-info'] });
         queryClient.invalidateQueries({ queryKey: ['tenant'] });
         queryClient.invalidateQueries({ queryKey: ['my-tenant'] });
@@ -204,6 +206,8 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
         toast.success('Pengaturan aturan absensi berhasil disimpan');
         queryClient.invalidateQueries({ queryKey: ['attendance-config'] });
         queryClient.invalidateQueries({ queryKey: ['attendance-staging-guard'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
+        queryClient.invalidateQueries({ queryKey: ['kbm-backfill-progress'] });
         queryClient.invalidateQueries({ queryKey: ['tenant-info'] });
         queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
         queryClient.invalidateQueries({ queryKey: ['monitoring-sesi-absensi'] });

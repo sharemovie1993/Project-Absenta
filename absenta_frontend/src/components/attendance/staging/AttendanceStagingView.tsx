@@ -119,6 +119,8 @@ export const AttendanceStagingView: React.FC<UniversalAttendanceStagingViewProps
         toast.success(res.message);
         await refetchStagingGuard();
         queryClient.invalidateQueries({ queryKey: ['attendance-staging-guard'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
+        queryClient.invalidateQueries({ queryKey: ['kbm-backfill-progress'] });
         queryClient.invalidateQueries({ queryKey: ['tenant-info'] });
       } else {
         toast.error(res.message || 'Gagal memperbarui status Guard.');
