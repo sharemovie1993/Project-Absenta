@@ -7,7 +7,7 @@ import {
   type ClassroomAttachment,
   type ClassroomCourseCard,
 } from '@/api/classroom.api';
-import { cn } from '@/lib/utils';
+import { cn, resolveMediaUrl } from '@/lib/utils';
 
 export interface ClassroomTaskPreset {
   id: string;
@@ -774,7 +774,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                       if (!isImg) return null;
                       return (
                         <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800">
-                          <img src={att.url} alt={att.nama} className="w-full h-full object-cover" />
+                          <img src={resolveMediaUrl(att.url)} alt={att.nama} className="w-full h-full object-cover" />
                           <button
                             type="button"
                             onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}

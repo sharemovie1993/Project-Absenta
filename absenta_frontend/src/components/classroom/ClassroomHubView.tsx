@@ -5,6 +5,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock,
   ExternalLink,
@@ -33,7 +35,7 @@ import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/ac
 import { BahanAjarReaderModal } from '@/components/kurikulum/bahan-ajar/BahanAjarReaderModal';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { formatDate, formatDateTime } from '@/utils/date.utils';
-import { cn } from '@/lib/utils';
+import { cn, resolveMediaUrl } from '@/lib/utils';
 import { ClassroomCreateItemModal } from './ClassroomCreateItemModal';
 import { ClassroomGradingDrawer } from './ClassroomGradingDrawer';
 
@@ -82,14 +84,25 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [createOpen, setCreateOpen] = useState(false);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
   const [readerModal, setReaderModal] = useState<{ isOpen: boolean; perangkatId?: string }>({ isOpen: false });
-  const [filePreview, setFilePreview] = useState<{ isOpen: boolean; nama: string; url: string; isImage: boolean }>({
+  const [filePreview, setFilePreview] = useState<{
+    isOpen: boolean;
+    nama: string;
+    url: string;
+    isImage: boolean;
+    gallery?: Array<{ nama: string; url: string }>;
+    activeIndex?: number;
+  }>({
     isOpen: false,
     nama: '',
     url: '',
     isImage: false,
   });
 
-  const handleOpenAttachment = (att: ClassroomAttachment, itemPerangkatId?: string | null) => {
+  const handleOpenAttachment = (
+    att: ClassroomAttachment,
+    itemPerangkatId?: string | null,
+    siblingAttachments?: ClassroomAttachment[]
+  ) => {
     const cleanUrl = String(att.url || '').trim();
     if (att.tipe === 'PERANGKAT_AJAR' && itemPerangkatId) {
       setReaderModal({ isOpen: true, perangkatId: itemPerangkatId });
@@ -99,15 +112,31 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
       setReaderModal({ isOpen: true, perangkatId: itemPerangkatId });
       return;
     }
+    const resolvedUrl = resolveMediaUrl(cleanUrl) || cleanUrl;
     const lower = cleanUrl.split('?')[0].toLowerCase();
     const isImage = /\.(png|jpe?g|webp|gif)$/.test(lower);
     const isPdf = /\.pdf$/.test(lower);
-    if (isImage || isPdf) {
-      setFilePreview({ isOpen: true, nama: att.nama, url: cleanUrl, isImage });
+    if (isImage) {
+      const imageGallery = (siblingAttachments || [att])
+        .filter((a) => a.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(String(a.url || '').split('?')[0]))
+        .map((a) => ({ nama: a.nama, url: resolveMediaUrl(a.url) || a.url }));
+      const idx = Math.max(0, imageGallery.findIndex((g) => g.url === resolvedUrl));
+      setFilePreview({
+        isOpen: true,
+        nama: att.nama,
+        url: resolvedUrl,
+        isImage: true,
+        gallery: imageGallery.length > 1 ? imageGallery : undefined,
+        activeIndex: idx,
+      });
       return;
     }
-    if (cleanUrl) {
-      window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+    if (isPdf) {
+      setFilePreview({ isOpen: true, nama: att.nama, url: resolvedUrl, isImage: false });
+      return;
+    }
+    if (resolvedUrl) {
+      window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -810,12 +839,12 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                               <button
                                 key={`img-${i}`}
                                 type="button"
-                                onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id)}
+                                onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id, item.lampiran)}
                                 className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-[4/3] bg-slate-100 dark:bg-slate-800 cursor-pointer"
                                 title={`Pratinjau ${att.nama}`}
                               >
                                 <img
-                                  src={att.url}
+                                  src={resolveMediaUrl(att.url)}
                                   alt={att.nama}
                                   loading="lazy"
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
@@ -1377,13 +1406,50 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                 </button>
               </div>
             </div>
-            <div className="flex-1 bg-slate-100 dark:bg-slate-950 overflow-auto flex items-center justify-center p-2">
+            <div className="flex-1 bg-slate-100 dark:bg-slate-950 overflow-auto flex items-center justify-center p-2 relative">
               {filePreview.isImage ? (
-                <img
-                  src={filePreview.url}
-                  alt={filePreview.nama}
-                  className="max-w-full max-h-full object-contain rounded-lg shadow-sm"
-                />
+                <>
+                  {filePreview.gallery && filePreview.gallery.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const total = filePreview.gallery!.length;
+                        const nextIdx = ((filePreview.activeIndex ?? 0) - 1 + total) % total;
+                        const nextItem = filePreview.gallery![nextIdx];
+                        setFilePreview((prev) => ({ ...prev, nama: nextItem.nama, url: nextItem.url, activeIndex: nextIdx }));
+                      }}
+                      className="absolute left-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white shadow-lg cursor-pointer z-10"
+                      title="Foto sebelumnya"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                  )}
+                  <img
+                    src={filePreview.url}
+                    alt={filePreview.nama}
+                    className="max-w-full max-h-full object-contain rounded-lg shadow-sm"
+                  />
+                  {filePreview.gallery && filePreview.gallery.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const total = filePreview.gallery!.length;
+                          const nextIdx = ((filePreview.activeIndex ?? 0) + 1) % total;
+                          const nextItem = filePreview.gallery![nextIdx];
+                          setFilePreview((prev) => ({ ...prev, nama: nextItem.nama, url: nextItem.url, activeIndex: nextIdx }));
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white shadow-lg cursor-pointer z-10"
+                        title="Foto berikutnya"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+                      <span className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-slate-900/75 text-white text-xs font-bold">
+                        Foto {(filePreview.activeIndex ?? 0) + 1} / {filePreview.gallery.length}
+                      </span>
+                    </>
+                  )}
+                </>
               ) : (
                 <iframe
                   src={filePreview.url}
