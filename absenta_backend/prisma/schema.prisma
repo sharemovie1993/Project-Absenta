@@ -6658,3 +6658,44 @@ enum MetodeHadirRapat {
   DISPENSASI
 }
 
+// ─── REFLEKSI KELAS ANONIM (EXIT TICKET PEMBELAJARAN) ────────────────────────
+model RefleksiKelasPrompt {
+  id                  String                  @id @default(uuid())
+  tenant_id           String
+  guru_id             String
+  kelas_id            String
+  mapel_id            String
+  tahun_pelajaran_id  String?
+  semester_id         String?
+  topik               String?                 @db.VarChar(200)
+  status              String                  @default("OPEN") // OPEN | CLOSED
+  expires_at          DateTime
+  created_at          DateTime                @default(now())
+  updated_at          DateTime                @updatedAt
+
+  Responses           RefleksiKelasResponse[]
+
+  @@index([tenant_id, guru_id, created_at])
+  @@index([tenant_id, kelas_id, status, expires_at])
+  @@map("refleksi_kelas_prompt")
+}
+
+model RefleksiKelasResponse {
+  id                  String              @id @default(uuid())
+  tenant_id           String
+  prompt_id           String
+  // One-way SHA-256 hash (siswa_id + prompt_id + secret) — anti-duplikat tanpa menyimpan siswa_id
+  respondent_hash     String              @db.VarChar(64)
+  pemahaman           String              @db.VarChar(32) // PAHAM | CUKUP | BINGUNG
+  ritme               String              @db.VarChar(32) // PAS | CEPAT | BUTUH_CONTOH
+  suasana             String              @db.VarChar(32) // NYAMAN | CUKUP | TEGANG
+  saran_teks          String?             @db.VarChar(300)
+  created_at          DateTime            @default(now())
+
+  Prompt              RefleksiKelasPrompt @relation(fields: [prompt_id], references: [id], onDelete: Cascade)
+
+  @@unique([prompt_id, respondent_hash])
+  @@index([tenant_id, prompt_id])
+  @@map("refleksi_kelas_response")
+}
+

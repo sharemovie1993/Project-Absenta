@@ -361,3 +361,72 @@ export const dashboardHolisticApi = {
     return res.data;
   },
 };
+
+// ─── REFLEKSI KELAS ANONIM (EXIT TICKET) ──────────────────────────────────────
+
+export interface RefleksiKelasBreakdown {
+  pemahaman: { paham_pct: number; cukup_pct: number; bingung_pct: number };
+  ritme: { pas_pct: number; cepat_pct: number; butuh_contoh_pct: number };
+  suasana: { nyaman_pct: number; cukup_pct: number; tegang_pct: number };
+}
+
+export interface RefleksiKelasTeacherPrompt {
+  id: string;
+  kelas_id: string;
+  nama_kelas: string;
+  mapel_id: string;
+  nama_mapel: string;
+  topik: string | null;
+  is_active: boolean;
+  expires_at: string;
+  created_at: string;
+  total_responses: number;
+  is_unlocked: boolean;
+  breakdown: RefleksiKelasBreakdown | null;
+  saran_list: string[];
+}
+
+export interface RefleksiKelasStudentPrompt {
+  id: string;
+  mapel_id: string;
+  nama_mapel: string;
+  nama_guru: string;
+  topik: string | null;
+  expires_at: string;
+}
+
+export const refleksiKelasApi = {
+  createPrompt: async (payload: {
+    kelas_id: string;
+    mapel_id: string;
+    topik?: string;
+    guru_id?: string;
+    duration_hours?: number;
+  }): Promise<{ success: boolean; data: { prompt: any; already_open: boolean } }> => {
+    const res = await api.post('/dashboard/analytics/refleksi-kelas/prompts', payload);
+    return res.data;
+  },
+
+  getTeacherSummary: async (params?: {
+    guru_id?: string;
+  }): Promise<{ success: boolean; data: { min_respondents: number; prompts: RefleksiKelasTeacherPrompt[] } }> => {
+    const res = await api.get('/dashboard/analytics/refleksi-kelas/teacher-summary', { params });
+    return res.data;
+  },
+
+  getStudentPending: async (): Promise<{ success: boolean; data: RefleksiKelasStudentPrompt[] }> => {
+    const res = await api.get('/dashboard/analytics/refleksi-kelas/student-pending');
+    return res.data;
+  },
+
+  submitResponse: async (payload: {
+    prompt_id: string;
+    pemahaman: 'PAHAM' | 'CUKUP' | 'BINGUNG';
+    ritme: 'PAS' | 'CEPAT' | 'BUTUH_CONTOH';
+    suasana: 'NYAMAN' | 'CUKUP' | 'TEGANG';
+    saran_teks?: string;
+  }): Promise<{ success: boolean; data: { already_submitted: boolean } }> => {
+    const res = await api.post('/dashboard/analytics/refleksi-kelas/submit', payload);
+    return res.data;
+  },
+};

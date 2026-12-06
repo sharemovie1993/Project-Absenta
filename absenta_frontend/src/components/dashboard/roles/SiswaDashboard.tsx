@@ -57,6 +57,7 @@ import {
 // Components
 import { SiswaHeaderBanner } from './siswa/components/SiswaHeaderBanner';
 import { GlobalSchoolPhaseBanner } from '../shared/kbm/GlobalSchoolPhaseBanner';
+import { StudentRefleksiKelasCard } from './siswa/StudentRefleksiKelasCard';
 
 // Subtabs
 import { SiswaRingkasanTab } from './siswa/tabs/SiswaRingkasanTab';
@@ -754,6 +755,7 @@ export const SiswaDashboard: React.FC = () => {
               aria-hidden={activeTab !== 'ringkasan'}
               className={cn('w-full min-w-0', activeTab === 'ringkasan' ? 'block' : 'hidden')}
             >
+              <StudentRefleksiKelasCard />
               <SiswaRingkasanTab
                 isAktifPkl={data.isAktifPkl}
                 todayFormattedDate={data.todayFormattedDate}

@@ -254,6 +254,67 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  // 1️⃣4️⃣ Refleksi Kelas Anonim (Exit Ticket) — Guru & Siswa
+  fastify.post('/analytics/refleksi-kelas/prompts', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) {
+        return reply.status(401).send({ success: false, message: 'Sesi pengguna tidak valid.' });
+      }
+      const { RefleksiKelasService } = await import('../../services/holistic/refleksi-kelas.service');
+      const data = await RefleksiKelasService.createPrompt(tenantId, userId, req.body || {});
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal membuka refleksi kelas.' });
+    }
+  });
+
+  fastify.get('/analytics/refleksi-kelas/teacher-summary', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) {
+        return reply.status(401).send({ success: false, message: 'Sesi pengguna tidak valid.' });
+      }
+      const { RefleksiKelasService } = await import('../../services/holistic/refleksi-kelas.service');
+      const data = await RefleksiKelasService.getTeacherSummary(tenantId, userId, req.query || {});
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat ringkasan refleksi kelas.' });
+    }
+  });
+
+  fastify.get('/analytics/refleksi-kelas/student-pending', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) {
+        return reply.status(401).send({ success: false, message: 'Sesi pengguna tidak valid.' });
+      }
+      const { RefleksiKelasService } = await import('../../services/holistic/refleksi-kelas.service');
+      const data = await RefleksiKelasService.getStudentPendingPrompts(tenantId, userId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat refleksi kelas aktif.' });
+    }
+  });
+
+  fastify.post('/analytics/refleksi-kelas/submit', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) {
+        return reply.status(401).send({ success: false, message: 'Sesi pengguna tidak valid.' });
+      }
+      const { RefleksiKelasService } = await import('../../services/holistic/refleksi-kelas.service');
+      const data = await RefleksiKelasService.submitStudentResponse(tenantId, userId, req.body || {});
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal mengirim refleksi anonim.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }
