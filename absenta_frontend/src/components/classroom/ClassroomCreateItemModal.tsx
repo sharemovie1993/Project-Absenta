@@ -18,6 +18,51 @@ export interface ClassroomTaskPreset {
   instructionTemplate: string;
 }
 
+interface VideoPlatformVariant {
+  id: string;
+  label: string;
+  uploadInstruction: string;
+}
+
+const VIDEO_PLATFORM_VARIANTS: VideoPlatformVariant[] = [
+  {
+    id: 'all',
+    label: 'Semua Platform',
+    uploadInstruction:
+      '📤 Cara Pengumpulan: Unggah video ke YouTube, TikTok, Instagram (Reels), Facebook, atau Google Drive (pastikan link dapat diakses publik/guru), lalu tempelkan tautannya di kolom Link Jawaban Classroom.',
+  },
+  {
+    id: 'tiktok',
+    label: 'TikTok',
+    uploadInstruction:
+      '📤 Cara Pengumpulan (TikTok): Unggah video vertikal (9:16) ke akun TikTok Anda (pastikan akun tidak diprivat agar guru dapat menilai), lalu salin & tempelkan tautan video TikTok di kolom Link Jawaban Classroom.',
+  },
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    uploadInstruction:
+      '📤 Cara Pengumpulan (YouTube): Unggah video ke YouTube / YouTube Shorts dengan visibilitas Publik atau Tidak Publik (Unlisted), lalu salin & tempelkan tautan YouTube di kolom Link Jawaban Classroom.',
+  },
+  {
+    id: 'instagram',
+    label: 'Instagram',
+    uploadInstruction:
+      '📤 Cara Pengumpulan (Instagram): Unggah video sebagai Instagram Reels / Feed (pastikan akun tidak dikunci/privat selama masa penilaian), lalu salin & tempelkan tautan postingan di kolom Link Jawaban Classroom.',
+  },
+  {
+    id: 'facebook',
+    label: 'Facebook',
+    uploadInstruction:
+      '📤 Cara Pengumpulan (Facebook): Unggah video ke Facebook Video / Reels dengan pengaturan privasi Publik agar dapat dibuka guru, lalu salin & tempelkan tautannya di kolom Link Jawaban Classroom.',
+  },
+  {
+    id: 'drive',
+    label: 'Google Drive',
+    uploadInstruction:
+      '📤 Cara Pengumpulan (Google Drive): Unggah file video (MP4) ke Google Drive, ubah akses berbagi menjadi "Siapa saja yang memiliki link", lalu tempelkan tautannya di kolom Link Jawaban Classroom.',
+  },
+];
+
 const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
   {
     id: 'video',
@@ -27,8 +72,8 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     titlePlaceholder: 'Contoh: Video Praktik / Presentasi Singkat (2–3 Menit)',
     instructionTemplate: [
       '🎯 Tujuan: Buat video praktik/presentasi sesuai topik materi.',
-      '⏱️ Durasi disarankan: 2–4 menit, suara dan gambar jelas.',
-      '📤 Cara Pengumpulan: Unggah video ke Google Drive / YouTube (Unlisted), lalu tempelkan tautannya di kolom Link Jawaban Classroom.',
+      '⏱️ Durasi disarankan: 1–4 menit, suara dan gambar jelas.',
+      VIDEO_PLATFORM_VARIANTS[0].uploadInstruction,
       '📊 Kriteria Penilaian: Penguasaan materi (40%), kejelasan penyampaian (30%), kreativitas & kerapian visual (30%).',
     ].join('\n'),
   },
@@ -172,6 +217,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
   const [selectedAtpTpId, setSelectedAtpTpId] = useState<string>('');
   const [selectedTaskPresetId, setSelectedTaskPresetId] = useState<string>('');
+  const [videoPlatformId, setVideoPlatformId] = useState<string>('all');
   const [wajibKumpul, setWajibKumpul] = useState<boolean>(true);
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
@@ -210,13 +256,32 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
     }
     const prevPreset = CLASSROOM_TASK_PRESETS.find((p) => p.id === selectedTaskPresetId);
     setSelectedTaskPresetId(preset.id);
+    if (preset.id === 'video') setVideoPlatformId('all');
     setWajibKumpul(preset.wajibKumpul);
     setDeskripsi((curr) => {
       const trimmed = curr.trim();
-      if (!trimmed || (prevPreset && trimmed === prevPreset.instructionTemplate.trim())) {
+      const wasPrevPreset = prevPreset && (
+        trimmed === prevPreset.instructionTemplate.trim() ||
+        (prevPreset.id === 'video' && trimmed.startsWith('🎯 Tujuan: Buat video praktik/presentasi'))
+      );
+      if (!trimmed || wasPrevPreset) {
         return preset.instructionTemplate;
       }
       return curr;
+    });
+  };
+
+  const handleSelectVideoPlatform = (variant: VideoPlatformVariant) => {
+    setVideoPlatformId(variant.id);
+    setDeskripsi((curr) => {
+      if (!curr.trim()) {
+        const base = CLASSROOM_TASK_PRESETS[0].instructionTemplate;
+        return base.replace(/^📤 Cara Pengumpulan[^\n]*/m, variant.uploadInstruction);
+      }
+      if (/^📤 Cara Pengumpulan[^\n]*/m.test(curr)) {
+        return curr.replace(/^📤 Cara Pengumpulan[^\n]*/m, variant.uploadInstruction);
+      }
+      return `${curr.trim()}\n${variant.uploadInstruction}`;
     });
   };
 
@@ -491,6 +556,33 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                     );
                   })}
                 </div>
+                {selectedTaskPresetId === 'video' && (
+                  <div className="p-2 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1.5">
+                    <span className="text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 block">
+                      Pilih Platform Upload Video (otomatis sesuaikan instruksi pengumpulan):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {VIDEO_PLATFORM_VARIANTS.map((v) => {
+                        const active = videoPlatformId === v.id;
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => handleSelectVideoPlatform(v)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer',
+                              active
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                : 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70'
+                            )}
+                          >
+                            {v.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Pilihan Tegas: Wajib Kumpul Jawaban vs Tugas Baca / Mandiri */}
