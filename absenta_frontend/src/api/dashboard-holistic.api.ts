@@ -148,6 +148,7 @@ export interface TeacherHolisticAnalyticsResponse {
     end_date: string;
     total_teachers_evaluated: number;
     total_records: number;
+    gerbang_enabled?: boolean;
   };
   kpi: {
     realisasi_jp_pct: number | null;

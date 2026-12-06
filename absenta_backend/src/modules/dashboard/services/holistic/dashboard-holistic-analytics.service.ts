@@ -1,4 +1,5 @@
 import { cacheService } from '@/utils/cache.service';
+import { prisma } from '@/utils/prisma';
 import type { DataScope } from '@/types/fastify';
 import {
   type AnalyticsScope,
@@ -183,8 +184,14 @@ export class DashboardHolisticAnalyticsService {
         ? dataScope.kelasIds
         : null;
 
+    const tenantRow = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { gerbang_enabled: true },
+    });
+    const gerbangEnabled = tenantRow?.gerbang_enabled !== false;
+
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:teacher:${tenantId}:${scope}:${jurusanId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:teacher:${tenantId}:${scope}:${jurusanId || ''}:${scopeFingerprint}:gb:${gerbangEnabled ? 1 : 0}`;
 
     return cacheService.getOrSet(
       cacheKey,
@@ -195,6 +202,7 @@ export class DashboardHolisticAnalyticsService {
           endDate: window.endDate,
           jurusanId,
           allowedKelasIds,
+          gerbangEnabled,
         };
         const prevFilter = {
           ...baseFilter,
@@ -256,6 +264,7 @@ export class DashboardHolisticAnalyticsService {
             end_date: window.endDate.toISOString().slice(0, 10),
             total_teachers_evaluated: teachers.length,
             total_records: currentRaw.totals.total_records,
+            gerbang_enabled: gerbangEnabled,
           },
           kpi: {
             realisasi_jp_pct: realisasiJpPct,

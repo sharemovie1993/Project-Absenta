@@ -31,6 +31,7 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 
 export interface TeacherHolisticAnalyticsViewProps {
   defaultScope?: HolisticScope;
@@ -75,6 +76,7 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
   const [detailTab, setDetailTab] = useState<'guru' | 'impact'>('guru');
   const [quadFilter, setQuadFilter] = useState<'ALL' | 'SUPERVISI' | 'TERTUNDA' | 'RENTAN_SI'>('ALL');
   const [search, setSearch] = useState('');
+  const { isGerbangEnabled: hookGerbangEnabled } = useGerbangEnabled();
 
   const { data: res, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['holistic-teacher-analytics', scope, fixedJurusanId || ''],
@@ -87,6 +89,8 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
   });
 
   const analytics = res?.data;
+  const isGerbangEnabled = hookGerbangEnabled && analytics?.meta?.gerbang_enabled !== false;
+  const effectiveQuadFilter = !isGerbangEnabled && quadFilter === 'TERTUNDA' ? 'ALL' : quadFilter;
   const realisasiPct = analytics?.kpi.realisasi_jp_pct ?? 0;
   const isOnTarget = realisasiPct >= 85;
   const isWarning = realisasiPct >= 75 && realisasiPct < 85;
@@ -94,9 +98,9 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
   const filteredTeachers = useMemo(() => {
     const list = analytics?.teachers || [];
     return list.filter((t) => {
-      if (quadFilter === 'SUPERVISI' && t.quadrant !== 'Q4_PRIORITAS_SUPERVISI') return false;
-      if (quadFilter === 'TERTUNDA' && t.quadrant !== 'Q2_KBM_TERTUNDA') return false;
-      if (quadFilter === 'RENTAN_SI' && t.quadrant !== 'Q3_RENTAN_SI') return false;
+      if (effectiveQuadFilter === 'SUPERVISI' && t.quadrant !== 'Q4_PRIORITAS_SUPERVISI') return false;
+      if (effectiveQuadFilter === 'TERTUNDA' && t.quadrant !== 'Q2_KBM_TERTUNDA') return false;
+      if (effectiveQuadFilter === 'RENTAN_SI' && t.quadrant !== 'Q3_RENTAN_SI') return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -106,7 +110,7 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
       }
       return true;
     });
-  }, [analytics?.teachers, quadFilter, search]);
+  }, [analytics?.teachers, effectiveQuadFilter, search]);
 
   const topImpact = analytics?.impact_map?.[0] || null;
   const worstDay = analytics?.day_risk?.[0] || null;
@@ -121,7 +125,9 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
   }> = [
     { code: 'Q1_KONSISTEN', label: 'Q1 · Konsisten (≥90%)', barColor: 'bg-emerald-500', textCls: 'text-emerald-600 dark:text-emerald-400', clickFilter: 'ALL' },
     { code: 'Q3_RENTAN_SI', label: 'Q3 · Rentan S/I', barColor: 'bg-blue-500', textCls: 'text-blue-600 dark:text-blue-400', clickFilter: 'RENTAN_SI' },
-    { code: 'Q2_KBM_TERTUNDA', label: 'Q2 · KBM Tertunda', barColor: 'bg-amber-500', textCls: 'text-amber-600 dark:text-amber-400', clickFilter: 'TERTUNDA' },
+    ...(isGerbangEnabled
+      ? [{ code: 'Q2_KBM_TERTUNDA' as TeacherQuadrantCode, label: 'Q2 · KBM Tertunda', barColor: 'bg-amber-500', textCls: 'text-amber-600 dark:text-amber-400', clickFilter: 'TERTUNDA' as const }]
+      : []),
     { code: 'Q4_PRIORITAS_SUPERVISI', label: 'Q4 · Prioritas Supervisi', barColor: 'bg-rose-500', textCls: 'text-rose-600 dark:text-rose-400', clickFilter: 'SUPERVISI' },
   ];
 
@@ -436,7 +442,7 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
                   {[
                     { id: 'ALL', label: 'Semua' },
                     { id: 'SUPERVISI', label: 'Supervisi' },
-                    { id: 'TERTUNDA', label: 'Tertunda' },
+                    ...(isGerbangEnabled ? [{ id: 'TERTUNDA', label: 'Tertunda' }] : []),
                     { id: 'RENTAN_SI', label: 'Rentan S/I' },
                   ].map((f) => (
                     <button
@@ -445,7 +451,7 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
                       onClick={() => setQuadFilter(f.id as any)}
                       className={cn(
                         'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
-                        quadFilter === f.id
+                        effectiveQuadFilter === f.id
                           ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                       )}

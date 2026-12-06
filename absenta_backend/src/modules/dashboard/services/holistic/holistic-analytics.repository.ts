@@ -15,6 +15,7 @@ export interface HolisticFilterParams {
   jurusanId?: string;
   kelasId?: string;
   allowedKelasIds?: string[] | null;
+  gerbangEnabled?: boolean;
 }
 
 export interface PeriodSummaryRaw {
@@ -516,19 +517,21 @@ export class HolisticAnalyticsRepository {
         INNER JOIN "Guru" g ON g.id = es.eff_guru_id
         GROUP BY g.id, g.nama_guru, g.nip
       `),
-      prisma.$queryRaw<any[]>(Prisma.sql`
-        SELECT
-          guru_id,
-          COUNT(*)::int AS total_gerbang,
-          COUNT(*) FILTER (WHERE UPPER(status) IN ('HADIR', 'TERLAMBAT'))::int AS hadir_gerbang,
-          COUNT(*) FILTER (WHERE is_terlambat = true OR UPPER(status) = 'TERLAMBAT')::int AS late_gerbang
-        FROM "AbsenGerbangGuru"
-        WHERE tenant_id = ${f.tenantId}
-          AND arah = 'GERBANG_DATANG'
-          AND created_at >= ${f.startDate}
-          AND created_at <= ${f.endDate}
-        GROUP BY guru_id
-      `),
+      f.gerbangEnabled === false
+        ? Promise.resolve<any[]>([])
+        : prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              guru_id,
+              COUNT(*)::int AS total_gerbang,
+              COUNT(*) FILTER (WHERE UPPER(status) IN ('HADIR', 'TERLAMBAT'))::int AS hadir_gerbang,
+              COUNT(*) FILTER (WHERE is_terlambat = true OR UPPER(status) = 'TERLAMBAT')::int AS late_gerbang
+            FROM "AbsenGerbangGuru"
+            WHERE tenant_id = ${f.tenantId}
+              AND arah = 'GERBANG_DATANG'
+              AND created_at >= ${f.startDate}
+              AND created_at <= ${f.endDate}
+            GROUP BY guru_id
+          `),
       prisma.$queryRaw<any[]>(Prisma.sql`
         ${effectiveSessionsCte}
         SELECT

@@ -128,6 +128,8 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
           ['tracking-siswa'],
           ['monitoring-sesi-absensi'],
           ['academic-stats'],
+          ['holistic-teacher-analytics'],
+          ['holistic-student-analytics'],
         ];
         await Promise.all(keysToInvalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
         if (typeof window !== 'undefined') {
