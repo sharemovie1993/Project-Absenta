@@ -899,34 +899,38 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
           <div className="space-y-2 pt-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                Lampiran (Foto Slide/Catatan, File maks 10MB, atau Link)
+                {selectedTaskPresetId === 'video'
+                  ? 'Lampiran Tugas Video (Hanya Tautan YouTube / TikTok / IG / FB / Drive)'
+                  : 'Lampiran (Foto Slide/Catatan, File maks 10MB, atau Link)'}
               </span>
-              <div className="flex items-center gap-1.5">
-                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
-                  <ImageIcon className="w-3 h-3" />
-                  {uploading ? 'Mengunggah...' : 'Unggah Foto (Multi)'}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileUpload}
-                    disabled={uploading}
-                  />
-                </label>
-                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <Upload className="w-3 h-3" />
-                  {uploading ? 'Mengunggah...' : 'Unggah File'}
-                  <input
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileUpload}
-                    disabled={uploading}
-                  />
-                </label>
-              </div>
+              {selectedTaskPresetId !== 'video' && (
+                <div className="flex items-center gap-1.5">
+                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                    <ImageIcon className="w-3 h-3" />
+                    {uploading ? 'Mengunggah...' : 'Unggah Foto (Multi)'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      className="hidden"
+                      onChange={handleFileUpload}
+                      disabled={uploading}
+                    />
+                  </label>
+                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    {uploading ? 'Mengunggah...' : 'Unggah File'}
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                      multiple
+                      className="hidden"
+                      onChange={handleFileUpload}
+                      disabled={uploading}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">

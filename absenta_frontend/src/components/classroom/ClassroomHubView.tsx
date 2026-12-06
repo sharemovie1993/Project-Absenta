@@ -939,28 +939,44 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                   )}
 
                   {/* Form Serahkan Jawaban Siswa */}
-                  {!isGuru && activeSubmitItemId === item.id && (
+                  {!isGuru && activeSubmitItemId === item.id && (() => {
+                    const isVideoTask =
+                      /cara pengumpulan[^\n]*(tiktok|youtube|instagram|facebook|video)|buat video|tugas video|vlog/i.test(
+                        `${item.judul} ${item.deskripsi || ''}`
+                      );
+                    return (
                     <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2.5">
+                      {isVideoTask && (
+                        <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800 text-[11px] font-bold text-amber-800 dark:text-amber-200">
+                          Tugas Video: Cukup tempelkan tautan video (TikTok / YouTube / Instagram / Facebook / Google Drive) — unggah file dinonaktifkan.
+                        </div>
+                      )}
                       <textarea
                         rows={3}
                         value={answerText}
                         onChange={(e) => setAnswerText(e.target.value)}
-                        placeholder="Ketik jawaban Anda di sini (opsional jika mengunggah berkas/link)..."
+                        placeholder={
+                          isVideoTask
+                            ? 'Tuliskan catatan singkat / judul video (opsional), lalu tempelkan tautan video di bawah...'
+                            : 'Ketik jawaban Anda di sini (opsional jika mengunggah berkas/link)...'
+                        }
                         className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                       />
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer">
-                          <Upload className="w-3 h-3 text-indigo-600" />
-                          {uploadingFile ? 'Mengunggah...' : 'Unggah File (maks 10MB)'}
-                          <input
-                            type="file"
-                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
-                            multiple
-                            className="hidden"
-                            onChange={handleStudentFileUpload}
-                            disabled={uploadingFile}
-                          />
-                        </label>
+                        {!isVideoTask && (
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer">
+                            <Upload className="w-3 h-3 text-indigo-600" />
+                            {uploadingFile ? 'Mengunggah...' : 'Unggah File (maks 10MB)'}
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                              multiple
+                              className="hidden"
+                              onChange={handleStudentFileUpload}
+                              disabled={uploadingFile}
+                            />
+                          </label>
+                        )}
                         <input
                           type="text"
                           value={answerLinkUrl}
@@ -1014,7 +1030,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         </button>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Diskusi Komentar Kelas */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
