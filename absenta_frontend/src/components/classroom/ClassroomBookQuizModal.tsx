@@ -71,8 +71,8 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
   if (!item) return null;
 
   return (
-    <div className="fixed inset-0 z-[155] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5">
-      <div className="bg-[#fdfbf7] dark:bg-slate-900 w-full max-w-4xl max-h-[92vh] rounded-3xl shadow-2xl border border-amber-200/70 dark:border-slate-800 flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-[155] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5">
+      <div className="bg-[#fdfbf7] dark:bg-slate-900 w-full max-w-4xl max-h-[94dvh] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-amber-200/70 dark:border-slate-800 flex flex-col overflow-hidden">
         {/* Header Gaya Buku Bacaan / LKS */}
         <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -94,23 +94,23 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="hidden sm:flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5 border border-slate-200 dark:border-slate-700">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-0.5 border border-slate-200 dark:border-slate-700">
               <button
                 type="button"
                 onClick={() => setFontScale((s) => Math.max(0.85, Number((s - 0.1).toFixed(2))))}
-                className="px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                className="px-1.5 sm:px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded-lg cursor-pointer"
                 title="Perkecil huruf"
               >
                 A-
               </button>
-              <span className="px-1.5 text-[10px] font-mono font-bold text-slate-400">
+              <span className="hidden sm:inline px-1.5 text-[10px] font-mono font-bold text-slate-400">
                 {Math.round(fontScale * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => setFontScale((s) => Math.min(1.35, Number((s + 0.1).toFixed(2))))}
-                className="px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded-lg cursor-pointer"
+                className="px-1.5 sm:px-2 py-1 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded-lg cursor-pointer"
                 title="Perbesar huruf"
               >
                 A+
@@ -288,7 +288,7 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
         </div>
 
         {/* Sticky Footer Aksi */}
-        <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           <span className="text-xs font-bold text-slate-500">
             {isGuru
               ? 'Pratinjau Lembar Bacaan & Kunci Jawaban (Mode Guru)'

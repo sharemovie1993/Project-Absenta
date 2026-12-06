@@ -796,7 +796,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     TASK_CARD_THEMES[itemIdx % TASK_CARD_THEMES.length]
                   )}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span
@@ -1508,8 +1508,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
 
       {/* Live Preview Lampiran PDF / Gambar Langsung di Classroom */}
       {filePreview.isOpen && (
-        <div className="fixed inset-0 z-[160] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800">
+        <div className="fixed inset-0 z-[160] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6">
+          <div className="bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl w-full max-w-4xl h-[90dvh] sm:h-[85dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h4 className="text-sm font-black text-slate-900 dark:text-white truncate">
