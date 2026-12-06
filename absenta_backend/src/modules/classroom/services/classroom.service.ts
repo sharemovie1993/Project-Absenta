@@ -1,0 +1,886 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/utils/prisma';
+
+export interface ClassroomAttachment {
+  nama: string;
+  url: string;
+  tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR';
+}
+
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+function normalizeAttachments(raw: any): ClassroomAttachment[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((a) => a && typeof a.url === 'string' && a.url.trim().length > 0)
+    .slice(0, 8)
+    .map((a) => ({
+      nama: String(a.nama || a.url).trim().slice(0, 180),
+      url: String(a.url).trim().slice(0, 1000),
+      tipe: a.tipe === 'FILE' || a.tipe === 'PERANGKAT_AJAR' ? a.tipe : 'LINK',
+    }));
+}
+
+async function getActivePeriod(tenantId: string) {
+  const activeTp = await prisma.tahunPelajaran.findFirst({
+    where: { tenant_id: tenantId, is_active: true },
+    select: {
+      id: true,
+      tahun: true,
+      Semester: { where: { is_active: true }, select: { id: true, nama_semester: true }, take: 1 },
+    },
+  });
+  return {
+    tpId: activeTp?.id || null,
+    tpTahun: activeTp?.tahun || '-',
+    semId: activeTp?.Semester?.[0]?.id || null,
+    semNama: activeTp?.Semester?.[0]?.nama_semester || '-',
+  };
+}
+
+export class ClassroomService {
+  /**
+   * Daftar kartu kelas/mapel (Zero Join-Code) untuk Siswa maupun Guru Pengampu.
+   */
+  static async getMyCourses(tenantId: string, userId: string, guruIdOverride?: string) {
+    const { tpId, tpTahun, semNama } = await getActivePeriod(tenantId);
+
+    const [siswa, guru] = await Promise.all([
+      prisma.siswa.findFirst({
+        where: { tenant_id: tenantId, user_id: userId },
+        select: { id: true, kelas_id: true, nama_siswa: true, Kelas: { select: { nama_kelas: true } } },
+      }),
+      guruIdOverride
+        ? prisma.guru.findFirst({ where: { id: guruIdOverride, tenant_id: tenantId }, select: { id: true, nama_guru: true } })
+        : prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, nama_guru: true } }),
+    ]);
+
+    // ── MODE SISWA ──
+    if (siswa?.kelas_id && !guru) {
+      const scheduleRows = await prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT DISTINCT ON (jk.mapel_id)
+          jk.kelas_id,
+          k.nama_kelas,
+          jk.mapel_id,
+          m.nama_mapel,
+          m.kode_mapel,
+          jk.guru_id,
+          g.nama_guru,
+          g.foto AS guru_foto
+        FROM "JadwalKBM" jk
+        INNER JOIN "Kelas" k ON k.id = jk.kelas_id
+        INNER JOIN "Mapel" m ON m.id = jk.mapel_id
+        LEFT JOIN "Guru" g ON g.id = jk.guru_id
+        WHERE jk.tenant_id = ${tenantId}
+          AND jk.kelas_id = ${siswa.kelas_id}
+          ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+        ORDER BY jk.mapel_id, jk.created_at DESC
+      `);
+
+      const mapelIds = scheduleRows.map((r) => String(r.mapel_id));
+      const [items, mySubmissions, latestJurnal] = await Promise.all([
+        mapelIds.length > 0
+          ? prisma.classroomItem.findMany({
+              where: {
+                tenant_id: tenantId,
+                kelas_id: siswa.kelas_id,
+                mapel_id: { in: mapelIds },
+                status: 'PUBLISHED',
+              },
+              select: { id: true, mapel_id: true, tipe: true, judul: true, tenggat_waktu: true, created_at: true },
+              orderBy: { created_at: 'desc' },
+            })
+          : Promise.resolve([]),
+        prisma.classroomSubmission.findMany({
+          where: { tenant_id: tenantId, siswa_id: siswa.id },
+          select: { item_id: true, status: true, nilai: true },
+        }),
+        mapelIds.length > 0
+          ? prisma.$queryRaw<any[]>(Prisma.sql`
+              SELECT DISTINCT ON (s.mapel_id)
+                s.mapel_id,
+                pm.judul_materi,
+                s.tanggal
+              FROM "SesiAbsensi" s
+              INNER JOIN "ProgresMateri" pm ON pm.sesi_id = s.id
+              WHERE s.tenant_id = ${tenantId}
+                AND s.kelas_id = ${siswa.kelas_id}
+                AND s.mapel_id IN (${Prisma.join(mapelIds)})
+              ORDER BY s.mapel_id, s.tanggal DESC
+            `).catch(() => [])
+          : Promise.resolve([]),
+      ]);
+
+      const subMap = new Map(mySubmissions.map((s) => [s.item_id, s]));
+      const jurnalMap = new Map(latestJurnal.map((j) => [String(j.mapel_id), j]));
+
+      const courses = scheduleRows
+        .map((r) => {
+          const mId = String(r.mapel_id);
+          const courseItems = items.filter((i) => i.mapel_id === mId);
+          const tasks = courseItems.filter((i) => i.tipe === 'TUGAS');
+          const pendingTasks = tasks.filter((t) => !subMap.has(t.id));
+          const nextDeadline = pendingTasks
+            .filter((t) => t.tenggat_waktu)
+            .sort((a, b) => new Date(a.tenggat_waktu!).getTime() - new Date(b.tenggat_waktu!).getTime())[0];
+          const j = jurnalMap.get(mId);
+
+          return {
+            kelas_id: String(r.kelas_id),
+            nama_kelas: String(r.nama_kelas),
+            mapel_id: mId,
+            nama_mapel: String(r.nama_mapel),
+            kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
+            guru_id: r.guru_id ? String(r.guru_id) : null,
+            nama_guru: r.nama_guru ? String(r.nama_guru) : 'Guru Pengampu',
+            guru_foto: r.guru_foto ? String(r.guru_foto) : null,
+            total_items: courseItems.length,
+            total_tasks: tasks.length,
+            pending_tasks: pendingTasks.length,
+            ungraded_count: 0,
+            total_siswa: 0,
+            next_deadline: nextDeadline?.tenggat_waktu ? nextDeadline.tenggat_waktu.toISOString() : null,
+            next_deadline_title: nextDeadline?.judul || null,
+            last_material: j?.judul_materi ? String(j.judul_materi) : courseItems[0]?.judul || null,
+          };
+        })
+        .sort((a, b) => b.pending_tasks - a.pending_tasks || a.nama_mapel.localeCompare(b.nama_mapel));
+
+      return {
+        role_mode: 'siswa' as const,
+        tahun_pelajaran: tpTahun,
+        semester: semNama,
+        courses,
+      };
+    }
+
+    // ── MODE GURU ──
+    if (guru) {
+      const scheduleRows = await prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT DISTINCT
+          jk.kelas_id,
+          k.nama_kelas,
+          jk.mapel_id,
+          m.nama_mapel,
+          m.kode_mapel
+        FROM "JadwalKBM" jk
+        INNER JOIN "Kelas" k ON k.id = jk.kelas_id
+        INNER JOIN "Mapel" m ON m.id = jk.mapel_id
+        WHERE jk.tenant_id = ${tenantId}
+          AND jk.guru_id = ${guru.id}
+          ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+        ORDER BY k.nama_kelas ASC, m.nama_mapel ASC
+      `);
+
+      const kelasIds = Array.from(new Set(scheduleRows.map((r) => String(r.kelas_id))));
+      const [items, siswaCounts] = await Promise.all([
+        prisma.classroomItem.findMany({
+          where: { tenant_id: tenantId, guru_id: guru.id, status: 'PUBLISHED' },
+          include: {
+            Submissions: { select: { status: true } },
+          },
+          orderBy: { created_at: 'desc' },
+        }),
+        kelasIds.length > 0
+          ? prisma.siswa.groupBy({
+              by: ['kelas_id'],
+              where: { tenant_id: tenantId, status: 'AKTIF', kelas_id: { in: kelasIds } },
+              _count: { id: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const countMap = new Map(siswaCounts.map((c) => [String(c.kelas_id), c._count.id]));
+
+      const courses = scheduleRows.map((r) => {
+        const kId = String(r.kelas_id);
+        const mId = String(r.mapel_id);
+        const courseItems = items.filter((i) => i.kelas_id === kId && i.mapel_id === mId);
+        const tasks = courseItems.filter((i) => i.tipe === 'TUGAS');
+        const ungradedCount = tasks.reduce(
+          (acc, t) => acc + t.Submissions.filter((s) => s.status === 'DISERAHKAN' || s.status === 'TERLAMBAT').length,
+          0
+        );
+
+        return {
+          kelas_id: kId,
+          nama_kelas: String(r.nama_kelas),
+          mapel_id: mId,
+          nama_mapel: String(r.nama_mapel),
+          kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
+          guru_id: guru.id,
+          nama_guru: guru.nama_guru,
+          guru_foto: null as string | null,
+          total_items: courseItems.length,
+          total_tasks: tasks.length,
+          pending_tasks: 0,
+          ungraded_count: ungradedCount,
+          total_siswa: countMap.get(kId) || 0,
+          next_deadline: null as string | null,
+          next_deadline_title: null as string | null,
+          last_material: courseItems[0]?.judul || null,
+        };
+      });
+
+      return {
+        role_mode: 'guru' as const,
+        tahun_pelajaran: tpTahun,
+        semester: semNama,
+        courses,
+      };
+    }
+
+    return {
+      role_mode: 'siswa' as const,
+      tahun_pelajaran: tpTahun,
+      semester: semNama,
+      courses: [],
+    };
+  }
+
+  /**
+   * Detail Ruang Kelas Digital: Aliran (Stream), Tugas & Materi, Jurnal KBM, Perangkat Ajar, CBT, dan Progres Siswa.
+   */
+  static async getCourseStream(tenantId: string, userId: string, kelasId: string, mapelId: string) {
+    const { tpId, semId } = await getActivePeriod(tenantId);
+
+    const [siswa, guru, kelasRow, mapelRow, jadwalRow] = await Promise.all([
+      prisma.siswa.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, kelas_id: true } }),
+      prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, nama_guru: true } }),
+      prisma.kelas.findFirst({ where: { id: kelasId, tenant_id: tenantId }, select: { id: true, nama_kelas: true } }),
+      prisma.mapel.findFirst({ where: { id: mapelId, tenant_id: tenantId }, select: { id: true, nama_mapel: true, kode_mapel: true } }),
+      prisma.jadwalKBM.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: kelasId,
+          mapel_id: mapelId,
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+        },
+        include: { Guru: { select: { id: true, nama_guru: true, foto: true } } },
+      }),
+    ]);
+
+    if (!kelasRow || !mapelRow) {
+      throw new Error('Ruang kelas atau mata pelajaran tidak ditemukan.');
+    }
+
+    const isStudent = Boolean(siswa && !guru);
+    const totalSiswaKelas = await prisma.siswa.count({
+      where: { tenant_id: tenantId, kelas_id: kelasId, status: 'AKTIF' },
+    });
+
+    const [items, kbmSessions, perangkatAjar, cbtExams] = await Promise.all([
+      prisma.classroomItem.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: kelasId,
+          mapel_id: mapelId,
+          status: 'PUBLISHED',
+        },
+        include: {
+          Submissions: isStudent && siswa
+            ? { where: { siswa_id: siswa.id } }
+            : { select: { id: true, status: true, nilai: true } },
+          Comments: {
+            where: { is_deleted: false },
+            orderBy: { created_at: 'asc' },
+            take: 30,
+          },
+        },
+        orderBy: [{ is_pinned: 'desc' }, { created_at: 'desc' }],
+        take: 60,
+      }),
+
+      // Riwayat Jurnal KBM (ProgresMateri) untuk otomatis mengisi Aliran Materi
+      prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: kelasId,
+          mapel_id: mapelId,
+          jenis_kegiatan: 'KBM',
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ProgresMateri: { isNot: null },
+        },
+        select: {
+          id: true,
+          tanggal: true,
+          status: true,
+          ProgresMateri: {
+            select: {
+              id: true,
+              judul_materi: true,
+              deskripsi: true,
+              mode_pelaksanaan: true,
+              instruksi_tugas: true,
+              file_tugas_url: true,
+              referensi_json: true,
+              perangkat_ajar_id: true,
+            },
+          },
+        },
+        orderBy: { tanggal: 'desc' },
+        take: 20,
+      }),
+
+      // Perangkat Ajar / Bahan Ajar milik mapel ini
+      prisma.perangkatAjar.findMany({
+        where: {
+          tenant_id: tenantId,
+          mapel_id: mapelId,
+          ...(jadwalRow?.Guru?.id ? { guru_id: jadwalRow.Guru.id } : {}),
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+        },
+        select: { id: true, judul: true, jenis: true, file_url: true, fase: true, created_at: true },
+        orderBy: { created_at: 'desc' },
+        take: 15,
+      }),
+
+      // Jadwal CBT terkait mapel ini
+      prisma.cbtJadwalUjian.findMany({
+        where: {
+          tenant_id: tenantId,
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          BankSoal: { mapel_id: mapelId },
+        },
+        select: {
+          id: true,
+          nama_sesi: true,
+          tanggal_mulai: true,
+          tanggal_selesai: true,
+          durasi_menit: true,
+          status: true,
+        },
+        orderBy: { tanggal_mulai: 'desc' },
+        take: 10,
+      }).catch(() => []),
+    ]);
+
+    // Hitung progres pribadi siswa di mapel ini
+    let myProgress: {
+      hadir_pct: number | null;
+      alpa_count: number;
+      tasks_completed: number;
+      tasks_total: number;
+      avg_task_score: number | null;
+      rapor_nilai: number | null;
+    } | null = null;
+
+    if (isStudent && siswa) {
+      const [absRows, nilaiRow] = await Promise.all([
+        prisma.$queryRaw<any[]>(Prisma.sql`
+          SELECT
+            COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir,
+            COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa,
+            COUNT(*)::int AS total
+          FROM "AbsenSiswa" a
+          INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
+          WHERE a.tenant_id = ${tenantId}
+            AND a.siswa_id = ${siswa.id}
+            AND s.kelas_id = ${kelasId}
+            AND s.mapel_id = ${mapelId}
+            AND s.jenis_kegiatan = 'KBM'
+            AND s.status <> 'MENDATANG'
+            ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+        `).catch(() => []),
+        tpId
+          ? prisma.nilaiSiswa.findFirst({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: siswa.id,
+                mapel_id: mapelId,
+                tahun_pelajaran_id: tpId,
+                ...(semId ? { semester_id: semId } : {}),
+              },
+              select: { nilai_rapor_final: true, rata_rata_sumatif: true, nilai: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const abs = absRows[0] || {};
+      const totalAbs = Number(abs.total || 0);
+      const tasks = items.filter((i) => i.tipe === 'TUGAS');
+      const submittedTasks = tasks.filter((t) => t.Submissions.length > 0);
+      const gradedScores = submittedTasks
+        .map((t) => (t.Submissions[0] as any)?.nilai)
+        .filter((n): n is number => typeof n === 'number');
+
+      const raporVal = nilaiRow?.nilai_rapor_final ?? nilaiRow?.rata_rata_sumatif ?? (nilaiRow?.nilai && nilaiRow.nilai > 0 ? nilaiRow.nilai : null);
+
+      myProgress = {
+        hadir_pct: totalAbs > 0 ? round1((Number(abs.hadir || 0) / totalAbs) * 100) : null,
+        alpa_count: Number(abs.alpa || 0),
+        tasks_completed: submittedTasks.length,
+        tasks_total: tasks.length,
+        avg_task_score: gradedScores.length > 0 ? round1(gradedScores.reduce((a, b) => a + b, 0) / gradedScores.length) : null,
+        rapor_nilai: raporVal != null ? round1(Number(raporVal)) : null,
+      };
+    }
+
+    const formattedItems = items.map((item) => {
+      const subs = item.Submissions as any[];
+      return {
+        id: item.id,
+        tipe: item.tipe as 'PENGUMUMAN' | 'MATERI' | 'TUGAS',
+        judul: item.judul,
+        deskripsi: item.deskripsi,
+        lampiran: normalizeAttachments(item.lampiran_json),
+        tenggat_waktu: item.tenggat_waktu ? item.tenggat_waktu.toISOString() : null,
+        izinkan_terlambat: item.izinkan_terlambat,
+        skor_maksimal: item.skor_maksimal,
+        target_sumatif_slot: item.target_sumatif_slot,
+        is_pinned: item.is_pinned,
+        created_at: item.created_at.toISOString(),
+        my_submission: isStudent ? subs[0] || null : null,
+        submission_stats: !isStudent
+          ? {
+              submitted: subs.length,
+              graded: subs.filter((s) => s.status === 'DINILAI').length,
+              total_siswa: totalSiswaKelas,
+            }
+          : null,
+        comments: item.Comments.map((c) => ({
+          id: c.id,
+          author_role: c.author_role,
+          author_name: c.author_name,
+          isi: c.isi,
+          created_at: c.created_at.toISOString(),
+        })),
+      };
+    });
+
+    return {
+      role_mode: isStudent ? ('siswa' as const) : ('guru' as const),
+      course: {
+        kelas_id: kelasRow.id,
+        nama_kelas: kelasRow.nama_kelas,
+        mapel_id: mapelRow.id,
+        nama_mapel: mapelRow.nama_mapel,
+        kode_mapel: mapelRow.kode_mapel,
+        guru_id: jadwalRow?.Guru?.id || guru?.id || null,
+        nama_guru: jadwalRow?.Guru?.nama_guru || guru?.nama_guru || 'Guru Pengampu',
+        guru_foto: jadwalRow?.Guru?.foto || null,
+        total_siswa: totalSiswaKelas,
+      },
+      items: formattedItems,
+      kbm_sessions: kbmSessions.map((s) => ({
+        sesi_id: s.id,
+        tanggal: s.tanggal.toISOString(),
+        status: s.status,
+        judul_materi: s.ProgresMateri?.judul_materi || 'Pertemuan KBM',
+        deskripsi: s.ProgresMateri?.deskripsi || null,
+        mode_pelaksanaan: s.ProgresMateri?.mode_pelaksanaan || 'TATAP_MUKA',
+        instruksi_tugas: s.ProgresMateri?.instruksi_tugas || null,
+        file_tugas_url: s.ProgresMateri?.file_tugas_url || null,
+        referensi: Array.isArray(s.ProgresMateri?.referensi_json) ? s.ProgresMateri?.referensi_json : [],
+      })),
+      perangkat_ajar: perangkatAjar,
+      cbt_exams: cbtExams.map((c: any) => ({
+        id: c.id,
+        nama_sesi: c.nama_sesi,
+        waktu_mulai: c.tanggal_mulai ? new Date(c.tanggal_mulai).toISOString() : '',
+        waktu_selesai: c.tanggal_selesai ? new Date(c.tanggal_selesai).toISOString() : '',
+        durasi_menit: c.durasi_menit,
+        status_sesi: c.status || 'TERJADWAL',
+      })),
+      my_progress: myProgress,
+    };
+  }
+
+  /**
+   * Guru membuat Pengumuman / Materi / Tugas (mendukung broadcast multi-kelas sekaligus).
+   */
+  static async createItems(
+    tenantId: string,
+    userId: string,
+    payload: {
+      kelas_ids: string[];
+      mapel_id: string;
+      tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+      judul: string;
+      deskripsi?: string;
+      lampiran?: ClassroomAttachment[];
+      tenggat_waktu?: string | null;
+      izinkan_terlambat?: boolean;
+      skor_maksimal?: number;
+      target_sumatif_slot?: number | null;
+      is_pinned?: boolean;
+    }
+  ) {
+    const guru = await prisma.guru.findFirst({
+      where: { tenant_id: tenantId, user_id: userId },
+      select: { id: true },
+    });
+    if (!guru) throw new Error('Hanya guru pengampu yang dapat membuat konten Classroom.');
+
+    const kelasIds = Array.from(new Set((payload.kelas_ids || []).filter(Boolean)));
+    if (kelasIds.length === 0 || !payload.mapel_id) {
+      throw new Error('Kelas tujuan dan mata pelajaran wajib dipilih.');
+    }
+    const judul = String(payload.judul || '').trim();
+    if (!judul) throw new Error('Judul wajib diisi.');
+
+    const tipe = ['PENGUMUMAN', 'MATERI', 'TUGAS'].includes(String(payload.tipe).toUpperCase())
+      ? (String(payload.tipe).toUpperCase() as 'PENGUMUMAN' | 'MATERI' | 'TUGAS')
+      : 'TUGAS';
+
+    const { tpId, semId } = await getActivePeriod(tenantId);
+    const lampiran = normalizeAttachments(payload.lampiran);
+    const tenggat = payload.tenggat_waktu ? new Date(payload.tenggat_waktu) : null;
+    const slot =
+      payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
+        ? Number(payload.target_sumatif_slot)
+        : null;
+
+    const created = await prisma.$transaction(
+      kelasIds.map((kelasId) =>
+        prisma.classroomItem.create({
+          data: {
+            tenant_id: tenantId,
+            guru_id: guru.id,
+            kelas_id: kelasId,
+            mapel_id: payload.mapel_id,
+            tahun_pelajaran_id: tpId,
+            semester_id: semId,
+            tipe,
+            judul: judul.slice(0, 200),
+            deskripsi: payload.deskripsi ? String(payload.deskripsi).trim() : null,
+            lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
+            tenggat_waktu: tenggat && !Number.isNaN(tenggat.getTime()) ? tenggat : null,
+            izinkan_terlambat: payload.izinkan_terlambat !== false,
+            skor_maksimal: Math.max(10, Math.min(1000, Number(payload.skor_maksimal) || 100)),
+            target_sumatif_slot: slot,
+            is_pinned: Boolean(payload.is_pinned),
+            status: 'PUBLISHED',
+          },
+        })
+      )
+    );
+
+    return { count: created.length, items: created };
+  }
+
+  static async deleteItem(tenantId: string, userId: string, itemId: string) {
+    const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
+    if (!guru) throw new Error('Akses ditolak.');
+
+    const item = await prisma.classroomItem.findFirst({
+      where: { id: itemId, tenant_id: tenantId, guru_id: guru.id },
+      select: { id: true },
+    });
+    if (!item) throw new Error('Item Classroom tidak ditemukan.');
+
+    await prisma.classroomItem.update({
+      where: { id: item.id },
+      data: { status: 'ARCHIVED' },
+    });
+    return { deleted: true };
+  }
+
+  /**
+   * Siswa menyerahkan atau memperbarui jawaban tugas.
+   */
+  static async submitAssignment(
+    tenantId: string,
+    userId: string,
+    itemId: string,
+    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[] }
+  ) {
+    const siswa = await prisma.siswa.findFirst({
+      where: { tenant_id: tenantId, user_id: userId },
+      select: { id: true, kelas_id: true },
+    });
+    if (!siswa?.kelas_id) throw new Error('Profil siswa tidak ditemukan.');
+
+    const item = await prisma.classroomItem.findFirst({
+      where: { id: itemId, tenant_id: tenantId, kelas_id: siswa.kelas_id, tipe: 'TUGAS', status: 'PUBLISHED' },
+    });
+    if (!item) throw new Error('Tugas tidak ditemukan atau bukan untuk kelas Anda.');
+
+    const now = new Date();
+    const isLate = Boolean(item.tenggat_waktu && now.getTime() > item.tenggat_waktu.getTime());
+    if (isLate && !item.izinkan_terlambat) {
+      throw new Error('Batas waktu pengumpulan tugas ini sudah berakhir.');
+    }
+
+    const jawabanTeks = payload.jawaban_teks ? String(payload.jawaban_teks).trim() : null;
+    const lampiran = normalizeAttachments(payload.lampiran);
+    if (!jawabanTeks && lampiran.length === 0) {
+      throw new Error('Isi jawaban teks atau lampirkan minimal 1 file/link.');
+    }
+
+    const submission = await prisma.classroomSubmission.upsert({
+      where: { item_id_siswa_id: { item_id: item.id, siswa_id: siswa.id } },
+      create: {
+        tenant_id: tenantId,
+        item_id: item.id,
+        siswa_id: siswa.id,
+        jawaban_teks: jawabanTeks,
+        lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
+        status: isLate ? 'TERLAMBAT' : 'DISERAHKAN',
+        submitted_at: now,
+      },
+      update: {
+        jawaban_teks: jawabanTeks,
+        lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
+        status: isLate ? 'TERLAMBAT' : 'DISERAHKAN',
+        submitted_at: now,
+      },
+    });
+
+    return submission;
+  }
+
+  /**
+   * Guru melihat daftar seluruh siswa kelas + status pengumpulan tugas.
+   */
+  static async getItemSubmissions(tenantId: string, userId: string, itemId: string) {
+    const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
+    if (!guru) throw new Error('Akses khusus guru.');
+
+    const item = await prisma.classroomItem.findFirst({
+      where: { id: itemId, tenant_id: tenantId },
+    });
+    if (!item) throw new Error('Tugas tidak ditemukan.');
+
+    const [students, submissions] = await Promise.all([
+      prisma.siswa.findMany({
+        where: { tenant_id: tenantId, kelas_id: item.kelas_id, status: 'AKTIF' },
+        select: { id: true, nama_siswa: true, nis: true, foto: true },
+        orderBy: { nama_siswa: 'asc' },
+      }),
+      prisma.classroomSubmission.findMany({
+        where: { tenant_id: tenantId, item_id: item.id },
+      }),
+    ]);
+
+    const subMap = new Map(submissions.map((s) => [s.siswa_id, s]));
+
+    const roster = students.map((st) => {
+      const sub = subMap.get(st.id);
+      return {
+        siswa_id: st.id,
+        nama_siswa: st.nama_siswa,
+        nis: st.nis,
+        foto: st.foto,
+        submission_id: sub?.id || null,
+        status: sub?.status || 'BELUM_KUMPUL',
+        jawaban_teks: sub?.jawaban_teks || null,
+        lampiran: sub ? normalizeAttachments(sub.lampiran_json) : [],
+        submitted_at: sub?.submitted_at ? sub.submitted_at.toISOString() : null,
+        nilai: sub?.nilai ?? null,
+        feedback_guru: sub?.feedback_guru || null,
+        graded_at: sub?.graded_at ? sub.graded_at.toISOString() : null,
+      };
+    });
+
+    return {
+      item: {
+        id: item.id,
+        judul: item.judul,
+        skor_maksimal: item.skor_maksimal,
+        target_sumatif_slot: item.target_sumatif_slot,
+        tenggat_waktu: item.tenggat_waktu ? item.tenggat_waktu.toISOString() : null,
+      },
+      summary: {
+        total_siswa: roster.length,
+        submitted: roster.filter((r) => r.status !== 'BELUM_KUMPUL').length,
+        graded: roster.filter((r) => r.status === 'DINILAI').length,
+        late: roster.filter((r) => r.status === 'TERLAMBAT').length,
+      },
+      roster,
+    };
+  }
+
+  /**
+   * Guru memberi nilai dan feedback pada pengumpulan siswa.
+   */
+  static async gradeSubmission(
+    tenantId: string,
+    userId: string,
+    submissionId: string,
+    payload: { nilai?: number | null; feedback_guru?: string; status?: 'DINILAI' | 'DIKEMBALIKAN' }
+  ) {
+    const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
+    if (!guru) throw new Error('Akses khusus guru.');
+
+    const sub = await prisma.classroomSubmission.findFirst({
+      where: { id: submissionId, tenant_id: tenantId },
+      include: { Item: { select: { skor_maksimal: true } } },
+    });
+    if (!sub) throw new Error('Pengumpulan siswa tidak ditemukan.');
+
+    const nextStatus = payload.status === 'DIKEMBALIKAN' ? 'DIKEMBALIKAN' : 'DINILAI';
+    const maxScore = sub.Item?.skor_maksimal || 100;
+    const parsedScore =
+      payload.nilai !== undefined && payload.nilai !== null && !Number.isNaN(Number(payload.nilai))
+        ? Math.max(0, Math.min(maxScore, Number(payload.nilai)))
+        : null;
+
+    return prisma.classroomSubmission.update({
+      where: { id: sub.id },
+      data: {
+        nilai: parsedScore,
+        feedback_guru: payload.feedback_guru ? String(payload.feedback_guru).trim() : null,
+        status: nextStatus,
+        graded_at: new Date(),
+        graded_by: guru.id,
+      },
+    });
+  }
+
+  /**
+   * Sinkronisasi 1-klik nilai tugas Classroom ke kolom Sumatif Harian (sumatif_1..4) di Buku Nilai.
+   */
+  static async syncItemToRapor(tenantId: string, userId: string, itemId: string, sumatifSlot: number) {
+    if (![1, 2, 3, 4].includes(sumatifSlot)) {
+      throw new Error('Pilih slot Sumatif 1 sampai 4.');
+    }
+    const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
+    if (!guru) throw new Error('Akses khusus guru.');
+
+    const item = await prisma.classroomItem.findFirst({
+      where: { id: itemId, tenant_id: tenantId },
+      include: {
+        Submissions: { where: { status: 'DINILAI', nilai: { not: null } } },
+      },
+    });
+    if (!item) throw new Error('Tugas tidak ditemukan.');
+
+    const { tpId, semId } = await getActivePeriod(tenantId);
+    const effectiveTpId = item.tahun_pelajaran_id || tpId;
+    const effectiveSemId = item.semester_id || semId;
+    if (!effectiveTpId || !effectiveSemId) {
+      throw new Error('Tahun Pelajaran / Semester aktif tidak ditemukan.');
+    }
+
+    const slotField = `sumatif_${sumatifSlot}` as 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+    const maxScore = item.skor_maksimal || 100;
+    let syncedCount = 0;
+
+    for (const sub of item.Submissions) {
+      if (sub.nilai === null || sub.nilai === undefined) continue;
+      // Normalisasi ke skala 0-100 jika skor_maksimal bukan 100
+      const normalizedScore = maxScore === 100 ? round1(sub.nilai) : round1((sub.nilai / maxScore) * 100);
+
+      const existing = await prisma.nilaiSiswa.findFirst({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: sub.siswa_id,
+          mapel_id: item.mapel_id,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        },
+      });
+
+      if (existing) {
+        const s1 = slotField === 'sumatif_1' ? normalizedScore : existing.sumatif_1;
+        const s2 = slotField === 'sumatif_2' ? normalizedScore : existing.sumatif_2;
+        const s3 = slotField === 'sumatif_3' ? normalizedScore : existing.sumatif_3;
+        const s4 = slotField === 'sumatif_4' ? normalizedScore : existing.sumatif_4;
+        const validSums = [s1, s2, s3, s4].filter((v): v is number => typeof v === 'number' && v > 0);
+        const avgSum = validSums.length > 0 ? round1(validSums.reduce((a, b) => a + b, 0) / validSums.length) : null;
+
+        await prisma.nilaiSiswa.update({
+          where: { id: existing.id },
+          data: {
+            [slotField]: normalizedScore,
+            rata_rata_sumatif: avgSum,
+          },
+        });
+      } else {
+        await prisma.nilaiSiswa.create({
+          data: {
+            tenant_id: tenantId,
+            siswa_id: sub.siswa_id,
+            mapel_id: item.mapel_id,
+            tahun_pelajaran_id: effectiveTpId,
+            semester_id: effectiveSemId,
+            nilai: normalizedScore,
+            [slotField]: normalizedScore,
+            rata_rata_sumatif: normalizedScore,
+          },
+        });
+      }
+      syncedCount += 1;
+    }
+
+    await prisma.classroomItem.update({
+      where: { id: item.id },
+      data: { target_sumatif_slot: sumatifSlot },
+    });
+
+    return { synced_count: syncedCount, sumatif_slot: sumatifSlot };
+  }
+
+  /**
+   * Tambah komentar diskusi pada item Classroom.
+   */
+  static async addComment(tenantId: string, userId: string, itemId: string, isi: string) {
+    const cleanIsi = String(isi || '').trim();
+    if (!cleanIsi) throw new Error('Komentar tidak boleh kosong.');
+
+    const [user, guru, item] = await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, select: { full_name: true } }),
+      prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { nama_guru: true } }),
+      prisma.classroomItem.findFirst({ where: { id: itemId, tenant_id: tenantId }, select: { id: true } }),
+    ]);
+
+    if (!item) throw new Error('Konten Classroom tidak ditemukan.');
+
+    const comment = await prisma.classroomComment.create({
+      data: {
+        tenant_id: tenantId,
+        item_id: item.id,
+        user_id: userId,
+        author_role: guru ? 'GURU' : 'SISWA',
+        author_name: (guru?.nama_guru || user?.full_name || 'Pengguna').slice(0, 150),
+        isi: cleanIsi.slice(0, 500),
+      },
+    });
+
+    return {
+      id: comment.id,
+      author_role: comment.author_role,
+      author_name: comment.author_name,
+      isi: comment.isi,
+      created_at: comment.created_at.toISOString(),
+    };
+  }
+
+  /**
+   * Upload berkas lampiran Classroom (maks 10MB) ke folder lokal uploads/classroom/{tenantId}/.
+   */
+  static async saveUploadedFile(tenantId: string, filePart: any): Promise<ClassroomAttachment> {
+    if (!filePart) throw new Error('Berkas tidak ditemukan.');
+
+    const origName = String(filePart.filename || 'lampiran').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const ext = path.extname(origName).toLowerCase();
+    const allowedExt = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.webp', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.zip']);
+    if (!allowedExt.has(ext)) {
+      throw new Error('Format berkas tidak didukung. Gunakan PDF, Gambar, Office (DOC/XLS/PPT), TXT, atau ZIP.');
+    }
+
+    const buffer: Buffer = await filePart.toBuffer();
+    if (buffer.length > 10 * 1024 * 1024) {
+      throw new Error('Ukuran berkas maksimal 10MB.');
+    }
+
+    const uploadDir = path.join(process.cwd(), 'uploads', 'classroom', tenantId);
+    fs.mkdirSync(uploadDir, { recursive: true });
+
+    const uniqueName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}-${origName.slice(-60)}`;
+    const fullPath = path.join(uploadDir, uniqueName);
+    fs.writeFileSync(fullPath, buffer);
+
+    return {
+      nama: origName.slice(0, 180),
+      url: `/uploads/classroom/${tenantId}/${uniqueName}`,
+      tipe: 'FILE',
+    };
+  }
+}

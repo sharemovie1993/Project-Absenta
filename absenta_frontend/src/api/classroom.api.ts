@@ -1,0 +1,239 @@
+import api from '@/lib/axiosInstance';
+
+export interface ClassroomAttachment {
+  nama: string;
+  url: string;
+  tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR';
+}
+
+export interface ClassroomCourseCard {
+  kelas_id: string;
+  nama_kelas: string;
+  mapel_id: string;
+  nama_mapel: string;
+  kode_mapel: string | null;
+  guru_id: string | null;
+  nama_guru: string;
+  guru_foto: string | null;
+  total_items: number;
+  total_tasks: number;
+  pending_tasks: number;
+  ungraded_count: number;
+  total_siswa: number;
+  next_deadline: string | null;
+  next_deadline_title: string | null;
+  last_material: string | null;
+}
+
+export interface ClassroomCommentItem {
+  id: string;
+  author_role: string;
+  author_name: string;
+  isi: string;
+  created_at: string;
+}
+
+export interface ClassroomSubmissionBrief {
+  id: string;
+  status: 'DISERAHKAN' | 'TERLAMBAT' | 'DINILAI' | 'DIKEMBALIKAN';
+  jawaban_teks: string | null;
+  lampiran_json: ClassroomAttachment[] | null;
+  submitted_at: string;
+  nilai: number | null;
+  feedback_guru: string | null;
+  graded_at: string | null;
+}
+
+export interface ClassroomStreamItem {
+  id: string;
+  tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+  judul: string;
+  deskripsi: string | null;
+  lampiran: ClassroomAttachment[];
+  tenggat_waktu: string | null;
+  izinkan_terlambat: boolean;
+  skor_maksimal: number;
+  target_sumatif_slot: number | null;
+  is_pinned: boolean;
+  created_at: string;
+  my_submission: ClassroomSubmissionBrief | null;
+  submission_stats: {
+    submitted: number;
+    graded: number;
+    total_siswa: number;
+  } | null;
+  comments: ClassroomCommentItem[];
+}
+
+export interface ClassroomCourseStreamResponse {
+  role_mode: 'siswa' | 'guru';
+  course: {
+    kelas_id: string;
+    nama_kelas: string;
+    mapel_id: string;
+    nama_mapel: string;
+    kode_mapel: string | null;
+    guru_id: string | null;
+    nama_guru: string;
+    guru_foto: string | null;
+    total_siswa: number;
+  };
+  items: ClassroomStreamItem[];
+  kbm_sessions: Array<{
+    sesi_id: string;
+    tanggal: string;
+    status: string;
+    judul_materi: string;
+    deskripsi: string | null;
+    mode_pelaksanaan: string;
+    instruksi_tugas: string | null;
+    file_tugas_url: string | null;
+    referensi: Array<{ judul: string; url: string }>;
+  }>;
+  perangkat_ajar: Array<{
+    id: string;
+    judul: string;
+    jenis: string;
+    file_url: string;
+    fase: string | null;
+    created_at: string;
+  }>;
+  cbt_exams: Array<{
+    id: string;
+    nama_sesi: string;
+    waktu_mulai: string;
+    waktu_selesai: string;
+    durasi_menit: number;
+    status_sesi: string;
+  }>;
+  my_progress: {
+    hadir_pct: number | null;
+    alpa_count: number;
+    tasks_completed: number;
+    tasks_total: number;
+    avg_task_score: number | null;
+    rapor_nilai: number | null;
+  } | null;
+}
+
+export interface ClassroomSubmissionRosterRow {
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string | null;
+  foto: string | null;
+  submission_id: string | null;
+  status: 'BELUM_KUMPUL' | 'DISERAHKAN' | 'TERLAMBAT' | 'DINILAI' | 'DIKEMBALIKAN';
+  jawaban_teks: string | null;
+  lampiran: ClassroomAttachment[];
+  submitted_at: string | null;
+  nilai: number | null;
+  feedback_guru: string | null;
+  graded_at: string | null;
+}
+
+export interface ClassroomSubmissionsResponse {
+  item: {
+    id: string;
+    judul: string;
+    skor_maksimal: number;
+    target_sumatif_slot: number | null;
+    tenggat_waktu: string | null;
+  };
+  summary: {
+    total_siswa: number;
+    submitted: number;
+    graded: number;
+    late: number;
+  };
+  roster: ClassroomSubmissionRosterRow[];
+}
+
+export const classroomApi = {
+  getMyCourses: async (params?: { guru_id?: string }): Promise<{
+    success: boolean;
+    data: {
+      role_mode: 'siswa' | 'guru';
+      tahun_pelajaran: string;
+      semester: string;
+      courses: ClassroomCourseCard[];
+    };
+  }> => {
+    const res = await api.get('/classroom/my-courses', { params });
+    return res.data;
+  },
+
+  getCourseStream: async (kelasId: string, mapelId: string): Promise<{
+    success: boolean;
+    data: ClassroomCourseStreamResponse;
+  }> => {
+    const res = await api.get(`/classroom/courses/${kelasId}/${mapelId}/stream`);
+    return res.data;
+  },
+
+  createItems: async (payload: {
+    kelas_ids: string[];
+    mapel_id: string;
+    tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+    judul: string;
+    deskripsi?: string;
+    lampiran?: ClassroomAttachment[];
+    tenggat_waktu?: string | null;
+    izinkan_terlambat?: boolean;
+    skor_maksimal?: number;
+    target_sumatif_slot?: number | null;
+    is_pinned?: boolean;
+  }) => {
+    const res = await api.post('/classroom/items', payload);
+    return res.data;
+  },
+
+  deleteItem: async (itemId: string) => {
+    const res = await api.delete(`/classroom/items/${itemId}`);
+    return res.data;
+  },
+
+  submitAssignment: async (
+    itemId: string,
+    payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[] }
+  ) => {
+    const res = await api.post(`/classroom/items/${itemId}/submit`, payload);
+    return res.data;
+  },
+
+  getItemSubmissions: async (itemId: string): Promise<{
+    success: boolean;
+    data: ClassroomSubmissionsResponse;
+  }> => {
+    const res = await api.get(`/classroom/items/${itemId}/submissions`);
+    return res.data;
+  },
+
+  gradeSubmission: async (
+    submissionId: string,
+    payload: { nilai?: number | null; feedback_guru?: string; status?: 'DINILAI' | 'DIKEMBALIKAN' }
+  ) => {
+    const res = await api.post(`/classroom/submissions/${submissionId}/grade`, payload);
+    return res.data;
+  },
+
+  syncItemToRapor: async (itemId: string, sumatifSlot: number) => {
+    const res = await api.post(`/classroom/items/${itemId}/sync-to-rapor`, {
+      sumatif_slot: sumatifSlot,
+    });
+    return res.data;
+  },
+
+  addComment: async (itemId: string, isi: string) => {
+    const res = await api.post(`/classroom/items/${itemId}/comments`, { isi });
+    return res.data;
+  },
+
+  uploadFile: async (file: File): Promise<{ success: boolean; data: ClassroomAttachment }> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await api.post('/classroom/upload', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+};

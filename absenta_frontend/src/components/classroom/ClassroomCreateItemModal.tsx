@@ -1,0 +1,328 @@
+import React, { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  classroomApi,
+  type ClassroomAttachment,
+  type ClassroomCourseCard,
+} from '@/api/classroom.api';
+import { cn } from '@/lib/utils';
+
+export interface ClassroomCreateItemModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  defaultKelasId: string;
+  mapelId: string;
+  mapelNama: string;
+  parallelCourses: ClassroomCourseCard[];
+}
+
+export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> = ({
+  isOpen,
+  onClose,
+  defaultKelasId,
+  mapelId,
+  mapelNama,
+  parallelCourses,
+}) => {
+  const queryClient = useQueryClient();
+  const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>('TUGAS');
+  const [judul, setJudul] = useState('');
+  const [deskripsi, setDeskripsi] = useState('');
+  const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([defaultKelasId]);
+  const [tenggat, setTenggat] = useState('');
+  const [skorMaks, setSkorMaks] = useState('100');
+  const [sumatifSlot, setSumatifSlot] = useState<string>('');
+  const [lampiran, setLampiran] = useState<ClassroomAttachment[]>([]);
+  const [linkTitle, setLinkTitle] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      classroomApi.createItems({
+        kelas_ids: selectedKelasIds.length > 0 ? selectedKelasIds : [defaultKelasId],
+        mapel_id: mapelId,
+        tipe,
+        judul: judul.trim(),
+        deskripsi: deskripsi.trim() || undefined,
+        lampiran,
+        tenggat_waktu: tipe === 'TUGAS' && tenggat ? new Date(tenggat).toISOString() : null,
+        skor_maksimal: Number(skorMaks) || 100,
+        target_sumatif_slot: sumatifSlot ? Number(sumatifSlot) : null,
+      }),
+    onSuccess: (resp) => {
+      const cnt = resp?.data?.count || 1;
+      toast.success(`${tipe === 'TUGAS' ? 'Tugas' : tipe === 'MATERI' ? 'Materi' : 'Pengumuman'} berhasil diterbitkan ke ${cnt} kelas.`);
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+      queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
+      setJudul('');
+      setDeskripsi('');
+      setLampiran([]);
+      setTenggat('');
+      onClose();
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menerbitkan konten.');
+    },
+  });
+
+  if (!isOpen) return null;
+
+  const toggleKelas = (kId: string) => {
+    setSelectedKelasIds((prev) =>
+      prev.includes(kId) ? (prev.length > 1 ? prev.filter((id) => id !== kId) : prev) : [...prev, kId]
+    );
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploading(true);
+      const res = await classroomApi.uploadFile(file);
+      if (res?.data) {
+        setLampiran((prev) => [...prev, res.data]);
+        toast.success(`Berkas "${res.data.nama}" siap dilampirkan.`);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengunggah berkas.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddLink = () => {
+    const url = linkUrl.trim();
+    if (!url) return;
+    const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    setLampiran((prev) => [...prev, { nama: linkTitle.trim() || normalized, url: normalized, tipe: 'LINK' }]);
+    setLinkTitle('');
+    setLinkUrl('');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-4">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+              Buat Konten Classroom
+            </h3>
+            <p className="text-[11px] text-slate-500">{mapelNama}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tipe Konten */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {(['TUGAS', 'MATERI', 'PENGUMUMAN'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTipe(t)}
+              className={cn(
+                'py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors',
+                tipe === t
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              )}
+            >
+              {t === 'TUGAS' ? 'Tugas Siswa' : t === 'MATERI' ? 'Materi / Modul' : 'Pengumuman'}
+            </button>
+          ))}
+        </div>
+
+        {/* Multi-Kelas Broadcast */}
+        {parallelCourses.length > 1 && (
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+              Sebar ke Kelas Paralel ({selectedKelasIds.length} dipilih):
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {parallelCourses.map((c) => {
+                const active = selectedKelasIds.includes(c.kelas_id);
+                return (
+                  <button
+                    key={c.kelas_id}
+                    type="button"
+                    onClick={() => toggleKelas(c.kelas_id)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border transition-colors',
+                      active
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+                    )}
+                  >
+                    {c.nama_kelas}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2.5">
+          <div>
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+              Judul *
+            </label>
+            <input
+              type="text"
+              value={judul}
+              onChange={(e) => setJudul(e.target.value)}
+              placeholder={tipe === 'TUGAS' ? 'Contoh: Latihan Praktik Bab 3' : 'Contoh: Modul PDF & Video Pengantar'}
+              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+              Instruksi / Penjelasan
+            </label>
+            <textarea
+              rows={3}
+              value={deskripsi}
+              onChange={(e) => setDeskripsi(e.target.value)}
+              placeholder="Tuliskan petunjuk pengerjaan, rubrik, atau catatan materi..."
+              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          {tipe === 'TUGAS' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                  Tenggat Waktu
+                </label>
+                <input
+                  type="datetime-local"
+                  value={tenggat}
+                  onChange={(e) => setTenggat(e.target.value)}
+                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                  Skor Maksimal
+                </label>
+                <input
+                  type="number"
+                  min={10}
+                  max={1000}
+                  value={skorMaks}
+                  onChange={(e) => setSkorMaks(e.target.value)}
+                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                  Target Sumatif Rapor
+                </label>
+                <select
+                  value={sumatifSlot}
+                  onChange={(e) => setSumatifSlot(e.target.value)}
+                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                >
+                  <option value="">Tidak ditautkan</option>
+                  <option value="1">Sumatif 1 (SUM 1)</option>
+                  <option value="2">Sumatif 2 (SUM 2)</option>
+                  <option value="3">Sumatif 3 (SUM 3)</option>
+                  <option value="4">Sumatif 4 (SUM 4)</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Lampiran File & Link */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                Lampiran (File maks 10MB atau Link Drive/YouTube)
+              </span>
+              <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                <Upload className="w-3 h-3" />
+                {uploading ? 'Mengunggah...' : 'Unggah File'}
+                <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploading} />
+              </label>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={linkTitle}
+                onChange={(e) => setLinkTitle(e.target.value)}
+                placeholder="Judul link (opsional)"
+                className="w-36 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+              <input
+                type="text"
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="https://drive.google.com/..."
+                className="flex-1 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+              <button
+                type="button"
+                onClick={handleAddLink}
+                className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer inline-flex items-center gap-1"
+              >
+                <Plus className="w-3 h-3" /> Link
+              </button>
+            </div>
+
+            {lampiran.length > 0 && (
+              <div className="space-y-1">
+                {lampiran.map((att, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
+                      {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3 text-indigo-500" /> : <Link2 className="w-3 h-3 text-emerald-500" />}
+                      <span className="truncate">{att.nama}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-rose-500 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            disabled={!judul.trim() || createMutation.isPending}
+            onClick={() => createMutation.mutate()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {createMutation.isPending ? 'Menerbitkan...' : 'Terbitkan Sekarang'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,811 @@
+import React, { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  Link2,
+  Megaphone,
+  MessageCircle,
+  Paperclip,
+  Plus,
+  Send,
+  Trash2,
+  Upload,
+  Users,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  classroomApi,
+  type ClassroomAttachment,
+  type ClassroomCourseCard,
+  type ClassroomStreamItem,
+} from '@/api/classroom.api';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
+import { cn } from '@/lib/utils';
+import { ClassroomCreateItemModal } from './ClassroomCreateItemModal';
+import { ClassroomGradingDrawer } from './ClassroomGradingDrawer';
+
+const COURSE_GRADIENTS = [
+  'from-indigo-600 via-blue-600 to-cyan-600',
+  'from-emerald-600 via-teal-600 to-cyan-700',
+  'from-purple-600 via-violet-600 to-indigo-700',
+  'from-rose-600 via-pink-600 to-orange-500',
+  'from-amber-600 via-orange-600 to-rose-600',
+  'from-sky-600 via-blue-700 to-indigo-800',
+];
+
+export interface ClassroomHubViewProps {
+  guruId?: string;
+  onNavigateCbt?: () => void;
+}
+
+export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
+  guruId,
+  onNavigateCbt,
+}) => {
+  const queryClient = useQueryClient();
+  const [selectedCourse, setSelectedCourse] = useState<{ kelas_id: string; mapel_id: string } | null>(null);
+  const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [gradingItemId, setGradingItemId] = useState<string | null>(null);
+
+  // Student inline submission state
+  const [activeSubmitItemId, setActiveSubmitItemId] = useState<string | null>(null);
+  const [answerText, setAnswerText] = useState('');
+  const [answerAttachments, setAnswerAttachments] = useState<ClassroomAttachment[]>([]);
+  const [answerLinkUrl, setAnswerLinkUrl] = useState('');
+  const [uploadingFile, setUploadingFile] = useState(false);
+
+  // Comment state per item
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+
+  const { data: coursesRes, isLoading: loadingCourses } = useQuery({
+    queryKey: ['classroom-my-courses', guruId || ''],
+    queryFn: () => classroomApi.getMyCourses(guruId ? { guru_id: guruId } : undefined),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: streamRes, isLoading: loadingStream } = useQuery({
+    queryKey: ['classroom-stream', selectedCourse?.kelas_id, selectedCourse?.mapel_id],
+    queryFn: () => classroomApi.getCourseStream(selectedCourse!.kelas_id, selectedCourse!.mapel_id),
+    enabled: Boolean(selectedCourse?.kelas_id && selectedCourse?.mapel_id),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const coursesData = coursesRes?.data;
+  const courses: ClassroomCourseCard[] = coursesData?.courses || [];
+  const roleMode = coursesData?.role_mode || 'siswa';
+
+  const parallelCourses = useMemo(() => {
+    if (!selectedCourse) return [];
+    return courses.filter((c) => c.mapel_id === selectedCourse.mapel_id);
+  }, [courses, selectedCourse]);
+
+  const submitMutation = useMutation({
+    mutationFn: (itemId: string) =>
+      classroomApi.submitAssignment(itemId, {
+        jawaban_teks: answerText.trim() || undefined,
+        lampiran: answerAttachments,
+      }),
+    onSuccess: () => {
+      toast.success('Tugas berhasil diserahkan!');
+      setActiveSubmitItemId(null);
+      setAnswerText('');
+      setAnswerAttachments([]);
+      setAnswerLinkUrl('');
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+      queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal menyerahkan tugas.');
+    },
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: ({ itemId, isi }: { itemId: string; isi: string }) => classroomApi.addComment(itemId, isi),
+    onSuccess: (_, vars) => {
+      setCommentDrafts((prev) => ({ ...prev, [vars.itemId]: '' }));
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim komentar.');
+    },
+  });
+
+  const deleteItemMutation = useMutation({
+    mutationFn: (itemId: string) => classroomApi.deleteItem(itemId),
+    onSuccess: () => {
+      toast.success('Konten dihapus.');
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+      queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
+    },
+  });
+
+  const handleOpenSubmit = (item: ClassroomStreamItem) => {
+    setActiveSubmitItemId(item.id);
+    setAnswerText(item.my_submission?.jawaban_teks || '');
+    setAnswerAttachments(
+      Array.isArray(item.my_submission?.lampiran_json) ? item.my_submission.lampiran_json : []
+    );
+    setAnswerLinkUrl('');
+  };
+
+  const handleStudentFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingFile(true);
+      const res = await classroomApi.uploadFile(file);
+      if (res?.data) {
+        setAnswerAttachments((prev) => [...prev, res.data]);
+        toast.success(`Berkas "${res.data.nama}" terunggah.`);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengunggah berkas.');
+    } finally {
+      setUploadingFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddAnswerLink = () => {
+    const url = answerLinkUrl.trim();
+    if (!url) return;
+    const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    setAnswerAttachments((prev) => [...prev, { nama: normalized, url: normalized, tipe: 'LINK' }]);
+    setAnswerLinkUrl('');
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // VIEW 1: COURSE GRID (DAFTAR RUANG KELAS)
+  // ═══════════════════════════════════════════════════════════════════════════
+  if (!selectedCourse) {
+    return (
+      <div className="space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+              <GraduationCap className="w-5 h-5 text-indigo-600" />
+              <span>Absenta Classroom</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              {roleMode === 'guru'
+                ? 'Kelola materi, tugas multi-kelas, penilaian, dan sinkronisasi ke Buku Nilai secara terpadu.'
+                : 'Ruang kelas digital otomatis untuk semua mata pelajaran Anda — materi jurnal, tugas, & CBT di satu tempat.'}
+            </p>
+          </div>
+          {coursesData && (
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold self-start sm:self-auto shrink-0">
+              TP {coursesData.tahun_pelajaran} &bull; {coursesData.semester}
+            </span>
+          )}
+        </div>
+
+        {loadingCourses ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="h-44 rounded-2xl bg-slate-100 dark:bg-slate-800/60" />
+            ))}
+          </div>
+        ) : courses.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-10 text-center space-y-2">
+            <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+              Belum ada ruang kelas aktif pada Tahun Pelajaran ini.
+            </p>
+            <p className="text-xs text-slate-400">
+              Ruang kelas akan otomatis muncul begitu Jadwal KBM rombel Anda diterbitkan oleh Kurikulum.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {courses.map((course, idx) => {
+              const grad = COURSE_GRADIENTS[idx % COURSE_GRADIENTS.length];
+              return (
+                <button
+                  key={`${course.kelas_id}::${course.mapel_id}`}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCourse({ kelas_id: course.kelas_id, mapel_id: course.mapel_id });
+                    setRoomTab('stream');
+                  }}
+                  className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all cursor-pointer flex flex-col"
+                >
+                  <div className={cn('p-4 bg-gradient-to-br text-white relative', grad)}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-white/80 block">
+                          {course.nama_kelas}
+                        </span>
+                        <h4 className="text-sm sm:text-base font-black truncate mt-0.5">
+                          {course.nama_mapel}
+                        </h4>
+                      </div>
+                      {roleMode === 'siswa' && course.pending_tasks > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0 shadow-xs">
+                          {course.pending_tasks} Tugas
+                        </span>
+                      )}
+                      {roleMode === 'guru' && course.ungraded_count > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 shadow-xs">
+                          {course.ungraded_count} Perlu Nilai
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 mt-3">
+                      <PersonPhoto
+                        name={course.nama_guru}
+                        foto={course.guru_foto}
+                        variant="circle"
+                        size="sm"
+                        className="border-white/50"
+                      />
+                      <span className="text-xs font-semibold text-white/95 truncate">
+                        {roleMode === 'guru' ? `${course.total_siswa} Siswa Terdaftar` : course.nama_guru}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-2 text-xs">
+                    <div className="space-y-1">
+                      {course.next_deadline_title ? (
+                        <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 truncate flex items-center gap-1">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          Tenggat: {course.next_deadline_title}
+                        </p>
+                      ) : course.last_material ? (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          Terbaru: {course.last_material}
+                        </p>
+                      ) : (
+                        <p className="text-[11px] text-slate-400 italic">Belum ada kiriman materi/tugas</p>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                      <span>{course.total_tasks} Tugas &bull; {course.total_items} Kiriman</span>
+                      <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
+                        Masuk →
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // VIEW 2: DETAIL RUANG KELAS (4 TABS ALA GOOGLE CLASSROOM)
+  // ═══════════════════════════════════════════════════════════════════════════
+  const stream = streamRes?.data;
+  const isGuru = (stream?.role_mode || roleMode) === 'guru';
+  const taskItems = (stream?.items || []).filter((i) => i.tipe === 'TUGAS');
+
+  return (
+    <div className="space-y-4">
+      {/* Banner Header Ruang Kelas */}
+      <div className="rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 text-white p-4 sm:p-5 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <button
+              type="button"
+              onClick={() => setSelectedCourse(null)}
+              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
+              title="Kembali ke Daftar Kelas"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-white/80 block">
+                {stream?.course.nama_kelas || 'Ruang Kelas'} &bull; {stream?.course.total_siswa ?? 0} Siswa
+              </span>
+              <h3 className="text-base sm:text-xl font-black truncate">
+                {stream?.course.nama_mapel || 'Memuat Ruang Kelas...'}
+              </h3>
+              <p className="text-xs text-white/90 mt-0.5">
+                Pengampu: {stream?.course.nama_guru || '-'}
+              </p>
+            </div>
+          </div>
+
+          {isGuru && (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-black shadow-xs cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              <Plus className="w-4 h-4" />
+              Buat Tugas / Materi
+            </button>
+          )}
+        </div>
+
+        {/* 4 Tab Navigasi Ruang Kelas */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
+          {(
+            [
+              { id: 'stream', label: 'Aliran Kelas', icon: Megaphone },
+              { id: 'classwork', label: `Tugas & Materi (${taskItems.length})`, icon: ClipboardList },
+              { id: 'cbt', label: `Kuis & CBT (${stream?.cbt_exams.length ?? 0})`, icon: FileText },
+              ...(!isGuru ? [{ id: 'progress', label: 'Progres Saya', icon: GraduationCap }] : []),
+            ] as Array<{ id: typeof roomTab; label: string; icon: any }>
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = roomTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setRoomTab(t.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0',
+                  active ? 'bg-white text-indigo-700 shadow-xs' : 'bg-white/15 text-white hover:bg-white/25'
+                )}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {loadingStream ? (
+        <div className="h-56 rounded-2xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+      ) : roomTab === 'stream' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Kolom Utama Aliran (8) */}
+          <div className="lg:col-span-8 space-y-3">
+            {(stream?.items || []).length === 0 && (stream?.kbm_sessions || []).length === 0 ? (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
+                Belum ada kiriman di aliran kelas ini.
+              </div>
+            ) : (
+              (stream?.items || []).map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={cn(
+                            'px-2 py-0.5 rounded-md text-[10px] font-black uppercase',
+                            item.tipe === 'TUGAS'
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                              : item.tipe === 'MATERI'
+                              ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                          )}
+                        >
+                          {item.tipe}
+                        </span>
+                        {item.tenggat_waktu && (
+                          <span className="text-[10.5px] font-bold text-slate-500">
+                            Tenggat: {new Date(item.tenggat_waktu).toLocaleString('id-ID')}
+                          </span>
+                        )}
+                        {item.target_sumatif_slot && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                            SUM {item.target_sumatif_slot}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="text-sm font-black text-slate-900 dark:text-white mt-1">
+                        {item.judul}
+                      </h4>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isGuru && item.tipe === 'TUGAS' && (
+                        <button
+                          type="button"
+                          onClick={() => setGradingItemId(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Nilai ({item.submission_stats?.submitted ?? 0}/{item.submission_stats?.total_siswa ?? 0})
+                        </button>
+                      )}
+                      {isGuru && (
+                        <button
+                          type="button"
+                          onClick={() => deleteItemMutation.mutate(item.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Hapus kiriman"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {!isGuru && item.tipe === 'TUGAS' && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSubmit(item)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
+                            item.my_submission?.status === 'DINILAI'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : item.my_submission
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                          )}
+                        >
+                          {item.my_submission?.status === 'DINILAI'
+                            ? `Nilai: ${item.my_submission.nilai}`
+                            : item.my_submission
+                            ? 'Perbarui Jawaban'
+                            : 'Kerjakan / Kumpul'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {item.deskripsi && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                      {item.deskripsi}
+                    </p>
+                  )}
+
+                  {item.lampiran.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {item.lampiran.map((att, i) => (
+                        <a
+                          key={i}
+                          href={att.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                        >
+                          {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                          <span className="truncate max-w-[200px]">{att.nama}</span>
+                          <ExternalLink className="w-3 h-3 opacity-60" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Feedback Guru ke Siswa */}
+                  {!isGuru && item.my_submission?.feedback_guru && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 text-xs text-emerald-800 dark:text-emerald-200">
+                      <strong>Catatan Guru:</strong> {item.my_submission.feedback_guru}
+                    </div>
+                  )}
+
+                  {/* Form Serahkan Jawaban Siswa */}
+                  {!isGuru && activeSubmitItemId === item.id && (
+                    <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2.5">
+                      <textarea
+                        rows={3}
+                        value={answerText}
+                        onChange={(e) => setAnswerText(e.target.value)}
+                        placeholder="Ketik jawaban Anda di sini (opsional jika mengunggah berkas/link)..."
+                        className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer">
+                          <Upload className="w-3 h-3 text-indigo-600" />
+                          {uploadingFile ? 'Mengunggah...' : 'Unggah File (maks 10MB)'}
+                          <input type="file" className="hidden" onChange={handleStudentFileUpload} disabled={uploadingFile} />
+                        </label>
+                        <input
+                          type="text"
+                          value={answerLinkUrl}
+                          onChange={(e) => setAnswerLinkUrl(e.target.value)}
+                          placeholder="Tempel link Drive / YouTube..."
+                          className="flex-1 min-w-[160px] text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddAnswerLink}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          + Link
+                        </button>
+                      </div>
+                      {answerAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {answerAttachments.map((att, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 text-[11px] font-semibold"
+                            >
+                              <span className="truncate max-w-[160px]">{att.nama}</span>
+                              <button
+                                type="button"
+                                onClick={() => setAnswerAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-rose-500 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveSubmitItemId(null)}
+                          className="px-3 py-1 rounded-lg text-xs font-bold text-slate-500 cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitMutation.isPending}
+                          onClick={() => submitMutation.mutate(item.id)}
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-3 h-3" />
+                          Serahkan Tugas
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Diskusi Komentar Kelas */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    {item.comments.length > 0 && (
+                      <div className="space-y-1.5">
+                        {item.comments.map((c) => (
+                          <div key={c.id} className="text-[11px] flex items-start gap-1.5">
+                            <span
+                              className={cn(
+                                'font-bold shrink-0',
+                                c.author_role === 'GURU' ? 'text-indigo-600' : 'text-slate-700 dark:text-slate-200'
+                              )}
+                            >
+                              {c.author_name}:
+                            </span>
+                            <span className="text-slate-600 dark:text-slate-300">{c.isi}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const text = (commentDrafts[item.id] || '').trim();
+                        if (!text) return;
+                        commentMutation.mutate({ itemId: item.id, isi: text });
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <input
+                        type="text"
+                        value={commentDrafts[item.id] || ''}
+                        onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        placeholder="Tulis pertanyaan atau komentar kelas..."
+                        className="flex-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-indigo-600 text-[11px] font-bold cursor-pointer"
+                      >
+                        Kirim
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Kolom Samping (4): Riwayat Materi Jurnal KBM (Otomatis dari Meja Kelas) */}
+          <div className="lg:col-span-4 space-y-3">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-2.5">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-indigo-500" />
+                Materi Pertemuan (Dari Jurnal KBM)
+              </h4>
+              {(stream?.kbm_sessions || []).length === 0 ? (
+                <p className="text-[11px] text-slate-400">Belum ada materi pertemuan yang tercatat di Jurnal KBM.</p>
+              ) : (
+                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                  {stream!.kbm_sessions.map((s) => (
+                    <div
+                      key={s.sesi_id}
+                      className="p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-1"
+                    >
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {new Date(s.tanggal).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </span>
+                      <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{s.judul_materi}</p>
+                      {s.deskripsi && <p className="text-[11px] text-slate-500 line-clamp-2">{s.deskripsi}</p>}
+                      {s.file_tugas_url && (
+                        <a
+                          href={s.file_tugas_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline"
+                        >
+                          <Paperclip className="w-3 h-3" /> Unduh LKPD / Modul
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : roomTab === 'classwork' ? (
+        <div className="space-y-4">
+          {/* Modul Perangkat Ajar */}
+          {(stream?.perangkat_ajar || []).length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-2.5">
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Modul &amp; Bahan Ajar Mapel
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {stream!.perangkat_ajar.map((pa) => (
+                  <a
+                    key={pa.id}
+                    href={pa.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50/60 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100"
+                  >
+                    <span className="truncate">{pa.judul}</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Daftar Tugas */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-2.5">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Daftar Tugas ({taskItems.length})
+            </h4>
+            {taskItems.length === 0 ? (
+              <p className="text-xs text-slate-400 py-4 text-center">Belum ada tugas pada mata pelajaran ini.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {taskItems.map((t) => (
+                  <div key={t.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">{t.judul}</p>
+                      <p className="text-[11px] text-slate-400">
+                        {t.tenggat_waktu ? `Tenggat: ${new Date(t.tenggat_waktu).toLocaleString('id-ID')}` : 'Tanpa tenggat'}
+                      </p>
+                    </div>
+                    {isGuru ? (
+                      <button
+                        type="button"
+                        onClick={() => setGradingItemId(t.id)}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer self-start sm:self-auto"
+                      >
+                        Lihat &amp; Nilai ({t.submission_stats?.submitted ?? 0}/{t.submission_stats?.total_siswa ?? 0})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoomTab('stream');
+                          handleOpenSubmit(t);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer self-start sm:self-auto"
+                      >
+                        {t.my_submission?.status === 'DINILAI'
+                          ? `Nilai: ${t.my_submission.nilai}`
+                          : t.my_submission
+                          ? 'Sudah Dikumpulkan'
+                          : 'Kerjakan Tugas'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : roomTab === 'cbt' ? (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Jadwal Kuis &amp; Ujian CBT Mapel Ini
+            </h4>
+            {onNavigateCbt && (
+              <button
+                type="button"
+                onClick={onNavigateCbt}
+                className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+              >
+                Buka Portal CBT →
+              </button>
+            )}
+          </div>
+          {(stream?.cbt_exams || []).length === 0 ? (
+            <p className="text-xs text-slate-400 py-6 text-center">Belum ada jadwal ujian CBT untuk mapel ini.</p>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              {stream!.cbt_exams.map((c) => (
+                <div key={c.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p className="font-bold text-slate-800 dark:text-slate-100">{c.nama_sesi}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {new Date(c.waktu_mulai).toLocaleString('id-ID')} &bull; {c.durasi_menit} menit
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                    {c.status_sesi}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Progres Saya (Siswa) */
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+            <span className="text-[11px] font-bold text-slate-400 block">Kehadiran Mapel</span>
+            <span className="text-2xl font-black text-emerald-600">
+              {stream?.my_progress?.hadir_pct != null ? `${stream.my_progress.hadir_pct}%` : '—'}
+            </span>
+            <span className="text-[10.5px] text-slate-500 block mt-0.5">
+              Alpa: {stream?.my_progress?.alpa_count ?? 0}×
+            </span>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+            <span className="text-[11px] font-bold text-slate-400 block">Tugas Selesai</span>
+            <span className="text-2xl font-black text-indigo-600">
+              {stream?.my_progress?.tasks_completed ?? 0}/{stream?.my_progress?.tasks_total ?? 0}
+            </span>
+            <span className="text-[10.5px] text-slate-500 block mt-0.5">Pengumpulan Classroom</span>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+            <span className="text-[11px] font-bold text-slate-400 block">Rata-Rata Tugas</span>
+            <span className="text-2xl font-black text-blue-600">
+              {stream?.my_progress?.avg_task_score != null ? stream.my_progress.avg_task_score : '—'}
+            </span>
+            <span className="text-[10.5px] text-slate-500 block mt-0.5">Tugas yang sudah dinilai</span>
+          </div>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs">
+            <span className="text-[11px] font-bold text-slate-400 block">Nilai Rapor / Sumatif</span>
+            <span className="text-2xl font-black text-slate-800 dark:text-slate-100">
+              {stream?.my_progress?.rapor_nilai != null ? stream.my_progress.rapor_nilai : '—'}
+            </span>
+            <span className="text-[10.5px] text-slate-500 block mt-0.5">Semester aktif</span>
+          </div>
+        </div>
+      )}
+
+      {/* Modals Guru */}
+      {isGuru && stream && (
+        <ClassroomCreateItemModal
+          isOpen={createOpen}
+          onClose={() => setCreateOpen(false)}
+          defaultKelasId={stream.course.kelas_id}
+          mapelId={stream.course.mapel_id}
+          mapelNama={stream.course.nama_mapel}
+          parallelCourses={parallelCourses}
+        />
+      )}
+      {isGuru && (
+        <ClassroomGradingDrawer
+          itemId={gradingItemId}
+          onClose={() => setGradingItemId(null)}
+        />
+      )}
+    </div>
+  );
+});
+
+ClassroomHubView.displayName = 'ClassroomHubView';

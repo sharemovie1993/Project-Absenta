@@ -66,6 +66,9 @@ import { SiswaEkskulTab } from './siswa/tabs/SiswaEkskulTab';
 const SiswaKaihTab = lazy(() =>
   import('./siswa/tabs/SiswaKaihTab').then((m) => ({ default: m.SiswaKaihTab }))
 );
+const ClassroomHubView = lazy(() =>
+  import('@/components/classroom/ClassroomHubView').then((m) => ({ default: m.ClassroomHubView }))
+);
 const SiswaP5Tab = lazy(() =>
   import('./siswa/tabs/SiswaP5Tab').then((m) => ({ default: m.SiswaP5Tab }))
 );
@@ -112,7 +115,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'jadwal', 'ekskul', 'kaih', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -422,6 +425,7 @@ export const SiswaDashboard: React.FC = () => {
       });
     }
     tabs.push(
+      { id: 'classroom', label: 'Classroom', shortLabel: 'Classroom', icon: GraduationCap, category: 'akademik' },
       { id: 'jadwal', label: 'Jadwal Pelajaran', shortLabel: 'Jadwal', icon: Calendar, category: 'akademik' },
       { id: 'ekskul', label: 'Ekstrakurikuler', shortLabel: 'Ekskul', icon: Compass, category: 'akademik' }
     );
@@ -784,6 +788,18 @@ export const SiswaDashboard: React.FC = () => {
                 onOpenPklModal={handleOpenPklModal}
                 onNavigateTab={handleTabChange}
               />
+            </div>
+          )}
+
+          {visitedTabs.has('classroom') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'classroom'}
+              className={cn('w-full min-w-0', activeTab === 'classroom' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                <ClassroomHubView onNavigateCbt={() => handleTabChange('cbt')} />
+              </Suspense>
             </div>
           )}
 

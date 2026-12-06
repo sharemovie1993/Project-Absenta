@@ -6699,3 +6699,76 @@ model RefleksiKelasResponse {
   @@map("refleksi_kelas_response")
 }
 
+// ─── ABSENTA CLASSROOM (RUANG KELAS DIGITAL TERINTEGRASI) ────────────────────
+model ClassroomItem {
+  id                  String                @id @default(uuid())
+  tenant_id           String
+  guru_id             String
+  kelas_id            String
+  mapel_id            String
+  tahun_pelajaran_id  String?
+  semester_id         String?
+  tipe                String                @default("TUGAS") // PENGUMUMAN | MATERI | TUGAS
+  judul               String                @db.VarChar(200)
+  deskripsi           String?               @db.Text
+  lampiran_json       Json?                 // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR' }>
+  perangkat_ajar_id   String?
+  sesi_id             String?
+  tenggat_waktu       DateTime?
+  izinkan_terlambat   Boolean               @default(true)
+  skor_maksimal       Int                   @default(100)
+  target_sumatif_slot Int?                  // Opsional 1..4 untuk sinkron ke NilaiSiswa.sumatif_1..4
+  is_pinned           Boolean               @default(false)
+  status              String                @default("PUBLISHED") // PUBLISHED | DRAFT | ARCHIVED
+  created_at          DateTime              @default(now())
+  updated_at          DateTime              @updatedAt
+
+  Submissions         ClassroomSubmission[]
+  Comments            ClassroomComment[]
+
+  @@index([tenant_id, kelas_id, mapel_id, status])
+  @@index([tenant_id, guru_id, created_at])
+  @@map("classroom_item")
+}
+
+model ClassroomSubmission {
+  id            String        @id @default(uuid())
+  tenant_id     String
+  item_id       String
+  siswa_id      String
+  jawaban_teks  String?       @db.Text
+  lampiran_json Json?         // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' }>
+  status        String        @default("DISERAHKAN") // DISERAHKAN | TERLAMBAT | DINILAI | DIKEMBALIKAN
+  submitted_at  DateTime      @default(now())
+  nilai         Float?
+  feedback_guru String?       @db.Text
+  graded_at     DateTime?
+  graded_by     String?
+  created_at    DateTime      @default(now())
+  updated_at    DateTime      @updatedAt
+
+  Item          ClassroomItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@unique([item_id, siswa_id])
+  @@index([tenant_id, item_id, status])
+  @@index([tenant_id, siswa_id])
+  @@map("classroom_submission")
+}
+
+model ClassroomComment {
+  id          String        @id @default(uuid())
+  tenant_id   String
+  item_id     String
+  user_id     String
+  author_role String        @db.VarChar(20) // GURU | SISWA
+  author_name String        @db.VarChar(150)
+  isi         String        @db.VarChar(500)
+  is_deleted  Boolean       @default(false)
+  created_at  DateTime      @default(now())
+
+  Item        ClassroomItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, item_id, created_at])
+  @@map("classroom_comment")
+}
+

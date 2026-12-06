@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 export type TeacherSubTabId =
   | 'agenda'
+  | 'classroom'
   | 'jadwal'
   | 'tugas'
   | 'perangkat'

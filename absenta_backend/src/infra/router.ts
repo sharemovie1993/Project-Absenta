@@ -796,6 +796,10 @@ export async function registerRoutes(fastify: any, prisma: any) {
       const { default: bahanAjarRoutes } = await import('../modules/kurikulum/routes/bahan-ajar.routes');
       await fastify.register(bahanAjarRoutes, { prefix: '/kurikulum/bahan-ajar' });
 
+      // Absenta Classroom (Ruang Kelas Digital Terintegrasi)
+      const { default: classroomRoutes } = await import('../modules/classroom/routes/classroom.routes');
+      await fastify.register(classroomRoutes, { prefix: '/classroom' });
+
       // Modul Rapor & Penilaian (Decoupled dari Kurikulum)
       const { default: nilaiRoutes } = await import('../modules/rapor/routes/nilai.routes');
       await fastify.register(nilaiRoutes, { prefix: '/rapor/nilai' });

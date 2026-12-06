@@ -101,6 +101,9 @@ const SupervisiAkademikView = lazy(() =>
 const StaffRekapMapelTab = lazy(() =>
   import('./StaffRekapMapelTab').then((m) => ({ default: m.StaffRekapMapelTab }))
 );
+const ClassroomHubView = lazy(() =>
+  import('@/components/classroom/ClassroomHubView').then((m) => ({ default: m.ClassroomHubView }))
+);
 const NilaiPklView = lazy(() =>
   import('@/components/hubin/nilai-pkl/NilaiPklView').then((m) => ({ default: m.NilaiPklView }))
 );
@@ -371,6 +374,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
 
   const validSubTabs: TeacherSubTabId[] = useMemo(() => [
     'agenda',
+    'classroom',
     'jadwal',
     'tugas',
     'perangkat',
@@ -583,6 +587,13 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   // Pintasan Aksi Operasional Guru (Shopee-Grade Headerless Quick Action Slider)
   const teacherQuickActions: HubActionItem[] = useMemo(() => [
     {
+      id: 'classroom',
+      label: 'Classroom',
+      shortLabel: 'Classroom',
+      icon: GraduationCap,
+      category: 'pembelajaran',
+    },
+    {
       id: 'jadwal',
       label: 'Jadwal Mengajar',
       icon: Calendar,
@@ -712,6 +723,13 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
       icon: LayoutDashboard,
       badge: unfilledJournalsCount > 0 ? unfilledJournalsCount : undefined,
       badgeColor: 'bg-amber-500 text-white',
+      category: 'pembelajaran',
+    },
+    {
+      id: 'classroom',
+      label: 'Classroom',
+      shortLabel: 'Classroom',
+      icon: GraduationCap,
       category: 'pembelajaran',
     },
     {
@@ -1244,6 +1262,20 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   myPengawasData={myPengawasCbtData}
                   isLoading={isPengawasCbtLoading}
                   onRefresh={refetchPengawasCbt}
+                />
+              </Suspense>
+            )}
+
+            {/* SUB-TAB CLASSROOM: RUANG KELAS DIGITAL GURU */}
+            {activeSubTab === 'classroom' && (
+              <Suspense
+                fallback={
+                  <div className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+                }
+              >
+                <ClassroomHubView
+                  guruId={effectiveGuruId}
+                  onNavigateCbt={() => handleSubTabChange('cbt')}
                 />
               </Suspense>
             )}
