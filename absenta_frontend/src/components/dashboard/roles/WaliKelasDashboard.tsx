@@ -398,6 +398,8 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                   <WalasBerandaTab
                     data={walasData}
                     isLoading={isLoading}
+                    remedialCount={walasPerluRemedialCount}
+                    kelasNama={activeKelasNama}
                     onSelectTab={handleTabSelect}
                     onOpenJurnalModal={() => handleTabSelect('jurnal')}
                   />
