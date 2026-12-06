@@ -72,7 +72,7 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[155] bg-slate-950/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5">
-      <div className="bg-[#fdfbf7] dark:bg-slate-900 w-full max-w-4xl max-h-[94dvh] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-amber-200/70 dark:border-slate-800 flex flex-col overflow-hidden">
+      <div className="bg-[#fdfbf7] dark:bg-slate-900 w-full max-w-5xl max-h-[94dvh] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-amber-200/70 dark:border-slate-800 flex flex-col overflow-hidden">
         {/* Header Gaya Buku Bacaan / LKS */}
         <div className="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

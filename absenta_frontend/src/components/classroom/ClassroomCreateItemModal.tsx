@@ -537,578 +537,605 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-          <div>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4 lg:p-6">
+      <div className="w-full max-w-5xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+        {/* Sticky Header */}
+        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+          <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
               {isEditing ? 'Edit Konten Classroom' : 'Buat Konten Classroom'}
             </h3>
             <p className="text-[11px] text-slate-500">{mapelNama}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* Tipe Konten (Terkunci saat mode Edit) */}
-        {!isEditing && (
-        <div className="grid grid-cols-3 gap-1.5">
-          {(['TUGAS', 'MATERI', 'PENGUMUMAN'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTipe(t)}
-              className={cn(
-                'py-2 rounded-xl text-xs font-bold cursor-pointer transition-colors',
-                tipe === t
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-              )}
-            >
-              {t === 'TUGAS' ? 'Tugas Siswa' : t === 'MATERI' ? 'Materi / Modul' : 'Pengumuman'}
-            </button>
-          ))}
-        </div>
-        )}
-
-        {/* 1-Klik Reuse Tugas / Materi dari Periode Akademik Sebelumnya */}
-        {!isEditing && reusableItems.length > 0 && (
-          <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 space-y-1">
-            <label className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reuse Tugas / Materi / Soal PG dari Periode Sebelumnya (Opsional)
-            </label>
-            <select
-              value={sourceItemId || ''}
-              onChange={(e) => handleReuseItem(e.target.value)}
-              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
-            >
-              <option value="">— Buat konten baru dari awal —</option>
-              {reusableItems.map((r) => (
-                <option key={r.id} value={r.id}>
-                  [{r.tipe}{r.quiz_questions.length > 0 ? ` • ${r.quiz_questions.length} PG` : ''}] {r.judul} — TP {r.tahun_pelajaran} ({r.semester})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        {/* Multi-Kelas Broadcast (default difilter ke tingkat yang sama agar tidak salah kirim) */}
-        {!isEditing && visibleParallelCourses.length > 1 && (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-                Sebar ke Kelas Paralel{defaultTingkat != null && !showAllGrades ? ` Tingkat ${defaultTingkat}` : ''} ({selectedKelasIds.length} dipilih):
-              </label>
-              {hasOtherGrades && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllGrades((v) => !v)}
-                  className="text-[10.5px] font-bold text-indigo-600 hover:underline cursor-pointer"
-                >
-                  {showAllGrades ? `Hanya Tingkat ${defaultTingkat}` : 'Tampilkan semua tingkat'}
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {visibleParallelCourses.map((c) => {
-                const active = selectedKelasIds.includes(c.kelas_id);
-                return (
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            {/* Tipe Konten (Terkunci saat mode Edit) */}
+            {!isEditing && (
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                {(['TUGAS', 'MATERI', 'PENGUMUMAN'] as const).map((t) => (
                   <button
-                    key={c.kelas_id}
+                    key={t}
                     type="button"
-                    onClick={() => toggleKelas(c.kelas_id)}
+                    onClick={() => setTipe(t)}
                     className={cn(
-                      'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border transition-colors',
-                      active
-                        ? 'bg-emerald-50 border-emerald-400 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+                      'px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap',
+                      tipe === t
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     )}
                   >
-                    {c.nama_kelas}
+                    {t === 'TUGAS' ? 'Tugas Siswa' : t === 'MATERI' ? 'Materi / Modul' : 'Pengumuman'}
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Integrasi 1-Klik ATP / Promes (Opsional — tetap bisa ketik manual sepenuhnya) */}
-        {tipe !== 'PENGUMUMAN' && atpTujuanList.length > 0 && (
-          <div className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 space-y-1">
-            <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5" />
-              Ambil Topik dari ATP / Promes (Opsional — bisa tetap ketik manual)
-            </label>
-            <select
-              value={selectedAtpTpId}
-              onChange={(e) => handleSelectAtpTujuan(e.target.value)}
-              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+              aria-label="Tutup modal"
             >
-              <option value="">— Ketik manual / tidak pilih dari ATP —</option>
-              {atpTujuanList.map((tp) => (
-                <option key={tp.id} value={tp.id}>
-                  {tp.kode_tp} — {tp.judul_materi} ({tp.alokasi_jp} JP)
-                </option>
-              ))}
-            </select>
+              <X className="w-4 h-4" />
+            </button>
           </div>
-        )}
+        </div>
 
-        {/* Integrasi 1-Klik Perangkat Ajar (Opsional) */}
-        {tipe !== 'PENGUMUMAN' && perangkatAjarList.length > 0 && (
-          <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1">
-            <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-              <BookOpen className="w-3.5 h-3.5" />
-              Ambil dari Perangkat Ajar (Opsional — otomatis isi judul &amp; lampirkan file)
-            </label>
-            <select
-              value={selectedPerangkatId}
-              onChange={(e) => handleSelectPerangkat(e.target.value)}
-              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
-            >
-              <option value="">— Ketik manual / tidak ditautkan —</option>
-              {perangkatAjarList.map((pa) => (
-                <option key={pa.id} value={pa.id}>
-                  [{pa.jenis}] {pa.judul}{pa.fase ? ` (Fase ${pa.fase})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        {/* Scrollable 2-Column Body (Lega di Desktop, Single Column di Mobile) */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* ── KOLOM KIRI (7): KONTEN UTAMA (Judul, Instruksi, Soal PG, Lampiran) ── */}
+            <div className="lg:col-span-7 space-y-4">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                  Judul *
+                </label>
+                <input
+                  type="text"
+                  value={judul}
+                  onChange={(e) => setJudul(e.target.value)}
+                  placeholder={
+                    tipe === 'TUGAS'
+                      ? activeTaskPreset?.titlePlaceholder || 'Contoh: Latihan Praktik Bab 3'
+                      : 'Contoh: Modul PDF & Video Pengantar'
+                  }
+                  className="w-full text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
 
-        <div className="space-y-2.5">
-          <div>
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-              Judul *
-            </label>
-            <input
-              type="text"
-              value={judul}
-              onChange={(e) => setJudul(e.target.value)}
-              placeholder={
-                tipe === 'TUGAS'
-                  ? activeTaskPreset?.titlePlaceholder || 'Contoh: Latihan Praktik Bab 3'
-                  : 'Contoh: Modul PDF & Video Pengantar'
-              }
-              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                  Instruksi / Bahan Bacaan / Penjelasan
+                </label>
+                <textarea
+                  rows={5}
+                  value={deskripsi}
+                  onChange={(e) => setDeskripsi(e.target.value)}
+                  placeholder="Tuliskan bahan bacaan, petunjuk pengerjaan, rubrik, atau catatan materi..."
+                  className="w-full text-xs sm:text-[13px] leading-relaxed px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
 
-          <div>
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-              Instruksi / Penjelasan
-            </label>
-            <textarea
-              rows={3}
-              value={deskripsi}
-              onChange={(e) => setDeskripsi(e.target.value)}
-              placeholder="Tuliskan petunjuk pengerjaan, rubrik, atau catatan materi..."
-              className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          {tipe === 'TUGAS' && (
-            <div className="space-y-2.5">
-              {/* Template Cepat Jenis Tugas (Opsional — 1 Klik isi instruksi & mode pengumpulan) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    Preset Jenis Tugas (Opsional — klik untuk isi panduan otomatis):
-                  </label>
-                  {selectedTaskPresetId && (
+              {/* Builder Soal Pilihan Ganda (PG) Internal — Auto-Grade & Siap Reuse */}
+              {tipe === 'TUGAS' && (
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <ClipboardList className="w-3.5 h-3.5 text-indigo-600" />
+                      Soal Pilihan Ganda (Opsional — Auto-Grade &amp; Tampil Gaya Buku Bacaan)
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setSelectedTaskPresetId('')}
-                      className="text-[10.5px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                      onClick={() => {
+                        setWajibKumpul(true);
+                        addEmptyQuizQuestion();
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
                     >
-                      Reset preset
+                      <Plus className="w-3 h-3" /> Tambah Soal PG
                     </button>
+                  </div>
+
+                  {quizQuestions.length > 0 && (
+                    <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+                      {quizQuestions.map((q, qIdx) => (
+                        <div
+                          key={q.id}
+                          className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-black text-indigo-600">Soal #{qIdx + 1}</span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10.5px] font-bold text-slate-500">Kunci:</span>
+                              {(['A', 'B', 'C', 'D', 'E'] as const).map((k) => (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  onClick={() => updateQuizQuestion(qIdx, (cur) => ({ ...cur, kunci: k }))}
+                                  className={cn(
+                                    'w-6 h-6 rounded-md text-[10.5px] font-black cursor-pointer border',
+                                    q.kunci === k
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  )}
+                                >
+                                  {k}
+                                </button>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => setQuizQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
+                                className="p-1 text-rose-500 hover:text-rose-600 cursor-pointer"
+                                title="Hapus soal"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <textarea
+                            rows={2}
+                            value={q.pertanyaan}
+                            onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pertanyaan: e.target.value }))}
+                            placeholder={`Tulis pertanyaan nomor ${qIdx + 1}...`}
+                            className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                          />
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {(['A', 'B', 'C', 'D', 'E'] as const).map((optKey) => (
+                              <div key={optKey} className="flex items-center gap-1.5">
+                                <span className="w-5 text-center text-[11px] font-black text-slate-500">{optKey}.</span>
+                                <input
+                                  type="text"
+                                  value={q.opsi[optKey] || ''}
+                                  onChange={(e) =>
+                                    updateQuizQuestion(qIdx, (cur) => ({
+                                      ...cur,
+                                      opsi: { ...cur.opsi, [optKey]: e.target.value },
+                                    }))
+                                  }
+                                  placeholder={optKey === 'E' ? 'Opsi E (opsional)' : `Jawaban ${optKey}`}
+                                  className="flex-1 text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                                />
+                              </div>
+                            ))}
+                          </div>
+
+                          <input
+                            type="text"
+                            value={q.pembahasan || ''}
+                            onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pembahasan: e.target.value }))}
+                            placeholder="Catatan / pembahasan guru (opsional)"
+                            className="w-full text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-amber-50/40 dark:bg-slate-800"
+                          />
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {CLASSROOM_TASK_PRESETS.map((preset) => {
-                    const active = selectedTaskPresetId === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleSelectTaskPreset(preset)}
-                        className={cn(
-                          'px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1',
-                          active
-                            ? preset.wajibKumpul
-                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                              : 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                            : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30'
-                        )}
-                      >
-                        <span>{preset.emoji}</span>
-                        <span>{preset.label}</span>
-                      </button>
-                    );
-                  })}
+              )}
+
+              {/* Lampiran Foto (Multi), File & Link */}
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    {selectedTaskPresetId === 'video'
+                      ? 'Lampiran Tugas Video (Hanya Tautan YouTube / TikTok / IG / FB / Drive)'
+                      : 'Lampiran (Foto Slide/Catatan, File maks 10MB, atau Link)'}
+                  </span>
+                  {selectedTaskPresetId !== 'video' && (
+                    <div className="flex items-center gap-1.5">
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                        <ImageIcon className="w-3 h-3" />
+                        {uploading ? 'Mengunggah...' : 'Unggah Foto (Multi)'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          multiple
+                          className="hidden"
+                          onChange={handleFileUpload}
+                          disabled={uploading}
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                        <Upload className="w-3 h-3" />
+                        {uploading ? 'Mengunggah...' : 'Unggah File'}
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                          multiple
+                          className="hidden"
+                          onChange={handleFileUpload}
+                          disabled={uploading}
+                        />
+                      </label>
+                    </div>
+                  )}
                 </div>
-                {selectedTaskPresetId === 'video' && (
-                  <div className="p-2 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1.5">
-                    <span className="text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 block">
-                      Pilih Platform Upload Video (otomatis sesuaikan instruksi pengumpulan):
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {VIDEO_PLATFORM_VARIANTS.map((v) => {
-                        const active = videoPlatformId === v.id;
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={linkTitle}
+                    onChange={(e) => setLinkTitle(e.target.value)}
+                    placeholder="Judul link (opsional)"
+                    className="w-full sm:w-40 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                  <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                    <input
+                      type="text"
+                      value={linkUrl}
+                      onChange={(e) => setLinkUrl(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddLink}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Plus className="w-3 h-3" /> Link
+                    </button>
+                  </div>
+                </div>
+
+                {lampiran.length > 0 && (
+                  <div className="space-y-2">
+                    {/* Grid Pratinjau Foto yang Dilampirkan */}
+                    {lampiran.some((a) => a.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(a.url.split('?')[0])) && (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                        {lampiran.map((att, idx) => {
+                          const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                          if (!isImg) return null;
+                          return (
+                            <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800">
+                              <img src={resolveMediaUrl(att.url)} alt={att.nama} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
+                                className="absolute top-1 right-1 p-1 rounded-full bg-rose-600/90 text-white opacity-90 hover:opacity-100 cursor-pointer shadow-xs"
+                                title="Hapus foto"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Daftar Non-Foto (PDF / Office / Perangkat Ajar / Link) */}
+                    <div className="space-y-1">
+                      {lampiran.map((att, idx) => {
+                        const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                        if (isImg) return null;
                         return (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => handleSelectVideoPlatform(v)}
-                            className={cn(
-                              'px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer',
-                              active
-                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
-                                : 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70'
-                            )}
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
                           >
-                            {v.label}
-                          </button>
+                            <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
+                              {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3 text-indigo-500" /> : <Link2 className="w-3 h-3 text-emerald-500" />}
+                              <span className="truncate">{att.nama}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-rose-500 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
                 )}
               </div>
-
-              {/* Pilihan Tegas: Wajib Kumpul Jawaban vs Tugas Baca / Mandiri */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWajibKumpul(true)}
-                  className={cn(
-                    'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
-                    wajibKumpul
-                      ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/40'
-                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                  )}
-                >
-                  <p className={cn('text-xs font-black', wajibKumpul ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200')}>
-                    Wajib Kumpulkan Jawaban
-                  </p>
-                  <p className="text-[10.5px] text-slate-500 mt-0.5">
-                    Tombol kirim jawaban/file terbuka di siswa beserta penilaian &amp; sumatif.
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setWajibKumpul(false)}
-                  className={cn(
-                    'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
-                    !wajibKumpul
-                      ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-400 dark:border-sky-600 ring-1 ring-sky-400/40'
-                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
-                  )}
-                >
-                  <p className={cn('text-xs font-black', !wajibKumpul ? 'text-sky-700 dark:text-sky-300' : 'text-slate-700 dark:text-slate-200')}>
-                    Tugas Membaca / Mandiri
-                  </p>
-                  <p className="text-[10.5px] text-slate-500 mt-0.5">
-                    Tanpa tombol kumpulkan jawaban &amp; tanpa penilaian (instruksi baca/belajar).
-                  </p>
-                </button>
-              </div>
-
-              {/* Builder Soal Pilihan Ganda (PG) Internal — Auto-Grade & Siap Reuse */}
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-                    <ClipboardList className="w-3.5 h-3.5 text-indigo-600" />
-                    Soal Pilihan Ganda (Opsional — Auto-Grade &amp; Tampil Gaya Buku Bacaan)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWajibKumpul(true);
-                      addEmptyQuizQuestion();
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" /> Tambah Soal PG
-                  </button>
-                </div>
-
-                {quizQuestions.length > 0 && (
-                  <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                    {quizQuestions.map((q, qIdx) => (
-                      <div
-                        key={q.id}
-                        className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-black text-indigo-600">Soal #{qIdx + 1}</span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10.5px] font-bold text-slate-500">Kunci:</span>
-                            {(['A', 'B', 'C', 'D', 'E'] as const).map((k) => (
-                              <button
-                                key={k}
-                                type="button"
-                                onClick={() => updateQuizQuestion(qIdx, (cur) => ({ ...cur, kunci: k }))}
-                                className={cn(
-                                  'w-6 h-6 rounded-md text-[10.5px] font-black cursor-pointer border',
-                                  q.kunci === k
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
-                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                                )}
-                              >
-                                {k}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => setQuizQuestions((prev) => prev.filter((_, i) => i !== qIdx))}
-                              className="p-1 text-rose-500 hover:text-rose-600 cursor-pointer"
-                              title="Hapus soal"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <textarea
-                          rows={2}
-                          value={q.pertanyaan}
-                          onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pertanyaan: e.target.value }))}
-                          placeholder={`Tulis pertanyaan nomor ${qIdx + 1}...`}
-                          className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                        />
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {(['A', 'B', 'C', 'D', 'E'] as const).map((optKey) => (
-                            <div key={optKey} className="flex items-center gap-1.5">
-                              <span className="w-5 text-center text-[11px] font-black text-slate-500">{optKey}.</span>
-                              <input
-                                type="text"
-                                value={q.opsi[optKey] || ''}
-                                onChange={(e) =>
-                                  updateQuizQuestion(qIdx, (cur) => ({
-                                    ...cur,
-                                    opsi: { ...cur.opsi, [optKey]: e.target.value },
-                                  }))
-                                }
-                                placeholder={optKey === 'E' ? 'Opsi E (opsional)' : `Jawaban ${optKey}`}
-                                className="flex-1 text-xs px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                              />
-                            </div>
-                          ))}
-                        </div>
-
-                        <input
-                          type="text"
-                          value={q.pembahasan || ''}
-                          onChange={(e) => updateQuizQuestion(qIdx, (cur) => ({ ...cur, pembahasan: e.target.value }))}
-                          placeholder="Pembahasan singkat (opsional — tampil ke siswa setelah mengumpulkan)"
-                          className="w-full text-[11px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-amber-50/40 dark:bg-slate-800"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className={cn('grid grid-cols-1 gap-2', wajibKumpul || quizQuestions.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-1')}>
-                <div>
-                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                    {wajibKumpul ? 'Tenggat Pengumpulan' : 'Target Selesai Membaca (Opsional)'}
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={tenggat}
-                    onChange={(e) => setTenggat(e.target.value)}
-                    className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                  />
-                </div>
-                {wajibKumpul && (
-                  <>
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                        Skor Maksimal
-                      </label>
-                      <input
-                        type="number"
-                        min={10}
-                        max={1000}
-                        value={skorMaks}
-                        onChange={(e) => setSkorMaks(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                        Target Sumatif Rapor
-                      </label>
-                      <select
-                        value={sumatifSlot}
-                        onChange={(e) => setSumatifSlot(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                      >
-                        <option value="">Tidak ditautkan</option>
-                        <option value="1">Sumatif 1 (SUM 1)</option>
-                        <option value="2">Sumatif 2 (SUM 2)</option>
-                        <option value="3">Sumatif 3 (SUM 3)</option>
-                        <option value="4">Sumatif 4 (SUM 4)</option>
-                      </select>
-                    </div>
-                  </>
-                )}
-              </div>
             </div>
-          )}
 
-          {/* Lampiran Foto (Multi), File & Link */}
-          <div className="space-y-2 pt-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                {selectedTaskPresetId === 'video'
-                  ? 'Lampiran Tugas Video (Hanya Tautan YouTube / TikTok / IG / FB / Drive)'
-                  : 'Lampiran (Foto Slide/Catatan, File maks 10MB, atau Link)'}
-              </span>
-              {selectedTaskPresetId !== 'video' && (
-                <div className="flex items-center gap-1.5">
-                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
-                    <ImageIcon className="w-3 h-3" />
-                    {uploading ? 'Mengunggah...' : 'Unggah Foto (Multi)'}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      multiple
-                      className="hidden"
-                      onChange={handleFileUpload}
-                      disabled={uploading}
-                    />
+            {/* ── KOLOM KANAN (5): PENGATURAN, PRESET, REUSE & INTEGRASI ── */}
+            <div className="lg:col-span-5 space-y-3.5 lg:border-l lg:border-slate-100 lg:dark:border-slate-800 lg:pl-5">
+              {/* 1-Klik Reuse Tugas / Materi dari Periode Akademik Sebelumnya */}
+              {!isEditing && reusableItems.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 space-y-1">
+                  <label className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reuse dari Periode Sebelumnya (Opsional)
                   </label>
-                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                    <Upload className="w-3 h-3" />
-                    {uploading ? 'Mengunggah...' : 'Unggah File'}
-                    <input
-                      type="file"
-                      accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
-                      multiple
-                      className="hidden"
-                      onChange={handleFileUpload}
-                      disabled={uploading}
-                    />
-                  </label>
+                  <select
+                    value={sourceItemId || ''}
+                    onChange={(e) => handleReuseItem(e.target.value)}
+                    className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">— Buat konten baru dari awal —</option>
+                    {reusableItems.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        [{r.tipe}{r.quiz_questions.length > 0 ? ` • ${r.quiz_questions.length} PG` : ''}] {r.judul} — TP {r.tahun_pelajaran} ({r.semester})
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
-            </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
-              <input
-                type="text"
-                value={linkTitle}
-                onChange={(e) => setLinkTitle(e.target.value)}
-                placeholder="Judul link (opsional)"
-                className="w-full sm:w-36 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-              />
-              <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                <input
-                  type="text"
-                  value={linkUrl}
-                  onChange={(e) => setLinkUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddLink}
-                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold cursor-pointer inline-flex items-center gap-1 shrink-0"
-                >
-                  <Plus className="w-3 h-3" /> Link
-                </button>
-              </div>
-            </div>
-
-            {lampiran.length > 0 && (
-              <div className="space-y-2">
-                {/* Grid Pratinjau Foto yang Dilampirkan */}
-                {lampiran.some((a) => a.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(a.url.split('?')[0])) && (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {lampiran.map((att, idx) => {
-                      const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
-                      if (!isImg) return null;
+              {/* Multi-Kelas Broadcast (default difilter ke tingkat yang sama agar tidak salah kirim) */}
+              {!isEditing && visibleParallelCourses.length > 1 && (
+                <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+                      Sebar ke Kelas Paralel{defaultTingkat != null && !showAllGrades ? ` Tingkat ${defaultTingkat}` : ''} ({selectedKelasIds.length} dipilih):
+                    </label>
+                    {hasOtherGrades && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllGrades((v) => !v)}
+                        className="text-[10.5px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                      >
+                        {showAllGrades ? `Hanya Tingkat ${defaultTingkat}` : 'Tampilkan semua tingkat'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {visibleParallelCourses.map((c) => {
+                      const active = selectedKelasIds.includes(c.kelas_id);
                       return (
-                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800">
-                          <img src={resolveMediaUrl(att.url)} alt={att.nama} className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
-                            className="absolute top-1 right-1 p-1 rounded-full bg-rose-600/90 text-white opacity-90 hover:opacity-100 cursor-pointer shadow-xs"
-                            title="Hapus foto"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
+                        <button
+                          key={c.kelas_id}
+                          type="button"
+                          onClick={() => toggleKelas(c.kelas_id)}
+                          className={cn(
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border transition-colors',
+                            active
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+                          )}
+                        >
+                          {c.nama_kelas}
+                        </button>
                       );
                     })}
                   </div>
-                )}
+                </div>
+              )}
 
-                {/* Daftar Non-Foto (PDF / Office / Perangkat Ajar / Link) */}
-                <div className="space-y-1">
-                  {lampiran.map((att, idx) => {
-                    const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
-                    if (isImg) return null;
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
-                      >
-                        <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
-                          {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3 text-indigo-500" /> : <Link2 className="w-3 h-3 text-emerald-500" />}
-                          <span className="truncate">{att.nama}</span>
-                        </span>
+              {/* Preset Jenis Tugas & Pengaturan Pengumpulan/Penilaian */}
+              {tipe === 'TUGAS' && (
+                <div className="space-y-3">
+                  {/* Template Cepat Jenis Tugas */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Preset Jenis Tugas (1-Klik isi judul &amp; panduan):
+                      </label>
+                      {selectedTaskPresetId && (
                         <button
                           type="button"
-                          onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-rose-500 hover:text-rose-600 cursor-pointer"
+                          onClick={() => setSelectedTaskPresetId('')}
+                          className="text-[10.5px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Reset
                         </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CLASSROOM_TASK_PRESETS.map((preset) => {
+                        const active = selectedTaskPresetId === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            onClick={() => handleSelectTaskPreset(preset)}
+                            className={cn(
+                              'px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1',
+                              active
+                                ? preset.wajibKumpul
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30'
+                            )}
+                          >
+                            <span>{preset.emoji}</span>
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedTaskPresetId === 'video' && (
+                      <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1.5">
+                        <span className="text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 block">
+                          Platform Upload Video:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {VIDEO_PLATFORM_VARIANTS.map((v) => {
+                            const active = videoPlatformId === v.id;
+                            return (
+                              <button
+                                key={v.id}
+                                type="button"
+                                onClick={() => handleSelectVideoPlatform(v)}
+                                className={cn(
+                                  'px-2.5 py-1 rounded-lg text-[10.5px] font-bold border transition-colors cursor-pointer',
+                                  active
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                                    : 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/70'
+                                )}
+                              >
+                                {v.label}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    );
-                  })}
+                    )}
+                  </div>
+
+                  {/* Pilihan Tegas: Wajib Kumpul Jawaban vs Tugas Baca / Mandiri */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWajibKumpul(true)}
+                      className={cn(
+                        'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                        wajibKumpul
+                          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/40'
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                      )}
+                    >
+                      <p className={cn('text-xs font-black', wajibKumpul ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200')}>
+                        Wajib Kumpulkan
+                      </p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Tombol kirim &amp; penilaian terbuka.
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWajibKumpul(false)}
+                      className={cn(
+                        'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                        !wajibKumpul
+                          ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-400 dark:border-sky-600 ring-1 ring-sky-400/40'
+                          : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                      )}
+                    >
+                      <p className={cn('text-xs font-black', !wajibKumpul ? 'text-sky-700 dark:text-sky-300' : 'text-slate-700 dark:text-slate-200')}>
+                        Tugas Baca / Mandiri
+                      </p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        Tanpa pengumpulan &amp; nilai.
+                      </p>
+                    </button>
+                  </div>
+
+                  {/* Tenggat, Skor & Target Sumatif */}
+                  <div className="space-y-2">
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                        {wajibKumpul ? 'Tenggat Pengumpulan' : 'Target Selesai Membaca (Opsional)'}
+                      </label>
+                      <input
+                        type="datetime-local"
+                        value={tenggat}
+                        onChange={(e) => setTenggat(e.target.value)}
+                        className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                    {(wajibKumpul || quizQuestions.length > 0) && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                            Skor Maksimal
+                          </label>
+                          <input
+                            type="number"
+                            min={10}
+                            max={1000}
+                            value={skorMaks}
+                            onChange={(e) => setSkorMaks(e.target.value)}
+                            className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                            Target Sumatif Rapor
+                          </label>
+                          <select
+                            value={sumatifSlot}
+                            onChange={(e) => setSumatifSlot(e.target.value)}
+                            className="w-full text-xs px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                          >
+                            <option value="">Tidak ditautkan</option>
+                            <option value="1">Sumatif 1 (SUM 1)</option>
+                            <option value="2">Sumatif 2 (SUM 2)</option>
+                            <option value="3">Sumatif 3 (SUM 3)</option>
+                            <option value="4">Sumatif 4 (SUM 4)</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+
+              {/* Integrasi 1-Klik ATP / Promes (Opsional) */}
+              {tipe !== 'PENGUMUMAN' && atpTujuanList.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 space-y-1">
+                  <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    Ambil Topik dari ATP / Promes (Opsional)
+                  </label>
+                  <select
+                    value={selectedAtpTpId}
+                    onChange={(e) => handleSelectAtpTujuan(e.target.value)}
+                    className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">— Ketik manual / tidak pilih dari ATP —</option>
+                    {atpTujuanList.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.kode_tp} — {tp.judul_materi} ({tp.alokasi_jp} JP)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Integrasi 1-Klik Perangkat Ajar (Opsional) */}
+              {tipe !== 'PENGUMUMAN' && perangkatAjarList.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1">
+                  <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    Tautkan Perangkat Ajar (Opsional)
+                  </label>
+                  <select
+                    value={selectedPerangkatId}
+                    onChange={(e) => handleSelectPerangkat(e.target.value)}
+                    className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">— Ketik manual / tidak ditautkan —</option>
+                    {perangkatAjarList.map((pa) => (
+                      <option key={pa.id} value={pa.id}>
+                        [{pa.jenis}] {pa.judul}{pa.fase ? ` (Fase ${pa.fase})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            disabled={!judul.trim() || createMutation.isPending}
-            onClick={() => createMutation.mutate()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-          >
-            <Send className="w-3.5 h-3.5" />
-            {createMutation.isPending
-              ? isEditing
-                ? 'Menyimpan...'
-                : 'Menerbitkan...'
-              : isEditing
-              ? 'Simpan Perubahan'
-              : 'Terbitkan Sekarang'}
-          </button>
+        {/* Sticky Footer */}
+        <div className="px-4 sm:px-6 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
+          <span className="hidden sm:inline text-[11px] font-semibold text-slate-400">
+            {isEditing
+              ? 'Perubahan langsung diperbarui di ruang kelas siswa.'
+              : selectedKelasIds.length > 1
+              ? `Akan diterbitkan ke ${selectedKelasIds.length} kelas paralel sekaligus.`
+              : 'Siap diterbitkan ke ruang kelas.'}
+          </span>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={!judul.trim() || createMutation.isPending}
+              onClick={() => createMutation.mutate()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50 shadow-xs"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {createMutation.isPending
+                ? isEditing
+                  ? 'Menyimpan...'
+                  : 'Menerbitkan...'
+                : isEditing
+                ? 'Simpan Perubahan'
+                : 'Terbitkan Sekarang'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
