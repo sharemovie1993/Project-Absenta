@@ -182,14 +182,17 @@ export const ClassroomGradingDrawer: React.FC<ClassroomGradingDrawerProps> = ({ 
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-black text-slate-800 dark:text-slate-100">
-                        {activeRow.nama_siswa}
-                      </h4>
-                      <p className="text-[11px] text-slate-400">
-                        Dikumpulkan: {activeRow.submitted_at ? new Date(activeRow.submitted_at).toLocaleString('id-ID') : '-'}
-                      </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PersonPhoto name={activeRow.nama_siswa} foto={activeRow.foto} variant="circle" size="md" />
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-black text-slate-800 dark:text-slate-100 truncate">
+                          {activeRow.nama_siswa}
+                        </h4>
+                        <p className="text-[11px] text-slate-400">
+                          Dikumpulkan: {activeRow.submitted_at ? new Date(activeRow.submitted_at).toLocaleString('id-ID') : '-'}
+                        </p>
+                      </div>
                     </div>
                     {activeRow.status === 'DINILAI' && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">

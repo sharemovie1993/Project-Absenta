@@ -30,6 +30,7 @@ export interface ClassroomCommentItem {
   id: string;
   author_role: string;
   author_name: string;
+  author_foto?: string | null;
   isi: string;
   created_at: string;
 }

@@ -56,8 +56,8 @@ export class ClassroomService {
         select: { id: true, kelas_id: true, nama_siswa: true, Kelas: { select: { nama_kelas: true } } },
       }),
       guruIdOverride
-        ? prisma.guru.findFirst({ where: { id: guruIdOverride, tenant_id: tenantId }, select: { id: true, nama_guru: true } })
-        : prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, nama_guru: true } }),
+        ? prisma.guru.findFirst({ where: { id: guruIdOverride, tenant_id: tenantId }, select: { id: true, nama_guru: true, foto: true } })
+        : prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, nama_guru: true, foto: true } }),
     ]);
 
     // ── MODE SISWA ──
@@ -217,7 +217,7 @@ export class ClassroomService {
           kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
           guru_id: guru.id,
           nama_guru: guru.nama_guru,
-          guru_foto: null as string | null,
+          guru_foto: guru.foto || null,
           total_items: courseItems.length,
           total_tasks: tasks.length,
           pending_tasks: 0,
@@ -423,6 +423,20 @@ export class ClassroomService {
       };
     }
 
+    // Tarik foto profil pengirim komentar secara batch (Guru / Siswa) agar PersonPhoto tampil penuh
+    const commentUserIds = Array.from(
+      new Set(items.flatMap((it) => it.Comments.map((c) => c.user_id)).filter(Boolean))
+    );
+    const commentPhotoMap = new Map<string, string | null>();
+    if (commentUserIds.length > 0) {
+      const [gPhotos, sPhotos] = await Promise.all([
+        prisma.guru.findMany({ where: { user_id: { in: commentUserIds } }, select: { user_id: true, foto: true } }),
+        prisma.siswa.findMany({ where: { user_id: { in: commentUserIds } }, select: { user_id: true, foto: true } }),
+      ]);
+      for (const g of gPhotos) if (g.user_id) commentPhotoMap.set(g.user_id, g.foto || null);
+      for (const s of sPhotos) if (s.user_id && !commentPhotoMap.has(s.user_id)) commentPhotoMap.set(s.user_id, s.foto || null);
+    }
+
     const formattedItems = items.map((item) => {
       const subs = item.Submissions as any[];
       return {
@@ -449,6 +463,7 @@ export class ClassroomService {
           id: c.id,
           author_role: c.author_role,
           author_name: c.author_name,
+          author_foto: commentPhotoMap.get(c.user_id) || null,
           isi: c.isi,
           created_at: c.created_at.toISOString(),
         })),

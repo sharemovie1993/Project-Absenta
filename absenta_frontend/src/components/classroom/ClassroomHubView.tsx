@@ -316,9 +316,18 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               <h3 className="text-base sm:text-xl font-black truncate">
                 {stream?.course.nama_mapel || 'Memuat Ruang Kelas...'}
               </h3>
-              <p className="text-xs text-white/90 mt-0.5">
-                Pengampu: {stream?.course.nama_guru || '-'}
-              </p>
+              <div className="flex items-center gap-2 mt-1.5">
+                <PersonPhoto
+                  name={stream?.course.nama_guru}
+                  foto={stream?.course.guru_foto}
+                  variant="circle"
+                  size="sm"
+                  className="border-white/60 w-6 h-6 text-[10px]"
+                />
+                <p className="text-xs text-white/95 font-semibold truncate">
+                  Pengampu: {stream?.course.nama_guru || '-'}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -561,16 +570,25 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     {item.comments.length > 0 && (
                       <div className="space-y-1.5">
                         {item.comments.map((c) => (
-                          <div key={c.id} className="text-[11px] flex items-start gap-1.5">
-                            <span
-                              className={cn(
-                                'font-bold shrink-0',
-                                c.author_role === 'GURU' ? 'text-indigo-600' : 'text-slate-700 dark:text-slate-200'
-                              )}
-                            >
-                              {c.author_name}:
-                            </span>
-                            <span className="text-slate-600 dark:text-slate-300">{c.isi}</span>
+                          <div key={c.id} className="text-[11px] flex items-center gap-2">
+                            <PersonPhoto
+                              name={c.author_name}
+                              foto={c.author_foto}
+                              variant="circle"
+                              size="sm"
+                              className="w-6 h-6 text-[10px]"
+                            />
+                            <div className="min-w-0">
+                              <span
+                                className={cn(
+                                  'font-bold mr-1.5',
+                                  c.author_role === 'GURU' ? 'text-indigo-600' : 'text-slate-700 dark:text-slate-200'
+                                )}
+                              >
+                                {c.author_name}
+                              </span>
+                              <span className="text-slate-600 dark:text-slate-300">{c.isi}</span>
+                            </div>
                           </div>
                         ))}
                       </div>
