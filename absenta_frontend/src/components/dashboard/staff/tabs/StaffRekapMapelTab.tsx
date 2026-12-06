@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect, lazy, Suspense } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { 
   BookOpen, 
@@ -77,6 +77,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
   filterNonce,
 }) => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [trackingTarget, setTrackingTarget] = useState<{ siswaId: string; siswaNama?: string } | null>(null);
 
   // Filter States
@@ -135,6 +136,29 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
   });
 
   const myGuruId = (user?.guru_profile as any)?.id || (user as any)?.guru_id || myGuruData?.id;
+
+  // 1b. Progres Backfill 1 Semester Guru (Share cache dengan Beranda Guru -> 0 request ganda)
+  const { data: myBackfillProgressRes } = useQuery({
+    queryKey: ['kbm-backfill-progress', 'mine', myGuruId || ''],
+    queryFn: () => attendanceStagingApi.getKbmBackfillProgress({ mine_only: true }),
+    enabled: !!myGuruId,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const currentPairMissingSessions = useMemo(() => {
+    const teacher = myBackfillProgressRes?.data?.teachers?.[0];
+    if (!teacher) return 0;
+    if (kelasId && mapelId) {
+      const matched = teacher.assignments.find(
+        (a) => a.kelas_id === kelasId && a.mapel_id === mapelId
+      );
+      if (matched) return matched.missing_sessions;
+    }
+    return teacher.missing_sessions;
+  }, [myBackfillProgressRes, kelasId, mapelId]);
+
+  const isBackfillUrgent = isBackfillGuardEnabled && currentPairMissingSessions > 0;
+  const isBackfillComplete = isBackfillGuardEnabled && Boolean(myBackfillProgressRes?.data?.teachers?.[0]) && currentPairMissingSessions === 0;
 
   // 2. Dropdown Tahun Pelajaran & Master
   const dropdownsQuery = useQuery({
@@ -775,19 +799,39 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
                 variant="outline"
                 size="sm"
                 title={
-                  isBackfillGuardEnabled
-                    ? 'Input Backfill Kehadiran KBM 1 Semester (Metode Pengecualian Non-Hadir)'
+                  isBackfillUrgent
+                    ? `Urgent: Masih kurang ${currentPairMissingSessions} sesi kehadiran pada semester ini. Klik untuk melengkapi Backfill.`
+                    : isBackfillGuardEnabled
+                    ? 'Rekap Backfill Kehadiran KBM 1 Semester (Sudah Tuntas)'
                     : 'Izin Backfill sedang dikunci Admin (Klik untuk mengatur toggle)'
                 }
                 className={cn(
-                  'h-7.5 rounded-lg font-semibold text-xs px-2.5 shadow-2xs cursor-pointer',
-                  isBackfillGuardEnabled
-                    ? 'border-indigo-200 dark:border-indigo-800/80 text-indigo-700 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40'
-                    : 'border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/70'
+                  'relative h-7.5 rounded-lg text-xs px-2.5 cursor-pointer transition-all',
+                  isBackfillUrgent
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 font-extrabold shadow-md shadow-amber-500/40 ring-2 ring-amber-400/60 animate-pulse'
+                    : isBackfillComplete
+                    ? 'border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 hover:bg-emerald-100/80 font-semibold shadow-2xs'
+                    : isBackfillGuardEnabled
+                    ? 'border-indigo-200 dark:border-indigo-800/80 text-indigo-700 dark:text-indigo-300 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 font-semibold shadow-2xs'
+                    : 'border-amber-200 dark:border-amber-800/70 text-amber-700 dark:text-amber-300 bg-amber-50/60 dark:bg-amber-950/20 hover:bg-amber-100/70 font-semibold shadow-2xs'
                 )}
               >
-                <History className="w-3.5 h-3.5 mr-1" />
-                <span>Backfill Semester</span>
+                {isBackfillUrgent && (
+                  <span className="relative flex h-2 w-2 mr-1.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-90" />
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+                  </span>
+                )}
+                {isBackfillComplete ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <History className="w-3.5 h-3.5 mr-1" />
+                )}
+                <span>
+                  {isBackfillUrgent
+                    ? `Backfill Semester (-${currentPairMissingSessions})`
+                    : 'Backfill Semester'}
+                </span>
               </Button>
             )}
             <Button
@@ -1051,6 +1095,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
           onSuccess={() => {
             rekapQuery.refetch();
             semesterRekapQuery.refetch();
+            queryClient.invalidateQueries({ queryKey: ['kbm-backfill-progress'] });
           }}
         />
       )}
