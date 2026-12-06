@@ -15,6 +15,7 @@ export interface ClassroomTaskPreset {
   emoji: string;
   label: string;
   wajibKumpul: boolean;
+  defaultTitle: string;
   titlePlaceholder: string;
   instructionTemplate: string;
 }
@@ -70,6 +71,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '🎬',
     label: 'Buat Video / Vlog',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Video Praktik',
     titlePlaceholder: 'Contoh: Video Praktik / Presentasi Singkat (2–3 Menit)',
     instructionTemplate: [
       '🎯 Tujuan: Buat video praktik/presentasi sesuai topik materi.',
@@ -83,6 +85,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '✍️',
     label: 'Menulis / Merangkum',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Menulis & Merangkum Materi',
     titlePlaceholder: 'Contoh: Rangkuman Materi Bab 2 / Esai Reflektif',
     instructionTemplate: [
       '🎯 Tujuan: Tuliskan rangkuman atau esai berdasarkan materi yang dipelajari.',
@@ -96,6 +99,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '🎨',
     label: 'Menggambar / Desain',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Menggambar / Desain',
     titlePlaceholder: 'Contoh: Sketsa Gambar Teknik / Poster / Mind Map',
     instructionTemplate: [
       '🎯 Tujuan: Buat karya gambar, sketsa, peta konsep, atau desain grafis sesuai tema.',
@@ -109,6 +113,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '📄',
     label: 'Laporan Praktik / LKPD',
     wajibKumpul: true,
+    defaultTitle: 'Laporan Praktik / LKPD',
     titlePlaceholder: 'Contoh: Laporan Praktikum Bengkel / Lab Pertemuan 4',
     instructionTemplate: [
       '🎯 Tujuan: Susun laporan hasil kegiatan praktik / pengerjaan LKPD.',
@@ -122,6 +127,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '📊',
     label: 'Slide Presentasi',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Slide Presentasi',
     titlePlaceholder: 'Contoh: Slide Presentasi Kelompok (Canva / PowerPoint)',
     instructionTemplate: [
       '🎯 Tujuan: Buat bahan presentasi yang ringkas dan menarik (5–8 slide).',
@@ -135,6 +141,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '🎧',
     label: 'Rekaman Audio / Speaking',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Rekaman Audio / Speaking',
     titlePlaceholder: 'Contoh: Rekaman Speaking / Membaca Teks / Podcast',
     instructionTemplate: [
       '🎯 Tujuan: Rekam suara Anda sesuai naskah atau topik yang ditugaskan.',
@@ -148,6 +155,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '💻',
     label: 'Projek / Portofolio',
     wajibKumpul: true,
+    defaultTitle: 'Tugas Projek / Portofolio',
     titlePlaceholder: 'Contoh: Projek Mini Aplikasi / Produk Kreatif',
     instructionTemplate: [
       '🎯 Tujuan: Selesaikan projek mandiri/kelompok sesuai spesifikasi yang diberikan.',
@@ -161,6 +169,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '📝',
     label: 'Latihan Pilihan Ganda (PG)',
     wajibKumpul: true,
+    defaultTitle: 'Latihan Pilihan Ganda (PG)',
     titlePlaceholder: 'Contoh: Latihan Pemahaman Teks Bab 1 (Pilihan Ganda)',
     instructionTemplate: [
       '📖 Bacalah uraian teks dan amati gambar di bawah ini dengan saksama, lalu pilih jawaban yang paling tepat pada setiap soal Pilihan Ganda.',
@@ -172,6 +181,7 @@ const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
     emoji: '📖',
     label: 'Membaca & Memahami',
     wajibKumpul: false,
+    defaultTitle: 'Tugas Membaca & Memahami Materi',
     titlePlaceholder: 'Contoh: Baca Modul Bab 1 Sebelum Pertemuan Berikutnya',
     instructionTemplate: [
       '🎯 Tujuan: Pelajari dan pahami materi pada modul/lampiran sebelum sesi kelas berikutnya.',
@@ -322,6 +332,18 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
       addEmptyQuizQuestion();
     }
     setWajibKumpul(preset.wajibKumpul);
+    setJudul((curr) => {
+      const trimmed = curr.trim();
+      const prevAutoPrefix = prevPreset ? `${prevPreset.defaultTitle}` : '';
+      const wasPrevAuto =
+        Boolean(prevPreset) &&
+        (trimmed === `${prevAutoPrefix} — ${mapelNama}` ||
+          (prevPreset!.id === 'video' && trimmed.startsWith('Tugas Video ') && trimmed.endsWith(`— ${mapelNama}`)));
+      if (!trimmed || wasPrevAuto) {
+        return `${preset.defaultTitle} — ${mapelNama}`;
+      }
+      return curr;
+    });
     setDeskripsi((curr) => {
       const trimmed = curr.trim();
       const wasPrevPreset = prevPreset && (
@@ -337,6 +359,15 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
 
   const handleSelectVideoPlatform = (variant: VideoPlatformVariant) => {
     setVideoPlatformId(variant.id);
+    setJudul((curr) => {
+      const trimmed = curr.trim();
+      if (!trimmed || (trimmed.startsWith('Tugas Video ') && trimmed.endsWith(`— ${mapelNama}`))) {
+        return variant.id === 'all'
+          ? `Tugas Video Praktik — ${mapelNama}`
+          : `Tugas Video ${variant.label} — ${mapelNama}`;
+      }
+      return curr;
+    });
     setDeskripsi((curr) => {
       if (!curr.trim()) {
         const base = CLASSROOM_TASK_PRESETS[0].instructionTemplate;
