@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Image as ImageIcon, Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   classroomApi,
@@ -336,19 +336,48 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
-      toast.error('Upload file video langsung tidak diperbolehkan. Silakan unggah ke YouTube, TikTok, Instagram, Facebook, atau Google Drive lalu tempel tautannya.');
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const remainingSlots = Math.max(0, 8 - lampiran.length);
+    if (remainingSlots === 0) {
+      toast.error('Maksimal 8 lampiran per kiriman Classroom.');
       e.target.value = '';
       return;
     }
+
+    const validFiles: File[] = [];
+    for (const file of files) {
+      if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
+        toast.error(`"${file.name}" ditolak — upload file video langsung tidak diperbolehkan. Gunakan link YouTube/TikTok/IG/FB/Drive.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    const toUpload = validFiles.slice(0, remainingSlots);
+    if (validFiles.length > remainingSlots) {
+      toast.error(`Hanya ${remainingSlots} berkas pertama yang diunggah (maksimal 8 lampiran).`);
+    }
+    if (toUpload.length === 0) {
+      e.target.value = '';
+      return;
+    }
+
     try {
       setUploading(true);
-      const res = await classroomApi.uploadFile(file);
-      if (res?.data) {
-        setLampiran((prev) => [...prev, res.data]);
-        toast.success(`Berkas "${res.data.nama}" siap dilampirkan.`);
+      const uploaded: ClassroomAttachment[] = [];
+      for (const file of toUpload) {
+        const res = await classroomApi.uploadFile(file);
+        if (res?.data) uploaded.push(res.data);
+      }
+      if (uploaded.length > 0) {
+        setLampiran((prev) => [...prev, ...uploaded]);
+        toast.success(
+          uploaded.length === 1
+            ? `Berkas "${uploaded[0].nama}" siap dilampirkan.`
+            : `${uploaded.length} foto/berkas berhasil diunggah & siap dilampirkan.`
+        );
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Gagal mengunggah berkas.');
@@ -677,23 +706,38 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
             </div>
           )}
 
-          {/* Lampiran File & Link */}
+          {/* Lampiran Foto (Multi), File & Link */}
           <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                Lampiran (File maks 10MB atau Link Drive/YouTube)
+                Lampiran (Foto Slide/Catatan, File maks 10MB, atau Link)
               </span>
-              <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                <Upload className="w-3 h-3" />
-                {uploading ? 'Mengunggah...' : 'Unggah File'}
-                <input
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                  disabled={uploading}
-                />
-              </label>
+              <div className="flex items-center gap-1.5">
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                  <ImageIcon className="w-3 h-3" />
+                  {uploading ? 'Mengunggah...' : 'Unggah Foto (Multi)'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="hidden"
+                    onChange={handleFileUpload}
+                    disabled={uploading}
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <Upload className="w-3 h-3" />
+                  {uploading ? 'Mengunggah...' : 'Unggah File'}
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                    multiple
+                    className="hidden"
+                    onChange={handleFileUpload}
+                    disabled={uploading}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -721,25 +765,55 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
             </div>
 
             {lampiran.length > 0 && (
-              <div className="space-y-1">
-                {lampiran.map((att, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
-                  >
-                    <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
-                      {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3 text-indigo-500" /> : <Link2 className="w-3 h-3 text-emerald-500" />}
-                      <span className="truncate">{att.nama}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-rose-500 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+              <div className="space-y-2">
+                {/* Grid Pratinjau Foto yang Dilampirkan */}
+                {lampiran.some((a) => a.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(a.url.split('?')[0])) && (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {lampiran.map((att, idx) => {
+                      const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                      if (!isImg) return null;
+                      return (
+                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-square bg-slate-100 dark:bg-slate-800">
+                          <img src={att.url} alt={att.nama} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
+                            className="absolute top-1 right-1 p-1 rounded-full bg-rose-600/90 text-white opacity-90 hover:opacity-100 cursor-pointer shadow-xs"
+                            title="Hapus foto"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
-                ))}
+                )}
+
+                {/* Daftar Non-Foto (PDF / Office / Perangkat Ajar / Link) */}
+                <div className="space-y-1">
+                  {lampiran.map((att, idx) => {
+                    const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                    if (isImg) return null;
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
+                      >
+                        <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-700 dark:text-slate-200">
+                          {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3 text-indigo-500" /> : <Link2 className="w-3 h-3 text-emerald-500" />}
+                          <span className="truncate">{att.nama}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setLampiran((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-rose-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

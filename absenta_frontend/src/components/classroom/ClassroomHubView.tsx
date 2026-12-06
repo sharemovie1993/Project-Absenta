@@ -235,19 +235,45 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   };
 
   const handleStudentFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
-      toast.error('Upload file video langsung tidak diperbolehkan. Unggah video ke TikTok, YouTube, Instagram, Facebook, atau Google Drive lalu tempel linknya.');
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const remainingSlots = Math.max(0, 8 - answerAttachments.length);
+    if (remainingSlots === 0) {
+      toast.error('Maksimal 8 lampiran jawaban.');
       e.target.value = '';
       return;
     }
+
+    const validFiles: File[] = [];
+    for (const file of files) {
+      if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
+        toast.error(`"${file.name}" ditolak — upload file video langsung tidak diperbolehkan. Unggah ke TikTok/YouTube/IG/FB/Drive lalu tempel linknya.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+
+    const toUpload = validFiles.slice(0, remainingSlots);
+    if (toUpload.length === 0) {
+      e.target.value = '';
+      return;
+    }
+
     try {
       setUploadingFile(true);
-      const res = await classroomApi.uploadFile(file);
-      if (res?.data) {
-        setAnswerAttachments((prev) => [...prev, res.data]);
-        toast.success(`Berkas "${res.data.nama}" terunggah.`);
+      const uploaded: ClassroomAttachment[] = [];
+      for (const file of toUpload) {
+        const res = await classroomApi.uploadFile(file);
+        if (res?.data) uploaded.push(res.data);
+      }
+      if (uploaded.length > 0) {
+        setAnswerAttachments((prev) => [...prev, ...uploaded]);
+        toast.success(
+          uploaded.length === 1
+            ? `Berkas "${uploaded[0].nama}" terunggah.`
+            : `${uploaded.length} foto/berkas jawaban terunggah.`
+        );
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Gagal mengunggah berkas.');
@@ -773,41 +799,76 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                   )}
 
                   {(item.lampiran.length > 0 || item.perangkat_ajar_id) && (
-                    <div className="flex flex-wrap gap-2">
-                      {item.perangkat_ajar_id && !item.lampiran.some((a) => a.tipe === 'PERANGKAT_AJAR') && (
-                        <button
-                          type="button"
-                          onClick={() => setReaderModal({ isOpen: true, perangkatId: item.perangkat_ajar_id! })}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          <span>Buka Live Preview Modul</span>
-                        </button>
+                    <div className="space-y-2">
+                      {/* Galeri Foto Lampiran (Slide / Catatan Papan Tulis) — Klik untuk Live Preview */}
+                      {item.lampiran.some((a) => a.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(a.url.split('?')[0])) && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                          {item.lampiran.map((att, i) => {
+                            const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                            if (!isImg) return null;
+                            return (
+                              <button
+                                key={`img-${i}`}
+                                type="button"
+                                onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id)}
+                                className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-[4/3] bg-slate-100 dark:bg-slate-800 cursor-pointer"
+                                title={`Pratinjau ${att.nama}`}
+                              >
+                                <img
+                                  src={att.url}
+                                  alt={att.nama}
+                                  loading="lazy"
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-900/70 text-white text-[9px] font-bold inline-flex items-center gap-0.5">
+                                  <Eye className="w-2.5 h-2.5" /> Lihat
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
-                      {item.lampiran.map((att, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
-                        >
-                          {att.tipe === 'PERANGKAT_AJAR' ? (
-                            <Eye className="w-3 h-3 text-emerald-600" />
-                          ) : att.tipe === 'FILE' ? (
-                            <Paperclip className="w-3 h-3" />
-                          ) : (
-                            <Link2 className="w-3 h-3" />
-                          )}
-                          <span className="truncate max-w-[200px]">{att.nama}</span>
-                          {att.tipe === 'PERANGKAT_AJAR' ? (
-                            <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black">
-                              PREVIEW
-                            </span>
-                          ) : (
-                            <ExternalLink className="w-3 h-3 opacity-60" />
-                          )}
-                        </button>
-                      ))}
+
+                      <div className="flex flex-wrap gap-2">
+                        {item.perangkat_ajar_id && !item.lampiran.some((a) => a.tipe === 'PERANGKAT_AJAR') && (
+                          <button
+                            type="button"
+                            onClick={() => setReaderModal({ isOpen: true, perangkatId: item.perangkat_ajar_id! })}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Buka Live Preview Modul</span>
+                          </button>
+                        )}
+                        {item.lampiran.map((att, i) => {
+                          const isImg = att.tipe === 'FILE' && /\.(png|jpe?g|webp|gif)$/i.test(att.url.split('?')[0]);
+                          if (isImg) return null;
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                            >
+                              {att.tipe === 'PERANGKAT_AJAR' ? (
+                                <Eye className="w-3 h-3 text-emerald-600" />
+                              ) : att.tipe === 'FILE' ? (
+                                <Paperclip className="w-3 h-3" />
+                              ) : (
+                                <Link2 className="w-3 h-3" />
+                              )}
+                              <span className="truncate max-w-[200px]">{att.nama}</span>
+                              {att.tipe === 'PERANGKAT_AJAR' ? (
+                                <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black">
+                                  PREVIEW
+                                </span>
+                              ) : (
+                                <ExternalLink className="w-3 h-3 opacity-60" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
 
@@ -835,6 +896,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           <input
                             type="file"
                             accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                            multiple
                             className="hidden"
                             onChange={handleStudentFileUpload}
                             disabled={uploadingFile}
