@@ -19,6 +19,8 @@ export type SchoolPhaseCode =
 
 export interface SchoolPhasePayload {
   date: string;
+  timezone?: string;
+  timezone_label?: string;
   day_name: string;
   formatted_date: string;
   primary_phase: SchoolPhaseCode;

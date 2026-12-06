@@ -16,6 +16,7 @@ export interface HolisticFilterParams {
   kelasId?: string;
   allowedKelasIds?: string[] | null;
   gerbangEnabled?: boolean;
+  timezone?: string;
 }
 
 export interface PeriodSummaryRaw {
@@ -66,7 +67,8 @@ export interface DayRiskRaw {
  * Memastikan kelas yang sedang PKL (misal Kelas XII), periode NON_KBM, atau hari libur resmi
  * TIDAK pernah dihitung sebagai Alpa Siswa maupun Jam Kosong Guru di Analitik Holistik.
  */
-function buildOperationalExclusionSql() {
+function buildOperationalExclusionSql(timezone: string = 'Asia/Jakarta') {
+  const tz = timezone || 'Asia/Jakarta';
   return Prisma.sql`NOT (
     s.jenis_kegiatan = 'KBM'
     AND (
@@ -76,8 +78,8 @@ function buildOperationalExclusionSql() {
         WHERE p.tenant_id = s.tenant_id
           AND p.aktif = true
           AND p.tipe IN ('PKL', 'NON_KBM')
-          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
-          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
+          AND (s.tanggal AT TIME ZONE ${tz})::date >= p.tanggal_mulai
+          AND (s.tanggal AT TIME ZONE ${tz})::date <= p.tanggal_selesai
           AND (p.target_semua_kelas = true OR s.kelas_id = ANY(p.target_kelas_ids))
       )
       OR EXISTS (
@@ -85,20 +87,21 @@ function buildOperationalExclusionSql() {
         FROM "KalenderAkademik" ka
         WHERE ka.tenant_id = s.tenant_id
           AND ka.jenis ILIKE '%LIBUR%'
-          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= ka.tanggal_mulai
-          AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= ka.tanggal_selesai
+          AND (s.tanggal AT TIME ZONE ${tz})::date >= ka.tanggal_mulai
+          AND (s.tanggal AT TIME ZONE ${tz})::date <= ka.tanggal_selesai
       )
     )
   )`;
 }
 
 function buildStudentWhereSql(f: HolisticFilterParams) {
+  const tz = f.timezone || 'Asia/Jakarta';
   const clauses: Prisma.Sql[] = [
     Prisma.sql`a.tenant_id = ${f.tenantId}`,
     Prisma.sql`s.tanggal >= ${f.startDate}`,
     Prisma.sql`s.tanggal <= ${f.endDate}`,
     Prisma.sql`s.status <> 'MENDATANG'`,
-    buildOperationalExclusionSql(),
+    buildOperationalExclusionSql(tz),
   ];
   if (f.kelasId) {
     clauses.push(Prisma.sql`COALESCE(a.kelas_id_snapshot, st.kelas_id) = ${f.kelasId}`);
@@ -210,7 +213,7 @@ export class HolisticAnalyticsRepository {
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT DISTINCT
           a.siswa_id,
-          TO_CHAR(s.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS tgl
+          TO_CHAR(s.tanggal AT TIME ZONE ${f.timezone || 'Asia/Jakarta'}, 'YYYY-MM-DD') AS tgl
         FROM "AbsenSiswa" a
         INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
@@ -267,13 +270,14 @@ export class HolisticAnalyticsRepository {
     byMapel: MapelRiskRaw[];
     byDay: DayRiskRaw[];
   }> {
+    const tz = f.timezone || 'Asia/Jakarta';
     const whereSql = buildStudentWhereSql(f);
     const truncExpr =
       granularity === 'month'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', s.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM')`
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', s.tanggal AT TIME ZONE ${tz}), 'YYYY-MM')`
         : granularity === 'week'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', s.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD')`
-        : Prisma.sql`TO_CHAR(s.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', s.tanggal AT TIME ZONE ${tz}), 'YYYY-MM-DD')`
+        : Prisma.sql`TO_CHAR(s.tanggal AT TIME ZONE ${tz}, 'YYYY-MM-DD')`;
 
     const [trendRows, kelasRows, jurusanRows, mapelRows, dayRows] = await Promise.all([
       prisma.$queryRaw<any[]>(Prisma.sql`
@@ -350,7 +354,7 @@ export class HolisticAnalyticsRepository {
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT
-          EXTRACT(DOW FROM (s.tanggal AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_week,
+          EXTRACT(DOW FROM (s.tanggal AT TIME ZONE ${tz}))::int AS day_of_week,
           COUNT(*)::int AS total_records,
           COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_count,
           COUNT(*) FILTER (WHERE a.status NOT IN ('HADIR', 'TERLAMBAT'))::int AS non_hadir_count
@@ -433,7 +437,8 @@ export class HolisticAnalyticsRepository {
         ? Prisma.sql`AND k.jurusan_id = ${f.jurusanId}`
         : Prisma.empty;
 
-    const opExclusionSql = buildOperationalExclusionSql();
+    const tz = f.timezone || 'Asia/Jakarta';
+    const opExclusionSql = buildOperationalExclusionSql(tz);
 
     // SSOT CTE untuk Sesi KBM Guru Efektif:
     // - Dimulai dari "SesiAbsensi" (bukan hanya AbsenGuru) agar guru yang tidak membuka sesi tetap terdeteksi jujur.
@@ -473,8 +478,8 @@ export class HolisticAnalyticsRepository {
           WHERE p.tenant_id = s.tenant_id
             AND p.guru_id = COALESCE(s.guru_pelaksana_id, s.guru_id)
             AND p.status = 'DISETUJUI'
-            AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date >= p.tanggal_mulai
-            AND (s.tanggal AT TIME ZONE 'Asia/Jakarta')::date <= p.tanggal_selesai
+            AND (s.tanggal AT TIME ZONE ${tz})::date >= p.tanggal_mulai
+            AND (s.tanggal AT TIME ZONE ${tz})::date <= p.tanggal_selesai
           LIMIT 1
         ) izin ON true
         LEFT JOIN "Kelas" k ON k.id = s.kelas_id
@@ -491,10 +496,10 @@ export class HolisticAnalyticsRepository {
 
     const truncEffExpr =
       granularity === 'month'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', es.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM')`
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('month', es.tanggal AT TIME ZONE ${tz}), 'YYYY-MM')`
         : granularity === 'week'
-        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', es.tanggal AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM-DD')`
-        : Prisma.sql`TO_CHAR(es.tanggal AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')`;
+        ? Prisma.sql`TO_CHAR(DATE_TRUNC('week', es.tanggal AT TIME ZONE ${tz}), 'YYYY-MM-DD')`
+        : Prisma.sql`TO_CHAR(es.tanggal AT TIME ZONE ${tz}, 'YYYY-MM-DD')`;
 
     const [agRows, gerbangRows, impactRows, trendRows, dayRows] = await Promise.all([
       prisma.$queryRaw<any[]>(Prisma.sql`
@@ -564,7 +569,7 @@ export class HolisticAnalyticsRepository {
       prisma.$queryRaw<any[]>(Prisma.sql`
         ${effectiveSessionsCte}
         SELECT
-          EXTRACT(DOW FROM (es.tanggal AT TIME ZONE 'Asia/Jakarta'))::int AS day_of_week,
+          EXTRACT(DOW FROM (es.tanggal AT TIME ZONE ${tz}))::int AS day_of_week,
           COUNT(*)::int AS total_records,
           COUNT(*) FILTER (WHERE es.resolved_status = 'ALPA')::int AS alpa_count,
           COUNT(*) FILTER (WHERE es.resolved_status <> 'HADIR')::int AS non_hadir_count

@@ -147,3 +147,61 @@ export function getTenantDayRange(dateStr: string, timezone?: string | null): { 
   const { startUTC, endUTC } = getTenantDayRangeUTC(dateStr, timezone);
   return { startOfDay: startUTC, endOfDay: endUTC };
 }
+
+/**
+ * Formats a Date into YYYY-MM-DD in tenant local timezone (WIB/WITA/WIT/dll.).
+ */
+export function formatDateInTenantTimezone(dt: Date | string, timezone?: string | null): string {
+  const d = typeof dt === 'string' ? new Date(dt) : dt;
+  const tz = String(timezone || PLATFORM_TIMEZONE).trim();
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    const offsetMs = getDynamicOffsetHours(tz) * 3600 * 1000;
+    return new Date(d.getTime() + offsetMs).toISOString().slice(0, 10);
+  }
+}
+
+/**
+ * Returns today's date string (YYYY-MM-DD) & day-of-week (0=Minggu..6=Sabtu) in tenant local timezone.
+ */
+export function getTenantNowParts(timezone?: string | null): {
+  dateStr: string;
+  dayOfWeek: number;
+  timezone: string;
+  offsetStr: string;
+  tzLabel: string;
+} {
+  const tz = String(timezone || PLATFORM_TIMEZONE).trim();
+  const dateStr = formatDateInTenantTimezone(new Date(), tz);
+  const dayOfWeek = new Date(`${dateStr}T00:00:00.000Z`).getUTCDay();
+  return {
+    dateStr,
+    dayOfWeek,
+    timezone: tz,
+    offsetStr: getTenantOffsetString(tz),
+    tzLabel: getTimezoneLabel(tz),
+  };
+}
+
+/**
+ * Parses a local date string (YYYY-MM-DD) and HH:mm time in tenant local timezone into a UTC Date.
+ */
+export function parseTimeOnDateInTimezone(
+  dateStr: string,
+  hhmm: string,
+  timezone?: string | null
+): Date {
+  const [h, m] = String(hhmm || '07:00')
+    .split(':')
+    .map((v) => Number(v) || 0);
+  const hh = String(Math.min(23, Math.max(0, h))).padStart(2, '0');
+  const mm = String(Math.min(59, Math.max(0, m))).padStart(2, '0');
+  const offsetStr = getTenantOffsetString(timezone);
+  return new Date(`${dateStr.slice(0, 10)}T${hh}:${mm}:00${offsetStr}`);
+}

@@ -1,5 +1,6 @@
 import { cacheService } from '@/utils/cache.service';
 import { prisma } from '@/utils/prisma';
+import { getTenantTimezone } from '@/utils/timezone.utils';
 import type { DataScope } from '@/types/fastify';
 import {
   type AnalyticsScope,
@@ -47,6 +48,7 @@ export class DashboardHolisticAnalyticsService {
         ? dataScope.kelasIds
         : null;
 
+    const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
     const cacheKey = `dashboard:holistic:student:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
@@ -61,6 +63,7 @@ export class DashboardHolisticAnalyticsService {
           jurusanId,
           kelasId,
           allowedKelasIds,
+          timezone: tenantTz,
         };
         const prevFilter = {
           ...baseFilter,
@@ -184,10 +187,13 @@ export class DashboardHolisticAnalyticsService {
         ? dataScope.kelasIds
         : null;
 
-    const tenantRow = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: { gerbang_enabled: true },
-    });
+    const [tenantRow, tenantTz] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { gerbang_enabled: true },
+      }),
+      getTenantTimezone(tenantId),
+    ]);
     const gerbangEnabled = tenantRow?.gerbang_enabled !== false;
 
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
@@ -203,6 +209,7 @@ export class DashboardHolisticAnalyticsService {
           jurusanId,
           allowedKelasIds,
           gerbangEnabled,
+          timezone: tenantTz,
         };
         const prevFilter = {
           ...baseFilter,

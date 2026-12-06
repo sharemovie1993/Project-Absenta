@@ -129,8 +129,20 @@ function addDaysToIso(isoDate: string, daysToAdd: number): string {
   return base.toISOString().slice(0, 10);
 }
 
-function getTodayWibIso(): string {
-  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+function getTodayLocalIso(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
 }
 
 export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProps> = React.memo(({
@@ -233,7 +245,7 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
       setNama(preset.nama);
       setKeterangan(preset.keterangan);
 
-      const todayIso = getTodayWibIso();
+      const todayIso = getTodayLocalIso();
       setTanggalMulai(todayIso);
       setTanggalSelesai(addDaysToIso(todayIso, Math.max(0, preset.defaultDays - 1)));
 

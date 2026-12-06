@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
 
 export type SchoolPhaseCode =
   | 'LIBUR_RESMI'
@@ -16,7 +17,9 @@ export type SchoolPhaseCode =
   | 'NORMAL_KBM';
 
 export interface SchoolPhasePayload {
-  date: string; // YYYY-MM-DD (WIB)
+  date: string; // YYYY-MM-DD (Tenant local timezone)
+  timezone: string;
+  timezone_label: string;
   day_name: string;
   formatted_date: string;
   primary_phase: SchoolPhaseCode;
@@ -86,9 +89,10 @@ export class SchoolPhaseService {
    * dan hari efektif sekolah (tenant.hari_sekolah).
    */
   static async getActivePhase(tenantId: string): Promise<SchoolPhasePayload> {
-    const nowWib = new Date(Date.now() + 7 * 3600 * 1000);
-    const todayStr = nowWib.toISOString().slice(0, 10);
-    const dow = nowWib.getUTCDay();
+    const tenantTz = await getTenantTimezone(tenantId);
+    const nowParts = getTenantNowParts(tenantTz);
+    const todayStr = nowParts.dateStr;
+    const dow = nowParts.dayOfWeek;
     const todayHari = HARI_UPPER_BY_DOW[dow] || 'SENIN';
     const dayName = HARI_DISPLAY_BY_DOW[dow] || 'Senin';
     const formattedDate = formatDateId(todayStr, dow);
@@ -215,6 +219,8 @@ export class SchoolPhaseService {
 
       return {
         date: todayStr,
+        timezone: nowParts.timezone,
+        timezone_label: nowParts.tzLabel,
         day_name: dayName,
         formatted_date: formattedDate,
         primary_phase: 'LIBUR_RESMI',
@@ -251,6 +257,8 @@ export class SchoolPhaseService {
 
       return {
         date: todayStr,
+        timezone: nowParts.timezone,
+        timezone_label: nowParts.tzLabel,
         day_name: dayName,
         formatted_date: formattedDate,
         primary_phase: 'RAMADHAN',
@@ -275,6 +283,8 @@ export class SchoolPhaseService {
 
       return {
         date: todayStr,
+        timezone: nowParts.timezone,
+        timezone_label: nowParts.tzLabel,
         day_name: dayName,
         formatted_date: formattedDate,
         primary_phase: 'WEEKEND',
@@ -299,6 +309,8 @@ export class SchoolPhaseService {
 
       return {
         date: todayStr,
+        timezone: nowParts.timezone,
+        timezone_label: nowParts.tzLabel,
         day_name: dayName,
         formatted_date: formattedDate,
         primary_phase: code,
@@ -325,6 +337,8 @@ export class SchoolPhaseService {
       const kelompok = blokPeriod.kelompok_aktif ? String(blokPeriod.kelompok_aktif).toUpperCase() : '';
       return {
         date: todayStr,
+        timezone: nowParts.timezone,
+        timezone_label: nowParts.tzLabel,
         day_name: dayName,
         formatted_date: formattedDate,
         primary_phase: 'KBM_BLOK',
@@ -347,6 +361,8 @@ export class SchoolPhaseService {
     // 6. DEFAULT: HARI KBM REGULER
     return {
       date: todayStr,
+      timezone: nowParts.timezone,
+      timezone_label: nowParts.tzLabel,
       day_name: dayName,
       formatted_date: formattedDate,
       primary_phase: 'NORMAL_KBM',

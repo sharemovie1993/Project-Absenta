@@ -4,6 +4,12 @@ import { AttendanceStagingService } from './attendance-staging.service';
 import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import {
+  getTenantTimezone,
+  formatDateInTenantTimezone,
+  getTenantNowParts,
+  parseTimeOnDateInTimezone,
+} from '@/utils/timezone.utils';
 import type { Hari } from '@prisma/client';
 
 const JS_DAY_TO_HARI: Hari[] = [
@@ -94,15 +100,6 @@ async function resolveActorGuruId(tenantId: string, user: any): Promise<string |
     select: { id: true },
   });
   return guru?.id || null;
-}
-
-function parseTimeOnDateWib(dateStr: string, hhmm: string): Date {
-  const [h, m] = String(hhmm || '07:00')
-    .split(':')
-    .map((v) => Number(v) || 0);
-  const hh = String(Math.min(23, Math.max(0, h))).padStart(2, '0');
-  const mm = String(Math.min(59, Math.max(0, m))).padStart(2, '0');
-  return new Date(`${dateStr}T${hh}:${mm}:00+07:00`);
 }
 
 export class KbmManualBackfillService {
@@ -241,9 +238,10 @@ export class KbmManualBackfillService {
       throw new Error('Rentang tanggal maksimal 210 hari (1 semester).');
     }
 
-    const [activeTp, activeSem] = await Promise.all([
+    const [activeTp, activeSem, tenantTz] = await Promise.all([
       prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
       prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true } }),
+      getTenantTimezone(tenantId),
     ]);
 
     const isPrivileged = isPrivilegedBackfillRole(user);
@@ -337,14 +335,14 @@ export class KbmManualBackfillService {
     const existingByDate = new Map<string, string>();
     const existingExceptions: KbmManualBackfillException[] = [];
     for (const s of existingSessions) {
-      const wibDate = new Date(s.tanggal.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
-      if (!existingByDate.has(wibDate)) {
-        existingByDate.set(wibDate, s.id);
+      const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
+      if (!existingByDate.has(localDate)) {
+        existingByDate.set(localDate, s.id);
         for (const a of s.AbsenSiswa || []) {
           const st = String(a.status || '').toUpperCase();
           if (a.siswa_id && (st === 'SAKIT' || st === 'IZIN' || st === 'ALPA' || st === 'DISPEN')) {
             existingExceptions.push({
-              tanggal: wibDate,
+              tanggal: localDate,
               siswa_id: a.siswa_id,
               status: st,
             });
@@ -576,16 +574,17 @@ export class KbmManualBackfillService {
       },
     });
 
+    const tenantTz = await getTenantTimezone(tenantId);
     const existingSesiByDate = new Map<
       string,
       { id: string; absenRows: Array<{ id: string; siswa_id: string | null; status: string }> }
     >();
     for (const s of prefetchedSessions) {
-      const wibDate = new Date(s.tanggal.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
-      const cur = existingSesiByDate.get(wibDate);
+      const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
+      const cur = existingSesiByDate.get(localDate);
       // Prioritaskan sesi yang sudah memiliki AbsenSiswa bila ada lebih dari satu
       if (!cur || (cur.absenRows.length === 0 && s.AbsenSiswa.length > 0)) {
-        existingSesiByDate.set(wibDate, { id: s.id, absenRows: s.AbsenSiswa });
+        existingSesiByDate.set(localDate, { id: s.id, absenRows: s.AbsenSiswa });
       }
     }
 
@@ -629,8 +628,8 @@ export class KbmManualBackfillService {
 
       const hari = JS_DAY_TO_HARI[new Date(`${dateStr}T00:00:00.000Z`).getUTCDay()];
       const sched = dayScheduleMap.get(hari) || jadwals[0] || null;
-      const waktuMulai = parseTimeOnDateWib(dateStr, sched?.jam_mulai || '07:30');
-      const waktuSelesai = parseTimeOnDateWib(dateStr, sched?.jam_selesai || '09:00');
+      const waktuMulai = parseTimeOnDateInTimezone(dateStr, sched?.jam_mulai || '07:30', tenantTz);
+      const waktuSelesai = parseTimeOnDateInTimezone(dateStr, sched?.jam_selesai || '09:00', tenantTz);
 
       // Jalur A: Koreksi Sesi Eksisting (sudah punya AbsenSiswa & skip_existing === false)
       if (existingSesi && hasExistingAbsen) {
@@ -836,15 +835,16 @@ export class KbmManualBackfillService {
     user: any,
     params: { start_date?: string; end_date?: string } = {}
   ) {
-    const todayWib = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+    const tenantTz = await getTenantTimezone(tenantId);
+    const todayLocal = getTenantNowParts(tenantTz).dateStr;
     const defaultStartDate = (() => {
-      const d = new Date(`${todayWib}T00:00:00.000Z`);
+      const d = new Date(`${todayLocal}T00:00:00.000Z`);
       d.setUTCDate(d.getUTCDate() - 150); // ~5 bulan (1 semester efektif)
       return d.toISOString().slice(0, 10);
     })();
 
     const startDateStr = (params.start_date || defaultStartDate).slice(0, 10);
-    const endDateStr = (params.end_date || todayWib).slice(0, 10);
+    const endDateStr = (params.end_date || todayLocal).slice(0, 10);
 
     const startUtc = new Date(`${startDateStr}T00:00:00.000Z`);
     const endUtc = new Date(`${endDateStr}T00:00:00.000Z`);
@@ -973,7 +973,7 @@ export class KbmManualBackfillService {
     for (const s of sessions) {
       if (!s.kelas_id || !s.mapel_id) continue;
       const key = `${s.kelas_id}::${s.mapel_id}`;
-      const wibDate = new Date(s.tanggal.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+      const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
       const isBackfill =
         s.sumber_sesi === 'MANUAL' || String(s.keterangan || '').toLowerCase().includes('backfill');
       let byDate = sessionIndex.get(key);
@@ -981,9 +981,9 @@ export class KbmManualBackfillService {
         byDate = new Map();
         sessionIndex.set(key, byDate);
       }
-      const prev = byDate.get(wibDate);
+      const prev = byDate.get(localDate);
       if (!prev || s.created_at > prev.createdAt) {
-        byDate.set(wibDate, { isBackfill, createdAt: s.created_at });
+        byDate.set(localDate, { isBackfill, createdAt: s.created_at });
       }
     }
 
