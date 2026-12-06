@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { useSchoolPhase } from '@/hooks/useSchoolPhase';
-import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
+import { useCbtOperationMode, isCbtEventExpired } from '@/components/cbt/cbtModeHelper';
 import { cn } from '@/lib/utils';
 
 export interface TeacherDynamicPhaseCanvasProps {
@@ -106,7 +106,7 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
   const totalMissing = myTeacherProgress?.missing_sessions ?? 0;
 
   const phaseCode = phase?.primary_phase || 'NORMAL_KBM';
-  const isCbtPhase = Boolean(activeEvent) && phaseCode !== 'LIBUR_RESMI';
+  const isCbtPhase = Boolean(activeEvent) && !isCbtEventExpired(activeEvent) && phaseCode !== 'LIBUR_RESMI';
 
   const canvasMeta = useMemo(() => {
     if (phaseCode === 'LIBUR_RESMI' || phaseCode === 'WEEKEND') {

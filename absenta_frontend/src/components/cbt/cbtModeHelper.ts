@@ -40,6 +40,53 @@ export function isStudentExamInFocusWindow(
 }
 
 /**
+ * Helper SSOT: Cek apakah seluruh rangkaian tanggal ujian sebuah CbtEvent sudah lewat
+ * (berdasarkan days_config atau matrix_draft.days terhadap tanggal lokal hari ini).
+ * Digunakan agar banner pra-ujian / "Bebas Tugas Bank Soal" & mode ujian di Beranda Guru
+ * otomatis mereda setelah fase ujian selesai.
+ */
+export function isCbtEventExpired(
+  event?: Pick<CbtEventItem, 'days_config' | 'matrix_draft' | 'is_active'> | null,
+  nowMs: number = getServerNowMs()
+): boolean {
+  if (!event) return true;
+  if (event.is_active === false) return true;
+
+  const rawDays =
+    Array.isArray(event.days_config) && event.days_config.length > 0
+      ? event.days_config
+      : Array.isArray((event.matrix_draft as any)?.days)
+      ? (event.matrix_draft as any).days
+      : [];
+
+  const validDates: string[] = [];
+  for (const d of rawDays) {
+    const rawTgl = d?.tanggal || d?.date;
+    if (typeof rawTgl === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawTgl.trim())) {
+      validDates.push(rawTgl.trim().slice(0, 10));
+    }
+  }
+
+  if (validDates.length === 0) return false;
+
+  validDates.sort();
+  const lastExamDate = validDates[validDates.length - 1];
+
+  let todayLocal: string;
+  try {
+    todayLocal = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(nowMs));
+  } catch {
+    todayLocal = new Date(nowMs).toISOString().slice(0, 10);
+  }
+
+  return todayLocal > lastExamDate;
+}
+
+/**
  * Hook Real-Time Sinkronisasi Event & Sesi CBT via Socket.IO.
  * Ketika Panitia melakukan switch event atau pengawas mengaktifkan/menjeda/menutup sesi:
  * 1) Patch React Query cache secara instan (<100ms) agar tombol UI langsung berubah tanpa menunggu refetch.

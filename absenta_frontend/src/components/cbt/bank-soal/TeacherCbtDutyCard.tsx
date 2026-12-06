@@ -20,6 +20,8 @@ import { listGuruMapel } from '@/api/kurikulum/guru-mapel.api';
 import { resolveBankTingkatNumber } from '../jadwal/cbtJadwalHelper';
 import { formatTingkatRomawi, isAssignmentMatchingJurusan, resolveCbtEventShortPill, formatDisplayJudulBankSoal } from './cbtAsesmenHelper';
 import { useTeacherCbtDutyStatus, type TeacherDutyItem } from './useTeacherCbtDutyStatus';
+import { useCbtOperationMode, isCbtEventExpired } from '../cbtModeHelper';
+import { useSchoolPhase } from '@/hooks/useSchoolPhase';
 import type { CbtBankSoal } from '@/types/cbt.types';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
@@ -46,6 +48,10 @@ export const TeacherCbtDutyCard: React.FC<TeacherCbtDutyCardProps> = ({
   className,
 }) => {
   const { user } = useAuthStore();
+  const { activeEvent: globalActiveEvent } = useCbtOperationMode();
+  const { phase: schoolPhase } = useSchoolPhase();
+  const resolvedEvent = overrideEvent !== undefined ? overrideEvent : globalActiveEvent;
+  const isEventExpired = isCbtEventExpired(resolvedEvent);
 
   const {
     isLoading,
@@ -262,6 +268,18 @@ export const TeacherCbtDutyCard: React.FC<TeacherCbtDutyCardProps> = ({
 
   // ── VARIANT COMPACT (Untuk Beranda Utama Guru / StaffBerandaTab) ──
   if (variant === 'compact') {
+    // Jika seluruh hari ujian event CBT sudah lewat, atau sudah masuk fase pasca-ujian/libur & guru sudah bebas tugas -> sembunyikan otomatis
+    if (isEventExpired) {
+      return null;
+    }
+    if (
+      isFullyExempt &&
+      (schoolPhase?.primary_phase === 'PASCA_ASAS' ||
+        schoolPhase?.primary_phase === 'CLASSMEETING' ||
+        schoolPhase?.primary_phase === 'LIBUR_RESMI')
+    ) {
+      return null;
+    }
     if (isFullyExempt) {
       return (
         <div
