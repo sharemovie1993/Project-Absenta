@@ -385,4 +385,191 @@ export class RefleksiKelasService {
 
     return { already_submitted: false };
   }
+
+  /**
+   * Indeks Iklim Pembelajaran Agregat untuk Kepala Sekolah, Kurikulum & Kaprog.
+   * 100% Privacy-Safe: TIDAK pernah mengembalikan nama guru, guru_id, maupun komentar teks mentah.
+   */
+  static async getSchoolClimateAggregate(
+    tenantId: string,
+    query: { scope?: string; jurusan_id?: string } = {}
+  ) {
+    const scope = String(query.scope || '1M').toUpperCase();
+    const days = scope === '1W' ? 7 : scope === '1S' ? 180 : scope === '1Y' ? 365 : 30;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const jurusanId = query.jurusan_id || undefined;
+
+    // Jika filter jurusan aktif, ambil kelas_id milik jurusan tersebut
+    let allowedKelasIds: string[] | undefined;
+    if (jurusanId) {
+      const kelasRows = await prisma.kelas.findMany({
+        where: { tenant_id: tenantId, jurusan_id: jurusanId },
+        select: { id: true },
+      });
+      allowedKelasIds = kelasRows.map((k) => k.id);
+      if (allowedKelasIds.length === 0) {
+        return {
+          scope,
+          min_respondents: K_ANONYMITY_MIN_RESPONDENTS,
+          is_unlocked: false,
+          total_responses: 0,
+          total_prompts: 0,
+          active_teachers_count: 0,
+          total_teachers_count: 0,
+          adoption_pct: 0,
+          breakdown: null,
+          by_jurusan: [],
+          recommended_iht_focus: null,
+        };
+      }
+    }
+
+    const [prompts, totalTeachersCount, kelasMetaRows] = await Promise.all([
+      prisma.refleksiKelasPrompt.findMany({
+        where: {
+          tenant_id: tenantId,
+          created_at: { gte: since },
+          ...(allowedKelasIds ? { kelas_id: { in: allowedKelasIds } } : {}),
+        },
+        select: {
+          id: true,
+          guru_id: true,
+          kelas_id: true,
+          Responses: {
+            select: {
+              pemahaman: true,
+              ritme: true,
+              suasana: true,
+            },
+          },
+        },
+      }),
+      prisma.guru.count({
+        where: { tenant_id: tenantId, jenis_ptk: 'PENDIDIK' },
+      }),
+      prisma.kelas.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, jurusan_id: true, Jurusan: { select: { nama: true } } },
+      }),
+    ]);
+
+    const kelasJurusanMap = new Map(
+      kelasMetaRows.map((k) => [
+        k.id,
+        { jurusan_id: k.jurusan_id || 'UMUM', jurusan_nama: k.Jurusan?.nama || 'Umum' },
+      ])
+    );
+
+    const activeTeacherSet = new Set<string>();
+    const allResponses: Array<{ pemahaman: string; ritme: string; suasana: string; jurusan_id: string; jurusan_nama: string }> = [];
+
+    for (const p of prompts) {
+      activeTeacherSet.add(p.guru_id);
+      const jMeta = kelasJurusanMap.get(p.kelas_id) || { jurusan_id: 'UMUM', jurusan_nama: 'Umum' };
+      for (const r of p.Responses) {
+        allResponses.push({
+          pemahaman: r.pemahaman,
+          ritme: r.ritme,
+          suasana: r.suasana,
+          jurusan_id: jMeta.jurusan_id,
+          jurusan_nama: jMeta.jurusan_nama,
+        });
+      }
+    }
+
+    const totalResponses = allResponses.length;
+    const activeTeachersCount = activeTeacherSet.size;
+    const adoptionPct = totalTeachersCount > 0 ? round1((activeTeachersCount / totalTeachersCount) * 100) : 0;
+    const isUnlocked = totalResponses >= K_ANONYMITY_MIN_RESPONDENTS;
+
+    if (!isUnlocked) {
+      return {
+        scope,
+        min_respondents: K_ANONYMITY_MIN_RESPONDENTS,
+        is_unlocked: false,
+        total_responses: totalResponses,
+        total_prompts: prompts.length,
+        active_teachers_count: activeTeachersCount,
+        total_teachers_count: totalTeachersCount,
+        adoption_pct: adoptionPct,
+        breakdown: null,
+        by_jurusan: [],
+        recommended_iht_focus: null,
+      };
+    }
+
+    const pct = (cnt: number, tot: number) => (tot > 0 ? round1((cnt / tot) * 100) : 0);
+    const countVal = (field: 'pemahaman' | 'ritme' | 'suasana', val: string) =>
+      allResponses.filter((r) => r[field] === val).length;
+
+    const breakdown = {
+      pemahaman: {
+        paham_pct: pct(countVal('pemahaman', 'PAHAM'), totalResponses),
+        cukup_pct: pct(countVal('pemahaman', 'CUKUP'), totalResponses),
+        bingung_pct: pct(countVal('pemahaman', 'BINGUNG'), totalResponses),
+      },
+      ritme: {
+        pas_pct: pct(countVal('ritme', 'PAS'), totalResponses),
+        cepat_pct: pct(countVal('ritme', 'CEPAT'), totalResponses),
+        butuh_contoh_pct: pct(countVal('ritme', 'BUTUH_CONTOH'), totalResponses),
+      },
+      suasana: {
+        nyaman_pct: pct(countVal('suasana', 'NYAMAN'), totalResponses),
+        cukup_pct: pct(countVal('suasana', 'CUKUP'), totalResponses),
+        tegang_pct: pct(countVal('suasana', 'TEGANG'), totalResponses),
+      },
+    };
+
+    // Agregat per jurusan (hanya tampilkan jurusan dengan >= 5 responden agar K-Anonymity tetap terjaga)
+    const jMap = new Map<
+      string,
+      { jurusan_id: string; jurusan_nama: string; total: number; paham: number; nyaman: number; butuh_contoh: number }
+    >();
+    for (const r of allResponses) {
+      let row = jMap.get(r.jurusan_id);
+      if (!row) {
+        row = { jurusan_id: r.jurusan_id, jurusan_nama: r.jurusan_nama, total: 0, paham: 0, nyaman: 0, butuh_contoh: 0 };
+        jMap.set(r.jurusan_id, row);
+      }
+      row.total += 1;
+      if (r.pemahaman === 'PAHAM') row.paham += 1;
+      if (r.suasana === 'NYAMAN') row.nyaman += 1;
+      if (r.ritme === 'BUTUH_CONTOH') row.butuh_contoh += 1;
+    }
+
+    const byJurusan = Array.from(jMap.values())
+      .filter((j) => j.total >= K_ANONYMITY_MIN_RESPONDENTS)
+      .map((j) => ({
+        jurusan_id: j.jurusan_id,
+        jurusan_nama: j.jurusan_nama,
+        total_responses: j.total,
+        paham_pct: pct(j.paham, j.total),
+        nyaman_pct: pct(j.nyaman, j.total),
+        butuh_contoh_pct: pct(j.butuh_contoh, j.total),
+      }))
+      .sort((a, b) => b.paham_pct - a.paham_pct);
+
+    let recommendedIhtFocus = 'Iklim pembelajaran kondusif — pertahankan budaya refleksi rutin.';
+    if (breakdown.ritme.butuh_contoh_pct >= 25) {
+      recommendedIhtFocus = 'Rekomendasi IHT: Penguatan metode praktik langsung & contoh kontekstual di kelas.';
+    } else if (breakdown.suasana.tegang_pct >= 20) {
+      recommendedIhtFocus = 'Rekomendasi IHT: Pembelajaran aktif, dialogis & pengelolaan kelas ramah siswa.';
+    } else if (breakdown.pemahaman.bingung_pct >= 25 || breakdown.ritme.cepat_pct >= 25) {
+      recommendedIhtFocus = 'Rekomendasi IHT: Pengaturan pacing materi & asesmen formatif cepat di tengah sesi.';
+    }
+
+    return {
+      scope,
+      min_respondents: K_ANONYMITY_MIN_RESPONDENTS,
+      is_unlocked: true,
+      total_responses: totalResponses,
+      total_prompts: prompts.length,
+      active_teachers_count: activeTeachersCount,
+      total_teachers_count: totalTeachersCount,
+      adoption_pct: adoptionPct,
+      breakdown,
+      by_jurusan: byJurusan,
+      recommended_iht_focus: recommendedIhtFocus,
+    };
+  }
 }

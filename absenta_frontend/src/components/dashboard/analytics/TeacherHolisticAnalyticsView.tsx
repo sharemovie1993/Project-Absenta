@@ -31,6 +31,7 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+import { SchoolLearningClimateWidget } from './SchoolLearningClimateWidget';
 import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 
 export interface TeacherHolisticAnalyticsViewProps {
@@ -555,6 +556,9 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
               </div>
             )}
           </div>
+
+          {/* ── INDEKS IKLIM PEMBELAJARAN AGREGAT (TANPA IDENTITAS GURU & SISWA) ── */}
+          <SchoolLearningClimateWidget scope={scope} fixedJurusanId={fixedJurusanId} />
         </>
       )}
     </div>

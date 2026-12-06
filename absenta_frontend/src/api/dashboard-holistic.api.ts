@@ -395,6 +395,27 @@ export interface RefleksiKelasStudentPrompt {
   expires_at: string;
 }
 
+export interface SchoolLearningClimateResponse {
+  scope: string;
+  min_respondents: number;
+  is_unlocked: boolean;
+  total_responses: number;
+  total_prompts: number;
+  active_teachers_count: number;
+  total_teachers_count: number;
+  adoption_pct: number;
+  breakdown: RefleksiKelasBreakdown | null;
+  by_jurusan: Array<{
+    jurusan_id: string;
+    jurusan_nama: string;
+    total_responses: number;
+    paham_pct: number;
+    nyaman_pct: number;
+    butuh_contoh_pct: number;
+  }>;
+  recommended_iht_focus: string | null;
+}
+
 export const refleksiKelasApi = {
   createPrompt: async (payload: {
     kelas_id: string;
@@ -427,6 +448,14 @@ export const refleksiKelasApi = {
     saran_teks?: string;
   }): Promise<{ success: boolean; data: { already_submitted: boolean } }> => {
     const res = await api.post('/dashboard/analytics/refleksi-kelas/submit', payload);
+    return res.data;
+  },
+
+  getSchoolClimate: async (params?: {
+    scope?: HolisticScope;
+    jurusan_id?: string;
+  }): Promise<{ success: boolean; data: SchoolLearningClimateResponse }> => {
+    const res = await api.get('/dashboard/analytics/refleksi-kelas/school-climate', { params });
     return res.data;
   },
 };

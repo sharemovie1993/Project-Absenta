@@ -315,6 +315,20 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  fastify.get('/analytics/refleksi-kelas/school-climate', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { RefleksiKelasService } = await import('../../services/holistic/refleksi-kelas.service');
+      const data = await RefleksiKelasService.getSchoolClimateAggregate(tenantId, req.query || {});
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat indeks iklim pembelajaran.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }
