@@ -70,6 +70,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { itemId } = req.params || {};
       const data = await ClassroomService.deleteItem(tenantId, userId, itemId);
       return reply.send({ success: true, data });
@@ -83,6 +84,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { itemId } = req.params || {};
       const data = await ClassroomService.submitAssignment(tenantId, userId, itemId, req.body || {});
       return reply.send({ success: true, data });
@@ -96,6 +98,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { itemId } = req.params || {};
       const data = await ClassroomService.getItemSubmissions(tenantId, userId, itemId);
       return reply.send({ success: true, data });
@@ -109,6 +112,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { submissionId } = req.params || {};
       const data = await ClassroomService.gradeSubmission(tenantId, userId, submissionId, req.body || {});
       return reply.send({ success: true, data });
@@ -122,6 +126,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { itemId } = req.params || {};
       const slot = Number(req.body?.sumatif_slot || 1);
       const data = await ClassroomService.syncItemToRapor(tenantId, userId, itemId, slot);
@@ -136,6 +141,7 @@ export default async function classroomRoutes(fastify: any) {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
       const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const { itemId } = req.params || {};
       const data = await ClassroomService.addComment(tenantId, userId, itemId, req.body?.isi);
       return reply.send({ success: true, data });
@@ -148,7 +154,8 @@ export default async function classroomRoutes(fastify: any) {
   fastify.post('/upload', async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;
-      if (!tenantId) return reply.status(401).send({ success: false, message: 'Tenant tidak valid.' });
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
       const filePart = await req.file();
       const attachment = await ClassroomService.saveUploadedFile(tenantId, filePart);
       return reply.send({ success: true, data: attachment });

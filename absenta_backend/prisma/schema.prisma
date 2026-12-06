@@ -6730,6 +6730,10 @@ model ClassroomItem {
   Comments            ClassroomComment[]
 
   @@index([tenant_id, kelas_id, mapel_id, status])
+  @@index([tenant_id, kelas_id, mapel_id, tahun_pelajaran_id, semester_id, status, is_pinned, created_at], name: "idx_classroom_item_stream")
+  @@index([tenant_id, guru_id, tahun_pelajaran_id, semester_id, status, created_at], name: "idx_classroom_item_guru_period")
+  @@index([tenant_id, guru_id, mapel_id, status, created_at], name: "idx_classroom_item_reuse")
+  @@index([tenant_id, kelas_id, perangkat_ajar_id, status], name: "idx_classroom_item_perangkat_acl")
   @@index([tenant_id, guru_id, created_at])
   @@map("classroom_item")
 }
@@ -6754,7 +6758,7 @@ model ClassroomSubmission {
   Item          ClassroomItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
 
   @@unique([item_id, siswa_id])
-  @@index([tenant_id, item_id, status])
+  @@index([tenant_id, item_id, status, nilai], name: "idx_classroom_sub_grading")
   @@index([tenant_id, siswa_id])
   @@map("classroom_submission")
 }
@@ -6772,7 +6776,7 @@ model ClassroomComment {
 
   Item        ClassroomItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
 
-  @@index([tenant_id, item_id, created_at])
+  @@index([tenant_id, item_id, is_deleted, created_at], name: "idx_classroom_comment_active")
   @@map("classroom_comment")
 }
 

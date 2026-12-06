@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -32,13 +32,31 @@ import {
   type ClassroomStreamItem,
 } from '@/api/classroom.api';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
-import { BahanAjarReaderModal } from '@/components/kurikulum/bahan-ajar/BahanAjarReaderModal';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { formatDate, formatDateTime } from '@/utils/date.utils';
 import { cn, resolveMediaUrl } from '@/lib/utils';
-import { ClassroomBookQuizModal } from './ClassroomBookQuizModal';
-import { ClassroomCreateItemModal } from './ClassroomCreateItemModal';
-import { ClassroomGradingDrawer } from './ClassroomGradingDrawer';
+
+// Code-splitting modal berat agar initial bundle & TTI Classroom ringan (CWV Optimization)
+const BahanAjarReaderModal = lazy(() =>
+  import('@/components/kurikulum/bahan-ajar/BahanAjarReaderModal').then((m) => ({
+    default: m.BahanAjarReaderModal,
+  }))
+);
+const ClassroomBookQuizModal = lazy(() =>
+  import('./ClassroomBookQuizModal').then((m) => ({
+    default: m.ClassroomBookQuizModal,
+  }))
+);
+const ClassroomCreateItemModal = lazy(() =>
+  import('./ClassroomCreateItemModal').then((m) => ({
+    default: m.ClassroomCreateItemModal,
+  }))
+);
+const ClassroomGradingDrawer = lazy(() =>
+  import('./ClassroomGradingDrawer').then((m) => ({
+    default: m.ClassroomGradingDrawer,
+  }))
+);
 
 const COURSE_GRADIENTS = [
   'from-indigo-600 via-blue-600 to-cyan-600',
@@ -141,6 +159,28 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
       window.open(resolvedUrl, '_blank', 'noopener,noreferrer');
     }
   };
+
+  // Navigasi keyboard (Escape, ArrowLeft, ArrowRight) untuk Lightbox Pratinjau Foto
+  useEffect(() => {
+    if (!filePreview.isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilePreview({ isOpen: false, nama: '', url: '', isImage: false });
+      } else if (e.key === 'ArrowLeft' && filePreview.gallery && filePreview.gallery.length > 1) {
+        const total = filePreview.gallery.length;
+        const nextIdx = ((filePreview.activeIndex ?? 0) - 1 + total) % total;
+        const nextItem = filePreview.gallery[nextIdx];
+        setFilePreview((prev) => ({ ...prev, nama: nextItem.nama, url: nextItem.url, activeIndex: nextIdx }));
+      } else if (e.key === 'ArrowRight' && filePreview.gallery && filePreview.gallery.length > 1) {
+        const total = filePreview.gallery.length;
+        const nextIdx = ((filePreview.activeIndex ?? 0) + 1) % total;
+        const nextItem = filePreview.gallery[nextIdx];
+        setFilePreview((prev) => ({ ...prev, nama: nextItem.nama, url: nextItem.url, activeIndex: nextIdx }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filePreview.isOpen, filePreview.gallery, filePreview.activeIndex]);
 
   // SSOT Konteks Akademik (Tahun Pelajaran & Semester)
   const academicFilter = useAcademicFilter({
@@ -280,6 +320,10 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
     for (const file of files) {
       if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
         toast.error(`"${file.name}" ditolak — upload file video langsung tidak diperbolehkan. Unggah ke TikTok/YouTube/IG/FB/Drive lalu tempel linknya.`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`"${file.name}" melebihi batas maksimal 10MB.`);
         continue;
       }
       validFiles.push(file);
@@ -1391,56 +1435,58 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
         </div>
       )}
 
-      {/* Modals Guru */}
-      {isGuru && stream && (
-        <ClassroomCreateItemModal
-          isOpen={createOpen}
-          onClose={() => setCreateOpen(false)}
-          defaultKelasId={stream.course.kelas_id}
-          defaultTingkat={
-            courses.find(
-              (c) => c.kelas_id === stream.course.kelas_id && c.mapel_id === stream.course.mapel_id
-            )?.tingkat ?? null
-          }
-          mapelId={stream.course.mapel_id}
-          mapelNama={stream.course.nama_mapel}
-          parallelCourses={parallelCourses}
-          perangkatAjarList={stream.perangkat_ajar}
-          atpTujuanList={(stream.curriculum_roadmap?.atp_list || []).flatMap((a) => a.tujuan)}
-        />
-      )}
-      {isGuru && (
-        <ClassroomGradingDrawer
-          itemId={gradingItemId}
-          onClose={() => setGradingItemId(null)}
-        />
-      )}
+      {/* Modals Guru (Lazy-loaded untuk CWV optimal) */}
+      <Suspense fallback={null}>
+        {isGuru && stream && createOpen && (
+          <ClassroomCreateItemModal
+            isOpen={createOpen}
+            onClose={() => setCreateOpen(false)}
+            defaultKelasId={stream.course.kelas_id}
+            defaultTingkat={
+              courses.find(
+                (c) => c.kelas_id === stream.course.kelas_id && c.mapel_id === stream.course.mapel_id
+              )?.tingkat ?? null
+            }
+            mapelId={stream.course.mapel_id}
+            mapelNama={stream.course.nama_mapel}
+            parallelCourses={parallelCourses}
+            perangkatAjarList={stream.perangkat_ajar}
+            atpTujuanList={(stream.curriculum_roadmap?.atp_list || []).flatMap((a) => a.tujuan)}
+          />
+        )}
+        {isGuru && gradingItemId && (
+          <ClassroomGradingDrawer
+            itemId={gradingItemId}
+            onClose={() => setGradingItemId(null)}
+          />
+        )}
 
-      {/* Lembar Bacaan & Latihan PG Interaktif (Gaya Buku Bacaan + Auto-Grade) */}
-      <ClassroomBookQuizModal
-        key={activeQuizItem?.id || 'closed'}
-        item={
-          activeQuizItem
-            ? (stream?.items || []).find((it) => it.id === activeQuizItem.id) || activeQuizItem
-            : null
-        }
-        isGuru={isGuru}
-        isArchiveMode={isArchiveMode}
-        onClose={() => setActiveQuizItem(null)}
-      />
+        {/* Lembar Bacaan & Latihan PG Interaktif (Gaya Buku Bacaan + Auto-Grade) */}
+        {activeQuizItem && (
+          <ClassroomBookQuizModal
+            key={activeQuizItem.id}
+            item={
+              (stream?.items || []).find((it) => it.id === activeQuizItem.id) || activeQuizItem
+            }
+            isGuru={isGuru}
+            isArchiveMode={isArchiveMode}
+            onClose={() => setActiveQuizItem(null)}
+          />
+        )}
 
-      {/* Live Preview Modul & Bahan Ajar (Guru & Siswa — terisolasi penuh pada mode Siswa) */}
-      {stream && (
-        <BahanAjarReaderModal
-          isOpen={readerModal.isOpen}
-          onClose={() => setReaderModal({ isOpen: false })}
-          perangkatId={readerModal.perangkatId}
-          mapelId={stream.course.mapel_id}
-          mapelNama={stream.course.nama_mapel}
-          kelasNama={stream.course.nama_kelas}
-          isolatedMode={!isGuru}
-        />
-      )}
+        {/* Live Preview Modul & Bahan Ajar (Guru & Siswa — terisolasi penuh pada mode Siswa) */}
+        {stream && readerModal.isOpen && (
+          <BahanAjarReaderModal
+            isOpen={readerModal.isOpen}
+            onClose={() => setReaderModal({ isOpen: false })}
+            perangkatId={readerModal.perangkatId}
+            mapelId={stream.course.mapel_id}
+            mapelNama={stream.course.nama_mapel}
+            kelasNama={stream.course.nama_kelas}
+            isolatedMode={!isGuru}
+          />
+        )}
+      </Suspense>
 
       {/* Live Preview Lampiran PDF / Gambar Langsung di Classroom */}
       {filePreview.isOpen && (

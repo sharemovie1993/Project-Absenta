@@ -92,10 +92,19 @@ function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
+function isSafeAttachmentUrl(rawUrl: string): boolean {
+  const u = rawUrl.trim();
+  if (!u) return false;
+  if (u === 'INTERNAL_DIGITAL_READER') return true;
+  if (u.startsWith('/uploads/') && !u.includes('..')) return true;
+  if (/^https?:\/\//i.test(u)) return true;
+  return false;
+}
+
 function normalizeAttachments(raw: any): ClassroomAttachment[] {
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter((a) => a && typeof a.url === 'string' && a.url.trim().length > 0)
+    .filter((a) => a && typeof a.url === 'string' && isSafeAttachmentUrl(a.url))
     .slice(0, 8)
     .map((a) => ({
       nama: String(a.nama || a.url).trim().slice(0, 180),
@@ -510,6 +519,10 @@ export class ClassroomService {
     }
 
     const isStudent = Boolean(siswa && !guru);
+    // Hardening IDOR: siswa hanya boleh mengakses ruang kelas milik rombelnya sendiri
+    if (isStudent && siswa?.kelas_id && siswa.kelas_id !== kelasId) {
+      throw new Error('Anda tidak memiliki akses ke ruang kelas ini.');
+    }
     const totalSiswaKelas = await prisma.siswa.count({
       where: { tenant_id: tenantId, kelas_id: kelasId, status: 'AKTIF' },
     });
@@ -1154,6 +1167,15 @@ export class ClassroomService {
     const isQuizTask = quizQuestions.length > 0;
 
     if (isQuizTask) {
+      // Anti-replay: siswa hanya dapat mengerjakan tugas PG 1 kali kecuali dikembalikan oleh guru
+      const existingSub = await prisma.classroomSubmission.findUnique({
+        where: { item_id_siswa_id: { item_id: item.id, siswa_id: siswa.id } },
+        select: { status: true },
+      });
+      if (existingSub && existingSub.status !== 'DIKEMBALIKAN') {
+        throw new Error('Latihan Pilihan Ganda ini sudah Anda kumpulkan dan dinilai otomatis.');
+      }
+
       const rawAnswers = payload.quiz_answers && typeof payload.quiz_answers === 'object' ? payload.quiz_answers : {};
       const cleanAnswers: Record<string, string> = {};
       let correctCount = 0;
@@ -1245,9 +1267,9 @@ export class ClassroomService {
     if (!guru) throw new Error('Akses khusus guru.');
 
     const item = await prisma.classroomItem.findFirst({
-      where: { id: itemId, tenant_id: tenantId },
+      where: { id: itemId, tenant_id: tenantId, guru_id: guru.id },
     });
-    if (!item) throw new Error('Tugas tidak ditemukan.');
+    if (!item) throw new Error('Tugas tidak ditemukan atau bukan milik Anda.');
 
     const [students, submissions] = await Promise.all([
       prisma.siswa.findMany({
@@ -1312,9 +1334,11 @@ export class ClassroomService {
 
     const sub = await prisma.classroomSubmission.findFirst({
       where: { id: submissionId, tenant_id: tenantId },
-      include: { Item: { select: { skor_maksimal: true } } },
+      include: { Item: { select: { skor_maksimal: true, guru_id: true } } },
     });
-    if (!sub) throw new Error('Pengumpulan siswa tidak ditemukan.');
+    if (!sub || sub.Item?.guru_id !== guru.id) {
+      throw new Error('Pengumpulan siswa tidak ditemukan atau bukan pada tugas Anda.');
+    }
 
     const nextStatus = payload.status === 'DIKEMBALIKAN' ? 'DIKEMBALIKAN' : 'DINILAI';
     const maxScore = sub.Item?.skor_maksimal || 100;
@@ -1346,12 +1370,12 @@ export class ClassroomService {
     if (!guru) throw new Error('Akses khusus guru.');
 
     const item = await prisma.classroomItem.findFirst({
-      where: { id: itemId, tenant_id: tenantId },
+      where: { id: itemId, tenant_id: tenantId, guru_id: guru.id },
       include: {
         Submissions: { where: { status: 'DINILAI', nilai: { not: null } } },
       },
     });
-    if (!item) throw new Error('Tugas tidak ditemukan.');
+    if (!item) throw new Error('Tugas tidak ditemukan atau bukan milik Anda.');
 
     const { tpId, semId } = await getActivePeriod(tenantId);
     const effectiveTpId = item.tahun_pelajaran_id || tpId;
@@ -1362,22 +1386,28 @@ export class ClassroomService {
 
     const slotField = `sumatif_${sumatifSlot}` as 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
     const maxScore = item.skor_maksimal || 100;
-    let syncedCount = 0;
+    const validSubs = item.Submissions.filter((s) => s.nilai !== null && s.nilai !== undefined);
+    const siswaIds = Array.from(new Set(validSubs.map((s) => s.siswa_id)));
 
-    for (const sub of item.Submissions) {
-      if (sub.nilai === null || sub.nilai === undefined) continue;
-      // Normalisasi ke skala 0-100 jika skor_maksimal bukan 100
-      const normalizedScore = maxScore === 100 ? round1(sub.nilai) : round1((sub.nilai / maxScore) * 100);
+    // Batch fetch NilaiSiswa (hindari N+1 query dalam loop)
+    const existingRows =
+      siswaIds.length > 0
+        ? await prisma.nilaiSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: siswaIds },
+              mapel_id: item.mapel_id,
+              tahun_pelajaran_id: effectiveTpId,
+              semester_id: effectiveSemId,
+            },
+          })
+        : [];
+    const existingMap = new Map(existingRows.map((r) => [r.siswa_id, r]));
 
-      const existing = await prisma.nilaiSiswa.findFirst({
-        where: {
-          tenant_id: tenantId,
-          siswa_id: sub.siswa_id,
-          mapel_id: item.mapel_id,
-          tahun_pelajaran_id: effectiveTpId,
-          semester_id: effectiveSemId,
-        },
-      });
+    const ops: any[] = [];
+    for (const sub of validSubs) {
+      const normalizedScore = maxScore === 100 ? round1(sub.nilai!) : round1((sub.nilai! / maxScore) * 100);
+      const existing = existingMap.get(sub.siswa_id);
 
       if (existing) {
         const s1 = slotField === 'sumatif_1' ? normalizedScore : existing.sumatif_1;
@@ -1387,36 +1417,43 @@ export class ClassroomService {
         const validSums = [s1, s2, s3, s4].filter((v): v is number => typeof v === 'number' && v > 0);
         const avgSum = validSums.length > 0 ? round1(validSums.reduce((a, b) => a + b, 0) / validSums.length) : null;
 
-        await prisma.nilaiSiswa.update({
-          where: { id: existing.id },
-          data: {
-            [slotField]: normalizedScore,
-            rata_rata_sumatif: avgSum,
-          },
-        });
+        ops.push(
+          prisma.nilaiSiswa.update({
+            where: { id: existing.id },
+            data: {
+              [slotField]: normalizedScore,
+              rata_rata_sumatif: avgSum,
+            },
+          })
+        );
       } else {
-        await prisma.nilaiSiswa.create({
-          data: {
-            tenant_id: tenantId,
-            siswa_id: sub.siswa_id,
-            mapel_id: item.mapel_id,
-            tahun_pelajaran_id: effectiveTpId,
-            semester_id: effectiveSemId,
-            nilai: normalizedScore,
-            [slotField]: normalizedScore,
-            rata_rata_sumatif: normalizedScore,
-          },
-        });
+        ops.push(
+          prisma.nilaiSiswa.create({
+            data: {
+              tenant_id: tenantId,
+              siswa_id: sub.siswa_id,
+              mapel_id: item.mapel_id,
+              tahun_pelajaran_id: effectiveTpId,
+              semester_id: effectiveSemId,
+              nilai: normalizedScore,
+              [slotField]: normalizedScore,
+              rata_rata_sumatif: normalizedScore,
+            },
+          })
+        );
       }
-      syncedCount += 1;
     }
 
-    await prisma.classroomItem.update({
-      where: { id: item.id },
-      data: { target_sumatif_slot: sumatifSlot },
-    });
+    ops.push(
+      prisma.classroomItem.update({
+        where: { id: item.id },
+        data: { target_sumatif_slot: sumatifSlot },
+      })
+    );
 
-    return { synced_count: syncedCount, sumatif_slot: sumatifSlot };
+    await prisma.$transaction(ops);
+
+    return { synced_count: validSubs.length, sumatif_slot: sumatifSlot };
   }
 
   /**
@@ -1426,13 +1463,25 @@ export class ClassroomService {
     const cleanIsi = String(isi || '').trim();
     if (!cleanIsi) throw new Error('Komentar tidak boleh kosong.');
 
-    const [user, guru, item] = await Promise.all([
+    const [user, guru, siswa, item] = await Promise.all([
       prisma.user.findUnique({ where: { id: userId }, select: { full_name: true } }),
-      prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { nama_guru: true } }),
-      prisma.classroomItem.findFirst({ where: { id: itemId, tenant_id: tenantId }, select: { id: true } }),
+      prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, nama_guru: true } }),
+      prisma.siswa.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, kelas_id: true } }),
+      prisma.classroomItem.findFirst({
+        where: { id: itemId, tenant_id: tenantId, status: 'PUBLISHED' },
+        select: { id: true, kelas_id: true, guru_id: true },
+      }),
     ]);
 
     if (!item) throw new Error('Konten Classroom tidak ditemukan.');
+    // Hardening IDOR: hanya guru pengampu atau siswa di kelas tersebut yang boleh berkomentar
+    const isAuthorized = Boolean(
+      (guru && guru.id === item.guru_id) ||
+      (siswa && siswa.kelas_id && siswa.kelas_id === item.kelas_id)
+    );
+    if (!isAuthorized) {
+      throw new Error('Anda tidak memiliki izin berkomentar pada ruang kelas ini.');
+    }
 
     const comment = await prisma.classroomComment.create({
       data: {
@@ -1467,9 +1516,22 @@ export class ClassroomService {
       throw new Error('Format berkas tidak didukung. Gunakan PDF, Gambar, Office (DOC/XLS/PPT), TXT, atau ZIP.');
     }
 
+    const mimetype = String(filePart.mimetype || '').toLowerCase();
+    if (mimetype.startsWith('video/')) {
+      throw new Error('Upload file video langsung tidak diperbolehkan. Gunakan tautan YouTube/TikTok/Instagram/Facebook/Drive.');
+    }
+
     const buffer: Buffer = await filePart.toBuffer();
     if (buffer.length > 10 * 1024 * 1024) {
       throw new Error('Ukuran berkas maksimal 10MB.');
+    }
+
+    // Magic-byte check untuk mencegah file video (MP4/MOV/MKV/WebM/AVI) yang di-rename menjadi .pdf/.jpg
+    const isMp4OrMov = buffer.length >= 12 && buffer.slice(4, 8).toString('ascii') === 'ftyp';
+    const isMkvOrWebm = buffer.length >= 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3;
+    const isAvi = buffer.length >= 12 && buffer.slice(0, 4).toString('ascii') === 'RIFF' && buffer.slice(8, 12).toString('ascii') === 'AVI ';
+    if (isMp4OrMov || isMkvOrWebm || isAvi) {
+      throw new Error('Berkas terdeteksi sebagai video. Silakan unggah ke YouTube/TikTok/Instagram/Facebook/Drive lalu tempel tautannya.');
     }
 
     const uploadDir = path.join(process.cwd(), 'uploads', 'classroom', tenantId);

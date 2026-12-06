@@ -453,6 +453,10 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         toast.error(`"${file.name}" ditolak — upload file video langsung tidak diperbolehkan. Gunakan link YouTube/TikTok/IG/FB/Drive.`);
         continue;
       }
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error(`"${file.name}" melebihi batas maksimal 10MB.`);
+        continue;
+      }
       validFiles.push(file);
     }
 
