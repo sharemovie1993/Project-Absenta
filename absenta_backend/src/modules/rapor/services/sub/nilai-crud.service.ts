@@ -709,28 +709,56 @@ export class NilaiCrudService {
     const classTingkatMap = new Map<string, number>();
     uniqueTasks.forEach((t) => classTingkatMap.set(t.kelas_id, t.tingkat));
 
-    const filledMap = new Map<string, Set<string>>();
+    const completeMap = new Map<string, Set<string>>(); // Lengkap: punya Sumatif Harian (SUM 1..4) DAN Sumatif Akhir
+    const anyFilledMap = new Map<string, Set<string>>(); // Minimal punya 1 komponen terisi (mis. baru transfer CBT)
+    const missingHarianMap = new Map<string, Set<string>>();
+    const missingAkhirMap = new Map<string, Set<string>>();
     const remedialMap = new Map<string, Set<string>>();
 
     existingNilai.forEach(n => {
-      const components = [
+      const harianComponents = [
         n.sumatif_1,
         n.sumatif_2,
         n.sumatif_3,
         n.sumatif_4,
+      ].filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
+
+      const hasSumatifHarian = harianComponents.length > 0;
+      const hasSumatifAkhir =
+        n.nilai_akhir_sumatif !== null &&
+        n.nilai_akhir_sumatif !== undefined &&
+        !isNaN(Number(n.nilai_akhir_sumatif));
+
+      const components = [
+        ...harianComponents,
         n.nilai_akhir_sumatif,
         n.nilai_rapor_final,
       ].filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
 
-      const isFilled =
+      const isComplete = hasSumatifHarian && hasSumatifAkhir;
+      const isAnyFilled =
         components.length > 0 ||
         (n.nilai !== null && n.nilai !== undefined && n.nilai > 0);
 
       const kelasId = studentClassMap.get(n.siswa_id);
-      if (isFilled && kelasId && n.mapel_id && n.siswa_id) {
+      if (isAnyFilled && kelasId && n.mapel_id && n.siswa_id) {
         const key = `${kelasId}_${n.mapel_id}`;
-        if (!filledMap.has(key)) filledMap.set(key, new Set());
-        filledMap.get(key)!.add(n.siswa_id);
+        if (!anyFilledMap.has(key)) anyFilledMap.set(key, new Set());
+        anyFilledMap.get(key)!.add(n.siswa_id);
+
+        if (isComplete) {
+          if (!completeMap.has(key)) completeMap.set(key, new Set());
+          completeMap.get(key)!.add(n.siswa_id);
+        } else {
+          if (!hasSumatifHarian) {
+            if (!missingHarianMap.has(key)) missingHarianMap.set(key, new Set());
+            missingHarianMap.get(key)!.add(n.siswa_id);
+          }
+          if (!hasSumatifAkhir) {
+            if (!missingAkhirMap.has(key)) missingAkhirMap.set(key, new Set());
+            missingAkhirMap.get(key)!.add(n.siswa_id);
+          }
+        }
 
         const tingkat = classTingkatMap.get(kelasId) || 10;
         const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
@@ -759,14 +787,18 @@ export class NilaiCrudService {
     const detailedTasks = uniqueTasks.map(t => {
       const key = `${t.kelas_id}_${t.mapel_id}`;
       const totalStudents = studentsPerClass.get(t.kelas_id) || 0;
-      const filledSet = filledMap.get(key);
-      const filledStudents = filledSet ? filledSet.size : 0;
+      const completeSet = completeMap.get(key);
+      const completeStudents = completeSet ? completeSet.size : 0;
+      const anyFilledSet = anyFilledMap.get(key);
+      const anyFilledStudents = anyFilledSet ? anyFilledSet.size : 0;
+      const missingHarianStudents = missingHarianMap.get(key)?.size || 0;
+      const missingAkhirStudents = missingAkhirMap.get(key)?.size || 0;
       const remedialSet = remedialMap.get(key);
       const remedialStudents = remedialSet ? remedialSet.size : 0;
       const kkm = kkmpMap.get(`${t.mapel_id}_${t.tingkat}`) ?? defaultKkm;
 
       let status: 'completed' | 'needs_remedial' | 'partial' | 'empty' = 'empty';
-      if (filledStudents >= totalStudents && totalStudents > 0) {
+      if (completeStudents >= totalStudents && totalStudents > 0) {
         if (remedialStudents > 0) {
           status = 'needs_remedial';
           remedialTasks++;
@@ -774,7 +806,7 @@ export class NilaiCrudService {
           status = 'completed';
           completedTasks++;
         }
-      } else if (filledStudents > 0) {
+      } else if (anyFilledStudents > 0) {
         status = 'partial';
         partialTasks++;
       } else {
@@ -784,7 +816,10 @@ export class NilaiCrudService {
       return {
         ...t,
         total_siswa: totalStudents,
-        siswa_terisi: filledStudents,
+        siswa_terisi: completeStudents,
+        siswa_terisi_parsial: anyFilledStudents,
+        missing_sumatif_harian: missingHarianStudents,
+        missing_sumatif_akhir: missingAkhirStudents,
         siswa_remedial: remedialStudents,
         kkm,
         status

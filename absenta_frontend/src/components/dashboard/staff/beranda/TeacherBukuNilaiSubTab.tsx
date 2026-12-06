@@ -528,7 +528,9 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                                 : isNeedsRemedial
                                 ? `Perlu Remedial (${siswaRemedial} Merah)`
                                 : isPartial
-                                ? siswaRemedial > 0
+                                ? (t as any).missing_sumatif_harian > 0
+                                  ? `Sumatif Harian Kosong${siswaRemedial > 0 ? ` (${siswaRemedial} Merah)` : ''}`
+                                  : siswaRemedial > 0
                                   ? `Sebagian Terisi (${siswaRemedial} Merah)`
                                   : 'Sebagian Terisi'
                                 : 'Belum Diisi'}

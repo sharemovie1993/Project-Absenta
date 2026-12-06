@@ -126,20 +126,33 @@ export class NilaiMonitoringService {
         mapel_id: true,
         nilai: true,
         sumatif_1: true,
+        sumatif_2: true,
+        sumatif_3: true,
+        sumatif_4: true,
         nilai_akhir_sumatif: true,
       },
     });
 
-    const filledSet = new Set<string>(); // key: `${kelas_id}_${mapel_id}_${siswa_id}`
+    const completeSet = new Set<string>(); // key: `${kelas_id}_${mapel_id}_${siswa_id}` (Sumatif Harian + Sumatif Akhir lengkap)
+    const partialSet = new Set<string>();
     existingNilai.forEach((n) => {
-      const isFilled =
-        (n.nilai !== null && n.nilai !== undefined && n.nilai > 0) ||
-        (n.sumatif_1 !== null && n.sumatif_1 !== undefined) ||
-        (n.nilai_akhir_sumatif !== null && n.nilai_akhir_sumatif !== undefined);
+      const hasHarian =
+        [n.sumatif_1, n.sumatif_2, n.sumatif_3, n.sumatif_4].some(
+          (v) => v !== null && v !== undefined && !isNaN(Number(v))
+        );
+      const hasAkhir =
+        n.nilai_akhir_sumatif !== null &&
+        n.nilai_akhir_sumatif !== undefined &&
+        !isNaN(Number(n.nilai_akhir_sumatif));
+      const isComplete = hasHarian && hasAkhir;
+      const isAnyFilled =
+        hasHarian || hasAkhir || (n.nilai !== null && n.nilai !== undefined && n.nilai > 0);
 
       const kId = studentClassMap.get(n.siswa_id);
-      if (isFilled && kId && n.mapel_id) {
-        filledSet.add(`${kId}_${n.mapel_id}_${n.siswa_id}`);
+      if (kId && n.mapel_id) {
+        const key = `${kId}_${n.mapel_id}_${n.siswa_id}`;
+        if (isComplete) completeSet.add(key);
+        if (isAnyFilled) partialSet.add(key);
       }
     });
 
@@ -164,10 +177,13 @@ export class NilaiMonitoringService {
         const detailedTasks = tasks.map((t) => {
           const totalSiswa = studentsPerClass.get(t.kelas_id) || 0;
           let filledCount = 0;
+          let anyFilledCount = 0;
 
           students.forEach((s) => {
-            if (s.kelas_id === t.kelas_id && filledSet.has(`${t.kelas_id}_${t.mapel_id}_${s.id}`)) {
-              filledCount++;
+            if (s.kelas_id === t.kelas_id) {
+              const k = `${t.kelas_id}_${t.mapel_id}_${s.id}`;
+              if (completeSet.has(k)) filledCount++;
+              if (partialSet.has(k)) anyFilledCount++;
             }
           });
 
@@ -175,7 +191,7 @@ export class NilaiMonitoringService {
           if (filledCount >= totalSiswa && totalSiswa > 0) {
             status = 'completed';
             completed++;
-          } else if (filledCount > 0) {
+          } else if (anyFilledCount > 0) {
             status = 'partial';
             partial++;
           } else {
@@ -552,28 +568,40 @@ export class NilaiMonitoringService {
             siswa_id: true,
             nilai: true,
             sumatif_1: true,
+            sumatif_2: true,
+            sumatif_3: true,
+            sumatif_4: true,
             nilai_akhir_sumatif: true,
           },
         });
 
-        const filledSiswaIds = new Set<string>();
+        const completeSiswaIds = new Set<string>();
+        const anyFilledSiswaIds = new Set<string>();
         grades.forEach((g) => {
-          const isFilled =
-            (g.nilai !== null && g.nilai !== undefined && g.nilai > 0) ||
-            (g.sumatif_1 !== null && g.sumatif_1 !== undefined) ||
-            (g.nilai_akhir_sumatif !== null && g.nilai_akhir_sumatif !== undefined);
-          if (isFilled) {
-            filledSiswaIds.add(g.siswa_id);
+          const hasHarian =
+            [g.sumatif_1, g.sumatif_2, g.sumatif_3, g.sumatif_4].some(
+              (v) => v !== null && v !== undefined && !isNaN(Number(v))
+            );
+          const hasAkhir =
+            g.nilai_akhir_sumatif !== null &&
+            g.nilai_akhir_sumatif !== undefined &&
+            !isNaN(Number(g.nilai_akhir_sumatif));
+          if (hasHarian && hasAkhir) {
+            completeSiswaIds.add(g.siswa_id);
+          }
+          if (hasHarian || hasAkhir || (g.nilai !== null && g.nilai !== undefined && g.nilai > 0)) {
+            anyFilledSiswaIds.add(g.siswa_id);
           }
         });
 
-        const filledCount = filledSiswaIds.size;
+        const filledCount = completeSiswaIds.size;
+        const anyFilledCount = anyFilledSiswaIds.size;
         let status: 'completed' | 'partial' | 'empty' = 'empty';
 
         if (filledCount >= totalSiswa && totalSiswa > 0) {
           status = 'completed';
           completedCount++;
-        } else if (filledCount > 0) {
+        } else if (anyFilledCount > 0) {
           status = 'partial';
           partialCount++;
         } else {
