@@ -4,6 +4,7 @@ import { determineDataScope } from '@/middlewares/dataScope';
 
 export default async function perangkatAjarRoutes(fastify: any) {
   const guruExempt = { exemptRoles: ['GURU', 'ADMIN', 'SUPERADMIN', 'KURIKULUM'] as any[] };
+  const studentReadExempt = { exemptRoles: ['SISWA', 'GURU', 'ADMIN', 'SUPERADMIN', 'KURIKULUM'] as any[] };
 
   // Guru mengunggah perangkat ajar
   fastify.post('/perangkat', { preHandler: [requireCapability('academic.schedules.manage', guruExempt), determineDataScope()]}, PerangkatAjarController.upload);
@@ -20,8 +21,8 @@ export default async function perangkatAjarRoutes(fastify: any) {
   // Mengambil detail perangkat ajar
   fastify.get('/perangkat/:id', { preHandler: [requireCapability('academic.teaching.view', guruExempt), determineDataScope()]}, PerangkatAjarController.getDetail);
 
-  // Mengunduh berkas perangkat ajar secara aman
-  fastify.get('/perangkat/:id/download', { preHandler: [requireCapability('academic.teaching.view', guruExempt), determineDataScope()]}, PerangkatAjarController.download);
+  // Mengunduh / pratinjau berkas perangkat ajar secara aman (Guru, Kurikulum, & Siswa di Classroom)
+  fastify.get('/perangkat/:id/download', { preHandler: [requireCapability('academic.teaching.view', studentReadExempt), determineDataScope()]}, PerangkatAjarController.download);
   
   // Menghapus perangkat ajar
   fastify.delete('/perangkat/:id', { preHandler: [requireCapability('academic.schedules.manage', guruExempt), determineDataScope()]}, PerangkatAjarController.delete);

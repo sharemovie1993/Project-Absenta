@@ -4,6 +4,7 @@ import { determineDataScope } from '@/middlewares/dataScope';
 
 export default async function bahanAjarRoutes(fastify: any) {
   const guruExempt = { exemptRoles: ['GURU', 'ADMIN', 'SUPERADMIN', 'KURIKULUM', 'STAFF'] as any[] };
+  const readerExempt = { exemptRoles: ['SISWA', 'GURU', 'ADMIN', 'SUPERADMIN', 'KURIKULUM', 'STAFF'] as any[] };
 
   // 1. List Presets (Global Platform Library)
   fastify.get(
@@ -33,12 +34,12 @@ export default async function bahanAjarRoutes(fastify: any) {
     }
   );
 
-  // 3. Get Reader Content by Perangkat ID
+  // 3. Get Reader Content by Perangkat ID (Read-Only: Guru, Kurikulum, & Siswa di Classroom)
   fastify.get(
     '/reader/:id',
     {
       preHandler: [
-        requireCapability(['academic.teaching.view', 'academic.structures.view.list'], guruExempt),
+        requireCapability(['academic.teaching.view', 'academic.structures.view.list'], readerExempt),
         determineDataScope(),
       ]
     },

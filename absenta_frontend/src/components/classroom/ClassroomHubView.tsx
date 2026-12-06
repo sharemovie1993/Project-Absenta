@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clock,
   ExternalLink,
+  Eye,
   FileText,
   GraduationCap,
   Link2,
@@ -19,6 +20,7 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -28,6 +30,7 @@ import {
   type ClassroomStreamItem,
 } from '@/api/classroom.api';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
+import { BahanAjarReaderModal } from '@/components/kurikulum/bahan-ajar/BahanAjarReaderModal';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { formatDate, formatDateTime } from '@/utils/date.utils';
 import { cn } from '@/lib/utils';
@@ -78,6 +81,35 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
   const [createOpen, setCreateOpen] = useState(false);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
+  const [readerModal, setReaderModal] = useState<{ isOpen: boolean; perangkatId?: string }>({ isOpen: false });
+  const [filePreview, setFilePreview] = useState<{ isOpen: boolean; nama: string; url: string; isImage: boolean }>({
+    isOpen: false,
+    nama: '',
+    url: '',
+    isImage: false,
+  });
+
+  const handleOpenAttachment = (att: ClassroomAttachment, itemPerangkatId?: string | null) => {
+    const cleanUrl = String(att.url || '').trim();
+    if (att.tipe === 'PERANGKAT_AJAR' && itemPerangkatId) {
+      setReaderModal({ isOpen: true, perangkatId: itemPerangkatId });
+      return;
+    }
+    if (cleanUrl === 'INTERNAL_DIGITAL_READER' && itemPerangkatId) {
+      setReaderModal({ isOpen: true, perangkatId: itemPerangkatId });
+      return;
+    }
+    const lower = cleanUrl.split('?')[0].toLowerCase();
+    const isImage = /\.(png|jpe?g|webp|gif)$/.test(lower);
+    const isPdf = /\.pdf$/.test(lower);
+    if (isImage || isPdf) {
+      setFilePreview({ isOpen: true, nama: att.nama, url: cleanUrl, isImage });
+      return;
+    }
+    if (cleanUrl) {
+      window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
 
   // SSOT Konteks Akademik (Tahun Pelajaran & Semester)
   const academicFilter = useAcademicFilter({
@@ -730,20 +762,41 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     </p>
                   )}
 
-                  {item.lampiran.length > 0 && (
+                  {(item.lampiran.length > 0 || item.perangkat_ajar_id) && (
                     <div className="flex flex-wrap gap-2">
-                      {item.lampiran.map((att, i) => (
-                        <a
-                          key={i}
-                          href={att.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                      {item.perangkat_ajar_id && !item.lampiran.some((a) => a.tipe === 'PERANGKAT_AJAR') && (
+                        <button
+                          type="button"
+                          onClick={() => setReaderModal({ isOpen: true, perangkatId: item.perangkat_ajar_id! })}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 cursor-pointer"
                         >
-                          {att.tipe === 'FILE' ? <Paperclip className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                          <Eye className="w-3 h-3" />
+                          <span>Buka Live Preview Modul</span>
+                        </button>
+                      )}
+                      {item.lampiran.map((att, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => handleOpenAttachment(att, item.perangkat_ajar_id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                        >
+                          {att.tipe === 'PERANGKAT_AJAR' ? (
+                            <Eye className="w-3 h-3 text-emerald-600" />
+                          ) : att.tipe === 'FILE' ? (
+                            <Paperclip className="w-3 h-3" />
+                          ) : (
+                            <Link2 className="w-3 h-3" />
+                          )}
                           <span className="truncate max-w-[200px]">{att.nama}</span>
-                          <ExternalLink className="w-3 h-3 opacity-60" />
-                        </a>
+                          {att.tipe === 'PERANGKAT_AJAR' ? (
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-black">
+                              PREVIEW
+                            </span>
+                          ) : (
+                            <ExternalLink className="w-3 h-3 opacity-60" />
+                          )}
+                        </button>
                       ))}
                     </div>
                   )}
@@ -951,19 +1004,18 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               {stream.curriculum_roadmap.prota_promes_docs.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {stream.curriculum_roadmap.prota_promes_docs.map((doc) => (
-                    <a
+                    <button
                       key={doc.id}
-                      href={doc.file_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 text-xs font-bold text-emerald-800 dark:text-emerald-200"
+                      type="button"
+                      onClick={() => setReaderModal({ isOpen: true, perangkatId: doc.id })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 text-xs font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer"
                     >
                       <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-black uppercase">
                         {doc.jenis}
                       </span>
                       <span className="truncate max-w-[220px]">{doc.judul}</span>
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                    </a>
+                      <Eye className="w-3.5 h-3.5 shrink-0" />
+                    </button>
                   ))}
                 </div>
               )}
@@ -1012,12 +1064,11 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {stream!.perangkat_ajar.map((pa) => (
-                  <a
+                  <button
                     key={pa.id}
-                    href={pa.file_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50/60 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100"
+                    type="button"
+                    onClick={() => setReaderModal({ isOpen: true, perangkatId: pa.id })}
+                    className="p-3 rounded-xl bg-slate-50 hover:bg-indigo-50/60 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between gap-2 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer text-left"
                   >
                     <div className="min-w-0 flex items-center gap-1.5">
                       <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[9px] font-black uppercase shrink-0">
@@ -1025,8 +1076,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       </span>
                       <span className="truncate">{pa.judul}</span>
                     </div>
-                    <ExternalLink className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                  </a>
+                    <Eye className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                  </button>
                 ))}
               </div>
             </div>
@@ -1197,6 +1248,67 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
           itemId={gradingItemId}
           onClose={() => setGradingItemId(null)}
         />
+      )}
+
+      {/* Live Preview Modul & Bahan Ajar (Guru & Siswa) */}
+      {stream && (
+        <BahanAjarReaderModal
+          isOpen={readerModal.isOpen}
+          onClose={() => setReaderModal({ isOpen: false })}
+          perangkatId={readerModal.perangkatId}
+          mapelId={stream.course.mapel_id}
+          mapelNama={stream.course.nama_mapel}
+          kelasNama={stream.course.nama_kelas}
+        />
+      )}
+
+      {/* Live Preview Lampiran PDF / Gambar Langsung di Classroom */}
+      {filePreview.isOpen && (
+        <div className="fixed inset-0 z-[160] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                  {filePreview.nama}
+                </h4>
+                <p className="text-[11px] text-slate-500">Pratinjau Lampiran Classroom</p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={filePreview.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Buka Tab Baru
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setFilePreview({ isOpen: false, nama: '', url: '', isImage: false })}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Tutup pratinjau"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 bg-slate-100 dark:bg-slate-950 overflow-auto flex items-center justify-center p-2">
+              {filePreview.isImage ? (
+                <img
+                  src={filePreview.url}
+                  alt={filePreview.nama}
+                  className="max-w-full max-h-full object-contain rounded-lg shadow-sm"
+                />
+              ) : (
+                <iframe
+                  src={filePreview.url}
+                  title={filePreview.nama}
+                  className="w-full h-full rounded-lg border-0 bg-white"
+                />
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

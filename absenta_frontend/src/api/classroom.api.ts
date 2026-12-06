@@ -56,6 +56,7 @@ export interface ClassroomStreamItem {
   judul: string;
   deskripsi: string | null;
   lampiran: ClassroomAttachment[];
+  perangkat_ajar_id?: string | null;
   tenggat_waktu: string | null;
   izinkan_terlambat: boolean;
   skor_maksimal: number;

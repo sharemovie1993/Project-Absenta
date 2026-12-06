@@ -733,6 +733,7 @@ export class ClassroomService {
         judul: item.judul,
         deskripsi: item.deskripsi,
         lampiran: normalizeAttachments(item.lampiran_json),
+        perangkat_ajar_id: item.perangkat_ajar_id || null,
         tenggat_waktu: item.tenggat_waktu ? item.tenggat_waktu.toISOString() : null,
         izinkan_terlambat: item.izinkan_terlambat,
         skor_maksimal: item.skor_maksimal,
