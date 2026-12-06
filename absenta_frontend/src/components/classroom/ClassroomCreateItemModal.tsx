@@ -17,6 +17,14 @@ export interface ClassroomPerangkatOption {
   fase?: string | null;
 }
 
+export interface ClassroomAtpTujuanOption {
+  id: string;
+  kode_tp: string;
+  judul_materi: string;
+  deskripsi_tp: string;
+  alokasi_jp: number;
+}
+
 export interface ClassroomCreateItemModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -26,6 +34,7 @@ export interface ClassroomCreateItemModalProps {
   mapelNama: string;
   parallelCourses: ClassroomCourseCard[];
   perangkatAjarList?: ClassroomPerangkatOption[];
+  atpTujuanList?: ClassroomAtpTujuanOption[];
 }
 
 export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> = ({
@@ -37,6 +46,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   mapelNama,
   parallelCourses,
   perangkatAjarList = [],
+  atpTujuanList = [],
 }) => {
   const queryClient = useQueryClient();
   const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>('TUGAS');
@@ -45,6 +55,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([defaultKelasId]);
   const [showAllGrades, setShowAllGrades] = useState(false);
   const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
+  const [selectedAtpTpId, setSelectedAtpTpId] = useState<string>('');
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
   const [sumatifSlot, setSumatifSlot] = useState<string>('');
@@ -70,6 +81,17 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         if (prev.some((a) => a.url === found.file_url)) return prev;
         return [...prev, { nama: `${found.judul} (${found.jenis})`, url: found.file_url, tipe: 'PERANGKAT_AJAR' }];
       });
+    }
+  };
+
+  const handleSelectAtpTujuan = (tpId: string) => {
+    setSelectedAtpTpId(tpId);
+    if (!tpId) return;
+    const found = atpTujuanList.find((t) => t.id === tpId);
+    if (!found) return;
+    setJudul(`${found.kode_tp}: ${found.judul_materi}`);
+    if (!deskripsi.trim() && found.deskripsi_tp) {
+      setDeskripsi(found.deskripsi_tp);
     }
   };
 
@@ -213,6 +235,28 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Integrasi 1-Klik ATP / Promes (Opsional — tetap bisa ketik manual sepenuhnya) */}
+        {tipe !== 'PENGUMUMAN' && atpTujuanList.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-900/50 space-y-1">
+            <label className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" />
+              Ambil Topik dari ATP / Promes (Opsional — bisa tetap ketik manual)
+            </label>
+            <select
+              value={selectedAtpTpId}
+              onChange={(e) => handleSelectAtpTujuan(e.target.value)}
+              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+            >
+              <option value="">— Ketik manual / tidak pilih dari ATP —</option>
+              {atpTujuanList.map((tp) => (
+                <option key={tp.id} value={tp.id}>
+                  {tp.kode_tp} — {tp.judul_materi} ({tp.alokasi_jp} JP)
+                </option>
+              ))}
+            </select>
           </div>
         )}
 

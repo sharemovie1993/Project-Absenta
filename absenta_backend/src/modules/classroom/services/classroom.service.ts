@@ -469,7 +469,7 @@ export class ClassroomService {
       where: { tenant_id: tenantId, kelas_id: kelasId, status: 'AKTIF' },
     });
 
-    const [items, kbmSessions, perangkatAjar, cbtExams, kbmTelemetryRows, classAbsRows] = await Promise.all([
+    const [items, kbmSessions, perangkatAjar, cbtExamsRaw, atpRecords, kbmTelemetryRows, classAbsRows] = await Promise.all([
       prisma.classroomItem.findMany({
         where: {
           tenant_id: tenantId,
@@ -525,24 +525,26 @@ export class ClassroomService {
         take: 20,
       }),
 
-      // Perangkat Ajar / Bahan Ajar milik mapel ini
+      // Perangkat Ajar / Bahan Ajar milik mapel ini (termasuk PROTA, PROMES, ATP, MODUL_AJAR, KKTP)
       prisma.perangkatAjar.findMany({
         where: {
           tenant_id: tenantId,
           mapel_id: mapelId,
           ...(jadwalRow?.Guru?.id ? { guru_id: jadwalRow.Guru.id } : {}),
           ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
         },
-        select: { id: true, judul: true, jenis: true, file_url: true, fase: true, created_at: true },
+        select: { id: true, judul: true, jenis: true, file_url: true, fase: true, total_alokasi_jp: true, created_at: true },
         orderBy: { created_at: 'desc' },
-        take: 15,
+        take: 25,
       }),
 
-      // Jadwal CBT terkait mapel ini
+      // Jadwal CBT terkait mapel ini (+ status & nilai siswa / partisipasi kelas)
       prisma.cbtJadwalUjian.findMany({
         where: {
           tenant_id: tenantId,
           ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
           BankSoal: { mapel_id: mapelId },
         },
         select: {
@@ -552,9 +554,51 @@ export class ClassroomService {
           tanggal_selesai: true,
           durasi_menit: true,
           status: true,
+          target_kelas_ids: true,
+          Peserta: isStudent && siswa
+            ? {
+                where: { siswa_id: siswa.id },
+                select: { status: true, nilai_akhir: true },
+                take: 1,
+              }
+            : {
+                where: { Siswa: { kelas_id: kelasId } },
+                select: { status: true, nilai_akhir: true },
+              },
         },
         orderBy: { tanggal_mulai: 'desc' },
-        take: 10,
+        take: 15,
+      }).catch(() => []),
+
+      // Peta Kurikulum ATP & Tujuan Pembelajaran (Opsional — hanya tampil jika guru menyusun ATP)
+      prisma.alurTujuanPembelajaran.findMany({
+        where: {
+          tenant_id: tenantId,
+          mapel_id: mapelId,
+          ...(jadwalRow?.Guru?.id ? { guru_id: jadwalRow.Guru.id } : {}),
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
+        },
+        select: {
+          id: true,
+          nama_atp: true,
+          fase: true,
+          total_alokasi_jp: true,
+          TujuanPembelajaran: {
+            select: {
+              id: true,
+              kode_tp: true,
+              judul_materi: true,
+              deskripsi_tp: true,
+              alokasi_jp: true,
+              urutan: true,
+              is_completed: true,
+            },
+            orderBy: { urutan: 'asc' },
+          },
+        },
+        orderBy: { created_at: 'desc' },
+        take: 5,
       }).catch(() => []),
 
       // Telemetri Total Pertemuan Fisik KBM & Kelengkapan Jurnal (Read-Only dari SesiAbsensi)
@@ -750,14 +794,70 @@ export class ClassroomService {
         referensi: Array.isArray(s.ProgresMateri?.referensi_json) ? s.ProgresMateri?.referensi_json : [],
       })),
       perangkat_ajar: perangkatAjar,
-      cbt_exams: cbtExams.map((c: any) => ({
-        id: c.id,
-        nama_sesi: c.nama_sesi,
-        waktu_mulai: c.tanggal_mulai ? new Date(c.tanggal_mulai).toISOString() : '',
-        waktu_selesai: c.tanggal_selesai ? new Date(c.tanggal_selesai).toISOString() : '',
-        durasi_menit: c.durasi_menit,
-        status_sesi: c.status || 'TERJADWAL',
-      })),
+      curriculum_roadmap: (() => {
+        const protaPromesDocs = perangkatAjar
+          .filter((p) => ['PROTA', 'PROMES', 'ATP', 'KKTP'].includes(String(p.jenis || '').toUpperCase()))
+          .map((p) => ({
+            id: p.id,
+            judul: p.judul,
+            jenis: p.jenis,
+            file_url: p.file_url,
+            total_alokasi_jp: Number(p.total_alokasi_jp || 0),
+          }));
+        const atpList = (atpRecords as any[]).map((a) => ({
+          id: a.id,
+          nama_atp: a.nama_atp,
+          fase: a.fase,
+          total_alokasi_jp: Number(a.total_alokasi_jp || 0),
+          tujuan: (a.TujuanPembelajaran || []).map((t: any) => ({
+            id: t.id,
+            kode_tp: t.kode_tp,
+            judul_materi: t.judul_materi,
+            deskripsi_tp: t.deskripsi_tp,
+            alokasi_jp: Number(t.alokasi_jp || 0),
+            urutan: Number(t.urutan || 1),
+            is_completed: Boolean(t.is_completed),
+          })),
+        }));
+        const totalJpFromAtp = atpList.reduce((acc, a) => acc + a.total_alokasi_jp, 0);
+        const totalJpFromDocs = protaPromesDocs.reduce((acc, d) => acc + d.total_alokasi_jp, 0);
+        return {
+          has_plan: protaPromesDocs.length > 0 || atpList.length > 0,
+          total_alokasi_jp: totalJpFromAtp > 0 ? totalJpFromAtp : totalJpFromDocs,
+          prota_promes_docs: protaPromesDocs,
+          atp_list: atpList,
+        };
+      })(),
+      cbt_exams: (cbtExamsRaw as any[])
+        .filter((c) => {
+          const targets = Array.isArray(c.target_kelas_ids) ? c.target_kelas_ids : [];
+          return targets.length === 0 || targets.includes(kelasId);
+        })
+        .map((c: any) => {
+          const pesertaList: any[] = Array.isArray(c.Peserta) ? c.Peserta : [];
+          const myPeserta = isStudent ? pesertaList[0] || null : null;
+          const finishedList = !isStudent ? pesertaList.filter((p) => p.status === 'FINISHED') : [];
+          const finishedScores = finishedList
+            .map((p) => Number(p.nilai_akhir))
+            .filter((n) => Number.isFinite(n));
+          const classAvgScore =
+            finishedScores.length > 0
+              ? round1(finishedScores.reduce((acc, v) => acc + v, 0) / finishedScores.length)
+              : null;
+
+          return {
+            id: c.id,
+            nama_sesi: c.nama_sesi,
+            waktu_mulai: c.tanggal_mulai ? new Date(c.tanggal_mulai).toISOString() : '',
+            waktu_selesai: c.tanggal_selesai ? new Date(c.tanggal_selesai).toISOString() : '',
+            durasi_menit: c.durasi_menit,
+            status_sesi: c.status || 'TERJADWAL',
+            my_status: myPeserta ? String(myPeserta.status) : null,
+            my_score: myPeserta && myPeserta.status === 'FINISHED' ? round1(Number(myPeserta.nilai_akhir || 0)) : null,
+            class_finished_count: finishedList.length,
+            class_avg_score: classAvgScore,
+          };
+        }),
       my_progress: myProgress,
     };
   }

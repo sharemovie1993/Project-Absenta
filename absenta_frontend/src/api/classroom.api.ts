@@ -112,8 +112,35 @@ export interface ClassroomCourseStreamResponse {
     jenis: string;
     file_url: string;
     fase: string | null;
+    total_alokasi_jp?: number | null;
     created_at: string;
   }>;
+  curriculum_roadmap?: {
+    has_plan: boolean;
+    total_alokasi_jp: number;
+    prota_promes_docs: Array<{
+      id: string;
+      judul: string;
+      jenis: string;
+      file_url: string;
+      total_alokasi_jp: number;
+    }>;
+    atp_list: Array<{
+      id: string;
+      nama_atp: string;
+      fase: string;
+      total_alokasi_jp: number;
+      tujuan: Array<{
+        id: string;
+        kode_tp: string;
+        judul_materi: string;
+        deskripsi_tp: string;
+        alokasi_jp: number;
+        urutan: number;
+        is_completed: boolean;
+      }>;
+    }>;
+  };
   cbt_exams: Array<{
     id: string;
     nama_sesi: string;
@@ -121,6 +148,10 @@ export interface ClassroomCourseStreamResponse {
     waktu_selesai: string;
     durasi_menit: number;
     status_sesi: string;
+    my_status?: string | null;
+    my_score?: number | null;
+    class_finished_count?: number;
+    class_avg_score?: number | null;
   }>;
   my_progress: {
     hadir_pct: number | null;
