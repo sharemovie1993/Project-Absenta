@@ -296,6 +296,26 @@ export const classroomApi = {
     return res.data;
   },
 
+  updateItem: async (
+    itemId: string,
+    payload: {
+      judul?: string;
+      deskripsi?: string;
+      lampiran?: ClassroomAttachment[];
+      perangkat_ajar_id?: string | null;
+      wajib_kumpul?: boolean;
+      quiz_questions?: ClassroomQuizQuestion[];
+      tenggat_waktu?: string | null;
+      izinkan_terlambat?: boolean;
+      skor_maksimal?: number;
+      target_sumatif_slot?: number | null;
+      is_pinned?: boolean;
+    }
+  ) => {
+    const res = await api.patch(`/classroom/items/${itemId}`, payload);
+    return res.data;
+  },
+
   submitAssignment: async (
     itemId: string,
     payload: { jawaban_teks?: string; lampiran?: ClassroomAttachment[]; quiz_answers?: Record<string, string> }

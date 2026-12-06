@@ -7,7 +7,9 @@ import {
   type ClassroomAttachment,
   type ClassroomCourseCard,
   type ClassroomQuizQuestion,
+  type ClassroomStreamItem,
 } from '@/api/classroom.api';
+import { formatLocalDateTime } from '@/utils/attendance/time';
 import { cn, resolveMediaUrl } from '@/lib/utils';
 
 export interface ClassroomTaskPreset {
@@ -217,6 +219,7 @@ export interface ClassroomCreateItemModalProps {
   parallelCourses: ClassroomCourseCard[];
   perangkatAjarList?: ClassroomPerangkatOption[];
   atpTujuanList?: ClassroomAtpTujuanOption[];
+  editingItem?: ClassroomStreamItem | null;
 }
 
 export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> = ({
@@ -229,20 +232,26 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   parallelCourses,
   perangkatAjarList = [],
   atpTujuanList = [],
+  editingItem = null,
 }) => {
   const queryClient = useQueryClient();
-  const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>('TUGAS');
-  const [judul, setJudul] = useState('');
-  const [deskripsi, setDeskripsi] = useState('');
+  const isEditing = Boolean(editingItem?.id);
+  const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>(editingItem?.tipe || 'TUGAS');
+  const [judul, setJudul] = useState(editingItem?.judul || '');
+  const [deskripsi, setDeskripsi] = useState(editingItem?.deskripsi || '');
   const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([defaultKelasId]);
   const [showAllGrades, setShowAllGrades] = useState(false);
-  const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
+  const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>(editingItem?.perangkat_ajar_id || '');
   const [selectedAtpTpId, setSelectedAtpTpId] = useState<string>('');
-  const [selectedTaskPresetId, setSelectedTaskPresetId] = useState<string>('');
+  const [selectedTaskPresetId, setSelectedTaskPresetId] = useState<string>(
+    (editingItem?.quiz_questions?.length || 0) > 0 ? 'pg' : ''
+  );
   const [videoPlatformId, setVideoPlatformId] = useState<string>('all');
-  const [wajibKumpul, setWajibKumpul] = useState<boolean>(true);
+  const [wajibKumpul, setWajibKumpul] = useState<boolean>(editingItem ? editingItem.wajib_kumpul !== false : true);
   const [sourceItemId, setSourceItemId] = useState<string | null>(null);
-  const [quizQuestions, setQuizQuestions] = useState<ClassroomQuizQuestion[]>([]);
+  const [quizQuestions, setQuizQuestions] = useState<ClassroomQuizQuestion[]>(
+    () => (editingItem?.quiz_questions || []).map((q) => ({ ...q, opsi: { ...q.opsi }, kunci: q.kunci || 'A' }))
+  );
 
   const { data: reusableRes } = useQuery({
     queryKey: ['classroom-reusable-items', mapelId],
@@ -290,10 +299,16 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const updateQuizQuestion = (idx: number, updater: (q: ClassroomQuizQuestion) => ClassroomQuizQuestion) => {
     setQuizQuestions((prev) => prev.map((q, i) => (i === idx ? updater(q) : q)));
   };
-  const [tenggat, setTenggat] = useState('');
-  const [skorMaks, setSkorMaks] = useState('100');
-  const [sumatifSlot, setSumatifSlot] = useState<string>('');
-  const [lampiran, setLampiran] = useState<ClassroomAttachment[]>([]);
+  const [tenggat, setTenggat] = useState<string>(() => {
+    if (!editingItem?.tenggat_waktu) return '';
+    const d = new Date(editingItem.tenggat_waktu);
+    return Number.isNaN(d.getTime()) ? '' : formatLocalDateTime(d);
+  });
+  const [skorMaks, setSkorMaks] = useState<string>(String(editingItem?.skor_maksimal || 100));
+  const [sumatifSlot, setSumatifSlot] = useState<string>(
+    editingItem?.target_sumatif_slot ? String(editingItem.target_sumatif_slot) : ''
+  );
+  const [lampiran, setLampiran] = useState<ClassroomAttachment[]>(() => editingItem?.lampiran || []);
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -392,8 +407,21 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   };
 
   const createMutation = useMutation({
-    mutationFn: () =>
-      classroomApi.createItems({
+    mutationFn: () => {
+      if (isEditing && editingItem) {
+        return classroomApi.updateItem(editingItem.id, {
+          judul: judul.trim(),
+          deskripsi: deskripsi.trim(),
+          lampiran,
+          perangkat_ajar_id: selectedPerangkatId || null,
+          wajib_kumpul: tipe === 'TUGAS' ? (quizQuestions.length > 0 ? true : wajibKumpul) : false,
+          quiz_questions: tipe === 'TUGAS' ? quizQuestions : undefined,
+          tenggat_waktu: tipe === 'TUGAS' ? (tenggat || null) : null,
+          skor_maksimal: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) ? Number(skorMaks) || 100 : 0,
+          target_sumatif_slot: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) && sumatifSlot ? Number(sumatifSlot) : null,
+        });
+      }
+      return classroomApi.createItems({
         kelas_ids: selectedKelasIds.length > 0 ? selectedKelasIds : [defaultKelasId],
         mapel_id: mapelId,
         tipe,
@@ -407,20 +435,27 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         tenggat_waktu: tipe === 'TUGAS' && tenggat ? tenggat : null,
         skor_maksimal: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) ? Number(skorMaks) || 100 : undefined,
         target_sumatif_slot: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) && sumatifSlot ? Number(sumatifSlot) : null,
-      }),
+      });
+    },
     onSuccess: (resp) => {
-      const cnt = resp?.data?.count || 1;
-      toast.success(`${tipe === 'TUGAS' ? 'Tugas' : tipe === 'MATERI' ? 'Materi' : 'Pengumuman'} berhasil diterbitkan ke ${cnt} kelas.`);
+      if (isEditing) {
+        toast.success('Perubahan konten Classroom berhasil disimpan.');
+      } else {
+        const cnt = resp?.data?.count || 1;
+        toast.success(`${tipe === 'TUGAS' ? 'Tugas' : tipe === 'MATERI' ? 'Materi' : 'Pengumuman'} berhasil diterbitkan ke ${cnt} kelas.`);
+      }
       queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
       queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
-      setJudul('');
-      setDeskripsi('');
-      setLampiran([]);
-      setTenggat('');
-      setSelectedPerangkatId('');
-      setSourceItemId(null);
-      setQuizQuestions([]);
-      setSelectedTaskPresetId('');
+      if (!isEditing) {
+        setJudul('');
+        setDeskripsi('');
+        setLampiran([]);
+        setTenggat('');
+        setSelectedPerangkatId('');
+        setSourceItemId(null);
+        setQuizQuestions([]);
+        setSelectedTaskPresetId('');
+      }
       onClose();
     },
     onError: (err: any) => {
@@ -507,7 +542,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div>
             <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-              Buat Konten Classroom
+              {isEditing ? 'Edit Konten Classroom' : 'Buat Konten Classroom'}
             </h3>
             <p className="text-[11px] text-slate-500">{mapelNama}</p>
           </div>
@@ -520,7 +555,8 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
           </button>
         </div>
 
-        {/* Tipe Konten */}
+        {/* Tipe Konten (Terkunci saat mode Edit) */}
+        {!isEditing && (
         <div className="grid grid-cols-3 gap-1.5">
           {(['TUGAS', 'MATERI', 'PENGUMUMAN'] as const).map((t) => (
             <button
@@ -538,9 +574,10 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
             </button>
           ))}
         </div>
+        )}
 
         {/* 1-Klik Reuse Tugas / Materi dari Periode Akademik Sebelumnya */}
-        {reusableItems.length > 0 && (
+        {!isEditing && reusableItems.length > 0 && (
           <div className="p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 space-y-1">
             <label className="text-[11px] font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
               <RotateCcw className="w-3.5 h-3.5" />
@@ -562,7 +599,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         )}
 
         {/* Multi-Kelas Broadcast (default difilter ke tingkat yang sama agar tidak salah kirim) */}
-        {visibleParallelCourses.length > 1 && (
+        {!isEditing && visibleParallelCourses.length > 1 && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
@@ -1064,7 +1101,13 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
           >
             <Send className="w-3.5 h-3.5" />
-            {createMutation.isPending ? 'Menerbitkan...' : 'Terbitkan Sekarang'}
+            {createMutation.isPending
+              ? isEditing
+                ? 'Menyimpan...'
+                : 'Menerbitkan...'
+              : isEditing
+              ? 'Simpan Perubahan'
+              : 'Terbitkan Sekarang'}
           </button>
         </div>
       </div>

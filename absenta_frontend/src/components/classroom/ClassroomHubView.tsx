@@ -17,6 +17,7 @@ import {
   Megaphone,
   MessageCircle,
   Paperclip,
+  Pencil,
   Plus,
   Send,
   Trash2,
@@ -110,6 +111,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [studentFilter, setStudentFilter] = useState<'all' | 'today' | 'tasks'>('all');
   const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<ClassroomStreamItem | null>(null);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
   const [activeQuizItem, setActiveQuizItem] = useState<ClassroomStreamItem | null>(null);
   const [readerModal, setReaderModal] = useState<{ isOpen: boolean; perangkatId?: string }>({ isOpen: false });
@@ -853,14 +855,24 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         </button>
                       )}
                       {isGuru && !isArchiveMode && (
-                        <button
-                          type="button"
-                          onClick={() => deleteItemMutation.mutate(item.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          title="Hapus kiriman"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setEditingItem(item)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer"
+                            title="Edit konten"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteItemMutation.mutate(item.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus kiriman"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
                       {!isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (!isArchiveMode || item.my_submission) && (
                         (item.quiz_questions?.length || 0) > 0 ? (
@@ -1321,13 +1333,24 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         Tugas Baca / Mandiri
                       </span>
                     ) : isGuru ? (
-                      <button
-                        type="button"
-                        onClick={() => setGradingItemId(t.id)}
-                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer self-start sm:self-auto"
-                      >
-                        Lihat &amp; Nilai ({t.submission_stats?.submitted ?? 0}/{t.submission_stats?.total_siswa ?? 0})
-                      </button>
+                      <div className="flex items-center gap-1.5 self-start sm:self-auto">
+                        {!isArchiveMode && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingItem(t)}
+                            className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-400 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" /> Edit
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setGradingItemId(t.id)}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Lihat &amp; Nilai ({t.submission_stats?.submitted ?? 0}/{t.submission_stats?.total_siswa ?? 0})
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"
@@ -1455,10 +1478,15 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
 
       {/* Modals Guru (Lazy-loaded untuk CWV optimal) */}
       <Suspense fallback={null}>
-        {isGuru && stream && createOpen && (
+        {isGuru && stream && (createOpen || Boolean(editingItem)) && (
           <ClassroomCreateItemModal
-            isOpen={createOpen}
-            onClose={() => setCreateOpen(false)}
+            key={editingItem?.id || 'create-new'}
+            isOpen={createOpen || Boolean(editingItem)}
+            onClose={() => {
+              setCreateOpen(false);
+              setEditingItem(null);
+            }}
+            editingItem={editingItem}
             defaultKelasId={stream.course.kelas_id}
             defaultTingkat={
               courses.find(

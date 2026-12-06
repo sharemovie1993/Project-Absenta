@@ -65,6 +65,20 @@ export default async function classroomRoutes(fastify: any) {
     }
   });
 
+  // 3c. Edit Pengumuman / Materi / Tugas (Guru)
+  fastify.patch('/items/:itemId', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { itemId } = req.params || {};
+      const data = await ClassroomService.updateItem(tenantId, userId, itemId, req.body || {});
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal memperbarui konten Classroom.' });
+    }
+  });
+
   // 4. Hapus / Arsipkan item (Guru)
   fastify.delete('/items/:itemId', async (req: any, reply: any) => {
     try {

@@ -1041,6 +1041,92 @@ export class ClassroomService {
     return { count: created.length, items: created };
   }
 
+  /**
+   * Guru memperbarui konten Classroom (Judul, Uraian, Tenggat, Lampiran, Mode Kumpul, & Soal PG).
+   */
+  static async updateItem(
+    tenantId: string,
+    userId: string,
+    itemId: string,
+    payload: {
+      judul?: string;
+      deskripsi?: string;
+      lampiran?: ClassroomAttachment[];
+      perangkat_ajar_id?: string | null;
+      wajib_kumpul?: boolean;
+      quiz_questions?: ClassroomQuizQuestion[];
+      tenggat_waktu?: string | null;
+      izinkan_terlambat?: boolean;
+      skor_maksimal?: number;
+      target_sumatif_slot?: number | null;
+      is_pinned?: boolean;
+    }
+  ) {
+    const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
+    if (!guru) throw new Error('Akses khusus guru.');
+
+    const existing = await prisma.classroomItem.findFirst({
+      where: { id: itemId, tenant_id: tenantId, guru_id: guru.id },
+    });
+    if (!existing) throw new Error('Konten Classroom tidak ditemukan atau bukan milik Anda.');
+
+    const judul = payload.judul !== undefined ? String(payload.judul).trim() : existing.judul;
+    if (!judul) throw new Error('Judul wajib diisi.');
+
+    const tenantTimezone = await getTenantTimezone(tenantId);
+    const tenggat =
+      payload.tenggat_waktu !== undefined
+        ? parseDateTimeInTenantTz(payload.tenggat_waktu, tenantTimezone)
+        : existing.tenggat_waktu;
+
+    const lampiran = payload.lampiran !== undefined ? normalizeAttachments(payload.lampiran) : undefined;
+    const quizQuestions =
+      existing.tipe === 'TUGAS' && payload.quiz_questions !== undefined
+        ? normalizeQuizQuestions(payload.quiz_questions)
+        : undefined;
+
+    const nextWajibKumpul =
+      existing.tipe === 'TUGAS'
+        ? quizQuestions && quizQuestions.length > 0
+          ? true
+          : payload.wajib_kumpul !== undefined
+          ? Boolean(payload.wajib_kumpul)
+          : existing.wajib_kumpul
+        : false;
+
+    const slot =
+      payload.target_sumatif_slot !== undefined
+        ? nextWajibKumpul && payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
+          ? Number(payload.target_sumatif_slot)
+          : null
+        : nextWajibKumpul
+        ? existing.target_sumatif_slot
+        : null;
+
+    const updated = await prisma.classroomItem.update({
+      where: { id: existing.id },
+      data: {
+        judul: judul.slice(0, 200),
+        deskripsi: payload.deskripsi !== undefined ? (String(payload.deskripsi).trim() || null) : existing.deskripsi,
+        ...(lampiran !== undefined ? { lampiran_json: lampiran.length > 0 ? (lampiran as any) : Prisma.JsonNull } : {}),
+        ...(payload.perangkat_ajar_id !== undefined ? { perangkat_ajar_id: payload.perangkat_ajar_id || null } : {}),
+        ...(quizQuestions !== undefined
+          ? { quiz_questions_json: quizQuestions.length > 0 ? (quizQuestions as any) : Prisma.JsonNull }
+          : {}),
+        wajib_kumpul: nextWajibKumpul,
+        tenggat_waktu: tenggat && !Number.isNaN(tenggat.getTime()) ? tenggat : null,
+        ...(payload.izinkan_terlambat !== undefined ? { izinkan_terlambat: Boolean(payload.izinkan_terlambat) } : {}),
+        skor_maksimal: nextWajibKumpul
+          ? Math.max(10, Math.min(1000, Number(payload.skor_maksimal ?? existing.skor_maksimal) || 100))
+          : 0,
+        target_sumatif_slot: slot,
+        ...(payload.is_pinned !== undefined ? { is_pinned: Boolean(payload.is_pinned) } : {}),
+      },
+    });
+
+    return updated;
+  }
+
   static async deleteItem(tenantId: string, userId: string, itemId: string) {
     const guru = await prisma.guru.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true } });
     if (!guru) throw new Error('Akses ditolak.');
