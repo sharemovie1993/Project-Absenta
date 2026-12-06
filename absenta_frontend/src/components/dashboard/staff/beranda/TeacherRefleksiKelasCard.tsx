@@ -11,18 +11,24 @@ import {
 import { toast } from 'sonner';
 import {
   refleksiKelasApi,
-  type TeacherMicroClassRow,
 } from '@/api/dashboard-holistic.api';
 import { cn } from '@/lib/utils';
 
+export interface RefleksiClassOption {
+  kelas_id: string;
+  nama_kelas: string;
+  mapel_id: string;
+  nama_mapel: string;
+}
+
 export interface TeacherRefleksiKelasCardProps {
   guruId?: string;
-  classOptions: TeacherMicroClassRow[];
+  classOptions?: RefleksiClassOption[];
 }
 
 export const TeacherRefleksiKelasCard: React.FC<TeacherRefleksiKelasCardProps> = React.memo(({
   guruId,
-  classOptions,
+  classOptions = [],
 }) => {
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
@@ -69,7 +75,7 @@ export const TeacherRefleksiKelasCard: React.FC<TeacherRefleksiKelasCardProps> =
   const minRespondents = res?.data?.min_respondents ?? 5;
 
   return (
-    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">

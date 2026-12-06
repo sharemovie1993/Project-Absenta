@@ -29,6 +29,7 @@ import {
   type KbmOperationalPeriodSummary,
 } from '../../../dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { RekapJurnalPanel } from '../kbm/RekapJurnalPanel';
+import { TeacherRefleksiKelasCard } from '../beranda/TeacherRefleksiKelasCard';
 import { PerangkatAjarPanel } from '../kbm/PerangkatAjarPanel';
 import { JadwalInvalPanel } from '../kbm/JadwalInvalPanel';
 import { BahanAjarReaderModal } from '../../../kurikulum/bahan-ajar/BahanAjarReaderModal';
@@ -604,6 +605,28 @@ export const StaffKbmAbsenTab: React.FC<StaffKbmAbsenTabProps> = ({
             })}
           </div>
         )}
+      </div>
+
+      {/* ── CERMIN REFLEKSI KELAS ANONIM (HASIL EXIT TICKET DARI MEJA KELAS) ── */}
+      <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800/80">
+        <TeacherRefleksiKelasCard
+          guruId={guruId}
+          classOptions={Array.from(
+            new Map(
+              timelineItems
+                .filter((t) => t.kelas_id && t.mapel_id)
+                .map((t) => [
+                  `${t.kelas_id}::${t.mapel_id}`,
+                  {
+                    kelas_id: t.kelas_id,
+                    nama_kelas: t.kelas_nama,
+                    mapel_id: t.mapel_id!,
+                    nama_mapel: t.kegiatan,
+                  },
+                ])
+            ).values()
+          )}
+        />
       </div>
 
       {/* ── REKAP JURNAL MENGAJAR PANEL (DI BAWAH JADWAL) ── */}

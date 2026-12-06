@@ -17,7 +17,6 @@ import {
   type TeacherMicroStudentRow,
 } from '@/api/dashboard-holistic.api';
 import { cn } from '@/lib/utils';
-import { TeacherRefleksiKelasCard } from './TeacherRefleksiKelasCard';
 
 export interface TeacherMicroAnalyticsPanelProps {
   guruId?: string;
@@ -296,14 +295,6 @@ export const TeacherMicroAnalyticsPanel: React.FC<TeacherMicroAnalyticsPanelProp
             )}
           </div>
         </div>
-      )}
-
-      {/* Cermin Refleksi Kelas Anonim (Exit Ticket) */}
-      {expanded && (
-        <TeacherRefleksiKelasCard
-          guruId={guruId}
-          classOptions={filteredClasses}
-        />
       )}
     </div>
   );
