@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { 
   Briefcase, 
+  BookOpen,
   GraduationCap, 
   LayoutGrid, 
   User, 
@@ -185,7 +186,7 @@ export const BottomNavigation: React.FC = React.memo(() => {
             id: 'classroom',
             label: 'Classroom (Ruang Kelas)',
             shortLabel: 'Classroom',
-            icon: GraduationCap,
+            icon: BookOpen,
             category: 'operasional',
             targetPath: '/dashboard?tab=ringkasan&subtab=classroom',
             color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',

@@ -232,7 +232,7 @@ export const DirectKbmFeed: React.FC<DirectKbmFeedProps> = React.memo(({
   if (timelineItems.length === 0) {
     return (
       <div className={cn('space-y-2.5 w-full', className)}>
-        <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
+        <KbmOperationalNoticeBanner periods={operationalPeriods} compact dedupeWithGlobalPhase />
         <HubCard bodyClassName="text-center py-7 px-4 space-y-1.5">
           <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto mb-1">
             <BookOpen size={16} />
@@ -255,7 +255,7 @@ export const DirectKbmFeed: React.FC<DirectKbmFeedProps> = React.memo(({
 
   return (
     <div className={cn("space-y-3 w-full", className)}>
-      <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
+      <KbmOperationalNoticeBanner periods={operationalPeriods} compact dedupeWithGlobalPhase />
       {/* ── BANNER JIKA SELURUH KBM SUDAH TUNTAS ── */}
       {isAllDone && (
         <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 flex items-center justify-between gap-2 text-xs">

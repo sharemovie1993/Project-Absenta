@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Briefcase, CalendarOff, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useSchoolPhase } from '@/hooks/useSchoolPhase';
 
 export interface KbmOperationalPeriodSummary {
   id: string;
@@ -15,23 +16,49 @@ export interface KbmOperationalPeriodSummary {
 interface KbmOperationalNoticeBannerProps {
   periods?: KbmOperationalPeriodSummary[];
   compact?: boolean;
+  dedupeWithGlobalPhase?: boolean;
   className?: string;
 }
 
 export const KbmOperationalNoticeBanner: React.FC<KbmOperationalNoticeBannerProps> = ({
   periods = [],
   compact = false,
+  dedupeWithGlobalPhase = false,
   className,
 }) => {
+  const { phase } = useSchoolPhase();
+
   const uniquePeriods = useMemo(() => {
     if (!Array.isArray(periods) || periods.length === 0) return [];
     const seen = new Set<string>();
-    return periods.filter((p) => {
+    const deduped = periods.filter((p) => {
       if (!p?.id || seen.has(p.id)) return false;
       seen.add(p.id);
       return true;
     });
-  }, [periods]);
+
+    if (!dedupeWithGlobalPhase || !phase || phase.primary_phase === 'NORMAL_KBM') {
+      return deduped;
+    }
+
+    const normTitle = String(phase.title || '').toLowerCase().trim();
+    return deduped.filter((p) => {
+      const tipe = String(p.tipe || '').toUpperCase();
+      if (tipe === 'KBM_BLOK' && phase.primary_phase === 'KBM_BLOK') {
+        return false;
+      }
+      if (tipe !== 'PKL' && tipe !== 'KBM_BLOK') {
+        const normName = String(p.nama || '').toLowerCase().trim();
+        const isSameTitle = Boolean(
+          normName && normTitle && (normTitle.includes(normName) || normName.includes(normTitle))
+        );
+        if (phase.primary_phase !== 'WEEKEND' || isSameTitle) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [periods, dedupeWithGlobalPhase, phase]);
 
   if (uniquePeriods.length === 0) return null;
 
@@ -80,7 +107,7 @@ export const KbmOperationalNoticeBanner: React.FC<KbmOperationalNoticeBannerProp
             key={period.id}
             className={cn(
               'rounded-2xl border flex items-start gap-2.5 shadow-2xs',
-              compact ? 'px-3 py-2.5' : 'px-3.5 py-3',
+              compact ? 'px-3 py-2' : 'px-3.5 py-3',
               toneClasses
             )}
           >

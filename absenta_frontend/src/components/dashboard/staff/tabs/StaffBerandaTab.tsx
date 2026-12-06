@@ -456,7 +456,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
       case 'classroom':
         return {
           currentSubtabTitle: 'Classroom',
-          currentSubtabIcon: GraduationCap,
+          currentSubtabIcon: BookOpen,
         };
       case 'jadwal':
         return {
@@ -594,7 +594,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     {
       id: 'classroom',
       label: 'Classroom',
-      icon: GraduationCap,
+      icon: BookOpen,
       iconColorClass: 'text-indigo-600 dark:text-indigo-400',
       onClick: () => handleSubTabChange('classroom'),
     },
@@ -733,9 +733,9 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     {
       id: 'classroom',
       label: 'Classroom',
-      icon: GraduationCap,
-      iconColorClass: 'text-indigo-600 dark:text-indigo-400',
-      onClick: () => handleSubTabChange('classroom'),
+      shortLabel: 'Classroom',
+      icon: BookOpen,
+      category: 'pembelajaran',
     },
     {
       id: 'jadwal',
@@ -1002,8 +1002,8 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   onNavigateToCbt={() => handleSubTabChange('cbt')}
                 />
 
-                {/* Pintasan Aksi Operasional Guru (Shopee-Grade Quick Action Slider) */}
-                <HubCard bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
+                {/* Pintasan Aksi Operasional Guru (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+                <HubCard className="lg:hidden" bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
                   <HubActionGrid items={teacherQuickActions} variant="slider" />
                 </HubCard>
 

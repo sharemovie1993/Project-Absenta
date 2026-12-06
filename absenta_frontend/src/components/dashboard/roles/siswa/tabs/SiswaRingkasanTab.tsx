@@ -553,7 +553,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </div>
           )}
 
-          <KbmOperationalNoticeBanner periods={operationalPeriods} compact />
+          <KbmOperationalNoticeBanner periods={operationalPeriods} compact dedupeWithGlobalPhase />
 
           <div className="space-y-3 overflow-y-auto max-h-[360px] custom-scrollbar pr-1">
             {isLoadingSchedule ? (
