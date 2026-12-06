@@ -240,13 +240,20 @@ export class SesiCloseNotifyService {
 
     const existingAbsen = await prisma.absenSiswa.findMany({
       where: { tenant_id: tenantId, sesi_id: sesiId },
-      select: { siswa_akademik_id: true }
+      select: { siswa_akademik_id: true, status: true }
     });
 
+    const hasAnyPresentStudent = existingAbsen.some(
+      (a) => a.status === 'HADIR' || a.status === 'TERLAMBAT'
+    );
     const recordedSet = new Set(existingAbsen.map(a => a.siswa_akademik_id));
     const missingSiswa = siswaList.filter(s => !recordedSet.has(s.id));
 
-    if (missingSiswa.length > 0) {
+    // Guard Anti-Mass-ALPA: Hanya tandai siswa yang belum terabsen sebagai ALPA jika
+    // minimal sudah ada 1 siswa yang tercatat HADIR/TERLAMBAT pada sesi ini.
+    // Mencegah vonis ALPA massal 1 kelas penuh ketika guru tidak sengaja menutup sesi
+    // sebelum sempat melakukan presensi siswa (biarkan terbuka untuk backfill).
+    if (hasAnyPresentStudent && missingSiswa.length > 0) {
       await prisma.absenSiswa.createMany({
         data: missingSiswa.map(s => ({
           tenant_id: tenantId,

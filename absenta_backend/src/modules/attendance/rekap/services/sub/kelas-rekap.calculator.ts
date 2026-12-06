@@ -225,11 +225,12 @@ export class KelasRekapCalculator {
 
     const studentIds = students.map(s => s.id);
 
-    // Get Tenant Mode
+    // Get Tenant Mode & Gerbang Switch
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { absensi_mode: true }
+      select: { absensi_mode: true, gerbang_enabled: true }
     });
+    const isGerbangEnabled = tenant?.gerbang_enabled !== false;
 
     const formatDateKey = (date: Date) => {
       const formatter = new Intl.DateTimeFormat('en-US', {
@@ -249,7 +250,7 @@ export class KelasRekapCalculator {
 
     // --- MERGE STRATEGY: Fetch BOTH Gate and Class Data ---
 
-    // 1. Fetch Gate Data (AbsenGerbangSiswa) - Valid for ALL modes
+    // 1. Fetch Gate Data (AbsenGerbangSiswa) - Hanya jika Engine Gerbang aktif
     const whereGerbang: any = {
       siswa_id: { in: studentIds },
       tenant_id: tenantId,
@@ -257,10 +258,12 @@ export class KelasRekapCalculator {
     };
     if (tahunPelajaranId) whereGerbang.tahun_pelajaran_id_snapshot = tahunPelajaranId;
     
-    const absenGerbang = await prisma.absenGerbangSiswa.findMany({
-      where: whereGerbang,
-      select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true }
-    });
+    const absenGerbang = isGerbangEnabled
+      ? await prisma.absenGerbangSiswa.findMany({
+          where: whereGerbang,
+          select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true }
+        })
+      : [];
 
     // 2. Fetch Class Data (AbsenSiswa) - Valid for MULTI_SESI
     let absenSiswa: any[] = [];
@@ -926,13 +929,14 @@ export class KelasRekapCalculator {
 
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { absensi_mode: true },
+      select: { absensi_mode: true, gerbang_enabled: true },
     });
     if (!tenant) throw new Error('Tenant not found');
+    const isGerbangEnabled = tenant.gerbang_enabled !== false;
 
     const studentIds = students.map(s => s.id);
 
-    // 4. Fetch Gate Taps in bulk
+    // 4. Fetch Gate Taps in bulk (hanya jika Engine Gerbang aktif)
     const gateWhere: any = {
       siswa_id: { in: studentIds },
       tenant_id: tenantId,
@@ -940,10 +944,12 @@ export class KelasRekapCalculator {
     };
     if (tahunPelajaranId) gateWhere.tahun_pelajaran_id_snapshot = tahunPelajaranId;
 
-    const gateTaps = await prisma.absenGerbangSiswa.findMany({
-      where: gateWhere,
-      select: { siswa_id: true, status: true, is_terlambat: true, poin_kehadiran: true }
-    });
+    const gateTaps = isGerbangEnabled
+      ? await prisma.absenGerbangSiswa.findMany({
+          where: gateWhere,
+          select: { siswa_id: true, status: true, is_terlambat: true, poin_kehadiran: true }
+        })
+      : [];
 
     // 5. Fetch Class KBM Sessions in bulk (only for MULTI_SESI)
     let classTaps: any[] = [];
