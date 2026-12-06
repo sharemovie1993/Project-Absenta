@@ -59,29 +59,72 @@ function normalizeAttachments(raw: any): ClassroomAttachment[] {
     }));
 }
 
-async function getActivePeriod(tenantId: string) {
-  const activeTp = await prisma.tahunPelajaran.findFirst({
-    where: { tenant_id: tenantId, is_active: true },
-    select: {
-      id: true,
-      tahun: true,
-      Semester: { where: { is_active: true }, select: { id: true, nama_semester: true }, take: 1 },
-    },
-  });
+export interface ClassroomAcademicParams {
+  tahun_pelajaran_id?: string;
+  semester_id?: string;
+}
+
+async function resolveAcademicPeriod(tenantId: string, params?: ClassroomAcademicParams) {
+  const requestedTpId = params?.tahun_pelajaran_id ? String(params.tahun_pelajaran_id).trim() : '';
+  const requestedSemId = params?.semester_id ? String(params.semester_id).trim() : '';
+
+  const tp = requestedTpId
+    ? await prisma.tahunPelajaran.findFirst({
+        where: { id: requestedTpId, tenant_id: tenantId },
+        select: {
+          id: true,
+          tahun: true,
+          is_active: true,
+          Semester: {
+            select: { id: true, nama_semester: true, is_active: true },
+            orderBy: { is_active: 'desc' },
+          },
+        },
+      })
+    : await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: {
+          id: true,
+          tahun: true,
+          is_active: true,
+          Semester: {
+            select: { id: true, nama_semester: true, is_active: true },
+            orderBy: { is_active: 'desc' },
+          },
+        },
+      });
+
+  const semesters = tp?.Semester || [];
+  const sem = requestedSemId
+    ? semesters.find((s) => s.id === requestedSemId) || semesters.find((s) => s.is_active) || semesters[0] || null
+    : semesters.find((s) => s.is_active) || semesters[0] || null;
+
+  const isAcademicActive = Boolean(tp?.is_active && (sem ? sem.is_active : true));
+
   return {
-    tpId: activeTp?.id || null,
-    tpTahun: activeTp?.tahun || '-',
-    semId: activeTp?.Semester?.[0]?.id || null,
-    semNama: activeTp?.Semester?.[0]?.nama_semester || '-',
+    tpId: tp?.id || null,
+    tpTahun: tp?.tahun || '-',
+    semId: sem?.id || null,
+    semNama: sem?.nama_semester || '-',
+    isAcademicActive,
   };
+}
+
+async function getActivePeriod(tenantId: string) {
+  return resolveAcademicPeriod(tenantId);
 }
 
 export class ClassroomService {
   /**
    * Daftar kartu kelas/mapel (Zero Join-Code) untuk Siswa maupun Guru Pengampu.
    */
-  static async getMyCourses(tenantId: string, userId: string, guruIdOverride?: string) {
-    const { tpId, tpTahun, semNama } = await getActivePeriod(tenantId);
+  static async getMyCourses(
+    tenantId: string,
+    userId: string,
+    opts?: { guru_id?: string; tahun_pelajaran_id?: string; semester_id?: string }
+  ) {
+    const guruIdOverride = opts?.guru_id;
+    const { tpId, tpTahun, semId, semNama, isAcademicActive } = await resolveAcademicPeriod(tenantId, opts);
 
     const [siswa, guru] = await Promise.all([
       prisma.siswa.findFirst({
@@ -112,6 +155,7 @@ export class ClassroomService {
         WHERE jk.tenant_id = ${tenantId}
           AND jk.kelas_id = ${siswa.kelas_id}
           ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+          ${semId ? Prisma.sql`AND jk.semester_id = ${semId}` : Prisma.empty}
         ORDER BY jk.mapel_id, jk.created_at DESC
       `);
 
@@ -129,6 +173,8 @@ export class ClassroomService {
                 kelas_id: siswa.kelas_id,
                 mapel_id: { in: mapelIds },
                 status: 'PUBLISHED',
+                ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+                ...(semId ? { semester_id: semId } : {}),
               },
               select: { id: true, mapel_id: true, tipe: true, judul: true, tenggat_waktu: true, created_at: true },
               orderBy: { created_at: 'desc' },
@@ -149,6 +195,8 @@ export class ClassroomService {
               WHERE s.tenant_id = ${tenantId}
                 AND s.kelas_id = ${siswa.kelas_id}
                 AND s.mapel_id IN (${Prisma.join(mapelIds)})
+                ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+                ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
               ORDER BY s.mapel_id, s.tanggal DESC
             `).catch(() => [])
           : Promise.resolve([]),
@@ -159,6 +207,7 @@ export class ClassroomService {
                 kelas_id: siswa.kelas_id,
                 mapel_id: { in: mapelIds },
                 ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+                ...(semId ? { semester_id: semId } : {}),
               },
               select: { mapel_id: true, hari: true, jam_mulai: true, jam_selesai: true },
             })
@@ -240,8 +289,11 @@ export class ClassroomService {
 
       return {
         role_mode: 'siswa' as const,
+        tahun_pelajaran_id: tpId,
         tahun_pelajaran: tpTahun,
+        semester_id: semId,
         semester: semNama,
+        is_academic_active: isAcademicActive,
         today_hari: todayHari,
         courses,
       };
@@ -263,13 +315,20 @@ export class ClassroomService {
         WHERE jk.tenant_id = ${tenantId}
           AND jk.guru_id = ${guru.id}
           ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+          ${semId ? Prisma.sql`AND jk.semester_id = ${semId}` : Prisma.empty}
         ORDER BY k.nama_kelas ASC, m.nama_mapel ASC
       `);
 
       const kelasIds = Array.from(new Set(scheduleRows.map((r) => String(r.kelas_id))));
       const [items, siswaCounts] = await Promise.all([
         prisma.classroomItem.findMany({
-          where: { tenant_id: tenantId, guru_id: guru.id, status: 'PUBLISHED' },
+          where: {
+            tenant_id: tenantId,
+            guru_id: guru.id,
+            status: 'PUBLISHED',
+            ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+            ...(semId ? { semester_id: semId } : {}),
+          },
           include: {
             Submissions: { select: { status: true } },
           },
@@ -319,16 +378,22 @@ export class ClassroomService {
 
       return {
         role_mode: 'guru' as const,
+        tahun_pelajaran_id: tpId,
         tahun_pelajaran: tpTahun,
+        semester_id: semId,
         semester: semNama,
+        is_academic_active: isAcademicActive,
         courses,
       };
     }
 
     return {
       role_mode: 'siswa' as const,
+      tahun_pelajaran_id: tpId,
       tahun_pelajaran: tpTahun,
+      semester_id: semId,
       semester: semNama,
+      is_academic_active: isAcademicActive,
       courses: [],
     };
   }
@@ -336,8 +401,14 @@ export class ClassroomService {
   /**
    * Detail Ruang Kelas Digital: Aliran (Stream), Tugas & Materi, Jurnal KBM, Perangkat Ajar, CBT, dan Progres Siswa.
    */
-  static async getCourseStream(tenantId: string, userId: string, kelasId: string, mapelId: string) {
-    const { tpId, semId } = await getActivePeriod(tenantId);
+  static async getCourseStream(
+    tenantId: string,
+    userId: string,
+    kelasId: string,
+    mapelId: string,
+    opts?: ClassroomAcademicParams
+  ) {
+    const { tpId, semId, isAcademicActive } = await resolveAcademicPeriod(tenantId, opts);
 
     const [siswa, guru, kelasRow, mapelRow, jadwalRow] = await Promise.all([
       prisma.siswa.findFirst({ where: { tenant_id: tenantId, user_id: userId }, select: { id: true, kelas_id: true } }),
@@ -350,6 +421,7 @@ export class ClassroomService {
           kelas_id: kelasId,
           mapel_id: mapelId,
           ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
         },
         include: { Guru: { select: { id: true, nama_guru: true, foto: true } } },
       }),
@@ -371,6 +443,8 @@ export class ClassroomService {
           kelas_id: kelasId,
           mapel_id: mapelId,
           status: 'PUBLISHED',
+          ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
         },
         include: {
           Submissions: isStudent && siswa
@@ -394,6 +468,7 @@ export class ClassroomService {
           mapel_id: mapelId,
           jenis_kegiatan: 'KBM',
           ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+          ...(semId ? { semester_id: semId } : {}),
           ProgresMateri: { isNot: null },
         },
         select: {
@@ -476,6 +551,7 @@ export class ClassroomService {
             AND s.jenis_kegiatan = 'KBM'
             AND s.status <> 'MENDATANG'
             ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+            ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
         `).catch(() => []),
         tpId
           ? prisma.nilaiSiswa.findFirst({
@@ -560,6 +636,7 @@ export class ClassroomService {
 
     return {
       role_mode: isStudent ? ('siswa' as const) : ('guru' as const),
+      is_academic_active: isAcademicActive,
       course: {
         kelas_id: kelasRow.id,
         nama_kelas: kelasRow.nama_kelas,

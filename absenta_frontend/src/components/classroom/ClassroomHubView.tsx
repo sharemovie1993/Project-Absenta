@@ -27,6 +27,7 @@ import {
   type ClassroomCourseCard,
   type ClassroomStreamItem,
 } from '@/api/classroom.api';
+import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { formatDate, formatDateTime } from '@/utils/date.utils';
 import { cn } from '@/lib/utils';
@@ -78,6 +79,17 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [createOpen, setCreateOpen] = useState(false);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
 
+  // SSOT Konteks Akademik (Tahun Pelajaran & Semester)
+  const academicFilter = useAcademicFilter({
+    enableTp: true,
+    enableSemester: true,
+    onFilterChange: () => {
+      setSelectedCourse(null);
+    },
+  });
+  const selectedTpId = academicFilter.values.tahunPelajaranId || undefined;
+  const selectedSemId = academicFilter.values.semesterId || undefined;
+
   // Student inline submission state
   const [activeSubmitItemId, setActiveSubmitItemId] = useState<string | null>(null);
   const [answerText, setAnswerText] = useState('');
@@ -89,15 +101,24 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
   const { data: coursesRes, isLoading: loadingCourses } = useQuery({
-    queryKey: ['classroom-my-courses', guruId || ''],
-    queryFn: () => classroomApi.getMyCourses(guruId ? { guru_id: guruId } : undefined),
+    queryKey: ['classroom-my-courses', guruId || '', selectedTpId || '', selectedSemId || ''],
+    queryFn: () =>
+      classroomApi.getMyCourses({
+        ...(guruId ? { guru_id: guruId } : {}),
+        ...(selectedTpId ? { tahun_pelajaran_id: selectedTpId } : {}),
+        ...(selectedSemId ? { semester_id: selectedSemId } : {}),
+      }),
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
   const { data: streamRes, isLoading: loadingStream } = useQuery({
-    queryKey: ['classroom-stream', selectedCourse?.kelas_id, selectedCourse?.mapel_id],
-    queryFn: () => classroomApi.getCourseStream(selectedCourse!.kelas_id, selectedCourse!.mapel_id),
+    queryKey: ['classroom-stream', selectedCourse?.kelas_id, selectedCourse?.mapel_id, selectedTpId || '', selectedSemId || ''],
+    queryFn: () =>
+      classroomApi.getCourseStream(selectedCourse!.kelas_id, selectedCourse!.mapel_id, {
+        ...(selectedTpId ? { tahun_pelajaran_id: selectedTpId } : {}),
+        ...(selectedSemId ? { semester_id: selectedSemId } : {}),
+      }),
     enabled: Boolean(selectedCourse?.kelas_id && selectedCourse?.mapel_id),
     staleTime: 60 * 1000,
     refetchOnWindowFocus: false,
@@ -106,6 +127,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const coursesData = coursesRes?.data;
   const courses: ClassroomCourseCard[] = coursesData?.courses || [];
   const roleMode = coursesData?.role_mode || 'siswa';
+  const isArchiveMode = coursesData?.is_academic_active === false || streamRes?.data?.is_academic_active === false;
   const todayHariLabel = coursesData?.today_hari
     ? HARI_FULL_LABEL[coursesData.today_hari] || coursesData.today_hari
     : '';
@@ -309,12 +331,16 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                   : 'Ruang kelas digital otomatis untuk semua mata pelajaran Anda — materi jurnal, tugas, & CBT di satu tempat.'}
               </p>
             </div>
-            {coursesData && (
-              <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold self-start sm:self-auto shrink-0">
-                TP {coursesData.tahun_pelajaran} &bull; {coursesData.semester}
-              </span>
-            )}
+            <div className="shrink-0 self-start sm:self-auto">
+              <AcademicFilterToolbar {...academicFilter.toolbarProps} variant="compact" />
+            </div>
           </div>
+
+          {isArchiveMode && (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+              Mode Arsip (Read-Only): Anda sedang melihat Classroom pada periode akademik non-aktif (TP {coursesData?.tahun_pelajaran} &bull; {coursesData?.semester}).
+            </div>
+          )}
 
           {roleMode === 'siswa' && courses.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -507,7 +533,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             </div>
           </div>
 
-          {isGuru && (
+          {isGuru && !isArchiveMode && (
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -516,6 +542,11 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               <Plus className="w-4 h-4" />
               Buat Tugas / Materi
             </button>
+          )}
+          {isArchiveMode && (
+            <span className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-200/40 text-amber-100 text-[11px] font-bold shrink-0 self-start sm:self-auto">
+              Arsip (Read-Only)
+            </span>
           )}
         </div>
 
@@ -606,7 +637,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           Nilai ({item.submission_stats?.submitted ?? 0}/{item.submission_stats?.total_siswa ?? 0})
                         </button>
                       )}
-                      {isGuru && (
+                      {isGuru && !isArchiveMode && (
                         <button
                           type="button"
                           onClick={() => deleteItemMutation.mutate(item.id)}
@@ -616,12 +647,14 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {!isGuru && item.tipe === 'TUGAS' && (
+                      {!isGuru && item.tipe === 'TUGAS' && (!isArchiveMode || item.my_submission) && (
                         <button
                           type="button"
-                          onClick={() => handleOpenSubmit(item)}
+                          disabled={isArchiveMode}
+                          onClick={() => !isArchiveMode && handleOpenSubmit(item)}
                           className={cn(
-                            'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
+                            'px-2.5 py-1 rounded-lg text-[11px] font-bold',
+                            isArchiveMode ? 'cursor-default opacity-80' : 'cursor-pointer',
                             item.my_submission?.status === 'DINILAI'
                               ? 'bg-emerald-100 text-emerald-700'
                               : item.my_submission
@@ -632,7 +665,9 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           {item.my_submission?.status === 'DINILAI'
                             ? `Nilai: ${item.my_submission.nilai}`
                             : item.my_submission
-                            ? 'Perbarui Jawaban'
+                            ? isArchiveMode
+                              ? 'Sudah Dikumpulkan'
+                              : 'Perbarui Jawaban'
                             : 'Kerjakan / Kumpul'}
                         </button>
                       )}
@@ -769,30 +804,32 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         ))}
                       </div>
                     )}
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const text = (commentDrafts[item.id] || '').trim();
-                        if (!text) return;
-                        commentMutation.mutate({ itemId: item.id, isi: text });
-                      }}
-                      className="flex items-center gap-1.5"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <input
-                        type="text"
-                        value={commentDrafts[item.id] || ''}
-                        onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                        placeholder="Tulis pertanyaan atau komentar kelas..."
-                        className="flex-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
-                      />
-                      <button
-                        type="submit"
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-indigo-600 text-[11px] font-bold cursor-pointer"
+                    {!isArchiveMode && (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const text = (commentDrafts[item.id] || '').trim();
+                          if (!text) return;
+                          commentMutation.mutate({ itemId: item.id, isi: text });
+                        }}
+                        className="flex items-center gap-1.5"
                       >
-                        Kirim
-                      </button>
-                    </form>
+                        <MessageCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <input
+                          type="text"
+                          value={commentDrafts[item.id] || ''}
+                          onChange={(e) => setCommentDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                          placeholder="Tulis pertanyaan atau komentar kelas..."
+                          className="flex-1 text-[11px] px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700"
+                        />
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-indigo-600 text-[11px] font-bold cursor-pointer"
+                        >
+                          Kirim
+                        </button>
+                      </form>
+                    )}
                   </div>
                 </div>
               ))

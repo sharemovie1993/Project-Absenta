@@ -72,6 +72,7 @@ export interface ClassroomStreamItem {
 
 export interface ClassroomCourseStreamResponse {
   role_mode: 'siswa' | 'guru';
+  is_academic_active?: boolean;
   course: {
     kelas_id: string;
     nama_kelas: string;
@@ -154,12 +155,19 @@ export interface ClassroomSubmissionsResponse {
 }
 
 export const classroomApi = {
-  getMyCourses: async (params?: { guru_id?: string }): Promise<{
+  getMyCourses: async (params?: {
+    guru_id?: string;
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
+  }): Promise<{
     success: boolean;
     data: {
       role_mode: 'siswa' | 'guru';
+      tahun_pelajaran_id?: string | null;
       tahun_pelajaran: string;
+      semester_id?: string | null;
       semester: string;
+      is_academic_active?: boolean;
       today_hari?: string;
       courses: ClassroomCourseCard[];
     };
@@ -168,11 +176,15 @@ export const classroomApi = {
     return res.data;
   },
 
-  getCourseStream: async (kelasId: string, mapelId: string): Promise<{
+  getCourseStream: async (
+    kelasId: string,
+    mapelId: string,
+    params?: { tahun_pelajaran_id?: string; semester_id?: string }
+  ): Promise<{
     success: boolean;
     data: ClassroomCourseStreamResponse;
   }> => {
-    const res = await api.get(`/classroom/courses/${kelasId}/${mapelId}/stream`);
+    const res = await api.get(`/classroom/courses/${kelasId}/${mapelId}/stream`, { params });
     return res.data;
   },
 

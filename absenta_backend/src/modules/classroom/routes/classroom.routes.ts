@@ -8,7 +8,11 @@ export default async function classroomRoutes(fastify: any) {
       const userId = req.user?.id || req.user?.userId || '';
       if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
 
-      const data = await ClassroomService.getMyCourses(tenantId, userId, req.query?.guru_id);
+      const data = await ClassroomService.getMyCourses(tenantId, userId, {
+        guru_id: req.query?.guru_id,
+        tahun_pelajaran_id: req.query?.tahun_pelajaran_id,
+        semester_id: req.query?.semester_id,
+      });
       return reply.send({ success: true, data });
     } catch (err: any) {
       return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat daftar kelas.' });
@@ -23,7 +27,10 @@ export default async function classroomRoutes(fastify: any) {
       const { kelasId, mapelId } = req.params || {};
       if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
 
-      const data = await ClassroomService.getCourseStream(tenantId, userId, kelasId, mapelId);
+      const data = await ClassroomService.getCourseStream(tenantId, userId, kelasId, mapelId, {
+        tahun_pelajaran_id: req.query?.tahun_pelajaran_id,
+        semester_id: req.query?.semester_id,
+      });
       return reply.send({ success: true, data });
     } catch (err: any) {
       return reply.status(400).send({ success: false, message: err?.message || 'Gagal memuat ruang kelas.' });
