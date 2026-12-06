@@ -6,7 +6,6 @@ import {
   ClipboardList,
   Send,
   X,
-  XCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -214,8 +213,8 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
               const chosen = alreadySubmitted
                 ? item.my_submission?.quiz_answers_json?.[q.id] || answers[q.id]
                 : answers[q.id];
-              const showKey = isGuru || alreadySubmitted;
-              const isCorrect = showKey && q.kunci && chosen === q.kunci;
+              // Kunci jawaban hanya tampil pada pratinjau Guru, tidak pernah ditampilkan ke Siswa
+              const showKey = isGuru;
 
               return (
                 <div
@@ -229,13 +228,6 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
                     <p className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed flex-1 whitespace-pre-wrap">
                       {q.pertanyaan}
                     </p>
-                    {alreadySubmitted && (
-                      isCorrect ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-                      ) : (
-                        <XCircle className="w-5 h-5 text-rose-500 shrink-0" />
-                      )
-                    )}
                   </div>
 
                   <div className="grid grid-cols-1 gap-2 pl-0 sm:pl-10">
@@ -256,8 +248,6 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
                             readOnly ? 'cursor-default' : 'cursor-pointer',
                             isKeyOption
                               ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-900 dark:text-emerald-200 font-bold'
-                              : isSelected && alreadySubmitted && !isKeyOption
-                              ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-400 text-rose-900 dark:text-rose-200 font-bold'
                               : isSelected
                               ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-900 dark:text-indigo-200 font-bold ring-1 ring-indigo-500/30'
                               : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300'
@@ -268,8 +258,6 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
                               'w-6 h-6 rounded-lg text-[11px] font-black flex items-center justify-center shrink-0',
                               isKeyOption
                                 ? 'bg-emerald-600 text-white'
-                                : isSelected && alreadySubmitted && !isKeyOption
-                                ? 'bg-rose-600 text-white'
                                 : isSelected
                                 ? 'bg-indigo-600 text-white'
                                 : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300'
@@ -278,6 +266,11 @@ export const ClassroomBookQuizModal: React.FC<ClassroomBookQuizModalProps> = ({
                             {key}
                           </span>
                           <span className="flex-1 leading-relaxed">{optText}</span>
+                          {alreadySubmitted && isSelected && (
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold shrink-0">
+                              Jawaban Anda
+                            </span>
+                          )}
                         </button>
                       );
                     })}

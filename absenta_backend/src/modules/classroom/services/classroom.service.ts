@@ -774,7 +774,8 @@ export class ClassroomService {
       const subs = item.Submissions as any[];
       const mySub = isStudent ? subs[0] || null : null;
       const rawQuiz = normalizeQuizQuestions((item as any).quiz_questions_json);
-      const canSeeAnswerKey = !isStudent || Boolean(mySub);
+      // Kunci jawaban & pembahasan HANYA dikirim ke Guru — tidak pernah dibocorkan ke Siswa (mencegah bocor ke teman)
+      const canSeeAnswerKey = !isStudent;
       const safeQuiz = rawQuiz.map((q) => ({
         id: q.id,
         pertanyaan: q.pertanyaan,
