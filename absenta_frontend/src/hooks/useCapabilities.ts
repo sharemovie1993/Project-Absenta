@@ -14,9 +14,67 @@ import { getUserPositions } from '../config/navigation.config';
  * - Level 4 & 5: KURIKULUM, KESISWAAN, HUBIN, BKK, SARPRAS, TU_KEPALA, KEPALA_SEKOLAH
  * - Base Role: ADMIN
  */
+// Kapabilitas eksklusif Pengurus / Pengelola / Delegasi Koperasi (BUKAN self-service anggota seperti GURU/SISWA)
+const COOP_MANAGEMENT_CAPS = new Set<string>([
+  'coop.pos.access',
+  'coop.manage',
+  'cooperative.pos.access',
+  'cooperative.dashboard.view',
+  'cooperative.members.view',
+  'cooperative.members.view.list',
+  'cooperative.members.manage',
+  'cooperative.members.create',
+  'cooperative.members.update',
+  'cooperative.members.delete',
+  'cooperative.members.activate',
+  'cooperative.members.deactivate',
+  'cooperative.loans.view.list',
+  'cooperative.loans.approve',
+  'cooperative.loans.reject',
+  'cooperative.loans.repay',
+  'cooperative.loans.types.manage',
+  'cooperative.savings.view.list',
+  'cooperative.savings.create',
+  'cooperative.savings.manage',
+  'cooperative.savings.types.manage',
+  'cooperative.store.products.create',
+  'cooperative.store.products.update',
+  'cooperative.store.products.delete',
+  'cooperative.store.categories.manage',
+  'cooperative.store.inventory.manage',
+  'cooperative.store.orders.manage',
+  'cooperative.store.orders.view.list',
+  'cooperative.suppliers.manage',
+  'cooperative.suppliers.view.list',
+  'cooperative.vouchers.manage',
+  'cooperative.ppob.manage.products',
+  'cooperative.reports.view.financial',
+  'cooperative.reports.view.daily',
+  'cooperative.reports.view.monthly',
+  'cooperative.shu.calculate',
+  'cooperative.shu.approve',
+  'cooperative.shu.manage',
+  'cooperative.assets.create',
+  'cooperative.assets.update',
+  'cooperative.assets.delete',
+  'cooperative.assets.view.list',
+  'cooperative.setup.view',
+  'cooperative.setup.manage',
+  'cooperative.settings.view',
+  'cooperative.settings.update',
+  'cooperative.settings.manage',
+  'cooperative.rat.manage',
+  'cooperative.announcements.create',
+  'cooperative.announcements.delete',
+  'cooperative.tickets.view.list',
+  'cooperative.tickets.update.status',
+  'cooperative.audit.view',
+]);
+
 export function useCapabilities() {
   const { user, can, canAny, isAdmin, isAuthenticated } = useAuth();
   const caps = useMemo(() => user?.capabilities || [], [user?.capabilities]);
+  const isAdminFlag = isAdmin();
 
   const personaHelpers = useMemo(() => {
     const userPositions = getUserPositions(user);
@@ -77,14 +135,7 @@ export function useCapabilities() {
     const isKoperasiStore = userPositions.includes('MANAJER_TOKO_KOPERASI');
     const isKoperasiAuditor = userPositions.includes('PENGAWAS_KOPERASI');
 
-    const hasCoopManagementCap = caps.some((c) => {
-      const s = String(c || '');
-      return (
-        (s.startsWith('cooperative.') && !s.startsWith('cooperative.member.self')) ||
-        s === 'coop.pos.access' ||
-        s === 'coop.manage'
-      );
-    });
+    const hasCoopManagementCap = !isAdminFlag && caps.some((c) => COOP_MANAGEMENT_CAPS.has(String(c || '')));
 
     const isKoperasi =
       userPositions.includes('KOPERASI') ||
@@ -94,10 +145,7 @@ export function useCapabilities() {
       isKoperasiSecretary ||
       isKoperasiStore ||
       isKoperasiAuditor ||
-      hasCoopManagementCap ||
-      can('cooperative.dashboard.view') ||
-      can('cooperative.members.view') ||
-      can('cooperative.pos.access');
+      hasCoopManagementCap;
 
     // ═══════════════════════════════════════════════════════════════════
     // LEVEL 3: KOORDINATOR UNIT & PEMBINA
@@ -240,7 +288,7 @@ export function useCapabilities() {
       isFasilitatorP5: Boolean((user as any)?.guru_profile?.is_fasilitator_p5 || (user as any)?.is_fasilitator_p5),
       fasilitatorP5Count: Number((user as any)?.guru_profile?.active_p5_count || 0),
     };
-  }, [user, can]);
+  }, [user, can, caps, isAdminFlag]);
 
   // Type-safe wrapper so callers get IDE autocompletion on all CapabilityCode values (memoized untuk cegah re-render/flicker navigasi)
   const typedCan = useCallback(
@@ -251,7 +299,6 @@ export function useCapabilities() {
     (permissions: (CapabilityCode | string)[]): boolean => canAny(permissions as string[]),
     [canAny]
   );
-  const isAdminFlag = isAdmin();
 
   return useMemo(() => ({
     user,
