@@ -73,6 +73,26 @@ export default async function attendanceStagingRoutes(fastify: any) {
     }
   });
 
+  // GET /attendance/staging/kbm-backfill-progress - Monitoring progres pengisian backfill KBM 1 semester per guru & kelas-mapel
+  fastify.get('/kbm-backfill-progress', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
+      const q = (req.query as any) || {};
+      const { KbmManualBackfillService } = await import('../services/kbm-manual-backfill.service');
+      const data = await KbmManualBackfillService.getBackfillProgress(tenantId, actor, {
+        start_date: q.start_date || undefined,
+        end_date: q.end_date || undefined,
+      });
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        message: err?.message || 'Gagal memuat progres backfill KBM guru',
+      });
+    }
+  });
+
   // GET /attendance/staging/kbm-guru-dates - Daftar guru & tanggal efektif KBM untuk Backfill Guru oleh Kurikulum
   fastify.get('/kbm-guru-dates', async (req: any, reply: any) => {
     try {

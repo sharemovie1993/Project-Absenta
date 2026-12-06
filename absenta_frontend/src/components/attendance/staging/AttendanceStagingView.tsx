@@ -47,6 +47,9 @@ const AttendanceStagingClassMappingModal = lazy(() =>
 const AttendanceStagingManualBackfillModal = lazy(() =>
   import('./AttendanceStagingManualBackfillModal').then((m) => ({ default: m.AttendanceStagingManualBackfillModal }))
 );
+const KbmBackfillProgressView = lazy(() =>
+  import('./KbmBackfillProgressView').then((m) => ({ default: m.KbmBackfillProgressView }))
+);
 
 export interface UniversalAttendanceStagingViewProps {
   tahunPelajaranId?: string;
@@ -74,6 +77,7 @@ export const AttendanceStagingView: React.FC<UniversalAttendanceStagingViewProps
   const [stagingSheets, setStagingSheets] = useState<AttendanceStagingItem[]>([]);
   const [classOptions, setClassOptions] = useState<Array<{ id: string; nama_kelas: string; tingkat: number; jurusan_nama?: string }>>([]);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'READY' | 'SYNCED'>('ALL');
+  const [activeModeTab, setActiveModeTab] = useState<'staging' | 'kbm-progress'>('staging');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   
@@ -507,6 +511,46 @@ export const AttendanceStagingView: React.FC<UniversalAttendanceStagingViewProps
         </div>
       )}
 
+      {/* Tab Switcher: Staging Non-KBM vs Monitoring Progres Backfill KBM Guru */}
+      <div className="flex items-center gap-1.5 bg-slate-100/90 dark:bg-slate-800/70 p-1 rounded-xl w-fit border border-slate-200/70 dark:border-slate-700/70">
+        <button
+          type="button"
+          onClick={() => setActiveModeTab('staging')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer',
+            activeModeTab === 'staging'
+              ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span>Staging &amp; Non-KBM</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveModeTab('kbm-progress')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer',
+            activeModeTab === 'kbm-progress'
+              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          )}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Progres Backfill KBM Guru (1 Semester)</span>
+        </button>
+      </div>
+
+      {activeModeTab === 'kbm-progress' ? (
+        <Suspense
+          fallback={
+            <div className="h-48 rounded-2xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />
+          }
+        >
+          <KbmBackfillProgressView />
+        </Suspense>
+      ) : (
+        <>
       {/* URL Ingestion & Quick Backfill Action Bar (Clean & Unified) */}
       {!readOnly && (
         <Card className="p-3.5 shadow-2xs border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl">
@@ -999,6 +1043,8 @@ export const AttendanceStagingView: React.FC<UniversalAttendanceStagingViewProps
             }}
           />
         </Suspense>
+      )}
+        </>
       )}
     </div>
   );

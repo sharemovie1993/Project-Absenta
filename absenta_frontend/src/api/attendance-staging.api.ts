@@ -277,6 +277,17 @@ export const attendanceStagingApi = {
     const response = await api.post('/attendance/staging/kbm-guru-backfill', payload, { timeout: 180000 });
     return response.data;
   },
+
+  getKbmBackfillProgress: async (params?: {
+    start_date?: string;
+    end_date?: string;
+  }): Promise<{
+    success: boolean;
+    data: KbmBackfillProgressResponse;
+  }> => {
+    const response = await api.get('/attendance/staging/kbm-backfill-progress', { params });
+    return response.data;
+  },
 };
 
 export interface KbmGuruOption {
@@ -396,4 +407,55 @@ export interface ClassStudentOption {
   nisn: string;
   nama_siswa: string;
   status: string;
+}
+
+export interface KbmBackfillAssignmentProgress {
+  kelas_id: string;
+  kelas_nama: string;
+  tingkat: number;
+  mapel_id: string;
+  mapel_nama: string;
+  expected_sessions: number;
+  filled_sessions: number;
+  live_sessions: number;
+  backfill_sessions: number;
+  missing_sessions: number;
+  progress_pct: number;
+  last_filled_at: string | null;
+}
+
+export interface KbmBackfillTeacherProgress {
+  guru_id: string;
+  nama_guru: string;
+  nip: string | null;
+  total_assignments: number;
+  expected_sessions: number;
+  filled_sessions: number;
+  live_sessions: number;
+  backfill_sessions: number;
+  missing_sessions: number;
+  progress_pct: number;
+  status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED';
+  last_filled_at: string | null;
+  assignments: KbmBackfillAssignmentProgress[];
+}
+
+export interface KbmBackfillProgressResponse {
+  summary: {
+    start_date: string;
+    end_date: string;
+    tahun_pelajaran: string | null;
+    semester: string | null;
+    total_teachers: number;
+    complete_teachers: number;
+    in_progress_teachers: number;
+    not_started_teachers: number;
+    total_assignments: number;
+    total_expected_sessions: number;
+    total_filled_sessions: number;
+    total_live_sessions: number;
+    total_backfill_sessions: number;
+    overall_progress_pct: number;
+  };
+  teachers: KbmBackfillTeacherProgress[];
 }
