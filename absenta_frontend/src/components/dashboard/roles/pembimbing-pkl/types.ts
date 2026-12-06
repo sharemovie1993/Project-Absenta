@@ -37,6 +37,8 @@ export interface SiswaBimbinganItem {
   jurnal_pending_count?: number;
   nilai_akhir?: number | null;
   predikat?: string;
+  is_nilai_complete?: boolean;
+  nilai_missing_reason?: string;
 }
 
 export interface KunjunganMonitoringItem {
@@ -70,4 +72,5 @@ export interface PklDashboardStats {
   siswa_sudah_dinilai?: number;
   siswa_belum_dikunjungi?: number;
   siswa_overdue?: number;
+  pkl_phase?: 'BERLANGSUNG' | 'PASCA_PKL_PENILAIAN' | 'PASCA_PKL_TUNTAS';
 }

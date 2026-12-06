@@ -155,7 +155,22 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
   const { stats, siswaList, logbookList, kunjunganList } = useMemo(() => {
     const rawList: SiswaPkl[] = Array.isArray(penempatanRes) ? penempatanRes : (penempatanRes as any)?.data || [];
 
-    const mappedSiswa = mapSiswaBimbingan(rawList);
+    const rawMapById = new Map<string, any>();
+    rawList.forEach((r: any) => rawMapById.set(r.id, r));
+
+    const mappedSiswa = mapSiswaBimbingan(rawList).map((s) => {
+      const raw = rawMapById.get(s.id);
+      const evalRes = raw ? evaluateDudiCompleteness(raw) : { isComplete: false, missingFields: [] as string[] };
+      return {
+        ...s,
+        is_nilai_complete: evalRes.isComplete,
+        nilai_missing_reason: evalRes.isComplete
+          ? undefined
+          : Array.isArray((evalRes as any).missingFields) && (evalRes as any).missingFields.length > 0
+          ? `Belum lengkap (${(evalRes as any).missingFields.length} komponen)`
+          : 'Belum dinilai',
+      };
+    });
 
     const uniqueMitra = new Set(mappedSiswa.map((s) => s.nama_mitra));
     const activeCount = mappedSiswa.filter((s) => s.status === 'AKTIF').length;
@@ -215,8 +230,9 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
     const belumDinilaiCount = rawList.filter((p: any) => !evaluateDudiCompleteness(p).isComplete).length;
     const sudahDinilaiCount = rawList.length - belumDinilaiCount;
 
-    // Hitung siswa yang belum pernah dikunjungi (PR Supervisi DU/DI)
+    // Hitung siswa yang belum pernah dikunjungi (HANYA siswa yang masih AKTIF di industri — jika sudah SELESAI/pulang tidak jadi PR kunjungan)
     const belumDikunjungiCount = rawList.filter((p: any) => {
+      if (p.status !== 'AKTIF') return false;
       let list: any[] = [];
       if (Array.isArray(p.kunjungan_json)) list = p.kunjungan_json;
       else if (typeof p.kunjungan_json === 'string') {
@@ -224,6 +240,17 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
       }
       return list.length === 0;
     }).length;
+
+    // Deteksi Fase Operasional Lingkup PKL untuk Pembimbing:
+    // - Jika semua siswa bimbingan sudah SELESAI (0 AKTIF) & masih ada yang belum dinilai -> PASCA_PKL_PENILAIAN
+    // - Jika semua siswa sudah SELESAI & seluruh nilai lengkap -> PASCA_PKL_TUNTAS
+    // - Selain itu -> BERLANGSUNG (fase monitoring lapangan)
+    const pklPhase: 'BERLANGSUNG' | 'PASCA_PKL_PENILAIAN' | 'PASCA_PKL_TUNTAS' =
+      mappedSiswa.length > 0 && activeCount === 0 && completedCount > 0
+        ? belumDinilaiCount > 0
+          ? 'PASCA_PKL_PENILAIAN'
+          : 'PASCA_PKL_TUNTAS'
+        : 'BERLANGSUNG';
 
     // Hitung siswa overdue: tanggal selesai PKL sudah lewat tapi status masih AKTIF (PR Penarikan/Selesai)
     const today = new Date();
@@ -248,6 +275,7 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
       siswa_sudah_dinilai: sudahDinilaiCount,
       siswa_belum_dikunjungi: belumDikunjungiCount,
       siswa_overdue: overdueCount,
+      pkl_phase: pklPhase,
     };
 
     return { stats: computedStats, siswaList: mappedSiswa, logbookList: realLogbooks, kunjunganList: uniqueVisitSessions };
