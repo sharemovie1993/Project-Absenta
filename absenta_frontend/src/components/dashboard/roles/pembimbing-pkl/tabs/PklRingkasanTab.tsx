@@ -266,8 +266,8 @@ export const PklRingkasanTab: React.FC<PklRingkasanTabProps> = ({
         <HubBentoGrid cells={bentoCells} columns={4} />
       </div>
 
-      {/* 2. Quick Action Slider (Horizontal Slider Dipertahankan) */}
-      <div className="space-y-1.5">
+      {/* 2. Quick Action Slider (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+      <div className="lg:hidden space-y-1.5">
         <div className="flex items-center justify-between px-1">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
             Aksi Cepat Pembimbing PKL

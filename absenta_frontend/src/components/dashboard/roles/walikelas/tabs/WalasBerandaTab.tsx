@@ -274,8 +274,8 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         <HubBentoGrid cells={bentoCells} columns={2} />
       </HubCard>
 
-      {/* 2. PINTASAN AKSI OPERASIONAL (Shopee-Grade Headerless Quick Action Slider) */}
-      <HubCard bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
+      {/* 2. PINTASAN AKSI OPERASIONAL (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+      <HubCard className="lg:hidden" bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
         <HubActionGrid items={actionItems} variant="slider" />
       </HubCard>
 

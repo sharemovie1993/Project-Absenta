@@ -30,6 +30,7 @@ import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { cn } from '@/lib/utils';
 import { CompactSectionCard } from '@/components/dashboard/shared/CompactSectionCard';
 import { MonitoringKbmWidget } from '@/components/dashboard/shared/MonitoringKbmWidget';
+import { GlobalSchoolPhaseBanner } from '@/components/dashboard/shared/kbm/GlobalSchoolPhaseBanner';
 import { SchoolAttendanceAnalytics } from '@/components/dashboard/shared/SchoolAttendanceAnalytics';
 import type { KepsekTabId } from '../types';
 
@@ -197,11 +198,13 @@ export const KepsekRingkasanTab: React.FC<KepsekRingkasanTabProps> = React.memo(
 
   return (
     <div className="space-y-4 w-full max-w-full min-w-0">
+      <GlobalSchoolPhaseBanner />
+
       {/* 1. Bento Grid Executive KPI */}
       <HubBentoGrid cells={bentoCells} columns={4} />
 
-      {/* 2. Shopee Quick Action Slider */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-3 px-2 shadow-xs">
+      {/* 2. Shopee Quick Action Slider (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+      <div className="lg:hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-3 px-2 shadow-xs">
         <HubActionGrid items={actionItems} variant="slider" />
       </div>
 

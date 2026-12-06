@@ -272,8 +272,8 @@ export const HubinBerandaTab: React.FC<HubinBerandaTabProps> = React.memo(({
         <HubBentoGrid cells={bentoCells} />
       </HubCard>
 
-      {/* 2. Shopee-Grade Headerless Quick Action Slider */}
-      <HubCard padding="compact" variant="flat">
+      {/* 2. Shopee-Grade Headerless Quick Action Slider (Khusus Mobile/Tablet) */}
+      <HubCard className="lg:hidden" padding="compact" variant="flat">
         <HubActionGrid
           items={actionItems}
           columns={7}

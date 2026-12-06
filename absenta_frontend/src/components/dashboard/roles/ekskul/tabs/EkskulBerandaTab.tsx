@@ -141,8 +141,8 @@ export const EkskulBerandaTab: React.FC<EkskulBerandaTabProps> = ({
         <HubBentoGrid cells={bentoCells} columns={4} />
       </div>
 
-      {/* 2. Quick Action Slider (Shopee-Grade Horizontal Track) */}
-      <div className="space-y-2">
+      {/* 2. Quick Action Slider (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+      <div className="lg:hidden space-y-2">
         <div className="flex items-center justify-between px-1">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Aksi Cepat Pembina

@@ -387,9 +387,9 @@ export const KoperasiBerandaTab: React.FC<KoperasiBerandaTabProps> = React.memo(
         </HubCard>
       )}
 
-      {/* ── 3. Shopee-Grade Headerless Quick Action Slider ── */}
+      {/* ── 3. Shopee-Grade Headerless Quick Action Slider (Khusus Mobile/Tablet) ── */}
       {actionItems.length > 0 && (
-        <HubCard padding="compact" variant="flat">
+        <HubCard className="lg:hidden" padding="compact" variant="flat">
           <HubActionGrid
             items={actionItems}
             columns={Math.min(Math.max(actionItems.length, 4), 7) as 4 | 5 | 6 | 7}

@@ -23,6 +23,7 @@ import {
   type HubActionItem,
 } from '@/components/ui/hub';
 import { MonitoringKbmWidget } from '@/components/dashboard/shared/MonitoringKbmWidget';
+import { GlobalSchoolPhaseBanner } from '@/components/dashboard/shared/kbm/GlobalSchoolPhaseBanner';
 import {
   DistribusiChart,
   SupervisiPanel,
@@ -224,13 +225,15 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
 
   return (
     <div className="space-y-4">
+      <GlobalSchoolPhaseBanner />
+
       {/* 1. BENTO GRID 2x2 METRIK UTAMA (Shopee-Grade Hairline Dividers) */}
       <HubCard noPadding>
         <HubBentoGrid cells={bentoCells} columns={2} />
       </HubCard>
 
-      {/* 2. PINTASAN AKSI OPERASIONAL (Shopee-Grade Headerless Quick Action Slider) */}
-      <HubCard bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
+      {/* 2. PINTASAN AKSI OPERASIONAL (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
+      <HubCard className="lg:hidden" bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
         <HubActionGrid items={actionItems} variant="slider" />
       </HubCard>
 

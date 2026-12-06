@@ -80,11 +80,6 @@ const SesiAttendanceList = React.lazy(() => import('../../attendance/sesi/SesiAt
 
 // Staff Dashboard Modular Tabs (Code-Split via React.lazy)
 const StaffBerandaTab = React.lazy(() => import('../staff/tabs/StaffBerandaTab').then(m => ({ default: m.StaffBerandaTab })));
-const GlobalSchoolPhaseBanner = React.lazy(() =>
-  import('../shared/kbm/GlobalSchoolPhaseBanner').then((m) => ({
-    default: m.GlobalSchoolPhaseBanner,
-  }))
-);
 const StaffKbmAbsenTab = React.lazy(() => import('../staff/tabs/StaffKbmAbsenTab').then(m => ({ default: m.StaffKbmAbsenTab })));
 const StaffActionHubTab = React.lazy(() => import('../staff/tabs/StaffActionHubTab').then(m => ({ default: m.StaffActionHubTab })));
 const StaffRekapMapelTab = React.lazy(() => import('../staff/tabs/StaffRekapMapelTab').then(m => ({ default: m.StaffRekapMapelTab })));
@@ -1746,13 +1741,6 @@ export const UnifiedStaffDashboard: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* 🌍 GLOBAL SCHOOL PHASE BANNER (Untuk tab selain Beranda Guru agar tidak mendorong sidebar kiri Ruang Pendidik) */}
-      {(activeTab !== 'ringkasan' || isKepsek || isPureGerbangStaff) && (
-        <Suspense fallback={null}>
-          <GlobalSchoolPhaseBanner />
-        </Suspense>
-      )}
 
       {/* ────────────────────────────────────────────────────────────────── */}
       {/* ── BANNER SOSIALISASI PLATFORM (HANYA MUNCUL SESUAI JADWAL JAM RAPAT & BISA DITUTUP) ── */}

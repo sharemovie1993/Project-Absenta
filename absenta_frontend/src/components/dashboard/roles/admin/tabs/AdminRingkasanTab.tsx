@@ -596,8 +596,8 @@ export const AdminRingkasanTab: React.FC<AdminRingkasanTabProps> = React.memo(({
         </div>
       </HubCard>
 
-      {/* ── 4. BLOK 4: Pintasan Operasional Slider 1-Baris Headerless ── */}
-      <HubCard bodyClassName="py-2.5 px-2">
+      {/* ── 4. BLOK 4: Pintasan Operasional Slider 1-Baris Headerless (Khusus Mobile/Tablet) ── */}
+      <HubCard className="lg:hidden" bodyClassName="py-2.5 px-2">
         <HubActionGrid items={actionItems} variant="slider" />
       </HubCard>
 

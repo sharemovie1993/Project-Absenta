@@ -139,8 +139,8 @@ export const BkkBerandaTab: React.FC<BkkBerandaTabProps> = React.memo(({
       {/* 1. Bento Grid Executive KPI */}
       <HubBentoGrid cells={bentoCells} columns={4} />
 
-      {/* 2. Shopee Quick Action Slider */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-3 px-2 shadow-xs">
+      {/* 2. Shopee Quick Action Slider (Khusus Mobile/Tablet) */}
+      <div className="lg:hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl py-3 px-2 shadow-xs">
         <HubActionGrid items={actionItems} variant="slider" />
       </div>
 

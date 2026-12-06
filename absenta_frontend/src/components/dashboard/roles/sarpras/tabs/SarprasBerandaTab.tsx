@@ -180,8 +180,8 @@ export const SarprasBerandaTab: React.FC<SarprasBerandaTabProps> = React.memo(({
         <HubBentoGrid cells={bentoCells} columns={4} />
       </HubCard>
 
-      {/* === ZONE 2: SHOPEE-GRADE QUICK ACTION SLIDER === */}
-      <HubCard bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
+      {/* === ZONE 2: SHOPEE-GRADE QUICK ACTION SLIDER (Khusus Mobile/Tablet) === */}
+      <HubCard className="lg:hidden" bodyClassName="py-2.5 sm:py-3 px-2 sm:px-3">
         <HubActionGrid
           items={actionItems}
           columns={4}
