@@ -56,6 +56,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [showAllGrades, setShowAllGrades] = useState(false);
   const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
   const [selectedAtpTpId, setSelectedAtpTpId] = useState<string>('');
+  const [wajibKumpul, setWajibKumpul] = useState<boolean>(true);
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
   const [sumatifSlot, setSumatifSlot] = useState<string>('');
@@ -105,9 +106,10 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         deskripsi: deskripsi.trim() || undefined,
         lampiran,
         perangkat_ajar_id: selectedPerangkatId || null,
+        wajib_kumpul: tipe === 'TUGAS' ? wajibKumpul : false,
         tenggat_waktu: tipe === 'TUGAS' && tenggat ? tenggat : null,
-        skor_maksimal: Number(skorMaks) || 100,
-        target_sumatif_slot: sumatifSlot ? Number(sumatifSlot) : null,
+        skor_maksimal: tipe === 'TUGAS' && wajibKumpul ? Number(skorMaks) || 100 : undefined,
+        target_sumatif_slot: tipe === 'TUGAS' && wajibKumpul && sumatifSlot ? Number(sumatifSlot) : null,
       }),
     onSuccess: (resp) => {
       const cnt = resp?.data?.count || 1;
@@ -310,46 +312,90 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
           </div>
 
           {tipe === 'TUGAS' && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Tenggat Waktu
-                </label>
-                <input
-                  type="datetime-local"
-                  value={tenggat}
-                  onChange={(e) => setTenggat(e.target.value)}
-                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Skor Maksimal
-                </label>
-                <input
-                  type="number"
-                  min={10}
-                  max={1000}
-                  value={skorMaks}
-                  onChange={(e) => setSkorMaks(e.target.value)}
-                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Target Sumatif Rapor
-                </label>
-                <select
-                  value={sumatifSlot}
-                  onChange={(e) => setSumatifSlot(e.target.value)}
-                  className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+            <div className="space-y-2.5">
+              {/* Pilihan Tegas: Wajib Kumpul Jawaban vs Tugas Baca / Mandiri */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWajibKumpul(true)}
+                  className={cn(
+                    'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                    wajibKumpul
+                      ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/40'
+                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                  )}
                 >
-                  <option value="">Tidak ditautkan</option>
-                  <option value="1">Sumatif 1 (SUM 1)</option>
-                  <option value="2">Sumatif 2 (SUM 2)</option>
-                  <option value="3">Sumatif 3 (SUM 3)</option>
-                  <option value="4">Sumatif 4 (SUM 4)</option>
-                </select>
+                  <p className={cn('text-xs font-black', wajibKumpul ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200')}>
+                    Wajib Kumpulkan Jawaban
+                  </p>
+                  <p className="text-[10.5px] text-slate-500 mt-0.5">
+                    Tombol kirim jawaban/file terbuka di siswa beserta penilaian &amp; sumatif.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWajibKumpul(false)}
+                  className={cn(
+                    'p-2.5 rounded-xl border text-left transition-all cursor-pointer',
+                    !wajibKumpul
+                      ? 'bg-sky-50/80 dark:bg-sky-950/40 border-sky-400 dark:border-sky-600 ring-1 ring-sky-400/40'
+                      : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                  )}
+                >
+                  <p className={cn('text-xs font-black', !wajibKumpul ? 'text-sky-700 dark:text-sky-300' : 'text-slate-700 dark:text-slate-200')}>
+                    Tugas Membaca / Mandiri
+                  </p>
+                  <p className="text-[10.5px] text-slate-500 mt-0.5">
+                    Tanpa tombol kumpulkan jawaban &amp; tanpa penilaian (instruksi baca/belajar).
+                  </p>
+                </button>
+              </div>
+
+              <div className={cn('grid grid-cols-1 gap-2', wajibKumpul ? 'sm:grid-cols-3' : 'sm:grid-cols-1')}>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    {wajibKumpul ? 'Tenggat Pengumpulan' : 'Target Selesai Membaca (Opsional)'}
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={tenggat}
+                    onChange={(e) => setTenggat(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                {wajibKumpul && (
+                  <>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                        Skor Maksimal
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={1000}
+                        value={skorMaks}
+                        onChange={(e) => setSkorMaks(e.target.value)}
+                        className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                        Target Sumatif Rapor
+                      </label>
+                      <select
+                        value={sumatifSlot}
+                        onChange={(e) => setSumatifSlot(e.target.value)}
+                        className="w-full text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                      >
+                        <option value="">Tidak ditautkan</option>
+                        <option value="1">Sumatif 1 (SUM 1)</option>
+                        <option value="2">Sumatif 2 (SUM 2)</option>
+                        <option value="3">Sumatif 3 (SUM 3)</option>
+                        <option value="4">Sumatif 4 (SUM 4)</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}

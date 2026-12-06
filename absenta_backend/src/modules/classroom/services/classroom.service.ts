@@ -176,7 +176,7 @@ export class ClassroomService {
                 ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
                 ...(semId ? { semester_id: semId } : {}),
               },
-              select: { id: true, mapel_id: true, tipe: true, judul: true, tenggat_waktu: true, created_at: true },
+              select: { id: true, mapel_id: true, tipe: true, wajib_kumpul: true, judul: true, tenggat_waktu: true, created_at: true },
               orderBy: { created_at: 'desc' },
             })
           : Promise.resolve([]),
@@ -256,7 +256,7 @@ export class ClassroomService {
         .map((r) => {
           const mId = String(r.mapel_id);
           const courseItems = items.filter((i) => i.mapel_id === mId);
-          const tasks = courseItems.filter((i) => i.tipe === 'TUGAS');
+          const tasks = courseItems.filter((i) => i.tipe === 'TUGAS' && i.wajib_kumpul !== false);
           const pendingTasks = tasks.filter((t) => !subMap.has(t.id));
           const nextDeadline = pendingTasks
             .filter((t) => t.tenggat_waktu)
@@ -381,7 +381,7 @@ export class ClassroomService {
         const kId = String(r.kelas_id);
         const mId = String(r.mapel_id);
         const courseItems = items.filter((i) => i.kelas_id === kId && i.mapel_id === mId);
-        const tasks = courseItems.filter((i) => i.tipe === 'TUGAS');
+        const tasks = courseItems.filter((i) => i.tipe === 'TUGAS' && i.wajib_kumpul !== false);
         const ungradedCount = tasks.reduce(
           (acc, t) => acc + t.Submissions.filter((s) => s.status === 'DISERAHKAN' || s.status === 'TERLAMBAT').length,
           0
@@ -693,7 +693,7 @@ export class ClassroomService {
       const totalAbs = Number(abs.total || 0);
       myHadirCount = Number(abs.hadir || 0);
       myTotalAbsen = totalAbs;
-      const tasks = items.filter((i) => i.tipe === 'TUGAS');
+      const tasks = items.filter((i) => i.tipe === 'TUGAS' && i.wajib_kumpul !== false);
       const submittedTasks = tasks.filter((t) => t.Submissions.length > 0);
       const gradedScores = submittedTasks
         .map((t) => (t.Submissions[0] as any)?.nilai)
@@ -734,6 +734,7 @@ export class ClassroomService {
         deskripsi: item.deskripsi,
         lampiran: normalizeAttachments(item.lampiran_json),
         perangkat_ajar_id: item.perangkat_ajar_id || null,
+        wajib_kumpul: item.tipe === 'TUGAS' && item.wajib_kumpul !== false,
         tenggat_waktu: item.tenggat_waktu ? item.tenggat_waktu.toISOString() : null,
         izinkan_terlambat: item.izinkan_terlambat,
         skor_maksimal: item.skor_maksimal,
@@ -899,6 +900,7 @@ export class ClassroomService {
       deskripsi?: string;
       lampiran?: ClassroomAttachment[];
       perangkat_ajar_id?: string | null;
+      wajib_kumpul?: boolean;
       tenggat_waktu?: string | null;
       izinkan_terlambat?: boolean;
       skor_maksimal?: number;
@@ -928,9 +930,10 @@ export class ClassroomService {
       getTenantTimezone(tenantId),
     ]);
     const lampiran = normalizeAttachments(payload.lampiran);
+    const wajibKumpul = tipe === 'TUGAS' ? payload.wajib_kumpul !== false : false;
     const tenggat = parseDateTimeInTenantTz(payload.tenggat_waktu, tenantTimezone);
     const slot =
-      payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
+      wajibKumpul && payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
         ? Number(payload.target_sumatif_slot)
         : null;
 
@@ -949,9 +952,10 @@ export class ClassroomService {
             deskripsi: payload.deskripsi ? String(payload.deskripsi).trim() : null,
             lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
             perangkat_ajar_id: payload.perangkat_ajar_id || null,
+            wajib_kumpul: wajibKumpul,
             tenggat_waktu: tenggat && !Number.isNaN(tenggat.getTime()) ? tenggat : null,
             izinkan_terlambat: payload.izinkan_terlambat !== false,
-            skor_maksimal: Math.max(10, Math.min(1000, Number(payload.skor_maksimal) || 100)),
+            skor_maksimal: wajibKumpul ? Math.max(10, Math.min(1000, Number(payload.skor_maksimal) || 100)) : 0,
             target_sumatif_slot: slot,
             is_pinned: Boolean(payload.is_pinned),
             status: 'PUBLISHED',
@@ -999,6 +1003,9 @@ export class ClassroomService {
       where: { id: itemId, tenant_id: tenantId, kelas_id: siswa.kelas_id, tipe: 'TUGAS', status: 'PUBLISHED' },
     });
     if (!item) throw new Error('Tugas tidak ditemukan atau bukan untuk kelas Anda.');
+    if (!item.wajib_kumpul) {
+      throw new Error('Tugas ini bersifat bacaan / mandiri dan tidak memerlukan pengumpulan jawaban.');
+    }
 
     const now = new Date();
     const isLate = Boolean(item.tenggat_waktu && now.getTime() > item.tenggat_waktu.getTime());

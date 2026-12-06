@@ -710,7 +710,12 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {isGuru && item.tipe === 'TUGAS' && (
+                      {item.tipe === 'TUGAS' && item.wajib_kumpul === false && (
+                        <span className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
+                          Tugas Baca / Mandiri
+                        </span>
+                      )}
+                      {isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (
                         <button
                           type="button"
                           onClick={() => setGradingItemId(item.id)}
@@ -729,7 +734,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
-                      {!isGuru && item.tipe === 'TUGAS' && (!isArchiveMode || item.my_submission) && (
+                      {!isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (!isArchiveMode || item.my_submission) && (
                         <button
                           type="button"
                           disabled={isArchiveMode}
@@ -1100,7 +1105,11 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         {t.tenggat_waktu ? `Tenggat: ${formatDateTime(t.tenggat_waktu)}` : 'Tanpa tenggat'}
                       </p>
                     </div>
-                    {isGuru ? (
+                    {t.wajib_kumpul === false ? (
+                      <span className="px-3 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-xs font-bold self-start sm:self-auto">
+                        Tugas Baca / Mandiri
+                      </span>
+                    ) : isGuru ? (
                       <button
                         type="button"
                         onClick={() => setGradingItemId(t.id)}
@@ -1111,11 +1120,13 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     ) : (
                       <button
                         type="button"
+                        disabled={isArchiveMode}
                         onClick={() => {
+                          if (isArchiveMode) return;
                           setRoomTab('stream');
                           handleOpenSubmit(t);
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer self-start sm:self-auto"
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer self-start sm:self-auto disabled:opacity-60"
                       >
                         {t.my_submission?.status === 'DINILAI'
                           ? `Nilai: ${t.my_submission.nilai}`

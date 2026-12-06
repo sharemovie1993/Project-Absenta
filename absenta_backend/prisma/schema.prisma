@@ -6715,6 +6715,7 @@ model ClassroomItem {
   perangkat_ajar_id   String?
   sesi_id             String?
   tenggat_waktu       DateTime?
+  wajib_kumpul        Boolean               @default(true)
   izinkan_terlambat   Boolean               @default(true)
   skor_maksimal       Int                   @default(100)
   target_sumatif_slot Int?                  // Opsional 1..4 untuk sinkron ke NilaiSiswa.sumatif_1..4

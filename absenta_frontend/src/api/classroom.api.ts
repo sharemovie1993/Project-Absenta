@@ -57,6 +57,7 @@ export interface ClassroomStreamItem {
   deskripsi: string | null;
   lampiran: ClassroomAttachment[];
   perangkat_ajar_id?: string | null;
+  wajib_kumpul?: boolean;
   tenggat_waktu: string | null;
   izinkan_terlambat: boolean;
   skor_maksimal: number;
@@ -238,6 +239,7 @@ export const classroomApi = {
     deskripsi?: string;
     lampiran?: ClassroomAttachment[];
     perangkat_ajar_id?: string | null;
+    wajib_kumpul?: boolean;
     tenggat_waktu?: string | null;
     izinkan_terlambat?: boolean;
     skor_maksimal?: number;
