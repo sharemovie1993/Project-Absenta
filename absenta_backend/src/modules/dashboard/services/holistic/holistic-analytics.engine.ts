@@ -85,6 +85,12 @@ export interface StudentEwsItem {
   quadrant: StudentQuadrantCode;
   risk_level: 'HIGH' | 'MEDIUM' | 'LOW';
   recommended_action: string;
+  // Sinyal Holistik 360° lintas-modul (diisi secara batch untuk daftar EWS)
+  pelanggaran_poin?: number;
+  pelanggaran_count?: number;
+  bk_active_count?: number;
+  bk_total_count?: number;
+  mapel_merah_count?: number;
 }
 
 export interface TeacherAggregateRow {

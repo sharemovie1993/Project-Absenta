@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   Calendar,
   TrendingUp,
@@ -13,6 +14,7 @@ import {
   Building2,
   Users,
   Award,
+  HeartHandshake,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -75,11 +77,25 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   fixedJurusanId,
   fixedKelasId,
 }) => {
+  const [, setSearchParams] = useSearchParams();
+  const isClassScoped = Boolean(fixedKelasId);
   const [scope, setScope] = useState<HolisticScope>(defaultScope);
   const [detailTab, setDetailTab] = useState<'ews' | 'unit'>('ews');
   const [ewsFilter, setEwsFilter] = useState<'ALL' | 'AT_RISK' | 'STREAK' | 'BOLOS'>('ALL');
   const [disparityMode, setDisparityMode] = useState<'kelas' | 'jurusan'>('kelas');
   const [ewsSearch, setEwsSearch] = useState('');
+
+  const handleQuickRujukBk = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', 'binaan');
+        next.set('subtab', 'disiplin');
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const { data: res, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['holistic-student-analytics', scope, fixedJurusanId || '', fixedKelasId || ''],
@@ -103,7 +119,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   const isOnTarget = overallPct >= 85;
   const isWarning = overallPct >= 75 && overallPct < 85;
 
-  // Sorotan Cepat ala Ketarunaan (Terbaik vs Perlu Perhatian)
+  // Sorotan Cepat ala Ketarunaan (Terbaik vs Perlu Perhatian) + Ringkasan 360° EWS
   const highlights = useMemo(() => {
     const kelasList = [...(analytics?.disparity.by_kelas || [])].filter((k) => k.total_records > 0);
     const byHadirDesc = [...kelasList].sort((a, b) => b.hadir_pct - a.hadir_pct);
@@ -111,7 +127,23 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
     const worstClass = kelasList[0] || null; // sudah diurutkan Alpa tertinggi
     const worstMapel = analytics?.mapel_risk?.[0] || null;
     const worstDay = analytics?.day_risk?.[0] || null;
-    return { bestClass, worstClass, worstMapel, worstDay };
+
+    const ewsList = analytics?.ews || [];
+    const totalPelanggaranStudents = ewsList.filter((s) => (s.pelanggaran_poin || 0) > 0).length;
+    const unhandledHighRiskBk = ewsList.filter(
+      (s) => s.risk_level === 'HIGH' && (s.bk_total_count || 0) === 0
+    ).length;
+    const mapelMerahStudents = ewsList.filter((s) => (s.mapel_merah_count || 0) > 0).length;
+
+    return {
+      bestClass,
+      worstClass,
+      worstMapel,
+      worstDay,
+      totalPelanggaranStudents,
+      unhandledHighRiskBk,
+      mapelMerahStudents,
+    };
   }, [analytics]);
 
   const filteredEws = useMemo(() => {
@@ -274,7 +306,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   </span>
                 </div>
 
-                {/* 2. Hadir Non-Akademik */}
+                {/* 2. Hadir Non-Akademik + Sub-Breakdown 3 Pilar */}
                 <div className="px-3">
                   <span className="text-[11px] font-bold text-slate-400 block">Non-Akademik</span>
                   <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
@@ -283,9 +315,34 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     </span>
                     {deltaBadge(analytics?.kpi.non_kbm_delta_pct)}
                   </div>
-                  <span className="text-[10px] text-slate-500 font-semibold block mt-0.5">
-                    Ketarunaan, Upacara, Duha
-                  </span>
+                  {(() => {
+                    const nb = analytics?.non_kbm_breakdown;
+                    const pills = [
+                      nb?.ketarunaan?.total ? { label: 'Taruna', pct: nb.ketarunaan.pct } : null,
+                      nb?.ekskul?.total ? { label: 'Ekskul', pct: nb.ekskul.pct } : null,
+                      nb?.pembiasaan?.total ? { label: 'Dhuha', pct: nb.pembiasaan.pct } : null,
+                    ].filter(Boolean) as Array<{ label: string; pct: number | null }>;
+
+                    if (pills.length === 0) {
+                      return (
+                        <span className="text-[10px] text-slate-500 font-semibold block mt-0.5">
+                          Ketarunaan, Ekskul, Duha
+                        </span>
+                      );
+                    }
+                    return (
+                      <div className="flex flex-wrap items-center gap-1 mt-1">
+                        {pills.map((p) => (
+                          <span
+                            key={p.label}
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300"
+                          >
+                            {p.label} {p.pct != null ? `${p.pct}%` : '—'}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* 3. Terlambat (Live Only) & Siswa Dievaluasi */}
@@ -311,20 +368,33 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               </span>
 
               <div className="space-y-2 text-xs">
-                {/* Baris 1: Rombel Terbaik vs Perlu Perhatian */}
-                {highlights.bestClass && highlights.worstClass && (
+                {/* Baris 1: Rombel Terbaik vs Perlu Perhatian (atau Sinyal 360° Kelas jika Wali Kelas) */}
+                {isClassScoped ? (
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                    <span className="text-slate-500 font-semibold shrink-0">Rombel:</span>
-                    <div className="flex items-center gap-2 font-bold truncate">
-                      <span className="text-emerald-600 truncate">
-                        ★ {highlights.bestClass.unit_nama} ({highlights.bestClass.hadir_pct}%)
-                      </span>
+                    <span className="text-slate-500 font-semibold shrink-0">Radar 360°:</span>
+                    <div className="flex items-center gap-1.5 font-bold text-[11px] truncate">
+                      <span className="text-amber-600 shrink-0">{highlights.totalPelanggaranStudents} Pelanggaran</span>
                       <span className="text-slate-300">|</span>
-                      <span className="text-rose-600 truncate">
-                        ! {highlights.worstClass.unit_nama} ({highlights.worstClass.hadir_pct}%)
-                      </span>
+                      <span className="text-rose-600 shrink-0">{highlights.unhandledHighRiskBk} Belum BK</span>
+                      <span className="text-slate-300">|</span>
+                      <span className="text-indigo-600 shrink-0">{highlights.mapelMerahStudents} Merah</span>
                     </div>
                   </div>
+                ) : (
+                  highlights.bestClass && highlights.worstClass && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                      <span className="text-slate-500 font-semibold shrink-0">Rombel:</span>
+                      <div className="flex items-center gap-2 font-bold truncate">
+                        <span className="text-emerald-600 truncate">
+                          ★ {highlights.bestClass.unit_nama} ({highlights.bestClass.hadir_pct}%)
+                        </span>
+                        <span className="text-slate-300">|</span>
+                        <span className="text-rose-600 truncate">
+                          ! {highlights.worstClass.unit_nama} ({highlights.worstClass.hadir_pct}%)
+                        </span>
+                      </div>
+                    </div>
+                  )
                 )}
 
                 {/* Baris 2: Mapel Rawan & Indikasi Bolos */}
@@ -510,7 +580,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   )}
                 >
                   <Building2 className="w-3.5 h-3.5" />
-                  Peringkat Kelas, Jurusan &amp; Mapel
+                  {isClassScoped ? 'Mapel & Hari Rawan Kelas Ini' : 'Peringkat Kelas, Jurusan & Mapel'}
                 </button>
               </div>
 
@@ -547,7 +617,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     />
                   </div>
                 </div>
-              ) : (
+              ) : !isClassScoped ? (
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
@@ -574,7 +644,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     Per Jurusan
                   </button>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {detailTab === 'ews' ? (
@@ -587,13 +657,14 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       <th className="py-2 px-2">Non-KBM</th>
                       <th className="py-2 px-2">Alpa</th>
                       <th className="py-2 px-2">Streak</th>
+                      <th className="py-2 px-2">Sinyal 360°</th>
                       <th className="py-2 pl-2">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {filteredEws.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                        <td colSpan={7} className="py-8 text-center text-slate-400">
                           Tidak ada siswa yang masuk kategori peringatan.
                         </td>
                       </tr>
@@ -602,7 +673,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         <tr key={s.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-2 pr-3">
                             <span className="font-bold text-slate-800 dark:text-slate-100">{s.nama_siswa}</span>
-                            <span className="ml-2 text-[11px] text-slate-400">{s.kelas_nama}</span>
+                            {!isClassScoped && (
+                              <span className="ml-2 text-[11px] text-slate-400">{s.kelas_nama}</span>
+                            )}
                           </td>
                           <td className="py-2 px-2 font-bold">{s.kbm_pct != null ? `${s.kbm_pct}%` : '—'}</td>
                           <td className="py-2 px-2 font-bold">{s.non_kbm_pct != null ? `${s.non_kbm_pct}%` : '—'}</td>
@@ -616,23 +689,113 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                               '—'
                             )}
                           </td>
-                          <td className="py-2 pl-2">
-                            <span
-                              className={cn(
-                                'rounded-md px-2 py-0.5 text-[10px] font-bold',
-                                s.risk_level === 'HIGH'
-                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                          <td className="py-2 px-2">
+                            <div className="flex flex-wrap items-center gap-1">
+                              {(s.pelanggaran_poin || 0) > 0 && (
+                                <span
+                                  className="rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300"
+                                  title={`${s.pelanggaran_count || 0} catatan pelanggaran pada periode ini`}
+                                >
+                                  {s.pelanggaran_poin} pt
+                                </span>
                               )}
-                            >
-                              {s.recommended_action}
-                            </span>
+                              {(s.bk_active_count || 0) > 0 ? (
+                                <span className="rounded bg-emerald-100 dark:bg-emerald-950/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  BK Aktif
+                                </span>
+                              ) : s.risk_level === 'HIGH' && (s.bk_total_count || 0) === 0 ? (
+                                <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                                  Belum BK
+                                </span>
+                              ) : null}
+                              {(s.mapel_merah_count || 0) > 0 && (
+                                <span
+                                  className="rounded bg-rose-100 dark:bg-rose-950/70 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300"
+                                  title="Jumlah mapel dengan nilai di bawah 75 pada semester aktif"
+                                >
+                                  {s.mapel_merah_count} Merah
+                                </span>
+                              )}
+                              {(s.pelanggaran_poin || 0) === 0 &&
+                                (s.bk_active_count || 0) === 0 &&
+                                (s.mapel_merah_count || 0) === 0 &&
+                                !(s.risk_level === 'HIGH' && (s.bk_total_count || 0) === 0) && (
+                                  <span className="text-slate-300 dark:text-slate-600">—</span>
+                                )}
+                            </div>
+                          </td>
+                          <td className="py-2 pl-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={cn(
+                                  'rounded-md px-2 py-0.5 text-[10px] font-bold',
+                                  s.risk_level === 'HIGH'
+                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                                )}
+                              >
+                                {s.recommended_action}
+                              </span>
+                              {isClassScoped && s.risk_level === 'HIGH' && (s.bk_active_count || 0) === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={handleQuickRujukBk}
+                                  className="inline-flex items-center gap-1 rounded-md bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
+                                  title="Buka tab Disiplin & Rujukan BK Kelas"
+                                >
+                                  <HeartHandshake className="w-3 h-3" />
+                                  Rujuk BK
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))
                     )}
                   </tbody>
                 </table>
+              </div>
+            ) : isClassScoped ? (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 space-y-2">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    Mapel Paling Rawan Alpa di Kelas Ini
+                  </p>
+                  {(analytics?.mapel_risk || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4">Belum ada data kerawanan mapel pada periode ini.</p>
+                  ) : (
+                    (analytics?.mapel_risk || []).slice(0, 8).map((m) => (
+                      <div key={m.mapel_id} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                            {m.mapel_nama}
+                          </span>
+                          <span className="font-bold shrink-0">
+                            <span className="text-emerald-600">{m.hadir_pct}% Hadir</span>
+                            <span className="text-slate-300 mx-1.5">|</span>
+                            <span className="text-rose-600">{m.alpa_pct}% Alpa</span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, m.hadir_pct)}%` }} />
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-5">
+                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    Hari Paling Rawan Alpa
+                  </p>
+                  {(analytics?.day_risk || []).map((d) => (
+                    <div key={d.day_of_week} className="flex items-center justify-between text-xs py-1">
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">{d.day_name}</span>
+                      <span className="font-black text-rose-600 shrink-0">
+                        Alpa {d.alpa_pct}% <span className="text-[10px] font-normal text-slate-400">({d.alpa_count}×)</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

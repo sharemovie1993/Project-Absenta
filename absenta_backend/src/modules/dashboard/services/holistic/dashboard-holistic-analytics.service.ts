@@ -50,7 +50,7 @@ export class DashboardHolisticAnalyticsService {
 
     const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:student:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:student:v2:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
     return cacheService.getOrSet(
       cacheKey,
@@ -100,6 +100,36 @@ export class DashboardHolisticAnalyticsService {
 
         const absenceMix = computeAbsenceMix(combinedCounts);
         const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows);
+        const topEws = ewsList.slice(0, 100);
+        const enrichmentMap = await HolisticAnalyticsRepository.fetchStudentEwsEnrichment(
+          tenantId,
+          topEws.map((s) => s.siswa_id),
+          window.startDate,
+          window.endDate
+        );
+
+        const enrichedEws = topEws.map((item) => {
+          const extra = enrichmentMap.get(item.siswa_id);
+          return {
+            ...item,
+            pelanggaran_poin: extra?.pelanggaran_poin ?? 0,
+            pelanggaran_count: extra?.pelanggaran_count ?? 0,
+            bk_active_count: extra?.bk_active_count ?? 0,
+            bk_total_count: extra?.bk_total_count ?? 0,
+            mapel_merah_count: extra?.mapel_merah_count ?? 0,
+          };
+        });
+
+        const toPillar = (p: { hadir: number; total: number }) => ({
+          hadir: p.hadir,
+          total: p.total,
+          pct: p.total > 0 ? round1((p.hadir / p.total) * 100) : null,
+        });
+        const nonKbmBreakdown = {
+          ketarunaan: toPillar(currentSummary.non_kbm_pillars.ketarunaan),
+          ekskul: toPillar(currentSummary.non_kbm_pillars.ekskul),
+          pembiasaan: toPillar(currentSummary.non_kbm_pillars.pembiasaan),
+        };
 
         const trend = breakdowns.trend.map((b) => ({
           bucket: b.bucket,
@@ -151,10 +181,11 @@ export class DashboardHolisticAnalyticsService {
             bolos_indication_count: quadrants.Q3_INDIKASI_BOLOS,
             streak_alert_count: streakAlertCount,
           },
+          non_kbm_breakdown: nonKbmBreakdown,
           punctuality,
           absence_mix: absenceMix,
           quadrants,
-          ews: ewsList.slice(0, 100),
+          ews: enrichedEws,
           trend,
           disparity: {
             by_kelas: mapDisparity(breakdowns.byKelas),

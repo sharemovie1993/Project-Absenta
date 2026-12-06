@@ -49,6 +49,17 @@ export interface StudentEwsItem {
   quadrant: StudentQuadrantCode;
   risk_level: 'HIGH' | 'MEDIUM' | 'LOW';
   recommended_action: string;
+  pelanggaran_poin?: number;
+  pelanggaran_count?: number;
+  bk_active_count?: number;
+  bk_total_count?: number;
+  mapel_merah_count?: number;
+}
+
+export interface NonKbmPillarStat {
+  hadir: number;
+  total: number;
+  pct: number | null;
 }
 
 export interface StudentHolisticAnalyticsResponse {
@@ -68,6 +79,11 @@ export interface StudentHolisticAnalyticsResponse {
     at_risk_count: number;
     bolos_indication_count: number;
     streak_alert_count: number;
+  };
+  non_kbm_breakdown?: {
+    ketarunaan: NonKbmPillarStat;
+    ekskul: NonKbmPillarStat;
+    pembiasaan: NonKbmPillarStat;
   };
   punctuality: LivePunctualitySummary;
   absence_mix: AbsenceMixSummary;

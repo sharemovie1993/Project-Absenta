@@ -19,13 +19,31 @@ export interface HolisticFilterParams {
   timezone?: string;
 }
 
+export interface NonKbmPillarRaw {
+  hadir: number;
+  total: number;
+}
+
 export interface PeriodSummaryRaw {
   kbm: AttendanceStatusCounts;
   non_kbm: AttendanceStatusCounts;
+  non_kbm_pillars: {
+    ketarunaan: NonKbmPillarRaw;
+    ekskul: NonKbmPillarRaw;
+    pembiasaan: NonKbmPillarRaw;
+  };
   total_records: number;
   live_records: number;
   live_late_records: number;
   total_late_minutes: number;
+}
+
+export interface StudentEwsEnrichmentRow {
+  pelanggaran_poin: number;
+  pelanggaran_count: number;
+  bk_active_count: number;
+  bk_total_count: number;
+  mapel_merah_count: number;
 }
 
 export interface TrendBucketRaw {
@@ -137,6 +155,71 @@ export class HolisticAnalyticsRepository {
         COUNT(*) FILTER (WHERE s.jenis_kegiatan <> 'KBM' AND a.status = 'ALPA')::int AS non_kbm_alpa,
         COUNT(*) FILTER (WHERE s.jenis_kegiatan <> 'KBM' AND a.status = 'DISPEN')::int AS non_kbm_dispen,
 
+        -- Sub-breakdown Non-KBM: Ketarunaan/Apel vs Ekskul vs Pembiasaan/Dhuha
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) IN ('KETARUNAAN', 'LATIHAN_KETARUNAAN', 'APEL', 'APEL_PAGI', 'APEL_SORE', 'UPACARA')
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%TARUNA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%APEL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%UPACARA%'
+            )
+            AND a.status IN ('HADIR', 'TERLAMBAT')
+        )::int AS ketarunaan_hadir,
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) IN ('KETARUNAAN', 'LATIHAN_KETARUNAAN', 'APEL', 'APEL_PAGI', 'APEL_SORE', 'UPACARA')
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%TARUNA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%APEL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%UPACARA%'
+            )
+        )::int AS ketarunaan_total,
+
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSKUL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSTRA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%PRAMUKA%'
+            )
+            AND a.status IN ('HADIR', 'TERLAMBAT')
+        )::int AS ekskul_hadir,
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSKUL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSTRA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%PRAMUKA%'
+            )
+        )::int AS ekskul_total,
+
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND NOT (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) IN ('KETARUNAAN', 'LATIHAN_KETARUNAAN', 'APEL', 'APEL_PAGI', 'APEL_SORE', 'UPACARA')
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%TARUNA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%APEL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%UPACARA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSKUL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSTRA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%PRAMUKA%'
+            )
+            AND a.status IN ('HADIR', 'TERLAMBAT')
+        )::int AS pembiasaan_hadir,
+        COUNT(*) FILTER (
+          WHERE s.jenis_kegiatan <> 'KBM'
+            AND NOT (
+              UPPER(COALESCE(s.jenis_kegiatan, '')) IN ('KETARUNAAN', 'LATIHAN_KETARUNAAN', 'APEL', 'APEL_PAGI', 'APEL_SORE', 'UPACARA')
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%TARUNA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%APEL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%UPACARA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSKUL%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%EKSTRA%'
+              OR UPPER(COALESCE(s.jenis_kegiatan, '')) LIKE '%PRAMUKA%'
+            )
+        )::int AS pembiasaan_total,
+
         COUNT(*)::int AS total_records,
         COUNT(*) FILTER (WHERE s.sumber_sesi <> 'MANUAL' OR (a.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%'))::int AS live_records,
         COUNT(*) FILTER (WHERE (s.sumber_sesi <> 'MANUAL' OR (a.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AND (a.is_terlambat = true OR a.status = 'TERLAMBAT'))::int AS live_late_records,
@@ -163,6 +246,20 @@ export class HolisticAnalyticsRepository {
         izin: Number(r.non_kbm_izin || 0),
         alpa: Number(r.non_kbm_alpa || 0),
         dispen: Number(r.non_kbm_dispen || 0),
+      },
+      non_kbm_pillars: {
+        ketarunaan: {
+          hadir: Number(r.ketarunaan_hadir || 0),
+          total: Number(r.ketarunaan_total || 0),
+        },
+        ekskul: {
+          hadir: Number(r.ekskul_hadir || 0),
+          total: Number(r.ekskul_total || 0),
+        },
+        pembiasaan: {
+          hadir: Number(r.pembiasaan_hadir || 0),
+          total: Number(r.pembiasaan_total || 0),
+        },
       },
       total_records: Number(r.total_records || 0),
       live_records: Number(r.live_records || 0),
@@ -255,6 +352,112 @@ export class HolisticAnalyticsRepository {
       },
       alpa_dates: alpaDatesMap.get(String(r.siswa_id)) || [],
     }));
+  }
+
+  /**
+   * 2b. Pengayaan Sinyal 360° Lintas-Modul untuk Daftar Siswa EWS (Pelanggaran, BK, Mapel Merah)
+   * Dijalankan hanya untuk subset siswa EWS (maks 100 ID) sehingga ultra-ringan.
+   */
+  static async fetchStudentEwsEnrichment(
+    tenantId: string,
+    siswaIds: string[],
+    startDate: Date,
+    endDate: Date
+  ): Promise<Map<string, StudentEwsEnrichmentRow>> {
+    const result = new Map<string, StudentEwsEnrichmentRow>();
+    if (!siswaIds || siswaIds.length === 0) return result;
+
+    const activeTp = await prisma.tahunPelajaran.findFirst({
+      where: { tenant_id: tenantId, is_active: true },
+      select: {
+        id: true,
+        Semester: {
+          where: { is_active: true },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+    const activeTpId = activeTp?.id || null;
+    const activeSemId = activeTp?.Semester?.[0]?.id || null;
+
+    const [pelanggaranRows, bkRows, nilaiRows] = await Promise.all([
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          siswa_id,
+          COALESCE(SUM(poin), 0)::int AS total_poin,
+          COUNT(*)::int AS total_count
+        FROM "PelanggaranSiswa"
+        WHERE tenant_id = ${tenantId}
+          AND siswa_id IN (${Prisma.join(siswaIds)})
+          AND tanggal >= ${startDate}::date
+          AND tanggal <= ${endDate}::date
+        GROUP BY siswa_id
+      `).catch(() => []),
+
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          siswa_id,
+          COUNT(*) FILTER (WHERE status = 'PROSES')::int AS active_count,
+          COUNT(*)::int AS total_count
+        FROM "KonselingSiswa"
+        WHERE tenant_id = ${tenantId}
+          AND siswa_id IN (${Prisma.join(siswaIds)})
+          AND deleted_at IS NULL
+        GROUP BY siswa_id
+      `).catch(() => []),
+
+      activeTpId
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              siswa_id,
+              COUNT(DISTINCT mapel_id)::int AS mapel_merah_count
+            FROM "NilaiSiswa"
+            WHERE tenant_id = ${tenantId}
+              AND siswa_id IN (${Prisma.join(siswaIds)})
+              AND tahun_pelajaran_id = ${activeTpId}
+              ${activeSemId ? Prisma.sql`AND semester_id = ${activeSemId}` : Prisma.empty}
+              AND COALESCE(nilai_rapor_final, nilai) > 0
+              AND COALESCE(nilai_rapor_final, nilai) < 75
+            GROUP BY siswa_id
+          `).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const getOrCreate = (id: string): StudentEwsEnrichmentRow => {
+      let entry = result.get(id);
+      if (!entry) {
+        entry = {
+          pelanggaran_poin: 0,
+          pelanggaran_count: 0,
+          bk_active_count: 0,
+          bk_total_count: 0,
+          mapel_merah_count: 0,
+        };
+        result.set(id, entry);
+      }
+      return entry;
+    };
+
+    for (const r of pelanggaranRows) {
+      if (!r.siswa_id) continue;
+      const e = getOrCreate(String(r.siswa_id));
+      e.pelanggaran_poin = Number(r.total_poin || 0);
+      e.pelanggaran_count = Number(r.total_count || 0);
+    }
+    for (const r of bkRows) {
+      if (!r.siswa_id) continue;
+      const e = getOrCreate(String(r.siswa_id));
+      e.bk_active_count = Number(r.active_count || 0);
+      e.bk_total_count = Number(r.total_count || 0);
+    }
+    for (const r of nilaiRows) {
+      if (!r.siswa_id) continue;
+      const e = getOrCreate(String(r.siswa_id));
+      e.mapel_merah_count = Number(r.mapel_merah_count || 0);
+    }
+
+    return result;
   }
 
   /**
