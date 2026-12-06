@@ -669,29 +669,33 @@ export class GuruRekapCalculator {
 
     // 1. Resolve Timeframe Range
     const now = new Date();
-    const timeframe = (options?.timeframe || 'this_month').toLowerCase();
-    let dateFilter: any = {};
-
-    if (options?.startDate && options?.endDate) {
-      dateFilter = {
-        gte: new Date(options.startDate),
-        lte: new Date(options.endDate)
-      };
-    } else if (timeframe === 'today') {
-      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
-      dateFilter = { gte: startToday, lte: endToday };
-    } else if (timeframe === 'this_week') {
-      const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
-      const startWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek, 0, 0, 0);
-      dateFilter = { gte: startWeek, lte: now };
-    } else if (timeframe === 'this_month') {
-      const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      dateFilter = { gte: startMonth, lte: now };
-    } else {
+    const requestedTimeframe = (options?.timeframe || 'this_month').toLowerCase();
+    const buildDateFilter = (tf: string) => {
+      if (options?.startDate && options?.endDate) {
+        return {
+          gte: new Date(options.startDate),
+          lte: new Date(options.endDate),
+        };
+      }
+      if (tf === 'today') {
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+        const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+        return { gte: startToday, lte: endToday };
+      }
+      if (tf === 'this_week') {
+        const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
+        const startWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek, 0, 0, 0);
+        return { gte: startWeek, lte: now };
+      }
+      if (tf === 'this_month') {
+        const startMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+        return { gte: startMonth, lte: now };
+      }
       // 'all' / 'semester'
-      dateFilter = { lte: now };
-    }
+      return { lte: now };
+    };
+
+    let dateFilter: any = buildDateFilter(requestedTimeframe);
 
     // Academic Context Filter: gunakan parameter jika dikirim, atau fallback ke TP & Semester aktif
     let resolvedTpId = options?.tahun_pelajaran_id;
@@ -714,118 +718,157 @@ export class GuruRekapCalculator {
     if (resolvedTpId) academicFilter.tahun_pelajaran_id = resolvedTpId;
     if (resolvedSemId) academicFilter.semester_id = resolvedSemId;
 
-    // 2. Cek Aktivitas Presensi Gerbang Guru di Tenant
-    const totalTenantGerbang = await prisma.absenGerbangGuru.count({
-      where: {
-        tenant_id: tenantId,
-        waktu_tap: dateFilter
-      }
+    // 2. Cek status Engine Gerbang Tenant & Aktivitas Presensi Gerbang Guru
+    const tenantConfig = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { gerbang_enabled: true },
     });
-    const hasGateData = totalTenantGerbang > 0;
+    const isGerbangEnabled = tenantConfig?.gerbang_enabled !== false;
 
-    // Data Gerbang per Guru
-    const gerbangTotalMap = new Map<string, number>();
-    const gerbangTepatMap = new Map<string, number>();
+    const computeWithFilter = async (activeDateFilter: any) => {
+      const totalTenantGerbang = isGerbangEnabled
+        ? await prisma.absenGerbangGuru.count({
+            where: {
+              tenant_id: tenantId,
+              waktu_tap: activeDateFilter,
+            },
+          })
+        : 0;
+      const hasGateData = isGerbangEnabled && totalTenantGerbang > 0;
 
-    if (hasGateData) {
-      const gerbangTotalCounts = await prisma.absenGerbangGuru.groupBy({
-        by: ['guru_id'],
+      // Data Gerbang per Guru
+      const gerbangTotalMap = new Map<string, number>();
+      const gerbangTepatMap = new Map<string, number>();
+
+      if (hasGateData) {
+        const gerbangTotalCounts = await prisma.absenGerbangGuru.groupBy({
+          by: ['guru_id'],
+          where: {
+            tenant_id: tenantId,
+            guru_id: { in: teacherIds },
+            waktu_tap: activeDateFilter,
+          },
+          _count: { id: true },
+        });
+        gerbangTotalCounts.forEach((g) => {
+          if (g.guru_id) gerbangTotalMap.set(g.guru_id, g._count.id);
+        });
+
+        const gerbangTepatCounts = await prisma.absenGerbangGuru.groupBy({
+          by: ['guru_id'],
+          where: {
+            tenant_id: tenantId,
+            guru_id: { in: teacherIds },
+            waktu_tap: activeDateFilter,
+            is_terlambat: false,
+            status: 'HADIR',
+          },
+          _count: { id: true },
+        });
+        gerbangTepatCounts.forEach((g) => {
+          if (g.guru_id) gerbangTepatMap.set(g.guru_id, g._count.id);
+        });
+      }
+
+      // 3. Sesi KBM Jatuh Tempo (mencakup guru_id maupun guru_pelaksana_id)
+      const sesiList = await prisma.sesiAbsensi.findMany({
         where: {
           tenant_id: tenantId,
-          guru_id: { in: teacherIds },
-          waktu_tap: dateFilter
-        },
-        _count: { id: true }
-      });
-      gerbangTotalCounts.forEach(g => { if (g.guru_id) gerbangTotalMap.set(g.guru_id, g._count.id); });
-
-      const gerbangTepatCounts = await prisma.absenGerbangGuru.groupBy({
-        by: ['guru_id'],
-        where: {
-          tenant_id: tenantId,
-          guru_id: { in: teacherIds },
-          waktu_tap: dateFilter,
-          is_terlambat: false,
-          status: 'HADIR'
-        },
-        _count: { id: true }
-      });
-      gerbangTepatCounts.forEach(g => { if (g.guru_id) gerbangTepatMap.set(g.guru_id, g._count.id); });
-    }
-
-    // 3. Sesi KBM Jatuh Tempo (Hanya yang sudah dimulai/selesai atau jadwalnya <= now)
-    const sesiList = await prisma.sesiAbsensi.findMany({
-      where: {
-        tenant_id: tenantId,
-        guru_id: { in: teacherIds },
-        tanggal: dateFilter,
-        status: { not: 'BATAL' },
-        ...academicFilter
-      },
-      select: {
-        id: true,
-        guru_id: true,
-        status: true,
-        tanggal: true,
-        waktu_mulai: true,
-        waktu_selesai: true,
-        ProgresMateri: { select: { id: true } }
-      }
-    });
-
-    const dueSesi = sesiList.filter(s => {
-      if (s.status === 'SELESAI' || s.status === 'BERLANGSUNG' || s.status === 'IZIN') return true;
-      const sesiStart = s.waktu_mulai ? new Date(s.waktu_mulai) : new Date(s.tanggal);
-      return sesiStart <= now;
-    });
-
-    const dueByTeacher = new Map<string, number>();
-    const jurnalByTeacher = new Map<string, number>();
-
-    dueSesi.forEach(s => {
-      if (!s.guru_id) return;
-      dueByTeacher.set(s.guru_id, (dueByTeacher.get(s.guru_id) || 0) + 1);
-      if (s.ProgresMateri) {
-        jurnalByTeacher.set(s.guru_id, (jurnalByTeacher.get(s.guru_id) || 0) + 1);
-      }
-    });
-
-    // 4. Data Presensi AbsenGuru pada Sesi Jatuh Tempo
-    const dueSesiIds = dueSesi.map(s => s.id);
-    const hadirTepatMap = new Map<string, number>();
-    const terlambatMap = new Map<string, number>();
-    const izinMap = new Map<string, number>();
-    const alpaMap = new Map<string, number>();
-
-    if (dueSesiIds.length > 0) {
-      const absenGuruList = await prisma.absenGuru.findMany({
-        where: {
-          tenant_id: tenantId,
-          sesi_id: { in: dueSesiIds },
-          guru_id: { in: teacherIds }
+          OR: [{ guru_id: { in: teacherIds } }, { guru_pelaksana_id: { in: teacherIds } }],
+          tanggal: activeDateFilter,
+          status: { not: 'BATAL' },
+          ...academicFilter,
         },
         select: {
+          id: true,
           guru_id: true,
+          guru_pelaksana_id: true,
           status: true,
-          is_terlambat: true
+          tanggal: true,
+          waktu_mulai: true,
+          waktu_selesai: true,
+          ProgresMateri: { select: { id: true } },
+        },
+      });
+
+      const dueSesi = sesiList.filter((s) => {
+        if (s.status === 'SELESAI' || s.status === 'BERLANGSUNG' || s.status === 'IZIN') return true;
+        const sesiStart = s.waktu_mulai ? new Date(s.waktu_mulai) : new Date(s.tanggal);
+        return sesiStart <= now;
+      });
+
+      const dueByTeacher = new Map<string, number>();
+      const jurnalByTeacher = new Map<string, number>();
+
+      dueSesi.forEach((s) => {
+        const effGuruId = s.guru_pelaksana_id || s.guru_id;
+        if (!effGuruId) return;
+        dueByTeacher.set(effGuruId, (dueByTeacher.get(effGuruId) || 0) + 1);
+        if (s.ProgresMateri) {
+          jurnalByTeacher.set(effGuruId, (jurnalByTeacher.get(effGuruId) || 0) + 1);
         }
       });
 
-      absenGuruList.forEach(a => {
-        const gid = a.guru_id;
-        if (['HADIR', 'TEPAT_WAKTU', 'Hadir / Mengajar'].includes(a.status)) {
-          if (a.is_terlambat) {
+      // 4. Data Presensi AbsenGuru pada Sesi Jatuh Tempo
+      const dueSesiIds = dueSesi.map((s) => s.id);
+      const hadirTepatMap = new Map<string, number>();
+      const terlambatMap = new Map<string, number>();
+      const izinMap = new Map<string, number>();
+      const alpaMap = new Map<string, number>();
+
+      if (dueSesiIds.length > 0) {
+        const absenGuruList = await prisma.absenGuru.findMany({
+          where: {
+            tenant_id: tenantId,
+            sesi_id: { in: dueSesiIds },
+            guru_id: { in: teacherIds },
+          },
+          select: {
+            guru_id: true,
+            status: true,
+            is_terlambat: true,
+          },
+        });
+
+        absenGuruList.forEach((a) => {
+          const gid = a.guru_id;
+          const st = String(a.status || '').toUpperCase();
+          if (st === 'TERLAMBAT') {
             terlambatMap.set(gid, (terlambatMap.get(gid) || 0) + 1);
-          } else {
-            hadirTepatMap.set(gid, (hadirTepatMap.get(gid) || 0) + 1);
+          } else if (['HADIR', 'TEPAT_WAKTU', 'HADIR / MENGAJAR'].includes(st)) {
+            if (a.is_terlambat) {
+              terlambatMap.set(gid, (terlambatMap.get(gid) || 0) + 1);
+            } else {
+              hadirTepatMap.set(gid, (hadirTepatMap.get(gid) || 0) + 1);
+            }
+          } else if (['IZIN', 'SAKIT', 'DISPENSASI', 'DISPEN', 'TUGAS_LUAR', 'DINAS_LUAR'].includes(st)) {
+            izinMap.set(gid, (izinMap.get(gid) || 0) + 1);
+          } else if (['ALPA', 'BELUM HADIR', 'TIDAK_HADIR'].includes(st)) {
+            alpaMap.set(gid, (alpaMap.get(gid) || 0) + 1);
           }
-        } else if (['IZIN', 'SAKIT', 'DISPENSASI', 'TUGAS_LUAR'].includes(a.status)) {
-          izinMap.set(gid, (izinMap.get(gid) || 0) + 1);
-        } else if (['ALPA', 'Belum Hadir'].includes(a.status)) {
-          alpaMap.set(gid, (alpaMap.get(gid) || 0) + 1);
-        }
-      });
+        });
+      }
+
+      return { hasGateData, gerbangTotalMap, gerbangTepatMap, dueByTeacher, jurnalByTeacher, hadirTepatMap, terlambatMap, izinMap, alpaMap };
+    };
+
+    let computed = await computeWithFilter(dateFilter);
+
+    // Smart Fallback: jika awal bulan / pekan ujian / libur membuat 0 aktivitas di bulan berjalan,
+    // otomatis fallback ke akumulasi semester aktif agar klasemen tidak kosong 0 Pts semua.
+    const hasAnyActivityInRange =
+      computed.hasGateData ||
+      computed.hadirTepatMap.size > 0 ||
+      computed.terlambatMap.size > 0 ||
+      computed.izinMap.size > 0 ||
+      computed.jurnalByTeacher.size > 0;
+
+    if (!hasAnyActivityInRange && !options?.startDate && !options?.endDate && requestedTimeframe !== 'semester' && requestedTimeframe !== 'all') {
+      dateFilter = buildDateFilter('semester');
+      computed = await computeWithFilter(dateFilter);
     }
+
+    const { hasGateData, gerbangTotalMap, gerbangTepatMap, dueByTeacher, jurnalByTeacher, hadirTepatMap, terlambatMap, izinMap, alpaMap } = computed;
 
     // 5. Kalkulasi Poin Kinerja dan Skor Persentase Tiap Guru
     const leaderboard = teachers.map(t => {
