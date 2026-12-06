@@ -367,43 +367,6 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
     return kaprogStatsData?.saranaBengkel?.items || [];
   }, [kaprogStatsData]);
 
-  // Aktivitas Terbaru Jurusan (Log Cerdas)
-  const recentActivities = useMemo(() => {
-    const list: Array<{ id: string | number; title: string; desc: string; time: string }> = [];
-    if (tpStatus.pendingMitra > 0) {
-      list.push({
-        id: 'act-tp',
-        title: `${tpStatus.pendingMitra} Industri Perlu Rumusan TP`,
-        desc: 'Tujuan Pembelajaran belum dirumuskan untuk penilaian semester ini',
-        time: 'Penting',
-      });
-    }
-    if (atRiskStudents.length > 0) {
-      list.push({
-        id: 'act-presensi',
-        title: `${atRiskStudents.length} Siswa Terdeteksi Presensi Kurang`,
-        desc: 'Akumulasi alfa & keterlambatan di atas batas toleransi',
-        time: 'Hari Ini',
-      });
-    }
-    list.push({
-      id: 'act-kbm',
-      title: 'Supervisi Pembelajaran Praktik Kejuruan',
-      desc: `${guruProduktifList.length} Guru Produktif terdata mengajar di bengkel & lab`,
-      time: 'Terkini',
-    });
-    return list;
-  }, [tpStatus, atRiskStudents, guruProduktifList]);
-
-  // Agenda Hari Ini
-  const agendaHariIni = useMemo(() => {
-    return [
-      { jam: '07:15 - 09:30', agenda: 'Supervisi KBM Praktik Bengkel & Lab', tipe: 'KBM' },
-      { jam: '10:00 - 11:30', agenda: 'Koordinasi Penempatan PKL Gelombang 2', tipe: 'HUBIN' },
-      { jam: '13:00 - 14:30', agenda: 'Verifikasi Kesiapan Uji Kompetensi Keahlian', tipe: 'UKK' },
-    ];
-  }, []);
-
   // Actionable Counter: Siswa Jurusan yang Belum Dinilai DUDI
   const belumNilaiDudiCount = useMemo(() => {
     if (penilaianStatus?.belumDinilaiDudi !== undefined && penilaianStatus?.belumDinilaiDudi !== null) {
@@ -808,11 +771,18 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                 className={cn('w-full', activeTab === 'beranda' ? 'block animate-in fade-in duration-100' : 'hidden')}
               >
                 <KaprogBerandaTab
+                  jurusanNama={resolvedJurusan?.nama}
+                  jurusanKode={resolvedJurusan?.kode || resolvedJurusan?.singkatan || undefined}
                   penilaianStatus={penilaianStatus}
                   tpStatus={tpStatus}
-                  kaprogStatsData={kaprogStatsData}
-                  recentActivities={recentActivities}
-                  agendaHariIni={agendaHariIni}
+                  belumNilaiDudiCount={belumNilaiDudiCount}
+                  belumSidangCount={belumSidangCount}
+                  kelasKehadiranList={kelasKehadiranList}
+                  atRiskStudents={atRiskStudents}
+                  pelanggaranList={pelanggaranList}
+                  guruProduktifList={guruProduktifList}
+                  saranaCounts={saranaCounts}
+                  isReadOnly={isViewingHistorical}
                   onOpenPenempatan={() => handleTabSelect('ploting_pkl')}
                   onOpenStrukturKelas={() => setIsStrukturKelasModalOpen(true)}
                   onOpenRekapNilai={() => handleTabSelect('nilai_pkl')}
