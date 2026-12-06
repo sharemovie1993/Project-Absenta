@@ -38,9 +38,9 @@ export function useJenjang() {
       const res = await getMyTenant();
       return res.data;
     },
-    initialData: embeddedTenant,
+    placeholderData: embeddedTenant,
     enabled: !!tenantId,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
   });
 
   const tenant: Tenant | undefined = tenantData || embeddedTenant;

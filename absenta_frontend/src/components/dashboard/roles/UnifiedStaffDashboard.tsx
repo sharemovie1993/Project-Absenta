@@ -659,9 +659,9 @@ export const UnifiedStaffDashboard: React.FC = () => {
       const res = await tenantApi.getMyTenant();
       return res.data;
     },
-    initialData: (user as any)?.tenant || authTenant,
-    enabled: !!user?.tenant_id && !authTenant && !(user as any)?.tenant,
-    staleTime: 10 * 60 * 1000,
+    placeholderData: (user as any)?.tenant || authTenant,
+    enabled: !!user?.tenant_id,
+    staleTime: 2 * 60 * 1000,
   });
   const tenantInfo = tenantRes || authTenant || (user as any)?.tenant || null;
 

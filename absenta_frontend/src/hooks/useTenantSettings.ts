@@ -15,9 +15,9 @@ export function useTenantSettings() {
       const res = await getMyTenant();
       return res.data;
     },
-    initialData: embeddedTenant,
+    placeholderData: embeddedTenant,
     enabled: !!tenantId,
-    staleTime: 10 * 60 * 1000, // 10-minute cache for tenant settings
+    staleTime: 2 * 60 * 1000, // 2-minute cache for tenant settings
   });
 
   const tenant: Tenant | null = useMemo(() => query.data || embeddedTenant || null, [query.data, embeddedTenant]);

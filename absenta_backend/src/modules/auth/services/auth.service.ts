@@ -30,6 +30,14 @@ export class AuthService {
   private static tenantMetaCache = new Map<string, { data: { tenant: any; features: any }; exp: number }>();
   private static activeTpCache = new Map<string, { id: string | null; exp: number }>();
 
+  public static invalidateTenantMetaCache(tenantId?: string) {
+    if (tenantId) {
+      AuthService.tenantMetaCache.delete(tenantId);
+    } else {
+      AuthService.tenantMetaCache.clear();
+    }
+  }
+
   private static async getCachedRole(roleId: string) {
     const now = Date.now();
     const cached = AuthService.roleCache.get(roleId);
@@ -56,7 +64,7 @@ export class AuthService {
 
     const t = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { id: true, name: true, subdomain: true, custom_domain: true },
+      select: { id: true, name: true, subdomain: true, custom_domain: true, gerbang_enabled: true },
     });
     if (!t) return null;
 
@@ -73,6 +81,7 @@ export class AuthService {
         subdomain: t.subdomain ?? undefined,
         custom_domain: t.custom_domain ?? undefined,
         absensi_mode: resolvedMode,
+        gerbang_enabled: t.gerbang_enabled !== false,
       },
       features,
     };
@@ -927,7 +936,7 @@ export class AuthService {
       if (effectiveTenantId && effectiveTenantId !== 'system') {
         const t = await prisma.tenant.findUnique({
           where: { id: effectiveTenantId },
-          select: { id: true, name: true, subdomain: true, custom_domain: true },
+          select: { id: true, name: true, subdomain: true, custom_domain: true, gerbang_enabled: true },
         });
         if (t) {
           const resolvedMode = await getEffectiveAbsensiMode(effectiveTenantId);
@@ -939,6 +948,7 @@ export class AuthService {
             subdomain: t.subdomain ?? undefined,
             custom_domain: t.custom_domain ?? undefined,
             absensi_mode: resolvedMode,
+            gerbang_enabled: t.gerbang_enabled !== false,
           };
           // Attach Tenant Features (Capability Switch)
           const features = await getTenantCapabilities(t.id);

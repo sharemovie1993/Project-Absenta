@@ -557,7 +557,7 @@ async impersonate(request: any, reply: any) {
       // 1. Dapatkan tenant target
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
-        select: { id: true, name: true, subdomain: true, custom_domain: true, status: true, absensi_mode: true }
+        select: { id: true, name: true, subdomain: true, custom_domain: true, status: true, absensi_mode: true, gerbang_enabled: true }
       });
       if (!tenant) {
         reply.status(404);
@@ -623,6 +623,7 @@ async impersonate(request: any, reply: any) {
         id: tenant.id,
         name: tenant.name,
         absensi_mode: resolvedMode as any,
+        gerbang_enabled: tenant.gerbang_enabled !== false,
       };
 
       // Tempelkan kapabilitas dan posisi organisasi

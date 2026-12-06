@@ -53,6 +53,7 @@ export interface UserResponse {
     subdomain?: string | null;
     custom_domain?: string | null;
     absensi_mode: string;
+    gerbang_enabled?: boolean;
   } | null;
   position_codes?: string[];
   unit_ids?: string[];

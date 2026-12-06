@@ -753,6 +753,12 @@ export class TenantService {
       }
     });
 
+    // Invalidate AuthService tenant metadata cache agar login/refresh langsung mendapat gerbang_enabled & absensi_mode terbaru
+    try {
+      const { AuthService } = await import('../../auth/services/auth.service');
+      AuthService.invalidateTenantMetaCache(tenantId);
+    } catch {}
+
     if (input.name && input.name !== existingTenant.name) {
       await prisma.sekolah.updateMany({
         where: { tenant_id: tenantId },
