@@ -4,6 +4,7 @@ import { CheckCircle2, ExternalLink, RefreshCw, Save, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { classroomApi, type ClassroomSubmissionRosterRow } from '@/api/classroom.api';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
+import { formatDateTime } from '@/utils/date.utils';
 import { cn } from '@/lib/utils';
 
 export interface ClassroomGradingDrawerProps {
@@ -190,7 +191,7 @@ export const ClassroomGradingDrawer: React.FC<ClassroomGradingDrawerProps> = ({ 
                           {activeRow.nama_siswa}
                         </h4>
                         <p className="text-[11px] text-slate-400">
-                          Dikumpulkan: {activeRow.submitted_at ? new Date(activeRow.submitted_at).toLocaleString('id-ID') : '-'}
+                          Dikumpulkan: {activeRow.submitted_at ? formatDateTime(activeRow.submitted_at) : '-'}
                         </p>
                       </div>
                     </div>

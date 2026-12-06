@@ -28,6 +28,7 @@ import {
   type ClassroomStreamItem,
 } from '@/api/classroom.api';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
+import { formatDate, formatDateTime } from '@/utils/date.utils';
 import { cn } from '@/lib/utils';
 import { ClassroomCreateItemModal } from './ClassroomCreateItemModal';
 import { ClassroomGradingDrawer } from './ClassroomGradingDrawer';
@@ -581,7 +582,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         </span>
                         {item.tenggat_waktu && (
                           <span className="text-[10.5px] font-bold text-slate-500">
-                            Tenggat: {new Date(item.tenggat_waktu).toLocaleString('id-ID')}
+                            Tenggat: {formatDateTime(item.tenggat_waktu)}
                           </span>
                         )}
                         {item.target_sumatif_slot && (
@@ -815,7 +816,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       className="p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-1"
                     >
                       <span className="text-[10px] font-bold text-slate-400">
-                        {new Date(s.tanggal).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}
+                        {formatDate(s.tanggal)}
                       </span>
                       <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{s.judul_materi}</p>
                       {s.deskripsi && <p className="text-[11px] text-slate-500 line-clamp-2">{s.deskripsi}</p>}
@@ -875,7 +876,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">{t.judul}</p>
                       <p className="text-[11px] text-slate-400">
-                        {t.tenggat_waktu ? `Tenggat: ${new Date(t.tenggat_waktu).toLocaleString('id-ID')}` : 'Tanpa tenggat'}
+                        {t.tenggat_waktu ? `Tenggat: ${formatDateTime(t.tenggat_waktu)}` : 'Tanpa tenggat'}
                       </p>
                     </div>
                     {isGuru ? (
@@ -933,7 +934,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                   <div>
                     <p className="font-bold text-slate-800 dark:text-slate-100">{c.nama_sesi}</p>
                     <p className="text-[11px] text-slate-400">
-                      {new Date(c.waktu_mulai).toLocaleString('id-ID')} &bull; {c.durasi_menit} menit
+                      {formatDateTime(c.waktu_mulai)} &bull; {c.durasi_menit} menit
                     </p>
                   </div>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">

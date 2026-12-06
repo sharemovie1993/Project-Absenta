@@ -3,6 +3,39 @@ import path from 'path';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/utils/prisma';
+import {
+  getTenantNowParts,
+  getTenantOffsetString,
+  getTenantTimezone,
+} from '@/utils/timezone.utils';
+
+const DAY_OF_WEEK_TO_HARI = [
+  'MINGGU',
+  'SENIN',
+  'SELASA',
+  'RABU',
+  'KAMIS',
+  'JUMAT',
+  'SABTU',
+] as const;
+
+function parseDateTimeInTenantTz(raw?: string | null, timezone?: string | null): Date | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  // Jika sudah membawa offset eksplisit (Z atau ±HH:mm), parse langsung
+  if (/(Z|[+-]\d{2}:\d{2})$/i.test(trimmed)) {
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  // Format naive (misal dari input datetime-local "YYYY-MM-DDTHH:mm") → gunakan offset SSOT tenant
+  const offset = getTenantOffsetString(timezone);
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed}:00${offset}`
+    : `${trimmed}${offset}`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 export interface ClassroomAttachment {
   nama: string;
@@ -84,20 +117,9 @@ export class ClassroomService {
 
       const mapelIds = scheduleRows.map((r) => String(r.mapel_id));
       const HARI_ORDER = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'] as const;
-      const weekdayShort = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Jakarta',
-        weekday: 'short',
-      }).format(new Date());
-      const weekdayToHari: Record<string, string> = {
-        Mon: 'SENIN',
-        Tue: 'SELASA',
-        Wed: 'RABU',
-        Thu: 'KAMIS',
-        Fri: 'JUMAT',
-        Sat: 'SABTU',
-        Sun: 'MINGGU',
-      };
-      const todayHari = weekdayToHari[weekdayShort] || 'SENIN';
+      const tenantTimezone = await getTenantTimezone(tenantId);
+      const { dayOfWeek } = getTenantNowParts(tenantTimezone);
+      const todayHari = DAY_OF_WEEK_TO_HARI[dayOfWeek] || 'SENIN';
 
       const [items, mySubmissions, latestJurnal, weeklySlots] = await Promise.all([
         mapelIds.length > 0
@@ -612,9 +634,12 @@ export class ClassroomService {
       ? (String(payload.tipe).toUpperCase() as 'PENGUMUMAN' | 'MATERI' | 'TUGAS')
       : 'TUGAS';
 
-    const { tpId, semId } = await getActivePeriod(tenantId);
+    const [{ tpId, semId }, tenantTimezone] = await Promise.all([
+      getActivePeriod(tenantId),
+      getTenantTimezone(tenantId),
+    ]);
     const lampiran = normalizeAttachments(payload.lampiran);
-    const tenggat = payload.tenggat_waktu ? new Date(payload.tenggat_waktu) : null;
+    const tenggat = parseDateTimeInTenantTz(payload.tenggat_waktu, tenantTimezone);
     const slot =
       payload.target_sumatif_slot && [1, 2, 3, 4].includes(Number(payload.target_sumatif_slot))
         ? Number(payload.target_sumatif_slot)

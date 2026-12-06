@@ -83,7 +83,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         deskripsi: deskripsi.trim() || undefined,
         lampiran,
         perangkat_ajar_id: selectedPerangkatId || null,
-        tenggat_waktu: tipe === 'TUGAS' && tenggat ? new Date(tenggat).toISOString() : null,
+        tenggat_waktu: tipe === 'TUGAS' && tenggat ? tenggat : null,
         skor_maksimal: Number(skorMaks) || 100,
         target_sumatif_slot: sumatifSlot ? Number(sumatifSlot) : null,
       }),
