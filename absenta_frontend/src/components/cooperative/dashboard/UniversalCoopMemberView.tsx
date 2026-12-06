@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, startTransition, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,16 +36,36 @@ import { printCoopReceipt, fetchCoopSettings, type CoopSettingsData } from '@/ut
 import type { Sale, Announcement, CoopUserInfo } from '@/components/cooperative/types';
 import type { MemberInfo, MemberDashboardSummary } from './types';
 
-// Lazy-loaded Feature Subtabs
-const Savings = lazy(() => import('@/pages/cooperative/Savings').then((m) => ({ default: m.default })));
-const Loans = lazy(() => import('@/pages/cooperative/Loans').then((m) => ({ default: m.default })));
-const Products = lazy(() => import('@/pages/cooperative/Products').then((m) => ({ default: m.default })));
-const Vouchers = lazy(() => import('@/pages/cooperative/Vouchers').then((m) => ({ default: m.default })));
-const SHUPage = lazy(() => import('@/pages/cooperative/SHU').then((m) => ({ default: m.default })));
-const RatMeetingPage = lazy(() => import('@/pages/cooperative/RatMeetingPage').then((m) => ({ default: m.default })));
-const Announcements = lazy(() => import('@/pages/cooperative/Announcements').then((m) => ({ default: m.default })));
-const Tickets = lazy(() => import('@/pages/cooperative/Tickets').then((m) => ({ default: m.default })));
+// Lazy-loaded Feature Subtabs (dengan preload map agar switch subtab 0ms tanpa flash skeleton)
+const loadSavings = () => import('@/pages/cooperative/Savings');
+const loadLoans = () => import('@/pages/cooperative/Loans');
+const loadProducts = () => import('@/pages/cooperative/Products');
+const loadVouchers = () => import('@/pages/cooperative/Vouchers');
+const loadSHUPage = () => import('@/pages/cooperative/SHU');
+const loadRatMeetingPage = () => import('@/pages/cooperative/RatMeetingPage');
+const loadAnnouncements = () => import('@/pages/cooperative/Announcements');
+const loadTickets = () => import('@/pages/cooperative/Tickets');
+
+const Savings = lazy(() => loadSavings().then((m) => ({ default: m.default })));
+const Loans = lazy(() => loadLoans().then((m) => ({ default: m.default })));
+const Products = lazy(() => loadProducts().then((m) => ({ default: m.default })));
+const Vouchers = lazy(() => loadVouchers().then((m) => ({ default: m.default })));
+const SHUPage = lazy(() => loadSHUPage().then((m) => ({ default: m.default })));
+const RatMeetingPage = lazy(() => loadRatMeetingPage().then((m) => ({ default: m.default })));
+const Announcements = lazy(() => loadAnnouncements().then((m) => ({ default: m.default })));
+const Tickets = lazy(() => loadTickets().then((m) => ({ default: m.default })));
 const ReceiptModal = lazy(() => import('@/pages/cooperative/components/ReceiptModal').then((m) => ({ default: m.ReceiptModal })));
+
+const COOP_MEMBER_TAB_PRELOADERS: Partial<Record<CoopMemberTabId, () => Promise<unknown>>> = {
+  simpanan: loadSavings,
+  pinjaman: loadLoans,
+  produk: loadProducts,
+  voucher: loadVouchers,
+  shu: loadSHUPage,
+  rat: loadRatMeetingPage,
+  pengumuman: loadAnnouncements,
+  tiket: loadTickets,
+};
 
 export type CoopMemberTabId =
   | 'ringkasan'
@@ -192,7 +212,9 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const [searchParams, setSearchParams] = useSearchParams();
-  const subtabParam = searchParams.get('subtab') as CoopMemberTabId | null;
+  const parentTabParam = searchParams.get('tab');
+  const isParentTabActive = !parentTabParam || parentTabParam === 'koperasi-saya' || parentTabParam === 'koperasi';
+  const subtabParam = isParentTabActive ? (searchParams.get('subtab') as CoopMemberTabId | null) : null;
 
   const [showMobileFilter, setShowMobileFilter] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -220,7 +242,8 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
         return null;
       }
     },
-    staleTime: 60000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // 2. Data Query: Dedicated Member Summary
@@ -234,7 +257,8 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
         return { success: false, data: null as unknown as MemberDashboardSummary };
       }
     },
-    staleTime: 45000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
   const memberSummary = memberSummaryRes?.data || null;
 
@@ -257,7 +281,8 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
       }
     },
     enabled: memberStatus === 'member',
-    staleTime: 45000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // 5. SHU Personal
@@ -275,7 +300,8 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
       }
     },
     enabled: memberStatus === 'member',
-    staleTime: 60000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // 6. Riwayat Belanja Kasir Toko
@@ -290,7 +316,8 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
       }
     },
     enabled: memberStatus === 'member',
-    staleTime: 45000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // 7. Pengumuman Koperasi
@@ -305,14 +332,16 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
         return [];
       }
     },
-    staleTime: 60000,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   // 8. Pengaturan Koperasi (Kop & Logo Struk)
   const { data: coopSettings = null } = useQuery<CoopSettingsData | null>({
     queryKey: ['cooperative-settings'],
     queryFn: fetchCoopSettings,
-    staleTime: 120000,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const effectiveSavingsSum = mySavingsSum || (memberSummary?.mySavings?.total ?? 0);
@@ -393,40 +422,61 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
 
   // Keep-Alive Cache: Instant 0ms Subtab Switching
   const [visitedTabs, setVisitedTabs] = useState<Set<CoopMemberTabId>>(() => new Set([activeTab]));
+  const pendingTabRef = useRef<CoopMemberTabId | null>(null);
 
+  // Sinkronisasi hanya saat parent tab aktif & cegah ping-pong ketika klik user sedang diproses React Router
   useEffect(() => {
-    if (subtabParam && allowedTabIds.has(subtabParam)) {
-      setActiveTab((curr) => (curr !== subtabParam ? subtabParam : curr));
-      setVisitedTabs((prev) => (prev.has(subtabParam) ? prev : new Set(prev).add(subtabParam)));
-    } else if (!subtabParam) {
-      setActiveTab('ringkasan');
+    if (!isParentTabActive) return;
+
+    const resolvedFromUrl: CoopMemberTabId =
+      subtabParam && allowedTabIds.has(subtabParam) ? subtabParam : 'ringkasan';
+
+    if (pendingTabRef.current) {
+      if (pendingTabRef.current === resolvedFromUrl) {
+        pendingTabRef.current = null;
+      }
+      return;
     }
-  }, [subtabParam, allowedTabIds]);
+
+    setActiveTab((curr) => (curr !== resolvedFromUrl ? resolvedFromUrl : curr));
+    setVisitedTabs((prev) => (prev.has(resolvedFromUrl) ? prev : new Set(prev).add(resolvedFromUrl)));
+  }, [isParentTabActive, subtabParam, allowedTabIds]);
+
+  const handlePreloadTab = useCallback((tabId: CoopMemberTabId) => {
+    const loader = COOP_MEMBER_TAB_PRELOADERS[tabId];
+    if (loader) {
+      loader().catch(() => {});
+    }
+  }, []);
 
   const handleTabSelect = useCallback(
     (tabId: CoopMemberTabId) => {
       if (!allowedTabIds.has(tabId)) return;
-      setActiveTab(tabId);
-      setVisitedTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
+      pendingTabRef.current = tabId;
 
-      const currentSubtab = searchParams.get('subtab') || 'ringkasan';
-      if (currentSubtab !== tabId) {
-        setSearchParams(
-          (prev) => {
-            const next = new URLSearchParams(prev);
-            next.delete('inner_tab');
-            if (tabId === 'ringkasan') {
-              next.delete('subtab');
-            } else {
-              next.set('subtab', tabId);
-            }
-            return next;
-          },
-          { replace: true }
-        );
-      }
+      startTransition(() => {
+        setActiveTab((curr) => (curr !== tabId ? tabId : curr));
+        setVisitedTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
+      });
+
+      setSearchParams(
+        (prev) => {
+          const currentSubtab = prev.get('subtab') || 'ringkasan';
+          const hasInnerTab = prev.has('inner_tab');
+          if (currentSubtab === tabId && !hasInnerTab) return prev;
+          const next = new URLSearchParams(prev);
+          next.delete('inner_tab');
+          if (tabId === 'ringkasan') {
+            next.delete('subtab');
+          } else {
+            next.set('subtab', tabId);
+          }
+          return next;
+        },
+        { replace: true }
+      );
     },
-    [allowedTabIds, searchParams, setSearchParams]
+    [allowedTabIds, setSearchParams]
   );
 
   const handleRefresh = useCallback(async () => {
@@ -596,11 +646,13 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
                 <button
                   key={tab.id}
                   type="button"
+                  onMouseEnter={() => handlePreloadTab(tab.id as CoopMemberTabId)}
+                  onFocus={() => handlePreloadTab(tab.id as CoopMemberTabId)}
                   onClick={() => handleTabSelect(tab.id as CoopMemberTabId)}
                   className={cn(
-                    'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                    'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors duration-150 cursor-pointer text-left',
                     isActive
-                      ? 'bg-gradient-to-r from-emerald-700 to-green-800 text-white shadow-xs font-bold'
+                      ? 'bg-emerald-700 text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   )}
                 >
@@ -638,7 +690,7 @@ export const UniversalCoopMemberView: React.FC<UniversalCoopMemberViewProps> = R
         </aside>
 
         {/* Right Column: Dynamic Subtab Viewports (Keep-Alive Cache) */}
-        <main className="min-w-0 flex-1 space-y-4">
+        <main className="min-w-0 flex-1 space-y-4 min-h-[600px]">
           {/* SUBTAB 1: RINGKASAN ANGGOTA */}
           {visitedTabs.has('ringkasan') && (
             <div

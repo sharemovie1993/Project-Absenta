@@ -351,6 +351,8 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
   const [visitedTabs, setVisitedTabs] = useState<Set<KoperasiTabId>>(() => new Set([activeTab]));
 
   useEffect(() => {
+    const parentTab = searchParams.get('tab');
+    if (parentTab && parentTab !== 'koperasi') return;
     if (navTabs.length === 0) return;
 
     const firstAllowed = navTabs[0]?.id || 'ringkasan';
@@ -375,7 +377,7 @@ export const KoperasiDashboard: React.FC<KoperasiDashboardProps> = () => {
         );
       }
     }
-  }, [subtabParam, allowedTabIds, navTabs, setSearchParams]);
+  }, [subtabParam, allowedTabIds, navTabs, searchParams, setSearchParams]);
 
   const handleTabSelect = useCallback(
     (tabId: KoperasiTabId) => {
