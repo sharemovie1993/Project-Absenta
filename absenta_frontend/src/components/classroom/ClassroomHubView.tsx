@@ -18,8 +18,10 @@ import {
   MessageCircle,
   Paperclip,
   Pencil,
+  Pin,
   Plus,
   Send,
+  Table as TableIcon,
   Trash2,
   Upload,
   Users,
@@ -56,6 +58,11 @@ const ClassroomCreateItemModal = lazy(() =>
 const ClassroomGradingDrawer = lazy(() =>
   import('./ClassroomGradingDrawer').then((m) => ({
     default: m.ClassroomGradingDrawer,
+  }))
+);
+const ClassroomGradebookTab = lazy(() =>
+  import('./ClassroomGradebookTab').then((m) => ({
+    default: m.ClassroomGradebookTab,
   }))
 );
 
@@ -109,7 +116,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const queryClient = useQueryClient();
   const [selectedCourse, setSelectedCourse] = useState<{ kelas_id: string; mapel_id: string } | null>(null);
   const [studentFilter, setStudentFilter] = useState<'all' | 'today' | 'tasks'>('all');
-  const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
+  const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'gradebook' | 'progress'>('stream');
+  const [topicFilter, setTopicFilter] = useState<string>('ALL');
   const [createOpen, setCreateOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ClassroomStreamItem | null>(null);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
@@ -304,6 +312,30 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
       toast.success('Konten dihapus.');
       queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
       queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
+    },
+  });
+
+  const togglePinMutation = useMutation({
+    mutationFn: (itemId: string) => classroomApi.togglePin(itemId),
+    onSuccess: (resp) => {
+      toast.success(resp?.data?.is_pinned ? 'Kiriman disematkan di paling atas.' : 'Sematan dilepas.');
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+    },
+  });
+
+  const publishDraftMutation = useMutation({
+    mutationFn: (itemId: string) => classroomApi.publishDraft(itemId),
+    onSuccess: () => {
+      toast.success('Konten berhasil diterbitkan ke siswa.');
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
+      queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
+    },
+  });
+
+  const markReadMutation = useMutation({
+    mutationFn: (itemId: string) => classroomApi.markRead(itemId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
     },
   });
 
@@ -655,6 +687,18 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const stream = streamRes?.data;
   const isGuru = (stream?.role_mode || roleMode) === 'guru';
   const taskItems = (stream?.items || []).filter((i) => i.tipe === 'TUGAS');
+  const uniqueTopics = useMemo(
+    () =>
+      Array.from(
+        new Set((stream?.items || []).map((i) => (i.topik || '').trim()).filter(Boolean))
+      ),
+    [stream?.items]
+  );
+  const filteredStreamItems = useMemo(() => {
+    const all = stream?.items || [];
+    if (topicFilter === 'ALL') return all;
+    return all.filter((i) => (i.topik || '').trim() === topicFilter);
+  }, [stream?.items, topicFilter]);
 
   return (
     <div className="space-y-4">
@@ -756,6 +800,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               { id: 'stream', label: 'Aliran Kelas', icon: Megaphone },
               { id: 'classwork', label: `Tugas & Materi (${taskItems.length})`, icon: ClipboardList },
               { id: 'cbt', label: `Kuis & CBT (${stream?.cbt_exams.length ?? 0})`, icon: FileText },
+              ...(isGuru ? [{ id: 'gradebook', label: 'Rekap Nilai', icon: TableIcon }] : []),
               ...(!isGuru ? [{ id: 'progress', label: 'Progres Saya', icon: GraduationCap }] : []),
             ] as Array<{ id: typeof roomTab; label: string; icon: any }>
           ).map((t) => {
@@ -785,12 +830,44 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Kolom Utama Aliran (8) */}
           <div className="lg:col-span-8 space-y-3">
-            {(stream?.items || []).length === 0 && (stream?.kbm_sessions || []).length === 0 ? (
+            {uniqueTopics.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setTopicFilter('ALL')}
+                  className={cn(
+                    'px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors',
+                    topicFilter === 'ALL'
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  )}
+                >
+                  Semua Topik
+                </button>
+                {uniqueTopics.map((tp) => (
+                  <button
+                    key={tp}
+                    type="button"
+                    onClick={() => setTopicFilter(tp)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors',
+                      topicFilter === tp
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    )}
+                  >
+                    {tp}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredStreamItems.length === 0 && (stream?.kbm_sessions || []).length === 0 ? (
               <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center text-xs text-slate-400">
                 Belum ada kiriman di aliran kelas ini.
               </div>
             ) : (
-              (stream?.items || []).map((item, itemIdx) => (
+              filteredStreamItems.map((item, itemIdx) => (
                 <div
                   key={item.id}
                   className={cn(
@@ -801,6 +878,21 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
+                        {item.is_pinned && (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[9.5px] font-black inline-flex items-center gap-0.5">
+                            <Pin className="w-2.5 h-2.5" /> Disematkan
+                          </span>
+                        )}
+                        {isGuru && item.status === 'DRAFT' && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9.5px] font-black uppercase">
+                            Draft
+                          </span>
+                        )}
+                        {isGuru && item.is_scheduled && item.published_at && (
+                          <span className="px-1.5 py-0.5 rounded bg-sky-600 text-white text-[9.5px] font-black">
+                            Terjadwal: {formatDateTime(item.published_at)}
+                          </span>
+                        )}
                         <span
                           className={cn(
                             'px-2 py-0.5 rounded-md text-[10px] font-black uppercase',
@@ -813,9 +905,15 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         >
                           {item.tipe}
                         </span>
+                        {item.topik && (
+                          <span className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold">
+                            {item.topik}
+                          </span>
+                        )}
                         {item.tenggat_waktu && (
                           <span className="text-[10.5px] font-bold text-slate-500">
                             Tenggat: {formatDateTime(item.tenggat_waktu)}
+                            {!item.izinkan_terlambat ? ' (Terkunci)' : ''}
                           </span>
                         )}
                         {item.target_sumatif_slot && (
@@ -829,7 +927,37 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       </h4>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {isGuru && (item.status === 'DRAFT' || item.is_scheduled) && !isArchiveMode && (
+                        <button
+                          type="button"
+                          onClick={() => publishDraftMutation.mutate(item.id)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Terbitkan
+                        </button>
+                      )}
+                      {isGuru && (item.tipe !== 'TUGAS' || item.wajib_kumpul === false) && (
+                        <span className="px-2 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[10.5px] font-bold">
+                          Dibaca {item.read_count ?? 0}/{stream?.course.total_siswa ?? 0}
+                        </span>
+                      )}
+                      {!isGuru && (item.tipe !== 'TUGAS' || item.wajib_kumpul === false) && (
+                        item.my_read_at ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" /> Sudah Dibaca
+                          </span>
+                        ) : !isArchiveMode ? (
+                          <button
+                            type="button"
+                            disabled={markReadMutation.isPending}
+                            onClick={() => markReadMutation.mutate(item.id)}
+                            className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Tandai Dibaca
+                          </button>
+                        ) : null
+                      )}
                       {item.tipe === 'TUGAS' && item.wajib_kumpul === false && (
                         <span className="px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[11px] font-bold">
                           Tugas Baca / Mandiri
@@ -856,6 +984,19 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       )}
                       {isGuru && !isArchiveMode && (
                         <>
+                          <button
+                            type="button"
+                            onClick={() => togglePinMutation.mutate(item.id)}
+                            className={cn(
+                              'p-1.5 rounded-lg cursor-pointer',
+                              item.is_pinned
+                                ? 'text-indigo-600 bg-indigo-100/80 dark:bg-indigo-950/60'
+                                : 'text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
+                            )}
+                            title={item.is_pinned ? 'Lepas sematan' : 'Sematkan di atas'}
+                          >
+                            <Pin className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => setEditingItem(item)}
@@ -1440,6 +1581,17 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             </div>
           )}
         </div>
+      ) : roomTab === 'gradebook' && isGuru && stream ? (
+        <Suspense fallback={<div className="h-56 rounded-2xl bg-slate-100 dark:bg-slate-800/60 animate-pulse" />}>
+          <ClassroomGradebookTab
+            kelasId={stream.course.kelas_id}
+            namaKelas={stream.course.nama_kelas}
+            mapelId={stream.course.mapel_id}
+            namaMapel={stream.course.nama_mapel}
+            tahunPelajaranId={selectedTpId}
+            semesterId={selectedSemId}
+          />
+        </Suspense>
       ) : (
         /* Progres Saya (Siswa) */
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1498,6 +1650,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             parallelCourses={parallelCourses}
             perangkatAjarList={stream.perangkat_ajar}
             atpTujuanList={(stream.curriculum_roadmap?.atp_list || []).flatMap((a) => a.tujuan)}
+            existingTopics={uniqueTopics}
           />
         )}
         {isGuru && gradingItemId && (

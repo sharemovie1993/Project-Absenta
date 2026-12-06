@@ -93,6 +93,93 @@ export default async function classroomRoutes(fastify: any) {
     }
   });
 
+  // 4b. Toggle Pin kiriman di Aliran Kelas (Guru)
+  fastify.post('/items/:itemId/toggle-pin', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { itemId } = req.params || {};
+      const data = await ClassroomService.togglePinItem(tenantId, userId, itemId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal mengubah sematan.' });
+    }
+  });
+
+  // 4c. Terbitkan Draft / Terjadwal sekarang juga (Guru)
+  fastify.post('/items/:itemId/publish', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { itemId } = req.params || {};
+      const data = await ClassroomService.publishDraftItem(tenantId, userId, itemId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal menerbitkan konten.' });
+    }
+  });
+
+  // 4d. Tanda "Sudah Dibaca" (Read Receipt) oleh Siswa
+  fastify.post('/items/:itemId/read', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { itemId } = req.params || {};
+      const data = await ClassroomService.markItemRead(tenantId, userId, itemId);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal menandai bacaan.' });
+    }
+  });
+
+  // 4e. 1-Klik Pengingat ke Siswa Belum Kumpul (Guru)
+  fastify.post('/items/:itemId/remind', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { itemId } = req.params || {};
+      const target = req.body?.target === 'SISWA' || req.body?.target === 'ORTU' ? req.body.target : 'BOTH';
+      const data = await ClassroomService.remindUnsubmittedStudents(tenantId, userId, itemId, target);
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal mengirim pengingat.' });
+    }
+  });
+
+  // 4f. Daftar soal PG dari Bank Soal CBT (Guru)
+  fastify.get('/cbt-bank-questions', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const data = await ClassroomService.getCbtBankQuestions(tenantId, userId, String(req.query?.mapel_id || ''));
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal memuat Bank Soal CBT.' });
+    }
+  });
+
+  // 4g. Matriks Rekap Nilai Kelas (Gradebook) untuk Guru
+  fastify.get('/courses/:kelasId/:mapelId/gradebook', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId || !userId) return reply.status(401).send({ success: false, message: 'Sesi tidak valid.' });
+      const { kelasId, mapelId } = req.params || {};
+      const data = await ClassroomService.getCourseGradebook(tenantId, userId, kelasId, mapelId, {
+        tahun_pelajaran_id: req.query?.tahun_pelajaran_id,
+        semester_id: req.query?.semester_id,
+      });
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal memuat Rekap Nilai.' });
+    }
+  });
+
   // 5. Siswa mengumpulkan jawaban tugas
   fastify.post('/items/:itemId/submit', async (req: any, reply: any) => {
     try {

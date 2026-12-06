@@ -23,16 +23,50 @@ export interface ClassroomQuizQuestion {
 export interface ClassroomReusableItem {
   id: string;
   tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+  topik?: string | null;
   judul: string;
   deskripsi: string;
   lampiran: ClassroomAttachment[];
   perangkat_ajar_id: string | null;
   wajib_kumpul: boolean;
+  izinkan_terlambat?: boolean;
   skor_maksimal: number;
   quiz_questions: ClassroomQuizQuestion[];
   tahun_pelajaran: string;
   semester: string;
   created_at: string;
+}
+
+export interface ClassroomCbtBankOption {
+  id: string;
+  judul: string;
+  kode_bank: string;
+  tingkat: string;
+  questions: ClassroomQuizQuestion[];
+}
+
+export interface ClassroomGradebookResponse {
+  columns: Array<{
+    id: string;
+    kind: 'TUGAS' | 'PG' | 'CBT';
+    title: string;
+    max_score: number;
+    sumatif_slot: number | null;
+  }>;
+  rows: Array<{
+    siswa_id: string;
+    nama_siswa: string;
+    nis: string | null;
+    foto: string | null;
+    scores: Record<string, { value: number | null; status: string }>;
+    completed_count: number;
+    total_columns: number;
+    average: number | null;
+  }>;
+  meta: {
+    tahun_pelajaran: string;
+    semester: string;
+  };
 }
 
 export interface ClassroomCourseCard {
@@ -83,6 +117,10 @@ export interface ClassroomSubmissionBrief {
 export interface ClassroomStreamItem {
   id: string;
   tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+  topik?: string | null;
+  status?: 'PUBLISHED' | 'DRAFT';
+  published_at?: string | null;
+  is_scheduled?: boolean;
   judul: string;
   deskripsi: string | null;
   lampiran: ClassroomAttachment[];
@@ -95,6 +133,8 @@ export interface ClassroomStreamItem {
   target_sumatif_slot: number | null;
   is_pinned: boolean;
   created_at: string;
+  my_read_at?: string | null;
+  read_count?: number | null;
   my_submission: ClassroomSubmissionBrief | null;
   submission_stats: {
     submitted: number;
@@ -266,6 +306,7 @@ export const classroomApi = {
     kelas_ids: string[];
     mapel_id: string;
     tipe: 'PENGUMUMAN' | 'MATERI' | 'TUGAS';
+    topik?: string | null;
     judul: string;
     deskripsi?: string;
     lampiran?: ClassroomAttachment[];
@@ -274,6 +315,8 @@ export const classroomApi = {
     wajib_kumpul?: boolean;
     quiz_questions?: ClassroomQuizQuestion[];
     tenggat_waktu?: string | null;
+    published_at?: string | null;
+    status?: 'PUBLISHED' | 'DRAFT';
     izinkan_terlambat?: boolean;
     skor_maksimal?: number;
     target_sumatif_slot?: number | null;
@@ -299,6 +342,7 @@ export const classroomApi = {
   updateItem: async (
     itemId: string,
     payload: {
+      topik?: string | null;
       judul?: string;
       deskripsi?: string;
       lampiran?: ClassroomAttachment[];
@@ -306,6 +350,8 @@ export const classroomApi = {
       wajib_kumpul?: boolean;
       quiz_questions?: ClassroomQuizQuestion[];
       tenggat_waktu?: string | null;
+      published_at?: string | null;
+      status?: 'PUBLISHED' | 'DRAFT';
       izinkan_terlambat?: boolean;
       skor_maksimal?: number;
       target_sumatif_slot?: number | null;
@@ -313,6 +359,49 @@ export const classroomApi = {
     }
   ) => {
     const res = await api.patch(`/classroom/items/${itemId}`, payload);
+    return res.data;
+  },
+
+  togglePin: async (itemId: string) => {
+    const res = await api.post(`/classroom/items/${itemId}/toggle-pin`);
+    return res.data;
+  },
+
+  publishDraft: async (itemId: string) => {
+    const res = await api.post(`/classroom/items/${itemId}/publish`);
+    return res.data;
+  },
+
+  markRead: async (itemId: string) => {
+    const res = await api.post(`/classroom/items/${itemId}/read`);
+    return res.data;
+  },
+
+  remindUnsubmitted: async (itemId: string, target: 'SISWA' | 'ORTU' | 'BOTH' = 'BOTH') => {
+    const res = await api.post(`/classroom/items/${itemId}/remind`, { target });
+    return res.data as {
+      success: boolean;
+      data: { total_unsubmitted: number; queued_count: number; skipped_no_phone: number };
+    };
+  },
+
+  getCbtBankQuestions: async (mapelId: string): Promise<{
+    success: boolean;
+    data: ClassroomCbtBankOption[];
+  }> => {
+    const res = await api.get('/classroom/cbt-bank-questions', { params: { mapel_id: mapelId } });
+    return res.data;
+  },
+
+  getCourseGradebook: async (
+    kelasId: string,
+    mapelId: string,
+    params?: { tahun_pelajaran_id?: string; semester_id?: string }
+  ): Promise<{
+    success: boolean;
+    data: ClassroomGradebookResponse;
+  }> => {
+    const res = await api.get(`/classroom/courses/${kelasId}/${mapelId}/gradebook`, { params });
     return res.data;
   },
 

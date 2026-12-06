@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ExternalLink, RefreshCw, Save, X } from 'lucide-react';
+import { BellRing, CheckCircle2, ExternalLink, RefreshCw, Save, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { classroomApi, type ClassroomSubmissionRosterRow } from '@/api/classroom.api';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
@@ -70,7 +70,30 @@ export const ClassroomGradingDrawer: React.FC<ClassroomGradingDrawerProps> = ({ 
     },
   });
 
+  const remindMutation = useMutation({
+    mutationFn: () => classroomApi.remindUnsubmitted(itemId!, 'BOTH'),
+    onSuccess: (resp) => {
+      const d = resp?.data;
+      if (!d || d.total_unsubmitted === 0) {
+        toast.success('Seluruh siswa sudah mengumpulkan tugas ini.');
+        return;
+      }
+      toast.success(
+        `Pengingat WA dijadwalkan untuk ${d.queued_count} nomor (${d.total_unsubmitted} siswa belum kumpul${
+          d.skipped_no_phone > 0 ? `, ${d.skipped_no_phone} tanpa nomor HP` : ''
+        }).`
+      );
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim pengingat WA.');
+    },
+  });
+
   if (!itemId) return null;
+
+  const unsubmittedCount = data?.summary
+    ? Math.max(0, data.summary.total_siswa - data.summary.submitted)
+    : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4">
@@ -88,7 +111,19 @@ export const ClassroomGradingDrawer: React.FC<ClassroomGradingDrawerProps> = ({ 
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {unsubmittedCount > 0 && (
+              <button
+                type="button"
+                disabled={remindMutation.isPending}
+                onClick={() => remindMutation.mutate()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                title="Kirim notifikasi pengingat WA ke siswa & orang tua yang belum mengumpulkan"
+              >
+                <BellRing className="w-3 h-3" />
+                {remindMutation.isPending ? 'Mengirim...' : `Ingatkan (${unsubmittedCount})`}
+              </button>
+            )}
             <select
               value={syncSlot}
               onChange={(e) => setSyncSlot(Number(e.target.value))}

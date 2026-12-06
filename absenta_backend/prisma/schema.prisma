@@ -6709,6 +6709,7 @@ model ClassroomItem {
   tahun_pelajaran_id  String?
   semester_id         String?
   tipe                String                @default("TUGAS") // PENGUMUMAN | MATERI | TUGAS
+  topik               String?               @db.VarChar(120)
   judul               String                @db.VarChar(200)
   deskripsi           String?               @db.Text
   lampiran_json       Json?                 // Array<{ nama: string, url: string, tipe: 'FILE' | 'LINK' | 'PERANGKAT_AJAR' }>
@@ -6717,6 +6718,7 @@ model ClassroomItem {
   source_item_id      String?               // Referensi asal saat tugas/materi di-reuse dari periode sebelumnya
   quiz_questions_json Json?                 // Opsional: Array<{ id, pertanyaan, opsi: { A, B, C, D, E? }, kunci, pembahasan? }>
   tenggat_waktu       DateTime?
+  published_at        DateTime?             // Opsional: Jadwal terbit otomatis (Scheduled Post)
   wajib_kumpul        Boolean               @default(true)
   izinkan_terlambat   Boolean               @default(true)
   skor_maksimal       Int                   @default(100)
@@ -6728,6 +6730,7 @@ model ClassroomItem {
 
   Submissions         ClassroomSubmission[]
   Comments            ClassroomComment[]
+  ReadReceipts        ClassroomReadReceipt[]
 
   @@index([tenant_id, kelas_id, mapel_id, status])
   @@index([tenant_id, kelas_id, mapel_id, tahun_pelajaran_id, semester_id, status, is_pinned, created_at], name: "idx_classroom_item_stream")
@@ -6778,5 +6781,20 @@ model ClassroomComment {
 
   @@index([tenant_id, item_id, is_deleted, created_at], name: "idx_classroom_comment_active")
   @@map("classroom_comment")
+}
+
+model ClassroomReadReceipt {
+  id         String        @id @default(uuid())
+  tenant_id  String
+  item_id    String
+  siswa_id   String
+  read_at    DateTime      @default(now())
+
+  Item       ClassroomItem @relation(fields: [item_id], references: [id], onDelete: Cascade)
+
+  @@unique([item_id, siswa_id])
+  @@index([tenant_id, item_id], name: "idx_classroom_read_item")
+  @@index([tenant_id, siswa_id])
+  @@map("classroom_read_receipt")
 }
 

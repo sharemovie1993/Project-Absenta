@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, ClipboardList, Image as ImageIcon, Link2, Paperclip, Plus, RotateCcw, Send, Trash2, Upload, X } from 'lucide-react';
+import {
+  BookOpen,
+  Calendar,
+  ClipboardList,
+  Database,
+  Image as ImageIcon,
+  Link2,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Send,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   classroomApi,
@@ -219,6 +233,7 @@ export interface ClassroomCreateItemModalProps {
   parallelCourses: ClassroomCourseCard[];
   perangkatAjarList?: ClassroomPerangkatOption[];
   atpTujuanList?: ClassroomAtpTujuanOption[];
+  existingTopics?: string[];
   editingItem?: ClassroomStreamItem | null;
 }
 
@@ -232,11 +247,13 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   parallelCourses,
   perangkatAjarList = [],
   atpTujuanList = [],
+  existingTopics = [],
   editingItem = null,
 }) => {
   const queryClient = useQueryClient();
   const isEditing = Boolean(editingItem?.id);
   const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>(editingItem?.tipe || 'TUGAS');
+  const [topik, setTopik] = useState(editingItem?.topik || '');
   const [judul, setJudul] = useState(editingItem?.judul || '');
   const [deskripsi, setDeskripsi] = useState(editingItem?.deskripsi || '');
   const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([defaultKelasId]);
@@ -248,7 +265,21 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   );
   const [videoPlatformId, setVideoPlatformId] = useState<string>('all');
   const [wajibKumpul, setWajibKumpul] = useState<boolean>(editingItem ? editingItem.wajib_kumpul !== false : true);
+  const [izinkanTerlambat, setIzinkanTerlambat] = useState<boolean>(
+    editingItem ? editingItem.izinkan_terlambat !== false : true
+  );
+  const [publishMode, setPublishMode] = useState<'NOW' | 'SCHEDULED' | 'DRAFT'>(() => {
+    if (editingItem?.status === 'DRAFT') return 'DRAFT';
+    if (editingItem?.is_scheduled) return 'SCHEDULED';
+    return 'NOW';
+  });
+  const [scheduledAt, setScheduledAt] = useState<string>(() => {
+    if (!editingItem?.published_at) return '';
+    const d = new Date(editingItem.published_at);
+    return Number.isNaN(d.getTime()) ? '' : formatLocalDateTime(d);
+  });
   const [sourceItemId, setSourceItemId] = useState<string | null>(null);
+  const [selectedCbtBankId, setSelectedCbtBankId] = useState<string>('');
   const [quizQuestions, setQuizQuestions] = useState<ClassroomQuizQuestion[]>(
     () => (editingItem?.quiz_questions || []).map((q) => ({ ...q, opsi: { ...q.opsi }, kunci: q.kunci || 'A' }))
   );
@@ -261,6 +292,28 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   });
   const reusableItems = reusableRes?.data || [];
 
+  const { data: cbtBankRes } = useQuery({
+    queryKey: ['classroom-cbt-bank-questions', mapelId],
+    queryFn: () => classroomApi.getCbtBankQuestions(mapelId),
+    enabled: isOpen && tipe === 'TUGAS' && Boolean(mapelId),
+    staleTime: 2 * 60 * 1000,
+  });
+  const cbtBanks = cbtBankRes?.data || [];
+
+  const handleImportFromCbtBank = (bankId: string) => {
+    const bank = cbtBanks.find((b) => b.id === bankId);
+    if (!bank || bank.questions.length === 0) return;
+    setWajibKumpul(true);
+    setSelectedTaskPresetId('pg');
+    setQuizQuestions((prev) => {
+      const existingIds = new Set(prev.map((q) => q.id));
+      const toAdd = bank.questions.filter((q) => !existingIds.has(q.id));
+      return [...prev, ...toAdd];
+    });
+    setSelectedCbtBankId('');
+    toast.success(`${bank.questions.length} soal PG diimpor dari Bank Soal "${bank.judul}".`);
+  };
+
   const handleReuseItem = (reuseId: string) => {
     if (!reuseId) {
       setSourceItemId(null);
@@ -270,9 +323,11 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
     if (!found) return;
     setSourceItemId(found.id);
     setTipe(found.tipe);
+    setTopik(found.topik || '');
     setJudul(found.judul);
     setDeskripsi(found.deskripsi || '');
     setWajibKumpul(found.wajib_kumpul);
+    setIzinkanTerlambat(found.izinkan_terlambat !== false);
     setSkorMaks(String(found.skor_maksimal || 100));
     setLampiran(found.lampiran || []);
     setSelectedPerangkatId(found.perangkat_ajar_id || '');
@@ -408,15 +463,22 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
 
   const createMutation = useMutation({
     mutationFn: () => {
+      const resolvedStatus = publishMode === 'DRAFT' ? 'DRAFT' : 'PUBLISHED';
+      const resolvedPublishedAt = publishMode === 'SCHEDULED' && scheduledAt ? scheduledAt : null;
+
       if (isEditing && editingItem) {
         return classroomApi.updateItem(editingItem.id, {
+          topik: topik.trim() || null,
           judul: judul.trim(),
           deskripsi: deskripsi.trim(),
           lampiran,
           perangkat_ajar_id: selectedPerangkatId || null,
           wajib_kumpul: tipe === 'TUGAS' ? (quizQuestions.length > 0 ? true : wajibKumpul) : false,
+          izinkan_terlambat: izinkanTerlambat,
           quiz_questions: tipe === 'TUGAS' ? quizQuestions : undefined,
           tenggat_waktu: tipe === 'TUGAS' ? (tenggat || null) : null,
+          status: resolvedStatus,
+          published_at: resolvedPublishedAt,
           skor_maksimal: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) ? Number(skorMaks) || 100 : 0,
           target_sumatif_slot: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) && sumatifSlot ? Number(sumatifSlot) : null,
         });
@@ -425,14 +487,18 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         kelas_ids: selectedKelasIds.length > 0 ? selectedKelasIds : [defaultKelasId],
         mapel_id: mapelId,
         tipe,
+        topik: topik.trim() || null,
         judul: judul.trim(),
         deskripsi: deskripsi.trim() || undefined,
         lampiran,
         perangkat_ajar_id: selectedPerangkatId || null,
         source_item_id: sourceItemId,
         wajib_kumpul: tipe === 'TUGAS' ? (quizQuestions.length > 0 ? true : wajibKumpul) : false,
+        izinkan_terlambat: izinkanTerlambat,
         quiz_questions: tipe === 'TUGAS' && quizQuestions.length > 0 ? quizQuestions : undefined,
         tenggat_waktu: tipe === 'TUGAS' && tenggat ? tenggat : null,
+        status: resolvedStatus,
+        published_at: resolvedPublishedAt,
         skor_maksimal: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) ? Number(skorMaks) || 100 : undefined,
         target_sumatif_slot: tipe === 'TUGAS' && (wajibKumpul || quizQuestions.length > 0) && sumatifSlot ? Number(sumatifSlot) : null,
       });
@@ -442,15 +508,24 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         toast.success('Perubahan konten Classroom berhasil disimpan.');
       } else {
         const cnt = resp?.data?.count || 1;
-        toast.success(`${tipe === 'TUGAS' ? 'Tugas' : tipe === 'MATERI' ? 'Materi' : 'Pengumuman'} berhasil diterbitkan ke ${cnt} kelas.`);
+        toast.success(
+          publishMode === 'DRAFT'
+            ? `Draft berhasil disimpan (${cnt} kelas).`
+            : publishMode === 'SCHEDULED'
+            ? `Konten berhasil dijadwalkan terbit (${cnt} kelas).`
+            : `${tipe === 'TUGAS' ? 'Tugas' : tipe === 'MATERI' ? 'Materi' : 'Pengumuman'} berhasil diterbitkan ke ${cnt} kelas.`
+        );
       }
       queryClient.invalidateQueries({ queryKey: ['classroom-stream'] });
       queryClient.invalidateQueries({ queryKey: ['classroom-my-courses'] });
       if (!isEditing) {
+        setTopik('');
         setJudul('');
         setDeskripsi('');
         setLampiran([]);
         setTenggat('');
+        setScheduledAt('');
+        setPublishMode('NOW');
         setSelectedPerangkatId('');
         setSourceItemId(null);
         setQuizQuestions([]);
@@ -583,23 +658,45 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         {/* Scrollable 2-Column Body (Lega di Desktop, Single Column di Mobile) */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* ── KOLOM KIRI (7): KONTEN UTAMA (Judul, Instruksi, Soal PG, Lampiran) ── */}
+            {/* ── KOLOM KIRI (7): KONTEN UTAMA (Judul, Topik, Instruksi, Soal PG, Lampiran) ── */}
             <div className="lg:col-span-7 space-y-4">
-              <div>
-                <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
-                  Judul *
-                </label>
-                <input
-                  type="text"
-                  value={judul}
-                  onChange={(e) => setJudul(e.target.value)}
-                  placeholder={
-                    tipe === 'TUGAS'
-                      ? activeTaskPreset?.titlePlaceholder || 'Contoh: Latihan Praktik Bab 3'
-                      : 'Contoh: Modul PDF & Video Pengantar'
-                  }
-                  className="w-full text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    Judul *
+                  </label>
+                  <input
+                    type="text"
+                    value={judul}
+                    onChange={(e) => setJudul(e.target.value)}
+                    placeholder={
+                      tipe === 'TUGAS'
+                        ? activeTaskPreset?.titlePlaceholder || 'Contoh: Latihan Praktik Bab 3'
+                        : 'Contoh: Modul PDF & Video Pengantar'
+                    }
+                    className="w-full text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                    Bab / Topik (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    list="classroom-topic-suggestions"
+                    value={topik}
+                    onChange={(e) => setTopik(e.target.value)}
+                    placeholder="Contoh: Bab 1"
+                    className="w-full text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  {existingTopics.length > 0 && (
+                    <datalist id="classroom-topic-suggestions">
+                      {existingTopics.map((tp) => (
+                        <option key={tp} value={tp} />
+                      ))}
+                    </datalist>
+                  )}
+                </div>
               </div>
 
               <div>
@@ -634,6 +731,36 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                       <Plus className="w-3 h-3" /> Tambah Soal PG
                     </button>
                   </div>
+
+                  {cbtBanks.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 p-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50">
+                      <span className="text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1 shrink-0">
+                        <Database className="w-3 h-3" /> Impor Bank Soal CBT:
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                        <select
+                          value={selectedCbtBankId}
+                          onChange={(e) => setSelectedCbtBankId(e.target.value)}
+                          className="flex-1 min-w-0 text-[11px] font-semibold px-2 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900"
+                        >
+                          <option value="">— Pilih Bank Soal PG —</option>
+                          {cbtBanks.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              [{b.kode_bank}] {b.judul} ({b.questions.length} PG)
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!selectedCbtBankId}
+                          onClick={() => handleImportFromCbtBank(selectedCbtBankId)}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold cursor-pointer disabled:opacity-40 shrink-0"
+                        >
+                          Impor
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {quizQuestions.length > 0 && (
                     <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
@@ -1052,9 +1179,63 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                         </div>
                       </div>
                     )}
+                    {(wajibKumpul || quizQuestions.length > 0) && (
+                      <label className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={izinkanTerlambat}
+                          onChange={(e) => setIzinkanTerlambat(e.target.checked)}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                          {izinkanTerlambat
+                            ? 'Izinkan kumpul terlambat (ditandai Terlambat)'
+                            : 'Kunci otomatis setelah tenggat habis'}
+                        </span>
+                      </label>
+                    )}
                   </div>
                 </div>
               )}
+
+              {/* Jadwal Terbit / Draft */}
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                  Waktu Publikasi Konten
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'NOW', label: 'Sekarang' },
+                      { id: 'SCHEDULED', label: 'Jadwalkan' },
+                      { id: 'DRAFT', label: 'Simpan Draft' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setPublishMode(m.id)}
+                      className={cn(
+                        'py-1.5 px-2 rounded-lg text-[10.5px] font-bold border cursor-pointer transition-colors',
+                        publishMode === m.id
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      )}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                {publishMode === 'SCHEDULED' && (
+                  <input
+                    type="datetime-local"
+                    value={scheduledAt}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+                  />
+                )}
+              </div>
 
               {/* Integrasi 1-Klik ATP / Promes (Opsional) */}
               {tipe !== 'PENGUMUMAN' && atpTujuanList.length > 0 && (
@@ -1130,9 +1311,13 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
               {createMutation.isPending
                 ? isEditing
                   ? 'Menyimpan...'
-                  : 'Menerbitkan...'
+                  : 'Memproses...'
                 : isEditing
                 ? 'Simpan Perubahan'
+                : publishMode === 'DRAFT'
+                ? 'Simpan Draft'
+                : publishMode === 'SCHEDULED'
+                ? 'Jadwalkan Terbit'
                 : 'Terbitkan Sekarang'}
             </button>
           </div>
