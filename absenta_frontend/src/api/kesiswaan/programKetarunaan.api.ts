@@ -362,6 +362,7 @@ export interface KetarunaanPanitiaMember {
   nama_guru: string;
   nip: string;
   no_hp?: string | null;
+  foto?: string | null;
   position_id: string;
   position_code: string;
   position_name: string;
@@ -376,6 +377,7 @@ export interface KetarunaanExOfficio {
   nama: string;
   nip: string;
   jabatan: string;
+  foto?: string | null;
 }
 
 export interface KetarunaanKepanitiaanData {

@@ -14,6 +14,7 @@ import {
   Activity
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import type { 
   KetarunaanPanitiaMember, 
   KetarunaanExOfficio 
@@ -34,6 +35,7 @@ interface OrgNodeCardProps {
   badgeColor: string;
   name?: string | null;
   nip?: string | null;
+  foto?: string | null;
   subLabel?: string | null;
   icon?: React.ReactNode;
   isLeader?: boolean;
@@ -47,6 +49,7 @@ const OrgNodeCard: React.FC<OrgNodeCardProps> = ({
   badgeColor,
   name,
   nip,
+  foto,
   subLabel,
   icon,
   isLeader = false,
@@ -95,17 +98,19 @@ const OrgNodeCard: React.FC<OrgNodeCardProps> = ({
       </div>
 
       <div className="flex items-start gap-2.5">
-        <div
-          className={`w-9 h-9 rounded-xl font-bold flex items-center justify-center text-xs shrink-0 text-white shadow-2xs ${
+        <PersonPhoto
+          name={name}
+          foto={foto}
+          variant="circle"
+          size="md"
+          className={
             isLeader
-              ? 'bg-gradient-to-br from-amber-500 to-rose-600'
+              ? 'border-2 border-amber-400 dark:border-amber-600 shadow-2xs'
               : isExOfficio
-              ? 'bg-gradient-to-br from-slate-600 to-slate-800'
-              : 'bg-gradient-to-br from-rose-500 to-pink-600'
-          }`}
-        >
-          {name.charAt(0)}
-        </div>
+              ? 'border-2 border-slate-300 dark:border-slate-600 shadow-2xs'
+              : 'border-2 border-rose-200 dark:border-rose-800 shadow-2xs'
+          }
+        />
         <div className="min-w-0 flex-1 space-y-0.5">
           <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">
             {name}
@@ -162,6 +167,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
             name={exOfficio.penanggung_jawab?.nama}
             nip={exOfficio.penanggung_jawab?.nip}
+            foto={exOfficio.penanggung_jawab?.foto}
             subLabel="Kepala Sekolah"
             icon="🏛️"
             isExOfficio
@@ -174,6 +180,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800"
             name={exOfficio.pengarah?.nama}
             nip={exOfficio.pengarah?.nip}
+            foto={exOfficio.pengarah?.foto}
             subLabel="Wakil Kepala Sekolah Bidang Kesiswaan"
             icon="🎓"
             isExOfficio
@@ -191,6 +198,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-extrabold"
             name={ketua?.nama_guru}
             nip={ketua?.nip}
+            foto={ketua?.foto}
             subLabel={ketua?.custom_title || 'Ketua Pembina Taruna'}
             icon="👑"
             isLeader
@@ -210,6 +218,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
             name={wakilKetua?.nama_guru}
             nip={wakilKetua?.nip}
+            foto={wakilKetua?.foto}
             subLabel={wakilKetua?.custom_title}
             icon="⭐"
             onAdd={canManage ? onOpenAddModal : undefined}
@@ -222,6 +231,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
             name={sekretarisList[0]?.nama_guru}
             nip={sekretarisList[0]?.nip}
+            foto={sekretarisList[0]?.foto}
             subLabel={sekretarisList[0]?.custom_title}
             icon="📝"
             onAdd={canManage ? onOpenAddModal : undefined}
@@ -234,6 +244,7 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
             badgeColor="bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800"
             name={bendaharaList[0]?.nama_guru}
             nip={bendaharaList[0]?.nip}
+            foto={bendaharaList[0]?.foto}
             subLabel={bendaharaList[0]?.custom_title}
             icon="💰"
             onAdd={canManage ? onOpenAddModal : undefined}
@@ -269,9 +280,12 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
                   <p className="text-[11px] text-slate-400 italic text-center py-2">Belum ada pelatih</p>
                 ) : (
                   korlapList.map(p => (
-                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs">
-                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs flex items-center gap-2">
+                      <PersonPhoto name={p.nama_guru} foto={p.foto} variant="circle" size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                      </div>
                     </div>
                   ))
                 )}
@@ -294,9 +308,12 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
                   <p className="text-[11px] text-slate-400 italic text-center py-2">Belum ada seksi tatib</p>
                 ) : (
                   disiplinList.map(p => (
-                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs">
-                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs flex items-center gap-2">
+                      <PersonPhoto name={p.nama_guru} foto={p.foto} variant="circle" size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                      </div>
                     </div>
                   ))
                 )}
@@ -319,9 +336,12 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
                   <p className="text-[11px] text-slate-400 italic text-center py-2">Belum ada penguji fisik</p>
                 ) : (
                   pengujiList.map(p => (
-                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs">
-                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs flex items-center gap-2">
+                      <PersonPhoto name={p.nama_guru} foto={p.foto} variant="circle" size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                      </div>
                     </div>
                   ))
                 )}
@@ -344,9 +364,12 @@ export const KetarunaanOrgChart: React.FC<KetarunaanOrgChartProps> = ({
                   <p className="text-[11px] text-slate-400 italic text-center py-2">Belum ada pembina posko</p>
                 ) : (
                   poskoList.map(p => (
-                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs">
-                      <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                    <div key={p.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs flex items-center gap-2">
+                      <PersonPhoto name={p.nama_guru} foto={p.foto} variant="circle" size="sm" />
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{p.nama_guru}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">NIP: {p.nip || '-'}</p>
+                      </div>
                     </div>
                   ))
                 )}

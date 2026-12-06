@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import toast from 'react-hot-toast';
 import { 
   removeKetarunaanPanitia, 
@@ -217,9 +218,12 @@ export const KetarunaanPanitiaTable: React.FC<KetarunaanPanitiaTableProps> = ({
                     {/* Personel Guru */}
                     <td className="py-3 px-3.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-amber-600 text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs">
-                          {item.nama_guru.charAt(0)}
-                        </div>
+                        <PersonPhoto
+                          name={item.nama_guru}
+                          foto={item.foto}
+                          variant="circle"
+                          size="sm"
+                        />
                         <div className="min-w-0">
                           <p className="font-bold text-slate-800 dark:text-slate-100 truncate">
                             {item.nama_guru}
