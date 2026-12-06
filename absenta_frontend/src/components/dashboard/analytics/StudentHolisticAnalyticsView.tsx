@@ -29,6 +29,7 @@ import {
 import {
   dashboardHolisticApi,
   type HolisticScope,
+  type StudentEwsItem,
   type StudentQuadrantCode,
 } from '@/api/dashboard-holistic.api';
 import { Badge } from '@/components/ui/Badge';
@@ -40,6 +41,10 @@ export interface StudentHolisticAnalyticsViewProps {
   fixedJurusanId?: string;
   fixedKelasId?: string;
   compact?: boolean;
+  /** Mode khusus dashboard: 'bpbk' mengaktifkan filter Belum BK, Sakit/Izin berulang, & aksi langsung Bimbing */
+  mode?: 'default' | 'bpbk';
+  /** Callback aksi langsung Guru BK dari baris EWS (membuka EwsBimbinganModal / Profil BK) */
+  onOpenBkStudent?: (student: StudentEwsItem) => void;
 }
 
 const SCOPE_OPTIONS: Array<{ value: HolisticScope; label: string }> = [
@@ -76,12 +81,15 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   defaultScope = '1M',
   fixedJurusanId,
   fixedKelasId,
+  mode = 'default',
+  onOpenBkStudent,
 }) => {
   const [, setSearchParams] = useSearchParams();
   const isClassScoped = Boolean(fixedKelasId);
+  const isBpbkMode = mode === 'bpbk';
   const [scope, setScope] = useState<HolisticScope>(defaultScope);
   const [detailTab, setDetailTab] = useState<'ews' | 'unit'>('ews');
-  const [ewsFilter, setEwsFilter] = useState<'ALL' | 'AT_RISK' | 'STREAK' | 'BOLOS'>('ALL');
+  const [ewsFilter, setEwsFilter] = useState<'ALL' | 'AT_RISK' | 'STREAK' | 'BOLOS' | 'BELUM_BK' | 'SAKIT_IZIN'>('ALL');
   const [disparityMode, setDisparityMode] = useState<'kelas' | 'jurusan'>('kelas');
   const [ewsSearch, setEwsSearch] = useState('');
 
@@ -152,6 +160,8 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
       if (ewsFilter === 'AT_RISK' && item.quadrant !== 'Q4_AT_RISK') return false;
       if (ewsFilter === 'STREAK' && item.alpa_streak < 2) return false;
       if (ewsFilter === 'BOLOS' && item.quadrant !== 'Q3_INDIKASI_BOLOS') return false;
+      if (ewsFilter === 'BELUM_BK' && (item.bk_active_count || 0) > 0) return false;
+      if (ewsFilter === 'SAKIT_IZIN' && (item.total_sakit + item.total_izin) < 4) return false;
       if (ewsSearch.trim()) {
         const q = ewsSearch.toLowerCase();
         return (
@@ -368,14 +378,25 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               </span>
 
               <div className="space-y-2 text-xs">
-                {/* Baris 1: Rombel Terbaik vs Perlu Perhatian (atau Sinyal 360° Kelas jika Wali Kelas) */}
-                {isClassScoped ? (
+                {/* Baris 1: Rombel Terbaik vs Perlu Perhatian (atau Sinyal 360° jika Wali Kelas / BPBK) */}
+                {isClassScoped || isBpbkMode ? (
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                    <span className="text-slate-500 font-semibold shrink-0">Radar 360°:</span>
+                    <span className="text-slate-500 font-semibold shrink-0">
+                      {isBpbkMode ? 'Radar 360° BK:' : 'Radar 360°:'}
+                    </span>
                     <div className="flex items-center gap-1.5 font-bold text-[11px] truncate">
                       <span className="text-amber-600 shrink-0">{highlights.totalPelanggaranStudents} Pelanggaran</span>
                       <span className="text-slate-300">|</span>
-                      <span className="text-rose-600 shrink-0">{highlights.unhandledHighRiskBk} Belum BK</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailTab('ews');
+                          setEwsFilter('BELUM_BK');
+                        }}
+                        className="text-rose-600 hover:underline shrink-0 cursor-pointer"
+                      >
+                        {highlights.unhandledHighRiskBk} Belum BK
+                      </button>
                       <span className="text-slate-300">|</span>
                       <span className="text-indigo-600 shrink-0">{highlights.mapelMerahStudents} Merah</span>
                     </div>
@@ -591,6 +612,12 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     { id: 'AT_RISK', label: 'At-Risk' },
                     { id: 'STREAK', label: 'Streak ≥2h' },
                     { id: 'BOLOS', label: 'Bolos' },
+                    ...(isBpbkMode
+                      ? [
+                          { id: 'BELUM_BK', label: 'Belum BK' },
+                          { id: 'SAKIT_IZIN', label: 'Sakit/Izin ≥4×' },
+                        ]
+                      : []),
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -736,7 +763,17 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                               >
                                 {s.recommended_action}
                               </span>
-                              {isClassScoped && s.risk_level === 'HIGH' && (s.bk_active_count || 0) === 0 && (
+                              {isBpbkMode && onOpenBkStudent ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenBkStudent(s)}
+                                  className="inline-flex items-center gap-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer"
+                                  title="Tindak lanjuti bimbingan konseling atau buka profil BK siswa"
+                                >
+                                  <HeartHandshake className="w-3 h-3" />
+                                  Bimbing
+                                </button>
+                              ) : isClassScoped && s.risk_level === 'HIGH' && (s.bk_active_count || 0) === 0 ? (
                                 <button
                                   type="button"
                                   onClick={handleQuickRujukBk}
@@ -746,7 +783,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                                   <HeartHandshake className="w-3 h-3" />
                                   Rujuk BK
                                 </button>
-                              )}
+                              ) : null}
                             </div>
                           </td>
                         </tr>

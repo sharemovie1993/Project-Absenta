@@ -534,7 +534,23 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
-                  <StudentHolisticAnalyticsView defaultScope="1M" />
+                  <StudentHolisticAnalyticsView
+                    defaultScope="1M"
+                    mode="bpbk"
+                    onOpenBkStudent={(s) =>
+                      handleOpenBimbingModal({
+                        id: s.siswa_id,
+                        nama_siswa: s.nama_siswa,
+                        nis: s.nis || '-',
+                        kelas: s.kelas_nama,
+                        violations: s.pelanggaran_poin || 0,
+                        achievements: 0,
+                        riskScore: (s.pelanggaran_poin || 0) + s.total_alpa * 10,
+                        riskLevel: s.risk_level,
+                        alpaCount: s.total_alpa,
+                      })
+                    }
+                  />
                 </Suspense>
               </div>
             )}
