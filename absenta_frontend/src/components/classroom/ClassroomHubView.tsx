@@ -275,6 +275,20 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
     return courses.filter((c) => c.mapel_id === selectedCourse.mapel_id);
   }, [courses, selectedCourse]);
 
+  const stream = streamRes?.data;
+  const uniqueTopics = useMemo(
+    () =>
+      Array.from(
+        new Set((stream?.items || []).map((i) => (i.topik || '').trim()).filter(Boolean))
+      ),
+    [stream?.items]
+  );
+  const filteredStreamItems = useMemo(() => {
+    const all = stream?.items || [];
+    if (topicFilter === 'ALL') return all;
+    return all.filter((i) => (i.topik || '').trim() === topicFilter);
+  }, [stream?.items, topicFilter]);
+
   const submitMutation = useMutation({
     mutationFn: (itemId: string) =>
       classroomApi.submitAssignment(itemId, {
@@ -684,21 +698,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   // ═══════════════════════════════════════════════════════════════════════════
   // VIEW 2: DETAIL RUANG KELAS (4 TABS ALA GOOGLE CLASSROOM)
   // ═══════════════════════════════════════════════════════════════════════════
-  const stream = streamRes?.data;
   const isGuru = (stream?.role_mode || roleMode) === 'guru';
   const taskItems = (stream?.items || []).filter((i) => i.tipe === 'TUGAS');
-  const uniqueTopics = useMemo(
-    () =>
-      Array.from(
-        new Set((stream?.items || []).map((i) => (i.topik || '').trim()).filter(Boolean))
-      ),
-    [stream?.items]
-  );
-  const filteredStreamItems = useMemo(() => {
-    const all = stream?.items || [];
-    if (topicFilter === 'ALL') return all;
-    return all.filter((i) => (i.topik || '').trim() === topicFilter);
-  }, [stream?.items, topicFilter]);
 
   return (
     <div className="space-y-4">
