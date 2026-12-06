@@ -56,6 +56,7 @@ import {
 
 // Components
 import { SiswaHeaderBanner } from './siswa/components/SiswaHeaderBanner';
+import { GlobalSchoolPhaseBanner } from '../shared/kbm/GlobalSchoolPhaseBanner';
 
 // Subtabs
 import { SiswaRingkasanTab } from './siswa/tabs/SiswaRingkasanTab';
@@ -739,6 +740,11 @@ export const SiswaDashboard: React.FC = () => {
               onOpenBelumAbsen={() => setShowBelumAbsenModal(true)}
               onOpenPresensiKelas={() => handleTabChange('presensi-kelas')}
             />
+          )}
+
+          {/* 🌍 GLOBAL SCHOOL PHASE BANNER (Di bawah Header Profil Siswa agar hierarki rapi) */}
+          {activeTab !== 'cbt' && activeTab !== 'koperasi' && (
+            <GlobalSchoolPhaseBanner />
           )}
 
           {/* Subtab Panels with Keep-Alive Cache */}

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
+import { useSchoolPhase } from '@/hooks/useSchoolPhase';
 import { UniversalKbmCard } from '@/components/dashboard/shared/kbm/UniversalKbmCard';
 import {
   KbmOperationalNoticeBanner,
@@ -91,6 +92,8 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
 }) => {
   const navigate = useNavigate();
   const { isGerbangEnabled } = useGerbangEnabled();
+  const { phase: schoolPhase } = useSchoolPhase();
+  const isHolidayToday = Boolean(schoolPhase?.is_holiday);
   const { activeEvent, eventName } = useCbtOperationMode();
   const topStudents = kelasLeaderboardStudents?.slice(0, 3) || [];
 
@@ -238,10 +241,16 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
                 <span
                   className={cn(
                     'underline underline-offset-4 font-mono font-black',
-                    dailyRecap?.jam_masuk ? 'text-emerald-600 dark:text-emerald-400 decoration-emerald-500' : 'text-rose-600 dark:text-rose-400 decoration-rose-500'
+                    isHolidayToday
+                      ? 'text-sky-600 dark:text-sky-400 decoration-sky-500'
+                      : dailyRecap?.jam_masuk
+                      ? 'text-emerald-600 dark:text-emerald-400 decoration-emerald-500'
+                      : 'text-rose-600 dark:text-rose-400 decoration-rose-500'
                   )}
                 >
-                  {dailyRecap?.status || (dailyRecap?.jam_masuk ? 'HADIR' : 'BELUM SCAN TAP')}
+                  {isHolidayToday
+                    ? 'LIBUR SEKOLAH'
+                    : dailyRecap?.status || (dailyRecap?.jam_masuk ? 'HADIR' : 'BELUM SCAN TAP')}
                 </span>
               </h2>
             </div>

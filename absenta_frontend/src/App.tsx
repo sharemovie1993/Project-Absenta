@@ -45,11 +45,6 @@ const SuspendedPage = lazy(() => import('./pages/system/SuspendedPage'));
 const CancelledPage = lazy(() => import('./pages/system/CancelledPage'));
 const DashboardOverview = lazy(() => import('./pages/dashboard/DashboardOverview'));
 const SiswaDashboard = lazy(() => import('./components/dashboard/roles/SiswaDashboard'));
-const GlobalSchoolPhaseBanner = lazy(() =>
-  import('./components/dashboard/shared/kbm/GlobalSchoolPhaseBanner').then((m) => ({
-    default: m.GlobalSchoolPhaseBanner,
-  }))
-);
 // UnifiedStaffDashboard — entry point utama untuk Admin & Guru
 const UnifiedStaffDashboardPage = lazy(() =>
   import('./components/dashboard/roles/UnifiedStaffDashboard').then(m => ({ default: m.UnifiedStaffDashboard }))
@@ -614,18 +609,13 @@ function App() {
                     <Route index element={<Navigate to={'/dashboard'} replace />} />
                     <Route path="/onboarding" element={<OnboardingDashboard />} />
                     <Route path="/dashboard" element={
-                      <div className="space-y-3 w-full max-w-full min-w-0">
-                        <Suspense fallback={null}>
-                          <GlobalSchoolPhaseBanner />
-                        </Suspense>
-                        <RoleSwitch
-                          superadmin={<Navigate to="/tenants" replace />}
-                          admin={<UnifiedStaffDashboardPage />}
-                          guru={<UnifiedStaffDashboardPage />}
-                          siswa={<SiswaDashboard />}
-                          fallback={<DashboardOverview />}
-                        />
-                      </div>
+                      <RoleSwitch
+                        superadmin={<Navigate to="/tenants" replace />}
+                        admin={<UnifiedStaffDashboardPage />}
+                        guru={<UnifiedStaffDashboardPage />}
+                        siswa={<SiswaDashboard />}
+                        fallback={<DashboardOverview />}
+                      />
                     } />
                     <Route path="/suspended" element={<SuspendedPage />} />
                     <Route path="/cancelled" element={<CancelledPage />} />
