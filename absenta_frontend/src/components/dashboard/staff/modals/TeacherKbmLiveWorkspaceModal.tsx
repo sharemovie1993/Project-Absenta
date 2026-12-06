@@ -20,7 +20,8 @@ import {
   ShieldCheck,
   Check,
   Camera,
-  QrCode
+  QrCode,
+  MessageSquareHeart
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
@@ -28,6 +29,7 @@ import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui';
 import { getPresensiTerpaduSesi } from '@/api/attendanceGerbang.api';
+import { refleksiKelasApi } from '@/api/dashboard-holistic.api';
 import { requestWithFallback, formatErrorMessage } from '@/api/apiUtils';
 import { CatatanAbsensiModal } from '@/components/attendance/modals/CatatanAbsensiModal';
 import { SesiScanningModal } from '@/components/attendance/sesi/SesiScanningModal';
@@ -115,6 +117,41 @@ export const TeacherKbmLiveWorkspaceModal: React.FC<TeacherKbmLiveWorkspaceModal
   const canOpenJournal = Boolean(isSessionOpen || isTeacherPresent || isReportMode);
 
   const [nowTick, setNowTick] = useState(() => new Date());
+  const [refleksiOpened, setRefleksiOpened] = useState(false);
+
+  useEffect(() => {
+    setRefleksiOpened(false);
+  }, [timelineItem?.id, isOpen]);
+
+  const effectiveKelasId = timelineItem?.kelas_id || (sesi as any)?.kelas_id || '';
+  const effectiveMapelId = timelineItem?.mapel_id || (sesi as any)?.mapel_id || '';
+  const effectiveTopik =
+    (timelineItem as any)?.ProgresMateri?.judul_materi ||
+    (sesi as any)?.ProgresMateri?.judul_materi ||
+    (sesi as any)?.materi ||
+    undefined;
+
+  const openRefleksiMutation = useMutation({
+    mutationFn: () =>
+      refleksiKelasApi.createPrompt({
+        kelas_id: effectiveKelasId,
+        mapel_id: effectiveMapelId,
+        guru_id: guruId,
+        topik: effectiveTopik,
+      }),
+    onSuccess: (resp) => {
+      setRefleksiOpened(true);
+      queryClient.invalidateQueries({ queryKey: ['teacher-refleksi-kelas-summary'] });
+      if (resp?.data?.already_open) {
+        toast.success('Refleksi Kelas untuk sesi ini sudah aktif di beranda siswa.');
+      } else {
+        toast.success('Refleksi Kelas dibuka (24 jam) di beranda siswa — 100% Anonim.');
+      }
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal membuka refleksi kelas.');
+    },
+  });
   useEffect(() => {
     if (!isOpen) return;
     const t = setInterval(() => setNowTick(new Date()), 30_000);
@@ -511,6 +548,36 @@ export const TeacherKbmLiveWorkspaceModal: React.FC<TeacherKbmLiveWorkspaceModal
               >
                 <FileText size={14} />
                 <span>Jurnal</span>
+              </Button>
+            )}
+
+            {/* Quick Button: Minta Refleksi Kelas Anonim (Exit Ticket 1-Klik) */}
+            {effectiveKelasId && effectiveMapelId && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!canOpenJournal || openRefleksiMutation.isPending}
+                onClick={() => {
+                  if (!canOpenJournal || openRefleksiMutation.isPending) return;
+                  openRefleksiMutation.mutate();
+                }}
+                className={cn(
+                  "h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-black flex items-center gap-1 border-none transition-all",
+                  !canOpenJournal
+                    ? "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60"
+                    : refleksiOpened
+                    ? "bg-teal-100 text-teal-800 dark:bg-teal-950/70 dark:text-teal-200 cursor-pointer"
+                    : "bg-teal-600 hover:bg-teal-500 text-white cursor-pointer shadow-xs"
+                )}
+                title={
+                  !canOpenJournal
+                    ? "Refleksi Kelas aktif setelah sesi dibuka"
+                    : "Minta umpan balik pembelajaran anonim dari siswa kelas ini (berlaku 24 jam)"
+                }
+              >
+                <MessageSquareHeart size={14} />
+                <span className="hidden md:inline">{refleksiOpened ? 'Refleksi Aktif ✓' : 'Refleksi Kelas'}</span>
+                <span className="md:hidden">{refleksiOpened ? 'Refleksi ✓' : 'Refleksi'}</span>
               </Button>
             )}
 
