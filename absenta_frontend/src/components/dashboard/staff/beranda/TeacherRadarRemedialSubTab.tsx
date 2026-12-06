@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { raporApi } from '@/api/rapor.api';
 import { HubCard, HubBentoGrid, type HubBentoCell } from '@/components/ui/hub';
 import { RemedialQuickModal, RadarRemedialItem } from './RemedialQuickModal';
+import { TeacherMicroAnalyticsPanel } from './TeacherMicroAnalyticsPanel';
 import { useAcademicFilter } from '@/components/common/academic-filter';
 
 export interface RadarKbmTask {
@@ -287,6 +288,17 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
       <HubCard noPadding>
         <HubBentoGrid cells={bentoCells} columns={4} />
       </HubCard>
+
+      {/* ─── Analitik Mikro Guru Pengampu: Korelasi Kehadiran vs Nilai & Perbandingan Kelas ─── */}
+      {!isWalas && (
+        <TeacherMicroAnalyticsPanel
+          guruId={guruId}
+          tahunPelajaranId={effectiveTpId}
+          semesterId={effectiveSemId}
+          selectedKelasId={selectedKelasFilter}
+          kkm={kkm}
+        />
+      )}
 
       {/* ─── Kontainer Utama: Daftar Siswa Radar Remedial ─── */}
       <HubCard

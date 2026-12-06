@@ -231,6 +231,29 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  // 1️⃣3️⃣ Analitik Mikro Guru Pengampu — Korelasi Kehadiran vs Nilai Mapel Diampu
+  fastify.get('/analytics/teacher-micro', {
+    preHandler: [determineDataScope()],
+  }, async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const userId = req.user?.id || req.user?.userId || '';
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { TeacherMicroAnalyticsService } = await import('../../services/holistic/teacher-micro-analytics.service');
+      const data = await TeacherMicroAnalyticsService.getTeacherMicroAnalytics(
+        tenantId,
+        userId,
+        req.query || {}
+      );
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat analitik mikro guru.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }

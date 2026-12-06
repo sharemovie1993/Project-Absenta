@@ -274,6 +274,57 @@ export interface BkkHolisticAnalyticsResponse {
   talent_pool: BkkTalentPoolItem[];
 }
 
+export type TeacherMicroDiagnosis =
+  | 'BUTUH_REMEDIAL_MATERI'
+  | 'MASALAH_KEHADIRAN'
+  | 'RAWAN_ALPA'
+  | 'TUNTAS_AMAN';
+
+export interface TeacherMicroClassRow {
+  kelas_id: string;
+  nama_kelas: string;
+  mapel_id: string;
+  nama_mapel: string;
+  total_siswa: number;
+  avg_hadir_pct: number | null;
+  avg_nilai: number | null;
+  merah_count: number;
+  tuntas_count: number;
+  alpa_total: number;
+}
+
+export interface TeacherMicroStudentRow {
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string | null;
+  kelas_id: string;
+  nama_kelas: string;
+  mapel_id: string;
+  nama_mapel: string;
+  hadir_pct: number | null;
+  alpa_count: number;
+  nilai: number | null;
+  diagnosis: TeacherMicroDiagnosis;
+  action_hint: string;
+}
+
+export interface TeacherMicroAnalyticsResponse {
+  meta: {
+    guru_id: string | null;
+    kkm: number;
+    total_kelas_mapel: number;
+    total_siswa: number;
+  };
+  summary: {
+    butuh_remedial_materi: number;
+    masalah_kehadiran: number;
+    rawan_alpa: number;
+    tuntas_aman: number;
+  };
+  class_comparison: TeacherMicroClassRow[];
+  priority_students: TeacherMicroStudentRow[];
+}
+
 export const dashboardHolisticApi = {
   getStudentHolistic: async (params: {
     scope: HolisticScope;
@@ -297,6 +348,16 @@ export const dashboardHolisticApi = {
     jurusan_id?: string;
   }): Promise<{ success: boolean; data: BkkHolisticAnalyticsResponse }> => {
     const res = await api.get('/dashboard/analytics/bkk-holistic', { params });
+    return res.data;
+  },
+
+  getTeacherMicro: async (params?: {
+    guru_id?: string;
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
+    kkm?: number;
+  }): Promise<{ success: boolean; data: TeacherMicroAnalyticsResponse }> => {
+    const res = await api.get('/dashboard/analytics/teacher-micro', { params });
     return res.data;
   },
 };
