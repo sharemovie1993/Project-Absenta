@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { 
@@ -12,11 +12,15 @@ import {
   RefreshCw,
   Camera,
   DoorOpen,
-  Users
+  Users,
+  Loader
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { TabSwitcher } from '@/components/ui/TabSwitcher';
 import { useAuthStore } from '@/store/authStore';
+import { useTenant } from '@/hooks/useTenant';
+import { useGerbangModeAndRole } from '@/hooks/attendance/useGerbangModeAndRole';
+import { useGerbangAuditMode } from '@/hooks/attendance/useGerbangAuditMode';
 import { useSocket } from '@/hooks/useSocket';
 import { cn } from '@/lib/utils';
 import { getGerbangDashboardStats } from '@/api/dashboard.api';
@@ -24,11 +28,17 @@ import { piketApi } from '@/api/piket.api';
 
 // Subcomponents
 import { SatpamDashboardSkeleton } from './SatpamDashboardSkeleton';
-import { SatpamScanGerbangTab } from './tabs/SatpamScanGerbangTab';
 import { SatpamBukuTamuTab } from './tabs/SatpamBukuTamuTab';
 import { SatpamIzinKeluarTab } from './tabs/SatpamIzinKeluarTab';
 import { SatpamPelanggaranTab } from './tabs/SatpamPelanggaranTab';
 import { SatpamTrafficTab } from './tabs/SatpamTrafficTab';
+
+// Embedded /attendance/ops?tab=gerbang views (100% SSOT dengan halaman Operasional Gerbang)
+const ModeSimpleView = lazy(() => import('@/pages/attendance/ops/components/ModeSimpleView'));
+const ModeMultiSesiView = lazy(() => import('@/pages/attendance/ops/components/ModeMultiSesiView'));
+const AuditModeOpsView = lazy(() =>
+  import('@/pages/attendance/ops/components/AuditModeOpsView').then((m) => ({ default: m.AuditModeOpsView }))
+);
 import { 
   UniversalMobileSubtabSidebar, 
   useMobileSubtabSidebar,
@@ -96,6 +106,18 @@ const VALID_SATPAM_TABS: SatpamTabType[] = ['scan', 'buku_tamu', 'izin_keluar', 
 
 export const SatpamDashboard: React.FC = () => {
   const { user } = useAuthStore();
+  const { tenantId } = useTenant();
+  const { isAuditMode, auditReason } = useGerbangAuditMode();
+  const {
+    absensiMode,
+    isPetugasSiswa,
+    isPetugasGuru,
+    petugasVariant,
+    petugasLabel,
+    roleLabel,
+    kelasNama,
+    managedKelasIds,
+  } = useGerbangModeAndRole({ user, tenantId, selectedKelasId: '' });
   const [searchParams, setSearchParams] = useSearchParams();
   const rawSubtab = searchParams.get('subtab') as SatpamTabType | null;
   const rawTab = searchParams.get('tab') as SatpamTabType | null;
@@ -305,10 +327,45 @@ export const SatpamDashboard: React.FC = () => {
       {/* ── 3. TAB CONTENT PANELS ──────────────────────────── */}
       <div className="animate-in fade-in duration-150">
         {currentTab === 'scan' && (
-          <SatpamScanGerbangTab
-            initialActivities={statsRes?.recent_activities}
-            onTapSuccess={() => refetch()}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-col items-center justify-center py-24 gap-3">
+                <Loader className="animate-spin text-teal-600" size={32} />
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                  Menyiapkan Terminal Scan Gerbang...
+                </p>
+              </div>
+            }
+          >
+            {isAuditMode ? (
+              <AuditModeOpsView reason={auditReason} user={user} />
+            ) : absensiMode === 'SIMPLE' ? (
+              <ModeSimpleView
+                user={user}
+                absensiMode={absensiMode}
+                isPetugasSiswa={isPetugasSiswa}
+                isPetugasGuru={isPetugasGuru}
+                kelasLabel={kelasNama}
+                roleLabel={roleLabel}
+                petugasLabel={petugasLabel}
+                petugasVariant={petugasVariant}
+                managedKelasIds={managedKelasIds}
+              />
+            ) : (
+              <ModeMultiSesiView
+                user={user}
+                absensiMode={absensiMode}
+                isPetugasSiswa={isPetugasSiswa}
+                isPetugasGuru={isPetugasGuru}
+                kelasLabel={kelasNama}
+                roleLabel={roleLabel}
+                petugasLabel={petugasLabel}
+                petugasVariant={petugasVariant}
+                managedKelasIds={managedKelasIds}
+                forceGateOnly={true}
+              />
+            )}
+          </Suspense>
         )}
 
         {currentTab === 'buku_tamu' && (
