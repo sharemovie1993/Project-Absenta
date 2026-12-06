@@ -222,6 +222,10 @@ export const P5FacilitatorSettingsTab: React.FC<P5FacilitatorSettingsTabProps> =
       toast.success('Tema projek P5 berhasil dibuat');
       queryClient.invalidateQueries({ queryKey: ['p5-projek-list-settings'] });
       queryClient.invalidateQueries({ queryKey: ['p5-projek'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-projek-all'] });
+      queryClient.invalidateQueries({ queryKey: ['my-p5-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-student-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-jurnal-review'] });
       setIsProjectModalOpen(false);
       resetProjectForm();
       if (res?.data?.id) {
@@ -239,6 +243,10 @@ export const P5FacilitatorSettingsTab: React.FC<P5FacilitatorSettingsTabProps> =
       toast.success('Tema projek P5 berhasil diperbarui');
       queryClient.invalidateQueries({ queryKey: ['p5-projek-list-settings'] });
       queryClient.invalidateQueries({ queryKey: ['p5-projek'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-projek-all'] });
+      queryClient.invalidateQueries({ queryKey: ['my-p5-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-student-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-jurnal-review'] });
       setIsProjectModalOpen(false);
       resetProjectForm();
     },
@@ -253,6 +261,10 @@ export const P5FacilitatorSettingsTab: React.FC<P5FacilitatorSettingsTabProps> =
       toast.success('Tema projek P5 berhasil dihapus');
       queryClient.invalidateQueries({ queryKey: ['p5-projek-list-settings'] });
       queryClient.invalidateQueries({ queryKey: ['p5-projek'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-projek-all'] });
+      queryClient.invalidateQueries({ queryKey: ['my-p5-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-student-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-jurnal-review'] });
       setSelectedProjekFilter('ALL');
     },
     onError: (err: any) => {
@@ -271,6 +283,9 @@ export const P5FacilitatorSettingsTab: React.FC<P5FacilitatorSettingsTabProps> =
     onSuccess: () => {
       toast.success('Tim fasilitator berhasil disimpan');
       queryClient.invalidateQueries({ queryKey: ['p5-projek-list-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['my-p5-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-student-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-jurnal-review'] });
       setIsFasilitatorModalOpen(false);
       resetFasilitatorModalForm();
     },
@@ -285,6 +300,9 @@ export const P5FacilitatorSettingsTab: React.FC<P5FacilitatorSettingsTabProps> =
     onSuccess: () => {
       toast.success('Guru berhasil dihapus dari tim fasilitator');
       queryClient.invalidateQueries({ queryKey: ['p5-projek-list-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['my-p5-projects'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-student-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['p5-jurnal-review'] });
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal menghapus fasilitator');

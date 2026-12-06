@@ -386,14 +386,16 @@ export const SiswaDashboard: React.FC = () => {
   const { data: kaihConfig } = useQuery({
     queryKey: ['kaih-program-config'],
     queryFn: () => kaihApi.getConfig(),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
 
   const { data: p5StudentData } = useQuery({
     queryKey: ['p5-student-dashboard'],
     queryFn: () => p5Api.getStudentDashboard(),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
     retry: false,
   });
   const hasActiveP5 = (p5StudentData?.projects?.length ?? 0) > 0;

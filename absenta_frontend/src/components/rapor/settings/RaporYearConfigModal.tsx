@@ -114,6 +114,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['rapor-settings-summary'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
       toast.success(`Pengaturan slot ${yearRow?.tahun_ajaran} berhasil disimpan!`);
       if (onSuccess) onSuccess();
       onClose();
