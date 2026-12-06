@@ -7,8 +7,7 @@ export type PklTabId =
   | 'absensi'
   | 'jurnal'
   | 'monitoring'
-  | 'penilaian'
-  | 'rekap';
+  | 'penilaian';
 
 export interface PklNavTabItem {
   id: PklTabId;

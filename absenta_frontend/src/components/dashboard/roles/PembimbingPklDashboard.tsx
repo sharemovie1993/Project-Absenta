@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useCallback, lazy, Suspense } from
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Briefcase, Users, Clock, Calendar, CalendarCheck, Award, Printer,
+  Briefcase, Users, Clock, Calendar, CalendarCheck, Award,
   ArrowLeft, SlidersHorizontal, RefreshCw, Building2, CheckCircle2, ChevronRight, UserCheck, ShieldCheck, ArrowUpRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,7 +23,6 @@ const PklBimbinganTab = lazy(() => import('./pembimbing-pkl/tabs/PklBimbinganTab
 const PklJurnalTab = lazy(() => import('./pembimbing-pkl/tabs/PklJurnalTab').then(m => ({ default: m.PklJurnalTab })));
 const PklMonitoringTab = lazy(() => import('./pembimbing-pkl/tabs/PklMonitoringTab').then(m => ({ default: m.PklMonitoringTab })));
 const PklPenilaianTab = lazy(() => import('./pembimbing-pkl/tabs/PklPenilaianTab').then(m => ({ default: m.PklPenilaianTab })));
-const PklRekapTab = lazy(() => import('./pembimbing-pkl/tabs/PklRekapTab').then(m => ({ default: m.PklRekapTab })));
 import { extractLogbooksFromPenempatan, rejectLogbookAction, mapSiswaBimbingan } from './pembimbing-pkl/logbookUtils';
 import { evaluateDudiCompleteness } from '@/components/hubin/nilai-pkl/types';
 import { 
@@ -64,7 +63,7 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as PklTabId | null;
 
-  const validTabs: PklTabId[] = ['ringkasan', 'bimbingan', 'verifikasi_absensi', 'absensi', 'jurnal', 'monitoring', 'penilaian', 'rekap'];
+  const validTabs: PklTabId[] = ['ringkasan', 'bimbingan', 'verifikasi_absensi', 'absensi', 'jurnal', 'monitoring', 'penilaian'];
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -354,13 +353,6 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
         badge: (stats.siswa_belum_dinilai ?? 0) > 0 ? stats.siswa_belum_dinilai : undefined,
         badgeColor: 'bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-400 font-black',
       },
-      {
-        id: 'rekap',
-        label: 'Cetak',
-        shortLabel: 'Cetak',
-        icon: Printer,
-        // Pusat cetak utilitas on-demand, bersih dari badge counter
-      },
     ],
     [
       stats.siswa_overdue,
@@ -619,11 +611,6 @@ export const PembimbingPklDashboard: React.FC<PembimbingPklDashboardProps> = ({ 
                 {visitedTabs.has('penilaian') && (
                   <div className={cn(activeTab === 'penilaian' ? 'block' : 'hidden')}>
                     <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat lembar penilaian PKL...</div>}><PklPenilaianTab guruId={guruId} tahunPelajaranId={tpId} semesterId={academicFilter.values.semesterId} siswaList={siswaList} /></Suspense>
-                  </div>
-                )}
-                {visitedTabs.has('rekap') && (
-                  <div className={cn(activeTab === 'rekap' ? 'block' : 'hidden')}>
-                    <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat pusat cetak nilai...</div>}><PklRekapTab siswaList={siswaList} kunjunganList={kunjunganList} tpTahun={tpTahun} semesterNama={semesterNama} /></Suspense>
                   </div>
                 )}
               </>

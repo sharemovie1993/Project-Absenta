@@ -8,7 +8,6 @@ import {
   CalendarCheck,
   ShieldCheck,
   Award,
-  Printer,
   ChevronRight,
   AlertTriangle,
 } from 'lucide-react';
@@ -182,13 +181,6 @@ export const PklRingkasanTab: React.FC<PklRingkasanTabProps> = ({
         badge: (stats.siswa_belum_dinilai ?? 0) > 0 ? stats.siswa_belum_dinilai : undefined,
         onClick: () => onSelectTab('penilaian'),
       },
-      {
-        id: 'act-rekap',
-        label: 'Cetak Lembar PKL',
-        icon: Printer,
-        iconColorClass: 'text-purple-600 dark:text-purple-400',
-        onClick: () => onSelectTab('rekap'),
-      },
     ],
     [
       stats.siswa_overdue,
@@ -242,28 +234,28 @@ export const PklRingkasanTab: React.FC<PklRingkasanTabProps> = ({
                     belumDinilaiCount > 0 ? 'bg-amber-500' : 'bg-emerald-600'
                   }`}
                 >
-                  {belumDinilaiCount > 0 ? `Kurang ${belumDinilaiCount} Siswa` : 'Siap Cetak'}
+                  {belumDinilaiCount > 0 ? `Kurang ${belumDinilaiCount} Siswa` : 'Tuntas 100%'}
                 </span>
               </div>
               <p className="text-[11px] opacity-85 mt-0.5 leading-snug">
                 {belumDinilaiCount > 0
                   ? `Seluruh ${stats.total_siswa_bimbingan} siswa bimbingan telah menyelesaikan PKL & kembali ke sekolah. Fokus sekarang: lengkapi nilai DUDI bagi ${belumDinilaiCount} siswa yang belum dinilai.`
-                  : `Seluruh ${stats.total_siswa_bimbingan} siswa bimbingan telah selesai PKL dan seluruh nilai telah lengkap. Silakan cetak lembar & sertifikat PKL.`}
+                  : `Seluruh ${stats.total_siswa_bimbingan} siswa bimbingan telah selesai PKL dan seluruh nilai telah lengkap.`}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => onSelectTab(belumDinilaiCount > 0 ? 'penilaian' : 'rekap')}
+            onClick={() => onSelectTab('penilaian')}
             className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold text-white flex items-center gap-1.5 cursor-pointer transition-all shadow-xs ${
               belumDinilaiCount > 0
                 ? 'bg-amber-500 hover:bg-amber-600 animate-pulse shadow-amber-500/35'
                 : 'bg-emerald-600 hover:bg-emerald-700'
             }`}
           >
-            {belumDinilaiCount > 0 ? <Award size={14} /> : <Printer size={14} />}
-            <span>{belumDinilaiCount > 0 ? 'Isi Penilaian PKL' : 'Cetak Lembar PKL'}</span>
+            <Award size={14} />
+            <span>{belumDinilaiCount > 0 ? 'Isi Penilaian PKL' : 'Lihat Penilaian PKL'}</span>
             <ChevronRight size={13} />
           </button>
         </div>
