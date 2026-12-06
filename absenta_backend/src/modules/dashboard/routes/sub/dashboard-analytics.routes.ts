@@ -210,6 +210,27 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  // 1️⃣2️⃣ BKK Holistic Analytics — Talent Pool Kelas Akhir 360°, Funnel Rekrutmen & Serapan BMW
+  fastify.get('/analytics/bkk-holistic', {
+    preHandler: [determineDataScope()],
+  }, async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { BkkHolisticAnalyticsService } = await import('../../services/holistic/bkk-holistic-analytics.service');
+      const data = await BkkHolisticAnalyticsService.getBkkHolisticAnalytics(
+        tenantId,
+        req.query || {}
+      );
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat analitik holistik BKK.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }

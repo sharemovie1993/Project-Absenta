@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Award,
   Briefcase,
   Users,
   GraduationCap,
@@ -50,6 +51,7 @@ export const BKK_CATEGORIES: UniversalSubtabCategory[] = [
 export const BKK_SUBTABS_BASE: BkkTabDefinition[] = [
   // 💼 KATEGORI 1: LOWONGAN & PENYALURAN
   { id: 'ringkasan', label: 'Ringkasan', shortLabel: 'Ringkasan', category: 'penyaluran', icon: LayoutDashboard, targetPath: '/dashboard?tab=bkk&subtab=ringkasan', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
+  { id: 'analitik', label: 'Talent Pool & Analitik', shortLabel: 'Talent Pool', category: 'penyaluran', icon: Award, targetPath: '/dashboard?tab=bkk&subtab=analitik', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'loker', label: 'Lowongan', shortLabel: 'Lowongan', category: 'penyaluran', icon: Briefcase, targetPath: '/dashboard?tab=bkk&subtab=loker', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'pelamar', label: 'Pelamar', shortLabel: 'Pelamar', category: 'penyaluran', icon: Users, targetPath: '/dashboard?tab=bkk&subtab=pelamar', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
 

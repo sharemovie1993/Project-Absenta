@@ -29,6 +29,9 @@ import { BkkPelamarTab } from './bkk/tabs/BkkPelamarTab';
 import { BkkTracerTab } from './bkk/tabs/BkkTracerTab';
 import { BkkMitraTab } from './bkk/tabs/BkkMitraTab';
 import { BkkRekapTab } from './bkk/tabs/BkkRekapTab';
+const BkkHolisticTalentTab = lazy(() =>
+  import('./bkk/tabs/BkkHolisticTalentTab').then((m) => ({ default: m.BkkHolisticTalentTab }))
+);
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -56,6 +59,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
 
   const validTabs: BkkTabId[] = [
     'ringkasan',
+    'analitik',
     'loker',
     'pelamar',
     'tracer',
@@ -453,6 +457,19 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'rekap' ? 'block' : 'hidden')}
               >
                 <BkkRekapTab />
+              </div>
+            )}
+
+            {/* TAB: TALENT POOL & ANALITIK HOLISTIK BKK */}
+            {visitedTabs.has('analitik') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'analitik'}
+                className={cn('w-full min-w-0', activeTab === 'analitik' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                  <BkkHolisticTalentTab />
+                </Suspense>
               </div>
             )}
 

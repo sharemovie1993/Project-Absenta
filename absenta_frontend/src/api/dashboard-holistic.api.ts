@@ -203,6 +203,77 @@ export interface TeacherHolisticAnalyticsResponse {
   }>;
 }
 
+export type BkkReadinessTier = 'TIER_A' | 'TIER_B' | 'TIER_C';
+export type BkkBkClearanceStatus = 'CLEAR' | 'PENDAMPINGAN';
+
+export interface BkkTalentPoolItem {
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string | null;
+  kelas_nama: string;
+  jurusan_id: string | null;
+  jurusan_nama: string;
+  kbm_hadir_pct: number | null;
+  alpa_count: number;
+  nilai_pkl: number | null;
+  predikat_pkl: string | null;
+  mitra_pkl: string | null;
+  nilai_ketarunaan: number | null;
+  predikat_ketarunaan: string | null;
+  avg_rapor: number | null;
+  pelanggaran_poin: number;
+  bk_status: BkkBkClearanceStatus;
+  has_career_counseling: boolean;
+  readiness_score: number;
+  tier: BkkReadinessTier;
+  recommendation_note: string;
+}
+
+export interface BkkHolisticAnalyticsResponse {
+  meta: {
+    tahun_pelajaran: string;
+    target_tingkat: number;
+    total_candidates: number;
+  };
+  summary: {
+    TIER_A: number;
+    TIER_B: number;
+    TIER_C: number;
+    bk_pendampingan: number;
+    career_counseled: number;
+    avg_readiness_score: number | null;
+  };
+  funnel: {
+    terkirim: number;
+    seleksi: number;
+    interview: number;
+    diterima: number;
+    ditolak: number;
+    total: number;
+    acceptance_rate_pct: number | null;
+  };
+  bmw: {
+    bekerja: number;
+    kuliah: number;
+    wirausaha: number;
+    belum: number;
+    total: number;
+    absorbed_pct: number | null;
+    by_jurusan: Array<{
+      jurusan_id: string;
+      jurusan_nama: string;
+      bekerja: number;
+      kuliah: number;
+      wirausaha: number;
+      belum: number;
+      total: number;
+      absorbed_pct: number;
+    }>;
+  };
+  jurusan_options: Array<{ id: string; nama: string }>;
+  talent_pool: BkkTalentPoolItem[];
+}
+
 export const dashboardHolisticApi = {
   getStudentHolistic: async (params: {
     scope: HolisticScope;
@@ -219,6 +290,13 @@ export const dashboardHolisticApi = {
     jurusan_id?: string;
   }): Promise<{ success: boolean; data: TeacherHolisticAnalyticsResponse }> => {
     const res = await api.get('/dashboard/analytics/teacher-holistic', { params });
+    return res.data;
+  },
+
+  getBkkHolistic: async (params?: {
+    jurusan_id?: string;
+  }): Promise<{ success: boolean; data: BkkHolisticAnalyticsResponse }> => {
+    const res = await api.get('/dashboard/analytics/bkk-holistic', { params });
     return res.data;
   },
 };
