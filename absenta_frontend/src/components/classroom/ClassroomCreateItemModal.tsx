@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Link2, Paperclip, Plus, Send, Trash2, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   classroomApi,
@@ -9,28 +9,42 @@ import {
 } from '@/api/classroom.api';
 import { cn } from '@/lib/utils';
 
+export interface ClassroomPerangkatOption {
+  id: string;
+  judul: string;
+  jenis: string;
+  file_url: string;
+  fase?: string | null;
+}
+
 export interface ClassroomCreateItemModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultKelasId: string;
+  defaultTingkat?: number | null;
   mapelId: string;
   mapelNama: string;
   parallelCourses: ClassroomCourseCard[];
+  perangkatAjarList?: ClassroomPerangkatOption[];
 }
 
 export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> = ({
   isOpen,
   onClose,
   defaultKelasId,
+  defaultTingkat = null,
   mapelId,
   mapelNama,
   parallelCourses,
+  perangkatAjarList = [],
 }) => {
   const queryClient = useQueryClient();
   const [tipe, setTipe] = useState<'TUGAS' | 'MATERI' | 'PENGUMUMAN'>('TUGAS');
   const [judul, setJudul] = useState('');
   const [deskripsi, setDeskripsi] = useState('');
   const [selectedKelasIds, setSelectedKelasIds] = useState<string[]>([defaultKelasId]);
+  const [showAllGrades, setShowAllGrades] = useState(false);
+  const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
   const [sumatifSlot, setSumatifSlot] = useState<string>('');
@@ -38,6 +52,26 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [linkTitle, setLinkTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [uploading, setUploading] = useState(false);
+
+  const sameGradeCourses = defaultTingkat != null
+    ? parallelCourses.filter((c) => c.tingkat === defaultTingkat || c.kelas_id === defaultKelasId)
+    : parallelCourses;
+  const visibleParallelCourses = showAllGrades ? parallelCourses : sameGradeCourses;
+  const hasOtherGrades = parallelCourses.length > sameGradeCourses.length;
+
+  const handleSelectPerangkat = (perangkatId: string) => {
+    setSelectedPerangkatId(perangkatId);
+    if (!perangkatId) return;
+    const found = perangkatAjarList.find((p) => p.id === perangkatId);
+    if (!found) return;
+    setJudul((curr) => (curr.trim() ? curr : found.judul));
+    if (found.file_url) {
+      setLampiran((prev) => {
+        if (prev.some((a) => a.url === found.file_url)) return prev;
+        return [...prev, { nama: `${found.judul} (${found.jenis})`, url: found.file_url, tipe: 'PERANGKAT_AJAR' }];
+      });
+    }
+  };
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -48,6 +82,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         judul: judul.trim(),
         deskripsi: deskripsi.trim() || undefined,
         lampiran,
+        perangkat_ajar_id: selectedPerangkatId || null,
         tenggat_waktu: tipe === 'TUGAS' && tenggat ? new Date(tenggat).toISOString() : null,
         skor_maksimal: Number(skorMaks) || 100,
         target_sumatif_slot: sumatifSlot ? Number(sumatifSlot) : null,
@@ -141,14 +176,25 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
           ))}
         </div>
 
-        {/* Multi-Kelas Broadcast */}
-        {parallelCourses.length > 1 && (
+        {/* Multi-Kelas Broadcast (default difilter ke tingkat yang sama agar tidak salah kirim) */}
+        {visibleParallelCourses.length > 1 && (
           <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
-              Sebar ke Kelas Paralel ({selectedKelasIds.length} dipilih):
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
+                Sebar ke Kelas Paralel{defaultTingkat != null && !showAllGrades ? ` Tingkat ${defaultTingkat}` : ''} ({selectedKelasIds.length} dipilih):
+              </label>
+              {hasOtherGrades && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllGrades((v) => !v)}
+                  className="text-[10.5px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                >
+                  {showAllGrades ? `Hanya Tingkat ${defaultTingkat}` : 'Tampilkan semua tingkat'}
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {parallelCourses.map((c) => {
+              {visibleParallelCourses.map((c) => {
                 const active = selectedKelasIds.includes(c.kelas_id);
                 return (
                   <button
@@ -167,6 +213,28 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Integrasi 1-Klik Perangkat Ajar (Opsional) */}
+        {tipe !== 'PENGUMUMAN' && perangkatAjarList.length > 0 && (
+          <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-1">
+            <label className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" />
+              Ambil dari Perangkat Ajar (Opsional — otomatis isi judul &amp; lampirkan file)
+            </label>
+            <select
+              value={selectedPerangkatId}
+              onChange={(e) => handleSelectPerangkat(e.target.value)}
+              className="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
+            >
+              <option value="">— Ketik manual / tidak ditautkan —</option>
+              {perangkatAjarList.map((pa) => (
+                <option key={pa.id} value={pa.id}>
+                  [{pa.jenis}] {pa.judul}{pa.fase ? ` (Fase ${pa.fase})` : ''}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 

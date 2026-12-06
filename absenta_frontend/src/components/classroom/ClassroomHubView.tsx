@@ -793,9 +793,15 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
           isOpen={createOpen}
           onClose={() => setCreateOpen(false)}
           defaultKelasId={stream.course.kelas_id}
+          defaultTingkat={
+            courses.find(
+              (c) => c.kelas_id === stream.course.kelas_id && c.mapel_id === stream.course.mapel_id
+            )?.tingkat ?? null
+          }
           mapelId={stream.course.mapel_id}
           mapelNama={stream.course.nama_mapel}
           parallelCourses={parallelCourses}
+          perangkatAjarList={stream.perangkat_ajar}
         />
       )}
       {isGuru && (

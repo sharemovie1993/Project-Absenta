@@ -9,6 +9,7 @@ export interface ClassroomAttachment {
 export interface ClassroomCourseCard {
   kelas_id: string;
   nama_kelas: string;
+  tingkat?: number | null;
   mapel_id: string;
   nama_mapel: string;
   kode_mapel: string | null;
@@ -177,6 +178,7 @@ export const classroomApi = {
     judul: string;
     deskripsi?: string;
     lampiran?: ClassroomAttachment[];
+    perangkat_ajar_id?: string | null;
     tenggat_waktu?: string | null;
     izinkan_terlambat?: boolean;
     skor_maksimal?: number;

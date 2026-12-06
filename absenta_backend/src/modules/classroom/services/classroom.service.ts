@@ -165,6 +165,7 @@ export class ClassroomService {
         SELECT DISTINCT
           jk.kelas_id,
           k.nama_kelas,
+          k.tingkat,
           jk.mapel_id,
           m.nama_mapel,
           m.kode_mapel
@@ -210,6 +211,7 @@ export class ClassroomService {
         return {
           kelas_id: kId,
           nama_kelas: String(r.nama_kelas),
+          tingkat: r.tingkat != null ? Number(r.tingkat) : null,
           mapel_id: mId,
           nama_mapel: String(r.nama_mapel),
           kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
@@ -504,6 +506,7 @@ export class ClassroomService {
       judul: string;
       deskripsi?: string;
       lampiran?: ClassroomAttachment[];
+      perangkat_ajar_id?: string | null;
       tenggat_waktu?: string | null;
       izinkan_terlambat?: boolean;
       skor_maksimal?: number;
@@ -550,6 +553,7 @@ export class ClassroomService {
             judul: judul.slice(0, 200),
             deskripsi: payload.deskripsi ? String(payload.deskripsi).trim() : null,
             lampiran_json: lampiran.length > 0 ? (lampiran as any) : undefined,
+            perangkat_ajar_id: payload.perangkat_ajar_id || null,
             tenggat_waktu: tenggat && !Number.isNaN(tenggat.getTime()) ? tenggat : null,
             izinkan_terlambat: payload.izinkan_terlambat !== false,
             skor_maksimal: Math.max(10, Math.min(1000, Number(payload.skor_maksimal) || 100)),
