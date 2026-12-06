@@ -83,6 +83,7 @@ export default async function attendanceStagingRoutes(fastify: any) {
       const data = await KbmManualBackfillService.getBackfillProgress(tenantId, actor, {
         start_date: q.start_date || undefined,
         end_date: q.end_date || undefined,
+        mine_only: String(q.mine_only || '').toLowerCase() === 'true',
       });
       return reply.send({ success: true, data });
     } catch (err: any) {

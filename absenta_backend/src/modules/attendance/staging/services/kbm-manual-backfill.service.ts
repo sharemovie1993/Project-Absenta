@@ -833,7 +833,7 @@ export class KbmManualBackfillService {
   static async getBackfillProgress(
     tenantId: string,
     user: any,
-    params: { start_date?: string; end_date?: string } = {}
+    params: { start_date?: string; end_date?: string; mine_only?: boolean } = {}
   ) {
     const tenantTz = await getTenantTimezone(tenantId);
     const todayLocal = getTenantNowParts(tenantTz).dateStr;
@@ -867,7 +867,7 @@ export class KbmManualBackfillService {
       }),
     ]);
 
-    const isPrivileged = isPrivilegedBackfillRole(user);
+    const isPrivileged = !params.mine_only && isPrivilegedBackfillRole(user);
     const actorGuruId = await resolveActorGuruId(tenantId, user);
 
     if (!activeTp || !activeSem || (!isPrivileged && !actorGuruId)) {

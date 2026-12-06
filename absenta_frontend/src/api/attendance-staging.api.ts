@@ -281,6 +281,7 @@ export const attendanceStagingApi = {
   getKbmBackfillProgress: async (params?: {
     start_date?: string;
     end_date?: string;
+    mine_only?: boolean;
   }): Promise<{
     success: boolean;
     data: KbmBackfillProgressResponse;

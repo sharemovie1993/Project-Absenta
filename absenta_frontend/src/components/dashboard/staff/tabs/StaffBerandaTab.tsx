@@ -47,6 +47,7 @@ import { getMyActionHub } from '../../../../api/dashboard.api';
 import type { TimelineItem } from './StaffKbmAbsenTab';
 import type { KbmOperationalPeriodSummary } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
 import { GlobalSchoolPhaseBanner } from '@/components/dashboard/shared/kbm/GlobalSchoolPhaseBanner';
+import { TeacherDynamicPhaseCanvas } from '../components/TeacherDynamicPhaseCanvas';
 import { StaffWeeklyScheduleWidget } from '../../widgets/StaffWeeklyScheduleWidget';
 import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
@@ -988,11 +989,18 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   onOpenJournal={handleOpenJournal}
                 />
 
-                {/* View Jadwal Mingguan & Beban Mengajar Luas (Responsif Mobile HP & Desktop) */}
+                {/* Dynamic Phase & Action Canvas (Menggantikan Matriks Jadwal Statis — Jadwal tetap ada di tab Jadwal Mengajar) */}
                 <div className="space-y-4 pt-2">
-                  <StaffWeeklyScheduleWidget
-                    guruId={guruId}
+                  <TeacherDynamicPhaseCanvas
+                    guruId={effectiveGuruId}
                     guruNama={guruNama}
+                    unfilledJournalsCount={unfilledJournalsCount}
+                    remedialCount={remedialCount}
+                    rejectedPerangkatCount={rejectedPerangkatCount}
+                    pengawasCbtActiveCount={pengawasCbtActiveCount}
+                    isWaliKelas={isWaliKelas}
+                    waliKelasNama={waliKelasNama}
+                    onSelectSubtab={(subtab) => handleSubTabChange(subtab as any)}
                   />
 
                   {/* Klasemen & Poin Kinerja Guru (Ditempatkan di Area Analisis Kinerja Bawah) */}
