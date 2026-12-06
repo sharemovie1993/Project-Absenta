@@ -453,6 +453,11 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
           currentSubtabTitle: 'Beranda Pendidik',
           currentSubtabIcon: LayoutDashboard,
         };
+      case 'classroom':
+        return {
+          currentSubtabTitle: 'Classroom',
+          currentSubtabIcon: GraduationCap,
+        };
       case 'jadwal':
         return {
           currentSubtabTitle: 'Jadwal Mengajar Guru',
@@ -589,9 +594,9 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     {
       id: 'classroom',
       label: 'Classroom',
-      shortLabel: 'Classroom',
       icon: GraduationCap,
-      category: 'pembelajaran',
+      iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+      onClick: () => handleSubTabChange('classroom'),
     },
     {
       id: 'jadwal',
@@ -728,9 +733,9 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     {
       id: 'classroom',
       label: 'Classroom',
-      shortLabel: 'Classroom',
       icon: GraduationCap,
-      category: 'pembelajaran',
+      iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+      onClick: () => handleSubTabChange('classroom'),
     },
     {
       id: 'jadwal',

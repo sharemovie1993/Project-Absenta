@@ -97,7 +97,7 @@ export function checkScopeMatchesUrlTab(scope: string, currentTab: string): bool
     case 'kepsek':
       return currentTab === 'ringkasan' || currentTab === 'kepsek';
     case 'siswa':
-      return !currentTab || ['ringkasan', 'pkl', 'cbt', 'portal', 'kehadiran', 'catatan', 'berkas', 'profil', 'siswa'].includes(currentTab);
+      return !currentTab || ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'presensi-kelas', 'pkl', 'cbt', 'portal', 'kehadiran', 'catatan', 'berkas', 'koperasi', 'profil', 'siswa'].includes(currentTab);
     default:
       return true;
   }

@@ -475,6 +475,7 @@ export const SiswaDashboard: React.FC = () => {
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
       case 'ringkasan': return 'Pusat Kendali';
+      case 'classroom': return 'Classroom';
       case 'presensi-kelas': return 'Presensi Kelas (Petugas)';
       case 'jadwal': return 'Jadwal Pelajaran';
       case 'ekskul': return 'Ekstrakurikuler Saya';

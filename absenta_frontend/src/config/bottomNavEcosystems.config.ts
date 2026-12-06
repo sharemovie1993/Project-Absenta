@@ -1801,9 +1801,10 @@ export function getSiswaTabs(
       icon: LayoutGrid,
       targetPath: '/dashboard?tab=ringkasan',
       badge: pendingBadgeCount > 0 ? String(pendingBadgeCount) : undefined,
-      isActive: (p, t) => Boolean(t && ['cbt', 'pkl', 'catatan', 'berkas', 'koperasi'].includes(t)),
+      isActive: (p, t) => Boolean(t && ['classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'presensi-kelas', 'cbt', 'pkl', 'catatan', 'berkas', 'koperasi'].includes(t)),
       children: [
         { id: 'ringkasan', label: 'Ringkasan Beranda', icon: Home, targetPath: '/dashboard?tab=ringkasan', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400', category: 'operasional' },
+        { id: 'classroom', label: 'Classroom', icon: GraduationCap, targetPath: '/dashboard?tab=classroom', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400', category: 'akademik' },
         { id: 'kehadiran', label: 'Presensi & Kehadiran', icon: CheckCircle2, targetPath: '/dashboard?tab=kehadiran', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400', category: 'operasional' },
         { id: 'cbt', label: 'Ujian CBT Online', icon: Laptop, targetPath: '/dashboard?tab=cbt', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400', category: 'akademik' },
         { id: 'catatan', label: 'Catatan BK & Disiplin', icon: FileText, targetPath: '/dashboard?tab=catatan', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400', category: 'operasional' },

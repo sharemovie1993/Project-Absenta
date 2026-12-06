@@ -181,6 +181,15 @@ export const BottomNavigation: React.FC = React.memo(() => {
       // Untuk Layer 1 Guru/Portal: Tambahkan juga pintasan KBM operasional agar komprehensif
       if (activeEcosystem === 'portal') {
         const kbmOps: UniversalSubtabItem[] = [
+          {
+            id: 'classroom',
+            label: 'Classroom (Ruang Kelas)',
+            shortLabel: 'Classroom',
+            icon: GraduationCap,
+            category: 'operasional',
+            targetPath: '/dashboard?tab=ringkasan&subtab=classroom',
+            color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+          },
           { id: 'jadwal', label: 'Jadwal Mengajar', shortLabel: 'Jadwal', icon: Calendar, category: 'operasional', targetPath: '/dashboard?tab=ringkasan&subtab=jadwal' },
           { id: 'manual_presensi', label: 'Presensi KBM Harian', shortLabel: 'Presensi', icon: CheckCircle2, category: 'operasional', targetPath: '/dashboard?tab=manual_presensi' },
           { id: 'jurnal', label: 'Jurnal Mengajar Guru', shortLabel: 'Jurnal', icon: FileText, category: 'operasional', targetPath: '/kurikulum/jurnal' },
@@ -449,6 +458,8 @@ export const BottomNavigation: React.FC = React.memo(() => {
               ? 'jadwal'
               : currentTab === 'manual_presensi'
               ? 'manual_presensi'
+              : currentTab === 'classroom'
+              ? 'classroom'
               : activeEcosystem === 'kaprog'
               ? 'beranda'
               : 'ringkasan')
