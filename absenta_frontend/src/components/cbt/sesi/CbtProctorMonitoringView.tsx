@@ -43,6 +43,7 @@ import { DigitalSignaturePadModal } from '@/components/ui/DigitalSignaturePadMod
 import useConfirm from '@/hooks/useConfirm';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { formatLocalTimeFromISO, getServerNowMs, isSameLocalDay } from '@/utils/attendance/time';
 
 export interface ParsedSessionInfo {
@@ -897,7 +898,10 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     }
   };
 
+  const { isGerbangEnabled } = useGerbangEnabled();
+
   const renderKehadiranBadge = (row: CbtPesertaUjian) => {
+    if (!isGerbangEnabled) return null;
     const k = row.kehadiran_hari_ini;
     if (!k) return null;
     const tapJam = k.waktu_tap ? formatLocalTimeFromISO(k.waktu_tap) : '';

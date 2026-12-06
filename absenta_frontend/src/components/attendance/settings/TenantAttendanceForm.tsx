@@ -47,6 +47,7 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
     toleransi_kbm_guru_inval_menit: 10,
 
     // Operasional
+    gerbang_enabled: true,
     hari_sekolah: ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'],
     allow_manual_hadir_gate: false,
     allow_attendance_staging_backfill: false
@@ -72,6 +73,7 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
         toleransi_keterlambatan_guru_menit: tenant.toleransi_keterlambatan_guru_menit ?? 5,
         toleransi_kbm_guru_inval_menit: tenant.toleransi_kbm_guru_inval_menit ?? 10,
 
+        gerbang_enabled: tenant.gerbang_enabled !== false,
         hari_sekolah: tenant.hari_sekolah || ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'],
         allow_manual_hadir_gate: !!tenant.allow_manual_hadir_gate,
         allow_attendance_staging_backfill: !!tenant.allow_attendance_staging_backfill
@@ -131,6 +133,7 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
         toleransi_keterlambatan_guru_menit: Number(formData.toleransi_keterlambatan_guru_menit),
         toleransi_kbm_guru_inval_menit: Number(formData.toleransi_kbm_guru_inval_menit),
 
+        gerbang_enabled: formData.gerbang_enabled,
         hari_sekolah: formData.hari_sekolah,
         allow_manual_hadir_gate: formData.allow_manual_hadir_gate,
         allow_attendance_staging_backfill: formData.allow_attendance_staging_backfill
@@ -202,6 +205,52 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
             </span>
           </div>
         )}
+
+        {/* ── MASTER TOGGLE ENGINE ABSENSI GERBANG ── */}
+        <div
+          className={`flex items-start justify-between gap-4 p-4 sm:p-5 rounded-2xl border shadow-xs transition-colors ${
+            formData.gerbang_enabled
+              ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200/90 dark:border-emerald-900/60'
+              : 'bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <div className="flex items-start gap-3 pr-2">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                formData.gerbang_enabled
+                  ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <ShieldCheck size={20} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Label htmlFor="gerbang-enabled-field" className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 cursor-pointer">
+                  Aktifkan Engine Absensi Gerbang (RFID / QR / Face Scan Gerbang)
+                </Label>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    formData.gerbang_enabled
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                  }`}
+                >
+                  {formData.gerbang_enabled ? 'GERBANG AKTIF' : 'GERBANG NONAKTIF (KHUSUS KBM/KELAS)'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                Nonaktifkan jika sekolah belum memasang alat scan di gerbang. Saat nonaktif, tombol <strong>Belum Hadir Gerbang</strong> di Petugas Kelas, baris <strong>Gerbang</strong> di Rekap Kehadiran, status gerbang di <strong>Dashboard Siswa/Orang Tua/Guru/CBT</strong>, serta metrik gerbang di <strong>Laporan Eksekutif WA</strong> otomatis disembunyikan.
+              </p>
+            </div>
+          </div>
+          <Switch
+            id="gerbang-enabled-field"
+            disabled={readOnly}
+            checked={formData.gerbang_enabled}
+            onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, gerbang_enabled: checked }))}
+          />
+        </div>
 
         {/* ── QUICK TOGGLE GUARD EVENT RESMI (ATAS HALAMAN, AUTO-SAVE) ── */}
         <div className="flex items-start justify-between gap-4 p-4 sm:p-5 bg-amber-50/70 dark:bg-amber-950/25 rounded-2xl border border-amber-200/90 dark:border-amber-900/60 shadow-xs">

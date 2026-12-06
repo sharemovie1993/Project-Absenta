@@ -36,11 +36,11 @@ export async function runAttendanceAutoCloseCycle(): Promise<void> {
     }
   }
 
-  // 2. Cari SesiGerbang yang belum ditutup (biasanya di akhir hari)
-  // SesiGerbang biasanya ditutup jika sudah lewat jam operasional gerbang (misal 18:00)
+  // 2. Cari SesiGerbang yang belum ditutup (hanya untuk tenant yang mengaktifkan Engine Gerbang)
   const hangingGates = await prisma.sesiGerbang.findMany({
     where: {
-      status: { in: ['OPEN', 'BERLANGSUNG'] }
+      status: { in: ['OPEN', 'BERLANGSUNG'] },
+      Tenant: { gerbang_enabled: true },
     }
   });
 

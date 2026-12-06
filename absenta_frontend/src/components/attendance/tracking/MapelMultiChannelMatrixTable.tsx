@@ -14,6 +14,7 @@ import {
   Maximize2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { Badge } from '@/components/ui';
 
 export interface MapelMatrixItem {
@@ -89,6 +90,7 @@ export const MapelMultiChannelMatrixTable: React.FC<MapelMultiChannelMatrixTable
   isModal = false,
   className,
 }) => {
+  const { isGerbangEnabled } = useGerbangEnabled();
   const mapelList = matrixData?.mapel_list || [];
   const records = matrixData?.records || [];
   const summaryPerMapel = matrixData?.summary_per_mapel || {};
@@ -331,6 +333,8 @@ export const MapelMultiChannelMatrixTable: React.FC<MapelMultiChannelMatrixTable
             {/* ── TBODY ── */}
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-[11px]">
               {/* ── KATEGORI 1: GERBANG SEKOLAH ── */}
+              {isGerbangEnabled && (
+                <>
               <tr className="bg-indigo-50/30 dark:bg-indigo-950/20 font-bold text-[10px] text-indigo-700 dark:text-indigo-300">
                 <td
                   colSpan={records.length + 2}
@@ -440,6 +444,8 @@ export const MapelMultiChannelMatrixTable: React.FC<MapelMultiChannelMatrixTable
                   {records.filter((r) => r.gerbang?.pulang_waktu).length} Tap
                 </td>
               </tr>
+                </>
+              )}
 
               {/* ── KATEGORI 2: PEMBIASAAN PAGI ── */}
               <tr className="bg-emerald-50/30 dark:bg-emerald-950/20 font-bold text-[10px] text-emerald-700 dark:text-emerald-300">

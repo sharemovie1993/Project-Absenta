@@ -78,6 +78,7 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
 }) => {
   // Hook SSOT Kop Surat Dinas & Sekolah
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
+  const isGerbangEnabled = (tenantInfo as any)?.gerbang_enabled !== false;
   const rawKepsekNama =
     (rawSekolah as any)?.kepala_sekolah ||
     (rawSekolah as any)?.nama_kepala_sekolah ||
@@ -228,6 +229,8 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
             </thead>
             <tbody>
               {/* ── KATEGORI 1: GERBANG ── */}
+              {isGerbangEnabled && (
+                <>
               <tr className="bg-slate-50/90 print:bg-slate-100 font-bold">
                 <td
                   colSpan={records.length + 2}
@@ -301,6 +304,8 @@ export const TrackingSiswaDocumentSheet: React.FC<TrackingSiswaDocumentSheetProp
                   {channelSummary?.gerbang?.total_tap_gantung ?? 0} Gantung
                 </td>
               </tr>
+                </>
+              )}
 
               {/* ── KATEGORI 2: PEMBIASAAN ── */}
               <tr className="bg-slate-50/90 print:bg-slate-100 font-bold">

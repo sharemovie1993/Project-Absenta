@@ -14,6 +14,7 @@ model Tenant {
   absensi_mode AbsensiMode @default(MULTI_SESI)
 
   // Konfigurasi Absensi Siswa (Gerbang)
+  gerbang_enabled               Boolean @default(true) // Master toggle: aktif/nonaktifkan seluruh engine absensi gerbang
   jam_masuk_default             String @default("07:00") // Format HH:mm
   jam_pulang_default            String @default("14:00") // Format HH:mm
   toleransi_keterlambatan_menit Int    @default(15) // Durasi toleransi siswa gerbang dalam menit

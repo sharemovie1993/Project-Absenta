@@ -19,6 +19,7 @@ import {
   PlayCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { UniversalKbmCard } from '@/components/dashboard/shared/kbm/UniversalKbmCard';
 import {
   KbmOperationalNoticeBanner,
@@ -89,6 +90,7 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
   onNavigateTab,
 }) => {
   const navigate = useNavigate();
+  const { isGerbangEnabled } = useGerbangEnabled();
   const { activeEvent, eventName } = useCbtOperationMode();
   const topStudents = kelasLeaderboardStudents?.slice(0, 3) || [];
 
@@ -223,8 +225,8 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </div>
           )}
         </div>
-      ) : (
-        /* STATUS PRESENSI SEKOLAH HARI INI */
+      ) : isGerbangEnabled ? (
+        /* STATUS PRESENSI SEKOLAH HARI INI (GERBANG AKTIF) */
         <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-blue-600/10 dark:from-slate-900 dark:via-blue-950/30 dark:to-slate-900 border border-blue-500/20 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           <div className="space-y-3 max-w-2xl min-w-0">
             <div className="space-y-1">
@@ -266,6 +268,30 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
               className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
             >
               <span>Rincian Absen</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* RINGKASAN PRESENSI KELAS (MODE TANPA GERBANG) */
+        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-indigo-600/10 via-blue-600/5 to-emerald-600/10 dark:from-slate-900 dark:via-indigo-950/30 dark:to-slate-900 border border-indigo-500/20 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+          <div className="space-y-2 max-w-2xl min-w-0">
+            <span className="inline-block px-3 py-1 rounded-full text-[10px] font-black tracking-wider bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
+              PRESENSI KBM &amp; KEDISIPLINAN • {todayFormattedDate}
+            </span>
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              Skor Kedisiplinan: <span className="text-emerald-600 dark:text-emerald-400">{currentDisciplineScore}/100</span>
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Kehadiran tercatat melalui presensi kelas &amp; KBM harian bersama guru mata pelajaran.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={onOpenKehadiranModal}
+              className="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-black text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700/80 transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Rincian Presensi</span>
               <ChevronRight size={14} />
             </button>
           </div>

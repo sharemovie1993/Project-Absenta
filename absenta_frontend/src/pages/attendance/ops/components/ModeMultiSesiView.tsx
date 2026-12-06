@@ -5,6 +5,7 @@ import { SessionManagerModule } from './SessionManagerModule';
 import { useGerbangAttendanceData } from '../../../../hooks/attendance/useGerbangAttendanceData';
 import { dropdownApi, type DropdownOption } from '../../../../api/dropdown.api';
 import { useTenant } from '../../../../hooks/useTenant';
+import { useGerbangEnabled } from '../../../../hooks/useGerbangEnabled';
 import { useAuthStore } from '../../../../store/authStore';
 import { useCapabilities } from '../../../../hooks/useCapabilities';
 import { useSocket } from '../../../../hooks/useSocket';
@@ -138,6 +139,7 @@ export default React.memo(function ModeMultiSesiView({
 
   const today = toLocalDate();
   const { isAdmin, isGateOfficer, isHomeroomTeacher, isOperator, can } = useCapabilities();
+  const { isGerbangEnabled } = useGerbangEnabled();
   const isGerbangPos = isGateOfficer || can('attendance.gate.tap.entry');
   const isWaliKelasPos = isHomeroomTeacher || !!user?.guru_profile?.wali_kelas_di;
 
@@ -199,6 +201,10 @@ export default React.memo(function ModeMultiSesiView({
   }, [isConnected, tenantId, subscribe, unsubscribe, emit, refreshStats, fetchNotPresent]);
 
   useEffect(() => {
+    if (!isGerbangEnabled) {
+      setActiveTab('sesi');
+      return;
+    }
     if (urlTabParam) {
       if (urlTabParam === 'gerbang') {
         setActiveTab('gerbang');
@@ -214,9 +220,12 @@ export default React.memo(function ModeMultiSesiView({
     } else if (!canAccessInput && activeTab === 'gerbang') {
       if (canAccessSesi) setActiveTab('sesi');
     }
-  }, [urlTabParam, isWaliKelasPos, isPetugasSiswa, canAccessInput, canAccessSesi]);
+  }, [urlTabParam, isWaliKelasPos, isPetugasSiswa, canAccessInput, canAccessSesi, isGerbangEnabled]);
 
   const tabOptions = useMemo((): TabOption[] => {
+    if (!isGerbangEnabled) {
+      return [{ id: 'sesi', label: 'Manajemen Sesi', icon: Activity }];
+    }
     // 🔵 1. Jika secara eksplisit dipanggil dari menu "Absensi Kelas" Guru (?tab=sesi) atau redirect dari ?tab=manual
     if (urlTabParam === 'sesi' || urlTabParam === 'manual') {
       const opts: TabOption[] = [];
@@ -243,7 +252,7 @@ export default React.memo(function ModeMultiSesiView({
       opts.push({ id: 'sesi', label: 'Manajemen Sesi', icon: Activity });
     }
     return opts;
-  }, [urlTabParam, isPetugasSiswa, canAccessInput, canAccessSesi]);
+  }, [urlTabParam, isPetugasSiswa, canAccessInput, canAccessSesi, isGerbangEnabled]);
 
   const handleTabChange = useCallback((id: string) => {
     setActiveTab(id as TabType);

@@ -4,8 +4,28 @@ import { requireCapability } from '@/middlewares/requireCapability';
 import { elevatedScopeMiddleware } from '@/middlewares/organizationalScope';
 import { RoleName } from '@/constants/enums';
 import { determineDataScope } from '@/middlewares/dataScope';
+import { prisma } from '@/utils/prisma';
 
 export async function gerbangRoutes(fastify: any) {
+  // Master Guard: Tolak operasi tulis/tap gerbang jika Engine Absensi Gerbang dinonaktifkan pada Pengaturan Absensi
+  fastify.addHook('preHandler', async (request: any, reply: any) => {
+    const method = String(request.method || '').toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return;
+    const tenantId = request.tenantId || request.user?.tenant_id;
+    if (!tenantId) return;
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { gerbang_enabled: true },
+    });
+    if (tenant && tenant.gerbang_enabled === false) {
+      return reply.status(403).send({
+        success: false,
+        code: 'GERBANG_DISABLED',
+        message: 'Engine Absensi Gerbang sedang dinonaktifkan pada Pengaturan Absensi sekolah.',
+      });
+    }
+  });
+
   fastify.post('/bypass', {
     preHandler: [
       allowBothModes,

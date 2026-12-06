@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { getGerbangStats, getNotPresentStudents } from '../../api/attendanceGerbang.api';
 import { useSocket } from '../useSocket';
+import { useGerbangEnabled } from '../useGerbangEnabled';
 
 interface Params {
   tenantId?: string | null;
@@ -19,6 +20,8 @@ interface MiniStats {
 export function useGerbangAttendanceData({ tenantId, selectedKelasId, tanggal, enabled = true }: Params) {
   const queryClient = useQueryClient();
   const { isConnected, subscribe, unsubscribe, emit } = useSocket();
+  const { isGerbangEnabled } = useGerbangEnabled();
+  const effectiveEnabled = enabled && isGerbangEnabled;
 
   // Query 1: Not Present Students
   const notPresentQuery = useQuery({
@@ -29,7 +32,7 @@ export function useGerbangAttendanceData({ tenantId, selectedKelasId, tanggal, e
       const res = await getNotPresentStudents(params);
       return res.data || [];
     },
-    enabled: enabled && !!tenantId,
+    enabled: effectiveEnabled && !!tenantId,
     staleTime: 15 * 1000,
   });
 
@@ -49,7 +52,7 @@ export function useGerbangAttendanceData({ tenantId, selectedKelasId, tanggal, e
         total_target: isNaN(totalTargetFromStats) ? 0 : totalTargetFromStats,
       } as MiniStats;
     },
-    enabled: enabled && !!tenantId,
+    enabled: effectiveEnabled && !!tenantId,
     staleTime: 15 * 1000,
   });
 

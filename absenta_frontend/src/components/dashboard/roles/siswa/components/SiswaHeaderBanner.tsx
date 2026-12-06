@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import {
   CheckCircle2,
   QrCode,
@@ -42,6 +43,7 @@ export const SiswaHeaderBanner: React.FC<SiswaHeaderBannerProps> = ({
   onOpenPresensiKelas,
 }) => {
   const navigate = useNavigate();
+  const { isGerbangEnabled } = useGerbangEnabled();
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xs">
@@ -131,15 +133,17 @@ export const SiswaHeaderBanner: React.FC<SiswaHeaderBannerProps> = ({
                 <span>Presensi Kelas</span>
               </Button>
 
-              <Button
-                size="sm"
-                onClick={onOpenBelumAbsen}
-                className="h-9 sm:h-10 px-3.5 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white border-none flex items-center gap-1.5 shadow-md shadow-rose-600/20 cursor-pointer"
-                title={`Cek Siswa Belum Absen & Presensi Manual (${currentClassName})`}
-              >
-                <AlertCircle size={15} />
-                <span>Belum Absensi</span>
-              </Button>
+              {isGerbangEnabled && (
+                <Button
+                  size="sm"
+                  onClick={onOpenBelumAbsen}
+                  className="h-9 sm:h-10 px-3.5 rounded-xl text-xs font-extrabold bg-rose-600 hover:bg-rose-700 text-white border-none flex items-center gap-1.5 shadow-md shadow-rose-600/20 cursor-pointer"
+                  title={`Cek Siswa Belum Absen & Presensi Manual (${currentClassName})`}
+                >
+                  <AlertCircle size={15} />
+                  <span>Belum Absensi</span>
+                </Button>
+              )}
 
               <Button
                 size="sm"

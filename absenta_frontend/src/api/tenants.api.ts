@@ -51,6 +51,7 @@ interface Tenant {
   billing_count?: number;
   active_subscriptions?: number;
   total_users?: number;
+  gerbang_enabled?: boolean;
   jam_masuk_default?: string;
   jam_pulang_default?: string;
   toleransi_keterlambatan_menit?: number;
@@ -92,6 +93,7 @@ export interface CreateTenantRequest {
   subscription_start?: string;
   subscription_end?: string;
   max_users?: number;
+  gerbang_enabled?: boolean;
   jam_masuk_default?: string;
   jam_pulang_default?: string;
   toleransi_keterlambatan_menit?: number;
@@ -128,6 +130,7 @@ export interface UpdateTenantRequest {
   subscription_end?: string;
   status?: 'ACTIVE' | 'INACTIVE' | 'SUSPENDED';
   max_users?: number;
+  gerbang_enabled?: boolean;
   jam_masuk_default?: string;
   jam_pulang_default?: string;
   toleransi_keterlambatan_menit?: number;

@@ -55,6 +55,7 @@ export interface UpdateTenantInput {
   custom_domain?: string | null;
   logo_url?: string;
   status?: string;
+  gerbang_enabled?: boolean;
   jam_masuk_default?: string;
   jam_pulang_default?: string;
   toleransi_keterlambatan_menit?: number;
@@ -93,6 +94,7 @@ export interface TenantResponse {
   created_at: Date;
   updated_at: Date;
   total_users: number;
+  gerbang_enabled?: boolean;
   jam_masuk_default?: string;
   jam_pulang_default?: string;
   toleransi_keterlambatan_menit?: number;
@@ -187,6 +189,7 @@ export class TenantService {
       created_at: tenant.created_at,
       updated_at: tenant.updated_at,
       total_users: tenant._count.users,
+      gerbang_enabled: tenant.gerbang_enabled !== false,
       jam_masuk_default: tenant.jam_masuk_default,
       jam_pulang_default: tenant.jam_pulang_default,
       toleransi_keterlambatan_menit: tenant.toleransi_keterlambatan_menit,
@@ -353,6 +356,7 @@ export class TenantService {
       created_at: tenant.created_at,
       updated_at: tenant.updated_at,
       total_users: tenant._count.users,
+      gerbang_enabled: tenant.gerbang_enabled !== false,
       jam_masuk_default: tenant.jam_masuk_default,
       jam_pulang_default: tenant.jam_pulang_default,
       toleransi_keterlambatan_menit: tenant.toleransi_keterlambatan_menit,
@@ -424,6 +428,7 @@ export class TenantService {
       created_at: tenant.created_at,
       updated_at: tenant.updated_at,
       total_users: 0,
+      gerbang_enabled: tenant.gerbang_enabled !== false,
       jam_masuk_default: tenant.jam_masuk_default,
       jam_pulang_default: tenant.jam_pulang_default,
       toleransi_keterlambatan_menit: tenant.toleransi_keterlambatan_menit,
@@ -919,6 +924,7 @@ export class TenantService {
       created_at: tenant.created_at,
       updated_at: tenant.updated_at,
       total_users: tenant._count.users,
+      gerbang_enabled: tenant.gerbang_enabled !== false,
       jam_masuk_default: tenant.jam_masuk_default,
       jam_pulang_default: tenant.jam_pulang_default,
       toleransi_keterlambatan_menit: tenant.toleransi_keterlambatan_menit,
@@ -1025,6 +1031,7 @@ export class TenantService {
       created_at: updated.created_at,
       updated_at: updated.updated_at,
       total_users: updated._count.users,
+      gerbang_enabled: updated.gerbang_enabled !== false,
       jam_masuk_default: updated.jam_masuk_default,
       jam_pulang_default: updated.jam_pulang_default,
       toleransi_keterlambatan_menit: updated.toleransi_keterlambatan_menit,
@@ -1077,6 +1084,7 @@ export class TenantService {
       created_at: updated.created_at,
       updated_at: updated.updated_at,
       total_users: updated._count.users,
+      gerbang_enabled: updated.gerbang_enabled !== false,
       jam_masuk_default: updated.jam_masuk_default,
       jam_pulang_default: updated.jam_pulang_default,
       toleransi_keterlambatan_menit: updated.toleransi_keterlambatan_menit,

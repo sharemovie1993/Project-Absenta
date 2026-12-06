@@ -40,6 +40,11 @@ export class KepsekBriefingCollector implements IBriefingCollector {
     _targetEntityId?: string
   ): Promise<UniversalBriefingData> {
     const tz = await getTenantTimezone(tenantId);
+    const tenantGateRow = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { gerbang_enabled: true },
+    });
+    const isGerbangEnabled = tenantGateRow?.gerbang_enabled !== false;
 
     // Tentukan tanggal YYYY-MM-DD
     let dateStr = tanggal;
@@ -354,14 +359,18 @@ export class KepsekBriefingCollector implements IBriefingCollector {
         status: persentaseJurnal >= 90 ? 'success' : 'warning',
         icon: 'BookOpen',
       },
-      {
-        id: 'kedisiplinan_gerbang',
-        label: 'Kedisiplinan Gerbang',
-        value: `${siswaTerlambat} Siswa`,
-        sub: siswaTerlambat === 0 ? 'Semua Tepat Waktu' : 'Terlambat Masuk Gerbang',
-        status: siswaTerlambat <= 5 ? 'success' : 'warning',
-        icon: 'Clock',
-      },
+      ...(isGerbangEnabled
+        ? [
+            {
+              id: 'kedisiplinan_gerbang',
+              label: 'Kedisiplinan Gerbang',
+              value: `${siswaTerlambat} Siswa`,
+              sub: siswaTerlambat === 0 ? 'Semua Tepat Waktu' : 'Terlambat Masuk Gerbang',
+              status: (siswaTerlambat <= 5 ? 'success' : 'warning') as 'success' | 'warning',
+              icon: 'Clock',
+            },
+          ]
+        : []),
     ];
 
     if (totalSiswaPklAktif > 0) {
@@ -390,10 +399,12 @@ export class KepsekBriefingCollector implements IBriefingCollector {
       highlights.push(`Radar Peringatan Dini: Terdeteksi ${consecutiveAlpaItems.length} siswa alpa berturut-turut yang butuh penanganan segera.`);
     }
 
-    if (siswaTerlambat > 0) {
-      highlights.push(`Ketertiban Gerbang: ${siswaTerlambat} siswa tiba terlambat di gerbang dan telah ditertibkan.`);
-    } else {
-      highlights.push('Ketertiban gerbang optimal: 0 siswa terlambat hari ini.');
+    if (isGerbangEnabled) {
+      if (siswaTerlambat > 0) {
+        highlights.push(`Ketertiban Gerbang: ${siswaTerlambat} siswa tiba terlambat di gerbang dan telah ditertibkan.`);
+      } else {
+        highlights.push('Ketertiban gerbang optimal: 0 siswa terlambat hari ini.');
+      }
     }
 
     if (rombelSempurna.length > 0) {
@@ -457,12 +468,14 @@ export class KepsekBriefingCollector implements IBriefingCollector {
       title: 'Divisi Kesiswaan & Kedisiplinan Siswa',
       category: 'Kesiswaan',
       badge: persentaseSiswa >= 95 ? 'Optimal' : 'Perlu Perhatian',
-      summary: `Presensi siswa hari ini ${persentaseSiswa}% (${siswaTerlambat} terlambat gerbang, ${siswaIzinKeluar} izin keluar). Rentang 7 hari terakhir tercatat ${pelanggaranMingguIni} pelanggaran.`,
+      summary: isGerbangEnabled
+        ? `Presensi siswa hari ini ${persentaseSiswa}% (${siswaTerlambat} terlambat gerbang, ${siswaIzinKeluar} izin keluar). Rentang 7 hari terakhir tercatat ${pelanggaranMingguIni} pelanggaran.`
+        : `Presensi siswa hari ini ${persentaseSiswa}% (${siswaIzinKeluar} izin keluar). Rentang 7 hari terakhir tercatat ${pelanggaranMingguIni} pelanggaran.`,
       todayStats: [
         { label: 'Siswa Hadir Hari Ini', value: siswaHadir },
         { label: 'Sakit / Izin Hari Ini', value: siswaSakit + siswaIzin },
         { label: 'Alpa Hari Ini', value: siswaAlpa },
-        { label: 'Terlambat Gerbang', value: siswaTerlambat },
+        ...(isGerbangEnabled ? [{ label: 'Terlambat Gerbang', value: siswaTerlambat }] : []),
         { label: 'Izin Keluar Piket', value: siswaIzinKeluar },
       ],
       rangeStats: [

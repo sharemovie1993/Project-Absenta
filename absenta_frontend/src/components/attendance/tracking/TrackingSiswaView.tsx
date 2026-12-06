@@ -36,6 +36,7 @@ import { dropdownApi } from '@/api/dropdown.api';
 import { getTrackingHarianSiswa, getRekapBulananSiswa } from '@/api/attendanceGerbang.api';
 import { siswaApi } from '@/api/academic.api';
 import { toLocalDate, toLocalMonth } from '@/utils/attendance/time';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { cn } from '@/lib/utils';
 import { isModuleUnlocked } from '@/utils/subscriptionUtils';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
@@ -166,6 +167,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
 
   const { user, subscription } = useAuthStore();
   const { can } = useCapabilities();
+  const { isGerbangEnabled } = useGerbangEnabled();
 
   const isSiswaRole = user?.role === 'SISWA';
   const mySiswaId = (user as any)?.siswa_id || (isSiswaRole ? user?.id : '');
@@ -444,9 +446,13 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
         </div>
       </div>
 
-      {/* ── 3. SINGLE-ROW ANALYTICS CARD (GRID 4-KOLOM RESPONSIVE ZERO-CLIPPING) ── */}
-      <div className="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs grid grid-cols-4 divide-x divide-slate-100 dark:divide-slate-800">
+      {/* ── 3. SINGLE-ROW ANALYTICS CARD (RESPONSIVE 3/4-KOLOM SESUAI TOGGLE GERBANG) ── */}
+      <div className={cn(
+        'p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs grid divide-x divide-slate-100 dark:divide-slate-800',
+        isGerbangEnabled ? 'grid-cols-4' : 'grid-cols-3'
+      )}>
         {/* 1. Gerbang */}
+        {isGerbangEnabled && (
         <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-3 min-w-0">
           <div className="hidden sm:flex w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 items-center justify-center shrink-0">
             <DoorOpen size={13} />
@@ -467,6 +473,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             </div>
           </div>
         </div>
+        )}
 
         {/* 2. Pembiasaan */}
         <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-3 min-w-0">
