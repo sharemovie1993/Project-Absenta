@@ -227,6 +227,14 @@ export class PerangkatCrudController {
       const { tenant_id } = req.user!;
       const { id } = req.params;
 
+      if (String(req.user?.role || '').toUpperCase() === 'SISWA') {
+        const { BahanAjarService } = await import('../../services/bahan-ajar.service');
+        const allowed = await BahanAjarService.verifyStudentPerangkatAccess(tenant_id, req.user.id, id);
+        if (!allowed) {
+          return reply.status(403).send({ success: false, message: 'Dokumen ini tidak dibagikan ke ruang kelas Anda.' });
+        }
+      }
+
       const perangkat = await PerangkatAjarService.getPerangkatById(tenant_id, id);
       if (!perangkat) {
         return reply.status(404).send({ success: false, message: 'Perangkat ajar tidak ditemukan' });

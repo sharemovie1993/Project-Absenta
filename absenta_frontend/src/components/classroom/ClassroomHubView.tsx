@@ -1250,7 +1250,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
         />
       )}
 
-      {/* Live Preview Modul & Bahan Ajar (Guru & Siswa) */}
+      {/* Live Preview Modul & Bahan Ajar (Guru & Siswa — terisolasi penuh pada mode Siswa) */}
       {stream && (
         <BahanAjarReaderModal
           isOpen={readerModal.isOpen}
@@ -1259,6 +1259,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
           mapelId={stream.course.mapel_id}
           mapelNama={stream.course.nama_mapel}
           kelasNama={stream.course.nama_kelas}
+          isolatedMode={!isGuru}
         />
       )}
 

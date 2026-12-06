@@ -43,15 +43,17 @@ export class BahanAjarController {
       const tenantId = user?.tenant_id || user?.tenantId || request.tenantId || request.tenant_id;
       const { id } = request.params;
       const query = request.query || {};
+      const isSiswa = String(user?.role || '').toUpperCase() === 'SISWA';
       const data = await BahanAjarService.getBahanAjarForReader(tenantId, id, {
         fase: query.fase,
         tingkat: query.tingkat ? Number(query.tingkat) : undefined,
         mapel_nama: query.mapel_nama,
-        mapel_id: query.mapel_id
+        mapel_id: query.mapel_id,
+        isolatedStudent: isSiswa && user?.id ? { userId: user.id } : undefined,
       });
       return { success: true, data };
     } catch (error: any) {
-      reply.status(404);
+      reply.status(error?.statusCode || 404);
       return { success: false, message: error.message || 'Konten bahan ajar tidak ditemukan' };
     }
   }

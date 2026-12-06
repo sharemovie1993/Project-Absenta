@@ -58,6 +58,47 @@ export class BahanAjarService {
   }
 
   /**
+   * Verifikasi isolasi ketat untuk SISWA: siswa hanya boleh membaca/mengunduh
+   * PerangkatAjar yang benar-benar dibagikan ke kelasnya melalui Classroom atau Jurnal KBM.
+   */
+  static async verifyStudentPerangkatAccess(
+    tenantId: string,
+    userId: string,
+    perangkatId: string
+  ): Promise<boolean> {
+    if (!tenantId || !userId || !perangkatId || perangkatId === 'auto' || perangkatId === 'empty-mapel') {
+      return false;
+    }
+    const siswa = await prisma.siswa.findFirst({
+      where: { tenant_id: tenantId, user_id: userId },
+      select: { id: true, kelas_id: true },
+    });
+    if (!siswa?.kelas_id) return false;
+
+    const [sharedInClassroom, sharedInKbm] = await Promise.all([
+      prisma.classroomItem.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: siswa.kelas_id,
+          perangkat_ajar_id: perangkatId,
+          status: 'PUBLISHED',
+        },
+        select: { id: true },
+      }),
+      prisma.sesiAbsensi.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: siswa.kelas_id,
+          ProgresMateri: { perangkat_ajar_id: perangkatId },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    return Boolean(sharedInClassroom || sharedInKbm);
+  }
+
+  /**
    * Mengambil konten modul baca dari PerangkatAjar guru, Preset ID, atau Mapel ID dengan filter kontekstual
    */
   static async getBahanAjarForReader(
@@ -69,9 +110,75 @@ export class BahanAjarService {
       mapel_nama?: string;
       mapel_id?: string;
       guru_id?: string;
+      isolatedStudent?: { userId: string };
     } = {}
   ) {
-    const { fase, tingkat, mapel_nama, mapel_id, guru_id } = context;
+    const { fase, tingkat, mapel_nama, mapel_id, guru_id, isolatedStudent } = context;
+
+    // ── MODE ISOLASI KETAT SISWA (Hanya 1 dokumen yang dibagikan ke kelas siswa) ──
+    if (isolatedStudent?.userId) {
+      const allowed = await this.verifyStudentPerangkatAccess(tenantId, isolatedStudent.userId, targetIdentifier);
+      if (!allowed) {
+        const err: any = new Error('Dokumen ini tidak dibagikan ke ruang kelas Anda.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const singlePerangkat = await prisma.perangkatAjar.findFirst({
+        where: { id: targetIdentifier, tenant_id: tenantId },
+        include: { Mapel: true, Guru: true, TahunPelajaran: true, Semester: true },
+      });
+      if (!singlePerangkat) {
+        const err: any = new Error('Dokumen bahan ajar tidak ditemukan.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const hasPhysicalFile = Boolean(
+        singlePerangkat.file_url &&
+        String(singlePerangkat.file_url).trim() !== '' &&
+        String(singlePerangkat.file_url).trim() !== 'INTERNAL_DIGITAL_READER'
+      );
+      let singleAttached: any[] = [];
+      if (hasPhysicalFile) {
+        const existingPdf = await resolveExistingSiblingPdf(singlePerangkat.file_url);
+        const previewPdf = existingPdf || (await convertOfficeToPdfSibling(singlePerangkat.file_url).catch(() => null));
+        singleAttached = [{
+          id: singlePerangkat.id,
+          judul: singlePerangkat.judul,
+          jenis: singlePerangkat.jenis,
+          file_url: singlePerangkat.file_url,
+          preview_pdf_url: previewPdf || undefined,
+          fase: singlePerangkat.fase || 'E',
+          tingkat: singlePerangkat.tingkat || 10,
+          guru_nama: singlePerangkat.Guru?.nama_guru || '-',
+          status: singlePerangkat.status,
+          is_shared: Boolean(singlePerangkat.is_shared),
+          created_at: singlePerangkat.created_at,
+        }];
+      }
+
+      let konten: any = singlePerangkat.konten_struktur_json || null;
+      let source: 'CUSTOM' | 'PRESET' | 'NONE' = konten ? 'CUSTOM' : 'NONE';
+      if (!konten && singlePerangkat.preset_ref_id) {
+        const linkedPreset = await prisma.bahanAjarPreset.findUnique({
+          where: { id: singlePerangkat.preset_ref_id },
+        });
+        if (linkedPreset) {
+          konten = linkedPreset.konten_json;
+          source = 'PRESET';
+        }
+      }
+
+      return {
+        perangkat: singlePerangkat,
+        konten,
+        source,
+        available_moduls: [],
+        attached_files: singleAttached,
+        shared_files: [],
+      };
+    }
 
     // 0. Jika targetIdentifier merujuk ke ID PerangkatAjar spesifik, ambil dulu konteks mapel/guru/fase-nya
     const directPerangkatLookup =
@@ -182,7 +289,10 @@ export class BahanAjarService {
 
     const attachedFiles = await Promise.all(
       availablePerangkats
-        .filter((p) => Boolean(p.file_url && String(p.file_url).trim() !== ''))
+        .filter((p) => {
+          const url = String(p.file_url || '').trim();
+          return Boolean(url && url !== 'INTERNAL_DIGITAL_READER');
+        })
         .map(mapPerangkatToFile)
     );
 

@@ -47,6 +47,7 @@ interface BahanAjarReaderModalProps {
   tingkat?: number;
   fase?: string;
   onOpenJurnal?: (data: { judul_materi: string; deskripsi: string }) => void;
+  isolatedMode?: boolean;
   zIndex?: number;
 }
 
@@ -96,6 +97,7 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
   tingkat,
   fase,
   onOpenJurnal,
+  isolatedMode = false,
   zIndex = 150
 }) => {
   const navigate = useNavigate();
@@ -145,7 +147,16 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
     };
   }, [kelasNama, tingkat, fase, mapelNama, mapelId]);
 
-  const effectiveTargetId = selectedModulId || perangkatId || mapelId || 'auto';
+  const effectiveTargetId = isolatedMode
+    ? (perangkatId || 'auto')
+    : (selectedModulId || perangkatId || mapelId || 'auto');
+
+  useEffect(() => {
+    setSelectedModulId('');
+    setSelectedFileId('');
+    setActivePertemuanIdx(0);
+    setActiveMateriSlideIdx(0);
+  }, [perangkatId, isOpen]);
 
   // 2. Fetch Reader Content dengan Context Filter
   const { data, isLoading, refetch } = useQuery({
@@ -161,20 +172,28 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
   });
 
   const availableModuls: AvailableModulItem[] = useMemo(() => {
+    if (isolatedMode) return [];
     return data?.available_moduls || [];
-  }, [data]);
+  }, [data, isolatedMode]);
 
   const pertemuanList: PertemuanItem[] = useMemo(() => {
     return data?.konten || [];
   }, [data]);
 
   const attachedFiles: AttachedFileItem[] = useMemo(() => {
-    return data?.attached_files || [];
-  }, [data]);
+    const list = (data?.attached_files || []).filter(
+      (f) => f.file_url && String(f.file_url).trim() !== 'INTERNAL_DIGITAL_READER'
+    );
+    if (isolatedMode && perangkatId) {
+      return list.filter((f) => f.id === perangkatId);
+    }
+    return list;
+  }, [data, isolatedMode, perangkatId]);
 
   const sharedFiles: AttachedFileItem[] = useMemo(() => {
+    if (isolatedMode) return [];
     return data?.shared_files || [];
-  }, [data]);
+  }, [data, isolatedMode]);
 
   const activeFileList: AttachedFileItem[] = useMemo(() => {
     return readerViewTab === 'SHARED' ? sharedFiles : attachedFiles;

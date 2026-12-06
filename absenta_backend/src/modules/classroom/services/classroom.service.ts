@@ -794,9 +794,31 @@ export class ClassroomService {
         file_tugas_url: s.ProgresMateri?.file_tugas_url || null,
         referensi: Array.isArray(s.ProgresMateri?.referensi_json) ? s.ProgresMateri?.referensi_json : [],
       })),
-      perangkat_ajar: perangkatAjar,
+      perangkat_ajar: (() => {
+        if (!isStudent) return perangkatAjar;
+        // Isolasi ketat siswa: hanya tampilkan modul yang benar-benar dibagikan ke kelas ini
+        const sharedIds = new Set<string>();
+        for (const it of items) {
+          if (it.perangkat_ajar_id) sharedIds.add(it.perangkat_ajar_id);
+        }
+        for (const s of kbmSessions) {
+          if (s.ProgresMateri?.perangkat_ajar_id) sharedIds.add(s.ProgresMateri.perangkat_ajar_id);
+        }
+        return perangkatAjar.filter((p) => sharedIds.has(p.id));
+      })(),
       curriculum_roadmap: (() => {
-        const protaPromesDocs = perangkatAjar
+        const visiblePerangkat = (() => {
+          if (!isStudent) return perangkatAjar;
+          const sharedIds = new Set<string>();
+          for (const it of items) {
+            if (it.perangkat_ajar_id) sharedIds.add(it.perangkat_ajar_id);
+          }
+          for (const s of kbmSessions) {
+            if (s.ProgresMateri?.perangkat_ajar_id) sharedIds.add(s.ProgresMateri.perangkat_ajar_id);
+          }
+          return perangkatAjar.filter((p) => sharedIds.has(p.id));
+        })();
+        const protaPromesDocs = visiblePerangkat
           .filter((p) => ['PROTA', 'PROMES', 'ATP', 'KKTP'].includes(String(p.jenis || '').toUpperCase()))
           .map((p) => ({
             id: p.id,
