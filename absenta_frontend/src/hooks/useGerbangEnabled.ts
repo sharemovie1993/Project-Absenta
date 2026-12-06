@@ -18,9 +18,10 @@ export function useGerbangEnabled() {
       const res = await getMyTenant();
       return res.data;
     },
-    initialData: embeddedTenant,
+    placeholderData: embeddedTenant,
     enabled: !!tenantId,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
   });
 
   const tenant: Tenant | undefined = tenantData || embeddedTenant;

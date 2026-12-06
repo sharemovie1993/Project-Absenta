@@ -31,6 +31,7 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
   const { isAdmin } = useCapabilities();
   const [loading, setLoading] = useState(false);
   const [togglingGuard, setTogglingGuard] = useState(false);
+  const [togglingGerbang, setTogglingGerbang] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -91,6 +92,63 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
       loadTenantData();
     }
   }, [user?.tenant_id, loadTenantData]);
+
+  const handleInstantGerbangToggle = useCallback(async (checked: boolean) => {
+    if (readOnly || !user?.tenant_id || togglingGerbang) return;
+    const prevValue = formData.gerbang_enabled;
+    setFormData((prev) => ({ ...prev, gerbang_enabled: checked }));
+    setTogglingGerbang(true);
+    try {
+      const res = await updateTenant(user.tenant_id, { gerbang_enabled: checked });
+      if (res.success) {
+        // 1. Sinkronkan Zustand authStore (user.tenant) agar komponen yang membaca embedded tenant ikut terupdate
+        const currentStore = useAuthStore.getState();
+        if (currentStore.user) {
+          currentStore.setUser({
+            ...currentStore.user,
+            tenant: {
+              ...((currentStore.user as any).tenant || {}),
+              gerbang_enabled: checked,
+            } as any,
+          });
+        }
+        // 2. Perbarui cache ['my-tenant'] secara langsung agar zero-delay
+        queryClient.setQueryData(['my-tenant'], (old: any) =>
+          old ? { ...old, gerbang_enabled: checked } : old
+        );
+        // 3. Invalidate seluruh query terkait gerbang, tracking, sesi, & print header
+        const keysToInvalidate = [
+          ['my-tenant'],
+          ['tenant'],
+          ['tenant-info'],
+          ['attendance-config'],
+          ['gerbang-not-present'],
+          ['gerbang-mini-stats'],
+          ['print-header-data'],
+          ['tracking-siswa'],
+          ['monitoring-sesi-absensi'],
+          ['academic-stats'],
+        ];
+        await Promise.all(keysToInvalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('absenta-tenant-settings-updated', { detail: { gerbang_enabled: checked } }));
+        }
+        toast.success(
+          checked
+            ? 'Engine Absensi Gerbang diaktifkan & seluruh tampilan disinkronkan'
+            : 'Engine Absensi Gerbang dinonaktifkan & seluruh tampilan disinkronkan'
+        );
+      } else {
+        setFormData((prev) => ({ ...prev, gerbang_enabled: prevValue }));
+        toast.error(res.message || 'Gagal memperbarui status Engine Gerbang');
+      }
+    } catch (err: any) {
+      setFormData((prev) => ({ ...prev, gerbang_enabled: prevValue }));
+      toast.error(err?.response?.data?.message || 'Gagal memperbarui status Engine Gerbang');
+    } finally {
+      setTogglingGerbang(false);
+    }
+  }, [readOnly, user?.tenant_id, togglingGerbang, formData.gerbang_enabled, queryClient]);
 
   const handleInstantGuardToggle = useCallback(async (checked: boolean) => {
     if (readOnly || !isAdmin || togglingGuard) return;
@@ -246,9 +304,9 @@ const TenantAttendanceFormComponent: React.FC<UniversalAttendanceSettingsViewPro
           </div>
           <Switch
             id="gerbang-enabled-field"
-            disabled={readOnly}
+            disabled={readOnly || togglingGerbang}
             checked={formData.gerbang_enabled}
-            onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, gerbang_enabled: checked }))}
+            onCheckedChange={handleInstantGerbangToggle}
           />
         </div>
 
