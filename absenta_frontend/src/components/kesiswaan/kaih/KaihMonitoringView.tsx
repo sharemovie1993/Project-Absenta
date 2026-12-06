@@ -106,6 +106,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
     onSuccess: (res) => {
       toast.success(res.message || 'Pengaturan program 7 KAIH berhasil disimpan');
       queryClient.invalidateQueries({ queryKey: ['kaih-program-config'] });
+      queryClient.invalidateQueries({ queryKey: ['school-phase'] });
       queryClient.invalidateQueries({ queryKey: ['kaih-monitoring'] });
       queryClient.invalidateQueries({ queryKey: ['kaih-my-journal'] });
     },

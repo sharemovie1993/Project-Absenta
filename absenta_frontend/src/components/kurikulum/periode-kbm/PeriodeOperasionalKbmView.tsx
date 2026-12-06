@@ -84,6 +84,7 @@ export const PeriodeOperasionalKbmView: React.FC<UniversalPeriodeOperasionalKbmV
 
   const invalidateAll = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['periode-operasional-kbm'] });
+    queryClient.invalidateQueries({ queryKey: ['school-phase'] });
     queryClient.invalidateQueries({ queryKey: ['unified-kbm-sessions'] });
     queryClient.invalidateQueries({ queryKey: ['sesi-absensi'] });
     queryClient.invalidateQueries({ queryKey: ['attendance-dashboard-live'] });

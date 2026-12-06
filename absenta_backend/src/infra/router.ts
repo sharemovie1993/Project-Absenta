@@ -402,6 +402,22 @@ export async function registerRoutes(fastify: any, prisma: any) {
         },
       });
 
+      fastify.get('/me/school-phase', {
+        handler: async (request: any, reply: any) => {
+          const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id ?? null;
+          if (!tenantId) {
+            return reply.status(400).send({ success: false, message: 'Tenant ID tidak ditemukan', data: null });
+          }
+          try {
+            const { SchoolPhaseService } = await import('../modules/tenant/services/school-phase.service');
+            const phase = await SchoolPhaseService.getActivePhase(tenantId);
+            return reply.status(200).send({ success: true, data: phase });
+          } catch (e: any) {
+            return reply.status(500).send({ success: false, message: e.message || 'Gagal memuat fase sekolah', data: null });
+          }
+        },
+      });
+
       fastify.get('/me/subscription', {
         handler: async (request: any, reply: any) => {
           const { mySubscriptionController } = await import('../modules/billing/controllers/my-subscription.controller');

@@ -25,7 +25,6 @@ import {
   KbmOperationalNoticeBanner,
   type KbmOperationalPeriodSummary,
 } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
-import { OperationalPhaseHeroBanner } from '@/components/dashboard/shared/kbm/OperationalPhaseHeroBanner';
 import { useCbtOperationMode } from '@/components/cbt/cbtModeHelper';
 import type { SiswaMonthStats, SiswaGamification, SiswaDisciplineItem } from '../types';
 
@@ -297,15 +296,6 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             </button>
           </div>
         </div>
-      )}
-
-      {/* 🎯 PHASE-AWARE HERO BANNER (Pasca-ASAS, Pekan P5, Classmeeting, Ramadhan, UKK, dll.) */}
-      {!isAktifPkl && operationalPeriods.length > 0 && (
-        <OperationalPhaseHeroBanner
-          role="SISWA"
-          periods={operationalPeriods}
-          onNavigateSiswaTab={onNavigateTab}
-        />
       )}
 
       {/* 🚀 CBT ACTIVE EXAM & ASESMEN HERO LAUNCHER */}

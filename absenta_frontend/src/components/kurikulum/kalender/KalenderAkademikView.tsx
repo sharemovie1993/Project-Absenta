@@ -239,6 +239,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
     mutationFn: (data: z.infer<typeof eventSchema>) => kurikulumApi.createCalendarEvent(data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kalender-akademik'] });
+      qc.invalidateQueries({ queryKey: ['school-phase'] });
       qc.invalidateQueries({ queryKey: ['kalender-stats'] });
       qc.invalidateQueries({ queryKey: ['attendance-config'] });
       qc.invalidateQueries({ queryKey: ['academic-stats'] });
@@ -253,6 +254,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
       kurikulumApi.updateCalendarEvent(id, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kalender-akademik'] });
+      qc.invalidateQueries({ queryKey: ['school-phase'] });
       qc.invalidateQueries({ queryKey: ['kalender-stats'] });
       qc.invalidateQueries({ queryKey: ['attendance-config'] });
       qc.invalidateQueries({ queryKey: ['academic-stats'] });
@@ -266,6 +268,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
     mutationFn: (id: string) => kurikulumApi.deleteCalendarEvent(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ['kalender-akademik'] });
+      qc.invalidateQueries({ queryKey: ['school-phase'] });
       qc.invalidateQueries({ queryKey: ['kalender-stats'] });
       qc.invalidateQueries({ queryKey: ['attendance-config'] });
       qc.invalidateQueries({ queryKey: ['academic-stats'] });
@@ -281,6 +284,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
       toast.success(res.message || 'Event berhasil dihapus secara massal');
       setSelectedIds([]);
       qc.invalidateQueries({ queryKey: ['kalender-akademik'] });
+      qc.invalidateQueries({ queryKey: ['school-phase'] });
       qc.invalidateQueries({ queryKey: ['kalender-stats'] });
       qc.invalidateQueries({ queryKey: ['attendance-config'] });
       qc.invalidateQueries({ queryKey: ['academic-stats'] });
@@ -293,6 +297,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
     onSuccess: (res: BulkSeedResponse) => {
       toast.success(res.message || 'Hari libur standar berhasil ditambahkan secara massal!');
       qc.invalidateQueries({ queryKey: ['kalender-akademik'] });
+      qc.invalidateQueries({ queryKey: ['school-phase'] });
       qc.invalidateQueries({ queryKey: ['kalender-stats'] });
       qc.invalidateQueries({ queryKey: ['attendance-config'] });
       qc.invalidateQueries({ queryKey: ['academic-stats'] });
