@@ -9,6 +9,7 @@ import {
   Minus,
   ChevronDown,
   ChevronUp,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Label } from '@/components/ui/Label';
@@ -37,6 +38,101 @@ function toDateStr(d?: string | Date | null): string {
   return String(d).slice(0, 10);
 }
 
+interface NonKbmPhasePreset {
+  id: string;
+  shortLabel: string;
+  nama: string;
+  keterangan: string;
+  targetMode: 'ALL' | 'LOWEST_TINGKAT' | 'HIGHEST_TINGKAT';
+  defaultDays: number;
+}
+
+const NON_KBM_PHASE_PRESETS: NonKbmPhasePreset[] = [
+  {
+    id: 'pasca_asas',
+    shortLabel: 'Pasca-ASAS & Pengolahan Rapor',
+    nama: 'Pasca-ASAS (Remedial, Classmeeting & Pengolahan Nilai Rapor)',
+    keterangan: 'Fase KBM reguler telah berakhir pasca-ASAS. Fokus remedial, classmeeting, dan finalisasi nilai rapor.',
+    targetMode: 'ALL',
+    defaultDays: 10,
+  },
+  {
+    id: 'classmeeting',
+    shortLabel: 'Classmeeting & Bagi Rapor',
+    nama: 'Pekan Classmeeting & Pembagian Rapor',
+    keterangan: 'Kegiatan classmeeting antar kelas dan persiapan pembagian rapor semester.',
+    targetMode: 'ALL',
+    defaultDays: 5,
+  },
+  {
+    id: 'pekan_p5',
+    shortLabel: 'Pekan Projek P5',
+    nama: 'Pekan Projek Penguatan Profil Pelajar Pancasila (P5)',
+    keterangan: 'Siswa dan fasilitator fokus melaksanakan kegiatan serta gelar karya Projek P5.',
+    targetMode: 'ALL',
+    defaultDays: 5,
+  },
+  {
+    id: 'mpls',
+    shortLabel: 'MPLS (Awal Tahun)',
+    nama: 'Masa Pengenalan Lingkungan Sekolah (MPLS)',
+    keterangan: 'Kegiatan pengenalan lingkungan sekolah bagi peserta didik baru di awal tahun ajaran.',
+    targetMode: 'LOWEST_TINGKAT',
+    defaultDays: 5,
+  },
+  {
+    id: 'ukk',
+    shortLabel: 'Uji Kompetensi (UKK)',
+    nama: 'Pelaksanaan Uji Kompetensi Keahlian (UKK)',
+    keterangan: 'Peserta kelas akhir mengikuti ujian praktik dan sertifikasi kompetensi keahlian (UKK).',
+    targetMode: 'HIGHEST_TINGKAT',
+    defaultDays: 5,
+  },
+  {
+    id: 'ujian_sekolah',
+    shortLabel: 'Ujian Sekolah / Praktik',
+    nama: 'Pelaksanaan Ujian Sekolah & Ujian Praktik',
+    keterangan: 'Pelaksanaan Ujian Sekolah dan Ujian Praktik kelas akhir.',
+    targetMode: 'HIGHEST_TINGKAT',
+    defaultDays: 7,
+  },
+  {
+    id: 'ramadhan',
+    shortLabel: 'Pesantren Kilat Ramadhan',
+    nama: 'Pesantren Kilat & Kegiatan Amaliah Ramadhan',
+    keterangan: 'Kegiatan pembinaan karakter dan keagamaan bulan Ramadhan menggantikan KBM reguler.',
+    targetMode: 'ALL',
+    defaultDays: 5,
+  },
+  {
+    id: 'rapat_iht',
+    shortLabel: 'Rapat Dinas / IHT Guru',
+    nama: 'Rapat Dinas / In House Training (IHT) Guru',
+    keterangan: 'Seluruh guru mengikuti rapat dinas / IHT sekolah. Siswa belajar mandiri di rumah.',
+    targetMode: 'ALL',
+    defaultDays: 2,
+  },
+  {
+    id: 'agenda_khusus',
+    shortLabel: 'LDKS / PHBI / HUT Sekolah',
+    nama: 'Agenda Khusus Sekolah (LDKS / PHBI / PHBN / HUT Sekolah)',
+    keterangan: 'Kegiatan seremonial atau kesiswaan terpusat sekolah yang menangguhkan KBM reguler.',
+    targetMode: 'ALL',
+    defaultDays: 2,
+  },
+];
+
+function addDaysToIso(isoDate: string, daysToAdd: number): string {
+  const base = new Date(`${isoDate.slice(0, 10)}T00:00:00.000Z`);
+  if (Number.isNaN(base.getTime())) return isoDate;
+  base.setUTCDate(base.getUTCDate() + daysToAdd);
+  return base.toISOString().slice(0, 10);
+}
+
+function getTodayWibIso(): string {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProps> = React.memo(({
   editingItem,
   lockedScope = 'ALL',
@@ -60,6 +156,7 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
   const [targetKelasIds, setTargetKelasIds] = useState<string[]>([]);
   const [expandedTingkatKey, setExpandedTingkatKey] = useState<string | null>(null);
   const [keterangan, setKeterangan] = useState('');
+  const [selectedNonKbmPresetId, setSelectedNonKbmPresetId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   // Hitung tahun dari nama Tahun Pelajaran (mis. "2026/2027")
@@ -93,6 +190,7 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
       setKeterangan('');
     }
     setExpandedTingkatKey(null);
+    setSelectedNonKbmPresetId(null);
   }, [editingItem, defaultTipe, tpYears]);
 
   // Grupkan kelas berdasarkan tingkat (Tier 1)
@@ -127,6 +225,39 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
       return Array.from(new Set([...prev, ...itemIds]));
     });
   }, []);
+
+  const applyNonKbmPreset = useCallback(
+    (preset: NonKbmPhasePreset) => {
+      setTipe('NON_KBM');
+      setSelectedNonKbmPresetId(preset.id);
+      setNama(preset.nama);
+      setKeterangan(preset.keterangan);
+
+      const todayIso = getTodayWibIso();
+      setTanggalMulai(todayIso);
+      setTanggalSelesai(addDaysToIso(todayIso, Math.max(0, preset.defaultDays - 1)));
+
+      if (preset.targetMode === 'ALL' || groupedClasses.length === 0) {
+        setTargetSemuaKelas(true);
+        setTargetKelasIds([]);
+      } else {
+        const numericGroups = groupedClasses.filter(([k]) => !Number.isNaN(Number(k)));
+        const targetGroup =
+          preset.targetMode === 'LOWEST_TINGKAT'
+            ? numericGroups[0] || groupedClasses[0]
+            : numericGroups[numericGroups.length - 1] || groupedClasses[groupedClasses.length - 1];
+        if (targetGroup && targetGroup[1].items.length > 0) {
+          setTargetSemuaKelas(false);
+          setTargetKelasIds(targetGroup[1].items.map((c) => c.id));
+        } else {
+          setTargetSemuaKelas(true);
+          setTargetKelasIds([]);
+        }
+      }
+      toast.success(`Preset "${preset.shortLabel}" diterapkan — sesuaikan tanggal bila perlu`);
+    },
+    [groupedClasses]
+  );
 
   const applyDatePreset = useCallback(
     (preset: 'GANJIL' | 'GENAP' | 'TRIWULAN_1' | 'TRIWULAN_2') => {
@@ -196,7 +327,7 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
             </div>
             <div className="min-w-0">
               <h2 className="font-bold text-base text-slate-900 dark:text-slate-100 leading-tight truncate">
-                {editingItem ? 'Edit Periode Operasional KBM' : 'Tambah Periode PKL / KBM Blok'}
+                {editingItem ? 'Edit Periode Operasional KBM' : 'Tambah Periode Operasional KBM'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 Kartu virtual KBM yang terdampak otomatis disembunyikan &amp; bebas vonis alpa.
@@ -273,6 +404,40 @@ export const PeriodeOperasionalKbmModal: React.FC<PeriodeOperasionalKbmModalProp
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-0.5">
                         {opt.desc}
                       </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Preset Cepat Fase Non-KBM (1-Klik Isi Otomatis) */}
+          {tipe === 'NON_KBM' && (
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/60">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <Sparkles size={13} className="text-amber-600 dark:text-amber-400" />
+                  <span>Preset Cepat Fase Non-KBM (1-Klik)</span>
+                </Label>
+                <span className="text-[10px] font-semibold text-amber-700/80 dark:text-amber-300/80">
+                  Isi otomatis nama, target &amp; keterangan
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {NON_KBM_PHASE_PRESETS.map((preset) => {
+                  const isActive = selectedNonKbmPresetId === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyNonKbmPreset(preset)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-slate-900 border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-100 hover:bg-amber-100/70 dark:hover:bg-amber-900/40'
+                      }`}
+                    >
+                      {preset.shortLabel}
                     </button>
                   );
                 })}
