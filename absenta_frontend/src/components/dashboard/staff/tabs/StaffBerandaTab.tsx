@@ -46,6 +46,7 @@ import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { getMyActionHub } from '../../../../api/dashboard.api';
 import type { TimelineItem } from './StaffKbmAbsenTab';
 import type { KbmOperationalPeriodSummary } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
+import { OperationalPhaseHeroBanner } from '@/components/dashboard/shared/kbm/OperationalPhaseHeroBanner';
 import { StaffWeeklyScheduleWidget } from '../../widgets/StaffWeeklyScheduleWidget';
 import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
@@ -967,6 +968,13 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   guruId={effectiveGuruId}
                   variant="compact"
                   onNavigateToCbt={() => handleSubTabChange('cbt')}
+                />
+
+                {/* Hero Banner Fase Operasional Non-KBM (Pasca-ASAS, Pekan P5, UKK, Classmeeting, dll.) */}
+                <OperationalPhaseHeroBanner
+                  role="GURU"
+                  periods={operationalPeriods}
+                  onSelectGuruSubtab={(subtab) => handleSubTabChange(subtab as any)}
                 />
 
                 {/* Pintasan Aksi Operasional Guru (Shopee-Grade Quick Action Slider) */}
