@@ -41,6 +41,26 @@ const COURSE_GRADIENTS = [
   'from-sky-600 via-blue-700 to-indigo-800',
 ];
 
+const HARI_SHORT_LABEL: Record<string, string> = {
+  SENIN: 'Sen',
+  SELASA: 'Sel',
+  RABU: 'Rab',
+  KAMIS: 'Kam',
+  JUMAT: 'Jum',
+  SABTU: 'Sab',
+  MINGGU: 'Min',
+};
+
+const HARI_FULL_LABEL: Record<string, string> = {
+  SENIN: 'Senin',
+  SELASA: 'Selasa',
+  RABU: 'Rabu',
+  KAMIS: 'Kamis',
+  JUMAT: 'Jumat',
+  SABTU: 'Sabtu',
+  MINGGU: 'Minggu',
+};
+
 export interface ClassroomHubViewProps {
   guruId?: string;
   onNavigateCbt?: () => void;
@@ -52,6 +72,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
 }) => {
   const queryClient = useQueryClient();
   const [selectedCourse, setSelectedCourse] = useState<{ kelas_id: string; mapel_id: string } | null>(null);
+  const [studentFilter, setStudentFilter] = useState<'all' | 'today' | 'tasks'>('all');
   const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'progress'>('stream');
   const [createOpen, setCreateOpen] = useState(false);
   const [gradingItemId, setGradingItemId] = useState<string | null>(null);
@@ -84,6 +105,18 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const coursesData = coursesRes?.data;
   const courses: ClassroomCourseCard[] = coursesData?.courses || [];
   const roleMode = coursesData?.role_mode || 'siswa';
+  const todayHariLabel = coursesData?.today_hari
+    ? HARI_FULL_LABEL[coursesData.today_hari] || coursesData.today_hari
+    : '';
+
+  const { todayCourses, otherCourses, taskCourses } = useMemo(() => {
+    const today = courses
+      .filter((c) => c.is_today)
+      .sort((a, b) => (a.today_time_range || '99:99').localeCompare(b.today_time_range || '99:99') || a.nama_mapel.localeCompare(b.nama_mapel));
+    const other = courses.filter((c) => !c.is_today);
+    const tasks = courses.filter((c) => c.pending_tasks > 0);
+    return { todayCourses: today, otherCourses: other, taskCourses: tasks };
+  }, [courses]);
 
   const parallelCourses = useMemo(() => {
     if (!selectedCourse) return [];
@@ -169,24 +202,172 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   // VIEW 1: COURSE GRID (DAFTAR RUANG KELAS)
   // ═══════════════════════════════════════════════════════════════════════════
   if (!selectedCourse) {
+    const renderCourseCard = (course: ClassroomCourseCard, idx: number) => {
+      const grad = COURSE_GRADIENTS[idx % COURSE_GRADIENTS.length];
+      const scheduleLabel =
+        roleMode === 'siswa' && !course.is_today && course.schedule_days && course.schedule_days.length > 0
+          ? course.schedule_days.map((d) => HARI_SHORT_LABEL[d] || d).join(', ')
+          : null;
+
+      return (
+        <button
+          key={`${course.kelas_id}::${course.mapel_id}`}
+          type="button"
+          onClick={() => {
+            setSelectedCourse({ kelas_id: course.kelas_id, mapel_id: course.mapel_id });
+            setRoomTab('stream');
+          }}
+          className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all cursor-pointer flex flex-col"
+        >
+          <div className={cn('p-4 bg-gradient-to-br text-white relative', grad)}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
+                    {course.nama_kelas}
+                  </span>
+                  {roleMode === 'siswa' && course.is_today && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-400/25 border border-emerald-200/40 text-[9px] font-black uppercase tracking-wide text-emerald-50 inline-flex items-center gap-1">
+                      <Calendar className="w-2.5 h-2.5" />
+                      Hari Ini{course.today_time_range ? ` • ${course.today_time_range}` : ''}
+                    </span>
+                  )}
+                </div>
+                <h4 className="text-sm sm:text-base font-black truncate mt-0.5">
+                  {course.nama_mapel}
+                </h4>
+              </div>
+              {roleMode === 'siswa' && course.pending_tasks > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0 shadow-xs">
+                  {course.pending_tasks} Tugas
+                </span>
+              )}
+              {roleMode === 'guru' && course.ungraded_count > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 shadow-xs">
+                  {course.ungraded_count} Perlu Nilai
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 mt-3">
+              <PersonPhoto
+                name={course.nama_guru}
+                foto={course.guru_foto}
+                variant="circle"
+                size="sm"
+                className="border-white/50"
+              />
+              <span className="text-xs font-semibold text-white/95 truncate">
+                {roleMode === 'guru' ? `${course.total_siswa} Siswa Terdaftar` : course.nama_guru}
+              </span>
+            </div>
+          </div>
+
+          <div className="p-3.5 flex-1 flex flex-col justify-between gap-2 text-xs">
+            <div className="space-y-1">
+              {course.next_deadline_title ? (
+                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 truncate flex items-center gap-1">
+                  <Clock className="w-3 h-3 shrink-0" />
+                  Tenggat: {course.next_deadline_title}
+                </p>
+              ) : course.last_material ? (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Terbaru: {course.last_material}
+                </p>
+              ) : (
+                <p className="text-[11px] text-slate-400 italic">Belum ada kiriman materi/tugas</p>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
+              <span className="truncate">
+                {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
+                {scheduleLabel ? ` • ${scheduleLabel}` : ''}
+              </span>
+              <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform shrink-0">
+                Masuk →
+              </span>
+            </div>
+          </div>
+        </button>
+      );
+    };
+
     return (
       <div className="space-y-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-              <GraduationCap className="w-5 h-5 text-indigo-600" />
-              <span>Absenta Classroom</span>
-            </h3>
-            <p className="text-xs text-slate-500">
-              {roleMode === 'guru'
-                ? 'Kelola materi, tugas multi-kelas, penilaian, dan sinkronisasi ke Buku Nilai secara terpadu.'
-                : 'Ruang kelas digital otomatis untuk semua mata pelajaran Anda — materi jurnal, tugas, & CBT di satu tempat.'}
-            </p>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <GraduationCap className="w-5 h-5 text-indigo-600" />
+                <span>Absenta Classroom</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                {roleMode === 'guru'
+                  ? 'Kelola materi, tugas multi-kelas, penilaian, dan sinkronisasi ke Buku Nilai secara terpadu.'
+                  : 'Ruang kelas digital otomatis untuk semua mata pelajaran Anda — materi jurnal, tugas, & CBT di satu tempat.'}
+              </p>
+            </div>
+            {coursesData && (
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold self-start sm:self-auto shrink-0">
+                TP {coursesData.tahun_pelajaran} &bull; {coursesData.semester}
+              </span>
+            )}
           </div>
-          {coursesData && (
-            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold self-start sm:self-auto shrink-0">
-              TP {coursesData.tahun_pelajaran} &bull; {coursesData.semester}
-            </span>
+
+          {roleMode === 'siswa' && courses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setStudentFilter('all')}
+                className={cn(
+                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
+                  studentFilter === 'all'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                )}
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                Semua Mapel
+                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700')}>
+                  {courses.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStudentFilter('today')}
+                className={cn(
+                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
+                  studentFilter === 'today'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                )}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                Hari Ini{todayHariLabel ? ` (${todayHariLabel})` : ''}
+                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'today' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300')}>
+                  {todayCourses.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStudentFilter('tasks')}
+                className={cn(
+                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
+                  studentFilter === 'tasks'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                )}
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                Ada Tugas
+                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'tasks' ? 'bg-white/20 text-white' : taskCourses.length > 0 ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300' : 'bg-slate-200 dark:bg-slate-700')}>
+                  {taskCourses.length}
+                </span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -206,82 +387,76 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               Ruang kelas akan otomatis muncul begitu Jadwal KBM rombel Anda diterbitkan oleh Kurikulum.
             </p>
           </div>
+        ) : roleMode === 'siswa' && studentFilter === 'today' ? (
+          todayCourses.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center space-y-2">
+              <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                Tidak ada jadwal KBM hari ini{todayHariLabel ? ` (${todayHariLabel})` : ''}.
+              </p>
+              <p className="text-xs text-slate-400">
+                Anda tetap bisa membuka materi atau mengerjakan tugas melalui tab Semua Mapel.
+              </p>
+              <button
+                type="button"
+                onClick={() => setStudentFilter('all')}
+                className="mt-2 px-3.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 cursor-pointer"
+              >
+                Lihat Semua Mapel
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {todayCourses.map((course, idx) => renderCourseCard(course, idx))}
+            </div>
+          )
+        ) : roleMode === 'siswa' && studentFilter === 'tasks' ? (
+          taskCourses.length === 0 ? (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center space-y-2">
+              <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
+              <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                Semua tugas sudah beres!
+              </p>
+              <p className="text-xs text-slate-400">
+                Tidak ada tugas yang belum dikumpulkan pada seluruh mata pelajaran Anda.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {taskCourses.map((course, idx) => renderCourseCard(course, idx))}
+            </div>
+          )
+        ) : roleMode === 'siswa' && todayCourses.length > 0 ? (
+          <div className="space-y-5">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5" />
+                  Jadwal Hari Ini{todayHariLabel ? ` • ${todayHariLabel}` : ''} ({todayCourses.length} Mapel)
+                </h4>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {todayCourses.map((course, idx) => renderCourseCard(course, idx))}
+              </div>
+            </div>
+
+            {otherCourses.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    Mata Pelajaran Lainnya Minggu Ini ({otherCourses.length} Mapel)
+                  </h4>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {otherCourses.map((course, idx) => renderCourseCard(course, idx + todayCourses.length))}
+                </div>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {courses.map((course, idx) => {
-              const grad = COURSE_GRADIENTS[idx % COURSE_GRADIENTS.length];
-              return (
-                <button
-                  key={`${course.kelas_id}::${course.mapel_id}`}
-                  type="button"
-                  onClick={() => {
-                    setSelectedCourse({ kelas_id: course.kelas_id, mapel_id: course.mapel_id });
-                    setRoomTab('stream');
-                  }}
-                  className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all cursor-pointer flex flex-col"
-                >
-                  <div className={cn('p-4 bg-gradient-to-br text-white relative', grad)}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-white/80 block">
-                          {course.nama_kelas}
-                        </span>
-                        <h4 className="text-sm sm:text-base font-black truncate mt-0.5">
-                          {course.nama_mapel}
-                        </h4>
-                      </div>
-                      {roleMode === 'siswa' && course.pending_tasks > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0 shadow-xs">
-                          {course.pending_tasks} Tugas
-                        </span>
-                      )}
-                      {roleMode === 'guru' && course.ungraded_count > 0 && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 shadow-xs">
-                          {course.ungraded_count} Perlu Nilai
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2 mt-3">
-                      <PersonPhoto
-                        name={course.nama_guru}
-                        foto={course.guru_foto}
-                        variant="circle"
-                        size="sm"
-                        className="border-white/50"
-                      />
-                      <span className="text-xs font-semibold text-white/95 truncate">
-                        {roleMode === 'guru' ? `${course.total_siswa} Siswa Terdaftar` : course.nama_guru}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-2 text-xs">
-                    <div className="space-y-1">
-                      {course.next_deadline_title ? (
-                        <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 truncate flex items-center gap-1">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          Tenggat: {course.next_deadline_title}
-                        </p>
-                      ) : course.last_material ? (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          Terbaru: {course.last_material}
-                        </p>
-                      ) : (
-                        <p className="text-[11px] text-slate-400 italic">Belum ada kiriman materi/tugas</p>
-                      )}
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] font-bold text-slate-500">
-                      <span>{course.total_tasks} Tugas &bull; {course.total_items} Kiriman</span>
-                      <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform">
-                        Masuk →
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+            {courses.map((course, idx) => renderCourseCard(course, idx))}
           </div>
         )}
       </div>

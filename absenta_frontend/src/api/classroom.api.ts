@@ -24,6 +24,9 @@ export interface ClassroomCourseCard {
   next_deadline: string | null;
   next_deadline_title: string | null;
   last_material: string | null;
+  is_today?: boolean;
+  today_time_range?: string | null;
+  schedule_days?: string[];
 }
 
 export interface ClassroomCommentItem {
@@ -157,6 +160,7 @@ export const classroomApi = {
       role_mode: 'siswa' | 'guru';
       tahun_pelajaran: string;
       semester: string;
+      today_hari?: string;
       courses: ClassroomCourseCard[];
     };
   }> => {

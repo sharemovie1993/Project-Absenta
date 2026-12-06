@@ -83,7 +83,23 @@ export class ClassroomService {
       `);
 
       const mapelIds = scheduleRows.map((r) => String(r.mapel_id));
-      const [items, mySubmissions, latestJurnal] = await Promise.all([
+      const HARI_ORDER = ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU', 'MINGGU'] as const;
+      const weekdayShort = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'short',
+      }).format(new Date());
+      const weekdayToHari: Record<string, string> = {
+        Mon: 'SENIN',
+        Tue: 'SELASA',
+        Wed: 'RABU',
+        Thu: 'KAMIS',
+        Fri: 'JUMAT',
+        Sat: 'SABTU',
+        Sun: 'MINGGU',
+      };
+      const todayHari = weekdayToHari[weekdayShort] || 'SENIN';
+
+      const [items, mySubmissions, latestJurnal, weeklySlots] = await Promise.all([
         mapelIds.length > 0
           ? prisma.classroomItem.findMany({
               where: {
@@ -114,10 +130,41 @@ export class ClassroomService {
               ORDER BY s.mapel_id, s.tanggal DESC
             `).catch(() => [])
           : Promise.resolve([]),
+        mapelIds.length > 0
+          ? prisma.jadwalKBM.findMany({
+              where: {
+                tenant_id: tenantId,
+                kelas_id: siswa.kelas_id,
+                mapel_id: { in: mapelIds },
+                ...(tpId ? { tahun_pelajaran_id: tpId } : {}),
+              },
+              select: { mapel_id: true, hari: true, jam_mulai: true, jam_selesai: true },
+            })
+          : Promise.resolve([]),
       ]);
 
       const subMap = new Map(mySubmissions.map((s) => [s.item_id, s]));
       const jurnalMap = new Map(latestJurnal.map((j) => [String(j.mapel_id), j]));
+
+      const scheduleMetaMap = new Map<
+        string,
+        { days: Set<string>; todayStarts: string[]; todayEnds: string[] }
+      >();
+      for (const slot of weeklySlots) {
+        if (!slot.mapel_id) continue;
+        const mId = String(slot.mapel_id);
+        let entry = scheduleMetaMap.get(mId);
+        if (!entry) {
+          entry = { days: new Set<string>(), todayStarts: [], todayEnds: [] };
+          scheduleMetaMap.set(mId, entry);
+        }
+        const h = String(slot.hari);
+        entry.days.add(h);
+        if (h === todayHari) {
+          if (slot.jam_mulai) entry.todayStarts.push(String(slot.jam_mulai));
+          if (slot.jam_selesai) entry.todayEnds.push(String(slot.jam_selesai));
+        }
+      }
 
       const courses = scheduleRows
         .map((r) => {
@@ -129,6 +176,21 @@ export class ClassroomService {
             .filter((t) => t.tenggat_waktu)
             .sort((a, b) => new Date(a.tenggat_waktu!).getTime() - new Date(b.tenggat_waktu!).getTime())[0];
           const j = jurnalMap.get(mId);
+          const schedMeta = scheduleMetaMap.get(mId);
+          const scheduleDays = schedMeta
+            ? Array.from(schedMeta.days).sort(
+                (a, b) =>
+                  HARI_ORDER.indexOf(a as (typeof HARI_ORDER)[number]) -
+                  HARI_ORDER.indexOf(b as (typeof HARI_ORDER)[number])
+              )
+            : [];
+          const isToday = schedMeta ? schedMeta.days.has(todayHari) : false;
+          const sortedStarts = schedMeta ? [...schedMeta.todayStarts].sort() : [];
+          const sortedEnds = schedMeta ? [...schedMeta.todayEnds].sort() : [];
+          const todayTimeRange =
+            isToday && sortedStarts.length > 0
+              ? `${sortedStarts[0]}–${sortedEnds[sortedEnds.length - 1] || sortedStarts[0]}`
+              : null;
 
           return {
             kelas_id: String(r.kelas_id),
@@ -147,6 +209,9 @@ export class ClassroomService {
             next_deadline: nextDeadline?.tenggat_waktu ? nextDeadline.tenggat_waktu.toISOString() : null,
             next_deadline_title: nextDeadline?.judul || null,
             last_material: j?.judul_materi ? String(j.judul_materi) : courseItems[0]?.judul || null,
+            is_today: isToday,
+            today_time_range: todayTimeRange,
+            schedule_days: scheduleDays,
           };
         })
         .sort((a, b) => b.pending_tasks - a.pending_tasks || a.nama_mapel.localeCompare(b.nama_mapel));
@@ -155,6 +220,7 @@ export class ClassroomService {
         role_mode: 'siswa' as const,
         tahun_pelajaran: tpTahun,
         semester: semNama,
+        today_hari: todayHari,
         courses,
       };
     }
