@@ -27,6 +27,7 @@ export interface ClassroomCourseCard {
   is_today?: boolean;
   today_time_range?: string | null;
   schedule_days?: string[];
+  total_meetings?: number;
 }
 
 export interface ClassroomCommentItem {
@@ -85,8 +86,17 @@ export interface ClassroomCourseStreamResponse {
     total_siswa: number;
   };
   items: ClassroomStreamItem[];
+  kbm_progress?: {
+    total_meetings: number;
+    jurnal_filled_count: number;
+    last_meeting_date: string | null;
+    class_avg_hadir_pct: number | null;
+    my_hadir_count: number | null;
+    my_total_absen: number | null;
+  };
   kbm_sessions: Array<{
     sesi_id: string;
+    pertemuan_ke?: number;
     tanggal: string;
     status: string;
     judul_materi: string;

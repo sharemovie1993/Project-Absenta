@@ -165,7 +165,7 @@ export class ClassroomService {
       const { dayOfWeek } = getTenantNowParts(tenantTimezone);
       const todayHari = DAY_OF_WEEK_TO_HARI[dayOfWeek] || 'SENIN';
 
-      const [items, mySubmissions, latestJurnal, weeklySlots] = await Promise.all([
+      const [items, mySubmissions, latestJurnal, weeklySlots, meetingCounts] = await Promise.all([
         mapelIds.length > 0
           ? prisma.classroomItem.findMany({
               where: {
@@ -212,10 +212,25 @@ export class ClassroomService {
               select: { mapel_id: true, hari: true, jam_mulai: true, jam_selesai: true },
             })
           : Promise.resolve([]),
+        mapelIds.length > 0
+          ? prisma.$queryRaw<any[]>(Prisma.sql`
+              SELECT s.mapel_id, COUNT(*)::int AS total_meetings
+              FROM "SesiAbsensi" s
+              WHERE s.tenant_id = ${tenantId}
+                AND s.kelas_id = ${siswa.kelas_id}
+                AND s.mapel_id IN (${Prisma.join(mapelIds)})
+                AND s.jenis_kegiatan = 'KBM'
+                AND s.status <> 'MENDATANG'
+                ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+                ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
+              GROUP BY s.mapel_id
+            `).catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       const subMap = new Map(mySubmissions.map((s) => [s.item_id, s]));
       const jurnalMap = new Map(latestJurnal.map((j) => [String(j.mapel_id), j]));
+      const meetingCountMap = new Map(meetingCounts.map((m) => [String(m.mapel_id), Number(m.total_meetings || 0)]));
 
       const scheduleMetaMap = new Map<
         string,
@@ -283,6 +298,7 @@ export class ClassroomService {
             is_today: isToday,
             today_time_range: todayTimeRange,
             schedule_days: scheduleDays,
+            total_meetings: meetingCountMap.get(mId) || 0,
           };
         })
         .sort((a, b) => b.pending_tasks - a.pending_tasks || a.nama_mapel.localeCompare(b.nama_mapel));
@@ -320,7 +336,7 @@ export class ClassroomService {
       `);
 
       const kelasIds = Array.from(new Set(scheduleRows.map((r) => String(r.kelas_id))));
-      const [items, siswaCounts] = await Promise.all([
+      const [items, siswaCounts, guruMeetingCounts] = await Promise.all([
         prisma.classroomItem.findMany({
           where: {
             tenant_id: tenantId,
@@ -341,9 +357,25 @@ export class ClassroomService {
               _count: { id: true },
             })
           : Promise.resolve([]),
+        kelasIds.length > 0
+          ? prisma.$queryRaw<any[]>(Prisma.sql`
+              SELECT s.kelas_id, s.mapel_id, COUNT(*)::int AS total_meetings
+              FROM "SesiAbsensi" s
+              WHERE s.tenant_id = ${tenantId}
+                AND s.kelas_id IN (${Prisma.join(kelasIds)})
+                AND s.jenis_kegiatan = 'KBM'
+                AND s.status <> 'MENDATANG'
+                ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+                ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
+              GROUP BY s.kelas_id, s.mapel_id
+            `).catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       const countMap = new Map(siswaCounts.map((c) => [String(c.kelas_id), c._count.id]));
+      const guruMeetingMap = new Map(
+        guruMeetingCounts.map((m) => [`${m.kelas_id}::${m.mapel_id}`, Number(m.total_meetings || 0)])
+      );
 
       const courses = scheduleRows.map((r) => {
         const kId = String(r.kelas_id);
@@ -373,6 +405,7 @@ export class ClassroomService {
           next_deadline: null as string | null,
           next_deadline_title: null as string | null,
           last_material: courseItems[0]?.judul || null,
+          total_meetings: guruMeetingMap.get(`${kId}::${mId}`) || 0,
         };
       });
 
@@ -436,7 +469,7 @@ export class ClassroomService {
       where: { tenant_id: tenantId, kelas_id: kelasId, status: 'AKTIF' },
     });
 
-    const [items, kbmSessions, perangkatAjar, cbtExams] = await Promise.all([
+    const [items, kbmSessions, perangkatAjar, cbtExams, kbmTelemetryRows, classAbsRows] = await Promise.all([
       prisma.classroomItem.findMany({
         where: {
           tenant_id: tenantId,
@@ -523,7 +556,52 @@ export class ClassroomService {
         orderBy: { tanggal_mulai: 'desc' },
         take: 10,
       }).catch(() => []),
+
+      // Telemetri Total Pertemuan Fisik KBM & Kelengkapan Jurnal (Read-Only dari SesiAbsensi)
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS total_meetings,
+          COUNT(pm.id)::int AS jurnal_filled_count,
+          MAX(s.tanggal) AS last_meeting_date
+        FROM "SesiAbsensi" s
+        LEFT JOIN "ProgresMateri" pm ON pm.sesi_id = s.id
+        WHERE s.tenant_id = ${tenantId}
+          AND s.kelas_id = ${kelasId}
+          AND s.mapel_id = ${mapelId}
+          AND s.jenis_kegiatan = 'KBM'
+          AND s.status <> 'MENDATANG'
+          ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+          ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
+      `).catch(() => []),
+
+      // Rata-rata Kehadiran Kelas pada Mapel ini (untuk Guru)
+      !isStudent
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir,
+              COUNT(*)::int AS total
+            FROM "AbsenSiswa" a
+            INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
+            WHERE a.tenant_id = ${tenantId}
+              AND s.kelas_id = ${kelasId}
+              AND s.mapel_id = ${mapelId}
+              AND s.jenis_kegiatan = 'KBM'
+              AND s.status <> 'MENDATANG'
+              ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
+              ${semId ? Prisma.sql`AND s.semester_id = ${semId}` : Prisma.empty}
+          `).catch(() => [])
+        : Promise.resolve([]),
     ]);
+
+    const kbmTel = kbmTelemetryRows[0] || {};
+    const totalMeetings = Number(kbmTel.total_meetings || 0);
+    const jurnalFilledCount = Number(kbmTel.jurnal_filled_count || 0);
+    const lastMeetingDate = kbmTel.last_meeting_date ? new Date(kbmTel.last_meeting_date).toISOString() : null;
+    const classAbs = classAbsRows[0] || {};
+    const classTotalAbs = Number(classAbs.total || 0);
+    const classAvgHadirPct = classTotalAbs > 0 ? round1((Number(classAbs.hadir || 0) / classTotalAbs) * 100) : null;
+    let myHadirCount: number | null = null;
+    let myTotalAbsen: number | null = null;
 
     // Hitung progres pribadi siswa di mapel ini
     let myProgress: {
@@ -569,6 +647,8 @@ export class ClassroomService {
 
       const abs = absRows[0] || {};
       const totalAbs = Number(abs.total || 0);
+      myHadirCount = Number(abs.hadir || 0);
+      myTotalAbsen = totalAbs;
       const tasks = items.filter((i) => i.tipe === 'TUGAS');
       const submittedTasks = tasks.filter((t) => t.Submissions.length > 0);
       const gradedScores = submittedTasks
@@ -649,8 +729,17 @@ export class ClassroomService {
         total_siswa: totalSiswaKelas,
       },
       items: formattedItems,
-      kbm_sessions: kbmSessions.map((s) => ({
+      kbm_progress: {
+        total_meetings: totalMeetings,
+        jurnal_filled_count: jurnalFilledCount,
+        last_meeting_date: lastMeetingDate,
+        class_avg_hadir_pct: classAvgHadirPct,
+        my_hadir_count: myHadirCount,
+        my_total_absen: myTotalAbsen,
+      },
+      kbm_sessions: kbmSessions.map((s, idx) => ({
         sesi_id: s.id,
+        pertemuan_ke: Math.max(1, jurnalFilledCount - idx),
         tanggal: s.tanggal.toISOString(),
         status: s.status,
         judul_materi: s.ProgresMateri?.judul_materi || 'Pertemuan KBM',

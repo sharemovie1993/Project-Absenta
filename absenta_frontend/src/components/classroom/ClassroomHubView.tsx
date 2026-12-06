@@ -304,6 +304,9 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
 
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
               <span className="truncate">
+                {typeof course.total_meetings === 'number' && course.total_meetings > 0
+                  ? `${course.total_meetings} Pertemuan • `
+                  : ''}
                 {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
                 {scheduleLabel ? ` • ${scheduleLabel}` : ''}
               </span>
@@ -549,6 +552,40 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             </span>
           )}
         </div>
+
+        {/* Strip Telemetri Progres Pertemuan KBM (Read-Only dari SesiAbsensi) */}
+        {stream?.kbm_progress && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white">
+              <Calendar className="w-3.5 h-3.5 text-emerald-200" />
+              {stream.kbm_progress.total_meetings > 0
+                ? `Pertemuan ke-${stream.kbm_progress.total_meetings}`
+                : 'Belum Ada Pertemuan KBM'}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white/95">
+              <BookOpen className="w-3.5 h-3.5 text-sky-200" />
+              Jurnal Materi: {stream.kbm_progress.jurnal_filled_count}/{stream.kbm_progress.total_meetings}
+            </span>
+            {stream.kbm_progress.last_meeting_date && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white/90">
+                <Clock className="w-3.5 h-3.5 text-amber-200" />
+                Terakhir: {formatDate(stream.kbm_progress.last_meeting_date)}
+              </span>
+            )}
+            {isGuru && stream.kbm_progress.class_avg_hadir_pct != null && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-400/20 border border-emerald-200/40 text-emerald-50">
+                <Users className="w-3.5 h-3.5" />
+                Rata-rata Hadir Kelas: {stream.kbm_progress.class_avg_hadir_pct}%
+              </span>
+            )}
+            {!isGuru && stream.my_progress?.hadir_pct != null && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-400/20 border border-emerald-200/40 text-emerald-50">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Hadir Saya: {stream.kbm_progress.my_hadir_count ?? 0}/{stream.kbm_progress.my_total_absen ?? 0} ({stream.my_progress.hadir_pct}%)
+              </span>
+            )}
+          </div>
+        )}
 
         {/* 4 Tab Navigasi Ruang Kelas */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
@@ -852,9 +889,16 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       key={s.sesi_id}
                       className="p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-1"
                     >
-                      <span className="text-[10px] font-bold text-slate-400">
-                        {formatDate(s.tanggal)}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        {s.pertemuan_ke ? (
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-black">
+                            Pertemuan #{s.pertemuan_ke}
+                          </span>
+                        ) : <span />}
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {formatDate(s.tanggal)}
+                        </span>
+                      </div>
                       <p className="text-xs font-bold text-slate-800 dark:text-slate-100">{s.judul_materi}</p>
                       {s.deskripsi && <p className="text-[11px] text-slate-500 line-clamp-2">{s.deskripsi}</p>}
                       {s.file_tugas_url && (
