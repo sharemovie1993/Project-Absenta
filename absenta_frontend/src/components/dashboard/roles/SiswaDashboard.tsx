@@ -23,6 +23,7 @@ import {
   X,
   ClipboardCheck,
   ShoppingBag,
+  GraduationCap,
 } from 'lucide-react';
 import { renderApiValue } from '@/components/ui';
 import { cn } from '@/lib/utils';
