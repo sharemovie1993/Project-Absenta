@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcryptjs';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { GoogleSheetRaporParserService, ParsedRaporClassData, MasterReferenceData } from './google-sheet-rapor-parser.service';
@@ -1025,8 +1026,10 @@ export class RaporStagingService {
   }
 
   /**
-   * ── SINKRONISASI CERDAS KE MODUL RESMI E-RAPOR ──
-   * Memindahkan data dari staging ke tabel produksi `NilaiSiswa` dan `RaporSiswa`.
+   * ── SINKRONISASI CERDAS KE MODUL RESMI E-RAPOR (POSTGRESQL BULK UPSERT) ──
+   * Memindahkan data dari staging ke tabel produksi `NilaiSiswa` dan `RaporSiswa`
+   * menggunakan Bulk `INSERT ... ON CONFLICT DO UPDATE` di dalam 1 transaksi ACID
+   * sehingga memangkas ratusan round-trip sequential menjadi ~4–6 kueri SQL per kelas.
    */
   static async syncStagingToRapor(
     tenantId: string,
@@ -1036,6 +1039,7 @@ export class RaporStagingService {
       customMapelMapping?: Record<string, string>;
       sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
       customKelasId?: string;
+      skipCacheInvalidation?: boolean;
     }
   ) {
     const sheet = await prisma.raporStagingSheet.findFirst({
@@ -1050,7 +1054,6 @@ export class RaporStagingService {
     const resolvedTp = await RaporStagingService.resolveTahunPelajaran(tenantId, sheet.tahun_pelajaran_nama);
     let tpId = resolvedTp?.id || sheet.tahun_pelajaran_id || null;
 
-    // Jika staging sheet sebelumnya memiliki tahun_pelajaran_id yang tidak sesuai, koreksi di staging juga
     if (resolvedTp?.id && sheet.tahun_pelajaran_id !== resolvedTp.id) {
       await prisma.raporStagingSheet.update({
         where: { id: sheet.id },
@@ -1105,11 +1108,74 @@ export class RaporStagingService {
       );
     }
 
-    // 3. Ambil Master Siswa di Tenant
-    const siswaList = await prisma.siswa.findMany({
-      where: { tenant_id: tenantId },
-      select: { id: true, nama_siswa: true, nis: true, nisn: true },
-    });
+    // 3. Gabungkan data per siswa terlebih dahulu sebelum query DB (Targeted Siswa Lookup)
+    const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
+    const cpStudents = (sheet.cp_sheet_data as any[]) || [];
+
+    const mergedStudents = new Map<string, { sumatif?: any; cp?: any; nis: string; nama: string; nisn: string }>();
+
+    for (const s of sumatifStudents) {
+      const key = (s.nis || s.nama || '').trim().toLowerCase();
+      if (!key) continue;
+      mergedStudents.set(key, {
+        sumatif: s,
+        nis: (s.nis || '').trim(),
+        nama: (s.nama || '').trim(),
+        nisn: (s.nisn || '').trim(),
+      });
+    }
+
+    for (const c of cpStudents) {
+      const key = (c.nis || c.nama || '').trim().toLowerCase();
+      if (!key) continue;
+      if (mergedStudents.has(key)) {
+        mergedStudents.get(key)!.cp = c;
+      } else {
+        mergedStudents.set(key, {
+          cp: c,
+          nis: (c.nis || '').trim(),
+          nama: (c.nama || '').trim(),
+          nisn: (c.nisn || '').trim(),
+        });
+      }
+    }
+
+    const nisCandidates = Array.from(
+      new Set(Array.from(mergedStudents.values()).map((m) => m.nis).filter(Boolean))
+    );
+    const nisnCandidates = Array.from(
+      new Set(Array.from(mergedStudents.values()).map((m) => m.nisn).filter(Boolean))
+    );
+    const namaLowerCandidates = Array.from(
+      new Set(Array.from(mergedStudents.values()).map((m) => m.nama.toLowerCase()).filter(Boolean))
+    );
+
+    const siswaMatchConditions: Prisma.Sql[] = [];
+    if (nisCandidates.length > 0) {
+      siswaMatchConditions.push(Prisma.sql`TRIM("nis") = ANY(${nisCandidates}::text[])`);
+    }
+    if (nisnCandidates.length > 0) {
+      siswaMatchConditions.push(Prisma.sql`(COALESCE("nisn", '') <> '' AND TRIM("nisn") = ANY(${nisnCandidates}::text[]))`);
+    }
+    if (namaLowerCandidates.length > 0) {
+      siswaMatchConditions.push(Prisma.sql`LOWER(TRIM("nama_siswa")) = ANY(${namaLowerCandidates}::text[])`);
+    }
+
+    // 4. Fetch Siswa tertarget & Master Mapel sekolah secara paralel
+    const [siswaList, mapelList] = await Promise.all([
+      siswaMatchConditions.length > 0
+        ? prisma.$queryRaw<Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null }>>(Prisma.sql`
+            SELECT "id", "nama_siswa", "nis", "nisn"
+            FROM "Siswa"
+            WHERE "tenant_id" = ${tenantId}
+              AND (${Prisma.join(siswaMatchConditions, ' OR ')})
+          `)
+        : Promise.resolve([]),
+      prisma.mapel.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama_mapel: true, kode_mapel: true },
+      }),
+    ]);
 
     const siswaByNis = new Map<string, string>();
     const siswaByNisn = new Map<string, string>();
@@ -1121,19 +1187,12 @@ export class RaporStagingService {
       siswaByNama.set(s.nama_siswa.trim().toLowerCase(), s.id);
     }
 
-    // 4. Ambil Master Mapel di Tenant
-    const mapelList = await prisma.mapel.findMany({
-      where: { tenant_id: tenantId },
-      select: { id: true, nama_mapel: true, kode_mapel: true },
-    });
-
     const mapelByName = new Map<string, string>();
     for (const m of mapelList) {
       mapelByName.set(m.nama_mapel.trim().toLowerCase(), m.id);
       if (m.kode_mapel) mapelByName.set(m.kode_mapel.trim().toLowerCase(), m.id);
     }
 
-    // Alias mapel umum untuk fleksibilitas ekstra
     const mapelAliases: Record<string, string[]> = {
       pai: ['pendidikan agama islam', 'pendidikan agama', 'pai dan budi pekerti', 'agama'],
       pkn: ['pendidikan pancasila', 'ppkn', 'pancasila'],
@@ -1153,7 +1212,7 @@ export class RaporStagingService {
       pkk: ['produk kreatif dan kewirausahaan', 'pkwu'],
     };
 
-    const resolveMapelId = (name: string): string | null => {
+    const resolveMapelIdFallback = (name: string): string | null => {
       const clean = name.trim().toLowerCase();
       if (mapelByName.has(clean)) return mapelByName.get(clean)!;
 
@@ -1167,248 +1226,318 @@ export class RaporStagingService {
       return null;
     };
 
-    const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
-    const cpStudents = (sheet.cp_sheet_data as any[]) || [];
+    // 5. Pre-Resolve & Cache seluruh nama mapel di sheet ini SEKALI sebelum loop siswa
+    const resolvedMapelCache = new Map<string, string | null>();
+    const ignoredSubjects = new Set<string>();
+    const unmappedSubjects = new Set<string>();
+
+    const allSheetSubjects = new Set<string>();
+    for (const item of mergedStudents.values()) {
+      Object.keys(item.sumatif?.scores || {}).forEach((s) => allSheetSubjects.add(s));
+      Object.keys(item.cp?.mapelGrades || {}).forEach((s) => allSheetSubjects.add(s));
+    }
+
+    for (const subjectName of allSheetSubjects) {
+      if (options?.customMapelMapping && options.customMapelMapping[subjectName] !== undefined) {
+        const customVal = options.customMapelMapping[subjectName];
+        if (customVal === 'IGNORE') {
+          ignoredSubjects.add(subjectName);
+          resolvedMapelCache.set(subjectName, null);
+        } else {
+          resolvedMapelCache.set(subjectName, customVal || null);
+          if (!customVal) unmappedSubjects.add(subjectName);
+        }
+      } else {
+        const autoMatch = RaporStagingService.resolveMapelForClass(subjectName, mapelList, sheet.nama_kelas);
+        const resolvedId = autoMatch?.id || resolveMapelIdFallback(subjectName);
+        resolvedMapelCache.set(subjectName, resolvedId);
+        if (!resolvedId) unmappedSubjects.add(subjectName);
+      }
+    }
 
     let totalNilaiSynced = 0;
     let totalRaporSynced = 0;
     let autoProvisionedCount = 0;
     const unmappedStudents: string[] = [];
-    const unmappedSubjects: Set<string> = new Set();
 
-    // 5. Gabungkan data per siswa berdasarkan NIS atau Nama
-    const mergedStudents = new Map<string, { sumatif?: any; cp?: any; nis: string; nama: string; nisn: string }>();
-
-    for (const s of sumatifStudents) {
-      const key = s.nis || s.nama.toLowerCase();
-      mergedStudents.set(key, { sumatif: s, nis: s.nis, nama: s.nama, nisn: s.nisn });
-    }
-
-    for (const c of cpStudents) {
-      const key = c.nis || c.nama.toLowerCase();
-      if (mergedStudents.has(key)) {
-        mergedStudents.get(key)!.cp = c;
-      } else {
-        mergedStudents.set(key, { cp: c, nis: c.nis, nama: c.nama, nisn: c.nisn });
-      }
-    }
+    const toFiniteFloat = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const toSafeInt = (v: unknown): number => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.trunc(n) : 0;
+    };
 
     const startTime = Date.now();
 
-    // 6. Jalankan Proses Sinkronisasi Siswa demi Siswa di dalam Transaksi Atomik ACID
-    // Memenuhi standar phase-4-hardening & phase-5-audit:
-    // Menjamin ROLLBACK otomatis jika terjadi kegagalan parsial sehingga tidak ada inkonsistensi data nilai.
+    // 6. Jalankan Bulk Write di dalam 1 Transaksi Atomik ACID
     await prisma.$transaction(
       async (tx) => {
-        for (const [, item] of mergedStudents) {
-          // Cari ID Siswa
-          let siswaId =
-            (item.nis && siswaByNis.get(item.nis)) ||
-            (item.nisn && siswaByNisn.get(item.nisn)) ||
-            siswaByNama.get(item.nama.trim().toLowerCase()) ||
-            null;
+        // 6a. Bulk Auto-Provisioning siswa baru bila opsi aktif
+        if (options?.autoProvisionStudents) {
+          const toProvision: Array<{
+            id: string;
+            tenant_id: string;
+            nis: string;
+            nisn: string | null;
+            nama_siswa: string;
+            jenis_kelamin: string;
+            _itemRef: { nis: string; nama: string; nisn: string };
+          }> = [];
+          const seenProvisionNis = new Set<string>();
 
-          // Auto-Provisioning jika opsi diaktifkan dan siswa belum terdaftar
-          if (!siswaId && options?.autoProvisionStudents) {
-            try {
-              const autoNis = item.nis || `AUTO-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-              const createdSiswa = await tx.siswa.create({
-                data: {
-                  tenant_id: tenantId,
-                  nis: autoNis,
-                  nisn: item.nisn || null,
-                  nama_siswa: item.nama.trim(),
-                  jenis_kelamin: 'L', // default L
-                },
+          let provIdx = 0;
+          for (const item of mergedStudents.values()) {
+            const existingId =
+              (item.nis && siswaByNis.get(item.nis)) ||
+              (item.nisn && siswaByNisn.get(item.nisn)) ||
+              siswaByNama.get(item.nama.toLowerCase()) ||
+              null;
+            if (!existingId && item.nama) {
+              const autoNis = item.nis || `AUTO-${Date.now()}-${provIdx++}-${Math.floor(Math.random() * 1000)}`;
+              if (seenProvisionNis.has(autoNis)) continue;
+              seenProvisionNis.add(autoNis);
+              toProvision.push({
+                id: randomUUID(),
+                tenant_id: tenantId,
+                nis: autoNis,
+                nisn: item.nisn || null,
+                nama_siswa: item.nama,
+                jenis_kelamin: 'L',
+                _itemRef: item,
               });
-              siswaId = createdSiswa.id;
-              autoProvisionedCount++;
-
-              // Daftarkan ke lookup map lokal
-              if (item.nis) siswaByNis.set(item.nis.trim(), siswaId);
-              if (item.nisn) siswaByNisn.set(item.nisn.trim(), siswaId);
-              siswaByNama.set(item.nama.trim().toLowerCase(), siswaId);
-            } catch (provErr) {
-              appLogger.error({ err: provErr, student: item }, 'Gagal auto-provision siswa baru');
             }
           }
+
+          if (toProvision.length > 0) {
+            await tx.siswa.createMany({
+              data: toProvision.map(({ _itemRef: _r, ...row }) => row),
+              skipDuplicates: true,
+            });
+            const createdRows = await tx.siswa.findMany({
+              where: { id: { in: toProvision.map((r) => r.id) } },
+              select: { id: true, nama_siswa: true, nis: true, nisn: true },
+            });
+            autoProvisionedCount = createdRows.length;
+            for (const created of createdRows) {
+              if (created.nis) siswaByNis.set(created.nis.trim(), created.id);
+              if (created.nisn) siswaByNisn.set(created.nisn.trim(), created.id);
+              siswaByNama.set(created.nama_siswa.trim().toLowerCase(), created.id);
+            }
+          }
+        }
+
+        // 6b. Kumpulkan payload unik SiswaAkademik, RaporSiswa, & NilaiSiswa di memori
+        const resolvedItems: Array<{ siswaId: string; item: { sumatif?: any; cp?: any } }> = [];
+        const uniqueSiswaIds = new Set<string>();
+
+        for (const item of mergedStudents.values()) {
+          const siswaId =
+            (item.nis && siswaByNis.get(item.nis)) ||
+            (item.nisn && siswaByNisn.get(item.nisn)) ||
+            siswaByNama.get(item.nama.toLowerCase()) ||
+            null;
 
           if (!siswaId) {
             unmappedStudents.push(`${item.nama} (NIS: ${item.nis || '-'})`);
             continue;
           }
 
-          // ── Tautkan Riwayat Kelas & Semester ke SiswaAkademik (SSOT Historis) ──
-          let sa: any = null;
-          if (kelasId) {
-            sa = await tx.siswaAkademik.upsert({
-              where: {
-                siswa_id_tahun_pelajaran_id_semester_id: {
-                  siswa_id: siswaId,
-                  tahun_pelajaran_id: tpId,
-                  semester_id: semId,
-                },
-              },
-              create: {
-                siswa_id: siswaId,
-                kelas_id: kelasId,
-                tahun_pelajaran_id: tpId,
-                semester_id: semId,
-                status: 'AKTIF',
-              },
-              update: {
-                kelas_id: kelasId,
-                status: 'AKTIF',
-              },
-            });
-          }
+          uniqueSiswaIds.add(siswaId);
+          resolvedItems.push({ siswaId, item });
+        }
 
-          // A. Sinkronisasi Data Rapor & Kehadiran (RaporSiswa)
+        // 6c. 1x Bulk Upsert SiswaAkademik + RETURNING id, siswa_id
+        const siswaAkademikIdMap = new Map<string, string>();
+        if (kelasId && uniqueSiswaIds.size > 0) {
+          const saValues = Array.from(uniqueSiswaIds).map((sid) =>
+            Prisma.sql`(${randomUUID()}, ${sid}, ${kelasId}, ${tpId}, ${semId}, 'AKTIF'::"AkademikStatus", NOW(), NOW())`
+          );
+          const saRows = await tx.$queryRaw<Array<{ id: string; siswa_id: string }>>(Prisma.sql`
+            INSERT INTO "SiswaAkademik" ("id", "siswa_id", "kelas_id", "tahun_pelajaran_id", "semester_id", "status", "created_at", "updated_at")
+            VALUES ${Prisma.join(saValues)}
+            ON CONFLICT ("siswa_id", "tahun_pelajaran_id", "semester_id")
+            DO UPDATE SET
+              "kelas_id" = EXCLUDED."kelas_id",
+              "status" = 'AKTIF'::"AkademikStatus",
+              "updated_at" = NOW()
+            RETURNING "id", "siswa_id"
+          `);
+          for (const row of saRows) {
+            siswaAkademikIdMap.set(row.siswa_id, row.id);
+          }
+        }
+
+        // 6d. Build & Deduplicate Payload RaporSiswa + NilaiSiswa
+        const raporRowsMap = new Map<
+          string,
+          {
+            id: string;
+            siswaId: string;
+            siswaAkademikId: string | null;
+            sakit: number;
+            izin: number;
+            alpa: number;
+            catatanWali: string;
+            keputusan: string;
+          }
+        >();
+
+        const nilaiRowsMap = new Map<
+          string,
+          {
+            id: string;
+            siswaId: string;
+            siswaAkademikId: string | null;
+            mapelId: string;
+            nilaiFinal: number;
+            s1: number | null;
+            s2: number | null;
+            s3: number | null;
+            s4: number | null;
+            avg: number | null;
+            sumAkhir: number | null;
+            cpText: string;
+          }
+        >();
+
+        for (const { siswaId, item } of resolvedItems) {
+          const saId = siswaAkademikIdMap.get(siswaId) || null;
+
           if (item.cp) {
             const kehadiran = item.cp.kehadiran || { sakit: 0, izin: 0, alpa: 0 };
-            const catatanWali = item.cp.catatanWali || '';
-            const keputusan = item.cp.keputusanTransisi || '';
-
-            await tx.raporSiswa.upsert({
-              where: {
-                siswa_id_tahun_pelajaran_id_semester_id: {
-                  siswa_id: siswaId,
-                  tahun_pelajaran_id: tpId,
-                  semester_id: semId,
-                },
-              },
-              create: {
-                tenant_id: tenantId,
-                siswa_id: siswaId,
-                siswa_akademik_id: sa?.id || null,
-                kelas_id: kelasId,
-                tahun_pelajaran_id: tpId,
-                semester_id: semId,
-                sakit: kehadiran.sakit || 0,
-                izin: kehadiran.izin || 0,
-                alpa: kehadiran.alpa || 0,
-                catatan_wali: catatanWali,
-                keputusan_transisi: keputusan,
-              },
-              update: {
-                kelas_id: kelasId,
-                ...(sa?.id ? { siswa_akademik_id: sa.id } : {}),
-                sakit: kehadiran.sakit || 0,
-                izin: kehadiran.izin || 0,
-                alpa: kehadiran.alpa || 0,
-                catatan_wali: catatanWali || undefined,
-                keputusan_transisi: keputusan || undefined,
-              },
+            raporRowsMap.set(siswaId, {
+              id: randomUUID(),
+              siswaId,
+              siswaAkademikId: saId,
+              sakit: toSafeInt(kehadiran.sakit),
+              izin: toSafeInt(kehadiran.izin),
+              alpa: toSafeInt(kehadiran.alpa),
+              catatanWali: String(item.cp.catatanWali || ''),
+              keputusan: String(item.cp.keputusanTransisi || ''),
             });
-            totalRaporSynced++;
           }
 
-          // B. Sinkronisasi Nilai Mata Pelajaran (NilaiSiswa)
           const allSubjectNames = new Set<string>([
             ...Object.keys(item.sumatif?.scores || {}),
             ...Object.keys(item.cp?.mapelGrades || {}),
           ]);
 
           for (const subjectName of allSubjectNames) {
-            let mapelId: string | null = null;
-            if (options?.customMapelMapping && options.customMapelMapping[subjectName] !== undefined) {
-              const customVal = options.customMapelMapping[subjectName];
-              if (customVal === 'IGNORE') continue; // Sengaja dilewati pengguna
-              mapelId = customVal;
-            } else {
-              const autoMatch = RaporStagingService.resolveMapelForClass(subjectName, mapelList, sheet.nama_kelas);
-              mapelId = autoMatch?.id || resolveMapelId(subjectName);
-            }
-
-            if (!mapelId) {
-              unmappedSubjects.add(subjectName);
-              continue;
-            }
+            if (ignoredSubjects.has(subjectName)) continue;
+            const mapelId = resolvedMapelCache.get(subjectName) || null;
+            if (!mapelId) continue;
 
             const sumatifScore = item.sumatif?.scores?.[subjectName];
             const cpGrade = item.cp?.mapelGrades?.[subjectName];
 
-            const s1 = sumatifScore?.sumatif_1 ?? null;
-            const s2 = sumatifScore?.sumatif_2 ?? null;
-            const s3 = sumatifScore?.sumatif_3 ?? null;
-            const s4 = sumatifScore?.sumatif_4 ?? null;
-            const avg = sumatifScore?.rata_rata ?? null;
-            const sumAkhir = sumatifScore?.nilai_akhir ?? null;
-            const cpText = cpGrade?.capaian_kompetensi || '';
+            const s1 = toFiniteFloat(sumatifScore?.sumatif_1);
+            const s2 = toFiniteFloat(sumatifScore?.sumatif_2);
+            const s3 = toFiniteFloat(sumatifScore?.sumatif_3);
+            const s4 = toFiniteFloat(sumatifScore?.sumatif_4);
+            const avg = toFiniteFloat(sumatifScore?.rata_rata);
+            const sumAkhir = toFiniteFloat(sumatifScore?.nilai_akhir);
+            const cpRapor = toFiniteFloat(cpGrade?.nilai_rapor);
+            const cpText = String(cpGrade?.capaian_kompetensi || '');
 
-            // Abaikan jika mapel ini tidak memiliki data nilai maupun teks CP pada siswa ini
             const hasScore =
-              (cpGrade && cpGrade.nilai_rapor !== null) ||
+              cpRapor !== null ||
               avg !== null ||
               sumAkhir !== null ||
               s1 !== null ||
               s2 !== null ||
               s3 !== null ||
               s4 !== null ||
-              Boolean(cpText && cpText.trim() !== '');
+              cpText.trim() !== '';
 
-            if (!hasScore) {
-              continue;
-            }
+            if (!hasScore) continue;
 
             let nilaiFinal: number;
             if (activeSumberNilai === 'MURNI_CP_MANUAL') {
-              nilaiFinal = cpGrade?.nilai_rapor ?? avg ?? sumAkhir ?? s1 ?? 0;
+              nilaiFinal = cpRapor ?? avg ?? sumAkhir ?? s1 ?? 0;
             } else {
               const validSumatifs = [s1, s2, s3, s4].filter((v): v is number => v !== null);
               const sumatifComputed =
                 sumAkhir ??
                 avg ??
                 (validSumatifs.length > 0
-                  ? Math.round(
-                      validSumatifs.reduce((a, b) => a + b, 0) / validSumatifs.length
-                    )
+                  ? Math.round(validSumatifs.reduce((a, b) => a + b, 0) / validSumatifs.length)
                   : null);
-              nilaiFinal = sumatifComputed ?? cpGrade?.nilai_rapor ?? 0;
+              nilaiFinal = sumatifComputed ?? cpRapor ?? 0;
             }
 
-            await tx.nilaiSiswa.upsert({
-              where: {
-                siswa_id_mapel_id_tahun_pelajaran_id_semester_id: {
-                  siswa_id: siswaId,
-                  mapel_id: mapelId,
-                  tahun_pelajaran_id: tpId,
-                  semester_id: semId,
-                },
-              },
-              create: {
-                tenant_id: tenantId,
-                siswa_id: siswaId,
-                siswa_akademik_id: sa?.id || null,
-                mapel_id: mapelId,
-                tahun_pelajaran_id: tpId,
-                semester_id: semId,
-                nilai: nilaiFinal,
-                sumatif_1: s1,
-                sumatif_2: s2,
-                sumatif_3: s3,
-                sumatif_4: s4,
-                rata_rata_sumatif: avg,
-                nilai_akhir_sumatif: sumAkhir,
-                nilai_rapor_final: nilaiFinal,
-                capaian_kompetensi: cpText,
-              },
-              update: {
-                nilai: nilaiFinal,
-                ...(sa?.id ? { siswa_akademik_id: sa.id } : {}),
-                sumatif_1: s1,
-                sumatif_2: s2,
-                sumatif_3: s3,
-                sumatif_4: s4,
-                rata_rata_sumatif: avg,
-                nilai_akhir_sumatif: sumAkhir,
-                nilai_rapor_final: nilaiFinal,
-                capaian_kompetensi: cpText || undefined,
-              },
+            nilaiRowsMap.set(`${siswaId}::${mapelId}`, {
+              id: randomUUID(),
+              siswaId,
+              siswaAkademikId: saId,
+              mapelId,
+              nilaiFinal,
+              s1,
+              s2,
+              s3,
+              s4,
+              avg,
+              sumAkhir,
+              cpText,
             });
-            totalNilaiSynced++;
           }
         }
+
+        // 6e. Bulk Upsert RaporSiswa (Chunked @ 250)
+        const raporRows = Array.from(raporRowsMap.values());
+        const CHUNK_LIMIT = 250;
+        for (let i = 0; i < raporRows.length; i += CHUNK_LIMIT) {
+          const chunk = raporRows.slice(i, i + CHUNK_LIMIT);
+          const values = chunk.map(
+            (r) =>
+              Prisma.sql`(${r.id}, ${tenantId}, ${r.siswaId}, CAST(${r.siswaAkademikId} AS TEXT), ${kelasId}, ${tpId}, ${semId}, CAST(${r.sakit} AS INTEGER), CAST(${r.izin} AS INTEGER), CAST(${r.alpa} AS INTEGER), CAST(${r.catatanWali} AS TEXT), CAST(${r.keputusan} AS TEXT), NOW(), NOW())`
+          );
+          await tx.$executeRaw(Prisma.sql`
+            INSERT INTO "RaporSiswa" ("id", "tenant_id", "siswa_id", "siswa_akademik_id", "kelas_id", "tahun_pelajaran_id", "semester_id", "sakit", "izin", "alpa", "catatan_wali", "keputusan_transisi", "created_at", "updated_at")
+            VALUES ${Prisma.join(values)}
+            ON CONFLICT ("siswa_id", "tahun_pelajaran_id", "semester_id")
+            DO UPDATE SET
+              "kelas_id" = EXCLUDED."kelas_id",
+              "siswa_akademik_id" = COALESCE(EXCLUDED."siswa_akademik_id", "RaporSiswa"."siswa_akademik_id"),
+              "sakit" = EXCLUDED."sakit",
+              "izin" = EXCLUDED."izin",
+              "alpa" = EXCLUDED."alpa",
+              "catatan_wali" = COALESCE(NULLIF(EXCLUDED."catatan_wali", ''), "RaporSiswa"."catatan_wali"),
+              "keputusan_transisi" = COALESCE(NULLIF(EXCLUDED."keputusan_transisi", ''), "RaporSiswa"."keputusan_transisi"),
+              "updated_at" = NOW()
+          `);
+        }
+        totalRaporSynced = raporRows.length;
+
+        // 6f. Bulk Upsert NilaiSiswa (Chunked @ 250)
+        const nilaiRows = Array.from(nilaiRowsMap.values());
+        for (let i = 0; i < nilaiRows.length; i += CHUNK_LIMIT) {
+          const chunk = nilaiRows.slice(i, i + CHUNK_LIMIT);
+          const values = chunk.map(
+            (n) =>
+              Prisma.sql`(${n.id}, ${tenantId}, ${n.siswaId}, CAST(${n.siswaAkademikId} AS TEXT), ${n.mapelId}, ${tpId}, ${semId}, CAST(${n.nilaiFinal} AS DOUBLE PRECISION), CAST(${n.s1} AS DOUBLE PRECISION), CAST(${n.s2} AS DOUBLE PRECISION), CAST(${n.s3} AS DOUBLE PRECISION), CAST(${n.s4} AS DOUBLE PRECISION), CAST(${n.avg} AS DOUBLE PRECISION), CAST(${n.sumAkhir} AS DOUBLE PRECISION), CAST(${n.nilaiFinal} AS DOUBLE PRECISION), CAST(${n.cpText} AS TEXT), NOW(), NOW())`
+          );
+          await tx.$executeRaw(Prisma.sql`
+            INSERT INTO "NilaiSiswa" ("id", "tenant_id", "siswa_id", "siswa_akademik_id", "mapel_id", "tahun_pelajaran_id", "semester_id", "nilai", "sumatif_1", "sumatif_2", "sumatif_3", "sumatif_4", "rata_rata_sumatif", "nilai_akhir_sumatif", "nilai_rapor_final", "capaian_kompetensi", "created_at", "updated_at")
+            VALUES ${Prisma.join(values)}
+            ON CONFLICT ("siswa_id", "mapel_id", "tahun_pelajaran_id", "semester_id")
+            DO UPDATE SET
+              "nilai" = EXCLUDED."nilai",
+              "siswa_akademik_id" = COALESCE(EXCLUDED."siswa_akademik_id", "NilaiSiswa"."siswa_akademik_id"),
+              "sumatif_1" = EXCLUDED."sumatif_1",
+              "sumatif_2" = EXCLUDED."sumatif_2",
+              "sumatif_3" = EXCLUDED."sumatif_3",
+              "sumatif_4" = EXCLUDED."sumatif_4",
+              "rata_rata_sumatif" = EXCLUDED."rata_rata_sumatif",
+              "nilai_akhir_sumatif" = EXCLUDED."nilai_akhir_sumatif",
+              "nilai_rapor_final" = EXCLUDED."nilai_rapor_final",
+              "capaian_kompetensi" = COALESCE(NULLIF(EXCLUDED."capaian_kompetensi", ''), "NilaiSiswa"."capaian_kompetensi"),
+              "updated_at" = NOW()
+          `);
+        }
+        totalNilaiSynced = nilaiRows.length;
 
         // 7. Update status staging sheet secara atomik
         await tx.raporStagingSheet.update({
@@ -1423,6 +1552,7 @@ export class RaporStagingService {
               unmappedStudents,
               unmappedSubjects: Array.from(unmappedSubjects),
               sumberNilaiRapor: activeSumberNilai,
+              writeMode: 'BULK_UPSERT',
               syncedAt: new Date().toISOString(),
               durationMs: Date.now() - startTime,
             } as any,
@@ -1434,15 +1564,17 @@ export class RaporStagingService {
 
     const elapsedMs = Date.now() - startTime;
     appLogger.info(
-      { stagingId, tenantId, totalNilaiSynced, totalRaporSynced, elapsedMs },
-      'Sinkronisasi Staging ke e-Rapor selesai secara atomik (ACID)'
+      { stagingId, tenantId, totalNilaiSynced, totalRaporSynced, elapsedMs, writeMode: 'BULK_UPSERT' },
+      'Sinkronisasi Staging ke e-Rapor selesai secara atomik (Bulk ACID)'
     );
 
     // 8. Invalidate seluruh cache modul rapor, leger, transkrip, & nilai kelas
-    try {
-      await cacheInvalidationService.invalidateRaporCache(tenantId, kelasId || undefined);
-    } catch (err: any) {
-      appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after staging sync');
+    if (!options?.skipCacheInvalidation) {
+      try {
+        await cacheInvalidationService.invalidateRaporCache(tenantId, kelasId || undefined);
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after staging sync');
+      }
     }
 
     return {
@@ -1452,6 +1584,84 @@ export class RaporStagingService {
       autoProvisionedCount,
       unmappedStudents,
       unmappedSubjects: Array.from(unmappedSubjects),
+      durationMs: elapsedMs,
+    };
+  }
+
+  /**
+   * ── SINKRONISASI MASSAL MULTI-ROMBEL KE E-RAPOR ──
+   * Menjalankan sinkronisasi banyak lembar staging secara terkontrol (concurrency = 2),
+   * mengisolasi kegagalan per kelas, dan menjalankan cache invalidation tunggal di akhir.
+   */
+  static async syncStagingBatchToRapor(
+    tenantId: string,
+    stagingIds: string[],
+    options?: {
+      autoProvisionStudents?: boolean;
+      sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+    }
+  ) {
+    const startTime = Date.now();
+    const uniqueIds = Array.from(new Set(stagingIds.map((id) => id.trim()).filter(Boolean)));
+
+    const results: Array<{
+      id: string;
+      totalNilaiSynced: number;
+      totalRaporSynced: number;
+      autoProvisionedCount: number;
+    }> = [];
+    const errors: Array<{ id: string; error: string }> = [];
+
+    const CONCURRENCY = 2;
+    for (let i = 0; i < uniqueIds.length; i += CONCURRENCY) {
+      const chunk = uniqueIds.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        chunk.map(async (id) => {
+          try {
+            const res = await RaporStagingService.syncStagingToRapor(tenantId, id, {
+              autoProvisionStudents: options?.autoProvisionStudents,
+              sumberNilaiRapor: options?.sumberNilaiRapor,
+              skipCacheInvalidation: true,
+            });
+            results.push({
+              id,
+              totalNilaiSynced: res.totalNilaiSynced,
+              totalRaporSynced: res.totalRaporSynced,
+              autoProvisionedCount: res.autoProvisionedCount,
+            });
+          } catch (err: any) {
+            appLogger.error({ err, stagingId: id, tenantId }, 'Gagal menyinkronkan salah satu sheet pada syncBatch');
+            errors.push({
+              id,
+              error: err?.message || 'Gagal menyinkronkan lembar staging',
+            });
+          }
+        })
+      );
+    }
+
+    if (results.length > 0) {
+      try {
+        await cacheInvalidationService.invalidateRaporCache(tenantId);
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after batch staging sync');
+      }
+    }
+
+    const totalNilaiSynced = results.reduce((sum, r) => sum + r.totalNilaiSynced, 0);
+    const totalRaporSynced = results.reduce((sum, r) => sum + r.totalRaporSynced, 0);
+    const autoProvisionedCount = results.reduce((sum, r) => sum + r.autoProvisionedCount, 0);
+
+    return {
+      success: errors.length === 0,
+      syncedCount: results.length,
+      failedCount: errors.length,
+      totalNilaiSynced,
+      totalRaporSynced,
+      autoProvisionedCount,
+      results,
+      errors,
+      durationMs: Date.now() - startTime,
     };
   }
 

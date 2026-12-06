@@ -525,6 +525,16 @@ export const raporApi = {
     const response = await api.post(`/rapor/staging/${id}/sync`, options || {}, { timeout: 300000 }); // 5 menit
     return response.data;
   },
+  bulkSyncStagedSheets: async (
+    ids: string[],
+    options?: {
+      autoProvisionStudents?: boolean;
+      sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+    }
+  ) => {
+    const response = await api.post('/rapor/staging/sync-batch', { ids, ...(options || {}) }, { timeout: 300000 });
+    return response.data;
+  },
   deleteStagedSheet: async (id: string) => {
     const response = await api.delete(`/rapor/staging/${id}`);
     return response.data;

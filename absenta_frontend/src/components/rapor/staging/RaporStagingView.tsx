@@ -312,6 +312,51 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
     },
   });
 
+  // ── Mutation: Bulk Sync Staged Sheets ke e-Rapor ──
+  const bulkSyncMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      return await raporApi.bulkSyncStagedSheets(ids);
+    },
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['rapor-staging-sheets'] });
+      queryClient.invalidateQueries({ queryKey: ['leger'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-settings-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-settings-signers'] });
+      queryClient.invalidateQueries({ queryKey: ['sekolah-profile-signers'] });
+      queryClient.invalidateQueries({ queryKey: ['grades'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress-input'] });
+      queryClient.invalidateQueries({ queryKey: ['school-teacher-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['school-teacher-monitoring'] });
+      queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['siswa-options-list'] });
+      queryClient.invalidateQueries({ queryKey: ['kelas-options-list'] });
+      queryClient.invalidateQueries({ queryKey: ['waliKelasList'] });
+      queryClient.invalidateQueries({ queryKey: ['wali-kelas-options-list'] });
+      setSelectedIds(new Set());
+
+      const { syncedCount = 0, failedCount = 0, totalNilaiSynced = 0, totalRaporSynced = 0, durationMs } = res?.data || {};
+      const secs = typeof durationMs === 'number' ? ` (${(durationMs / 1000).toFixed(1)}d)` : '';
+      let msg = `Bulk Sync selesai! ${syncedCount} rombel (${totalNilaiSynced} nilai & ${totalRaporSynced} rapor) tersinkron${secs}.`;
+      if (failedCount > 0) {
+        msg += ` ${failedCount} rombel gagal — periksa pre-sync slot rombel tersebut.`;
+        toast(msg, { icon: '⚠️', duration: 7000 });
+      } else {
+        toast.success(msg, { duration: 6000 });
+      }
+    },
+    onError: (err: unknown) => {
+      const errorMsg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        (err as Error)?.message ||
+        'Gagal menyinkronkan rombel terpilih';
+      toast.error(errorMsg);
+    },
+  });
+
   // ── Handlers Seleksi Checkbox Rombel (Bulk Actions) ──
   const handleToggleSelectOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -357,6 +402,22 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       bulkDeleteMutation.mutate(Array.from(selectedIds));
     }
   }, [selectedIds, confirm, bulkDeleteMutation]);
+
+  const handleBulkSync = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    const count = selectedIds.size;
+    const confirmed = await confirm({
+      title: 'Sinkronkan Massal Rombel Terpilih?',
+      message: `Jalankan Bulk Upsert ke e-Rapor untuk ${count} rombel terpilih sekarang? Pastikan slot Tahun Pelajaran, Semester, dan Kelas sudah siap (gunakan Pre-Sync jika perlu pemetaan manual).`,
+      confirmText: `Sinkronkan ${count} Rombel`,
+      cancelText: 'Batal',
+      variant: 'info',
+    });
+
+    if (confirmed) {
+      bulkSyncMutation.mutate(Array.from(selectedIds));
+    }
+  }, [selectedIds, confirm, bulkSyncMutation]);
 
   // ── Event Handlers dengan useCallback (Pilar 3) ──
   const handleOpenFetchModal = useCallback(() => {
@@ -1204,7 +1265,18 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
             <Button
               type="button"
               size="sm"
-              disabled={bulkDeleteMutation.isPending}
+              disabled={bulkSyncMutation.isPending || bulkDeleteMutation.isPending}
+              onClick={handleBulkSync}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs h-8 px-3.5 rounded-xl gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
+              aria-label={`Sinkronkan ${selectedIds.size} rombel terpilih ke e-Rapor`}
+            >
+              <RefreshCw size={13} className={cn(bulkSyncMutation.isPending && 'animate-spin')} />
+              <span>{bulkSyncMutation.isPending ? 'Menyinkronkan...' : `Sinkronkan (${selectedIds.size})`}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={bulkDeleteMutation.isPending || bulkSyncMutation.isPending}
               onClick={handleBulkDelete}
               className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-8 px-3.5 rounded-xl gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
               aria-label={`Hapus ${selectedIds.size} rombel terpilih`}

@@ -313,6 +313,45 @@ export class RaporStagingController {
   }
 
   /**
+   * POST /api/rapor/staging/sync-batch
+   * Menyinkronkan banyak lembar staging ke modul produksi e-Rapor sekaligus (Bulk Sync)
+   */
+  static async syncBatch(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const syncBatchSchema = z.object({
+        ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging untuk disinkronkan'),
+        autoProvisionStudents: z.boolean().optional(),
+        sumberNilaiRapor: z.enum(['FORMULA_SUMATIF', 'MURNI_CP_MANUAL']).optional(),
+      });
+      const parsed = syncBatchSchema.parse(req.body || {});
+
+      const result = await RaporStagingService.syncStagingBatchToRapor(tenant_id, parsed.ids, {
+        autoProvisionStudents: parsed.autoProvisionStudents,
+        sumberNilaiRapor: parsed.sumberNilaiRapor,
+      });
+
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Bulk Sync selesai: ${result.syncedCount} rombel disinkronkan (${result.totalNilaiSynced} nilai, ${result.totalRaporSynced} rapor)`,
+        result
+      );
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'RaporStagingController.syncBatch error');
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+          errors: error.errors,
+        });
+      }
+      return sendError(reply, 400, error.message || 'Gagal menjalankan sinkronisasi massal ke e-Rapor', error);
+    }
+  }
+
+  /**
    * DELETE /api/rapor/staging/:id
    * Menghapus lembar staging
    */
