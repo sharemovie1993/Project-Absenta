@@ -527,20 +527,22 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
               </button>
             </div>
 
-            {/* Projector / Fullscreen Toggle Button */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className={cn(
-                "h-9 px-3.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-md",
-                isProjectorMode
-                  ? "bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-amber-500/30"
-                  : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-amber-500/20"
-              )}
-            >
-              {isProjectorMode ? <Minimize2 size={14} /> : <Presentation size={14} />}
-              <span>{isProjectorMode ? 'Keluar Proyektor' : '📽️ Mode Proyektor'}</span>
-            </button>
+            {/* Projector / Fullscreen Toggle Button (Khusus Guru, disembunyikan pada mode e-Modul Siswa) */}
+            {!isolatedMode && (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className={cn(
+                  "h-9 px-3.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-md",
+                  isProjectorMode
+                    ? "bg-amber-500 hover:bg-amber-400 text-slate-950 font-black shadow-amber-500/30"
+                    : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white shadow-amber-500/20"
+                )}
+              >
+                {isProjectorMode ? <Minimize2 size={14} /> : <Presentation size={14} />}
+                <span>{isProjectorMode ? 'Keluar Proyektor' : '📽️ Mode Proyektor'}</span>
+              </button>
+            )}
               </>
             )}
           </div>
@@ -1161,19 +1163,21 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
                     Mata pelajaran <strong className="text-slate-700 dark:text-slate-200">{detectedContext.mapel_nama || 'ini'}</strong> ({kelasNama ? `${kelasNama} • ` : ''}Fase {detectedContext.fase || 'E'}) belum memiliki perangkat ajar digital terdaftar di database.
                   </p>
                 </div>
-                <div className="pt-2 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      navigate('/dashboard?tab=ringkasan&subtab=perangkat');
-                    }}
-                    className="h-9 px-4 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 transition-all shadow-md shadow-blue-500/20 cursor-pointer"
-                  >
-                    <span>+ Buat / Unggah Modul Ajar</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
+                {!isolatedMode && (
+                  <div className="pt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        navigate('/dashboard?tab=ringkasan&subtab=perangkat');
+                      }}
+                      className="h-9 px-4 rounded-xl text-xs font-black bg-blue-600 hover:bg-blue-500 text-white flex items-center gap-1.5 transition-all shadow-md shadow-blue-500/20 cursor-pointer"
+                    >
+                      <span>+ Buat / Unggah Modul Ajar</span>
+                      <ArrowRight size={14} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1212,8 +1216,8 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
                   )}
                 </div>
 
-                {/* ── 1. PENDAHULUAN & PERTANYAAN PEMANTIK (15 MENIT) ── */}
-                {currentPertemuan.langkah_kbm?.pendahuluan && (
+                {/* ── 1. PENDAHULUAN & PERTANYAAN PEMANTIK (Khusus Panduan Mengajar Guru) ── */}
+                {!isolatedMode && currentPertemuan.langkah_kbm?.pendahuluan && (
                   <div className="p-5 rounded-3xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-black text-sm">
@@ -1251,9 +1255,75 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
                   </div>
                 )}
 
-                {/* ── 2. KEGIATAN INTI & TEKS BACAAN MATERI (105 MENIT) ── */}
+                {/* ── 2. KEGIATAN INTI & TEKS BACAAN MATERI ── */}
                 {currentPertemuan.langkah_kbm?.inti && (
-                  <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
+                  isolatedMode ? (
+                    <div className="space-y-4">
+                      {/* Materi Bacaan / Slide Pokok Siswa */}
+                      {getMateriSlides(currentPertemuan.langkah_kbm.inti).map((slide, sIdx) => (
+                        <div
+                          key={slide.id || sIdx}
+                          className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/60 shadow-xs space-y-3"
+                        >
+                          <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400 font-black text-xs uppercase tracking-wider">
+                            <BookOpen size={14} />
+                            <span>Materi Belajar: {slide.judul}</span>
+                          </div>
+
+                          {slide.gambar_url && (
+                            <div className="rounded-2xl overflow-hidden border border-blue-200 dark:border-blue-900 max-w-xl my-2 bg-slate-900/40">
+                              <img
+                                src={resolveProfilePhotoUrl(slide.gambar_url)}
+                                alt={slide.judul}
+                                className="w-full max-h-72 object-contain bg-slate-950"
+                              />
+                              {slide.gambar_caption && (
+                                <p className="p-1.5 text-[10px] text-blue-900 dark:text-blue-200 italic text-center font-medium bg-blue-100/80 dark:bg-blue-950/80">
+                                  {slide.gambar_caption}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="space-y-2 text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-normal">
+                            {(slide.paragraf || []).map((p, idx) => (
+                              <p key={idx} className="indent-4">{p}</p>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+
+                      {/* LKPD / Lembar Latihan Siswa */}
+                      {currentPertemuan.langkah_kbm.inti.lkpd && (
+                        <div className="p-5 rounded-3xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 space-y-2.5">
+                          <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-black text-xs uppercase tracking-wider">
+                            <Users size={14} />
+                            <span>Lembar Kerja / Latihan: {currentPertemuan.langkah_kbm.inti.lkpd.judul}</span>
+                          </div>
+
+                          {currentPertemuan.langkah_kbm.inti.lkpd.gambar_url && (
+                            <div className="rounded-2xl overflow-hidden border border-emerald-200 dark:border-emerald-900 max-w-md my-2 bg-slate-900/40">
+                              <img
+                                src={resolveProfilePhotoUrl(currentPertemuan.langkah_kbm.inti.lkpd.gambar_url)}
+                                alt="Gambar LKPD"
+                                className="w-full max-h-60 object-contain bg-slate-950"
+                              />
+                              {currentPertemuan.langkah_kbm.inti.lkpd.gambar_caption && (
+                                <p className="p-1.5 text-[10px] text-emerald-900 dark:text-emerald-200 italic text-center font-medium bg-emerald-100/80 dark:bg-emerald-950/80">
+                                  {currentPertemuan.langkah_kbm.inti.lkpd.gambar_caption}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          <pre className="font-sans text-xs text-slate-700 dark:text-slate-300 whitespace-pre-wrap leading-relaxed">
+                            {currentPertemuan.langkah_kbm.inti.lkpd.petunjuk}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-5 rounded-3xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-blue-900 dark:text-blue-300 font-black text-sm">
                         <FileText className="w-4 h-4 text-blue-600" />
@@ -1333,11 +1403,12 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
                         </pre>
                       </div>
                     )}
-                  </div>
+                    </div>
+                  )
                 )}
 
-                {/* ── 3. PENUTUP & REFLEKSI (15 MENIT) ── */}
-                {currentPertemuan.langkah_kbm?.penutup && (
+                {/* ── 3. PENUTUP & REFLEKSI (Khusus Panduan Mengajar Guru) ── */}
+                {!isolatedMode && currentPertemuan.langkah_kbm?.penutup && (
                   <div className="p-5 rounded-3xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-900/50 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-indigo-900 dark:text-indigo-200 font-black text-sm">
@@ -1388,27 +1459,38 @@ export const BahanAjarReaderModal: React.FC<BahanAjarReaderModalProps> = ({
                 </Button>
               </div>
 
-              {/* Aksi Selesai Mengajar ➔ Buka Jurnal */}
+              {/* Aksi Selesai Mengajar (Guru) atau Tutup (Siswa) */}
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (currentPertemuan) {
-                      if (onOpenJurnal) {
-                        onOpenJurnal({
-                          judul_materi: currentPertemuan.topik,
-                          deskripsi: (currentPertemuan.tujuan_pembelajaran || []).join('. ') || currentPertemuan.topik
-                        });
+                {isolatedMode ? (
+                  <Button
+                    type="button"
+                    onClick={onClose}
+                    className="h-10 px-5 rounded-xl font-black text-xs bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/20 flex items-center gap-2 cursor-pointer"
+                  >
+                    <CheckCircle2 size={15} />
+                    <span>Selesai Membaca</span>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (currentPertemuan) {
+                        if (onOpenJurnal) {
+                          onOpenJurnal({
+                            judul_materi: currentPertemuan.topik,
+                            deskripsi: (currentPertemuan.tujuan_pembelajaran || []).join('. ') || currentPertemuan.topik
+                          });
+                        }
+                        onClose();
+                        toast.success(`⚡ 1-Klik: Membuka Jurnal untuk '${currentPertemuan.topik}'`, { icon: '✍️' });
                       }
-                      onClose();
-                      toast.success(`⚡ 1-Klik: Membuka Jurnal untuk '${currentPertemuan.topik}'`, { icon: '✍️' });
-                    }
-                  }}
-                  className="h-10 px-5 rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-500/20 flex items-center gap-2 cursor-pointer active:scale-98"
-                >
-                  <CheckCircle2 size={15} />
-                  <span>Selesai Mengajar ➔ Isi Jurnal KBM</span>
-                </Button>
+                    }}
+                    className="h-10 px-5 rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-500/20 flex items-center gap-2 cursor-pointer active:scale-98"
+                  >
+                    <CheckCircle2 size={15} />
+                    <span>Selesai Mengajar ➔ Isi Jurnal KBM</span>
+                  </Button>
+                )}
               </div>
             </div>
           </div>
