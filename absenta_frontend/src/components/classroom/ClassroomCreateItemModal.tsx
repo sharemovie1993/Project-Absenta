@@ -338,6 +338,11 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
+      toast.error('Upload file video langsung tidak diperbolehkan. Silakan unggah ke YouTube, TikTok, Instagram, Facebook, atau Google Drive lalu tempel tautannya.');
+      e.target.value = '';
+      return;
+    }
     try {
       setUploading(true);
       const res = await classroomApi.uploadFile(file);
@@ -681,7 +686,13 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
               <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <Upload className="w-3 h-3" />
                 {uploading ? 'Mengunggah...' : 'Unggah File'}
-                <input type="file" className="hidden" onChange={handleFileUpload} disabled={uploading} />
+                <input
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  disabled={uploading}
+                />
               </label>
             </div>
 

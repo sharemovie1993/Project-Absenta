@@ -237,6 +237,11 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const handleStudentFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.type.startsWith('video/') || /\.(mp4|mov|mkv|avi|webm|m4v|3gp)$/i.test(file.name)) {
+      toast.error('Upload file video langsung tidak diperbolehkan. Unggah video ke TikTok, YouTube, Instagram, Facebook, atau Google Drive lalu tempel linknya.');
+      e.target.value = '';
+      return;
+    }
     try {
       setUploadingFile(true);
       const res = await classroomApi.uploadFile(file);
@@ -827,13 +832,19 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-bold cursor-pointer">
                           <Upload className="w-3 h-3 text-indigo-600" />
                           {uploadingFile ? 'Mengunggah...' : 'Unggah File (maks 10MB)'}
-                          <input type="file" className="hidden" onChange={handleStudentFileUpload} disabled={uploadingFile} />
+                          <input
+                            type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
+                            className="hidden"
+                            onChange={handleStudentFileUpload}
+                            disabled={uploadingFile}
+                          />
                         </label>
                         <input
                           type="text"
                           value={answerLinkUrl}
                           onChange={(e) => setAnswerLinkUrl(e.target.value)}
-                          placeholder="Tempel link Drive / YouTube..."
+                          placeholder="Tempel link YouTube / TikTok / IG / FB / Drive..."
                           className="flex-1 min-w-[160px] text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                         />
                         <button
