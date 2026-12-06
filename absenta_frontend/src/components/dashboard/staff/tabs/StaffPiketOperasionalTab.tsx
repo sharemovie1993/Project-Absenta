@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
+import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
   ShieldAlert, 
@@ -64,6 +65,7 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
   tenantInfo,
 }) => {
   const navigate = useNavigate();
+  const { isGerbangEnabled } = useGerbangEnabled();
   const { user } = useAuthStore();
   const { guruProfile } = useGuruMe();
   const { isAdmin, isKesiswaan, isKurikulum, isKepsek, isGerbang, isTU, can } = useCapabilities();
@@ -292,8 +294,8 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
   const piketSubTabs: TabOption[] = useMemo(() => {
     const tabs: TabOption[] = [];
 
-    // Jika Petugas Gerbang: Pos Keamanan Gerbang berada di urutan pertama
-    if (hasGerbangDuty) {
+    // Pos Keamanan Gerbang HANYA untuk Petugas Gerbang (Satpam) saat Engine Gerbang aktif — bukan untuk Guru Piket
+    if (hasGerbangDuty && isGerbangEnabled) {
       tabs.push({
         id: 'POS_KEAMANAN',
         label: 'Pos Keamanan Gerbang',
@@ -308,15 +310,6 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
       icon: Scan,
       colorClass: 'text-indigo-600 dark:text-indigo-400'
     });
-
-    if (!hasGerbangDuty) {
-      tabs.push({
-        id: 'POS_KEAMANAN',
-        label: 'Pos Keamanan',
-        icon: ShieldCheck,
-        colorClass: 'text-rose-600 dark:text-rose-400'
-      });
-    }
 
     tabs.push({
       id: 'GURU_KBM',
@@ -351,7 +344,7 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
     });
 
     return tabs;
-  }, [hasGerbangDuty, pendingTeacherCount, pendingLeaveCount]);
+  }, [hasGerbangDuty, isGerbangEnabled, pendingTeacherCount, pendingLeaveCount]);
 
   return (
     <motion.div
@@ -539,15 +532,17 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
-                <Button
-                  type="button"
-                  onClick={() => navigate('/attendance/ops?tab=gerbang')}
-                  className="h-9 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white border-none flex items-center gap-1.5 cursor-pointer shadow-md shadow-rose-950/20 shrink-0"
-                >
-                  <Zap size={14} className="fill-white" />
-                  <span>Buka Modul Scan Gerbang</span>
-                  <ArrowRight size={13} />
-                </Button>
+                {isGerbangEnabled && hasGerbangDuty && (
+                  <Button
+                    type="button"
+                    onClick={() => navigate('/attendance/ops?tab=gerbang')}
+                    className="h-9 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white border-none flex items-center gap-1.5 cursor-pointer shadow-md shadow-rose-950/20 shrink-0"
+                  >
+                    <Zap size={14} className="fill-white" />
+                    <span>Buka Modul Scan Gerbang</span>
+                    <ArrowRight size={13} />
+                  </Button>
+                )}
 
                 {isBypassed && (
                   <Button
