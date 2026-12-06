@@ -67,6 +67,15 @@ const COURSE_GRADIENTS = [
   'from-sky-600 via-blue-700 to-indigo-800',
 ];
 
+const TASK_CARD_THEMES = [
+  'bg-indigo-50/55 dark:bg-indigo-950/25 border-indigo-200/80 dark:border-indigo-800/60 border-l-4 border-l-indigo-500',
+  'bg-emerald-50/55 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/60 border-l-4 border-l-emerald-500',
+  'bg-amber-50/55 dark:bg-amber-950/25 border-amber-200/80 dark:border-amber-800/60 border-l-4 border-l-amber-500',
+  'bg-rose-50/55 dark:bg-rose-950/25 border-rose-200/80 dark:border-rose-800/60 border-l-4 border-l-rose-500',
+  'bg-sky-50/55 dark:bg-sky-950/25 border-sky-200/80 dark:border-sky-800/60 border-l-4 border-l-sky-500',
+  'bg-violet-50/55 dark:bg-violet-950/25 border-violet-200/80 dark:border-violet-800/60 border-l-4 border-l-violet-500',
+];
+
 const HARI_SHORT_LABEL: Record<string, string> = {
   SENIN: 'Sen',
   SELASA: 'Sel',
@@ -779,10 +788,13 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                 Belum ada kiriman di aliran kelas ini.
               </div>
             ) : (
-              (stream?.items || []).map((item) => (
+              (stream?.items || []).map((item, itemIdx) => (
                 <div
                   key={item.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3"
+                  className={cn(
+                    'border rounded-2xl p-4 shadow-2xs space-y-3 transition-colors',
+                    TASK_CARD_THEMES[itemIdx % TASK_CARD_THEMES.length]
+                  )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -1289,9 +1301,15 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             {taskItems.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">Belum ada tugas pada mata pelajaran ini.</p>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {taskItems.map((t) => (
-                  <div key={t.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-2.5">
+                {taskItems.map((t, tIdx) => (
+                  <div
+                    key={t.id}
+                    className={cn(
+                      'p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors',
+                      TASK_CARD_THEMES[tIdx % TASK_CARD_THEMES.length]
+                    )}
+                  >
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">{t.judul}</p>
                       <p className="text-[11px] text-slate-400">
