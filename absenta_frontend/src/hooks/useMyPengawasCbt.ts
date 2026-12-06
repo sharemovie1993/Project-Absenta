@@ -5,6 +5,7 @@ import { cbtApi } from '@/api/cbt.api';
 import type { CbtJadwalUjian } from '@/types/cbt.types';
 import { useTahunPelajaranOptions, useSemesterOptions } from '@/components/common';
 import { useCbtOperationMode, resolveEventAcademicContext } from '@/components/cbt/cbtModeHelper';
+import { getServerNowMs } from '@/utils/attendance/time';
 
 const PENGAWAS_POLL_JITTER_MS = 45000 + Math.floor(Math.random() * 15000);
 
@@ -107,11 +108,15 @@ export function useMyPengawasCbt(overrideGuruId?: string) {
 
   const isPengawasCbt = (myPengawasCbtData?.length ?? 0) > 0;
   const pengawasCbtActiveCount = useMemo(() => {
-    if (!myPengawasCbtData) return 0;
-    const activeOrDraft = myPengawasCbtData.filter(
-      (j) => j.status === 'ACTIVE' || j.status === 'DRAFT' || j.status === 'PAUSED'
-    ).length;
-    return activeOrDraft > 0 ? activeOrDraft : myPengawasCbtData.length;
+    if (!myPengawasCbtData || myPengawasCbtData.length === 0) return 0;
+    const nowMs = getServerNowMs();
+    return myPengawasCbtData.filter((j) => {
+      if (j.status === 'COMPLETED' || j.status === 'ARCHIVED') return false;
+      const endMs = j.tanggal_selesai ? new Date(j.tanggal_selesai).getTime() : NaN;
+      // Jika waktu selesai sesi sudah lewat, jangan dihitung lagi sebagai tugas pengawasan aktif
+      if (!Number.isNaN(endMs) && nowMs > endMs) return false;
+      return j.status === 'ACTIVE' || j.status === 'DRAFT' || j.status === 'PAUSED';
+    }).length;
   }, [myPengawasCbtData]);
 
   return {
