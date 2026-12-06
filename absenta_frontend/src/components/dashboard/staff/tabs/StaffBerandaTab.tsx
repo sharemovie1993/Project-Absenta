@@ -46,6 +46,7 @@ import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { getMyActionHub } from '../../../../api/dashboard.api';
 import type { TimelineItem } from './StaffKbmAbsenTab';
 import type { KbmOperationalPeriodSummary } from '@/components/dashboard/shared/kbm/KbmOperationalNoticeBanner';
+import { GlobalSchoolPhaseBanner } from '@/components/dashboard/shared/kbm/GlobalSchoolPhaseBanner';
 import { StaffWeeklyScheduleWidget } from '../../widgets/StaffWeeklyScheduleWidget';
 import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
@@ -961,6 +962,9 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                     </div>
                   </div>
                 </HubCard>
+
+                {/* 🌍 Global School Phase Banner (Sejajar di dalam kolom konten kanan, tepat di atas CBT & Quick Actions) */}
+                <GlobalSchoolPhaseBanner />
 
                 {/* Status Kesiapan / Bebas Tugas Bank Soal CBT Guru (Saat Event CBT Aktif) */}
                 <TeacherCbtDutyCard

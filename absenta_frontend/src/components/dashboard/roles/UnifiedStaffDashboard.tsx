@@ -1747,10 +1747,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* 🌍 GLOBAL SCHOOL PHASE BANNER (Libur Resmi, Akhir Pekan, Ramadhan, Pasca-ASAS, Pekan P5, UKK, dll.) */}
-      <Suspense fallback={null}>
-        <GlobalSchoolPhaseBanner />
-      </Suspense>
+      {/* 🌍 GLOBAL SCHOOL PHASE BANNER (Untuk tab selain Beranda Guru agar tidak mendorong sidebar kiri Ruang Pendidik) */}
+      {(activeTab !== 'ringkasan' || isKepsek || isPureGerbangStaff) && (
+        <Suspense fallback={null}>
+          <GlobalSchoolPhaseBanner />
+        </Suspense>
+      )}
 
       {/* ────────────────────────────────────────────────────────────────── */}
       {/* ── BANNER SOSIALISASI PLATFORM (HANYA MUNCUL SESUAI JADWAL JAM RAPAT & BISA DITUTUP) ── */}
