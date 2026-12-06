@@ -9,6 +9,121 @@ import {
 } from '@/api/classroom.api';
 import { cn } from '@/lib/utils';
 
+export interface ClassroomTaskPreset {
+  id: string;
+  emoji: string;
+  label: string;
+  wajibKumpul: boolean;
+  titlePlaceholder: string;
+  instructionTemplate: string;
+}
+
+const CLASSROOM_TASK_PRESETS: ClassroomTaskPreset[] = [
+  {
+    id: 'video',
+    emoji: '🎬',
+    label: 'Buat Video / Vlog',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Video Praktik / Presentasi Singkat (2–3 Menit)',
+    instructionTemplate: [
+      '🎯 Tujuan: Buat video praktik/presentasi sesuai topik materi.',
+      '⏱️ Durasi disarankan: 2–4 menit, suara dan gambar jelas.',
+      '📤 Cara Pengumpulan: Unggah video ke Google Drive / YouTube (Unlisted), lalu tempelkan tautannya di kolom Link Jawaban Classroom.',
+      '📊 Kriteria Penilaian: Penguasaan materi (40%), kejelasan penyampaian (30%), kreativitas & kerapian visual (30%).',
+    ].join('\n'),
+  },
+  {
+    id: 'menulis',
+    emoji: '✍️',
+    label: 'Menulis / Merangkum',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Rangkuman Materi Bab 2 / Esai Reflektif',
+    instructionTemplate: [
+      '🎯 Tujuan: Tuliskan rangkuman atau esai berdasarkan materi yang dipelajari.',
+      '📝 Struktur: Judul, Poin-poin Penting / Pembahasan, dan Kesimpulan pribadi.',
+      '📤 Cara Pengumpulan: Ketik langsung di kolom Jawaban Teks Classroom, atau unggah foto buku catatan / file PDF/DOCX.',
+      '📊 Kriteria Penilaian: Kelengkapan isi (50%), sistematika bahasa (30%), orisinalitas (20%).',
+    ].join('\n'),
+  },
+  {
+    id: 'menggambar',
+    emoji: '🎨',
+    label: 'Menggambar / Desain',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Sketsa Gambar Teknik / Poster / Mind Map',
+    instructionTemplate: [
+      '🎯 Tujuan: Buat karya gambar, sketsa, peta konsep, atau desain grafis sesuai tema.',
+      '📐 Ketentuan: Cantumkan nama lengkap & kelas di sudut karya.',
+      '📤 Cara Pengumpulan: Foto karya dengan pencahayaan jelas (JPG/PNG) atau ekspor hasil desain (PNG/PDF) lalu unggah ke Classroom.',
+      '📊 Kriteria Penilaian: Kesesuaian tema (40%), kerapian & proporsi (30%), kreativitas (30%).',
+    ].join('\n'),
+  },
+  {
+    id: 'praktik',
+    emoji: '📄',
+    label: 'Laporan Praktik / LKPD',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Laporan Praktikum Bengkel / Lab Pertemuan 4',
+    instructionTemplate: [
+      '🎯 Tujuan: Susun laporan hasil kegiatan praktik / pengerjaan LKPD.',
+      '📋 Format Laporan: 1) Tujuan Praktik, 2) Alat & Bahan, 3) Langkah Kerja, 4) Hasil & Foto Dokumentasi, 5) Kesimpulan.',
+      '📤 Cara Pengumpulan: Unggah berkas laporan dalam format PDF/DOCX atau foto lembar kerja yang rapi.',
+      '📊 Kriteria Penilaian: Ketepatan prosedur (40%), analisis hasil (40%), kelengkapan dokumentasi (20%).',
+    ].join('\n'),
+  },
+  {
+    id: 'presentasi',
+    emoji: '📊',
+    label: 'Slide Presentasi',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Slide Presentasi Kelompok (Canva / PowerPoint)',
+    instructionTemplate: [
+      '🎯 Tujuan: Buat bahan presentasi yang ringkas dan menarik (5–8 slide).',
+      '📑 Isi Wajib: Slide Sampul (Nama/Kelompok), Poin Materi Inti, Contoh Kasus/Penerapan, dan Kesimpulan.',
+      '📤 Cara Pengumpulan: Unggah file PPTX/PDF atau tempelkan link Canva (pastikan akses publik/view aktif).',
+      '📊 Kriteria Penilaian: Kedalaman materi (50%), desain & keterbacaan slide (30%), kerapian (20%).',
+    ].join('\n'),
+  },
+  {
+    id: 'audio',
+    emoji: '🎧',
+    label: 'Rekaman Audio / Speaking',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Rekaman Speaking / Membaca Teks / Podcast',
+    instructionTemplate: [
+      '🎯 Tujuan: Rekam suara Anda sesuai naskah atau topik yang ditugaskan.',
+      '🎙️ Ketentuan: Gunakan tempat yang tenang agar pelafalan dan intonasi terdengar jelas.',
+      '📤 Cara Pengumpulan: Simpan rekaman di Google Drive (aktifkan akses lihat) lalu tempel linknya di kolom jawaban Classroom.',
+      '📊 Kriteria Penilaian: Pelafalan & intonasi (50%), kelancaran (30%), ketepatan isi (20%).',
+    ].join('\n'),
+  },
+  {
+    id: 'projek',
+    emoji: '💻',
+    label: 'Projek / Portofolio',
+    wajibKumpul: true,
+    titlePlaceholder: 'Contoh: Projek Mini Aplikasi / Produk Kreatif',
+    instructionTemplate: [
+      '🎯 Tujuan: Selesaikan projek mandiri/kelompok sesuai spesifikasi yang diberikan.',
+      '📦 Kelengkapan: Sertakan deskripsi singkat cara kerja/hasil projek pada kolom jawaban teks.',
+      '📤 Cara Pengumpulan: Unggah file arsip (ZIP/PDF) atau tempelkan link repositori (GitHub/Figma/Drive).',
+      '📊 Kriteria Penilaian: Fungsionalitas/hasil akhir (50%), inovasi (30%), dokumentasi (20%).',
+    ].join('\n'),
+  },
+  {
+    id: 'membaca',
+    emoji: '📖',
+    label: 'Membaca & Memahami',
+    wajibKumpul: false,
+    titlePlaceholder: 'Contoh: Baca Modul Bab 1 Sebelum Pertemuan Berikutnya',
+    instructionTemplate: [
+      '🎯 Tujuan: Pelajari dan pahami materi pada modul/lampiran sebelum sesi kelas berikutnya.',
+      '📌 Fokus Belajar: Catat minimal 3 poin penting dan 1 pertanyaan untuk didiskusikan di kelas.',
+      'ℹ️ Catatan: Tugas ini bersifat mandiri (tidak perlu mengumpulkan file/jawaban di Classroom).',
+    ].join('\n'),
+  },
+];
+
 export interface ClassroomPerangkatOption {
   id: string;
   judul: string;
@@ -56,6 +171,7 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
   const [showAllGrades, setShowAllGrades] = useState(false);
   const [selectedPerangkatId, setSelectedPerangkatId] = useState<string>('');
   const [selectedAtpTpId, setSelectedAtpTpId] = useState<string>('');
+  const [selectedTaskPresetId, setSelectedTaskPresetId] = useState<string>('');
   const [wajibKumpul, setWajibKumpul] = useState<boolean>(true);
   const [tenggat, setTenggat] = useState('');
   const [skorMaks, setSkorMaks] = useState('100');
@@ -83,6 +199,25 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
         return [...prev, { nama: `${found.judul} (${found.jenis})`, url: found.file_url, tipe: 'PERANGKAT_AJAR' }];
       });
     }
+  };
+
+  const activeTaskPreset = CLASSROOM_TASK_PRESETS.find((p) => p.id === selectedTaskPresetId) || null;
+
+  const handleSelectTaskPreset = (preset: ClassroomTaskPreset) => {
+    if (selectedTaskPresetId === preset.id) {
+      setSelectedTaskPresetId('');
+      return;
+    }
+    const prevPreset = CLASSROOM_TASK_PRESETS.find((p) => p.id === selectedTaskPresetId);
+    setSelectedTaskPresetId(preset.id);
+    setWajibKumpul(preset.wajibKumpul);
+    setDeskripsi((curr) => {
+      const trimmed = curr.trim();
+      if (!trimmed || (prevPreset && trimmed === prevPreset.instructionTemplate.trim())) {
+        return preset.instructionTemplate;
+      }
+      return curr;
+    });
   };
 
   const handleSelectAtpTujuan = (tpId: string) => {
@@ -293,7 +428,11 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
               type="text"
               value={judul}
               onChange={(e) => setJudul(e.target.value)}
-              placeholder={tipe === 'TUGAS' ? 'Contoh: Latihan Praktik Bab 3' : 'Contoh: Modul PDF & Video Pengantar'}
+              placeholder={
+                tipe === 'TUGAS'
+                  ? activeTaskPreset?.titlePlaceholder || 'Contoh: Latihan Praktik Bab 3'
+                  : 'Contoh: Modul PDF & Video Pengantar'
+              }
               className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
@@ -313,6 +452,47 @@ export const ClassroomCreateItemModal: React.FC<ClassroomCreateItemModalProps> =
 
           {tipe === 'TUGAS' && (
             <div className="space-y-2.5">
+              {/* Template Cepat Jenis Tugas (Opsional — 1 Klik isi instruksi & mode pengumpulan) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    Preset Jenis Tugas (Opsional — klik untuk isi panduan otomatis):
+                  </label>
+                  {selectedTaskPresetId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTaskPresetId('')}
+                      className="text-[10.5px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      Reset preset
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CLASSROOM_TASK_PRESETS.map((preset) => {
+                    const active = selectedTaskPresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleSelectTaskPreset(preset)}
+                        className={cn(
+                          'px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1',
+                          active
+                            ? preset.wajibKumpul
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                            : 'bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30'
+                        )}
+                      >
+                        <span>{preset.emoji}</span>
+                        <span>{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Pilihan Tegas: Wajib Kumpul Jawaban vs Tugas Baca / Mandiri */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
