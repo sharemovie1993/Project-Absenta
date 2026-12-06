@@ -79,6 +79,11 @@ const KbmGuruExceptionBackfillModal = React.lazy(() =>
     default: m.KbmGuruExceptionBackfillModal,
   }))
 );
+const KbmBackfillProgressView = React.lazy(() =>
+  import('@/components/attendance/staging/KbmBackfillProgressView').then((m) => ({
+    default: m.KbmBackfillProgressView,
+  }))
+);
 const TeacherHolisticAnalyticsView = React.lazy(() =>
   import('@/components/dashboard/analytics/TeacherHolisticAnalyticsView').then((m) => ({
     default: m.TeacherHolisticAnalyticsView,
@@ -461,6 +466,8 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'analitik': return 'Analitik Kondisi Guru';
       case 'delegasi': return 'Delegasi Inval';
       case 'rekap_kbm': return 'Realisasi KBM';
+      case 'backfill_guru': return 'Backfill Guru KBM';
+      case 'progres_backfill': return 'Progres Backfill KBM';
       case 'perangkat': return 'Perangkat Ajar';
       case 'jadwal': return 'Jadwal Pelajaran';
       case 'plotting': return 'Plotting Guru';
@@ -969,6 +976,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                   embedded={true}
                   onClose={() => {}}
                 />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB MONITORING PROGRES BACKFILL KBM GURU (1 SEMESTER) */}
+          {visitedTabs.has('progres_backfill') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'progres_backfill'}
+              className={cn('w-full min-w-0', activeTab === 'progres_backfill' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Progres Backfill KBM Guru..." />}>
+                <KbmBackfillProgressView />
               </Suspense>
             </div>
           )}
