@@ -69,6 +69,11 @@ export const TeacherSubNavPills: React.FC<TeacherSubNavPillsProps> = React.memo(
       badgeVariant: 'amber',
     },
     {
+      id: 'classroom',
+      label: 'Classroom',
+      icon: GraduationCap,
+    },
+    {
       id: 'jadwal',
       label: 'Jadwal Mengajar',
       icon: Calendar,

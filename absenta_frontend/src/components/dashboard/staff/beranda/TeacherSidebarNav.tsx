@@ -61,6 +61,11 @@ export const TeacherSidebarNav: React.FC<TeacherSidebarNavProps> = React.memo(({
       badgeVariant: 'amber',
     },
     {
+      id: 'classroom',
+      label: 'Classroom',
+      icon: BookOpen,
+    },
+    {
       id: 'tugas',
       label: 'Tugas',
       icon: CheckSquare,
