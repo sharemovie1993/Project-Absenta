@@ -313,22 +313,26 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
 
     handleSavePositions(updated);
 
-    // â”€â”€ INTEGRASI OTOMATIS KE ORGANIZATIONAL ASSIGNMENT PETUGAS KELAS (KM & SEKRETARIS) â”€â”€
-    if (editingPosition.id === 'km' || editingPosition.id === 'sekretaris') {
+    // ── INTEGRASI OTOMATIS KE ORGANIZATIONAL ASSIGNMENT (KM, WAKIL KM, SEKRETARIS 1/2, BENDAHARA) ──
+    if (
+      editingPosition.id === 'km' ||
+      editingPosition.id === 'wkm' ||
+      editingPosition.id === 'sekretaris' ||
+      editingPosition.id === 'bendahara'
+    ) {
       setIsSubmittingAssignment(true);
       try {
         if (editingPosition.id === 'km') {
-          // Cari assignment KM lama jika ada
           const oldKmAssign = activePetugasList.find(
-            (p) => p.is_leader || (p.custom_title && (p.custom_title.toLowerCase().includes('km') || p.custom_title.toLowerCase().includes('ketua')))
+            (p) =>
+              p.is_leader ||
+              (p.custom_title &&
+                !p.custom_title.toLowerCase().includes('wakil') &&
+                (p.custom_title.toLowerCase().includes('km') || p.custom_title.toLowerCase().includes('ketua')))
           );
-
-          // Jika siswa KM diganti atau dihapus, unassign yang lama
           if (oldKmAssign && (!s1Obj || oldKmAssign.Siswa?.id !== s1Obj.id)) {
             await unassignPetugas(oldKmAssign.id).catch(() => null);
           }
-
-          // Assign KM baru jika dipilih
           if (s1Obj && kelasId) {
             await assignPetugas({
               siswa_id: s1Obj.id,
@@ -337,24 +341,34 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
               is_leader: true,
             });
           }
-        } else if (editingPosition.id === 'sekretaris') {
-          // Cari assignment Sekretaris lama
-          const oldSekretarisList = activePetugasList.filter(
+        } else if (editingPosition.id === 'wkm') {
+          const oldWkmAssign = activePetugasList.find(
             (p) =>
-              (p.custom_title && p.custom_title.toLowerCase().includes('sekretaris')) ||
-              (!p.is_leader && !p.custom_title?.toLowerCase().includes('km'))
+              p.custom_title &&
+              p.custom_title.toLowerCase().includes('wakil') &&
+              (p.custom_title.toLowerCase().includes('km') || p.custom_title.toLowerCase().includes('ketua'))
           );
-
+          if (oldWkmAssign && (!s1Obj || oldWkmAssign.Siswa?.id !== s1Obj.id)) {
+            await unassignPetugas(oldWkmAssign.id).catch(() => null);
+          }
+          if (s1Obj && kelasId) {
+            await assignPetugas({
+              siswa_id: s1Obj.id,
+              kelas_id: kelasId,
+              custom_title: 'Wakil KM',
+              is_leader: false,
+            });
+          }
+        } else if (editingPosition.id === 'sekretaris') {
+          const oldSekretarisList = activePetugasList.filter(
+            (p) => p.custom_title && p.custom_title.toLowerCase().includes('sekretaris')
+          );
           const targetIds = [s1Obj?.id, s2Obj?.id].filter(Boolean);
-
-          // Unassign sekretaris lama yang sudah tidak dipilih
           for (const oldSec of oldSekretarisList) {
             if (oldSec.Siswa?.id && !targetIds.includes(oldSec.Siswa.id)) {
               await unassignPetugas(oldSec.id).catch(() => null);
             }
           }
-
-          // Assign Sekretaris 1
           if (s1Obj && kelasId) {
             await assignPetugas({
               siswa_id: s1Obj.id,
@@ -363,8 +377,6 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
               is_leader: false,
             });
           }
-
-          // Assign Sekretaris 2
           if (s2Obj && kelasId) {
             await assignPetugas({
               siswa_id: s2Obj.id,
@@ -373,15 +385,41 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
               is_leader: false,
             });
           }
+        } else if (editingPosition.id === 'bendahara') {
+          const oldBendaharaList = activePetugasList.filter(
+            (p) => p.custom_title && p.custom_title.toLowerCase().includes('bendahara')
+          );
+          const targetIds = [s1Obj?.id, s2Obj?.id].filter(Boolean);
+          for (const oldBen of oldBendaharaList) {
+            if (oldBen.Siswa?.id && !targetIds.includes(oldBen.Siswa.id)) {
+              await unassignPetugas(oldBen.id).catch(() => null);
+            }
+          }
+          if (s1Obj && kelasId) {
+            await assignPetugas({
+              siswa_id: s1Obj.id,
+              kelas_id: kelasId,
+              custom_title: s2Obj ? 'Bendahara 1' : 'Bendahara',
+              is_leader: false,
+            });
+          }
+          if (s2Obj && kelasId) {
+            await assignPetugas({
+              siswa_id: s2Obj.id,
+              kelas_id: kelasId,
+              custom_title: 'Bendahara 2',
+              is_leader: false,
+            });
+          }
         }
 
         await refetchPetugas();
         toast.success(
-          `${editingPosition.roleTitle} berhasil disimpan & disinkronkan ke Petugas Kelas Absenta!`
+          `${editingPosition.roleTitle} berhasil disimpan & disinkronkan ke Struktur Kelas!`
         );
       } catch (err: any) {
         console.error('Error synchronizing petugas assignment:', err);
-        toast.error(err?.response?.data?.message || err?.message || 'Gagal menyinkronkan penugasan petugas ke database');
+        toast.error(err?.response?.data?.message || err?.message || 'Gagal menyinkronkan penugasan pengurus kelas ke database');
       } finally {
         setIsSubmittingAssignment(false);
       }

@@ -974,31 +974,55 @@ Terima kasih.
           variant="chip"
           showPhoto
           nameSlot={
-            <QuickEditCell
-              value={siswa.nama_siswa}
-              placeholder="Nama Siswa Kosong"
-              canEdit={canManage}
-              isMonospace={false}
-              inputClassName="w-56 font-bold text-xs"
-              textClassName="font-bold text-xs text-slate-900 dark:text-slate-100"
-              className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
-              onSave={async (newVal) => {
-                if (!newVal || newVal.trim() === '') {
-                  toast.error('Nama siswa tidak boleh kosong');
-                  throw new Error('Nama siswa tidak boleh kosong');
-                }
-                const res = await updateSiswa(siswa.id, { nama_siswa: newVal.trim() });
-                if (res.success) {
-                  toast.success(`Nama siswa berhasil diperbarui menjadi ${newVal.trim()}`);
-                  invalidateSiswaCache();
-                  refetch();
-                  onRefresh?.();
-                } else {
-                  toast.error(res.message || 'Gagal memperbarui nama siswa');
-                  throw new Error(res.message);
-                }
-              }}
-            />
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <QuickEditCell
+                value={siswa.nama_siswa}
+                placeholder="Nama Siswa Kosong"
+                canEdit={canManage}
+                isMonospace={false}
+                inputClassName="w-56 font-bold text-xs"
+                textClassName="font-bold text-xs text-slate-900 dark:text-slate-100"
+                className="p-0 -ml-1 hover:bg-slate-100/70 dark:hover:bg-slate-800/50"
+                onSave={async (newVal) => {
+                  if (!newVal || newVal.trim() === '') {
+                    toast.error('Nama siswa tidak boleh kosong');
+                    throw new Error('Nama siswa tidak boleh kosong');
+                  }
+                  const res = await updateSiswa(siswa.id, { nama_siswa: newVal.trim() });
+                  if (res.success) {
+                    toast.success(`Nama siswa berhasil diperbarui menjadi ${newVal.trim()}`);
+                    invalidateSiswaCache();
+                    refetch();
+                    onRefresh?.();
+                  } else {
+                    toast.error(res.message || 'Gagal memperbarui nama siswa');
+                    throw new Error(res.message);
+                  }
+                }}
+              />
+              {(siswa as any).jabatan_kelas && (() => {
+                const roleLabel = String((siswa as any).jabatan_kelas);
+                const lower = roleLabel.toLowerCase();
+                const styleCls =
+                  lower === 'km'
+                    ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700'
+                    : lower.includes('wakil')
+                    ? 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-700'
+                    : lower.includes('sekretaris 1')
+                    ? 'bg-sky-100 text-sky-800 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700'
+                    : lower.includes('sekretaris')
+                    ? 'bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950/70 dark:text-cyan-300 dark:border-cyan-700'
+                    : 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700';
+                return (
+                  <span
+                    className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[9.5px] font-extrabold uppercase tracking-wide shrink-0 ${styleCls}`}
+                    title={`Pengurus Struktur Organisasi Kelas: ${roleLabel}`}
+                  >
+                    {roleLabel}
+                  </span>
+                );
+              })()}
+            </div>
           }
           subtitleSlot={
             <QuickEditCell

@@ -286,6 +286,63 @@ export async function getAllSiswaQuery(
 
   const totalPages = Math.ceil(total / limit);
 
+  // Batch fetch jabatan struktur organisasi kelas (KM, Wakil KM, Sekretaris 1/2, Bendahara) — Zero N+1
+  const userIds = siswa.map((s: any) => s.user_id).filter((id: any): id is string => Boolean(id));
+  const jabatanByUserId = new Map<string, string>();
+  if (userIds.length > 0) {
+    try {
+      const orgAssignments = await (siswaDb as any).organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          user_id: { in: userIds },
+          is_active: true,
+          kelas_id: { not: null },
+        },
+        select: {
+          user_id: true,
+          custom_title: true,
+          is_leader: true,
+          Position: { select: { code: true, name: true } },
+        },
+      });
+
+      const resolveClassRoleLabel = (a: any): string | null => {
+        const raw = String(a.custom_title || a.Position?.name || a.Position?.code || '').trim();
+        const lower = raw.toLowerCase();
+        if (lower.includes('wakil') && (lower.includes('km') || lower.includes('ketua'))) return 'Wakil KM';
+        if (a.is_leader || lower.includes('ketua murid') || lower.includes('ketua kelas') || lower === 'km' || lower.includes('(km)')) return 'KM';
+        if (lower.includes('sekretaris 1') || lower.includes('sekretaris i')) return 'Sekretaris 1';
+        if (lower.includes('sekretaris 2') || lower.includes('sekretaris ii')) return 'Sekretaris 2';
+        if (lower.includes('sekretaris')) return 'Sekretaris 1';
+        if (lower.includes('bendahara 1') || lower.includes('bendahara i')) return 'Bendahara 1';
+        if (lower.includes('bendahara 2') || lower.includes('bendahara ii')) return 'Bendahara 2';
+        if (lower.includes('bendahara')) return 'Bendahara';
+        return null;
+      };
+
+      const rolePriority: Record<string, number> = {
+        KM: 1,
+        'Wakil KM': 2,
+        'Sekretaris 1': 3,
+        'Sekretaris 2': 4,
+        'Bendahara 1': 5,
+        'Bendahara 2': 6,
+        Bendahara: 7,
+      };
+
+      for (const a of orgAssignments) {
+        const label = resolveClassRoleLabel(a);
+        if (!label) continue;
+        const prev = jabatanByUserId.get(a.user_id);
+        if (!prev || (rolePriority[label] ?? 99) < (rolePriority[prev] ?? 99)) {
+          jabatanByUserId.set(a.user_id, label);
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+  }
+
   const formattedSiswa = siswa.map((s: any) => {
     const historicalAcademic = s.SiswaAkademik?.[0];
     const resolvedKelas = safeTahunPelajaranId && historicalAcademic?.kelas
@@ -299,6 +356,7 @@ export async function getAllSiswaQuery(
       ...s,
       Kelas: resolvedKelas,
       TahunPelajaran: resolvedTahunPelajaran,
+      jabatan_kelas: s.user_id ? jabatanByUserId.get(s.user_id) || null : null,
       OrangTua: (s.OrangTuaSiswa || []).map((ots: any) => ots.OrangTua),
       OrangTuaSiswa: undefined,
       poin_pelanggaran: (s.PelanggaranSiswa || []).reduce((acc: number, curr: any) => acc + curr.poin, 0),
