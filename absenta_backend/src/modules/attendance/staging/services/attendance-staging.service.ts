@@ -2,7 +2,13 @@ import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
-import { formatDateInTenantTimezone, getTenantTimezone } from '@/utils/timezone.utils';
+import {
+  formatDateInTenantTimezone,
+  formatTenantTime,
+  getTenantDayRange,
+  getTenantTimezone,
+  parseTimeOnDateInTimezone,
+} from '@/utils/timezone.utils';
 import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 import {
   AttendanceStagingParserService,
@@ -434,6 +440,8 @@ export class AttendanceStagingService {
       totalAttendanceRows: 0,
     };
 
+    const tenantTz = await getTenantTimezone(tenantId);
+
     await prisma.$transaction(async (tx) => {
       for (const sess of rawData.sessions) {
         const normalizedIso = AttendanceStagingParserService.normalizeDateToIso(sess.dateIso || sess.dateStr);
@@ -443,19 +451,17 @@ export class AttendanceStagingService {
           );
         }
 
-        const sessionDate = new Date(`${normalizedIso}T00:00:00.000Z`);
+        const { startOfDay: dayStart, endOfDay: dayEnd } = getTenantDayRange(normalizedIso, tenantTz);
+        const sessionDate = dayStart;
         const sessionType = sess.defaultType;
         const jadwalKegiatanId = jadwalMap[sessionType];
-
-        const dayStart = new Date(`${normalizedIso}T00:00:00.000+07:00`);
-        const dayEnd = new Date(`${normalizedIso}T23:59:59.999+07:00`);
 
         // Cari atau buat SesiAbsensi (Cari sesi yang cocok atau gunakan placeholder template yang sudah ada)
         let sesi = await tx.sesiAbsensi.findFirst({
           where: {
             tenant_id: tenantId,
             kelas_id: targetKelasId,
-            tanggal: { gte: new Date(dayStart.getTime() - 12 * 3600 * 1000), lte: new Date(dayEnd.getTime() + 12 * 3600 * 1000) },
+            tanggal: { gte: dayStart, lte: dayEnd },
             OR: [
               ...(jadwalKegiatanId ? [{ jadwal_kegiatan_id: jadwalKegiatanId }] : []),
               { jenis_kegiatan: { equals: sessionType, mode: 'insensitive' as any } },
@@ -465,8 +471,16 @@ export class AttendanceStagingService {
         });
 
         if (!sesi) {
-          const startTime = new Date(`${normalizedIso}T${sessionType === 'APEL_SORE' ? '15:30:00' : '06:30:00'}Z`);
-          const endTime = new Date(`${normalizedIso}T${sessionType === 'APEL_SORE' ? '16:00:00' : '07:30:00'}Z`);
+          const startTime = parseTimeOnDateInTimezone(
+            normalizedIso,
+            sessionType === 'APEL_SORE' ? '15:30' : '06:30',
+            tenantTz
+          );
+          const endTime = parseTimeOnDateInTimezone(
+            normalizedIso,
+            sessionType === 'APEL_SORE' ? '16:00' : '07:30',
+            tenantTz
+          );
 
           sesi = await tx.sesiAbsensi.create({
             data: {
@@ -1221,9 +1235,10 @@ export class AttendanceStagingService {
       };
     }
 
+    const tenantTz = await getTenantTimezone(tenantId);
     const sortedDates = [...new Set(payload.dates)].sort();
-    const minDate = new Date(`${sortedDates[0]}T00:00:00.000+07:00`);
-    const maxDate = new Date(`${sortedDates[sortedDates.length - 1]}T23:59:59.999+07:00`);
+    const minDate = getTenantDayRange(sortedDates[0], tenantTz).startOfDay;
+    const maxDate = getTenantDayRange(sortedDates[sortedDates.length - 1], tenantTz).endOfDay;
 
     // Ambil informasi nama kelas
     const classes = await prisma.kelas.findMany({
@@ -1298,9 +1313,8 @@ export class AttendanceStagingService {
       // Hanya hitung sesi yang benar-benar sudah memiliki record presensi siswa
       if (!dbSesi.AbsenSiswa || dbSesi.AbsenSiswa.length === 0) continue;
 
-      // Konversi tanggal sesi ke YYYY-MM-DD (WIB / UTC+7)
-      const wibDate = new Date(dbSesi.tanggal.getTime() + 7 * 3600 * 1000);
-      const dateIso = wibDate.toISOString().slice(0, 10);
+      // Konversi tanggal sesi ke YYYY-MM-DD berbasis timezone tenant (SSOT)
+      const dateIso = formatDateInTenantTimezone(dbSesi.tanggal, tenantTz);
       const detectedType = resolveSessionType(dbSesi);
 
       // Cocokkan dengan salah satu sesi pada payload.sessions
@@ -1309,8 +1323,10 @@ export class AttendanceStagingService {
         if (detectedType && reqS.defaultType === detectedType) return true;
         // Fallback jika jenis_kegiatan adalah KEGIATAN_KHUSUS, cocokkan waktu mulai (Pagi vs Sore)
         if (!detectedType) {
-          const hourUtc = dbSesi.waktu_mulai ? new Date(dbSesi.waktu_mulai).getUTCHours() : 6;
-          const isSore = hourUtc >= 12;
+          const hourLocal = dbSesi.waktu_mulai
+            ? Number(formatTenantTime(dbSesi.waktu_mulai, tenantTz, false).split(':')[0] || 6)
+            : 6;
+          const isSore = hourLocal >= 12;
           return isSore ? reqS.sessionCode === 'SORE' : reqS.sessionCode === 'PAGI';
         }
         return false;

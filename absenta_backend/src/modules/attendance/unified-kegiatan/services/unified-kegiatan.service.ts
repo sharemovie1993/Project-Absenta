@@ -1,6 +1,12 @@
 import { prisma } from '@/utils/prisma';
 import { Hari } from '@prisma/client';
-import { getTenantTimezone, getTenantOffsetString } from '@/utils/timezone.utils';
+import {
+  getTenantTimezone,
+  getTenantOffsetString,
+  formatDateInTenantTimezone,
+  formatTenantTime,
+  getTenantDayRange,
+} from '@/utils/timezone.utils';
 import { emitDomainEvent } from '@/infra/event-bus';
 import { storageService } from '@/infra/storage/storage.service';
 import {
@@ -343,8 +349,9 @@ export class UnifiedKegiatanService {
    * 2. Sesi Hari Ini: Ambil SesiAbsensi kegiatan pada tanggal tertentu (mendukung resolusi 5 Siklus Ketarunaan)
    */
   async getSesiHariIni(tenantId: string, params?: { tanggal?: string; jadwal_kegiatan_id?: string; jenis_kegiatan?: string }) {
+    const tenantTz = await getTenantTimezone(tenantId);
     const dateRange = this.getDateRange(params?.tanggal);
-    const targetHari = this.getHariEnum(params?.tanggal);
+    const targetHari = this.getHariEnum(params?.tanggal, tenantTz);
     const jenis = params?.jenis_kegiatan || 'KETARUNAAN';
 
     let targetJadwalId = params?.jadwal_kegiatan_id;
@@ -420,12 +427,12 @@ export class UnifiedKegiatanService {
 
     return {
       id: sesi.id,
-      tanggal: sesi.tanggal.toISOString().split('T')[0],
+      tanggal: formatDateInTenantTimezone(sesi.tanggal, tenantTz),
       jenis_kegiatan: sesi.jenis_kegiatan,
       jadwal_kegiatan_id: sesi.jadwal_kegiatan_id,
       siklus_aktif: this.classifySiklusType(sesi.jenis_kegiatan),
-      waktu_mulai: sesi.waktu_mulai ? sesi.waktu_mulai.toTimeString().slice(0, 5) : '07:00',
-      waktu_selesai: sesi.waktu_selesai ? sesi.waktu_selesai.toTimeString().slice(0, 5) : null,
+      waktu_mulai: sesi.waktu_mulai ? formatTenantTime(sesi.waktu_mulai, tenantTz, false) : '07:00',
+      waktu_selesai: sesi.waktu_selesai ? formatTenantTime(sesi.waktu_selesai, tenantTz, false) : null,
       status: sesi.status,
       hadir_siswa: hadirSiswa,
       total_siswa: sesi._count.AbsenSiswa,
@@ -2011,6 +2018,7 @@ export class UnifiedKegiatanService {
     const jenis = params?.jenis_kegiatan || 'KETARUNAAN';
     const isKetarunaanRadar = jenis.toUpperCase().includes('KETARUNAAN');
     const modeAgenda = params?.mode_agenda || 'SEMUA_SIKLUS';
+    const tenantTz = await getTenantTimezone(tenantId);
 
     const activeTp = params?.tahun_pelajaran_id
       ? { id: params.tahun_pelajaran_id }
@@ -2084,7 +2092,7 @@ export class UnifiedKegiatanService {
     // Daftar bulan unik yang memiliki sesi terlaksana (misal ['2026-10', '2026-09'])
     const availableMonthsSet = new Set<string>();
     for (const s of basePool) {
-      availableMonthsSet.add(s.tanggal.toISOString().slice(0, 7));
+      availableMonthsSet.add(formatDateInTenantTimezone(s.tanggal, tenantTz).slice(0, 7));
     }
     const available_months = Array.from(availableMonthsSet).sort().reverse();
 
@@ -2102,7 +2110,9 @@ export class UnifiedKegiatanService {
       }
     } else if (scope === '1_bulan') {
       if (params?.bulan_ym && params.bulan_ym !== 'latest_30d') {
-        periodFilteredPool = periodFilteredPool.filter((s) => s.tanggal.toISOString().slice(0, 7) === params.bulan_ym);
+        periodFilteredPool = periodFilteredPool.filter(
+          (s) => formatDateInTenantTimezone(s.tanggal, tenantTz).slice(0, 7) === params.bulan_ym
+        );
       } else if (periodFilteredPool.length > 0) {
         const maxDateMs = periodFilteredPool[periodFilteredPool.length - 1].tanggal.getTime();
         const minDateMs = maxDateMs - 30 * 24 * 3600 * 1000;
@@ -2112,8 +2122,12 @@ export class UnifiedKegiatanService {
         });
       }
     } else if (params?.tanggal_mulai || params?.tanggal_selesai) {
-      const gteMs = params.tanggal_mulai ? new Date(`${params.tanggal_mulai}T00:00:00.000Z`).getTime() : 0;
-      const lteMs = params.tanggal_selesai ? new Date(`${params.tanggal_selesai}T23:59:59.999Z`).getTime() : Number.MAX_SAFE_INTEGER;
+      const gteMs = params.tanggal_mulai
+        ? getTenantDayRange(params.tanggal_mulai.slice(0, 10), tenantTz).startOfDay.getTime()
+        : 0;
+      const lteMs = params.tanggal_selesai
+        ? getTenantDayRange(params.tanggal_selesai.slice(0, 10), tenantTz).endOfDay.getTime()
+        : Number.MAX_SAFE_INTEGER;
       const dateFiltered = periodFilteredPool.filter((s) => {
         const t = s.tanggal.getTime();
         return t >= gteMs && t <= lteMs;
@@ -2258,7 +2272,7 @@ export class UnifiedKegiatanService {
     for (const s of periodFilteredPool) {
       const cat = classifyAgenda(s.jenis_kegiatan);
       const b = agendaBuckets[cat];
-      b.dates.add(s.tanggal.toISOString().slice(0, 10));
+      b.dates.add(formatDateInTenantTimezone(s.tanggal, tenantTz));
       b.sesiCount += 1;
       b.hadir += hadirPerSesiMap.get(s.id) || 0;
       b.target += s._count.AbsenSiswa > 0 ? s._count.AbsenSiswa : 36;
@@ -2298,7 +2312,7 @@ export class UnifiedKegiatanService {
     // Kelompokkan sesi per tanggal unik (Satu hari kegiatan sekolah = Satu Pertemuan Terpadu)
     const sesiByTanggal = new Map<string, typeof sesiList>();
     for (const s of sesiList) {
-      const tglKey = s.tanggal.toISOString().split('T')[0];
+      const tglKey = formatDateInTenantTimezone(s.tanggal, tenantTz);
       const arr = sesiByTanggal.get(tglKey) || [];
       arr.push(s);
       sesiByTanggal.set(tglKey, arr);
