@@ -17,6 +17,8 @@ import {
   BarChart3,
   Leaf,
   Gavel,
+  Shield,
+  ChevronDown,
 } from 'lucide-react';
 import { Loader } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -34,6 +36,7 @@ import {
   getTUStats,
 } from '@/api/dashboard.api';
 import { kesiswaanApi } from '@/api/kesiswaan.api';
+import { getKetarunaanGuardStatus } from '@/api/kesiswaan/programKetarunaan.api';
 import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { toLocalMonth } from '@/utils/attendance/time';
 import { TeacherAttendanceLeaderboardModal } from '@/components/attendance/my_attendance/TeacherAttendanceLeaderboardModal';
@@ -70,6 +73,11 @@ const AcademicPlenoView = lazy(() =>
     default: m.AcademicPlenoView,
   }))
 );
+const KetarunaanStatistikTab = lazy(() =>
+  import('@/components/kesiswaan/program-ketarunaan/KetarunaanStatistikTab').then((m) => ({
+    default: m.KetarunaanStatistikTab,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -88,13 +96,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'pleno', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTeacherLeaderboardOpen, setIsTeacherLeaderboardOpen] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(['kesiswaan']));
   const { isMobileSidebarOpen, setIsMobileSidebarOpen, openMobileSidebar } = useMobileSubtabSidebar('kepsek');
 
   // Active Tab State with Fallback Priority: searchParam -> currentPillar -> 'ringkasan'
@@ -120,6 +129,21 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       }
     }
   }, [subtabParam, currentPillar, setPillar]);
+
+  useEffect(() => {
+    if (activeTab === 'kesiswaan' || activeTab === 'ketarunaan') {
+      setExpandedGroups((prev) => (prev.has('kesiswaan') ? prev : new Set(prev).add('kesiswaan')));
+    }
+  }, [activeTab]);
+
+  const toggleGroupExpand = useCallback((groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }, []);
 
   const handleTabSelect = useCallback(
     (tabId: KepsekTabId) => {
@@ -230,6 +254,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
     staleTime: 60_000,
   });
 
+  const { data: ketarunaanGuard } = useQuery({
+    queryKey: ['ketarunaan-guard'],
+    queryFn: getKetarunaanGuardStatus,
+    enabled: visitedTabs.has('ketarunaan'),
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const stats = overviewData?.data;
   const escalations = useMemo(() => escalationsData?.data || [], [escalationsData?.data]);
   const teacherLeaderboard = useMemo(() => teacherLeaderboardRes?.data || [], [teacherLeaderboardRes?.data]);
@@ -291,6 +323,24 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         icon: Users,
         badge: `${violationData?.data?.total_today || 0} Poin`,
         badgeColor: 'bg-rose-500 text-white',
+        children: [
+          {
+            id: 'kesiswaan',
+            label: 'Disiplin & Poin',
+            shortLabel: 'Disiplin',
+            icon: Users,
+            badge: `${violationData?.data?.total_today || 0} Poin`,
+            badgeColor: 'bg-rose-500 text-white',
+          },
+          {
+            id: 'ketarunaan',
+            label: 'Ketarunaan',
+            shortLabel: 'Ketarunaan',
+            icon: Shield,
+            badge: 'TARUNA',
+            badgeColor: 'bg-sky-600 text-white',
+          },
+        ],
       },
       {
         id: 'ekologi',
@@ -352,6 +402,18 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
     [stats?.total_sesi_aktif, violationData?.data?.total_today]
   );
 
+  const mobileNavTabs = useMemo(() => {
+    const flattened: KepsekNavTabItem[] = [];
+    navTabs.forEach((tab) => {
+      if (tab.children && tab.children.length > 0) {
+        tab.children.forEach((child) => flattened.push(child));
+      } else {
+        flattened.push(tab);
+      }
+    });
+    return flattened;
+  }, [navTabs]);
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -360,6 +422,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] }),
         queryClient.invalidateQueries({ queryKey: ['kepsek-escalations'] }),
         queryClient.invalidateQueries({ queryKey: ['kepsek-teacher-leaderboard'] }),
+        ...(visitedTabs.has('ketarunaan') ? [queryClient.invalidateQueries({ queryKey: ['ketarunaan-stats'] })] : []),
       ]);
       toast.success('Data eksekutif berhasil disinkronkan');
     } catch {
@@ -370,8 +433,8 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   };
 
   const activeTabMeta = useMemo(() => {
-    return navTabs.find((t) => t.id === activeTab) || navTabs[0];
-  }, [navTabs, activeTab]);
+    return mobileNavTabs.find((t) => t.id === activeTab) || mobileNavTabs[0];
+  }, [mobileNavTabs, activeTab]);
 
   const currentSubtabTitle = useMemo(() => {
     switch (activeTab) {
@@ -379,6 +442,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'analitik': return 'Analitik Holistik Siswa & Guru';
       case 'kbm': return 'Pengawasan KBM';
       case 'kesiswaan': return 'Pengawasan Kesiswaan';
+      case 'ketarunaan': return 'Ringkasan Program Ketarunaan';
       case 'ekologi': return 'Pengawasan Ekologi & Adiwiyata';
       case 'bk': return 'Pengawasan Konseling';
       case 'sarpras': return 'Pengawasan Sarpras';
@@ -437,7 +501,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         roleBadge="KEPALA SEKOLAH"
         scope="kepsek"
         roleIcon={Award}
-        tabs={navTabs}
+        tabs={mobileNavTabs}
         activeTab={activeTab}
         onSelectTab={(tabId) => handleTabSelect(tabId as KepsekTabId)}
       />
@@ -478,10 +542,91 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
             variant="sidebar"
           />
 
-          {/* Desktop Vertical Nav Menu */}
+          {/* Desktop Vertical Nav Menu (Mendukung Parent-Child Collapsible Group) */}
           <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-1">
             {navTabs.map((tab) => {
               const Icon = tab.icon;
+              if (tab.children && tab.children.length > 0) {
+                const isExpanded = expandedGroups.has(tab.id);
+                const hasActiveChild = tab.children.some((child) => child.id === activeTab);
+
+                return (
+                  <div key={tab.id} className="space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupExpand(tab.id)}
+                      aria-expanded={isExpanded}
+                      className={cn(
+                        'w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                        hasActiveChild
+                          ? 'bg-indigo-50/90 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 font-bold border border-indigo-200/70 dark:border-indigo-800/60'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{tab.label}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {tab.badge && (
+                          <span
+                            className={cn(
+                              'px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none',
+                              tab.badgeColor || 'bg-slate-200 text-slate-700'
+                            )}
+                          >
+                            {tab.badge}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={cn(
+                            'w-3.5 h-3.5 text-slate-400 transition-transform duration-200',
+                            isExpanded && 'rotate-180'
+                          )}
+                        />
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="ml-3.5 pl-2.5 border-l-2 border-slate-200/80 dark:border-slate-700/80 space-y-0.5">
+                        {tab.children.map((child) => {
+                          const ChildIcon = child.icon;
+                          const isChildActive = activeTab === child.id;
+                          return (
+                            <button
+                              key={child.id}
+                              type="button"
+                              onClick={() => handleTabSelect(child.id)}
+                              className={cn(
+                                'w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
+                                isChildActive
+                                  ? 'bg-gradient-to-r from-indigo-800 to-slate-900 text-white shadow-xs font-bold'
+                                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                              )}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ChildIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">{child.label}</span>
+                              </div>
+                              {child.badge && (
+                                <span
+                                  className={cn(
+                                    'px-1.5 py-0.5 rounded-full text-[9.5px] font-bold leading-none shrink-0',
+                                    isChildActive ? 'bg-white/20 text-white' : child.badgeColor || 'bg-slate-200 text-slate-700'
+                                  )}
+                                >
+                                  {child.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               const isActive = activeTab === tab.id;
               return (
                 <button
@@ -572,6 +717,32 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 studentLeaderboard={studentLeaderboard}
                 isLoadingStudentLb={isLoadingStudentLb}
               />
+            </div>
+          )}
+
+          {/* TAB 3B: RINGKASAN PROGRAM KETARUNAAN (CHILD DARI BLOK KESISWAAN) */}
+          {visitedTabs.has('ketarunaan') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ketarunaan'}
+              className={cn('w-full min-w-0', activeTab === 'ketarunaan' ? 'block' : 'hidden')}
+            >
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+                <Suspense
+                  fallback={
+                    <div className="py-20 flex flex-col items-center justify-center gap-3">
+                      <Loader size="lg" />
+                      <span className="text-xs text-slate-500 font-medium">Memuat Ringkasan Program Ketarunaan...</span>
+                    </div>
+                  }
+                >
+                  <KetarunaanStatistikTab
+                    jadwalKegiatanId={ketarunaanGuard?.jadwal_kegiatan_id ?? null}
+                    tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                    semesterId={academicFilter.values.semesterId || undefined}
+                  />
+                </Suspense>
+              </div>
             </div>
           )}
 

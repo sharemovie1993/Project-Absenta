@@ -7,7 +7,7 @@ export async function programKetarunaanRoutes(fastify: any) {
   // 1. Guard Status
   fastify.get('/guard-status', {
     preHandler: [
-      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan']),
+      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getGuardStatus);
@@ -39,7 +39,7 @@ export async function programKetarunaanRoutes(fastify: any) {
   // 5. Statistik
   fastify.get('/stats', {
     preHandler: [
-      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan']),
+      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getStats);
@@ -47,7 +47,7 @@ export async function programKetarunaanRoutes(fastify: any) {
   // 6. Laporan Tim
   fastify.get('/laporan-tim', {
     preHandler: [
-      requireCapability(['attendance.reports.view', 'attendance.sessions.view.list', 'dashboard.view.kesiswaan']),
+      requireCapability(['attendance.reports.view', 'attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getLaporanTim);
@@ -55,7 +55,7 @@ export async function programKetarunaanRoutes(fastify: any) {
   // 7. Laporan Kelas
   fastify.get('/laporan-kelas', {
     preHandler: [
-      requireCapability(['attendance.reports.view', 'attendance.sessions.view.list', 'dashboard.view.kesiswaan']),
+      requireCapability(['attendance.reports.view', 'attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getLaporanKelas);
@@ -63,7 +63,7 @@ export async function programKetarunaanRoutes(fastify: any) {
   // 7b. Struktur & Ploting Kepanitiaan Ketarunaan
   fastify.get('/kepanitiaan', {
     preHandler: [
-      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan']),
+      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getKepanitiaan);

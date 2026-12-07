@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ExecutivePillar } from '@/store/executivePillarStore';
 
-export type KepsekTabId = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'ekologi' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'pleno' | 'aturan_absensi';
+export type KepsekTabId = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'ketarunaan' | 'ekologi' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'pleno' | 'aturan_absensi';
 
 export interface KepsekNavTabItem {
   id: KepsekTabId;
@@ -10,6 +10,7 @@ export interface KepsekNavTabItem {
   icon: React.ComponentType<{ className?: string; size?: number }>;
   badge?: string | number | null;
   badgeColor?: string;
+  children?: KepsekNavTabItem[];
 }
 
 export interface MetricBlockItem {
