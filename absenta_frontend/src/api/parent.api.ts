@@ -370,6 +370,68 @@ export const getStudentPoinCatatan = async (siswaId: string) => {
   return data.data;
 };
 
+export type ParentHolisticScope = '1M' | '1S';
+
+export interface ParentHolisticRecommendation {
+  tone: 'positive' | 'tip' | 'attention';
+  text: string;
+  action_tab?: 'kehadiran' | 'catatan' | 'rapor' | 'chat';
+  action_label?: string;
+}
+
+export interface ParentHolisticSummaryResponse {
+  scope: ParentHolisticScope;
+  period_label: string;
+  overall_tone: 'POSITIVE' | 'STEADY' | 'ATTENTION';
+  overall_badge: string;
+  overall_summary: string;
+  kehadiran: {
+    persentase: number | null;
+    delta_pct: number | null;
+    hadir: number;
+    sakit: number;
+    izin: number;
+    alpa: number;
+    terlambat: number;
+    sumber: 'KBM' | 'GERBANG';
+    status_label: string;
+  };
+  karakter: {
+    poin_prestasi: number;
+    poin_pelanggaran: number;
+    saldo_poin: number;
+    jumlah_prestasi: number;
+    jumlah_pelanggaran: number;
+    kaih_hari_terisi: number;
+    kaih_capaian_pct: number | null;
+    kaih_predikat: string | null;
+    status_label: string;
+  };
+  pembelajaran: {
+    tugas_total: number;
+    tugas_selesai: number;
+    tugas_belum: number;
+    tugas_pct: number | null;
+    rapor_status: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED';
+    rapor_avg_nilai: number | null;
+    rapor_periode_label: string | null;
+    pkl_aktif: boolean;
+    pkl_mitra: string | null;
+  };
+  recommendations: ParentHolisticRecommendation[];
+}
+
+export const getStudentHolisticSummary = async (
+  siswaId: string,
+  scope: ParentHolisticScope = '1M'
+) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentHolisticSummaryResponse>>(
+    `/parent-app/siswa/${siswaId}/holistic-summary`,
+    { params: { scope } }
+  );
+  return data.data;
+};
+
 // 6. Push Notification
 export const getVapidPublicKey = async () => {
   const { data } = await parentAxiosInstance.get<{ success: boolean; publicKey: string }>('/parent-app/notifications/push/vapid-public-key');

@@ -8,6 +8,13 @@ import { SchoolPhaseService } from '../../tenant/services/school-phase.service';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
+import {
+  resolveAnalyticsWindow,
+  computeAttendanceRate,
+  calculateDelta,
+  round1,
+  type AttendanceStatusCounts,
+} from '../../dashboard/services/holistic/holistic-analytics.engine';
 
 export class ParentAppController {
   private async isFeatureEnabled(tenantId: string, action: string): Promise<boolean> {
@@ -1109,6 +1116,430 @@ export class ParentAppController {
           };
         },
         CACHE_TTL.REAL_TIME
+      );
+
+      return reply.send({
+        success: true,
+        data: payload,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  // GET /siswa/:id/holistic-summary
+  async getHolisticSummary(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      const { id: siswaId } = request.params;
+      const rawScope = String(request.query?.scope || '1M').toUpperCase();
+      const scope: '1M' | '1S' = rawScope === '1S' ? '1S' : '1M';
+
+      const linkedEntry = parent.OrangTuaSiswa?.find(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!linkedEntry) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const tenantId = parent.tenant_id;
+      const targetSiswaId = String(siswaId);
+      const cacheKey = `parent:${tenantId}:holistic:${targetSiswaId}:${scope}`;
+
+      const payload = await cacheService.getOrSet(
+        cacheKey,
+        async () => {
+          const win = resolveAnalyticsWindow(scope);
+
+          let kelasId: string | null = linkedEntry.Siswa?.kelas_id || null;
+          const [siswaRow, activeTp, activeSem] = await Promise.all([
+            !kelasId
+              ? prisma.siswa.findFirst({
+                  where: { id: targetSiswaId, tenant_id: tenantId },
+                  select: { kelas_id: true },
+                })
+              : Promise.resolve(null),
+            prisma.tahunPelajaran.findFirst({
+              where: { tenant_id: tenantId, is_active: true },
+              select: { id: true, tahun: true },
+            }),
+            prisma.semester.findFirst({
+              where: { tenant_id: tenantId, is_active: true },
+              select: { id: true, nama_semester: true },
+            }),
+          ]);
+          if (!kelasId) {
+            kelasId = siswaRow?.kelas_id || null;
+          }
+
+          const [
+            curAbsen,
+            prevAbsen,
+            curGerbang,
+            prevGerbang,
+            prestasiAgg,
+            pelanggaranAgg,
+            kaihDaysCount,
+            kaihRekap,
+            activePkl,
+            tugasTotal,
+            tugasSelesaiRaw,
+          ] = await Promise.all([
+            prisma.absenSiswa.findMany({
+              where: {
+                tenant_id: tenantId,
+                SiswaAkademik: { siswa_id: targetSiswaId },
+                SesiAbsensi: { tanggal: { gte: win.startDate, lte: win.endDate } },
+              },
+              select: {
+                status: true,
+                is_terlambat: true,
+                SesiAbsensi: { select: { jenis_kegiatan: true } },
+              },
+            }),
+            prisma.absenSiswa.findMany({
+              where: {
+                tenant_id: tenantId,
+                SiswaAkademik: { siswa_id: targetSiswaId },
+                SesiAbsensi: { tanggal: { gte: win.prevStartDate, lte: win.prevEndDate } },
+              },
+              select: {
+                status: true,
+                SesiAbsensi: { select: { jenis_kegiatan: true } },
+              },
+            }),
+            prisma.absenGerbangSiswa.findMany({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                arah: { in: ['GERBANG_DATANG', 'MASUK'] },
+                waktu_tap: { gte: win.startDate, lte: win.endDate },
+              },
+              select: { status: true, is_terlambat: true },
+            }),
+            prisma.absenGerbangSiswa.findMany({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                arah: { in: ['GERBANG_DATANG', 'MASUK'] },
+                waktu_tap: { gte: win.prevStartDate, lte: win.prevEndDate },
+              },
+              select: { status: true },
+            }),
+            prisma.prestasiSiswa.aggregate({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                tanggal: { gte: win.startDate, lte: win.endDate },
+              },
+              _sum: { poin: true },
+              _count: { _all: true },
+            }),
+            prisma.pelanggaranSiswa.aggregate({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                tanggal: { gte: win.startDate, lte: win.endDate },
+              },
+              _sum: { poin: true },
+              _count: { _all: true },
+            }),
+            prisma.kaihJurnalHarian.count({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                tanggal: { gte: win.startDate, lte: win.endDate },
+              },
+            }),
+            prisma.kaihRekapSemester.findFirst({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+                ...(activeSem ? { semester_id: activeSem.id } : {}),
+              },
+              select: {
+                persentase_capaian: true,
+                predikat: true,
+                total_hari_isi: true,
+              },
+            }),
+            prisma.siswaPkl.findFirst({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                status: 'AKTIF',
+              },
+              include: {
+                Mitra: { select: { nama: true } },
+              },
+              orderBy: { tanggal_mulai: 'desc' },
+            }),
+            kelasId
+              ? prisma.classroomItem.count({
+                  where: {
+                    tenant_id: tenantId,
+                    kelas_id: kelasId,
+                    tipe: 'TUGAS',
+                    wajib_kumpul: true,
+                    status: 'PUBLISHED',
+                    ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+                    ...(activeSem ? { semester_id: activeSem.id } : {}),
+                  },
+                })
+              : Promise.resolve(0),
+            kelasId
+              ? prisma.classroomSubmission.count({
+                  where: {
+                    tenant_id: tenantId,
+                    siswa_id: targetSiswaId,
+                    Item: {
+                      kelas_id: kelasId,
+                      tipe: 'TUGAS',
+                      wajib_kumpul: true,
+                      status: 'PUBLISHED',
+                      ...(activeTp ? { tahun_pelajaran_id: activeTp.id } : {}),
+                      ...(activeSem ? { semester_id: activeSem.id } : {}),
+                    },
+                  },
+                })
+              : Promise.resolve(0),
+          ]);
+
+          // Gate publikasi Rapor — jangan pernah bocorkan nilai bila UNPUBLISHED / HELD
+          let raporStatus: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED' = 'UNPUBLISHED';
+          let raporAvgNilai: number | null = null;
+          if (activeTp && activeSem) {
+            const gate = await RaporService.resolveStudentParentPublishStatus(tenantId, {
+              siswa_id: targetSiswaId,
+              tahun_pelajaran_id: activeTp.id,
+              semester_id: activeSem.id,
+            }).catch(() => null);
+
+            raporStatus = gate?.status || 'UNPUBLISHED';
+            if (raporStatus === 'PUBLISHED') {
+              const raporDetail = await RaporService.getRaporDetail(tenantId, {
+                siswa_id: targetSiswaId,
+                tahun_pelajaran_id: activeTp.id,
+                semester_id: activeSem.id,
+              }).catch(() => null);
+              const akademikList: any[] = Array.isArray((raporDetail as any)?.nilai_akademik)
+                ? (raporDetail as any).nilai_akademik
+                : [];
+              const numericScores = akademikList
+                .map((m) => Number(m?.nilai_akhir ?? m?.nilai))
+                .filter((v) => Number.isFinite(v) && v > 0);
+              if (numericScores.length > 0) {
+                const sum = numericScores.reduce((acc, v) => acc + v, 0);
+                raporAvgNilai = round1(sum / numericScores.length);
+              }
+            }
+          }
+
+          const tallyStatuses = (rows: Array<{ status?: string | null }>): AttendanceStatusCounts => {
+            const c: AttendanceStatusCounts = { hadir: 0, sakit: 0, izin: 0, alpa: 0, dispen: 0 };
+            for (const row of rows) {
+              const st = String(row.status || '').toUpperCase();
+              if (st === 'HADIR') c.hadir += 1;
+              else if (st === 'SAKIT') c.sakit += 1;
+              else if (st === 'IZIN') c.izin += 1;
+              else if (st === 'ALPA') c.alpa += 1;
+              else if (st === 'DISPEN') c.dispen += 1;
+            }
+            return c;
+          };
+
+          const curKbmRows = curAbsen.filter((r) => r.SesiAbsensi?.jenis_kegiatan === 'KBM');
+          const prevKbmRows = prevAbsen.filter((r) => r.SesiAbsensi?.jenis_kegiatan === 'KBM');
+
+          const useKbmSource = curKbmRows.length > 0;
+          const curPrimaryCounts = useKbmSource
+            ? tallyStatuses(curKbmRows)
+            : tallyStatuses(curGerbang);
+          const prevPrimaryCounts = useKbmSource
+            ? tallyStatuses(prevKbmRows)
+            : tallyStatuses(prevGerbang);
+
+          const currentPct = computeAttendanceRate(curPrimaryCounts);
+          const prevPct = computeAttendanceRate(prevPrimaryCounts);
+          const deltaPct = calculateDelta(currentPct, prevPct);
+
+          const terlambatCount =
+            curGerbang.length > 0
+              ? curGerbang.filter((r) => r.is_terlambat).length
+              : curAbsen.filter((r) => r.is_terlambat).length;
+
+          const kehadiranStatusLabel =
+            currentPct === null
+              ? 'Belum Ada Data'
+              : currentPct >= 95 && curPrimaryCounts.alpa === 0
+              ? 'Sangat Baik'
+              : currentPct >= 85 && curPrimaryCounts.alpa < 3
+              ? 'Baik'
+              : 'Perlu Perhatian';
+
+          const poinPrestasi = Math.abs(Number(prestasiAgg._sum.poin || 0));
+          const poinPelanggaran = Math.abs(Number(pelanggaranAgg._sum.poin || 0));
+          const saldoPoin = poinPrestasi - poinPelanggaran;
+          const jumlahPrestasi = prestasiAgg._count._all || 0;
+          const jumlahPelanggaran = pelanggaranAgg._count._all || 0;
+
+          const karakterStatusLabel =
+            saldoPoin >= 0 && jumlahPelanggaran === 0
+              ? 'Sangat Baik'
+              : saldoPoin >= 0
+              ? 'Baik'
+              : 'Perlu Pendampingan';
+
+          const tugasSelesai = Math.min(tugasTotal, tugasSelesaiRaw);
+          const tugasBelum = Math.max(0, tugasTotal - tugasSelesai);
+          const tugasPct = tugasTotal > 0 ? round1((tugasSelesai / tugasTotal) * 100) : null;
+
+          let overallTone: 'POSITIVE' | 'STEADY' | 'ATTENTION' = 'STEADY';
+          if (
+            (currentPct !== null && currentPct < 85) ||
+            curPrimaryCounts.alpa >= 3 ||
+            saldoPoin < 0 ||
+            terlambatCount >= 5
+          ) {
+            overallTone = 'ATTENTION';
+          } else if (
+            (currentPct === null || currentPct >= 93) &&
+            curPrimaryCounts.alpa === 0 &&
+            saldoPoin >= 0 &&
+            jumlahPelanggaran === 0
+          ) {
+            overallTone = 'POSITIVE';
+          }
+
+          const overallBadge =
+            overallTone === 'POSITIVE'
+              ? 'Perkembangan Sangat Baik'
+              : overallTone === 'ATTENTION'
+              ? 'Butuh Dukungan Bersama'
+              : 'Berjalan Baik';
+
+          const overallSummary =
+            overallTone === 'POSITIVE'
+              ? `Perkembangan ananda pada ${win.label.toLowerCase()} berjalan sangat baik di kehadiran maupun kedisiplinan.`
+              : overallTone === 'ATTENTION'
+              ? `Ada beberapa aspek pada ${win.label.toLowerCase()} yang perlu didampingi bersama antara orang tua dan sekolah.`
+              : `Aktivitas sekolah ananda pada ${win.label.toLowerCase()} berlangsung stabil dan positif.`;
+
+          const recommendations: Array<{
+            tone: 'positive' | 'tip' | 'attention';
+            text: string;
+            action_tab?: 'kehadiran' | 'catatan' | 'rapor' | 'chat';
+            action_label?: string;
+          }> = [];
+
+          if (curPrimaryCounts.alpa >= 2) {
+            recommendations.push({
+              tone: 'attention',
+              text: `Tercatat ${curPrimaryCounts.alpa} ketidakhadiran tanpa keterangan pada periode ini. Yuk diskusikan kendala ananda bersama Wali Kelas.`,
+              action_tab: 'chat',
+              action_label: 'Chat Wali Kelas',
+            });
+          }
+
+          if (terlambatCount >= 3) {
+            recommendations.push({
+              tone: 'tip',
+              text: `Ananda tercatat terlambat ${terlambatCount} kali pada periode ini. Mari bantu atur jadwal berangkat sedikit lebih awal.`,
+              action_tab: 'kehadiran',
+              action_label: 'Lihat Riwayat',
+            });
+          }
+
+          if (jumlahPelanggaran > 0 && saldoPoin < 0) {
+            recommendations.push({
+              tone: 'attention',
+              text: `Ada ${jumlahPelanggaran} catatan kedisiplinan yang perlu didampingi bersama di rumah dan sekolah.`,
+              action_tab: 'catatan',
+              action_label: 'Lihat Poin & Catatan',
+            });
+          }
+
+          if (tugasBelum > 0) {
+            recommendations.push({
+              tone: 'tip',
+              text: `Masih ada ${tugasBelum} tugas Classroom yang belum dikumpulkan dari total ${tugasTotal} tugas aktif.`,
+            });
+          }
+
+          if (jumlahPrestasi > 0) {
+            recommendations.push({
+              tone: 'positive',
+              text: `Luar biasa! Ananda meraih ${jumlahPrestasi} catatan prestasi (+${poinPrestasi} poin) pada periode ini. Terus beri apresiasi di rumah.`,
+              action_tab: 'catatan',
+              action_label: 'Lihat Prestasi',
+            });
+          }
+
+          if (raporStatus === 'PUBLISHED') {
+            recommendations.push({
+              tone: 'positive',
+              text: `e-Rapor periode ${activeTp?.tahun || ''} ${activeSem?.nama_semester || ''} sudah terbit dan dapat ditinjau bersama ananda.`,
+              action_tab: 'rapor',
+              action_label: 'Buka e-Rapor',
+            });
+          }
+
+          if (recommendations.length === 0) {
+            recommendations.push({
+              tone: 'positive',
+              text: 'Kehadiran dan kedisiplinan ananda terjaga dengan baik. Terima kasih atas sinergi pendampingan orang tua di rumah.',
+            });
+          }
+
+          return {
+            scope,
+            period_label: win.label,
+            overall_tone: overallTone,
+            overall_badge: overallBadge,
+            overall_summary: overallSummary,
+            kehadiran: {
+              persentase: currentPct,
+              delta_pct: deltaPct,
+              hadir: curPrimaryCounts.hadir,
+              sakit: curPrimaryCounts.sakit,
+              izin: curPrimaryCounts.izin,
+              alpa: curPrimaryCounts.alpa,
+              terlambat: terlambatCount,
+              sumber: useKbmSource ? 'KBM' : 'GERBANG',
+              status_label: kehadiranStatusLabel,
+            },
+            karakter: {
+              poin_prestasi: poinPrestasi,
+              poin_pelanggaran: poinPelanggaran,
+              saldo_poin: saldoPoin,
+              jumlah_prestasi: jumlahPrestasi,
+              jumlah_pelanggaran: jumlahPelanggaran,
+              kaih_hari_terisi: kaihDaysCount || 0,
+              kaih_capaian_pct:
+                kaihRekap?.persentase_capaian != null
+                  ? round1(Number(kaihRekap.persentase_capaian))
+                  : null,
+              kaih_predikat: kaihRekap?.predikat || null,
+              status_label: karakterStatusLabel,
+            },
+            pembelajaran: {
+              tugas_total: tugasTotal,
+              tugas_selesai: tugasSelesai,
+              tugas_belum: tugasBelum,
+              tugas_pct: tugasPct,
+              rapor_status: raporStatus,
+              rapor_avg_nilai: raporAvgNilai,
+              rapor_periode_label:
+                activeTp && activeSem ? `${activeTp.tahun} • ${activeSem.nama_semester}` : null,
+              pkl_aktif: Boolean(activePkl),
+              pkl_mitra: activePkl?.Mitra?.nama || null,
+            },
+            recommendations: recommendations.slice(0, 3),
+          };
+        },
+        CACHE_TTL.DYNAMIC
       );
 
       return reply.send({

@@ -12,6 +12,7 @@ import {
 } from '../../../api/parent.api';
 import { ParentDynamicPhaseBanner } from '../components/ParentDynamicPhaseBanner';
 import { ParentPoinCatatanTab } from '../components/ParentPoinCatatanTab';
+import { ParentHolisticSummaryCard } from '../components/ParentHolisticSummaryCard';
 import { toLocalDate } from '../../../utils/attendance/time';
 import { getTimezone } from '../../../utils/attendance/time';
 import { useParentSocket } from '../hooks/useParentSocket';
@@ -125,6 +126,7 @@ export default function ParentDashboard() {
       if (student?.siswa_id) {
         void queryClient.invalidateQueries({ queryKey: ['parent-school-phase', student.siswa_id] });
         void queryClient.invalidateQueries({ queryKey: ['parent-poin-catatan', student.siswa_id] });
+        void queryClient.invalidateQueries({ queryKey: ['parent-holistic-summary', student.siswa_id] });
         const [notifRes, trackRes] = await Promise.all([
           getStudentNotifications(student.siswa_id, 1, 5),
           getStudentDailyTracking(student.siswa_id, toLocalDate()).catch(() => null),
@@ -593,6 +595,13 @@ export default function ParentDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* 🌟 Ringkasan Perkembangan Holistik Anak (Personal 360° Ramah Orang Tua) */}
+              <ParentHolisticSummaryCard
+                siswaId={student.siswa_id}
+                studentName={student.nama_siswa}
+                onNavigateTab={handleTabChange}
+              />
 
               {/* Kabar Aktivitas Anak di Sekolah Container (Data Asli Anak) */}
               <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">

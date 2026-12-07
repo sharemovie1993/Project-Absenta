@@ -87,6 +87,13 @@ export async function parentAppRoutes(fastify: any) {
     handler: parentAppController.getPoinCatatan.bind(parentAppController)
   });
 
+  // Personal Holistic Summary for Parents (1M | 1S, privacy-safe & empathetic)
+  fastify.get('/siswa/:id/holistic-summary', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: parentAppController.getHolisticSummary.bind(parentAppController)
+  });
+
   // Report Absence (SAKIT/IZIN)
   fastify.post('/siswa/:id/lapor-absen', {
     config: { skipAuth: true },
