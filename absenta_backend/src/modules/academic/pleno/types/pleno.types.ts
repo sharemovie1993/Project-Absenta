@@ -12,6 +12,8 @@ export interface CreateSessionDTO {
   quorum_target?: number;
   leader_user_id?: string;
   secretary_user_id?: string;
+  rapat_id?: string;
+  auto_create_rapat?: boolean;
 }
 
 export interface UpdateSessionDTO {

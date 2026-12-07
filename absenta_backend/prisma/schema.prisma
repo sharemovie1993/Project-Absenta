@@ -6226,6 +6226,7 @@ model AcademicPlenoSession {
   finalized_at          DateTime?
   finalized_by          String?
   closing_notes         String?                  @db.Text
+  rapat_id              String?                  @unique
 
   created_at            DateTime                 @default(now())
   updated_at            DateTime                 @updatedAt
@@ -6233,6 +6234,7 @@ model AcademicPlenoSession {
   Tenant                Tenant                   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   TahunPelajaran        TahunPelajaran           @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
   Semester              Semester                 @relation(fields: [semester_id], references: [id], onDelete: Cascade)
+  RapatMaster           RapatMaster?             @relation(fields: [rapat_id], references: [id], onDelete: SetNull)
   
   attendances           AcademicPlenoAttendance[]
   rombels               AcademicPlenoRombel[]
@@ -6242,6 +6244,7 @@ model AcademicPlenoSession {
   @@index([tenant_id])
   @@index([tenant_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, status])
+  @@index([rapat_id])
 }
 
 model AcademicPlenoAttendance {
@@ -6607,6 +6610,7 @@ model RapatMaster {
   TahunPelajaran     TahunPelajaran?    @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: SetNull)
   Semester           Semester?          @relation(fields: [semester_id], references: [id], onDelete: SetNull)
   PesertaRapat       RapatPeserta[]
+  PlenoSession       AcademicPlenoSession?
 
   @@index([tenant_id])
   @@index([tenant_id, status])

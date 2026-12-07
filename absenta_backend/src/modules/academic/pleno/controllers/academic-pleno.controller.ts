@@ -23,7 +23,7 @@ export class AcademicPlenoController {
   async createSession(request: any, reply: any) {
     try {
       const tenant_id = request.dataScope?.tenant_id || request.user?.tenant_id;
-      const session = await academicPlenoService.createSession(tenant_id, request.body);
+      const session = await academicPlenoService.createSession(tenant_id, request.body, request.user?.id);
       return reply.status(201).send({ success: true, data: session });
     } catch (error: any) {
       return reply.status(error.statusCode || 500).send({
@@ -75,6 +75,29 @@ export class AcademicPlenoController {
       return reply.status(error.statusCode || 500).send({
         success: false,
         message: error.message || 'Gagal menghapus sesi sidang pleno',
+      });
+    }
+  }
+
+  async linkRapat(request: any, reply: any) {
+    try {
+      const tenant_id = request.dataScope?.tenant_id || request.user?.tenant_id;
+      const { id } = request.params;
+      const detail = await academicPlenoService.linkRapat(
+        tenant_id,
+        id,
+        request.body || {},
+        request.user?.id
+      );
+      return reply.send({
+        success: true,
+        data: detail,
+        message: 'Sidang Pleno berhasil dihubungkan ke Master Rapat',
+      });
+    } catch (error: any) {
+      return reply.status(error.statusCode || 500).send({
+        success: false,
+        message: error.message || 'Gagal menghubungkan Sidang Pleno ke Master Rapat',
       });
     }
   }

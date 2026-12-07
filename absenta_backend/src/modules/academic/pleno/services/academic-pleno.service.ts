@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { AcademicPlenoStatus, PlenoDecisionType, PlenoTriageZone } from '@prisma/client';
+import { RapatService } from '@/modules/academic/rapat/services/rapat.service';
 import {
   CreateSessionDTO,
   UpdateSessionDTO,
@@ -9,7 +10,115 @@ import {
   StudentDossier360,
 } from '../types/pleno.types';
 
+const rapatSummarySelect = {
+  id: true,
+  tenant_id: true,
+  tahun_pelajaran_id: true,
+  semester_id: true,
+  nomor_surat: true,
+  judul_rapat: true,
+  kategori_rapat: true,
+  target_peserta: true,
+  tanggal_rapat: true,
+  jam_mulai: true,
+  jam_selesai: true,
+  tempat: true,
+  qr_token: true,
+  status: true,
+};
+
 export class AcademicPlenoService {
+  private mapPlenoStatusToRapatStatus(status: AcademicPlenoStatus): 'DIJADWALKAN' | 'BERLANGSUNG' | 'SELESAI' {
+    if (status === AcademicPlenoStatus.IN_PROGRESS) return 'BERLANGSUNG';
+    if (status === AcademicPlenoStatus.FINALIZED) return 'SELESAI';
+    return 'DIJADWALKAN';
+  }
+
+  private async syncFromLinkedRapat(tenant_id: string, sessionId: string, rapatId: string): Promise<number> {
+    const presentPeserta = await prisma.rapatPeserta.findMany({
+      where: {
+        rapat_id: rapatId,
+        tenant_id,
+        is_hadir: true,
+        peserta_id: { not: null },
+      },
+      select: { peserta_id: true, waktu_hadir: true },
+    });
+
+    if (presentPeserta.length === 0) return 0;
+
+    const guruIds = Array.from(
+      new Set(presentPeserta.map((p) => p.peserta_id).filter((id): id is string => Boolean(id)))
+    );
+    const gurus = await prisma.guru.findMany({
+      where: { id: { in: guruIds }, tenant_id },
+      select: { id: true, user_id: true },
+    });
+
+    const userIds = Array.from(
+      new Set(gurus.map((g) => g.user_id).filter((uid): uid is string => Boolean(uid)))
+    );
+    if (userIds.length === 0) return 0;
+
+    await prisma.academicPlenoAttendance.createMany({
+      data: userIds.map((uid) => ({
+        session_id: sessionId,
+        user_id: uid,
+        role_in_meeting: 'GURU_MAPEL',
+        is_present: true,
+        attended_at: new Date(),
+      })),
+      skipDuplicates: true,
+    });
+
+    const updated = await prisma.academicPlenoAttendance.updateMany({
+      where: {
+        session_id: sessionId,
+        user_id: { in: userIds },
+        is_present: false,
+      },
+      data: {
+        is_present: true,
+        attended_at: new Date(),
+      },
+    });
+
+    return updated.count;
+  }
+
+  private async pushPlenoPresentToRapat(tenant_id: string, sessionId: string, rapatId: string) {
+    const presentUsers = await prisma.academicPlenoAttendance.findMany({
+      where: { session_id: sessionId, is_present: true },
+      select: { user_id: true, attended_at: true },
+    });
+    if (presentUsers.length === 0) return;
+
+    const gurus = await prisma.guru.findMany({
+      where: {
+        tenant_id,
+        user_id: { in: presentUsers.map((p) => p.user_id) },
+      },
+      select: { id: true, user_id: true },
+    });
+
+    const guruIds = gurus.map((g) => g.id);
+    if (guruIds.length === 0) return;
+
+    await prisma.rapatPeserta.updateMany({
+      where: {
+        rapat_id: rapatId,
+        tenant_id,
+        peserta_id: { in: guruIds },
+        is_hadir: false,
+      },
+      data: {
+        is_hadir: true,
+        waktu_hadir: new Date(),
+        metode_kehadiran: 'MANUAL_PANITIA',
+      },
+    });
+  }
+
   /**
    * 1. List Sessions
    */
@@ -28,6 +137,7 @@ export class AcademicPlenoService {
       include: {
         TahunPelajaran: { select: { id: true, tahun: true } },
         Semester: { select: { id: true, nama_semester: true } },
+        RapatMaster: { select: rapatSummarySelect },
         _count: {
           select: {
             attendances: true,
@@ -44,9 +154,46 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 2. Create Session (Batched & Transactional)
+   * 2. Create Session (Batched & Transactional + Auto-Link Master Rapat)
    */
-  async createSession(tenant_id: string, data: CreateSessionDTO) {
+  async createSession(tenant_id: string, data: CreateSessionDTO, createdByUserId?: string) {
+    // 0. Resolve or create linked Master Rapat
+    let linkedRapatId: string | null = null;
+    if (data.rapat_id) {
+      const existingRapat = await prisma.rapatMaster.findFirst({
+        where: { id: data.rapat_id, tenant_id },
+        select: { id: true, PlenoSession: { select: { id: true } } },
+      });
+      if (!existingRapat) {
+        throw new Error('Data Master Rapat tidak ditemukan');
+      }
+      if (existingRapat.PlenoSession) {
+        throw new Error('Rapat tersebut sudah terhubung ke sesi Sidang Pleno lain');
+      }
+      linkedRapatId = existingRapat.id;
+    } else if (data.auto_create_rapat !== false) {
+      const dateStr = String(data.date || new Date().toISOString().split('T')[0]).slice(0, 10);
+      const createdRapat = await RapatService.createRapat(
+        tenant_id,
+        {
+          judul_rapat: data.title,
+          kategori_rapat: 'PLENO_KENAIKAN_KELULUSAN',
+          target_peserta: 'SEMUA_GURU',
+          deskripsi: data.description || 'Sidang Pleno Dewan Guru Kenaikan Kelas & Kelulusan',
+          tanggal_rapat: dateStr,
+          jam_mulai: data.start_time || '08:30',
+          jam_selesai: data.end_time,
+          tempat: data.location || 'Aula Utama Sekolah',
+          tahun_pelajaran_id: data.tahun_pelajaran_id,
+          semester_id: data.semester_id,
+          status: 'DIJADWALKAN',
+          autoPopulatePeserta: true,
+        },
+        createdByUserId
+      );
+      linkedRapatId = createdRapat.id;
+    }
+
     // 1. Pre-fetch teachers, walikelas mapping, and active classes in parallel
     const [teachers, walikelasAssignments, activeClasses] = await Promise.all([
       prisma.user.findMany({
@@ -108,6 +255,7 @@ export class AcademicPlenoService {
           quorum_target: quorumTarget,
           leader_user_id: data.leader_user_id,
           secretary_user_id: data.secretary_user_id,
+          rapat_id: linkedRapatId,
           status: AcademicPlenoStatus.DRAFT,
         },
       });
@@ -146,6 +294,11 @@ export class AcademicPlenoService {
       return created;
     });
 
+    // If linked to an existing meeting, pull any existing attendance immediately
+    if (linkedRapatId && data.rapat_id) {
+      await this.syncFromLinkedRapat(tenant_id, session.id, linkedRapatId).catch(() => {});
+    }
+
     // 3. Automatically compute initial triage across all rombels (batched)
     try {
       await this.calculateTriage(tenant_id, session.id);
@@ -157,7 +310,7 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 3. Get Session Detail (Lightweight Read)
+   * 3. Get Session Detail (Lightweight Read + Pulls Latest Rapat Presence If Linked)
    */
   async getSessionDetail(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
@@ -165,6 +318,7 @@ export class AcademicPlenoService {
       include: {
         TahunPelajaran: { select: { id: true, tahun: true } },
         Semester: { select: { id: true, nama_semester: true } },
+        RapatMaster: { select: rapatSummarySelect },
         _count: {
           select: {
             attendances: true,
@@ -178,6 +332,10 @@ export class AcademicPlenoService {
 
     if (!session) {
       throw new Error('Sesi sidang pleno tidak ditemukan');
+    }
+
+    if (session.rapat_id) {
+      await this.syncFromLinkedRapat(tenant_id, sessionId, session.rapat_id).catch(() => {});
     }
 
     const [presentCount, leaderUser, secretaryUser, decisionsCount, triageSummary] = await Promise.all([
@@ -266,7 +424,7 @@ export class AcademicPlenoService {
   async deleteSession(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
-      select: { id: true, title: true, status: true },
+      select: { id: true, title: true, status: true, rapat_id: true },
     });
 
     if (!session) {
@@ -285,7 +443,104 @@ export class AcademicPlenoService {
       where: { id: sessionId },
     });
 
+    // Clean up auto-created draft PLENO rapat only if nobody has attended yet
+    if (session.rapat_id) {
+      try {
+        const linkedRapat = await prisma.rapatMaster.findFirst({
+          where: { id: session.rapat_id, tenant_id },
+          select: { id: true, kategori_rapat: true, status: true },
+        });
+        if (
+          linkedRapat &&
+          linkedRapat.kategori_rapat === 'PLENO_KENAIKAN_KELULUSAN' &&
+          linkedRapat.status !== 'SELESAI'
+        ) {
+          const presentAttendees = await prisma.rapatPeserta.count({
+            where: { rapat_id: linkedRapat.id, is_hadir: true },
+          });
+          if (presentAttendees === 0) {
+            await prisma.rapatMaster.delete({ where: { id: linkedRapat.id } });
+          }
+        }
+      } catch {
+        // Ignore cleanup failure; session is already cleanly deleted
+      }
+    }
+
     return { deleted: true, id: sessionId, title: session.title };
+  }
+
+  /**
+   * 4C. Link Existing Pleno Session to Master Rapat (1-Click QR Integration)
+   */
+  async linkRapat(
+    tenant_id: string,
+    sessionId: string,
+    payload: { rapat_id?: string; auto_create?: boolean },
+    userId?: string
+  ) {
+    const session = await prisma.academicPlenoSession.findFirst({
+      where: { id: sessionId, tenant_id },
+    });
+    if (!session) {
+      const err: any = new Error('Sesi sidang pleno tidak ditemukan');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (session.rapat_id) {
+      return this.getSessionDetail(tenant_id, sessionId);
+    }
+
+    let targetRapatId = '';
+    if (payload.rapat_id) {
+      const existingRapat = await prisma.rapatMaster.findFirst({
+        where: { id: payload.rapat_id, tenant_id },
+        select: { id: true, PlenoSession: { select: { id: true } } },
+      });
+      if (!existingRapat) throw new Error('Data Master Rapat tidak ditemukan');
+      if (existingRapat.PlenoSession) {
+        throw new Error('Rapat tersebut sudah terhubung ke sesi Sidang Pleno lain');
+      }
+      targetRapatId = existingRapat.id;
+    } else {
+      const dateStr =
+        session.date instanceof Date
+          ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(session.date)
+          : String(session.date).slice(0, 10);
+      const createdRapat = await RapatService.createRapat(
+        tenant_id,
+        {
+          nomor_surat: session.nomor_bap || undefined,
+          judul_rapat: session.title,
+          kategori_rapat: 'PLENO_KENAIKAN_KELULUSAN',
+          target_peserta: 'SEMUA_GURU',
+          deskripsi: session.description || 'Sidang Pleno Dewan Guru Kenaikan Kelas & Kelulusan',
+          tanggal_rapat: dateStr,
+          jam_mulai: session.start_time || '08:30',
+          jam_selesai: session.end_time || undefined,
+          tempat: session.location || 'Aula Utama Sekolah',
+          tahun_pelajaran_id: session.tahun_pelajaran_id,
+          semester_id: session.semester_id,
+          status: this.mapPlenoStatusToRapatStatus(session.status),
+          autoPopulatePeserta: true,
+        },
+        userId
+      );
+      targetRapatId = createdRapat.id;
+    }
+
+    await prisma.academicPlenoSession.update({
+      where: { id: sessionId },
+      data: { rapat_id: targetRapatId },
+    });
+
+    await Promise.all([
+      this.syncFromLinkedRapat(tenant_id, sessionId, targetRapatId),
+      this.pushPlenoPresentToRapat(tenant_id, sessionId, targetRapatId),
+    ]);
+
+    return this.getSessionDetail(tenant_id, sessionId);
   }
 
   /**
@@ -294,7 +549,7 @@ export class AcademicPlenoService {
   async startSession(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
-      include: { attendances: true },
+      select: { id: true, status: true, rapat_id: true },
     });
 
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
@@ -302,12 +557,23 @@ export class AcademicPlenoService {
       throw new Error('Sesi sudah selesai dan difinalisasi.');
     }
 
-    return prisma.academicPlenoSession.update({
+    const updated = await prisma.academicPlenoSession.update({
       where: { id: sessionId },
       data: {
         status: AcademicPlenoStatus.IN_PROGRESS,
       },
     });
+
+    if (session.rapat_id) {
+      await prisma.rapatMaster
+        .updateMany({
+          where: { id: session.rapat_id, tenant_id, status: { not: 'SELESAI' } },
+          data: { status: 'BERLANGSUNG' },
+        })
+        .catch(() => {});
+    }
+
+    return updated;
   }
 
   /**
@@ -316,6 +582,7 @@ export class AcademicPlenoService {
   async pauseSession(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true, status: true, rapat_id: true },
     });
 
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
@@ -323,12 +590,23 @@ export class AcademicPlenoService {
       throw new Error('Sesi sudah selesai dan difinalisasi.');
     }
 
-    return prisma.academicPlenoSession.update({
+    const updated = await prisma.academicPlenoSession.update({
       where: { id: sessionId },
       data: {
         status: AcademicPlenoStatus.PRE_TRIAGE,
       },
     });
+
+    if (session.rapat_id) {
+      await prisma.rapatMaster
+        .updateMany({
+          where: { id: session.rapat_id, tenant_id, status: 'BERLANGSUNG' },
+          data: { status: 'DIJADWALKAN' },
+        })
+        .catch(() => {});
+    }
+
+    return updated;
   }
 
   /**
@@ -337,10 +615,11 @@ export class AcademicPlenoService {
   async finalizeSession(tenant_id: string, sessionId: string, userId: string, closingNotes?: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
-      include: {
-        TahunPelajaran: true,
-        Semester: true,
-        decisions: true,
+      select: {
+        id: true,
+        status: true,
+        closing_notes: true,
+        rapat_id: true,
       },
     });
 
@@ -367,17 +646,35 @@ export class AcademicPlenoService {
       },
     });
 
+    if (session.rapat_id) {
+      await prisma.rapatMaster
+        .updateMany({
+          where: { id: session.rapat_id, tenant_id },
+          data: {
+            status: 'SELESAI',
+            nomor_surat: bapNumber,
+            notulen_hasil: closingNotes || session.closing_notes || undefined,
+          },
+        })
+        .catch(() => {});
+    }
+
     return finalized;
   }
 
   /**
-   * 8. Attendance Management
+   * 8. Attendance Management (Two-Way Sync with Linked Master Rapat)
    */
   async listAttendance(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true, rapat_id: true },
     });
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
+
+    if (session.rapat_id) {
+      await this.syncFromLinkedRapat(tenant_id, sessionId, session.rapat_id).catch(() => {});
+    }
 
     const attendances = await prisma.academicPlenoAttendance.findMany({
       where: { session_id: sessionId },
@@ -413,11 +710,13 @@ export class AcademicPlenoService {
   async tapAttendance(tenant_id: string, sessionId: string, data: TapAttendanceDTO, currentUserId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true, rapat_id: true },
     });
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
 
     const targetUserId = data.user_id || currentUserId;
     const isPresent = data.is_present !== undefined ? data.is_present : true;
+    const now = new Date();
 
     const record = await prisma.academicPlenoAttendance.upsert({
       where: {
@@ -428,7 +727,7 @@ export class AcademicPlenoService {
       },
       update: {
         is_present: isPresent,
-        attended_at: isPresent ? new Date() : null,
+        attended_at: isPresent ? now : null,
         role_in_meeting: data.role_in_meeting || undefined,
         signature_url: data.signature_url || undefined,
         notes: data.notes || undefined,
@@ -437,12 +736,37 @@ export class AcademicPlenoService {
         session_id: sessionId,
         user_id: targetUserId,
         is_present: isPresent,
-        attended_at: isPresent ? new Date() : null,
+        attended_at: isPresent ? now : null,
         role_in_meeting: data.role_in_meeting || 'GURU_MAPEL',
         signature_url: data.signature_url,
         notes: data.notes,
       },
     });
+
+    if (session.rapat_id) {
+      try {
+        const guru = await prisma.guru.findFirst({
+          where: { user_id: targetUserId, tenant_id },
+          select: { id: true },
+        });
+        if (guru) {
+          await prisma.rapatPeserta.updateMany({
+            where: {
+              rapat_id: session.rapat_id,
+              tenant_id,
+              peserta_id: guru.id,
+            },
+            data: {
+              is_hadir: isPresent,
+              waktu_hadir: isPresent ? now : null,
+              metode_kehadiran: isPresent ? 'MANUAL_PANITIA' : 'BELUM_HADIR',
+            },
+          });
+        }
+      } catch {
+        // Non-fatal sync
+      }
+    }
 
     return record;
   }

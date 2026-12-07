@@ -31,6 +31,23 @@ export interface PlenoSession {
   secretary_user_id?: string | null;
   closing_notes?: string | null;
   finalized_at?: string | null;
+  rapat_id?: string | null;
+  RapatMaster?: {
+    id: string;
+    tenant_id: string;
+    tahun_pelajaran_id?: string | null;
+    semester_id?: string | null;
+    nomor_surat?: string | null;
+    judul_rapat: string;
+    kategori_rapat: string;
+    target_peserta: string;
+    tanggal_rapat: string;
+    jam_mulai: string;
+    jam_selesai?: string | null;
+    tempat: string;
+    qr_token: string;
+    status: string;
+  } | null;
   TahunPelajaran?: { id: string; tahun: string };
   Semester?: { id: string; semester: string };
   _count?: {
@@ -233,6 +250,8 @@ export interface CreateSessionInput {
   quorum_target?: number;
   leader_user_id?: string;
   secretary_user_id?: string;
+  rapat_id?: string;
+  auto_create_rapat?: boolean;
 }
 
 export interface DecideStudentInput {
@@ -303,6 +322,17 @@ export const deletePlenoSession = async (id: string) => {
     data: { deleted: boolean; id: string; title: string };
     message?: string;
   }>('delete', `/academic/pleno/sessions/${id}`);
+};
+
+export const linkPlenoToRapat = async (
+  id: string,
+  payload: { rapat_id?: string; auto_create?: boolean } = { auto_create: true }
+) => {
+  return requestWithFallback<{ success: boolean; data: PlenoSession; message?: string }>(
+    'post',
+    `/academic/pleno/sessions/${id}/link-rapat`,
+    { data: payload }
+  );
 };
 
 export const startPlenoSession = async (id: string) => {

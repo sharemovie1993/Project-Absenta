@@ -67,6 +67,18 @@ export default async function academicPlenoRoutes(fastify: any) {
     academicPlenoController.deleteSession.bind(academicPlenoController)
   );
 
+  // Link session to Master Rapat (create or bind existing)
+  fastify.post(
+    '/sessions/:id/link-rapat',
+    {
+      preHandler: [
+        requireCapability('academic.pleno.manage'),
+        determineDataScope(),
+      ],
+    },
+    academicPlenoController.linkRapat.bind(academicPlenoController)
+  );
+
   // Start session
   fastify.post(
     '/sessions/:id/start',

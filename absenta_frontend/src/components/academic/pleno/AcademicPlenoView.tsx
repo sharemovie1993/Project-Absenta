@@ -29,6 +29,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Trash2,
+  QrCode,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
@@ -36,6 +37,7 @@ import {
   listPlenoSessions,
   createPlenoSession,
   deletePlenoSession,
+  linkPlenoToRapat,
   getPlenoSessionDetail,
   startPlenoSession,
   pausePlenoSession,
@@ -67,6 +69,11 @@ import { getKelasList, Kelas } from '@/api/academic/kelas.api';
 const AcademicTransitionPage = React.lazy(() => import('@/pages/academic/transition/AcademicTransitionPage'));
 const PlenoBapPrintModal = React.lazy(() =>
   import('./PlenoBapPrintModal').then((m) => ({ default: m.PlenoBapPrintModal }))
+);
+const RapatQrPrintModal = React.lazy(() =>
+  import('@/components/management/rapat/RapatQrPrintModal').then((m) => ({
+    default: m.RapatQrPrintModal,
+  }))
 );
 
 export type PlenoStepId = 'attendance' | 'navigator' | 'minutes' | 'finalize' | 'transition';
@@ -105,6 +112,8 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [showInlineTransition, setShowInlineTransition] = useState<boolean>(false);
   const [showBapPrintModal, setShowBapPrintModal] = useState<boolean>(false);
+  const [showQrModal, setShowQrModal] = useState<boolean>(false);
+  const [autoCreateRapat, setAutoCreateRapat] = useState<boolean>(true);
 
   // Master References
   const [tahunPelajaranList, setTahunPelajaranList] = useState<TahunPelajaran[]>([]);
@@ -567,6 +576,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
         start_time: newStartTime,
         location: newLocation,
         quorum_target: newQuorum > 0 ? Number(newQuorum) : undefined,
+        auto_create_rapat: autoCreateRapat,
       });
       setShowCreateModal(false);
       toast.success('Sesi sidang pleno baru berhasil dibuat');
@@ -610,6 +620,40 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       await fetchSessions();
     } catch (err: any) {
       toast.error(err?.message || 'Gagal menghapus sesi sidang pleno');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleLinkRapat = async () => {
+    if (!selectedSessionId || readOnly) return;
+    try {
+      setActionLoading(true);
+      await linkPlenoToRapat(selectedSessionId, { auto_create: true });
+      await Promise.all([
+        fetchSessionDetail(selectedSessionId),
+        listPlenoAttendance(selectedSessionId).then((r) => {
+          if (r?.data) setAttendances(r.data);
+        }),
+      ]);
+      toast.success('Sidang Pleno berhasil terhubung ke Master Rapat & Presensi QR');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghubungkan ke Master Rapat');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRefreshAttendance = async () => {
+    if (!selectedSessionId) return;
+    try {
+      setActionLoading(true);
+      await fetchSessionDetail(selectedSessionId);
+      const attRes = await listPlenoAttendance(selectedSessionId);
+      if (attRes?.data) setAttendances(attRes.data);
+      toast.success('Daftar hadir & kuorum berhasil disinkronkan');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal memuat ulang presensi');
     } finally {
       setActionLoading(false);
     }
@@ -1457,20 +1501,27 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
           {/* Quorum Progress & Contextual Action Card */}
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex-1 space-y-2 max-w-xl">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                   <Users className="w-4 h-4 text-indigo-600" />
                   Tahap 1: Presensi &amp; Validasi Kuorum Dewan Guru
                 </span>
-                <span
-                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                    sessionDetail.is_quorum_reached
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {sessionDetail.is_quorum_reached ? 'KUORUM TERCAPAI' : 'BELUM KUORUM'}
-                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {sessionDetail.RapatMaster && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Master Rapat • QR {sessionDetail.RapatMaster.status}
+                    </span>
+                  )}
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                      sessionDetail.is_quorum_reached
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {sessionDetail.is_quorum_reached ? 'KUORUM TERCAPAI' : 'BELUM KUORUM'}
+                  </span>
+                </div>
               </div>
               <div className="flex justify-between text-xs font-semibold text-slate-700">
                 <span>{presentCount} Hadir</span>
@@ -1494,6 +1545,42 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {sessionDetail.RapatMaster ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowQrModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition"
+                    title="Tampilkan atau Cetak QR Code Presensi Rapat Pleno"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    Tampilkan QR Presensi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRefreshAttendance}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+                    title="Tarik data scan QR terbaru dari Master Rapat"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${actionLoading ? 'animate-spin' : ''}`} />
+                    Muat Ulang
+                  </button>
+                </>
+              ) : (
+                !readOnly && (
+                  <button
+                    type="button"
+                    onClick={handleLinkRapat}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    Aktifkan Presensi QR (Master Rapat)
+                  </button>
+                )
+              )}
+
               {!readOnly && (
                 <button
                   onClick={handleBulkInvite}
@@ -2664,6 +2751,19 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
                 />
               </div>
 
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoCreateRapat}
+                  onChange={(e) => setAutoCreateRapat(e.target.checked)}
+                  className="mt-0.5 rounded text-indigo-600"
+                />
+                <span className="text-[11px] text-slate-700 leading-relaxed">
+                  <strong className="text-indigo-950 block">Integrasikan ke Master Rapat</strong>
+                  Aktifkan Scan QR Presensi Guru &amp; banner Rapat Aktif secara otomatis selama Sidang Pleno berlangsung.
+                </span>
+              </label>
+
               <div className="flex justify-end gap-2 pt-3 border-t">
                 <button
                   type="button"
@@ -2694,6 +2794,19 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             isOpen={showBapPrintModal}
             onClose={() => setShowBapPrintModal(false)}
             sessionId={selectedSessionId}
+          />
+        </Suspense>
+      )}
+
+      {/* ═════════════════════════════════════════════════════════════════ */}
+      {/* 10. MODAL QR PRESENSI MASTER RAPAT (LAZY)                        */}
+      {/* ═════════════════════════════════════════════════════════════════ */}
+      {showQrModal && sessionDetail?.RapatMaster && (
+        <Suspense fallback={null}>
+          <RapatQrPrintModal
+            isOpen={showQrModal}
+            onClose={() => setShowQrModal(false)}
+            rapat={sessionDetail.RapatMaster as any}
           />
         </Suspense>
       )}

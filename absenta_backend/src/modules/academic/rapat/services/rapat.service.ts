@@ -564,6 +564,49 @@ export class RapatService {
   }
 
   /**
+   * Sinkronkan status kehadiran peserta dari Master Rapat ke AcademicPlenoAttendance (jika rapat tertaut ke Sidang Pleno)
+   */
+  static async syncAttendeeToLinkedPleno(
+    tenantId: string,
+    rapatId: string,
+    peserta: { peserta_id?: string | null; is_hadir: boolean; waktu_hadir?: Date | null }
+  ) {
+    if (!peserta.peserta_id) return;
+
+    const plenoSession = await prisma.academicPlenoSession.findFirst({
+      where: { tenant_id: tenantId, rapat_id: rapatId },
+      select: { id: true },
+    });
+    if (!plenoSession) return;
+
+    const guru = await prisma.guru.findFirst({
+      where: { id: peserta.peserta_id, tenant_id: tenantId },
+      select: { user_id: true },
+    });
+    if (!guru?.user_id) return;
+
+    await prisma.academicPlenoAttendance.upsert({
+      where: {
+        session_id_user_id: {
+          session_id: plenoSession.id,
+          user_id: guru.user_id,
+        },
+      },
+      update: {
+        is_present: peserta.is_hadir,
+        attended_at: peserta.is_hadir ? peserta.waktu_hadir || new Date() : null,
+      },
+      create: {
+        session_id: plenoSession.id,
+        user_id: guru.user_id,
+        role_in_meeting: 'GURU_MAPEL',
+        is_present: peserta.is_hadir,
+        attended_at: peserta.is_hadir ? peserta.waktu_hadir || new Date() : null,
+      },
+    });
+  }
+
+  /**
    * Panitia atau admin menandai kehadiran peserta secara manual / scanner panitia
    */
   static async recordAttendance(
@@ -593,6 +636,8 @@ export class RapatService {
         catatan: params.catatan,
       },
     });
+
+    await this.syncAttendeeToLinkedPleno(tenantId, rapatId, updated).catch(() => {});
 
     return updated;
   }
@@ -837,6 +882,8 @@ export class RapatService {
     if (!peserta) {
       throw new Error('Identitas Anda tidak ditemukan di sistem. Pastikan memasukkan NIP/NISN/Nama yang sesuai.');
     }
+
+    await this.syncAttendeeToLinkedPleno(tenantId, rapat.id, peserta).catch(() => {});
 
     return {
       success: true,
