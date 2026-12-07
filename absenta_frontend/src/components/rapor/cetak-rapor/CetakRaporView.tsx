@@ -790,10 +790,6 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     handlePrintP5,
     handleExportLeger,
     handleBatchPrintRapor,
-    handleBatchPrintBiodata,
-    handleBatchPrintRaporSumatif,
-    handleBatchPrintP5,
-    handleBatchPrintBundelLengkap,
   } = useCetakRaporActions({
     selectedKelas,
     activeYear,
@@ -997,27 +993,8 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
       totalStudents={filteredStudents.length}
       isLoading={isLoadingLeger}
       hasLegerData={Boolean(leger?.data || filteredStudents.length > 0)}
-      isJenjangSmk={isJenjangSmk}
-      modeCetakRapor={modeCetakRapor}
-      isBatchPrinting={isBatchPrinting}
-      isBatchPklPrinting={isBatchPklPrinting}
-      isBatchSertifikatPrinting={isBatchSertifikatPrinting}
-      showLogoKananSertifikat={showLogoKananSertifikat}
-      toggleShowLogoKananSertifikat={toggleShowLogoKananSertifikat}
       onPrintLeger={handleOpenLegerPrintModal}
       onExportLeger={handleExportLeger}
-      onBatchPrintBiodata={handleBatchPrintBiodata}
-      onBatchPrintRapor={handleBatchPrintRapor}
-      onBatchPrintRaporSumatif={handleBatchPrintRaporSumatif}
-      onBatchPrintP5={handleBatchPrintP5}
-      onBatchPrintRaporPkl={handleBatchPrintRaporPkl}
-      onBatchPrintSertifikatPkl={handleBatchPrintSertifikatPkl}
-      onBatchPrintBundelLengkap={handleBatchPrintBundelLengkap}
-      onOpenCertSettings={() => setIsCertSettingsOpen(true)}
-      onOpenUkkBatch={() => {
-        setSelectedUkkStudent(filteredStudents[0] || null);
-        setIsUkkModalOpen(true);
-      }}
     />
   );
 
@@ -1098,7 +1075,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               </div>
             </div>
 
-            {/* Kanan: Toggle Portal Ortu, Cetak Leger, Cetak Sekaligus, & Rincian Mapel */}
+            {/* Kanan: Toggle Portal Ortu, Cetak Leger, & Rincian Mapel */}
             <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap shrink-0">
               {parentPublishToggleControl}
               {dokumenActionControls}

@@ -12,7 +12,7 @@ const CETAK_RAPOR_INSTRUCTION: InstructionData = {
   items: [
     { text: 'Pilih Rombel / Kelas untuk merekap ranking leger dan absensi.' },
     { text: 'Klik Catatan untuk mengisi catatan wali kelas dan status transisi.' },
-    { text: 'Gunakan Cetak Sekaligus untuk mengunduh seluruh rapor dalam 1 file PDF.' },
+    { text: 'Buka pratinjau dokumen siswa lalu gunakan Cetak Sekaligus di dalam modal cetak untuk mengunduh PDF sekelas.' },
     { text: 'Ekspor Leger ke spreadsheet Excel untuk kebutuhan arsip dan administrasi.' },
   ],
 };
