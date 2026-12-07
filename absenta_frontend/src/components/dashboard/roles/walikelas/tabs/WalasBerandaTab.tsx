@@ -32,10 +32,23 @@ import { useCbtOperationMode, isCbtEventExpired } from '@/components/cbt/cbtMode
 import { cn } from '@/lib/utils';
 import type { WaliKelasTabId, WalasDashboardData } from '../types';
 
+export interface WalasSubjectProgressSummary {
+  totalMapel: number;
+  mapelCompleted: number;
+  mapelPartial: number;
+  mapelEmpty: number;
+  percentage: number;
+  emptyMapelNames: string[];
+  partialMapelNames: string[];
+}
+
 export interface WalasBerandaTabProps {
   data?: WalasDashboardData;
   isLoading?: boolean;
   remedialCount?: number;
+  unassessedCount?: number;
+  subjectProgress?: WalasSubjectProgressSummary | null;
+  isSubjectProgressLoading?: boolean;
   kelasNama?: string;
   onSelectTab: (tabId: WaliKelasTabId) => void;
   onOpenJurnalModal?: () => void;
@@ -89,6 +102,9 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   data,
   isLoading,
   remedialCount = 0,
+  unassessedCount = 0,
+  subjectProgress = null,
+  isSubjectProgressLoading = false,
   kelasNama,
   onSelectTab,
   onOpenJurnalModal,
@@ -120,6 +136,31 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   const totalPrestasi = data?.totalPrestasiPeriodeIni ?? 0;
   const daftarTidakHadir = kehadiran?.daftarTidakHadirHariIni ?? [];
 
+  const totalMapel = subjectProgress?.totalMapel ?? 0;
+  const mapelCompleted = subjectProgress?.mapelCompleted ?? 0;
+  const mapelPartial = subjectProgress?.mapelPartial ?? 0;
+  const mapelEmpty = subjectProgress?.mapelEmpty ?? 0;
+  const mapelMasuk = Math.max(0, totalMapel - mapelEmpty);
+  const mapelBelumLengkap = mapelEmpty + mapelPartial;
+  const hasProgressData = totalMapel > 0;
+  const hasEmptyMapel = hasProgressData && mapelEmpty > 0;
+  const hasUnfilledMapel = hasProgressData && mapelBelumLengkap > 0;
+  const hasUnassessedFallback = !hasProgressData && unassessedCount > 0;
+  const isInputIncomplete = hasUnfilledMapel || hasUnassessedFallback;
+  const progressPct = subjectProgress?.percentage ?? 0;
+  const isGradingFocusPhase = ['PASCA_ASAS', 'CLASSMEETING', 'LIBUR_RESMI', 'WEEKEND'].includes(phaseCode);
+
+  const sampleIncompleteLabel = useMemo(() => {
+    const names =
+      (subjectProgress?.emptyMapelNames?.length ?? 0) > 0
+        ? subjectProgress!.emptyMapelNames
+        : subjectProgress?.partialMapelNames ?? [];
+    if (names.length === 0) return '';
+    const shown = names.slice(0, 2).join(', ');
+    const rest = names.length - 2;
+    return rest > 0 ? `${shown}, +${rest} mapel lainnya` : shown;
+  }, [subjectProgress]);
+
   const confirmedAbsent = useMemo(
     () => daftarTidakHadir.filter((s) => s.status !== 'Belum Absen'),
     [daftarTidakHadir]
@@ -138,19 +179,97 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
     headerActionTab: WaliKelasTabId | 'cbt_sesi';
     cards: PriorityCardItem[];
   }>(() => {
-    const ketuntasanCard: PriorityCardItem = {
-      id: 'ketuntasan',
-      title: 'Ketuntasan Nilai',
-      value: remedialCount > 0 ? `${remedialCount} Nilai Belum Tuntas` : 'Semua Tuntas',
-      subtitle:
-        remedialCount > 0
-          ? 'Siswa di rombel ini memiliki nilai di bawah KKM / perlu remedial.'
-          : 'Tidak ada antrean nilai remedial pada semester terpilih.',
-      icon: Radio,
-      tone: remedialCount > 0 ? 'rose' : 'emerald',
-      ctaLabel: remedialCount > 0 ? 'Cek Ketuntasan' : 'Lihat Radar',
-      onClick: () => onSelectTab('ketuntasan'),
-    };
+    const ketuntasanCard: PriorityCardItem = (() => {
+      if (remedialCount > 0 && isInputIncomplete) {
+        const subtitle =
+          hasProgressData && mapelEmpty > 0
+            ? `Baru dari ${mapelMasuk}/${totalMapel} mapel yang masuk (${mapelEmpty} mapel masih kosong).`
+            : hasProgressData && mapelPartial > 0
+            ? `Baru dari ${mapelCompleted}/${totalMapel} mapel lengkap (${mapelPartial} mapel masih proses input).`
+            : `Terdeteksi dari nilai yang masuk; masih ada ${unassessedCount} form nilai kosong.`;
+        return {
+          id: 'ketuntasan',
+          title: 'Ketuntasan Nilai (Sementara)',
+          value: `${remedialCount} Nilai < KKM`,
+          subtitle,
+          icon: Radio,
+          tone: 'rose',
+          ctaLabel: 'Cek Ketuntasan',
+          onClick: () => onSelectTab('ketuntasan'),
+        };
+      }
+
+      if (remedialCount > 0) {
+        return {
+          id: 'ketuntasan',
+          title: 'Ketuntasan Nilai',
+          value: `${remedialCount} Nilai Belum Tuntas`,
+          subtitle: hasProgressData
+            ? `Seluruh ${totalMapel} mapel sudah masuk; ${remedialCount} nilai siswa di bawah KKM.`
+            : 'Siswa di rombel ini memiliki nilai di bawah KKM / perlu remedial.',
+          icon: Radio,
+          tone: 'rose',
+          ctaLabel: 'Cek Ketuntasan',
+          onClick: () => onSelectTab('ketuntasan'),
+        };
+      }
+
+      if (isInputIncomplete) {
+        const subtitle =
+          hasProgressData && mapelEmpty > 0
+            ? `Belum terdeteksi remedial, namun ${mapelEmpty} dari ${totalMapel} mapel masih kosong (belum diinput guru).`
+            : hasProgressData
+            ? `Belum terdeteksi remedial, namun ${mapelPartial} dari ${totalMapel} mapel masih proses input.`
+            : `Belum terdeteksi remedial, namun masih ada ${unassessedCount} form nilai siswa yang kosong.`;
+        return {
+          id: 'ketuntasan',
+          title: 'Ketuntasan Nilai',
+          value: hasProgressData ? `Menunggu Input (${mapelMasuk}/${totalMapel})` : 'Input Belum Lengkap',
+          subtitle,
+          icon: AlertTriangle,
+          tone: 'amber',
+          ctaLabel: hasEmptyMapel ? 'Pantau Mapel Kosong' : 'Cek Ketuntasan',
+          onClick: () => onSelectTab(hasEmptyMapel ? 'rapor' : 'ketuntasan'),
+        };
+      }
+
+      if (isSubjectProgressLoading) {
+        return {
+          id: 'ketuntasan',
+          title: 'Ketuntasan Nilai',
+          value: 'Memeriksa...',
+          subtitle: 'Memeriksa kelengkapan input nilai mata pelajaran rombel.',
+          icon: Radio,
+          tone: 'indigo',
+          ctaLabel: 'Lihat Radar',
+          onClick: () => onSelectTab('ketuntasan'),
+        };
+      }
+
+      if (hasProgressData) {
+        return {
+          id: 'ketuntasan',
+          title: 'Ketuntasan Nilai',
+          value: 'Semua Tuntas',
+          subtitle: `Seluruh ${totalMapel} mapel sudah lengkap diinput & tuntas di atas KKM.`,
+          icon: Radio,
+          tone: 'emerald',
+          ctaLabel: 'Lihat Radar',
+          onClick: () => onSelectTab('ketuntasan'),
+        };
+      }
+
+      return {
+        id: 'ketuntasan',
+        title: 'Ketuntasan Nilai',
+        value: 'Belum Ada Nilai',
+        subtitle: 'Belum ada data nilai mata pelajaran pada periode terpilih.',
+        icon: Radio,
+        tone: 'amber',
+        ctaLabel: 'Lihat Radar',
+        onClick: () => onSelectTab('ketuntasan'),
+      };
+    })();
 
     const dapodikCard: PriorityCardItem = {
       id: 'cek-dapodik',
@@ -219,12 +338,22 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
           jurnalCard,
           {
             id: 'rapor',
-            title: 'Rapor & Leger Kelas',
-            value: totalSiswa > 0 ? `${totalSiswa} Rapor` : 'Siap Cek',
-            subtitle: 'Pantau kelengkapan nilai mapel & cetak rapor semester rombel.',
+            title: 'Kelengkapan Nilai & Rapor',
+            value: hasProgressData
+              ? `${mapelCompleted}/${totalMapel} Mapel Lengkap`
+              : totalSiswa > 0
+              ? `${totalSiswa} Rapor`
+              : 'Siap Cek',
+            subtitle: hasProgressData
+              ? mapelEmpty > 0
+                ? `${mapelEmpty} mapel kosong${mapelPartial > 0 ? `, ${mapelPartial} proses` : ''} • ${totalSiswa} rapor siswa.`
+                : mapelPartial > 0
+                ? `${mapelPartial} mapel masih proses input (${progressPct}%) • ${totalSiswa} rapor siswa.`
+                : `Seluruh ${totalMapel} mapel lengkap (100%) • Siap cetak ${totalSiswa} rapor.`
+              : 'Pantau kelengkapan nilai mapel & cetak rapor semester rombel.',
             icon: Printer,
-            tone: 'violet',
-            ctaLabel: 'Buka Rapor',
+            tone: hasProgressData ? (mapelEmpty > 0 ? 'amber' : mapelPartial > 0 ? 'indigo' : 'emerald') : 'violet',
+            ctaLabel: hasProgressData && mapelBelumLengkap > 0 ? 'Pantau & Colek Guru' : 'Buka Rapor',
             onClick: () => onSelectTab('rapor'),
           },
         ],
@@ -464,6 +593,18 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
     ewsAlerts,
     totalJurnal,
     remedialCount,
+    unassessedCount,
+    totalMapel,
+    mapelCompleted,
+    mapelPartial,
+    mapelEmpty,
+    mapelMasuk,
+    mapelBelumLengkap,
+    hasProgressData,
+    hasEmptyMapel,
+    isInputIncomplete,
+    isSubjectProgressLoading,
+    progressPct,
     onSelectTab,
     onOpenJurnalModal,
     navigate,
@@ -565,6 +706,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
       desc: string;
       badge: string;
       isWarning: boolean;
+      tone?: 'rose' | 'amber' | 'emerald';
       onClick?: () => void;
     }> = [];
 
@@ -575,17 +717,44 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         desc: 'Menunggu peninjauan surat keterangan dan persetujuan wali kelas.',
         badge: 'Terkini',
         isWarning: true,
+        tone: 'rose',
         onClick: () => onSelectTab('izin'),
       });
     }
 
-    if (remedialCount > 0 && ['PASCA_ASAS', 'CLASSMEETING', 'LIBUR_RESMI', 'WEEKEND'].includes(phaseCode)) {
+    if (hasUnfilledMapel && (isGradingFocusPhase || remedialCount > 0)) {
+      rows.push({
+        id: 'unfilled-mapel-priority',
+        title:
+          mapelEmpty > 0
+            ? `${mapelEmpty} dari ${totalMapel} Mapel Belum Input Nilai`
+            : `${mapelPartial} dari ${totalMapel} Mapel Belum Lengkap`,
+        desc:
+          mapelEmpty > 0
+            ? `Belum masuk radar ketuntasan${sampleIncompleteLabel ? ` (${sampleIncompleteLabel})` : ''}. Koordinasikan dengan guru mapel terkait.`
+            : `Sebagian nilai siswa belum terisi lengkap${sampleIncompleteLabel ? ` (${sampleIncompleteLabel})` : ''}.`,
+        badge: mapelEmpty > 0 ? 'Belum Input' : 'Belum Lengkap',
+        isWarning: true,
+        tone: 'amber',
+        onClick: () => onSelectTab('rapor'),
+      });
+    }
+
+    if (remedialCount > 0 && isGradingFocusPhase) {
       rows.push({
         id: 'remedial-priority',
-        title: `${remedialCount} Nilai Siswa Perlu Ketuntasan`,
-        desc: 'Tinjau mata pelajaran yang masih memiliki nilai di bawah KKM sebelum pleno rapor.',
-        badge: 'Prioritas',
+        title: isInputIncomplete
+          ? `${remedialCount} Nilai < KKM (Sementara)`
+          : `${remedialCount} Nilai Siswa Perlu Ketuntasan`,
+        desc:
+          hasProgressData && mapelBelumLengkap > 0
+            ? `Baru terhitung dari ${mapelMasuk}/${totalMapel} mapel yang sudah masuk; ${mapelEmpty > 0 ? `${mapelEmpty} mapel masih kosong` : `${mapelPartial} mapel masih proses`}.`
+            : hasUnassessedFallback
+            ? `Baru terhitung dari nilai yang masuk; masih ada ${unassessedCount} form nilai belum diisi.`
+            : 'Tinjau mata pelajaran yang masih memiliki nilai di bawah KKM sebelum pleno rapor.',
+        badge: isInputIncomplete ? 'Sementara' : 'Prioritas',
         isWarning: true,
+        tone: 'rose',
         onClick: () => onSelectTab('ketuntasan'),
       });
     }
@@ -597,6 +766,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         desc: `Rekomendasi: ${alert.rekomendasi || 'Koordinasi BK / Orang Tua'}`,
         badge: 'At-Risk',
         isWarning: true,
+        tone: 'rose',
         onClick: () => onSelectTab('deteksi'),
       });
     });
@@ -608,12 +778,30 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         desc: 'Tidak ada peringatan EWS atau antrean izin siswa yang tertunda saat ini.',
         badge: 'Aman',
         isWarning: false,
+        tone: 'emerald',
         onClick: () => onSelectTab('deteksi'),
       });
     }
 
     return rows;
-  }, [izinPending, remedialCount, phaseCode, ewsAlerts, onSelectTab]);
+  }, [
+    izinPending,
+    remedialCount,
+    unassessedCount,
+    totalMapel,
+    mapelEmpty,
+    mapelPartial,
+    mapelMasuk,
+    mapelBelumLengkap,
+    hasProgressData,
+    hasUnfilledMapel,
+    hasUnassessedFallback,
+    isInputIncomplete,
+    isGradingFocusPhase,
+    sampleIncompleteLabel,
+    ewsAlerts,
+    onSelectTab,
+  ]);
 
   // Ringkasan Administrasi & Kondisi Rombel (100% Data Nyata, Nol Hardcoded Dummy)
   const rombelSummaryRows = useMemo(() => {
@@ -623,7 +811,14 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
       ? `KBM reguler sedang dijeda sesuai fase ${canvasConfig.badge}.`
       : 'Tidak ada sesi KBM berlangsung saat ini.';
 
-    return [
+    const rows: Array<{
+      id: string;
+      title: string;
+      desc: string;
+      badge: string;
+      badgeTone?: 'slate' | 'amber' | 'rose' | 'emerald';
+      onClick: () => void;
+    }> = [
       {
         id: 'status-kbm',
         title: kbmAktif?.adaSesiAktif
@@ -633,16 +828,83 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
           : 'Status Pembelajaran Rombel',
         desc: kbmDesc,
         badge: kbmAktif?.adaSesiAktif ? 'Live' : canvasConfig.badge,
-        onClick: () => onSelectTab(isCbtPhase ? 'presensi' : 'presensi'),
+        badgeTone: 'slate',
+        onClick: () => onSelectTab('presensi'),
       },
+    ];
+
+    if (hasProgressData) {
+      rows.push({
+        id: 'summary-kelengkapan-mapel',
+        title: 'Kelengkapan Input Nilai Mapel',
+        desc:
+          mapelEmpty > 0
+            ? `${mapelCompleted} lengkap • ${mapelPartial} proses • ${mapelEmpty} mapel masih kosong dari ${totalMapel} mapel.`
+            : mapelPartial > 0
+            ? `${mapelCompleted} lengkap • ${mapelPartial} mapel masih proses input dari ${totalMapel} mapel.`
+            : `Seluruh ${totalMapel} mata pelajaran rombel telah lengkap diinput (100%).`,
+        badge: `${mapelCompleted}/${totalMapel} Mapel`,
+        badgeTone: mapelEmpty > 0 || mapelPartial > 0 ? 'amber' : 'emerald',
+        onClick: () => onSelectTab('rapor'),
+      });
+    }
+
+    const ketuntasanRow = (() => {
+      if (remedialCount > 0 && isInputIncomplete) {
+        return {
+          desc: `${remedialCount} nilai < KKM (baru dari ${
+            hasProgressData
+              ? `${mapelMasuk}/${totalMapel} mapel masuk; ${mapelEmpty > 0 ? `${mapelEmpty} mapel kosong` : `${mapelPartial} proses`}`
+              : `nilai masuk; ${unassessedCount} form kosong`
+          }).`,
+          badge: `${remedialCount} Sementara`,
+          badgeTone: 'rose' as const,
+        };
+      }
+      if (remedialCount > 0) {
+        return {
+          desc: `${remedialCount} catatan nilai siswa perlu pendampingan / remedial.`,
+          badge: `${remedialCount} Kasus`,
+          badgeTone: 'rose' as const,
+        };
+      }
+      if (isInputIncomplete) {
+        return {
+          desc: `Belum ada nilai < KKM, namun ${
+            hasProgressData ? `${mapelBelumLengkap} dari ${totalMapel} mapel belum lengkap diinput` : `${unassessedCount} form nilai masih kosong`
+          }.`,
+          badge: 'Belum Lengkap',
+          badgeTone: 'amber' as const,
+        };
+      }
+      if (isSubjectProgressLoading) {
+        return {
+          desc: 'Memeriksa kelengkapan nilai mata pelajaran rombel...',
+          badge: 'Memuat',
+          badgeTone: 'slate' as const,
+        };
+      }
+      if (hasProgressData) {
+        return {
+          desc: 'Seluruh nilai dari semua mata pelajaran tercatat lengkap & tuntas di atas KKM.',
+          badge: 'Tuntas',
+          badgeTone: 'emerald' as const,
+        };
+      }
+      return {
+        desc: 'Belum ada data nilai mata pelajaran yang tercatat pada periode ini.',
+        badge: 'Belum Ada',
+        badgeTone: 'slate' as const,
+      };
+    })();
+
+    rows.push(
       {
         id: 'summary-ketuntasan',
         title: 'Ketuntasan Belajar Rombel',
-        desc:
-          remedialCount > 0
-            ? `${remedialCount} catatan nilai siswa perlu pendampingan / remedial.`
-            : 'Seluruh nilai mata pelajaran tercatat tuntas di atas KKM.',
-        badge: remedialCount > 0 ? `${remedialCount} Kasus` : 'Tuntas',
+        desc: ketuntasanRow.desc,
+        badge: ketuntasanRow.badge,
+        badgeTone: ketuntasanRow.badgeTone,
         onClick: () => onSelectTab('ketuntasan'),
       },
       {
@@ -650,6 +912,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         title: 'Beban Kerja Pembinaan Walas (2 JP)',
         desc: `Total ${totalJurnal} jurnal pembinaan kelas tercatat pada semester ini.`,
         badge: `${totalJurnal} Jurnal`,
+        badgeTone: 'slate',
         onClick: () => (onOpenJurnalModal ? onOpenJurnalModal() : onSelectTab('jurnal')),
       },
       {
@@ -657,6 +920,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         title: 'Catatan Disiplin & Prestasi',
         desc: `${totalPelanggaran} catatan pelanggaran • ${totalPrestasi} catatan prestasi semester ini.`,
         badge: totalPelanggaran > 0 ? `${totalPelanggaran} Kasus` : `${totalPrestasi} Prestasi`,
+        badgeTone: totalPelanggaran > 0 ? 'rose' : 'slate',
         onClick: () => onSelectTab(totalPelanggaran > 0 ? 'disiplin' : 'prestasi'),
       },
       {
@@ -664,15 +928,27 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
         title: `Komposisi Siswa ${rombelLabel}`,
         desc: `${totalSiswa} siswa (${totalLaki} L / ${totalPerempuan} P) • Ruang ${ruang}.`,
         badge: `${totalSiswa} Siswa`,
+        badgeTone: 'slate',
         onClick: () => onSelectTab('siswa'),
-      },
-    ];
+      }
+    );
+
+    return rows;
   }, [
     kbmAktif,
     isKbmPausedPhase,
-    isCbtPhase,
     canvasConfig.badge,
     remedialCount,
+    unassessedCount,
+    totalMapel,
+    mapelCompleted,
+    mapelPartial,
+    mapelEmpty,
+    mapelMasuk,
+    mapelBelumLengkap,
+    hasProgressData,
+    isInputIncomplete,
+    isSubjectProgressLoading,
     totalJurnal,
     totalPelanggaran,
     totalPrestasi,
@@ -786,7 +1062,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-3">
                     {card.subtitle}
                   </p>
                   <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
@@ -798,6 +1074,30 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
             );
           })}
         </div>
+
+        {/* Peringatan Kelengkapan Nilai Mapel (Agar Angka Ketuntasan Tidak Disalahartikan Selesai Total) */}
+        {hasEmptyMapel && (isGradingFocusPhase || remedialCount > 0) && (
+          <div className="rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/35 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+              <p className="text-[11px] sm:text-xs text-amber-900 dark:text-amber-200 leading-snug">
+                <span className="font-extrabold">Perhatian Kelengkapan Nilai:</span>{' '}
+                Angka ketuntasan baru berasal dari{' '}
+                <span className="font-bold">{mapelMasuk} dari {totalMapel} mapel</span> yang sudah menginput nilai.
+                Masih ada <span className="font-bold">{mapelEmpty} mapel kosong</span>
+                {sampleIncompleteLabel ? ` (${sampleIncompleteLabel})` : ''} yang belum masuk radar remedial.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelectTab('rapor')}
+              className="self-start sm:self-center inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+            >
+              <span>Pantau Mapel</span>
+              <ChevronRight size={12} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. PINTASAN AKSI OPERASIONAL (Khusus Mobile/Tablet — Desktop sudah punya Sidebar Kiri) */}
@@ -955,32 +1255,45 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
           noPadding
         >
           <div className="divide-y divide-slate-100 dark:divide-slate-800/70">
-            {priorityLogs.map((item) => (
-              <HubListRow
-                key={item.id}
-                title={item.title}
-                subtitle={item.desc}
-                icon={item.isWarning ? ShieldAlert : CheckCircle2}
-                iconColorClass={
-                  item.isWarning
-                    ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'
-                    : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
-                }
-                onClick={item.onClick}
-                rightBadge={
-                  <span
-                    className={cn(
-                      'text-[10px] font-semibold px-1.5 py-0.5 rounded',
-                      item.isWarning
-                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400 font-bold'
-                        : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                    )}
-                  >
-                    {item.badge}
-                  </span>
-                }
-              />
-            ))}
+            {priorityLogs.map((item) => {
+              const effectiveTone = item.tone || (item.isWarning ? 'rose' : 'emerald');
+              const RowIcon =
+                effectiveTone === 'amber'
+                  ? AlertTriangle
+                  : effectiveTone === 'rose'
+                  ? ShieldAlert
+                  : CheckCircle2;
+              return (
+                <HubListRow
+                  key={item.id}
+                  title={item.title}
+                  subtitle={item.desc}
+                  icon={RowIcon}
+                  iconColorClass={
+                    effectiveTone === 'amber'
+                      ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
+                      : effectiveTone === 'rose'
+                      ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400'
+                      : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400'
+                  }
+                  onClick={item.onClick}
+                  rightBadge={
+                    <span
+                      className={cn(
+                        'text-[10px] font-semibold px-1.5 py-0.5 rounded',
+                        effectiveTone === 'amber'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-bold'
+                          : effectiveTone === 'rose'
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-400 font-bold'
+                          : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  }
+                />
+              );
+            })}
           </div>
         </HubCard>
 
@@ -999,7 +1312,18 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
                 subtitle={row.desc}
                 onClick={row.onClick}
                 rightBadge={
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  <span
+                    className={cn(
+                      'text-[10px] font-semibold px-1.5 py-0.5 rounded',
+                      row.badgeTone === 'amber'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-bold'
+                        : row.badgeTone === 'rose'
+                        ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-bold'
+                        : row.badgeTone === 'emerald'
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-bold'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    )}
+                  >
                     {row.badge}
                   </span>
                 }

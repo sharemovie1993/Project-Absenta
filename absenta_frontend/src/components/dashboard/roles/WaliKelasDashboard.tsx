@@ -22,7 +22,7 @@ import { WalasDashboardSkeleton } from './walikelas/WalasDashboardSkeleton';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { useWalasDashboardData } from './walikelas/useWalasDashboardData';
 import type { WaliKelasTabId } from './walikelas/types';
-import { WalasBerandaTab } from './walikelas/tabs/WalasBerandaTab';
+import { WalasBerandaTab, type WalasSubjectProgressSummary } from './walikelas/tabs/WalasBerandaTab';
 import { WalasSiswaTab } from './walikelas/tabs/WalasSiswaTab';
 import { WalasCekDapodikTab } from './walikelas/tabs/WalasCekDapodikTab';
 import { WalasStrukturTab } from './walikelas/tabs/WalasStrukturTab';
@@ -162,15 +162,17 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const activeKelasId = selectedKelasId || walasData?.kelasInfo?.id;
   const activeKelasNama = walasData?.kelasInfo?.nama_kelas || initialKelasNama || 'KELAS BINAAN';
   const kelasList = walasData?.kelas_binaan_list || [];
+  const effectiveTpId = academicFilter.values.tahunPelajaranId || walasData?.academicContext?.selectedTahunPelajaranId;
+  const effectiveSemId = academicFilter.values.semesterId || walasData?.academicContext?.selectedSemesterId;
 
   // Query Radar Ketuntasan Nilai Rombel Walas (Khusus Counter Siswa Perlu Remedial)
   const { data: radarWalasRes } = useQuery({
-    queryKey: ['rapor-radar-remedial-badge-walas', activeKelasId, academicFilter.values.tahunPelajaranId, academicFilter.values.semesterId],
+    queryKey: ['rapor-radar-remedial-badge-walas', activeKelasId, effectiveTpId, effectiveSemId],
     queryFn: () => raporApi.getRadarRemedial({
       kelas_id: activeKelasId,
       role_mode: 'walas',
-      tahun_pelajaran_id: academicFilter.values.tahunPelajaranId,
-      semester_id: academicFilter.values.semesterId,
+      tahun_pelajaran_id: effectiveTpId,
+      semester_id: effectiveSemId,
       kkm: 70,
     }).catch(() => ({ success: true, data: null })),
     enabled: Boolean(activeKelasId),
@@ -178,6 +180,41 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   });
 
   const walasPerluRemedialCount = radarWalasRes?.data?.stats?.total_perlu_remedial || 0;
+  const walasBelumDinilaiCount = radarWalasRes?.data?.stats?.total_belum_dinilai || 0;
+
+  // Query Kelengkapan Input Nilai Mapel Rombel (Deteksi Mapel Kosong / Belum Input)
+  const { data: subjectProgressRes, isLoading: isSubjectProgressLoading } = useQuery({
+    queryKey: ['rapor-class-subject-progress-walas', activeKelasId, effectiveTpId, effectiveSemId],
+    queryFn: () =>
+      raporApi
+        .getClassSubjectProgress(activeKelasId!, {
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        })
+        .catch(() => ({ success: true, data: null })),
+    enabled: Boolean(activeKelasId),
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const walasSubjectProgress = useMemo<WalasSubjectProgressSummary | null>(() => {
+    const raw = subjectProgressRes?.data;
+    if (!raw) return null;
+    const subjects: Array<{ nama_mapel?: string; status?: string }> = Array.isArray(raw.subjects) ? raw.subjects : [];
+    return {
+      totalMapel: Number(raw.total_mapel) || 0,
+      mapelCompleted: Number(raw.mapel_completed) || 0,
+      mapelPartial: Number(raw.mapel_partial) || 0,
+      mapelEmpty: Number(raw.mapel_empty) || 0,
+      percentage: Number(raw.percentage) || 0,
+      emptyMapelNames: subjects
+        .filter((s) => s.status === 'empty' && s.nama_mapel)
+        .map((s) => s.nama_mapel as string),
+      partialMapelNames: subjects
+        .filter((s) => s.status === 'partial' && s.nama_mapel)
+        .map((s) => s.nama_mapel as string),
+    };
+  }, [subjectProgressRes]);
 
   // Tab Definitions with dynamic badges matching Kaprog's nav tabs (SSOT Kanonikal - 100% DRY)
   const navTabs = useMemo(() => {
@@ -404,6 +441,9 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                     data={walasData}
                     isLoading={isLoading}
                     remedialCount={walasPerluRemedialCount}
+                    unassessedCount={walasBelumDinilaiCount}
+                    subjectProgress={walasSubjectProgress}
+                    isSubjectProgressLoading={isSubjectProgressLoading}
                     kelasNama={activeKelasNama}
                     onSelectTab={handleTabSelect}
                     onOpenJurnalModal={() => handleTabSelect('jurnal')}
