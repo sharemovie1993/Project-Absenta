@@ -595,7 +595,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
       )}
 
       {/* High-Density Zero-Scroll Table Viewport */}
-      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto max-h-[55vh] overflow-y-auto bg-white dark:bg-slate-900 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-x-auto bg-white dark:bg-slate-900 shadow-xs">
         {isLoading ? (
           <div className="p-12 text-center flex flex-col items-center justify-center gap-2">
             <Loader size="lg" />
@@ -1016,6 +1016,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
               <option value={25}>25 / hal</option>
               <option value={50}>50 / hal</option>
               <option value={100}>100 / hal</option>
+              <option value={9999}>Semua</option>
             </select>
           </div>
         </div>
