@@ -284,10 +284,34 @@ class EkologiService {
     });
   }
 
+  // Helper scope filter by kelas_id or jurusan_id
+  private async resolveKelasScopeFilter(
+    tenantId: string,
+    kelasId?: string,
+    jurusanId?: string
+  ): Promise<{ kelasIds: string[] | null; kelasWhere: Record<string, any> }> {
+    if (kelasId) {
+      return { kelasIds: [kelasId], kelasWhere: { kelas_id: kelasId } };
+    }
+    if (!jurusanId) {
+      return { kelasIds: null, kelasWhere: {} };
+    }
+    const rows = await prisma.kelas.findMany({
+      where: { tenant_id: tenantId, jurusan_id: jurusanId, is_active: true },
+      select: { id: true },
+    });
+    const ids = rows.map((r) => r.id);
+    return {
+      kelasIds: ids,
+      kelasWhere: { kelas_id: { in: ids.length > 0 ? ids : ['__NONE__'] } },
+    };
+  }
+
   // ── 2. OVERVIEW & LEADERBOARD ───────────────────────────────────────────────
-  async getOverview(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string }) {
+  async getOverview(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
-    const kelasFilter = filters.kelas_id ? { kelas_id: filters.kelas_id } : {};
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
+    const kelasFilter = scope.kelasWhere;
 
     const [
       totalSiswaAktif,
@@ -302,7 +326,7 @@ class EkologiService {
       kelasList,
     ] = await Promise.all([
       prisma.siswa.count({
-        where: { tenant_id: tenantId, status: 'AKTIF', ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}) },
+        where: { tenant_id: tenantId, status: 'AKTIF', ...kelasFilter },
       }),
       prisma.ekologiKader.count({
         where: { tenant_id: tenantId, tahun_pelajaran_id: period.tahun_pelajaran_id, is_active: true, ...kelasFilter },
@@ -344,7 +368,7 @@ class EkologiService {
       }),
       prisma.ekologiZona.findMany({
         where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, nama_zona: true, kelas_id: true },
+        select: { id: true, nama_zona: true, kelas_id: true, jurusan_id: true },
       }),
       prisma.kelas.findMany({
         where: { tenant_id: tenantId, is_active: true },
@@ -409,6 +433,15 @@ class EkologiService {
 
     const rasioKaderPersen = totalSiswaAktif > 0 ? Math.round((totalKader / totalSiswaAktif) * 1000) / 10 : 0;
 
+    const scopedZonaCount =
+      scope.kelasIds === null
+        ? zonas.length
+        : zonas.filter(
+            (z) =>
+              (z.kelas_id && scope.kelasIds!.includes(z.kelas_id)) ||
+              (filters.jurusan_id && !filters.kelas_id && z.jurusan_id === filters.jurusan_id)
+          ).length;
+
     return {
       period,
       kpi: {
@@ -425,7 +458,7 @@ class EkologiService {
         total_aksi_rejected: statusCounts.REJECTED,
         rata_skor_zona: rataSkorZona,
         total_inspeksi: inspeksiRows.length,
-        total_zona_aktif: zonas.length,
+        total_zona_aktif: scopedZonaCount,
       },
       breakdown_prlh: (Object.keys(EKOLOGI_PRLH_LABELS) as EkologiAspekPrlh[]).map((aspek) => ({
         aspek,
@@ -442,12 +475,27 @@ class EkologiService {
   }
 
   // ── 3. ZONA ─────────────────────────────────────────────────────────────────
-  async listZonas(tenantId: string, kelasId?: string) {
+  async listZonas(tenantId: string, filters?: string | { kelas_id?: string; jurusan_id?: string }) {
+    const f = typeof filters === 'string' ? { kelas_id: filters } : filters || {};
+    const scope = await this.resolveKelasScopeFilter(tenantId, f.kelas_id, f.jurusan_id);
+
+    const zonaWhere: Record<string, any> =
+      f.kelas_id
+        ? { kelas_id: f.kelas_id }
+        : f.jurusan_id && scope.kelasIds
+        ? {
+            OR: [
+              { jurusan_id: f.jurusan_id },
+              ...(scope.kelasIds.length > 0 ? [{ kelas_id: { in: scope.kelasIds } }] : []),
+            ],
+          }
+        : {};
+
     return prisma.ekologiZona.findMany({
       where: {
         tenant_id: tenantId,
         is_active: true,
-        ...(kelasId ? { kelas_id: kelasId } : {}),
+        ...zonaWhere,
       },
       include: {
         Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
@@ -517,15 +565,16 @@ class EkologiService {
   }
 
   // ── 4. KADER ADIWIYATA ──────────────────────────────────────────────────────
-  async listKaders(tenantId: string, filters: { tahun_pelajaran_id?: string; kelas_id?: string }) {
+  async listKaders(tenantId: string, filters: { tahun_pelajaran_id?: string; kelas_id?: string; jurusan_id?: string }) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id);
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     const [kaders, totalSiswaAktif] = await Promise.all([
       prisma.ekologiKader.findMany({
         where: {
           tenant_id: tenantId,
           tahun_pelajaran_id: period.tahun_pelajaran_id,
           is_active: true,
-          ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}),
+          ...scope.kelasWhere,
         },
         include: {
           Siswa: { select: { id: true, nama_siswa: true, nis: true, kelas_id: true } },
@@ -534,7 +583,7 @@ class EkologiService {
         orderBy: [{ created_at: 'desc' }],
       }),
       prisma.siswa.count({
-        where: { tenant_id: tenantId, status: 'AKTIF', ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}) },
+        where: { tenant_id: tenantId, status: 'AKTIF', ...scope.kelasWhere },
       }),
     ]);
 
@@ -592,14 +641,15 @@ class EkologiService {
   }
 
   // ── 5. INSPEKSI ZONA (GREEN CLASS) ──────────────────────────────────────────
-  async listInspeksi(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; zona_id?: string }) {
+  async listInspeksi(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string; zona_id?: string }) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     return prisma.ekologiInspeksiZona.findMany({
       where: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
         semester_id: period.semester_id,
-        ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}),
+        ...scope.kelasWhere,
         ...(filters.zona_id ? { zona_id: filters.zona_id } : {}),
       },
       include: {
@@ -673,14 +723,15 @@ class EkologiService {
   }
 
   // ── 6. BANK SAMPAH 3R ───────────────────────────────────────────────────────
-  async listBankSampah(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; siswa_id?: string }) {
+  async listBankSampah(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string; siswa_id?: string }) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     return prisma.ekologiBankSampahLog.findMany({
       where: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
         semester_id: period.semester_id,
-        ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}),
+        ...scope.kelasWhere,
         ...(filters.siswa_id ? { siswa_id: filters.siswa_id } : {}),
       },
       include: {
@@ -726,13 +777,14 @@ class EkologiService {
   }
 
   // ── 7. POHON ASUH & KEBUN SEKOLAH ───────────────────────────────────────────
-  async listTanaman(tenantId: string, filters: { tahun_pelajaran_id?: string; kelas_id?: string; siswa_id?: string; kondisi?: string }) {
+  async listTanaman(tenantId: string, filters: { tahun_pelajaran_id?: string; kelas_id?: string; jurusan_id?: string; siswa_id?: string; kondisi?: string }) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id);
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     return prisma.ekologiTanaman.findMany({
       where: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
-        ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}),
+        ...scope.kelasWhere,
         ...(filters.siswa_id ? { siswa_id: filters.siswa_id } : {}),
         ...(filters.kondisi ? { kondisi_terakhir: filters.kondisi } : {}),
       },
@@ -820,9 +872,10 @@ class EkologiService {
   async listAksi(
     tenantId: string,
     user: any,
-    filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; status?: string; aspek_prlh?: string; myOnly?: boolean }
+    filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string; status?: string; aspek_prlh?: string; myOnly?: boolean }
   ) {
     const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     const role = String(user?.role || '').toUpperCase();
     let siswaIdFilter: string | undefined;
 
@@ -837,7 +890,7 @@ class EkologiService {
         tahun_pelajaran_id: period.tahun_pelajaran_id,
         semester_id: period.semester_id,
         ...(siswaIdFilter ? { siswa_id: siswaIdFilter } : {}),
-        ...(filters.kelas_id && !siswaIdFilter ? { kelas_id: filters.kelas_id } : {}),
+        ...(!siswaIdFilter ? scope.kelasWhere : {}),
         ...(filters.status ? { status: filters.status as any } : {}),
         ...(filters.aspek_prlh ? { aspek_prlh: filters.aspek_prlh as any } : {}),
       },
@@ -1319,11 +1372,12 @@ class EkologiService {
   }
 
   // ── 11. PORTFOLIO & EDS ADIWIYATA ───────────────────────────────────────────
-  async getPortfolioReport(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string }) {
+  async getPortfolioReport(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) {
+    const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     const [config, overview, kadersData, tpRow, semRow, verifiedSamples] = await Promise.all([
       this.getConfig(tenantId, filters.tahun_pelajaran_id, filters.semester_id),
       this.getOverview(tenantId, filters),
-      this.listKaders(tenantId, { tahun_pelajaran_id: filters.tahun_pelajaran_id, kelas_id: filters.kelas_id }),
+      this.listKaders(tenantId, { tahun_pelajaran_id: filters.tahun_pelajaran_id, kelas_id: filters.kelas_id, jurusan_id: filters.jurusan_id }),
       filters.tahun_pelajaran_id
         ? prisma.tahunPelajaran.findFirst({ where: { id: filters.tahun_pelajaran_id, tenant_id: tenantId }, select: { tahun: true } })
         : prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { tahun: true } }),
@@ -1334,7 +1388,7 @@ class EkologiService {
         where: {
           tenant_id: tenantId,
           status: 'VERIFIED',
-          ...(filters.kelas_id ? { kelas_id: filters.kelas_id } : {}),
+          ...scope.kelasWhere,
         },
         include: {
           Siswa: { select: { nama_siswa: true } },

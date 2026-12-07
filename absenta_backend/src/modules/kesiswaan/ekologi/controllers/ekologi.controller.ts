@@ -76,6 +76,7 @@ class EkologiController {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         semester_id: q.semester_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
       });
       return reply.send({ success: true, data });
     } catch (err) {
@@ -87,7 +88,10 @@ class EkologiController {
   async listZonas(request: any, reply: any) {
     try {
       const q = (request.query || {}) as Record<string, string | undefined>;
-      const data = await ekologiService.listZonas(getTenantId(request), q.kelas_id);
+      const data = await ekologiService.listZonas(getTenantId(request), {
+        kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
+      });
       return reply.send({ success: true, data });
     } catch (err) {
       return sendError(reply, err, 'Gagal memuat daftar zona ekologi.');
@@ -155,6 +159,7 @@ class EkologiController {
       const data = await ekologiService.listKaders(getTenantId(request), {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
       });
       return reply.send({ success: true, data });
     } catch (err) {
@@ -193,6 +198,7 @@ class EkologiController {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         semester_id: q.semester_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
         zona_id: q.zona_id,
       });
       return reply.send({ success: true, data });
@@ -226,6 +232,7 @@ class EkologiController {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         semester_id: q.semester_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
         siswa_id: q.siswa_id,
       });
       return reply.send({ success: true, data });
@@ -268,6 +275,7 @@ class EkologiController {
       const data = await ekologiService.listTanaman(getTenantId(request), {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
         siswa_id: q.siswa_id,
         kondisi: q.kondisi,
       });
@@ -326,6 +334,7 @@ class EkologiController {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         semester_id: q.semester_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
         status: q.status,
         aspek_prlh: q.aspek_prlh,
         myOnly: q.my_only === 'true',
@@ -453,6 +462,7 @@ class EkologiController {
         tahun_pelajaran_id: q.tahun_pelajaran_id,
         semester_id: q.semester_id,
         kelas_id: q.kelas_id,
+        jurusan_id: q.jurusan_id,
       });
       return reply.send({ success: true, data });
     } catch (err) {

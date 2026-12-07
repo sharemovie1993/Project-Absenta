@@ -94,6 +94,9 @@ const KurikulumCbtTab = React.lazy(() => import('./kurikulum/tabs/KurikulumCbtTa
 const DivisiStrukturOrganisasiView = React.lazy(() =>
   import('@/components/academic/struktur/DivisiStrukturOrganisasiView').then((m) => ({ default: m.DivisiStrukturOrganisasiView }))
 );
+const EkologiMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({ default: m.EkologiMonitoringView }))
+);
 
 const TabFallback: React.FC<{ label?: string }> = ({ label = 'Memuat modul kurikulum...' }) => (
   <div className="py-20 flex flex-col items-center justify-center gap-3">
@@ -141,6 +144,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'sosialisasi',
     'cbt',
     'rapor',
+    'ekologi',
     'titimangsa_rapor',
     'kalender',
     'jam_kbm',
@@ -930,6 +934,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Pengaturan Rapor..." />}>
                 <KurikulumRaporTab />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB 8B: PANTAU RAPOR EKOLOGI */}
+          {visitedTabs.has('ekologi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ekologi'}
+              className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Rapor Ekologi..." />}>
+                <EkologiMonitoringView hideLayout roleMode="kurikulum" readOnly defaultSubTab="rekap" />
               </Suspense>
             </div>
           )}

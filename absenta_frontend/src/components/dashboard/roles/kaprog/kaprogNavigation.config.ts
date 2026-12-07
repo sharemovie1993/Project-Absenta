@@ -12,6 +12,7 @@ import {
   Scale,
   Award,
   Printer,
+  Leaf,
   type LucideIcon,
 } from 'lucide-react';
 import type { KaprogTabId, KaprogCategory, NavTabItem } from './types';
@@ -76,6 +77,7 @@ export const KAPROG_SUBTABS_BASE: KaprogTabDefinition[] = [
   { id: 'kehadiran', label: 'Presensi', shortLabel: 'Presensi', category: 'pembinaan', icon: CalendarCheck, targetPath: '/dashboard?tab=kaprog&subtab=kehadiran', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'pelanggaran', label: 'Pelanggaran', shortLabel: 'Pelanggaran', category: 'pembinaan', icon: ShieldAlert, targetPath: '/dashboard?tab=kaprog&subtab=pelanggaran', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
   { id: 'prestasi', label: 'Prestasi', shortLabel: 'Prestasi', category: 'pembinaan', icon: Trophy, targetPath: '/dashboard?tab=kaprog&subtab=prestasi', color: 'bg-yellow-50 dark:bg-yellow-950/70 text-yellow-600 dark:text-yellow-400' },
+  { id: 'ekologi', label: 'Ekologi & Adiwiyata', shortLabel: 'Ekologi', category: 'pembinaan', icon: Leaf, targetPath: '/dashboard?tab=kaprog&subtab=ekologi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
 
   // Kategori 3: PRAKTIK KERJA LAPANGAN (PKL)
   { id: 'pkl', label: 'Formulasi TP DUDI', shortLabel: 'Formulasi TP', category: 'pkl', icon: Briefcase, targetPath: '/dashboard?tab=kaprog&subtab=pkl', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },

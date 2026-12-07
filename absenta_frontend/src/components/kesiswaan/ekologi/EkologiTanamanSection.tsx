@@ -10,15 +10,19 @@ import { ekologiApi } from '@/api/kesiswaan/ekologi.api';
 interface EkologiTanamanSectionProps {
   tahunPelajaranId?: string;
   kelasId?: string;
+  jurusanId?: string;
   kelasOptions: Array<{ value: string; label: string }>;
   isReadOnlyKelas?: boolean;
+  canManageTanaman?: boolean;
 }
 
 export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
   tahunPelajaranId,
   kelasId,
+  jurusanId,
   kelasOptions,
   isReadOnlyKelas = false,
+  canManageTanaman = true,
 }) => {
   const queryClient = useQueryClient();
   const [namaTanaman, setNamaTanaman] = useState('');
@@ -32,16 +36,17 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
   }, [kelasId]);
 
   const { data: zonas = [] } = useQuery({
-    queryKey: ['ekologi-zonas', kelasId],
-    queryFn: () => ekologiApi.listZonas({ kelas_id: kelasId || undefined }),
+    queryKey: ['ekologi-zonas', kelasId, jurusanId],
+    queryFn: () => ekologiApi.listZonas({ kelas_id: kelasId || undefined, jurusan_id: jurusanId || undefined }),
   });
 
   const { data: tanamans = [], isLoading } = useQuery({
-    queryKey: ['ekologi-tanaman', tahunPelajaranId, kelasId],
+    queryKey: ['ekologi-tanaman', tahunPelajaranId, kelasId, jurusanId],
     queryFn: () =>
       ekologiApi.listTanaman({
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         kelas_id: kelasId || undefined,
+        jurusan_id: jurusanId || undefined,
       }),
   });
 
@@ -88,7 +93,8 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <Card className="lg:col-span-4 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      {canManageTanaman && (
+        <Card className="lg:col-span-4 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
         <div className="flex items-center gap-2">
           <Sprout className="w-4 h-4 text-lime-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -177,8 +183,9 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
           {createMut.isPending ? 'Menyimpan...' : 'Simpan Tanaman'}
         </Button>
       </Card>
+      )}
 
-      <Card className="lg:col-span-8 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      <Card className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
         <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
           Daftar Pohon Asuh &amp; Kebun Sekolah ({tanamans.length} catatan)
         </h4>
@@ -196,7 +203,7 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
                   <th className="py-2 px-2">Zona / Pengasuh</th>
                   <th className="py-2 px-2 text-center">Jml</th>
                   <th className="py-2 px-2 text-center">Kondisi</th>
-                  <th className="py-2 px-2 text-center">Aksi</th>
+                  {canManageTanaman && <th className="py-2 px-2 text-center">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -212,25 +219,33 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
                     </td>
                     <td className="py-2 px-2 text-center font-mono font-bold">{t.jumlah}</td>
                     <td className="py-2 px-2 text-center">
-                      <select
-                        value={t.kondisi_terakhir}
-                        onChange={(e) => updateKondisiMut.mutate({ id: t.id, kondisi: e.target.value })}
-                        className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold"
-                      >
-                        <option value="SEHAT">SEHAT</option>
-                        <option value="PERLU_RAWAT">PERLU_RAWAT</option>
-                        <option value="MATI">MATI</option>
-                      </select>
+                      {canManageTanaman ? (
+                        <select
+                          value={t.kondisi_terakhir}
+                          onChange={(e) => updateKondisiMut.mutate({ id: t.id, kondisi: e.target.value })}
+                          className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold"
+                        >
+                          <option value="SEHAT">SEHAT</option>
+                          <option value="PERLU_RAWAT">PERLU_RAWAT</option>
+                          <option value="MATI">MATI</option>
+                        </select>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+                          {t.kondisi_terakhir}
+                        </span>
+                      )}
                     </td>
-                    <td className="py-2 px-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => deleteMut.mutate(t.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+                    {canManageTanaman && (
+                      <td className="py-2 px-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => deleteMut.mutate(t.id)}
+                          className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

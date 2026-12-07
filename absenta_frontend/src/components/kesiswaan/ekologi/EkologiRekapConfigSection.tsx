@@ -23,6 +23,9 @@ interface EkologiRekapConfigSectionProps {
   semesterId?: string;
   kelasId?: string;
   isReadOnlyKelas?: boolean;
+  canEditRekap?: boolean;
+  canLockRekap?: boolean;
+  canManageConfig?: boolean;
 }
 
 export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps> = ({
@@ -30,6 +33,9 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
   semesterId,
   kelasId,
   isReadOnlyKelas = false,
+  canEditRekap = true,
+  canLockRekap = true,
+  canManageConfig = true,
 }) => {
   const queryClient = useQueryClient();
 
@@ -60,6 +66,8 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
     enabled: Boolean(kelasId),
   });
 
+  const showConfigPanel = canManageConfig && !isReadOnlyKelas;
+
   const { data: configData } = useQuery({
     queryKey: ['ekologi-config', tahunPelajaranId, semesterId],
     queryFn: () =>
@@ -67,13 +75,13 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         semester_id: semesterId || undefined,
       }),
-    enabled: !isReadOnlyKelas,
+    enabled: showConfigPanel,
   });
 
   const { data: guruRes } = useQuery({
     queryKey: ['guru-list-ekologi-config'],
     queryFn: () => guruApi.getAll({ limit: 500 }),
-    enabled: !isReadOnlyKelas,
+    enabled: showConfigPanel,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -197,35 +205,39 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
             </p>
           </div>
 
-          {kelasId && (
+          {kelasId && (canEditRekap || canLockRekap) && (
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                disabled={autoGenerateMut.isPending}
-                onClick={() => autoGenerateMut.mutate()}
-              >
-                <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-                {autoGenerateMut.isPending ? 'Menghitung...' : 'Auto-Generate Nilai & Narasi'}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={lockMut.isPending || rows.length === 0}
-                onClick={() => lockMut.mutate(!hasLockedRows)}
-              >
-                {hasLockedRows ? (
-                  <>
-                    <Unlock className="w-3.5 h-3.5 mr-1.5 text-amber-600" />
-                    Buka Kunci Kelas
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-                    Kunci Nilai Rapor
-                  </>
-                )}
-              </Button>
+              {canEditRekap && (
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  disabled={autoGenerateMut.isPending}
+                  onClick={() => autoGenerateMut.mutate()}
+                >
+                  <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                  {autoGenerateMut.isPending ? 'Menghitung...' : 'Auto-Generate Nilai & Narasi'}
+                </Button>
+              )}
+              {canLockRekap && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={lockMut.isPending || rows.length === 0}
+                  onClick={() => lockMut.mutate(!hasLockedRows)}
+                >
+                  {hasLockedRows ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5 mr-1.5 text-amber-600" />
+                      Buka Kunci Kelas
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
+                      Kunci Nilai Rapor
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -309,6 +321,8 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-600">
                             <Lock className="w-3 h-3" /> Terkunci
                           </span>
+                        ) : !canEditRekap ? (
+                          <span className="text-[10.5px] text-slate-400 font-medium">Read-only</span>
                         ) : isEditing ? (
                           <div className="flex items-center justify-end gap-1">
                             <button
@@ -349,8 +363,8 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
         )}
       </Card>
 
-      {/* 2. PENGATURAN BOBOT & SK KOORDINATOR (HANYA NON-EMBEDDED / STAFF KOORDINATOR) */}
-      {!isReadOnlyKelas && (
+      {/* 2. PENGATURAN BOBOT & SK KOORDINATOR (KHUSUS KOORDINATOR & KESISWAAN) */}
+      {showConfigPanel && (
         <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

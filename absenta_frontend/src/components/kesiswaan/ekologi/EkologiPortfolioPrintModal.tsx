@@ -22,6 +22,7 @@ interface EkologiPortfolioPrintModalProps {
   tahunPelajaranId?: string;
   semesterId?: string;
   kelasId?: string;
+  jurusanId?: string;
   kelasLabel?: string;
 }
 
@@ -31,6 +32,7 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
   tahunPelajaranId,
   semesterId,
   kelasId,
+  jurusanId,
   kelasLabel,
 }) => {
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
@@ -55,12 +57,13 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
   });
 
   const { data: report, isLoading } = useQuery({
-    queryKey: ['ekologi-portfolio-report', tahunPelajaranId, semesterId, kelasId],
+    queryKey: ['ekologi-portfolio-report', tahunPelajaranId, semesterId, kelasId, jurusanId],
     queryFn: () =>
       ekologiApi.getPortfolioReport({
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         semester_id: semesterId || undefined,
         kelas_id: kelasId || undefined,
+        jurusan_id: jurusanId || undefined,
       }),
     enabled: isOpen,
   });

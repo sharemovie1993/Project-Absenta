@@ -7,6 +7,7 @@ import {
   Printer,
   Map,
   Network,
+  Leaf,
   type LucideIcon,
 } from 'lucide-react';
 import type { SarprasTabId, SarprasNavTabItem } from './types';
@@ -58,6 +59,7 @@ export const SARPRAS_SUBTABS_BASE: SarprasTabDefinition[] = [
   // 🗺️ KATEGORI 2: KATALOG & TATA RUANG
   { id: 'katalog', label: 'Katalog', shortLabel: 'Katalog', category: 'katalog_ruang', icon: Package, targetPath: '/dashboard?tab=sarpras&subtab=katalog', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'denah', label: 'Denah', shortLabel: 'Denah', category: 'katalog_ruang', icon: Map, targetPath: '/dashboard?tab=sarpras&subtab=denah', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
+  { id: 'ekologi', label: 'Zona Ekologi', shortLabel: 'Ekologi', category: 'katalog_ruang', icon: Leaf, targetPath: '/dashboard?tab=sarpras&subtab=ekologi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'katalog_ruang', icon: Printer, targetPath: '/dashboard?tab=sarpras&subtab=rekap', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'katalog_ruang', icon: Network, targetPath: '/dashboard?tab=sarpras&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
 ];

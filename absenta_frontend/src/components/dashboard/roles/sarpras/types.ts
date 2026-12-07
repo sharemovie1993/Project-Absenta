@@ -7,6 +7,7 @@ export type SarprasTabId =
   | 'perbaikan'
   | 'katalog'
   | 'rekap'
+  | 'ekologi'
   | 'denah'
   | 'struktur_organisasi';
 

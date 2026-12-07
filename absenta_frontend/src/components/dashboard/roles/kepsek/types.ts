@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ExecutivePillar } from '@/store/executivePillarStore';
 
-export type KepsekTabId = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'aturan_absensi';
+export type KepsekTabId = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'ekologi' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'aturan_absensi';
 
 export interface KepsekNavTabItem {
   id: KepsekTabId;

@@ -48,7 +48,7 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
           }
         />
 
-        <EkologiMonitoringView />
+        <EkologiMonitoringView roleMode="koordinator" />
       </div>
     </InfraErrorBoundary>
   );

@@ -233,6 +233,8 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
       case 'izin': return 'Verifikasi Izin';
       case 'disiplin': return 'Kedisiplinan';
       case 'prestasi': return 'Prestasi Siswa';
+      case 'kaih': return '7 Kebiasaan (KAIH)';
+      case 'ekologi': return 'Ekologi & Adiwiyata';
       case 'rekap': return 'Rekap Absensi';
       case 'rapor': return 'Rapor & Leger';
       default: return 'Kelas Binaan';
@@ -616,9 +618,10 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                 >
                   <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
                     <EkologiMonitoringView
-                      isEmbedded
-                      lockedKelasId={activeKelasId}
-                      lockedKelasName={activeKelasNama}
+                      hideLayout
+                      roleMode="walas"
+                      kelasId={activeKelasId}
+                      kelasName={activeKelasNama}
                     />
                   </React.Suspense>
                 </div>

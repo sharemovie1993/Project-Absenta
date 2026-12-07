@@ -16,16 +16,20 @@ interface EkologiBankSampahSectionProps {
   tahunPelajaranId?: string;
   semesterId?: string;
   kelasId?: string;
+  jurusanId?: string;
   kelasOptions: Array<{ value: string; label: string }>;
   isReadOnlyKelas?: boolean;
+  canManageSampah?: boolean;
 }
 
 export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> = ({
   tahunPelajaranId,
   semesterId,
   kelasId,
+  jurusanId,
   kelasOptions,
   isReadOnlyKelas = false,
+  canManageSampah = true,
 }) => {
   const queryClient = useQueryClient();
 
@@ -53,12 +57,13 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
   });
 
   const { data: logs = [], isLoading } = useQuery({
-    queryKey: ['ekologi-bank-sampah', tahunPelajaranId, semesterId, kelasId],
+    queryKey: ['ekologi-bank-sampah', tahunPelajaranId, semesterId, kelasId, jurusanId],
     queryFn: () =>
       ekologiApi.listBankSampah({
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         semester_id: semesterId || undefined,
         kelas_id: kelasId || undefined,
+        jurusan_id: jurusanId || undefined,
       }),
   });
 
@@ -101,7 +106,8 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <Card className="lg:col-span-5 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      {canManageSampah && (
+        <Card className="lg:col-span-5 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
         <div className="flex items-center gap-2">
           <Recycle className="w-4 h-4 text-teal-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -229,8 +235,9 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
           {createMut.isPending ? 'Menyimpan...' : 'Catat Setoran Sampah'}
         </Button>
       </Card>
+      )}
 
-      <Card className="lg:col-span-7 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      <Card className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
             Riwayat Setoran Bank Sampah ({logs.length})
@@ -254,7 +261,7 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
                   <th className="py-2 px-2">Jenis &amp; 3R</th>
                   <th className="py-2 px-2 text-right">Berat</th>
                   <th className="py-2 px-2 text-right">Poin</th>
-                  <th className="py-2 px-2 text-center">Aksi</th>
+                  {canManageSampah && <th className="py-2 px-2 text-center">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -273,16 +280,18 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
                     </td>
                     <td className="py-2 px-2 text-right font-mono font-bold">{row.berat_kg} kg</td>
                     <td className="py-2 px-2 text-right font-mono font-bold text-emerald-600">+{row.poin_ekologi}</td>
-                    <td className="py-2 px-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => deleteMut.mutate(row.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
-                        title="Hapus log"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+                    {canManageSampah && (
+                      <td className="py-2 px-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => deleteMut.mutate(row.id)}
+                          className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                          title="Hapus log"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Settings2,
   BarChart3,
+  Leaf,
 } from 'lucide-react';
 import { Loader } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -58,6 +59,11 @@ const HolisticAnalyticsDualTab = lazy(() =>
     default: m.HolisticAnalyticsDualTab,
   }))
 );
+const EkologiMonitoringView = lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({
+    default: m.EkologiMonitoringView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -76,7 +82,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'bk', 'sarpras', 'hubin', 'tu', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -281,6 +287,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         badgeColor: 'bg-rose-500 text-white',
       },
       {
+        id: 'ekologi',
+        label: 'Ekologi & Adiwiyata',
+        shortLabel: 'Ekologi',
+        icon: Leaf,
+        badge: 'GPBLHS',
+        badgeColor: 'bg-emerald-600 text-white',
+      },
+      {
         id: 'bk',
         label: 'BK',
         shortLabel: 'BK',
@@ -351,6 +365,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'analitik': return 'Analitik Holistik Siswa & Guru';
       case 'kbm': return 'Pengawasan KBM';
       case 'kesiswaan': return 'Pengawasan Kesiswaan';
+      case 'ekologi': return 'Pengawasan Ekologi & Adiwiyata';
       case 'bk': return 'Pengawasan Konseling';
       case 'sarpras': return 'Pengawasan Sarpras';
       case 'hubin': return 'Pengawasan Kemitraan';
@@ -586,6 +601,26 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
               className={cn('w-full min-w-0', activeTab === 'tu' ? 'block' : 'hidden')}
             >
               <KepsekTuTab tuData={tuData} stats={stats} />
+            </div>
+          )}
+
+          {/* TAB: EKOLOGI & ADIWIYATA (EXECUTIVE OVERSIGHT) */}
+          {visitedTabs.has('ekologi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ekologi'}
+              className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Pengawasan Ekologi &amp; Adiwiyata...</span>
+                  </div>
+                }
+              >
+                <EkologiMonitoringView hideLayout roleMode="kepsek" readOnly />
+              </Suspense>
             </div>
           )}
 

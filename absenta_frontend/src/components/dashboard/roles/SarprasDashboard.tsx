@@ -35,6 +35,11 @@ import { SarprasKatalogTab } from './sarpras/tabs/SarprasKatalogTab';
 import { SarprasRekapTab } from './sarpras/tabs/SarprasRekapTab';
 import { SarprasDenahTab } from './sarpras/tabs/SarprasDenahTab';
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
+const EkologiMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({
+    default: m.EkologiMonitoringView,
+  }))
+);
 import { 
   UniversalMobileSubtabSidebar, 
   useMobileSubtabSidebar,
@@ -66,6 +71,8 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
     'perbaikan',
     'katalog',
     'rekap',
+    'ekologi',
+    'struktur_organisasi',
     'denah',
     'struktur_organisasi',
   ];
@@ -201,6 +208,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
       case 'katalog': return 'Katalog Sarpras';
       case 'rekap': return 'Cetak Dokumen';
       case 'denah': return 'Denah Gedung';
+      case 'ekologi': return 'Zona Ekologi & Konservasi';
       case 'struktur_organisasi': return 'Struktur Organisasi';
       default: return 'Beranda';
     }
@@ -433,6 +441,19 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
                 className={cn('w-full min-w-0', activeTab === 'denah' ? 'block' : 'hidden')}
               >
                 <SarprasDenahTab />
+              </div>
+            )}
+
+            {/* TAB: STRUKTUR ORGANISASI SARPRAS */}
+            {visitedTabs.has('ekologi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'ekologi'}
+                className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Zona Ekologi...</div>}>
+                  <EkologiMonitoringView hideLayout roleMode="sarpras" defaultSubTab="zona" />
+                </Suspense>
               </div>
             )}
 

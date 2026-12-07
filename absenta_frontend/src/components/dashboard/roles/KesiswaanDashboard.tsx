@@ -226,6 +226,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
       case 'dhuha': return 'Pembiasaan Dhuha';
       case 'ketarunaan': return 'Ketarunaan';
       case 'kaih': return '7 Kebiasaan Anak Indonesia Hebat';
+      case 'ekologi': return 'Ekologi & Adiwiyata';
       case 'kegiatan': return 'Jadwal Kegiatan & Eskul';
       case 'tatib': return 'Tata Tertib & Poin';
       case 'rekap': return 'Cetak Dokumen';
@@ -462,7 +463,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
               className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
             >
               <React.Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Ekologi &amp; Adiwiyata...</div>}>
-                <EkologiMonitoringView isEmbedded />
+                <EkologiMonitoringView hideLayout roleMode="kesiswaan" />
               </React.Suspense>
             </div>
           )}

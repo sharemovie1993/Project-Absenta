@@ -83,6 +83,11 @@ const HolisticAnalyticsDualTab = React.lazy(() =>
     default: m.HolisticAnalyticsDualTab,
   }))
 );
+const EkologiMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({
+    default: m.EkologiMonitoringView,
+  }))
+);
 
 export interface KaprogDashboardProps {
   user?: {
@@ -110,7 +115,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
   // Active Tab State (beranda | siswa | pkl | ploting_pkl | presensi_pkl | nilai_pkl | ploting_penguji | sidang_pkl | kehadiran | pelanggaran | prestasi | guru | sarana | ukk | rapor)
   const [activeTab, setActiveTab] = useState<KaprogTabId>(() => {
     if (subtabParam === 'sidang_pkl') return 'nilai_pkl';
-    if (subtabParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(subtabParam)) {
+    if (subtabParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(subtabParam)) {
       return subtabParam;
     }
     return 'beranda';
@@ -123,7 +128,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
 
   useEffect(() => {
     const effectiveParam = subtabParam === 'sidang_pkl' ? 'nilai_pkl' : subtabParam;
-    if (effectiveParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(effectiveParam)) {
+    if (effectiveParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(effectiveParam)) {
       setActiveTab((curr) => {
         if (curr !== effectiveParam) return effectiveParam;
         return curr;
@@ -549,6 +554,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
       case 'kehadiran': return 'Presensi Jurusan';
       case 'pelanggaran': return 'Pelanggaran Siswa';
       case 'prestasi': return 'Prestasi Siswa';
+      case 'ekologi': return 'Ekologi & Adiwiyata';
       case 'guru': return 'Guru Produktif';
       case 'sarana': return 'Sarana Bengkel';
       case 'ukk': return 'Uji Kompetensi (UKK)';
@@ -948,6 +954,24 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                   tahunAjaran={academic.activeYear}
                   semesterId={academic.selectedSemester}
                 />
+              </div>
+            )}
+
+            {visitedTabs.has('ekologi') && (
+              <div
+                key="tab-ekologi"
+                className={cn('w-full', activeTab === 'ekologi' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Ekologi &amp; Adiwiyata...</div>}>
+                  <EkologiMonitoringView
+                    hideLayout
+                    roleMode="kaprog"
+                    jurusanId={resolvedJurusan?.id}
+                    jurusanNama={resolvedJurusan?.nama || 'Kejuruan'}
+                    tahunPelajaranId={academic.selectedTahunPelajaran}
+                    semesterId={academic.selectedSemester}
+                  />
+                </Suspense>
               </div>
             )}
 

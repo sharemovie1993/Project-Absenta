@@ -13,6 +13,7 @@ export type KurikulumTabId =
   | 'evaluasi_kinerja'
   | 'sosialisasi'
   | 'rapor'
+  | 'ekologi'
   | 'titimangsa_rapor'
   | 'kalender'
   | 'jam_kbm'

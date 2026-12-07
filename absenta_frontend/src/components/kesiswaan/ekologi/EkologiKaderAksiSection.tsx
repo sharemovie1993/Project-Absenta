@@ -27,8 +27,11 @@ interface EkologiKaderAksiSectionProps {
   tahunPelajaranId?: string;
   semesterId?: string;
   kelasId?: string;
+  jurusanId?: string;
   kelasOptions: Array<{ value: string; label: string }>;
   isReadOnlyKelas?: boolean;
+  canManageKader?: boolean;
+  canVerifyAksi?: boolean;
 }
 
 const DIVISI_OPTIONS = [
@@ -50,8 +53,11 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
   tahunPelajaranId,
   semesterId,
   kelasId,
+  jurusanId,
   kelasOptions,
   isReadOnlyKelas = false,
+  canManageKader = true,
+  canVerifyAksi = true,
 }) => {
   const queryClient = useQueryClient();
 
@@ -81,21 +87,23 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
   });
 
   const { data: kadersData, isLoading: loadingKaders } = useQuery({
-    queryKey: ['ekologi-kaders', tahunPelajaranId, kelasId],
+    queryKey: ['ekologi-kaders', tahunPelajaranId, kelasId, jurusanId],
     queryFn: () =>
       ekologiApi.listKaders({
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         kelas_id: kelasId || undefined,
+        jurusan_id: jurusanId || undefined,
       }),
   });
 
   const { data: aksiList = [], isLoading: loadingAksi } = useQuery({
-    queryKey: ['ekologi-aksi', tahunPelajaranId, semesterId, kelasId, statusFilter, aspekFilter],
+    queryKey: ['ekologi-aksi', tahunPelajaranId, semesterId, kelasId, jurusanId, statusFilter, aspekFilter],
     queryFn: () =>
       ekologiApi.listAksi({
         tahun_pelajaran_id: tahunPelajaranId || undefined,
         semester_id: semesterId || undefined,
         kelas_id: kelasId || undefined,
+        jurusan_id: jurusanId || undefined,
         status: statusFilter === 'ALL' ? undefined : statusFilter,
         aspek_prlh: (aspekFilter as EkologiAspekPrlh) || undefined,
       }),
@@ -209,82 +217,84 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
         </div>
 
         {/* Form Tambah Kader */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-slate-50/80 dark:bg-slate-900/40 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800">
-          {!isReadOnlyKelas && (
-            <div className="md:col-span-3 space-y-1">
-              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Filter Kelas</label>
+        {canManageKader && (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end bg-slate-50/80 dark:bg-slate-900/40 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800">
+            {!isReadOnlyKelas && (
+              <div className="md:col-span-3 space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Filter Kelas</label>
+                <select
+                  value={formKelasId}
+                  onChange={(e) => {
+                    setFormKelasId(e.target.value);
+                    setSelectedSiswaId('');
+                  }}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                >
+                  <option value="">-- Pilih Kelas --</option>
+                  {kelasOptions.map((k) => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className={isReadOnlyKelas ? 'md:col-span-5 space-y-1' : 'md:col-span-4 space-y-1'}>
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pilih Siswa</label>
+              <SearchableSelect
+                value={selectedSiswaId}
+                onValueChange={setSelectedSiswaId}
+                options={siswaOptions}
+                placeholder={effectiveFormKelas ? 'Cari nama / NIS siswa...' : 'Pilih kelas terlebih dahulu...'}
+                isLoading={loadingSiswa}
+                disabled={!effectiveFormKelas}
+              />
+            </div>
+
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pokja / Divisi</label>
               <select
-                value={formKelasId}
-                onChange={(e) => {
-                  setFormKelasId(e.target.value);
-                  setSelectedSiswaId('');
-                }}
-                className="w-full h-9 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                value={divisi}
+                onChange={(e) => setDivisi(e.target.value)}
+                className="w-full h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               >
-                <option value="">-- Pilih Kelas --</option>
-                {kelasOptions.map((k) => (
-                  <option key={k.value} value={k.value}>
-                    {k.label}
+                {DIVISI_OPTIONS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
 
-          <div className={isReadOnlyKelas ? 'md:col-span-5 space-y-1' : 'md:col-span-4 space-y-1'}>
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pilih Siswa</label>
-            <SearchableSelect
-              value={selectedSiswaId}
-              onValueChange={setSelectedSiswaId}
-              options={siswaOptions}
-              placeholder={effectiveFormKelas ? 'Cari nama / NIS siswa...' : 'Pilih kelas terlebih dahulu...'}
-              isLoading={loadingSiswa}
-              disabled={!effectiveFormKelas}
-            />
-          </div>
+            <div className="md:col-span-2 space-y-1">
+              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Jabatan</label>
+              <select
+                value={jabatan}
+                onChange={(e) => setJabatan(e.target.value)}
+                className="w-full h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              >
+                {JABATAN_OPTIONS.map((j) => (
+                  <option key={j.value} value={j.value}>
+                    {j.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="md:col-span-2 space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Pokja / Divisi</label>
-            <select
-              value={divisi}
-              onChange={(e) => setDivisi(e.target.value)}
-              className="w-full h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-            >
-              {DIVISI_OPTIONS.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
+            <div className={isReadOnlyKelas ? 'md:col-span-1' : 'md:col-span-1'}>
+              <Button
+                size="sm"
+                className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white"
+                disabled={!selectedSiswaId || addKaderMut.isPending}
+                onClick={() => addKaderMut.mutate()}
+              >
+                <UserPlus className="w-3.5 h-3.5 mr-1" />
+                Angkat
+              </Button>
+            </div>
           </div>
-
-          <div className="md:col-span-2 space-y-1">
-            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Jabatan</label>
-            <select
-              value={jabatan}
-              onChange={(e) => setJabatan(e.target.value)}
-              className="w-full h-9 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
-            >
-              {JABATAN_OPTIONS.map((j) => (
-                <option key={j.value} value={j.value}>
-                  {j.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className={isReadOnlyKelas ? 'md:col-span-1' : 'md:col-span-1'}>
-            <Button
-              size="sm"
-              className="w-full h-9 bg-emerald-600 hover:bg-emerald-700 text-white"
-              disabled={!selectedSiswaId || addKaderMut.isPending}
-              onClick={() => addKaderMut.mutate()}
-            >
-              <UserPlus className="w-3.5 h-3.5 mr-1" />
-              Angkat
-            </Button>
-          </div>
-        </div>
+        )}
 
         {/* Tabel Kader */}
         {loadingKaders ? (
@@ -303,7 +313,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
                   <th className="py-2 pr-3">Kelas</th>
                   <th className="py-2 pr-3">Divisi Pokja</th>
                   <th className="py-2 pr-3">Jabatan</th>
-                  <th className="py-2 text-right">Aksi</th>
+                  {canManageKader && <th className="py-2 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -324,17 +334,19 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
                         {JABATAN_OPTIONS.find((j) => j.value === k.jabatan)?.label || k.jabatan}
                       </Badge>
                     </td>
-                    <td className="py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => removeKaderMut.mutate(k.id)}
-                        disabled={removeKaderMut.isPending}
-                        className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg cursor-pointer"
-                        title="Hapus kader"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
+                    {canManageKader && (
+                      <td className="py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeKaderMut.mutate(k.id)}
+                          disabled={removeKaderMut.isPending}
+                          className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg cursor-pointer"
+                          title="Hapus kader"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -387,7 +399,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
         </div>
 
         {/* Batch Action Bar */}
-        {selectedIds.length > 0 && (
+        {canVerifyAksi && selectedIds.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
             <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
               {selectedIds.length} aksi terpilih
@@ -417,7 +429,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
         )}
 
         {/* Modal/Box Alasan Penolakan */}
-        {rejectTargetIds.length > 0 && (
+        {canVerifyAksi && rejectTargetIds.length > 0 && (
           <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 space-y-2">
             <p className="text-xs font-bold text-rose-800 dark:text-rose-200">
               Alasan Penolakan ({rejectTargetIds.length} aksi dipilih — wajib diisi)
@@ -473,25 +485,27 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[10.5px] uppercase text-slate-500">
-                  <th className="py-2 pr-2 w-8">
-                    <input
-                      type="checkbox"
-                      checked={
-                        selectablePendingIds.length > 0 &&
-                        selectablePendingIds.every((id) => selectedIds.includes(id))
-                      }
-                      onChange={handleToggleAllPending}
-                      title="Pilih semua PENDING"
-                      className="rounded border-slate-300"
-                    />
-                  </th>
+                  {canVerifyAksi && (
+                    <th className="py-2 pr-2 w-8">
+                      <input
+                        type="checkbox"
+                        checked={
+                          selectablePendingIds.length > 0 &&
+                          selectablePendingIds.every((id) => selectedIds.includes(id))
+                        }
+                        onChange={handleToggleAllPending}
+                        title="Pilih semua PENDING"
+                        className="rounded border-slate-300"
+                      />
+                    </th>
+                  )}
                   <th className="py-2 pr-2">Tanggal</th>
                   <th className="py-2 pr-2">Siswa &amp; Kelas</th>
                   <th className="py-2 pr-2">Aspek PRLH</th>
                   <th className="py-2 pr-2">Judul Aksi</th>
                   <th className="py-2 pr-2">Foto</th>
                   <th className="py-2 pr-2">Status</th>
-                  <th className="py-2 text-right">Verifikasi</th>
+                  {canVerifyAksi && <th className="py-2 text-right">Verifikasi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -499,16 +513,18 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
                   const isPending = a.status === 'PENDING';
                   return (
                     <tr key={a.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2 pr-2">
-                        {isPending && (
-                          <input
-                            type="checkbox"
-                            checked={selectedIds.includes(a.id)}
-                            onChange={() => toggleSelect(a.id)}
-                            className="rounded border-slate-300"
-                          />
-                        )}
-                      </td>
+                      {canVerifyAksi && (
+                        <td className="py-2 pr-2">
+                          {isPending && (
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.includes(a.id)}
+                              onChange={() => toggleSelect(a.id)}
+                              className="rounded border-slate-300"
+                            />
+                          )}
+                        </td>
+                      )}
                       <td className="py-2 pr-2 whitespace-nowrap font-mono text-slate-500">
                         {new Date(a.tanggal).toLocaleDateString('id-ID')}
                       </td>
@@ -566,28 +582,30 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
                           </Badge>
                         )}
                       </td>
-                      <td className="py-2 text-right whitespace-nowrap">
-                        {a.status !== 'VERIFIED' && (
-                          <button
-                            type="button"
-                            onClick={() => verifyMut.mutate({ ids: [a.id], status: 'VERIFIED' })}
-                            disabled={verifyMut.isPending}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold hover:bg-emerald-700 mr-1 cursor-pointer"
-                          >
-                            <Check className="w-3 h-3" /> Sah
-                          </button>
-                        )}
-                        {a.status !== 'REJECTED' && (
-                          <button
-                            type="button"
-                            onClick={() => setRejectTargetIds([a.id])}
-                            disabled={verifyMut.isPending}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-300 text-rose-600 text-[10.5px] font-bold hover:bg-rose-50 cursor-pointer"
-                          >
-                            <X className="w-3 h-3" /> Tolak
-                          </button>
-                        )}
-                      </td>
+                      {canVerifyAksi && (
+                        <td className="py-2 text-right whitespace-nowrap">
+                          {a.status !== 'VERIFIED' && (
+                            <button
+                              type="button"
+                              onClick={() => verifyMut.mutate({ ids: [a.id], status: 'VERIFIED' })}
+                              disabled={verifyMut.isPending}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 text-white text-[10.5px] font-bold hover:bg-emerald-700 mr-1 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" /> Sah
+                            </button>
+                          )}
+                          {a.status !== 'REJECTED' && (
+                            <button
+                              type="button"
+                              onClick={() => setRejectTargetIds([a.id])}
+                              disabled={verifyMut.isPending}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-300 text-rose-600 text-[10.5px] font-bold hover:bg-rose-50 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" /> Tolak
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

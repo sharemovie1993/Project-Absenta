@@ -202,12 +202,12 @@ export const ekologiApi = {
     return res.data;
   },
 
-  getOverview: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string }): Promise<EkologiOverviewResponse> => {
+  getOverview: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }): Promise<EkologiOverviewResponse> => {
     const res = await apiClient.get('/kesiswaan/ekologi/overview', { params });
     return res.data.data;
   },
 
-  listZonas: async (params?: { kelas_id?: string }): Promise<EkologiZonaItem[]> => {
+  listZonas: async (params?: { kelas_id?: string; jurusan_id?: string }): Promise<EkologiZonaItem[]> => {
     const res = await apiClient.get('/kesiswaan/ekologi/zonas', { params });
     return res.data.data;
   },
@@ -227,7 +227,7 @@ export const ekologiApi = {
     return res.data;
   },
 
-  listKaders: async (params?: { tahun_pelajaran_id?: string; kelas_id?: string }): Promise<{
+  listKaders: async (params?: { tahun_pelajaran_id?: string; kelas_id?: string; jurusan_id?: string }): Promise<{
     kaders: EkologiKaderItem[];
     total_kader: number;
     total_siswa_aktif: number;
@@ -247,7 +247,7 @@ export const ekologiApi = {
     return res.data;
   },
 
-  listInspeksi: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; zona_id?: string }): Promise<EkologiInspeksiItem[]> => {
+  listInspeksi: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string; zona_id?: string }): Promise<EkologiInspeksiItem[]> => {
     const res = await apiClient.get('/kesiswaan/ekologi/inspeksi', { params });
     return res.data.data;
   },
@@ -269,7 +269,7 @@ export const ekologiApi = {
     return res.data;
   },
 
-  listBankSampah: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; siswa_id?: string }): Promise<EkologiBankSampahItem[]> => {
+  listBankSampah: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string; siswa_id?: string }): Promise<EkologiBankSampahItem[]> => {
     const res = await apiClient.get('/kesiswaan/ekologi/bank-sampah', { params });
     return res.data.data;
   },
@@ -296,7 +296,7 @@ export const ekologiApi = {
     return res.data;
   },
 
-  listTanaman: async (params?: { tahun_pelajaran_id?: string; kelas_id?: string; kondisi?: string }): Promise<EkologiTanamanItem[]> => {
+  listTanaman: async (params?: { tahun_pelajaran_id?: string; kelas_id?: string; jurusan_id?: string; kondisi?: string }): Promise<EkologiTanamanItem[]> => {
     const res = await apiClient.get('/kesiswaan/ekologi/tanaman', { params });
     return res.data.data;
   },
@@ -331,6 +331,7 @@ export const ekologiApi = {
     tahun_pelajaran_id?: string;
     semester_id?: string;
     kelas_id?: string;
+    jurusan_id?: string;
     status?: EkologiAksiStatus | string;
     aspek_prlh?: EkologiAspekPrlh | string;
     my_only?: boolean;
@@ -408,7 +409,7 @@ export const ekologiApi = {
     return res.data;
   },
 
-  getPortfolioReport: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string }) => {
+  getPortfolioReport: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) => {
     const res = await apiClient.get('/kesiswaan/ekologi/portfolio-report', { params });
     return res.data.data;
   },
