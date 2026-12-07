@@ -60,6 +60,7 @@ export interface TeacherInputProgressLeaderboardWidgetProps {
   currentUserName?: string;
   onNavigateInputNilai?: () => void;
   onNavigateBackfill?: () => void;
+  hideQuickCtas?: boolean;
   className?: string;
 }
 
@@ -76,6 +77,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
   currentUserName,
   onNavigateInputNilai,
   onNavigateBackfill,
+  hideQuickCtas = false,
   className,
 }) => {
   const [mode, setMode] = useState<LeaderboardMode>('combined');
@@ -442,40 +444,42 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                {isEntryComplete(myEntry, mode) ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                    <CheckCircle2 size={13} />
-                    <span>Tuntas!</span>
-                  </span>
-                ) : (
-                  <>
-                    {mode !== 'backfill' && myEntry.has_nilai && myEntry.nilai_pct < 100 && onNavigateInputNilai && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={onNavigateInputNilai}
-                        className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1 cursor-pointer"
-                      >
-                        <span>Lanjut Input Nilai</span>
-                        <ArrowRight size={12} />
-                      </Button>
-                    )}
-                    {mode !== 'nilai' && myEntry.has_backfill && !isBackfillTuntas(myEntry.backfill_pct) && onNavigateBackfill && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={onNavigateBackfill}
-                        className="h-8 px-3 rounded-xl border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-xs font-bold gap-1 cursor-pointer"
-                      >
-                        <span>Lengkapi Backfill</span>
-                        <ArrowRight size={12} />
-                      </Button>
-                    )}
-                  </>
-                )}
-              </div>
+              {(isEntryComplete(myEntry, mode) || !hideQuickCtas) && (
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {isEntryComplete(myEntry, mode) ? (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                      <CheckCircle2 size={13} />
+                      <span>Tuntas!</span>
+                    </span>
+                  ) : (
+                    <>
+                      {mode !== 'backfill' && myEntry.has_nilai && myEntry.nilai_pct < 100 && onNavigateInputNilai && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={onNavigateInputNilai}
+                          className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1 cursor-pointer"
+                        >
+                          <span>Lanjut Input Nilai</span>
+                          <ArrowRight size={12} />
+                        </Button>
+                      )}
+                      {mode !== 'nilai' && myEntry.has_backfill && !isBackfillTuntas(myEntry.backfill_pct) && onNavigateBackfill && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={onNavigateBackfill}
+                          className="h-8 px-3 rounded-xl border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-xs font-bold gap-1 cursor-pointer"
+                        >
+                          <span>Lengkapi Backfill</span>
+                          <ArrowRight size={12} />
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

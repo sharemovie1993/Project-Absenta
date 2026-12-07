@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -14,6 +14,8 @@ import {
   CheckCircle2,
   Clock,
   ChevronRight,
+  ChevronDown,
+  ChevronUp,
   BarChart2,
   AlertTriangle,
   Laptop,
@@ -94,6 +96,7 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
   const navigate = useNavigate();
   const { phase } = useSchoolPhase();
   const { activeEvent, eventName } = useCbtOperationMode();
+  const [showBackfillDetail, setShowBackfillDetail] = useState(false);
 
   const { data: progressRes, isLoading: loadingProgress } = useQuery({
     queryKey: ['kbm-backfill-progress', 'mine', guruId || ''],
@@ -293,23 +296,23 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
   ]);
 
   return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
-      {/* Header Dinamis */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Sparkles size={18} />
+    <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3.5">
+      {/* Header Dinamis (1-Row Compact Alignment) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Sparkles size={16} />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 tracking-tight truncate">
                 {canvasMeta.title}
               </h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70">
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 shrink-0">
                 {canvasMeta.badge}
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+            <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
               {canvasMeta.subtitle}
             </p>
           </div>
@@ -318,16 +321,16 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
         <button
           type="button"
           onClick={() => onSelectSubtab('jadwal')}
-          className="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
         >
           <Calendar size={13} className="text-indigo-500" />
-          <span>Matriks Jadwal</span>
-          <ChevronRight size={13} />
+          <span>Jadwal</span>
+          <ChevronRight size={12} />
         </button>
       </div>
 
-      {/* Grid Kartu Prioritas Kontekstual Fase */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* Grid Kartu Prioritas Kontekstual Fase (2-Kolom Simetris di Mobile) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
         {priorityCards.map((card) => {
           const t = TONE_MAP[card.tone];
           const Icon = card.icon;
@@ -337,30 +340,30 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
               type="button"
               onClick={card.onClick}
               className={cn(
-                'text-left rounded-2xl border p-3.5 transition-all hover:shadow-sm cursor-pointer flex flex-col justify-between gap-2.5',
+                'text-left rounded-xl sm:rounded-2xl border p-3 sm:p-3.5 transition-all hover:shadow-sm cursor-pointer flex flex-col justify-between gap-2',
                 t.box
               )}
             >
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-1.5">
                 <div className="min-w-0">
                   <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">
                     {card.title}
                   </div>
-                  <div className={cn('text-lg font-black mt-0.5 leading-tight', t.val)}>
+                  <div className={cn('text-base sm:text-lg font-black mt-0.5 leading-tight', t.val)}>
                     {card.value}
                   </div>
                 </div>
-                <div className={cn('w-8 h-8 rounded-xl flex items-center justify-center shrink-0', t.icon)}>
-                  <Icon size={15} />
+                <div className={cn('w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center shrink-0', t.icon)}>
+                  <Icon size={14} />
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2">
+              <div className="space-y-1">
+                <p className="text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-1 sm:line-clamp-2">
                   {card.subtitle}
                 </p>
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
-                  <span>{card.ctaLabel}</span>
-                  <ChevronRight size={12} />
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-100">
+                  <span className="truncate">{card.ctaLabel}</span>
+                  <ChevronRight size={12} className="shrink-0" />
                 </span>
               </div>
             </button>
@@ -368,136 +371,165 @@ export const TeacherDynamicPhaseCanvas: React.FC<TeacherDynamicPhaseCanvasProps>
         })}
       </div>
 
-      {/* Progres Pengisian Rekap Kehadiran 1 Semester (Amber Urgent saat masih ada sesi kosong) */}
+      {/* Progres Pengisian Rekap Kehadiran 1 Semester (Compact Collapsible Bar) */}
       <div
         className={cn(
-          'rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors',
+          'rounded-xl sm:rounded-2xl border p-3 sm:p-3.5 space-y-2.5 transition-colors',
           totalMissing > 0
-            ? 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-700/70'
+            ? 'bg-amber-50/75 dark:bg-amber-950/25 border-amber-300/80 dark:border-amber-700/70'
             : 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/60'
         )}
       >
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setShowBackfillDetail((prev) => !prev)}
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2 min-w-0">
             <div
               className={cn(
                 'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
-                totalMissing > 0
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-emerald-600 text-white'
+                totalMissing > 0 ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
               )}
             >
               {totalMissing > 0 ? <AlertTriangle size={14} /> : <BookOpen size={14} />}
             </div>
-            <span
-              className={cn(
-                'text-xs sm:text-sm font-black tracking-tight',
-                totalMissing > 0
-                  ? 'text-amber-950 dark:text-amber-100'
-                  : 'text-emerald-900 dark:text-emerald-100'
-              )}
-            >
-              Progres Pengisian Rekap Kehadiran 1 Semester
-            </span>
-            {totalMissing > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white shadow-2xs">
-                Urgent • Kurang {totalMissing} Sesi
-              </span>
-            )}
-          </div>
-          {myTeacherProgress && (
-            <span
-              className={cn(
-                'text-[11px] font-bold',
-                totalMissing > 0
-                  ? 'text-amber-800 dark:text-amber-300'
-                  : 'text-emerald-700 dark:text-emerald-300'
-              )}
-            >
-              {myTeacherProgress.filled_sessions}/{myTeacherProgress.expected_sessions} sesi terisi (Live{' '}
-              {myTeacherProgress.live_sessions} &bull; Backfill {myTeacherProgress.backfill_sessions})
-            </span>
-          )}
-        </div>
-
-        {loadingProgress ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 animate-pulse">
-            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
-            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
-            <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
-          </div>
-        ) : myAssignments.length === 0 ? (
-          <div className="py-5 text-center text-xs text-slate-500 bg-white/70 dark:bg-slate-900/50 rounded-xl border border-dashed border-amber-300/70 dark:border-amber-800/60">
-            Belum ada penugasan jadwal KBM aktif pada semester ini.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {myAssignments.map((a) => {
-              const isExempt = a.expected_sessions === 0;
-              const isDone = isExempt || a.progress_pct >= 90;
-              const barColor = isDone ? 'bg-emerald-500' : a.progress_pct > 0 ? 'bg-amber-500' : 'bg-rose-500';
-              return (
-                <div
-                  key={`${a.kelas_id}-${a.mapel_id}`}
-                  onClick={() =>
-                    onOpenRekapFilter
-                      ? onOpenRekapFilter(a.kelas_id, a.mapel_id)
-                      : onSelectSubtab('rekap')
-                  }
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span
                   className={cn(
-                    'rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 transition-all hover:shadow-xs cursor-pointer',
-                    isDone
-                      ? 'border-emerald-200/80 dark:border-emerald-800/60'
-                      : 'border-amber-300/80 dark:border-amber-800/70'
+                    'text-xs font-black tracking-tight',
+                    totalMissing > 0
+                      ? 'text-amber-950 dark:text-amber-100'
+                      : 'text-emerald-900 dark:text-emerald-100'
                   )}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
-                        {a.mapel_nama}
-                      </div>
-                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        Kelas {a.kelas_nama}
-                      </div>
-                    </div>
-                    <span
-                      className={cn(
-                        'text-xs font-black shrink-0',
-                        isDone ? 'text-emerald-600' : a.progress_pct > 0 ? 'text-amber-600' : 'text-rose-600'
-                      )}
-                    >
-                      {isExempt ? 'PKL/Non-KBM' : `${a.progress_pct}%`}
-                    </span>
-                  </div>
-
-                  <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
-                    <div
-                      className={cn('h-full rounded-full transition-all', barColor)}
-                      style={{ width: `${Math.min(100, a.progress_pct)}%` }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock size={10} />
-                      <span>
-                        {isExempt ? 'Bebas KBM (PKL)' : `${a.filled_sessions}/${a.expected_sessions} sesi`}
-                      </span>
-                    </span>
-                    {a.missing_sessions > 0 ? (
-                      <span className="text-rose-600 dark:text-rose-400 font-bold">
-                        Kurang {a.missing_sessions} sesi
-                      </span>
-                    ) : (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                        {isExempt ? 'Ditangguhkan' : 'Lengkap'}
-                      </span>
-                    )}
-                  </div>
+                  Rekap Kehadiran 1 Semester
+                </span>
+                <span
+                  className={cn(
+                    'px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider shadow-2xs',
+                    totalMissing > 0
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-emerald-600 text-white'
+                  )}
+                >
+                  {totalMissing > 0 ? `Kurang ${totalMissing} Sesi` : 'Lengkap'}
+                </span>
+              </div>
+              {myTeacherProgress && (
+                <div
+                  className={cn(
+                    'text-[10px] sm:text-[11px] font-semibold mt-0.5 truncate',
+                    totalMissing > 0
+                      ? 'text-amber-800/90 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-300'
+                  )}
+                >
+                  {myTeacherProgress.filled_sessions}/{myTeacherProgress.expected_sessions} sesi terisi ({overallPct ?? 0}%)
                 </div>
-              );
-            })}
+              )}
+            </div>
           </div>
+
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700/80 text-[10px] font-bold text-slate-700 dark:text-slate-200 shrink-0">
+            <span>Rincian ({myAssignments.length})</span>
+            {showBackfillDetail ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </span>
+        </button>
+
+        {overallPct !== null && (
+          <div className="w-full h-1.5 rounded-full bg-white/80 dark:bg-slate-800 overflow-hidden">
+            <div
+              className={cn(
+                'h-full rounded-full transition-all duration-500',
+                totalMissing === 0 ? 'bg-emerald-500' : overallPct >= 60 ? 'bg-amber-500' : 'bg-rose-500'
+              )}
+              style={{ width: `${Math.min(100, overallPct)}%` }}
+            />
+          </div>
+        )}
+
+        {showBackfillDetail && (
+          loadingProgress ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1 animate-pulse">
+              <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
+              <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
+              <div className="h-20 rounded-xl bg-amber-100/70 dark:bg-amber-900/30" />
+            </div>
+          ) : myAssignments.length === 0 ? (
+            <div className="py-4 text-center text-xs text-slate-500 bg-white/70 dark:bg-slate-900/50 rounded-xl border border-dashed border-amber-300/70 dark:border-amber-800/60">
+              Belum ada penugasan jadwal KBM aktif pada semester ini.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-1">
+              {myAssignments.map((a) => {
+                const isExempt = a.expected_sessions === 0;
+                const isDone = isExempt || a.progress_pct >= 90;
+                const barColor = isDone ? 'bg-emerald-500' : a.progress_pct > 0 ? 'bg-amber-500' : 'bg-rose-500';
+                return (
+                  <div
+                    key={`${a.kelas_id}-${a.mapel_id}`}
+                    onClick={() =>
+                      onOpenRekapFilter
+                        ? onOpenRekapFilter(a.kelas_id, a.mapel_id)
+                        : onSelectSubtab('rekap')
+                    }
+                    className={cn(
+                      'rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 transition-all hover:shadow-xs cursor-pointer',
+                      isDone
+                        ? 'border-emerald-200/80 dark:border-emerald-800/60'
+                        : 'border-amber-300/80 dark:border-amber-800/70'
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">
+                          {a.mapel_nama}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Kelas {a.kelas_nama}
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          'text-xs font-black shrink-0',
+                          isDone ? 'text-emerald-600' : a.progress_pct > 0 ? 'text-amber-600' : 'text-rose-600'
+                        )}
+                      >
+                        {isExempt ? 'PKL/Non-KBM' : `${a.progress_pct}%`}
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className={cn('h-full rounded-full transition-all', barColor)}
+                        style={{ width: `${Math.min(100, a.progress_pct)}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock size={10} />
+                        <span>
+                          {isExempt ? 'Bebas KBM (PKL)' : `${a.filled_sessions}/${a.expected_sessions} sesi`}
+                        </span>
+                      </span>
+                      {a.missing_sessions > 0 ? (
+                        <span className="text-rose-600 dark:text-rose-400 font-bold">
+                          Kurang {a.missing_sessions} sesi
+                        </span>
+                      ) : (
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                          {isExempt ? 'Ditangguhkan' : 'Lengkap'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
         )}
       </div>
     </div>

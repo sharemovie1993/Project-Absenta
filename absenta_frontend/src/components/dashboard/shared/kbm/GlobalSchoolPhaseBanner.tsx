@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Sun,
@@ -47,11 +47,43 @@ function formatRangeId(range: { start: string; end: string } | null): string | n
   return `${fmt(range.start)} – ${fmt(range.end)}`;
 }
 
-export const GlobalSchoolPhaseBanner: React.FC<{ className?: string }> = React.memo(({ className }) => {
+export const GlobalSchoolPhaseBanner: React.FC<{ className?: string; compact?: boolean }> = React.memo(({ className, compact = false }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { phase } = useSchoolPhase();
   const [minimized, setMinimized] = useState(false);
+  const [expandedCompact, setExpandedCompact] = useState(false);
+
+  const phaseStorageKey = phase ? `absenta_phase_min_${phase.date}_${phase.primary_phase}` : null;
+
+  useEffect(() => {
+    if (!phaseStorageKey) {
+      setMinimized(false);
+      return;
+    }
+    try {
+      setMinimized(sessionStorage.getItem(phaseStorageKey) === '1');
+    } catch {
+      setMinimized(false);
+    }
+  }, [phaseStorageKey]);
+
+  const handleSetMinimized = useCallback(
+    (next: boolean) => {
+      setMinimized(next);
+      if (!phaseStorageKey) return;
+      try {
+        if (next) {
+          sessionStorage.setItem(phaseStorageKey, '1');
+        } else {
+          sessionStorage.removeItem(phaseStorageKey);
+        }
+      } catch {
+        // Abaikan jika sessionStorage tidak tersedia
+      }
+    },
+    [phaseStorageKey]
+  );
 
   const roleFlags = useMemo(() => {
     const roleName = String(user?.role?.name || '').toUpperCase();
@@ -340,6 +372,81 @@ export const GlobalSchoolPhaseBanner: React.FC<{ className?: string }> = React.m
 
   const Icon = theme.icon;
 
+  if (compact) {
+    return (
+      <div
+        className={cn(
+          'rounded-2xl px-3.5 py-2.5 bg-gradient-to-r text-white shadow-xs transition-all',
+          theme.gradient,
+          className
+        )}
+      >
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-white flex items-center justify-center shrink-0">
+              <Icon size={16} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xs sm:text-sm font-extrabold tracking-tight leading-snug truncate">
+                {phase.title}
+              </h3>
+              <div className="flex items-center gap-1.5 text-[10px] text-white/85 font-semibold truncate">
+                <span className="truncate">{theme.badge}</span>
+                {rangeLabel && (
+                  <>
+                    <span>&bull;</span>
+                    <span className="shrink-0">{rangeLabel}</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setExpandedCompact((v) => !v)}
+            className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+          >
+            <span>{expandedCompact ? 'Tutup' : 'Detail'}</span>
+            {expandedCompact ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          </button>
+        </div>
+
+        {expandedCompact && (
+          <div className="mt-2.5 pt-2.5 border-t border-white/15 space-y-2.5">
+            <p className="text-[11px] text-white/90 leading-relaxed">
+              {phase.subtitle}
+            </p>
+            {actions.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {actions.map((act) => {
+                  const ActIcon = act.icon;
+                  return (
+                    <button
+                      key={act.label}
+                      type="button"
+                      onClick={act.onClick}
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer shadow-xs',
+                        act.primary
+                          ? 'bg-white text-slate-900 hover:bg-slate-100'
+                          : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                      )}
+                    >
+                      <ActIcon size={13} />
+                      <span>{act.label}</span>
+                      <ChevronRight size={12} />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (minimized) {
     return (
       <div
@@ -357,7 +464,7 @@ export const GlobalSchoolPhaseBanner: React.FC<{ className?: string }> = React.m
         </div>
         <button
           type="button"
-          onClick={() => setMinimized(false)}
+          onClick={() => handleSetMinimized(false)}
           className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10px] font-bold flex items-center gap-1 cursor-pointer shrink-0"
         >
           <span>Detail</span>
@@ -431,7 +538,7 @@ export const GlobalSchoolPhaseBanner: React.FC<{ className?: string }> = React.m
         })}
         <button
           type="button"
-          onClick={() => setMinimized(true)}
+          onClick={() => handleSetMinimized(true)}
           title="Sembunyikan sementara"
           className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/90 transition-colors cursor-pointer"
         >

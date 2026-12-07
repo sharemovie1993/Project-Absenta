@@ -54,7 +54,6 @@ import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
 import { TeacherInputProgressLeaderboardWidget } from '../widgets/TeacherInputProgressLeaderboardWidget';
 import { useTenant } from '../../../../hooks/useTenant';
 import { useSchoolPhase } from '@/hooks/useSchoolPhase';
-import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { useTahunPelajaranOptions, useSemesterOptions } from '@/components/common';
 import { toLocalDate, formatLocalTimeFromISO } from '../../../../utils/attendance/time';
 import { useMyPengawasCbt } from '@/hooks/useMyPengawasCbt';
@@ -182,22 +181,18 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   const [isScanSosialisasiOpen, setIsScanSosialisasiOpen] = useState(false);
   const [isLeaderboardModalOpen, setIsLeaderboardModalOpen] = useState(false);
   const [manualLeaderboardView, setManualLeaderboardView] = useState<'nilai_backfill' | 'kbm' | null>(null);
+  const [overviewAnalyticsTab, setOverviewAnalyticsTab] = useState<'beban' | 'klasemen'>('beban');
   const { phase: schoolPhase } = useSchoolPhase();
-  const { data: backfillGuardRes } = useQuery({
-    queryKey: ['attendance-staging-guard-status'],
-    queryFn: () => attendanceStagingApi.getGuardStatus().catch(() => null),
-    staleTime: 2 * 60 * 1000,
-  });
 
   const isInputOrBackfillPhase = useMemo(() => {
     const phaseCode = schoolPhase?.primary_phase || 'NORMAL_KBM';
-    const isBackfillGuardActive = Boolean((backfillGuardRes as any)?.data?.enabled);
+    const isBackfillGuardActive = Boolean(schoolPhase?.backfill_guard_active);
     return (
       isBackfillGuardActive ||
       Boolean(schoolPhase?.is_kbm_suspended) ||
       ['PASCA_ASAS', 'CLASSMEETING', 'LIBUR_RESMI', 'UJIAN_SEKOLAH', 'UKK', 'NON_KBM'].includes(phaseCode)
     );
-  }, [schoolPhase?.primary_phase, schoolPhase?.is_kbm_suspended, backfillGuardRes]);
+  }, [schoolPhase?.primary_phase, schoolPhase?.is_kbm_suspended, schoolPhase?.backfill_guard_active]);
 
   const activeLeaderboardView =
     manualLeaderboardView ?? (isInputOrBackfillPhase ? 'nilai_backfill' : 'kbm');
@@ -1059,8 +1054,8 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   </div>
                 </HubCard>
 
-                {/* 🌍 Global School Phase Banner (Sejajar di dalam kolom konten kanan, tepat di atas CBT & Quick Actions) */}
-                <GlobalSchoolPhaseBanner />
+                {/* 🌍 Global School Phase Strip (Mode Ringkas untuk Beranda Pendidik) */}
+                <GlobalSchoolPhaseBanner compact={true} />
 
                 {/* Status Kesiapan / Bebas Tugas Bank Soal CBT Guru (Saat Event CBT Aktif) */}
                 <TeacherCbtDutyCard
@@ -1084,8 +1079,8 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   onOpenJournal={handleOpenJournal}
                 />
 
-                {/* Dynamic Phase & Action Canvas (Menggantikan Matriks Jadwal Statis — Jadwal tetap ada di tab Jadwal Mengajar) */}
-                <div className="space-y-4 pt-2">
+                {/* Zona 2 & 3: Fokus Fase Aktif + Panel Analitik Terpadu (Beban Mengajar vs Klasemen) */}
+                <div className="space-y-3 sm:space-y-4">
                   <TeacherDynamicPhaseCanvas
                     guruId={effectiveGuruId}
                     guruNama={guruNama}
@@ -1106,73 +1101,100 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                     }}
                   />
 
-                  {/* Klasemen Dinamis (Otomatis prioritas Nilai & Backfill saat fase akhir semester/backfill, atau Kinerja KBM saat KBM normal) */}
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                      <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-[11px] font-bold">
+                  {/* Zona 3: Segmented Secondary Analytics Panel (1-Tab Active = Beban/Presensi atau Klasemen) */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
                         <button
                           type="button"
-                          onClick={() => setManualLeaderboardView('nilai_backfill')}
+                          onClick={() => setOverviewAnalyticsTab('beban')}
                           className={cn(
-                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
-                            activeLeaderboardView === 'nilai_backfill'
+                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            overviewAnalyticsTab === 'beban'
                               ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
                               : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                           )}
                         >
-                          <GraduationCap size={12} />
-                          <span>Ketuntasan Nilai &amp; Backfill</span>
+                          <Award size={13} className="shrink-0" />
+                          <span>Beban &amp; Presensi</span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            {teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0} JP
+                          </span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setManualLeaderboardView('kbm')}
+                          onClick={() => setOverviewAnalyticsTab('klasemen')}
                           className={cn(
-                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
-                            activeLeaderboardView === 'kbm'
+                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            overviewAnalyticsTab === 'klasemen'
                               ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
                               : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                           )}
                         >
-                          <Trophy size={12} />
-                          <span>Poin Kinerja KBM</span>
+                          <Trophy size={13} className="shrink-0" />
+                          <span>Klasemen</span>
+                          {myLeaderboardRank?.rank && (
+                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                              #{myLeaderboardRank.rank}
+                            </span>
+                          )}
                         </button>
                       </div>
 
-                      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                        <span
-                          className={cn(
-                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border',
-                            isInputOrBackfillPhase
-                              ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300'
-                              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300'
-                          )}
-                        >
-                          <Sparkles size={10} />
-                          <span>
-                            {isInputOrBackfillPhase
-                              ? 'Prioritas Fase: Input Nilai & Backfill'
-                              : 'Prioritas Fase: KBM Harian'}
-                          </span>
-                        </span>
-                        {manualLeaderboardView !== null && (
+                      {overviewAnalyticsTab === 'klasemen' && (
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-[11px] font-bold">
                           <button
                             type="button"
-                            onClick={() => setManualLeaderboardView(null)}
-                            className="underline hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                            title="Kembalikan ke prioritas otomatis sesuai fase sekolah"
+                            onClick={() => setManualLeaderboardView('nilai_backfill')}
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
+                              activeLeaderboardView === 'nilai_backfill'
+                                ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                            )}
                           >
-                            Auto
+                            <GraduationCap size={12} />
+                            <span>Nilai &amp; Backfill</span>
                           </button>
-                        )}
-                      </div>
+                          <button
+                            type="button"
+                            onClick={() => setManualLeaderboardView('kbm')}
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
+                              activeLeaderboardView === 'kbm'
+                                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
+                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                            )}
+                          >
+                            <Trophy size={12} />
+                            <span>Poin KBM</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    {activeLeaderboardView === 'nilai_backfill' ? (
+                    {overviewAnalyticsTab === 'beban' ? (
+                      <BebanMengajarWidget
+                        currentJp={teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0}
+                        kbmJp={teacherBeban?.current_jp ?? 0}
+                        ekuivalenJp={teacherBeban?.ekuivalen_position_jp ?? 0}
+                        targetJp={teacherBeban?.max_jp ?? 24}
+                        teacherName={guruNama}
+                        positions={teacherBeban?.positions || []}
+                        hadirBulanIni={rekapStats.HADIR || 0}
+                        terlambatBulanIni={rekapStats.TERLAMBAT || 0}
+                        dinasLuarBulanIni={rekapStats.DISPEN || 0}
+                        izinBulanIni={(rekapStats.IZIN || 0) + (rekapStats.SAKIT || 0)}
+                        isLoading={loadingBeban || loadingRekap}
+                        onOpenAjukanIzin={() => setShowIzinModal(true)}
+                      />
+                    ) : activeLeaderboardView === 'nilai_backfill' ? (
                       <TeacherInputProgressLeaderboardWidget
                         currentGuruId={effectiveGuruId || guruId}
                         currentUserName={guruNama || user?.full_name || (user as any)?.name}
                         onNavigateInputNilai={() => handleSubTabChange('nilai')}
                         onNavigateBackfill={() => handleSubTabChange('rekap')}
+                        hideQuickCtas={true}
                       />
                     ) : (
                       <TeacherLeaderboardWidget
@@ -1185,21 +1207,6 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                       />
                     )}
                   </div>
-
-                  <BebanMengajarWidget
-                    currentJp={teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0}
-                    kbmJp={teacherBeban?.current_jp ?? 0}
-                    ekuivalenJp={teacherBeban?.ekuivalen_position_jp ?? 0}
-                    targetJp={teacherBeban?.max_jp ?? 24}
-                    teacherName={guruNama}
-                    positions={teacherBeban?.positions || []}
-                    hadirBulanIni={rekapStats.HADIR || 0}
-                    terlambatBulanIni={rekapStats.TERLAMBAT || 0}
-                    dinasLuarBulanIni={rekapStats.DISPEN || 0}
-                    izinBulanIni={(rekapStats.IZIN || 0) + (rekapStats.SAKIT || 0)}
-                    isLoading={loadingBeban || loadingRekap}
-                    onOpenAjukanIzin={() => setShowIzinModal(true)}
-                  />
                 </div>
               </div>
             )}
