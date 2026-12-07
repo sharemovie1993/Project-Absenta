@@ -62,10 +62,36 @@ export interface SertifikatPklPrintData {
     soft_tanggung_jawab?: number | null;
     nilai_akhir_pkl?: number | null;
     predikat_pkl?: string | null;
-    /** Additional scores for COMPOSITE mode */
+    /** Additional scores for COMPOSITE / DUDI_SIDANG mode */
     nilai_laporan?: number | null;
     nilai_sidang?: number | null;
+    sidang_materi?: number | null;
+    sidang_komunikasi?: number | null;
+    sidang_portofolio?: number | null;
+    sidang_sikap?: number | null;
   };
+}
+
+export interface SidangAspectRow {
+  no: string;
+  label: string;
+  value: number;
+}
+
+export function buildSidangAspectRows(penilaian: SertifikatPklPrintData['penilaian']): SidangAspectRow[] {
+  const items: Array<{ label: string; raw: number | null | undefined }> = [
+    { label: 'Penguasaan Materi', raw: penilaian.sidang_materi },
+    { label: 'Presentasi & Komunikasi', raw: penilaian.sidang_komunikasi },
+    { label: 'Laporan / Portofolio PKL', raw: penilaian.sidang_portofolio },
+    { label: 'Sikap & Etika', raw: penilaian.sidang_sikap },
+  ];
+  return items
+    .filter((it) => it.raw !== null && it.raw !== undefined && !Number.isNaN(Number(it.raw)) && Number(it.raw) > 0)
+    .map((it, idx) => ({
+      no: String(idx + 1),
+      label: it.label,
+      value: Number(it.raw),
+    }));
 }
 
 export const getPredikatHuruf = (score: number | null | undefined): string => {
@@ -658,35 +684,48 @@ export const renderSertifikatBack = (
     ],
   ];
 
+  const sidangAspectRows = buildSidangAspectRows(penilaian);
+  const hasDetailedC = hasSchoolEval && sidangAspectRows.length > 0;
+
   if (hasSchoolEval) {
-    // Section C – Evaluasi Akademik Sekolah (DUDI_SIDANG / COMPOSITE)
+    // Section C – Ujian / Sidang Presentasi PKL (mengikuti pola A & B)
     const evalHeaderTitle = isComposite
-      ? `EVALUASI AKADEMIK SEKOLAH (DUDI ${wDudi}% | Laporan ${wLaporan}% | Sidang ${wSidang}%)`
-      : `EVALUASI AKADEMIK SEKOLAH (DUDI ${wDudi}% | Sidang ${wSidang}%)`;
+      ? `EVALUASI SEKOLAH (LAPORAN ${wLaporan}% & SIDANG ${wSidang}%)`
+      : `UJIAN / SIDANG PRESENTASI PKL (BOBOT ${wSidang}%)`;
 
     tableBody.push([
       { content: 'C', styles: { fontStyle: 'bold', halign: 'center' } },
       { content: evalHeaderTitle, colSpan: 3, styles: { fontStyle: 'bold', halign: 'left' } }
     ]);
-    tableBody.push([
-      { content: '1', styles: { halign: 'center' } },
-      { content: 'Nilai Rata-Rata DUDI (Hard + Soft Skill)', styles: { halign: 'left' } },
-      { content: (Math.round(dudiAvg * 100) / 100).toFixed(2), styles: { halign: 'center' } },
-      { content: getPredikatHuruf(dudiAvg), styles: { halign: 'center' } }
-    ]);
     if (isComposite) {
       tableBody.push([
-        { content: '2', styles: { halign: 'center' } },
+        { content: '1', styles: { halign: 'center' } },
         { content: `Laporan Praktik Kerja Lapangan (Bobot ${wLaporan}%)`, styles: { halign: 'left' } },
         { content: penilaian.nilai_laporan !== null && penilaian.nilai_laporan !== undefined ? String(penilaian.nilai_laporan) : '-', styles: { halign: 'center' } },
         { content: getPredikatHuruf(penilaian.nilai_laporan ?? null), styles: { halign: 'center' } }
       ]);
     }
+    if (sidangAspectRows.length > 0) {
+      sidangAspectRows.forEach((row, idx) => {
+        tableBody.push([
+          { content: isComposite ? String(idx + 2) : row.no, styles: { halign: 'center' } },
+          { content: row.label, styles: { halign: 'left' } },
+          { content: String(row.value), styles: { halign: 'center' } },
+          { content: getPredikatHuruf(row.value), styles: { halign: 'center' } }
+        ]);
+      });
+    } else {
+      tableBody.push([
+        { content: isComposite ? '2' : '1', styles: { halign: 'center' } },
+        { content: 'Ujian / Sidang Presentasi PKL', styles: { halign: 'left' } },
+        { content: penilaian.nilai_sidang !== null && penilaian.nilai_sidang !== undefined ? String(penilaian.nilai_sidang) : '-', styles: { halign: 'center' } },
+        { content: getPredikatHuruf(penilaian.nilai_sidang ?? null), styles: { halign: 'center' } }
+      ]);
+    }
     tableBody.push([
-      { content: isComposite ? '3' : '2', styles: { halign: 'center' } },
-      { content: `Sidang / Presentasi PKL (Bobot ${wSidang}%)`, styles: { halign: 'left' } },
-      { content: penilaian.nilai_sidang !== null && penilaian.nilai_sidang !== undefined ? String(penilaian.nilai_sidang) : '-', styles: { halign: 'center' } },
-      { content: getPredikatHuruf(penilaian.nilai_sidang ?? null), styles: { halign: 'center' } }
+      { content: 'Rata-rata Ujian / Sidang Presentasi PKL', colSpan: 2, styles: { fontStyle: 'bold', halign: 'right' } },
+      { content: penilaian.nilai_sidang !== null && penilaian.nilai_sidang !== undefined ? String(penilaian.nilai_sidang) : '-', styles: { fontStyle: 'bold', halign: 'center' } },
+      { content: getPredikatHuruf(penilaian.nilai_sidang ?? null), styles: { fontStyle: 'bold', halign: 'center' } }
     ]);
   } else {
     // DUDI_ONLY: tampilkan JUMLAH NILAI 8 aspek
@@ -725,20 +764,20 @@ export const renderSertifikatBack = (
     theme: 'grid',
     styles: {
       font: 'Helvetica',
-      fontSize: isComposite ? 7.6 : isDudiSidang ? 8.0 : 8.5,
+      fontSize: hasDetailedC ? (isComposite ? 7.0 : 7.4) : (isComposite ? 7.6 : isDudiSidang ? 8.0 : 8.5),
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.25,
-      cellPadding: isComposite ? [1.0, 2] : isDudiSidang ? [1.3, 2] : [1.8, 2],
-      minCellHeight: isComposite ? 4.3 : isDudiSidang ? 4.8 : 5.6,
+      cellPadding: hasDetailedC ? (isComposite ? [0.75, 2] : [0.95, 2]) : (isComposite ? [1.0, 2] : isDudiSidang ? [1.3, 2] : [1.8, 2]),
+      minCellHeight: hasDetailedC ? (isComposite ? 3.8 : 4.1) : (isComposite ? 4.3 : isDudiSidang ? 4.8 : 5.6),
     },
     headStyles: {
       fillColor: [255, 255, 255],
       textColor: [0, 0, 0],
       lineWidth: 0.25,
       lineColor: [0, 0, 0],
-      fontSize: isComposite ? 7.6 : isDudiSidang ? 8.0 : 8.5,
-      cellPadding: isComposite ? [1.0, 2] : isDudiSidang ? [1.3, 2] : [1.8, 2],
+      fontSize: hasDetailedC ? (isComposite ? 7.0 : 7.4) : (isComposite ? 7.6 : isDudiSidang ? 8.0 : 8.5),
+      cellPadding: hasDetailedC ? (isComposite ? [0.75, 2] : [0.95, 2]) : (isComposite ? [1.0, 2] : isDudiSidang ? [1.3, 2] : [1.8, 2]),
     },
     columnStyles: {
       0: { cellWidth: 14 },

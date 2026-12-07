@@ -2109,10 +2109,16 @@ export class HubinPenilaianService extends HubinCommonHelper {
     const weightLaporan = Number(hubinCertRow?.weight_laporan ?? weightLaporanTpCfg?.value ?? weightLaporanCfg?.value ?? 15);
     const weightSidang = Number(hubinCertRow?.weight_sidang ?? weightSidangTpCfg?.value ?? weightSidangCfg?.value ?? 15);
 
-    // Extract nilai_laporan & nilai_sidang dari nilai_json
+    // Extract nilai_laporan, nilai_sidang & 4 rincian aspek sidang dari nilai_json
     const nilaiJson = (pkl.nilai_json as Record<string, any>) || {};
-    const nilaiLaporan: number | null = nilaiJson.nilai_laporan !== undefined ? Number(nilaiJson.nilai_laporan) : null;
-    const nilaiSidang: number | null = nilaiJson.nilai_sidang !== undefined ? Number(nilaiJson.nilai_sidang) : null;
+    const parseNullableNum = (v: any): number | null =>
+      v !== undefined && v !== null && v !== '' && !Number.isNaN(Number(v)) ? Number(v) : null;
+    const nilaiLaporan: number | null = parseNullableNum(nilaiJson.nilai_laporan);
+    const nilaiSidang: number | null = parseNullableNum(nilaiJson.nilai_sidang);
+    const sidangMateri: number | null = parseNullableNum(nilaiJson.sidang_materi);
+    const sidangKomunikasi: number | null = parseNullableNum(nilaiJson.sidang_komunikasi);
+    const sidangPortofolio: number | null = parseNullableNum(nilaiJson.sidang_portofolio);
+    const sidangSikap: number | null = parseNullableNum(nilaiJson.sidang_sikap);
 
     return {
       ...pkl,
@@ -2125,6 +2131,10 @@ export class HubinPenilaianService extends HubinCommonHelper {
       weight_sidang: weightSidang,
       nilai_laporan: nilaiLaporan,
       nilai_sidang: nilaiSidang,
+      sidang_materi: sidangMateri,
+      sidang_komunikasi: sidangKomunikasi,
+      sidang_portofolio: sidangPortofolio,
+      sidang_sikap: sidangSikap,
       // Pembimbing sekolah for bipartit signature block
       pembimbing_nama: pkl.Pembimbing?.nama_guru || null,
       pembimbing_nip: pkl.Pembimbing?.nip || null,

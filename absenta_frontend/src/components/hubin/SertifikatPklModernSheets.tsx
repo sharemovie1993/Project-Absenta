@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas-pro';
 import {
   SertifikatPklPrintData,
+  buildSidangAspectRows,
   formatTanggalIndonesia,
   getPredikatHuruf,
   getPredikatLabel,
@@ -404,6 +405,8 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
   const wLaporan = certData.weight_laporan ?? 15;
   const wSidang = certData.weight_sidang ?? (isDudiSidang ? 30 : 15);
   const finalScore = certData.penilaian.nilai_akhir_pkl ?? dudiAvg;
+  const sidangAspectRows = buildSidangAspectRows(certData.penilaian);
+  const hasDetailedSectionC = hasSchoolEval && sidangAspectRows.length > 0;
 
   const tglMulaiText = periodeMulai ? formatTanggalIndonesia(periodeMulai) : null;
   const tglSelesaiText = periodeSelesai ? formatTanggalIndonesia(periodeSelesai) : null;
@@ -412,20 +415,21 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
       ? `${tglMulaiText} – ${tglSelesaiText}`
       : `${certData.durasi_jp || '792'} JP`;
 
-  const defaultTopMm = isComposite ? 8 : isDudiSidang ? 9.5 : 12;
+  const defaultTopMm = isComposite ? 6.5 : hasDetailedSectionC ? 7 : isDudiSidang ? 9.5 : 12;
   const paddingTopMm = isCustomBlanko
-    ? Math.min(settings.customPaddingTop ?? 12, isComposite ? 9 : isDudiSidang ? 10 : 12)
+    ? Math.min(settings.customPaddingTop ?? 12, isComposite ? 7.5 : hasDetailedSectionC ? 8 : isDudiSidang ? 10 : 12)
     : defaultTopMm;
-  const paddingBottomMm = hasSchoolEval ? Math.max(7, paddingTopMm - 1) : Math.max(10, paddingTopMm);
+  const paddingBottomMm = hasSchoolEval ? Math.max(6, paddingTopMm - 1) : Math.max(10, paddingTopMm);
   const paddingXMm = isCustomBlanko ? (settings.customPaddingX ?? 14) : 16;
 
-  const tableTextClass = isComposite
-    ? 'text-[10px] leading-tight'
-    : isDudiSidang
-    ? 'text-[10.5px] leading-tight'
-    : 'text-[11.5px]';
-  const thPy = isComposite ? 'py-[3px]' : isDudiSidang ? 'py-1' : 'py-1.5';
-  const tdPy = isComposite ? 'py-[2px]' : isDudiSidang ? 'py-[3px]' : 'py-1';
+  const tableTextClass =
+    isComposite || hasDetailedSectionC
+      ? 'text-[9.5px] leading-tight'
+      : isDudiSidang
+      ? 'text-[10.5px] leading-tight'
+      : 'text-[11.5px]';
+  const thPy = isComposite || hasDetailedSectionC ? 'py-[3px]' : isDudiSidang ? 'py-1' : 'py-1.5';
+  const tdPy = isComposite || hasDetailedSectionC ? 'py-[2px]' : isDudiSidang ? 'py-[3px]' : 'py-1';
 
   return (
     <div
@@ -466,7 +470,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           <div className="text-center">
             <h1
               className={`${
-                isComposite ? 'text-[19px]' : isDudiSidang ? 'text-[21px]' : 'text-[24px]'
+                isComposite || hasDetailedSectionC ? 'text-[18.5px]' : isDudiSidang ? 'text-[21px]' : 'text-[24px]'
               } font-bold font-serif tracking-[0.18em] leading-none`}
               style={{ color: primary }}
             >
@@ -474,7 +478,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
             </h1>
             <div
               className={`${
-                isComposite ? 'text-[11px]' : isDudiSidang ? 'text-[12px]' : 'text-[13px]'
+                isComposite || hasDetailedSectionC ? 'text-[10.5px]' : isDudiSidang ? 'text-[12px]' : 'text-[13px]'
               } font-bold font-serif tracking-[0.16em] uppercase mt-1`}
               style={{ color: gold }}
             >
@@ -489,8 +493,8 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           {/* 2-Column Identity Grid */}
           <div
             className={`grid grid-cols-2 gap-x-8 font-sans px-1 ${
-              isComposite
-                ? 'text-[10px] mt-1.5 mb-1.5'
+              isComposite || hasDetailedSectionC
+                ? 'text-[9.5px] mt-1.5 mb-1.5'
                 : isDudiSidang
                 ? 'text-[10.5px] mt-2 mb-2'
                 : 'text-[11.5px] mt-3 mb-3'
@@ -598,37 +602,76 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
                 <td className={`${tdPy} px-2 text-center border border-slate-300`}>{getPredikatHuruf(softAvg)}</td>
               </tr>
 
-              {/* C. EVALUASI SEKOLAH (Jika mode DUDI_SIDANG / COMPOSITE) */}
-              {isComposite && (
-                <tr>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>C1</td>
-                  <td className={`${tdPy} px-3 border border-slate-300 font-semibold`}>
-                    Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)
-                  </td>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
-                    {certData.penilaian.nilai_laporan != null ? certData.penilaian.nilai_laporan : '-'}
-                  </td>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
-                    {getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}
-                  </td>
-                </tr>
-              )}
-
+              {/* C. UJIAN / SIDANG PRESENTASI PKL (Mengikuti pola desain A & B) */}
               {hasSchoolEval && (
-                <tr>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>
-                    {isComposite ? 'C2' : 'C'}
-                  </td>
-                  <td className={`${tdPy} px-3 border border-slate-300 font-semibold`}>
-                    Ujian / Sidang Presentasi PKL (Bobot {wSidang}%)
-                  </td>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
-                    {certData.penilaian.nilai_sidang != null ? certData.penilaian.nilai_sidang : '-'}
-                  </td>
-                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
-                    {getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}
-                  </td>
-                </tr>
+                <>
+                  <tr style={{ backgroundColor: `${secondary}16` }}>
+                    <td colSpan={4} className={`${tdPy} px-3 font-bold uppercase border border-slate-300`} style={{ color: primary }}>
+                      {isComposite
+                        ? `C. EVALUASI SEKOLAH (LAPORAN ${wLaporan}% & SIDANG ${wSidang}%)`
+                        : `C. UJIAN / SIDANG PRESENTASI PKL (BOBOT ${wSidang}%)`}
+                    </td>
+                  </tr>
+
+                  {isComposite && (
+                    <tr>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300`}>1</td>
+                      <td className={`${tdPy} px-3 border border-slate-300`}>
+                        Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)
+                      </td>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                        {certData.penilaian.nilai_laporan != null ? formatScoreClean(Number(certData.penilaian.nilai_laporan)) : '-'}
+                      </td>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                        {getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}
+                      </td>
+                    </tr>
+                  )}
+
+                  {sidangAspectRows.length > 0 ? (
+                    sidangAspectRows.map((row, idx) => (
+                      <tr key={`sidang-${row.no}`}>
+                        <td className={`${tdPy} px-2 text-center border border-slate-300`}>
+                          {isComposite ? idx + 2 : row.no}
+                        </td>
+                        <td className={`${tdPy} px-3 border border-slate-300`}>{row.label}</td>
+                        <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                          {formatScoreClean(row.value)}
+                        </td>
+                        <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                          {getPredikatHuruf(row.value)}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300`}>
+                        {isComposite ? '2' : '1'}
+                      </td>
+                      <td className={`${tdPy} px-3 border border-slate-300`}>
+                        Ujian / Sidang Presentasi PKL
+                      </td>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                        {certData.penilaian.nilai_sidang != null ? formatScoreClean(Number(certData.penilaian.nilai_sidang)) : '-'}
+                      </td>
+                      <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                        {getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}
+                      </td>
+                    </tr>
+                  )}
+
+                  <tr className="font-bold bg-slate-50/80">
+                    <td colSpan={2} className={`${tdPy} px-3 text-right border border-slate-300`}>
+                      Rata-rata Ujian / Sidang Presentasi PKL
+                    </td>
+                    <td className={`${tdPy} px-2 text-center border border-slate-300`}>
+                      {certData.penilaian.nilai_sidang != null ? formatScoreClean(Number(certData.penilaian.nilai_sidang)) : '-'}
+                    </td>
+                    <td className={`${tdPy} px-2 text-center border border-slate-300`}>
+                      {getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}
+                    </td>
+                  </tr>
+                </>
               )}
 
               {/* NILAI AKHIR */}

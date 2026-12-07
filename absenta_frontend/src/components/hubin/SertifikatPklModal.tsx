@@ -24,6 +24,7 @@ import { useAuthStore } from '../../store/authStore';
 import { useDocumentSigners } from '../../hooks/useDocumentSigners';
 import { 
   generateSertifikatPdf, 
+  buildSidangAspectRows,
   formatTanggalIndonesia, 
   getPredikatHuruf, 
   getPredikatLabel, 
@@ -249,9 +250,13 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
         soft_tanggung_jawab: softTanggungJawab,
         nilai_akhir_pkl: pklData?.nilai_akhir_pkl ?? defaultData?.nilai_akhir_pkl ?? Math.round(avg * 100) / 100,
         predikat_pkl: pklData?.predikat_pkl || defaultData?.predikat_pkl || 'BAIK',
-        // Composite mode scores
+        // Composite & DUDI_SIDANG mode scores
         nilai_laporan: pklData?.nilai_laporan ?? null,
         nilai_sidang: pklData?.nilai_sidang ?? null,
+        sidang_materi: (pklData as any)?.sidang_materi ?? (pklData as any)?.nilai_json?.sidang_materi ?? (defaultData as any)?.sidang_materi ?? null,
+        sidang_komunikasi: (pklData as any)?.sidang_komunikasi ?? (pklData as any)?.nilai_json?.sidang_komunikasi ?? (defaultData as any)?.sidang_komunikasi ?? null,
+        sidang_portofolio: (pklData as any)?.sidang_portofolio ?? (pklData as any)?.nilai_json?.sidang_portofolio ?? (defaultData as any)?.sidang_portofolio ?? null,
+        sidang_sikap: (pklData as any)?.sidang_sikap ?? (pklData as any)?.nilai_json?.sidang_sikap ?? (defaultData as any)?.sidang_sikap ?? null,
       },
     };
   }, [pklData, defaultData]);
@@ -278,16 +283,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const wDudi = certData.weight_dudi ?? 70;
   const wLaporan = certData.weight_laporan ?? 15;
   const wSidang = certData.weight_sidang ?? (isDudiSidang ? 30 : 15);
-  const previewCellPad = isComposite
-    ? 'py-0.5 px-1.5 text-[10px]'
-    : isDudiSidang
-    ? 'py-1 px-1.5 text-[10.5px]'
-    : 'p-1.5 text-[11px]';
-  const portalCellPad = isComposite
-    ? 'py-[0.55mm] px-1.5 text-[8pt]'
-    : isDudiSidang
-    ? 'py-[0.75mm] px-1.5 text-[8.5pt]'
-    : 'p-1 text-[9pt]';
+  const sidangAspectRows = buildSidangAspectRows(certData.penilaian);
+  const hasDetailedSectionC = hasSchoolEval && sidangAspectRows.length > 0;
+  const previewCellPad =
+    isComposite || hasDetailedSectionC
+      ? 'py-[2px] px-1.5 text-[9.5px]'
+      : isDudiSidang
+      ? 'py-1 px-1.5 text-[10.5px]'
+      : 'p-1.5 text-[11px]';
+  const portalCellPad =
+    isComposite || hasDetailedSectionC
+      ? 'py-[0.5mm] px-1.5 text-[7.6pt]'
+      : isDudiSidang
+      ? 'py-[0.75mm] px-1.5 text-[8.5pt]'
+      : 'p-1 text-[9pt]';
 
   // For display purposes (total row on DUDI_ONLY)
   const totalScore = dudiTotal;
@@ -938,27 +947,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                         </tr>
                       )}
 
-                      {/* C. EVALUASI AKADEMIK SEKOLAH – on COMPOSITE or DUDI_SIDANG */}
+                      {/* C. UJIAN / SIDANG PRESENTASI PKL (Mengikuti pola desain A & B) */}
                       {hasSchoolEval && (
                         <>
                           <tr className="font-bold bg-slate-50/50">
                             <td className={`${previewCellPad} text-center border-r border-slate-950`}>C</td>
-                            <td colSpan={3} className={previewCellPad}>
-                              EVALUASI AKADEMIK SEKOLAH{' '}
-                              <span className="font-normal italic text-slate-600">
-                                (DUDI {wDudi}%{isComposite ? ` | Laporan ${wLaporan}%` : ''} | Sidang {wSidang}%)
-                              </span>
+                            <td colSpan={3} className={`${previewCellPad} uppercase`}>
+                              {isComposite
+                                ? `EVALUASI SEKOLAH (LAPORAN ${wLaporan}% & SIDANG ${wSidang}%)`
+                                : `UJIAN / SIDANG PRESENTASI PKL (BOBOT ${wSidang}%)`}
                             </td>
-                          </tr>
-                          <tr>
-                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>1</td>
-                            <td className={`${previewCellPad} border-r border-slate-950`}>Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
-                            <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
-                            <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(dudiAvg)}</td>
                           </tr>
                           {isComposite && (
                             <tr>
-                              <td className={`${previewCellPad} text-center border-r border-slate-950`}>2</td>
+                              <td className={`${previewCellPad} text-center border-r border-slate-950`}>1</td>
                               <td className={`${previewCellPad} border-r border-slate-950`}>Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)</td>
                               <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>
                                 {certData.penilaian.nilai_laporan !== null && certData.penilaian.nilai_laporan !== undefined ? certData.penilaian.nilai_laporan : '-'}
@@ -966,13 +968,35 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                               <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}</td>
                             </tr>
                           )}
-                          <tr>
-                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>{isComposite ? '3' : '2'}</td>
-                            <td className={`${previewCellPad} border-r border-slate-950`}>Sidang / Presentasi PKL (Bobot {wSidang}%)</td>
-                            <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>
+                          {sidangAspectRows.length > 0 ? (
+                            sidangAspectRows.map((row, idx) => (
+                              <tr key={`preview-sidang-${row.no}`}>
+                                <td className={`${previewCellPad} text-center border-r border-slate-950`}>
+                                  {isComposite ? idx + 2 : row.no}
+                                </td>
+                                <td className={`${previewCellPad} border-r border-slate-950`}>{row.label}</td>
+                                <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{row.value}</td>
+                                <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(row.value)}</td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td className={`${previewCellPad} text-center border-r border-slate-950`}>{isComposite ? '2' : '1'}</td>
+                              <td className={`${previewCellPad} border-r border-slate-950`}>Ujian / Sidang Presentasi PKL</td>
+                              <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>
+                                {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
+                              </td>
+                              <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
+                            </tr>
+                          )}
+                          <tr className="font-bold bg-slate-50/70">
+                            <td colSpan={2} className={`${previewCellPad} text-right border-r border-slate-950`}>
+                              Rata-rata Ujian / Sidang Presentasi PKL
+                            </td>
+                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>
                               {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
                             </td>
-                            <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
+                            <td className={`${previewCellPad} text-center`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
                           </tr>
                         </>
                       )}
@@ -1247,27 +1271,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                       </tr>
                     )}
 
-                    {/* C. EVALUASI AKADEMIK SEKOLAH – on COMPOSITE or DUDI_SIDANG */}
+                    {/* C. UJIAN / SIDANG PRESENTASI PKL (Mengikuti pola desain A & B) */}
                     {hasSchoolEval && (
                       <>
                         <tr className="font-bold">
                           <td className={`${portalCellPad} text-center border-r border-black`}>C</td>
-                          <td colSpan={3} className={portalCellPad}>
-                            EVALUASI AKADEMIK SEKOLAH{' '}
-                            <span className="font-normal italic">
-                              (DUDI {wDudi}%{isComposite ? ` | Laporan ${wLaporan}%` : ''} | Sidang {wSidang}%)
-                            </span>
+                          <td colSpan={3} className={`${portalCellPad} uppercase`}>
+                            {isComposite
+                              ? `EVALUASI SEKOLAH (LAPORAN ${wLaporan}% & SIDANG ${wSidang}%)`
+                              : `UJIAN / SIDANG PRESENTASI PKL (BOBOT ${wSidang}%)`}
                           </td>
-                        </tr>
-                        <tr>
-                          <td className={`${portalCellPad} text-center border-r border-black`}>1</td>
-                          <td className={`${portalCellPad} border-r border-black`}>Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
-                          <td className={`${portalCellPad} text-center border-r border-black`}>{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
-                          <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(dudiAvg)}</td>
                         </tr>
                         {isComposite && (
                           <tr>
-                            <td className={`${portalCellPad} text-center border-r border-black`}>2</td>
+                            <td className={`${portalCellPad} text-center border-r border-black`}>1</td>
                             <td className={`${portalCellPad} border-r border-black`}>Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)</td>
                             <td className={`${portalCellPad} text-center border-r border-black`}>
                               {certData.penilaian.nilai_laporan !== null && certData.penilaian.nilai_laporan !== undefined ? certData.penilaian.nilai_laporan : '-'}
@@ -1275,9 +1292,31 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                             <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}</td>
                           </tr>
                         )}
-                        <tr>
-                          <td className={`${portalCellPad} text-center border-r border-black`}>{isComposite ? '3' : '2'}</td>
-                          <td className={`${portalCellPad} border-r border-black`}>Sidang / Presentasi PKL (Bobot {wSidang}%)</td>
+                        {sidangAspectRows.length > 0 ? (
+                          sidangAspectRows.map((row, idx) => (
+                            <tr key={`portal-sidang-${row.no}`}>
+                              <td className={`${portalCellPad} text-center border-r border-black`}>
+                                {isComposite ? idx + 2 : row.no}
+                              </td>
+                              <td className={`${portalCellPad} border-r border-black`}>{row.label}</td>
+                              <td className={`${portalCellPad} text-center border-r border-black`}>{row.value}</td>
+                              <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(row.value)}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td className={`${portalCellPad} text-center border-r border-black`}>{isComposite ? '2' : '1'}</td>
+                            <td className={`${portalCellPad} border-r border-black`}>Ujian / Sidang Presentasi PKL</td>
+                            <td className={`${portalCellPad} text-center border-r border-black`}>
+                              {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
+                            </td>
+                            <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
+                          </tr>
+                        )}
+                        <tr className="font-bold">
+                          <td colSpan={2} className={`${portalCellPad} text-right border-r border-black`}>
+                            Rata-rata Ujian / Sidang Presentasi PKL
+                          </td>
                           <td className={`${portalCellPad} text-center border-r border-black`}>
                             {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
                           </td>
