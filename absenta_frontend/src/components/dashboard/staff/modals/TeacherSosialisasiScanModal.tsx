@@ -54,6 +54,8 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
     }
   }, [isOpen]);
 
+  const isGlobalRapatSession = Boolean(activeSession?.qr_token?.toUpperCase().startsWith('RAPAT-'));
+
   // Handler konfirmasi kehadiran (Dual-mode: RapatMaster & Sosialisasi)
   const handleProcessAttendance = useCallback(
     async (rawInput: string) => {
@@ -97,7 +99,7 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
         if (isGlobalRapatQr) {
           const res = await rapatApi.selfAttend({
             tenantId: effectiveTenant,
-            rapatId: extractedRapatId || undefined,
+            rapatId: extractedRapatId || (isGlobalRapatSession ? activeSession?.id : undefined),
             qrToken: effectiveToken,
             nomorIdentitasOrId: guruId || guruNip || guruNama,
           });
@@ -271,9 +273,11 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
               <QrCode size={20} />
             </div>
             <div>
-              <h3 className="text-sm font-bold leading-tight">Presensi Rapat Sosialisasi</h3>
+              <h3 className="text-sm font-bold leading-tight">
+                {isGlobalRapatSession ? 'Presensi Rapat Sekolah' : 'Presensi Rapat Sosialisasi'}
+              </h3>
               <p className="text-[11px] text-white/80 truncate max-w-[240px]">
-                {activeSession?.nama_acara || 'Sosialisasi Platform Absenta'}
+                {activeSession?.nama_acara || 'Scan QR Kehadiran Rapat'}
               </p>
             </div>
           </div>
@@ -314,7 +318,8 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
                   Kehadiran Berhasil Diverifikasi!
                 </h4>
                 <p className="text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-1">
-                  Terima kasih atas partisipasi Anda dalam Rapat Sosialisasi Penggunaan Platform.
+                  Terima kasih atas partisipasi Anda dalam{' '}
+                  <strong>{activeSession?.nama_acara || 'rapat ini'}</strong>.
                 </p>
               </div>
               <div className="pt-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-t border-emerald-200 dark:border-emerald-800/60">

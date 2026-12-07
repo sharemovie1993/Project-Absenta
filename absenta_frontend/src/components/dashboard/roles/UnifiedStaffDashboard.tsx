@@ -138,7 +138,12 @@ const RapatSosialisasiPanel = React.lazy(() =>
   import('@/components/management/compliance/RapatSosialisasiPanel').then((m) => ({ default: m.RapatSosialisasiPanel }))
 );
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
-import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
+import { rapatApi, rapatQueryKeys } from '@/api/academic/rapat.api';
+import {
+  isSosialisasiInSchedule,
+  normalizeActiveMeetingForScanner,
+  findMyMeetingAttendance,
+} from '@/helpers/sosialisasiHelper';
 
 // Hooks & APIs
 import { useStaffTimeline } from '../../../hooks/useStaffTimeline';
@@ -224,24 +229,43 @@ export const UnifiedStaffDashboard: React.FC = () => {
   const guruId = teacherIdentity.id || user?.guru_profile?.id || guruProfile?.id;
   const [isScanSosialisasiOpen, setIsScanSosialisasiOpen] = useState(false);
 
-  // ── Query Sesi Aktif Rapat Sosialisasi Platform (Universal All Roles & All Dashboards) ──
+  // ── Query Sesi Aktif Rapat Sekolah (RapatMaster) & Rapat Sosialisasi Platform (Universal All Roles & All Dashboards) ──
+  const { data: activeRapatData, refetch: refetchActiveRapat } = useQuery({
+    queryKey: rapatQueryKeys.active(),
+    queryFn: () => rapatApi.getActiveMeeting().catch(() => null),
+    staleTime: 60 * 1000,
+  });
+
   const { data: sosialisasiData, refetch: refetchSosialisasi } = useQuery({
     queryKey: sosialisasiQueryKeys.active(),
     queryFn: () => sosialisasiApi.getActiveSession().catch(() => null),
     staleTime: 60 * 1000,
   });
 
+  const normalizedGlobalRapat = useMemo(
+    () => normalizeActiveMeetingForScanner(activeRapatData),
+    [activeRapatData]
+  );
+  const isGlobalRapatActive = Boolean(normalizedGlobalRapat);
   const isSosialisasiActive = sosialisasiData?.session?.status === 'AKTIF';
   const isSosialisasiLive = useMemo(() => {
     return isSosialisasiActive && isSosialisasiInSchedule(sosialisasiData?.session);
   }, [isSosialisasiActive, sosialisasiData?.session]);
 
+  const effectiveRapatSession = useMemo(
+    () => normalizedGlobalRapat || (isSosialisasiActive ? sosialisasiData?.session || null : null),
+    [normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
+  );
+
+  const isMeetingScanAvailable = isGlobalRapatActive || isSosialisasiActive;
+  const isMeetingBannerLive = isGlobalRapatActive || isSosialisasiLive;
+
   const [isSosialisasiDismissed, setIsSosialisasiDismissed] = useState(false);
   const handleDismissSosialisasi = () => {
     setIsSosialisasiDismissed(true);
     try {
-      if (sosialisasiData?.session?.id) {
-        sessionStorage.setItem(`absenta_dismiss_sosialisasi_${sosialisasiData.session.id}`, 'true');
+      if (effectiveRapatSession?.id) {
+        sessionStorage.setItem(`absenta_dismiss_sosialisasi_${effectiveRapatSession.id}`, 'true');
       }
     } catch {}
   };
@@ -251,24 +275,26 @@ export const UnifiedStaffDashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (sosialisasiData?.session?.id) {
+    if (effectiveRapatSession?.id) {
       try {
-        const isDismissed = sessionStorage.getItem(`absenta_dismiss_sosialisasi_${sosialisasiData.session.id}`) === 'true';
+        const isDismissed = sessionStorage.getItem(`absenta_dismiss_sosialisasi_${effectiveRapatSession.id}`) === 'true';
         setIsSosialisasiDismissed(isDismissed);
       } catch {}
     }
-  }, [sosialisasiData?.session?.id]);
+  }, [effectiveRapatSession?.id]);
 
-  const shouldShowSosialisasiBanner = isSosialisasiLive && !isSosialisasiDismissed && Boolean(sosialisasiData?.session);
+  const shouldShowSosialisasiBanner = isMeetingBannerLive && !isSosialisasiDismissed && Boolean(effectiveRapatSession);
 
   const myAttendanceItem = useMemo(() => {
-    if (!sosialisasiData?.attendees) return null;
-    const currentNip = teacherIdentity.nipClean;
-    return sosialisasiData.attendees.find(
-      (a: any) => (guruId && a.guru_id === guruId) || (currentNip && a.nip === currentNip)
-    );
-  }, [sosialisasiData?.attendees, guruId, teacherIdentity.nipClean]);
+    const attendees = isGlobalRapatActive ? activeRapatData?.attendees : sosialisasiData?.attendees;
+    return findMyMeetingAttendance(attendees, guruId, teacherIdentity.nipClean);
+  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, guruId, teacherIdentity.nipClean]);
   const isMyAttendanceDone = Boolean(myAttendanceItem?.is_hadir);
+
+  const handleRefreshMeetingAttendance = () => {
+    refetchActiveRapat();
+    refetchSosialisasi();
+  };
 
   const { timelineItems, operationalPeriods, isLoading: timelineLoading, refetch: refetchTimeline } = useStaffTimeline(guruId, {
     enabled: Boolean(guruId),
@@ -1348,9 +1374,11 @@ export const UnifiedStaffDashboard: React.FC = () => {
   const quickActions = useMemo(() => {
     const actions: QuickAction[] = [];
 
-    if (isSosialisasiActive) {
+    if (isMeetingScanAvailable) {
       actions.push({
-        label: isMyAttendanceDone ? 'Sosialisasi (Hadir)' : 'Presensi Sosialisasi',
+        label: isGlobalRapatActive
+          ? (isMyAttendanceDone ? 'Rapat (Hadir)' : 'Scan QR Rapat')
+          : (isMyAttendanceDone ? 'Sosialisasi (Hadir)' : 'Presensi Sosialisasi'),
         icon: QrCode,
         onClick: () => setIsScanSosialisasiOpen(true),
         color: 'violet' as any,
@@ -1414,14 +1442,14 @@ export const UnifiedStaffDashboard: React.FC = () => {
     }
 
     return actions;
-  }, [timelineItems, navigate, isPendidik, isEffectivePendidik, hasTeachingDuty, isSosialisasiActive, isMyAttendanceDone]);
+  }, [timelineItems, navigate, isPendidik, isEffectivePendidik, hasTeachingDuty, isMeetingScanAvailable, isGlobalRapatActive, isMyAttendanceDone]);
 
   // PORTAL MODE REDIRECT
   if (dashboardMode === 'portal') {
     return (
       <>
-        {/* Banner Sosialisasi Global Portal Mode (Hanya Muncul Sesuai Jadwal Jam Rapat & Bisa Ditutup) */}
-        {shouldShowSosialisasiBanner && sosialisasiData?.session && (
+        {/* Banner Presensi Rapat / Sosialisasi Global Portal Mode */}
+        {shouldShowSosialisasiBanner && effectiveRapatSession && (
           <div className="mb-4 p-3.5 bg-gradient-to-r from-violet-600/15 via-indigo-600/15 to-purple-600/15 dark:from-violet-950/60 dark:via-indigo-950/60 dark:to-purple-950/50 border border-violet-300 dark:border-violet-700/80 rounded-2xl flex items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className={cn(
@@ -1433,10 +1461,10 @@ export const UnifiedStaffDashboard: React.FC = () => {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-200">
-                    Sosialisasi
+                    {isGlobalRapatActive ? 'Rapat Sekolah' : 'Sosialisasi'}
                   </span>
                   <span className="text-xs font-bold truncate text-slate-900 dark:text-white">
-                    {sosialisasiData.session.nama_acara}
+                    {effectiveRapatSession.nama_acara}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
@@ -1542,7 +1570,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
           </React.Suspense>
         )}
 
-        {/* Modal Scanner QR Presensi Sosialisasi (Portal Mode) */}
+        {/* Modal Scanner QR Presensi Rapat & Sosialisasi (Portal Mode) */}
         {isScanSosialisasiOpen && (
           <Suspense fallback={null}>
             <TeacherSosialisasiScanModal
@@ -1552,10 +1580,10 @@ export const UnifiedStaffDashboard: React.FC = () => {
               guruNama={teacherIdentity.namaLengkapGelar || teacherIdentity.nama || user?.full_name || 'Pengguna'}
               guruNip={teacherIdentity.nipClean}
               tenantId={user?.tenant_id}
-              activeSession={sosialisasiData?.session}
+              activeSession={effectiveRapatSession}
               isAlreadyAttended={isMyAttendanceDone}
               waktuHadir={myAttendanceItem?.waktu_hadir}
-              onSuccess={() => refetchSosialisasi()}
+              onSuccess={handleRefreshMeetingAttendance}
             />
           </Suspense>
         )}
@@ -1757,9 +1785,9 @@ export const UnifiedStaffDashboard: React.FC = () => {
       </div>
 
       {/* ────────────────────────────────────────────────────────────────── */}
-      {/* ── BANNER SOSIALISASI PLATFORM (HANYA MUNCUL SESUAI JADWAL JAM RAPAT & BISA DITUTUP) ── */}
+      {/* ── BANNER RAPAT SEKOLAH / SOSIALISASI PLATFORM (MUNCUL SAAT AKTIF & BISA DITUTUP) ── */}
       {/* ────────────────────────────────────────────────────────────────── */}
-      {shouldShowSosialisasiBanner && sosialisasiData?.session && (
+      {shouldShowSosialisasiBanner && effectiveRapatSession && (
         <div className="p-3.5 sm:p-4 bg-gradient-to-r from-violet-600/15 via-indigo-600/15 to-purple-600/15 dark:from-violet-950/60 dark:via-indigo-950/60 dark:to-purple-950/50 border border-violet-300 dark:border-violet-700/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
             <div className={cn(
@@ -1771,10 +1799,10 @@ export const UnifiedStaffDashboard: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-200">
-                  Sosialisasi Platform
+                  {isGlobalRapatActive ? 'Rapat Sekolah' : 'Sosialisasi Platform'}
                 </span>
                 <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
-                  {sosialisasiData.session.nama_acara}
+                  {effectiveRapatSession.nama_acara}
                 </h4>
                 <span className={cn(
                   "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase",
@@ -1788,7 +1816,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                 {isMyAttendanceDone
                   ? `Kehadiran Anda tercatat pada ${myAttendanceItem?.waktu_hadir ? new Date(myAttendanceItem.waktu_hadir).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : 'rapat ini'}`
-                  : `${sosialisasiData.session.tempat} • Pukul ${sosialisasiData.session.waktu_mulai} - ${sosialisasiData.session.waktu_selesai} WIB`}
+                  : `${effectiveRapatSession.tempat} • Pukul ${effectiveRapatSession.waktu_mulai}${effectiveRapatSession.waktu_selesai ? ` - ${effectiveRapatSession.waktu_selesai}` : ''} WIB`}
               </p>
             </div>
           </div>
@@ -2494,7 +2522,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
         </React.Suspense>
       )}
 
-      {/* Modal Scanner QR Presensi Sosialisasi (Universal Semua Role) */}
+      {/* Modal Scanner QR Presensi Rapat & Sosialisasi (Universal Semua Role) */}
       {isScanSosialisasiOpen && (
         <Suspense fallback={null}>
           <TeacherSosialisasiScanModal
@@ -2504,10 +2532,10 @@ export const UnifiedStaffDashboard: React.FC = () => {
             guruNama={teacherIdentity.namaLengkapGelar || teacherIdentity.nama || user?.full_name || 'Pengguna'}
             guruNip={teacherIdentity.nipClean}
             tenantId={user?.tenant_id}
-            activeSession={sosialisasiData?.session}
+            activeSession={effectiveRapatSession}
             isAlreadyAttended={isMyAttendanceDone}
             waktuHadir={myAttendanceItem?.waktu_hadir}
-            onSuccess={() => refetchSosialisasi()}
+            onSuccess={handleRefreshMeetingAttendance}
           />
         </Suspense>
       )}

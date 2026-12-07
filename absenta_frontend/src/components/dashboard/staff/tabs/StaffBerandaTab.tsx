@@ -74,6 +74,11 @@ import { raporApi } from '@/api/rapor.api';
 import { hubinApi } from '@/api/hubin.api';
 import { cbtApi } from '@/api/cbt.api';
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
+import { rapatApi, rapatQueryKeys } from '@/api/academic/rapat.api';
+import {
+  normalizeActiveMeetingForScanner,
+  findMyMeetingAttendance,
+} from '@/helpers/sosialisasiHelper';
 
 // Code-Split Sub-Tabs & Heavy Modals (Zero Network Leak on Initial Load)
 const TeacherAttendanceLeaderboardModal = lazy(() =>
@@ -347,21 +352,36 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     }).length;
   }, [mySidangData]);
 
-  // ── Query Sesi Aktif Rapat Sosialisasi Platform ──
+  // ── Query Sesi Aktif Rapat Sekolah (RapatMaster) & Rapat Sosialisasi Platform ──
+  const { data: activeRapatData, refetch: refetchActiveRapat } = useQuery({
+    queryKey: rapatQueryKeys.active(),
+    queryFn: () => rapatApi.getActiveMeeting().catch(() => null),
+    staleTime: 60 * 1000,
+  });
+
   const { data: sosialisasiData, refetch: refetchSosialisasi } = useQuery({
     queryKey: sosialisasiQueryKeys.active(),
     queryFn: () => sosialisasiApi.getActiveSession().catch(() => null),
     staleTime: 60 * 1000,
   });
 
+  const normalizedGlobalRapat = useMemo(
+    () => normalizeActiveMeetingForScanner(activeRapatData),
+    [activeRapatData]
+  );
+  const isGlobalRapatActive = Boolean(normalizedGlobalRapat);
   const isSosialisasiActive = sosialisasiData?.session?.status === 'AKTIF';
+  const effectiveRapatSession = useMemo(
+    () => normalizedGlobalRapat || (isSosialisasiActive ? sosialisasiData?.session || null : null),
+    [normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
+  );
+  const isMeetingScanAvailable = isGlobalRapatActive || isSosialisasiActive;
+
   const myAttendanceItem = useMemo(() => {
-    if (!sosialisasiData?.attendees) return null;
     const currentNip = (user?.guru_profile as any)?.nip || (user as any)?.nip;
-    return sosialisasiData.attendees.find(
-      (a: any) => a.guru_id === effectiveGuruId || (currentNip && a.nip === currentNip)
-    );
-  }, [sosialisasiData?.attendees, effectiveGuruId, user]);
+    const attendees = isGlobalRapatActive ? activeRapatData?.attendees : sosialisasiData?.attendees;
+    return findMyMeetingAttendance(attendees, effectiveGuruId, currentNip);
+  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, effectiveGuruId, user]);
   const isMyAttendanceDone = Boolean(myAttendanceItem?.is_hadir);
 
   // ── Query Adaptif: Guru Sebagai Pengawas Ruang / Proktor Ujian CBT (SSOT useMyPengawasCbt) ──
@@ -684,10 +704,10 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
         onClick: () => handleSubTabChange('sidang_guru'),
       }
     ] : []),
-    ...(isSosialisasiActive ? [
+    ...(isMeetingScanAvailable ? [
       {
         id: 'sosialisasi_scan',
-        label: 'Presensi Sosialisasi',
+        label: isGlobalRapatActive ? 'Scan QR Rapat' : 'Presensi Sosialisasi',
         icon: QrCode,
         iconColorClass: isMyAttendanceDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-violet-600 dark:text-violet-400',
         badge: isMyAttendanceDone ? 'Hadir' : 'Wajib',
@@ -714,7 +734,8 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     pengawasCbtActiveCount,
     isPengujiSidang,
     pengujiSidangUnexaminedCount,
-    isSosialisasiActive,
+    isMeetingScanAvailable,
+    isGlobalRapatActive,
     isMyAttendanceDone,
     handleSubTabChange,
     myLeaderboardRank,
@@ -1430,7 +1451,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
         </Suspense>
       )}
 
-      {/* Modal Scanner QR Presensi Rapat Sosialisasi Mandiri Guru */}
+      {/* Modal Scanner QR Presensi Rapat & Sosialisasi Mandiri Guru */}
       {isScanSosialisasiOpen && (
         <Suspense fallback={null}>
           <TeacherSosialisasiScanModal
@@ -1440,10 +1461,13 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
             guruNama={displayName}
             guruNip={(user?.guru_profile as any)?.nip || (user as any)?.nip}
             tenantId={tenantId}
-            activeSession={sosialisasiData?.session}
+            activeSession={effectiveRapatSession}
             isAlreadyAttended={isMyAttendanceDone}
             waktuHadir={myAttendanceItem?.waktu_hadir}
-            onSuccess={() => refetchSosialisasi()}
+            onSuccess={() => {
+              refetchActiveRapat();
+              refetchSosialisasi();
+            }}
           />
         </Suspense>
       )}

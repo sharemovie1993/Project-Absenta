@@ -672,30 +672,46 @@ export class RapatService {
   }
 
   /**
-   * Mengambil sesi rapat aktif (BERLANGSUNG) untuk kebutuhan banner dashboard
+   * Mengambil sesi rapat aktif (BERLANGSUNG atau DIJADWALKAN hari ini WIB) untuk kebutuhan banner & scanner dashboard
    */
   static async getActiveMeeting(tenantId: string, _role?: string) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const pesertaSelect = {
+      id: true,
+      peserta_id: true,
+      nomor_identitas: true,
+      nama_peserta: true,
+      is_hadir: true,
+      waktu_hadir: true,
+    };
 
-    const activeRapat = await prisma.rapatMaster.findFirst({
+    let activeRapat = await prisma.rapatMaster.findFirst({
       where: {
         tenant_id: tenantId,
         status: 'BERLANGSUNG',
       },
       orderBy: { updated_at: 'desc' },
       include: {
-        PesertaRapat: {
-          select: {
-            id: true,
-            peserta_id: true,
-            nama_peserta: true,
-            is_hadir: true,
-            waktu_hadir: true,
-          },
-        },
+        PesertaRapat: { select: pesertaSelect },
       },
     });
+
+    if (!activeRapat) {
+      const todayWibStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+      const startOfDay = new Date(`${todayWibStr}T00:00:00.000Z`);
+      const endOfDay = new Date(`${todayWibStr}T23:59:59.999Z`);
+
+      activeRapat = await prisma.rapatMaster.findFirst({
+        where: {
+          tenant_id: tenantId,
+          status: 'DIJADWALKAN',
+          tanggal_rapat: { gte: startOfDay, lte: endOfDay },
+        },
+        orderBy: [{ jam_mulai: 'asc' }, { updated_at: 'desc' }],
+        include: {
+          PesertaRapat: { select: pesertaSelect },
+        },
+      });
+    }
 
     if (!activeRapat) {
       return null;
@@ -706,6 +722,7 @@ export class RapatService {
 
     return {
       id: activeRapat.id,
+      tenant_id: activeRapat.tenant_id,
       judul_rapat: activeRapat.judul_rapat,
       kategori_rapat: activeRapat.kategori_rapat,
       target_peserta: activeRapat.target_peserta,
@@ -715,6 +732,9 @@ export class RapatService {
       tempat: activeRapat.tempat,
       link_daring: activeRapat.link_daring,
       pimpinan_rapat: activeRapat.pimpinan_rapat,
+      notulis: activeRapat.notulis,
+      agenda: activeRapat.agenda,
+      notulen_hasil: activeRapat.notulen_hasil,
       qr_token: activeRapat.qr_token,
       status: activeRapat.status,
       stats: {

@@ -94,3 +94,46 @@ export function getSosialisasiScheduleStatus(session: RapatSosialisasiSession | 
     description: `Hari ini, dijadwalkan pukul ${session.waktu_mulai} - ${session.waktu_selesai} WIB. Banner akan muncul 30 menit sebelum mulai.`,
   };
 }
+
+/**
+ * Mengonversi respons `rapatApi.getActiveMeeting()` menjadi format `RapatSosialisasiSession`
+ * agar banner & modal kamera QR (`TeacherSosialisasiScanModal`) dapat melayani rapat baru maupun sosialisasi.
+ */
+export function normalizeActiveMeetingForScanner(activeRapatData: any): RapatSosialisasiSession | null {
+  if (!activeRapatData?.id) return null;
+  const rawDate = activeRapatData.tanggal_rapat ? String(activeRapatData.tanggal_rapat) : '';
+  const yyyyMmDd = rawDate.includes('T') ? rawDate.split('T')[0] : rawDate;
+
+  return {
+    id: activeRapatData.id,
+    tenant_id: activeRapatData.tenant_id || '',
+    nama_acara: activeRapatData.judul_rapat || 'Rapat Sekolah',
+    tanggal: yyyyMmDd,
+    waktu_mulai: activeRapatData.jam_mulai || '08:00',
+    waktu_selesai: activeRapatData.jam_selesai || '12:00',
+    tempat: activeRapatData.tempat || 'Ruang Rapat Sekolah',
+    pimpinan_rapat: activeRapatData.pimpinan_rapat || '',
+    notulis: activeRapatData.notulis || '',
+    agenda: Array.isArray(activeRapatData.agenda) ? activeRapatData.agenda : [],
+    notulen_hasil: activeRapatData.notulen_hasil || '',
+    status: 'AKTIF',
+    qr_token: activeRapatData.qr_token || '',
+    created_at: activeRapatData.created_at || '',
+    updated_at: activeRapatData.updated_at || '',
+  };
+}
+
+export function findMyMeetingAttendance(
+  attendees: any[] | undefined,
+  guruId?: string | null,
+  nipClean?: string | null
+): { is_hadir?: boolean; waktu_hadir?: string } | null {
+  if (!Array.isArray(attendees) || attendees.length === 0) return null;
+  return (
+    attendees.find(
+      (a: any) =>
+        (guruId && (a.guru_id === guruId || a.peserta_id === guruId)) ||
+        (nipClean && (a.nip === nipClean || a.nomor_identitas === nipClean))
+    ) || null
+  );
+}
