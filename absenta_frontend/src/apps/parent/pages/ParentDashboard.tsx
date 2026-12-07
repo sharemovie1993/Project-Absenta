@@ -1,6 +1,16 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useParentAuthStore } from '../../../store/parentAuthStore';
-import { getStudentNotifications, getParentDashboard, reportStudentAbsence, getStudentDailyTracking, type NotificationRecord, type TrackingHarianResponse } from '../../../api/parent.api';
+import {
+  getStudentNotifications,
+  getParentDashboard,
+  reportStudentAbsence,
+  getStudentDailyTracking,
+  getStudentSchoolPhase,
+  type NotificationRecord,
+  type TrackingHarianResponse,
+} from '../../../api/parent.api';
+import { ParentDynamicPhaseBanner } from '../components/ParentDynamicPhaseBanner';
 import { toLocalDate } from '../../../utils/attendance/time';
 import { getTimezone } from '../../../utils/attendance/time';
 import { useParentSocket } from '../hooks/useParentSocket';
@@ -157,6 +167,14 @@ export default function ParentDashboard() {
     getStudentNotifications(student.siswa_id, 1, 5).then(res => setNotifications(res.data)).catch(console.error).finally(() => setLoadingNotifs(false));
     getStudentDailyTracking(student.siswa_id, toLocalDate()).then(res => setDailyTracking(res)).catch(console.error).finally(() => setLoadingTracking(false));
   }, [student?.siswa_id]);
+
+  // 4. Fetch Fase Operasional Sekolah + Konteks PKL & Rapor Anak
+  const { data: schoolPhase, isLoading: loadingSchoolPhase } = useQuery({
+    queryKey: ['parent-school-phase', student?.siswa_id],
+    queryFn: () => getStudentSchoolPhase(student!.siswa_id).catch(() => null),
+    enabled: Boolean(student?.siswa_id),
+    staleTime: 2 * 60 * 1000,
+  });
   const childInitials = useMemo(() => {
     const name = student.nama_siswa || 'Anak';
     const parts = name.trim().split(/\s+/);
@@ -437,44 +455,100 @@ export default function ParentDashboard() {
                 </div>
               )}
 
+              {/* Banner Dinamis Fase Operasional Sekolah & Status Anak */}
+              <ParentDynamicPhaseBanner
+                phase={schoolPhase}
+                isLoading={loadingSchoolPhase}
+                studentName={student.nama_siswa}
+                onNavigateTab={(tab) => handleTabChange(tab)}
+              />
+
               {/* 3 Metric Cards Grid (Adopsi Layout Gambar 1) */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-                {/* Card 1: Kehadiran di Sekolah Hari Ini */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                      Kehadiran di Sekolah Hari Ini
-                    </span>
-                    <div className={cn(
-                      "text-lg sm:text-xl font-black uppercase",
-                      today.status === 'HADIR' && !isTerlambat ? "text-emerald-600 dark:text-emerald-400" :
-                      isTerlambat ? "text-amber-600 dark:text-amber-400" :
-                      today.status === 'ALPA' ? "text-rose-600 dark:text-rose-400" :
-                      today.status === 'SAKIT' || today.status === 'IZIN' ? "text-blue-600 dark:text-blue-400" :
-                      "text-slate-700 dark:text-slate-300"
-                    )}>
-                      {statusLabel} {today.waktu_masuk ? `(${new Date(today.waktu_masuk).toLocaleTimeString('id-ID', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })} WIB)` : ''}
+                {/* Card 1: Kehadiran di Sekolah Hari Ini (Dilengkapi Anti False-Alarm Fase) */}
+                {(() => {
+                  const isBelumHadir = today.status === 'BELUM_HADIR';
+                  const isPklActive = Boolean(schoolPhase?.student_pkl?.is_active);
+                  const isOffSchool = Boolean(schoolPhase?.is_holiday || schoolPhase?.is_weekend);
+                  const isSuspendedNonKbm = Boolean(schoolPhase?.is_kbm_suspended);
+
+                  let cardStatusText = statusLabel;
+                  let cardStatusColor =
+                    today.status === 'HADIR' && !isTerlambat
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isTerlambat
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : today.status === 'ALPA'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : today.status === 'SAKIT' || today.status === 'IZIN'
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-slate-700 dark:text-slate-300';
+                  let cardSubText =
+                    today.status === 'HADIR'
+                      ? `Pintu Masuk Utama • ${isTerlambat ? 'Terlambat' : 'Tepat Waktu'}${
+                          today.waktu_pulang
+                            ? ` • Pulang ${new Date(today.waktu_pulang).toLocaleTimeString('id-ID', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })} WIB`
+                            : ''
+                        }`
+                      : isBelumHadir
+                      ? 'Belum ada catatan masuk sekolah hari ini'
+                      : 'Status tercatat untuk hari ini';
+
+                  if (isBelumHadir) {
+                    if (isPklActive) {
+                      cardStatusText = 'SEDANG PKL';
+                      cardStatusColor = 'text-indigo-600 dark:text-indigo-400';
+                      cardSubText = `Praktik kerja di ${schoolPhase?.student_pkl?.mitra_nama || 'Mitra Industri'}`;
+                    } else if (isOffSchool) {
+                      cardStatusText = 'LIBUR SEKOLAH';
+                      cardStatusColor = 'text-sky-600 dark:text-sky-400';
+                      cardSubText = 'Tidak ada jadwal masuk sekolah hari ini';
+                    } else if (isSuspendedNonKbm) {
+                      cardStatusText = 'NON-KBM';
+                      cardStatusColor = 'text-indigo-600 dark:text-indigo-400';
+                      cardSubText = schoolPhase?.title || 'Kegiatan non-KBM / pengolahan rapor';
+                    }
+                  }
+
+                  return (
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                          Kehadiran di Sekolah Hari Ini
+                        </span>
+                        <div className={cn('text-lg sm:text-xl font-black uppercase', cardStatusColor)}>
+                          {cardStatusText}{' '}
+                          {today.waktu_masuk
+                            ? `(${new Date(today.waktu_masuk).toLocaleTimeString('id-ID', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })} WIB)`
+                            : ''}
+                        </div>
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {cardSubText}
+                        </p>
+                      </div>
+                      <div
+                        className={cn(
+                          'w-10 h-10 rounded-2xl flex items-center justify-center shrink-0',
+                          today.status === 'HADIR'
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : today.status === 'ALPA'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : isBelumHadir && (isPklActive || isOffSchool || isSuspendedNonKbm)
+                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        )}
+                      >
+                        <CheckCircle2 size={20} />
+                      </div>
                     </div>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      {today.status === 'BELUM_HADIR'
-                        ? 'Belum ada catatan masuk sekolah hari ini'
-                        : today.status === 'HADIR'
-                        ? `Pintu Masuk Utama • ${isTerlambat ? 'Terlambat' : 'Tepat Waktu'}${today.waktu_pulang ? ` • Pulang ${new Date(today.waktu_pulang).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB` : ''}`
-                        : `Status tercatat untuk hari ini`}
-                    </p>
-                  </div>
-                  <div className={cn(
-                    "w-10 h-10 rounded-2xl flex items-center justify-center shrink-0",
-                    today.status === 'HADIR' ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" :
-                    today.status === 'ALPA' ? "bg-rose-500/15 text-rose-600 dark:text-rose-400" :
-                    "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-                  )}>
-                    <CheckCircle2 size={20} />
-                  </div>
-                </div>
+                  );
+                })()}
 
                 {/* Card 2: Poin Kedisiplinan Anak */}
                 <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
@@ -535,10 +609,24 @@ export default function ParentDashboard() {
                 ) : (dailyTracking?.kegiatan?.length || 0) === 0 && notifications.length === 0 ? (
                   <div className="py-8 text-center space-y-1.5">
                     <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
-                      Belum ada aktivitas sekolah untuk {student.nama_siswa} hari ini
+                      {schoolPhase?.is_holiday || schoolPhase?.is_weekend
+                        ? `Hari ini libur sekolah untuk ${student.nama_siswa}`
+                        : schoolPhase?.student_pkl?.is_active
+                        ? `${student.nama_siswa} sedang dalam jadwal PKL di ${
+                            schoolPhase.student_pkl.mitra_nama || 'Mitra Industri'
+                          }`
+                        : schoolPhase?.is_kbm_suspended
+                        ? `Tidak ada jadwal KBM reguler untuk ${student.nama_siswa} hari ini`
+                        : `Belum ada aktivitas sekolah untuk ${student.nama_siswa} hari ini`}
                     </p>
                     <p className="text-xs text-slate-400">
-                      Kabar akan muncul otomatis saat anak tiba di sekolah, mengikuti pelajaran, atau pulang.
+                      {schoolPhase?.is_holiday || schoolPhase?.is_weekend
+                        ? 'Tidak ada jadwal pembelajaran maupun kewajiban absensi di sekolah hari ini.'
+                        : schoolPhase?.student_pkl?.is_active
+                        ? 'Pemantauan berlangsung di tempat PKL bersama guru pembimbing dan instruktur industri.'
+                        : schoolPhase?.is_kbm_suspended
+                        ? 'Pembelajaran reguler sedang dijeda sesuai agenda sekolah; Anda dapat memantau e-Rapor atau rekap semester.'
+                        : 'Kabar akan muncul otomatis saat anak tiba di sekolah, mengikuti pelajaran, atau pulang.'}
                     </p>
                   </div>
                 ) : (

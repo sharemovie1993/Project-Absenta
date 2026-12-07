@@ -73,6 +73,13 @@ export async function parentAppRoutes(fastify: any) {
     handler: parentAppController.getDailyTracking.bind(parentAppController)
   });
 
+  // School Operational Phase + Student PKL & Active Rapor Publish Context
+  fastify.get('/siswa/:id/school-phase', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: parentAppController.getSchoolPhase.bind(parentAppController)
+  });
+
   // Report Absence (SAKIT/IZIN)
   fastify.post('/siswa/:id/lapor-absen', {
     config: { skipAuth: true },

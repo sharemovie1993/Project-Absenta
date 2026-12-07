@@ -184,6 +184,50 @@ export interface TrackingHarianResponse {
   session_presence?: Record<string, boolean>;
 }
 
+export interface ParentSchoolPhaseResponse {
+  date: string;
+  timezone?: string;
+  timezone_label?: string;
+  day_name: string;
+  formatted_date: string;
+  primary_phase:
+    | 'LIBUR_RESMI'
+    | 'RAMADHAN'
+    | 'PASCA_ASAS'
+    | 'PEKAN_P5'
+    | 'UKK'
+    | 'UJIAN_SEKOLAH'
+    | 'CLASSMEETING'
+    | 'MPLS'
+    | 'RAPAT_IHT'
+    | 'NON_KBM'
+    | 'KBM_BLOK'
+    | 'WEEKEND'
+    | 'NORMAL_KBM';
+  title: string;
+  subtitle: string;
+  date_range: { start: string; end: string } | null;
+  is_holiday: boolean;
+  is_weekend: boolean;
+  is_ramadhan: boolean;
+  is_kbm_suspended: boolean;
+  kaih_active: boolean;
+  kaih_label: string | null;
+  secondary_badges: string[];
+  student_pkl: {
+    is_active: boolean;
+    mitra_nama: string | null;
+    alamat_dudi: string | null;
+  };
+  active_rapor_status: {
+    tahun_pelajaran: string | null;
+    semester: string | null;
+    status: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED';
+    published_at: string | null;
+    hold_reason: string | null;
+  };
+}
+
 // --- API Functions ---
 
 // Generic API Response Wrapper
@@ -268,6 +312,13 @@ export const getStudentDailyTracking = async (siswaId: string, tanggal: string) 
   const { data } = await parentAxiosInstance.get<ApiResponse<TrackingHarianResponse>>(`/parent-app/siswa/${siswaId}/tracking-harian`, {
     params: { tanggal }
   });
+  return data.data;
+};
+
+export const getStudentSchoolPhase = async (siswaId: string) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentSchoolPhaseResponse>>(
+    `/parent-app/siswa/${siswaId}/school-phase`
+  );
   return data.data;
 };
 

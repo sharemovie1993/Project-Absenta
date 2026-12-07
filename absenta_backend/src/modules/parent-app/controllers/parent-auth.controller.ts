@@ -4,6 +4,7 @@ import { systemConfigService } from '../../system-config/services/system-config.
 import { gerbangService } from '@/modules/attendance/gerbang/services/gerbang.service';
 import { RaporService } from '../../rapor/services/rapor.service';
 import { P5Service } from '../../rapor/services/p5.service';
+import { SchoolPhaseService } from '../../tenant/services/school-phase.service';
 
 export class ParentAppController {
   private async isFeatureEnabled(tenantId: string, action: string): Promise<boolean> {
@@ -767,6 +768,76 @@ export class ParentAppController {
       return reply.send({
         success: true,
         data: result,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  // GET /siswa/:id/school-phase
+  async getSchoolPhase(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      const { id: siswaId } = request.params;
+
+      const isLinked = parent.OrangTuaSiswa?.some(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!isLinked) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const tenantId = parent.tenant_id;
+      const [phase, activePkl, activeTp, activeSem] = await Promise.all([
+        SchoolPhaseService.getActivePhase(tenantId),
+        prisma.siswaPkl.findFirst({
+          where: {
+            tenant_id: tenantId,
+            siswa_id: String(siswaId),
+            status: 'AKTIF',
+          },
+          include: {
+            Mitra: { select: { nama: true, alamat: true } },
+          },
+          orderBy: { tanggal_mulai: 'desc' },
+        }),
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, tahun: true },
+        }),
+        prisma.semester.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, nama_semester: true },
+        }),
+      ]);
+
+      let raporGate: Awaited<ReturnType<typeof RaporService.resolveStudentParentPublishStatus>> | null = null;
+      if (activeTp && activeSem) {
+        raporGate = await RaporService.resolveStudentParentPublishStatus(tenantId, {
+          siswa_id: String(siswaId),
+          tahun_pelajaran_id: activeTp.id,
+          semester_id: activeSem.id,
+        }).catch(() => null);
+      }
+
+      return reply.send({
+        success: true,
+        data: {
+          ...phase,
+          student_pkl: {
+            is_active: Boolean(activePkl),
+            mitra_nama: activePkl?.Mitra?.nama || null,
+            alamat_dudi: activePkl?.Mitra?.alamat || activePkl?.alamat_dudi || null,
+          },
+          active_rapor_status: {
+            tahun_pelajaran: activeTp?.tahun || null,
+            semester: activeSem?.nama_semester || null,
+            status: raporGate?.status || 'UNPUBLISHED',
+            published_at: raporGate?.config?.published_at || null,
+            hold_reason: raporGate?.hold_reason || null,
+          },
+        },
       });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });
