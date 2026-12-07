@@ -55,6 +55,18 @@ export default async function academicPlenoRoutes(fastify: any) {
     academicPlenoController.updateSession.bind(academicPlenoController)
   );
 
+  // Delete session (non-finalized only)
+  fastify.delete(
+    '/sessions/:id',
+    {
+      preHandler: [
+        requireCapability('academic.pleno.manage'),
+        determineDataScope(),
+      ],
+    },
+    academicPlenoController.deleteSession.bind(academicPlenoController)
+  );
+
   // Start session
   fastify.post(
     '/sessions/:id/start',

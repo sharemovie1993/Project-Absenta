@@ -28,11 +28,14 @@ import {
   Layers,
   ArrowRight,
   ArrowLeft,
+  Trash2,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import {
   listPlenoSessions,
   createPlenoSession,
+  deletePlenoSession,
   getPlenoSessionDetail,
   startPlenoSession,
   pausePlenoSession,
@@ -256,9 +259,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   const refreshTabData = useCallback(async (sessionId: string) => {
     if (!sessionId) return;
     try {
-      if (activeTab === 'navigator') {
-        await fetchRombels(sessionId);
-      } else if (activeTab === 'attendance') {
+      if (activeTab === 'attendance') {
         const attRes = await listPlenoAttendance(sessionId);
         if (attRes?.data) setAttendances(attRes.data);
       } else if (activeTab === 'minutes') {
@@ -268,15 +269,24 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     } catch (err) {
       console.error('Gagal memuat data tab:', err);
     }
-  }, [activeTab, fetchRombels]);
+  }, [activeTab]);
 
+  // Fetch header detail & rombels only when the active session changes (prevents tab-switch double fetch)
   useEffect(() => {
-    if (selectedSessionId) {
-      fetchSessionDetail(selectedSessionId);
-      fetchRombels(selectedSessionId);
-      refreshTabData(selectedSessionId);
+    if (!selectedSessionId) return;
+    void Promise.all([
+      fetchSessionDetail(selectedSessionId),
+      fetchRombels(selectedSessionId),
+    ]);
+  }, [selectedSessionId, fetchSessionDetail, fetchRombels]);
+
+  // Fetch lazy tab-specific lists when opening Attendance or Minutes tabs
+  useEffect(() => {
+    if (!selectedSessionId) return;
+    if (activeTab === 'attendance' || activeTab === 'minutes') {
+      void refreshTabData(selectedSessionId);
     }
-  }, [selectedSessionId, activeTab, fetchSessionDetail, fetchRombels, refreshTabData]);
+  }, [selectedSessionId, activeTab, refreshTabData]);
 
   // 5. Fetch Rombel Candidates when selected rombel changes
   const fetchCandidates = useCallback(async (sessionId: string, rombelId: string) => {
@@ -530,6 +540,37 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       }
     } catch (err: any) {
       alert(err.message || 'Gagal membuat sesi sidang pleno');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleDeleteSession = async () => {
+    if (!selectedSessionId || !sessionDetail || readOnly) return;
+    if (sessionDetail.status === 'FINALIZED') {
+      toast.error('Sesi sidang pleno yang sudah difinalisasi tidak dapat dihapus.');
+      return;
+    }
+
+    const ok = window.confirm(
+      `Hapus sesi sidang pleno "${sessionDetail.title}"?\n\nSeluruh data presensi dewan guru, hasil triase rombel, putusan draf, dan risalah pada sesi ini akan dihapus permanen.`
+    );
+    if (!ok) return;
+
+    try {
+      setActionLoading(true);
+      await deletePlenoSession(selectedSessionId);
+      setSelectedSessionId(null);
+      setSessionDetail(null);
+      setRombels([]);
+      setSelectedRombelId(null);
+      setCandidates([]);
+      setAttendances([]);
+      setMinutes([]);
+      toast.success('Sesi sidang pleno berhasil dihapus');
+      await fetchSessions();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghapus sesi sidang pleno');
     } finally {
       setActionLoading(false);
     }
@@ -879,6 +920,17 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Finalisasi BAP
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDeleteSession}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                  title="Hapus Sesi Sidang Pleno"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Hapus
                 </button>
               </>
             )}

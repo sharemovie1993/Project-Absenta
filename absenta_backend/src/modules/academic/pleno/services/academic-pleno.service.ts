@@ -44,102 +44,109 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 2. Create Session
+   * 2. Create Session (Batched & Transactional)
    */
   async createSession(tenant_id: string, data: CreateSessionDTO) {
-    // 1. Fetch only teachers and administrators (exclude regular students!)
-    const teachers = await prisma.user.findMany({
-      where: {
-        tenant_id,
-        status: 'ACTIVE',
-        Role: { name: { in: ['GURU', 'ADMIN', 'SUPERADMIN'] } },
-      },
-      select: {
-        id: true,
-        full_name: true,
-        Role: { select: { name: true } },
-      },
-    });
+    // 1. Pre-fetch teachers, walikelas mapping, and active classes in parallel
+    const [teachers, walikelasAssignments, activeClasses] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          tenant_id,
+          status: 'ACTIVE',
+          Role: { name: { in: ['GURU', 'ADMIN', 'SUPERADMIN'] } },
+        },
+        select: {
+          id: true,
+          full_name: true,
+          Role: { select: { name: true } },
+        },
+      }),
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id,
+          is_active: true,
+          Position: { code: 'WALIKELAS' },
+          kelas_id: { not: null },
+        },
+        select: {
+          kelas_id: true,
+          user_id: true,
+        },
+      }),
+      prisma.kelas.findMany({
+        where: { tenant_id, is_active: true },
+        select: { id: true },
+        orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
+      }),
+    ]);
 
     const eligibleVoters = teachers.length > 0 ? teachers.length : 10;
-    const quorumTarget = data.quorum_target && data.quorum_target > 0
-      ? data.quorum_target
-      : Math.ceil((eligibleVoters * 2) / 3);
-
-    // 2. Create session
-    const session = await prisma.academicPlenoSession.create({
-      data: {
-        tenant_id,
-        tahun_pelajaran_id: data.tahun_pelajaran_id,
-        semester_id: data.semester_id,
-        title: data.title,
-        date: new Date(data.date),
-        start_time: data.start_time,
-        end_time: data.end_time,
-        location: data.location,
-        description: data.description,
-        total_eligible_voters: eligibleVoters,
-        quorum_target: quorumTarget,
-        leader_user_id: data.leader_user_id,
-        secretary_user_id: data.secretary_user_id,
-        status: AcademicPlenoStatus.DRAFT,
-      },
-    });
-
-    // 3. Pre-fetch Wali Kelas mapping from OrganizationalAssignment
-    const walikelasAssignments = await prisma.organizationalAssignment.findMany({
-      where: {
-        tenant_id,
-        is_active: true,
-        Position: { code: 'WALIKELAS' },
-        kelas_id: { not: null },
-      },
-      select: {
-        kelas_id: true,
-        user_id: true,
-      },
-    });
+    const quorumTarget =
+      data.quorum_target && data.quorum_target > 0
+        ? data.quorum_target
+        : Math.ceil((eligibleVoters * 2) / 3);
 
     const walikelasMap = new Map<string, string>();
     for (const a of walikelasAssignments) {
       if (a.kelas_id) walikelasMap.set(a.kelas_id, a.user_id);
     }
 
-    // 4. Auto-populate Rombels for active Kelas in tenant
-    const activeClasses = await prisma.kelas.findMany({
-      where: { tenant_id, is_active: true },
-      orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
+    // 2. Create session + bulk populate rombels & attendance atomically
+    const session = await prisma.$transaction(async (tx) => {
+      const created = await tx.academicPlenoSession.create({
+        data: {
+          tenant_id,
+          tahun_pelajaran_id: data.tahun_pelajaran_id,
+          semester_id: data.semester_id,
+          title: data.title,
+          date: new Date(data.date),
+          start_time: data.start_time,
+          end_time: data.end_time,
+          location: data.location,
+          description: data.description,
+          total_eligible_voters: eligibleVoters,
+          quorum_target: quorumTarget,
+          leader_user_id: data.leader_user_id,
+          secretary_user_id: data.secretary_user_id,
+          status: AcademicPlenoStatus.DRAFT,
+        },
+      });
+
+      if (activeClasses.length > 0) {
+        await tx.academicPlenoRombel.createMany({
+          data: activeClasses.map((cls) => ({
+            session_id: created.id,
+            kelas_id: cls.id,
+            wali_kelas_user_id: walikelasMap.get(cls.id) || undefined,
+            status: 'PENDING',
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      if (teachers.length > 0) {
+        await tx.academicPlenoAttendance.createMany({
+          data: teachers.map((t) => {
+            let role = 'GURU_MAPEL';
+            if (t.id === data.leader_user_id) role = 'PIMPINAN_SIDANG';
+            else if (t.id === data.secretary_user_id) role = 'NOTULIS';
+            else if (t.Role?.name === 'ADMIN') role = 'ADMIN_SEKOLAH';
+
+            return {
+              session_id: created.id,
+              user_id: t.id,
+              role_in_meeting: role,
+              is_present: false,
+            };
+          }),
+          skipDuplicates: true,
+        });
+      }
+
+      return created;
     });
 
-    for (const cls of activeClasses) {
-      await prisma.academicPlenoRombel.create({
-        data: {
-          session_id: session.id,
-          kelas_id: cls.id,
-          wali_kelas_user_id: walikelasMap.get(cls.id) || undefined,
-          status: 'PENDING',
-        },
-      });
-    }
-
-    // 5. Auto-populate attendance list exclusively with teachers and administrators
-    for (const t of teachers) {
-      let role = 'GURU_MAPEL';
-      if (t.id === data.leader_user_id) role = 'PIMPINAN_SIDANG';
-      else if (t.id === data.secretary_user_id) role = 'NOTULIS';
-      else if (t.Role?.name === 'ADMIN') role = 'ADMIN_SEKOLAH';
-
-      await prisma.academicPlenoAttendance.create({
-        data: {
-          session_id: session.id,
-          user_id: t.id,
-          role_in_meeting: role,
-          is_present: false,
-        },
-      });
-    }
-
-    // 6. Automatically compute initial triage across all rombels!
+    // 3. Automatically compute initial triage across all rombels (batched)
     try {
       await this.calculateTriage(tenant_id, session.id);
     } catch (e: any) {
@@ -150,36 +157,18 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 3. Get Session Detail
+   * 3. Get Session Detail (Lightweight Read)
    */
   async getSessionDetail(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
       include: {
-        TahunPelajaran: true,
-        Semester: true,
-        attendances: {
-          include: {
-            User: {
-              select: {
-                id: true,
-                full_name: true,
-                email: true,
-                Role: { select: { name: true } },
-                Guru: { select: { nip: true } },
-              },
-            },
-          },
-          orderBy: { role_in_meeting: 'asc' },
-        },
-        rombels: {
-          include: {
-            Kelas: true,
-          },
-          orderBy: { Kelas: { nama_kelas: 'asc' } },
-        },
+        TahunPelajaran: { select: { id: true, tahun: true } },
+        Semester: { select: { id: true, nama_semester: true } },
         _count: {
           select: {
+            attendances: true,
+            rombels: true,
             decisions: true,
             minutes: true,
           },
@@ -191,43 +180,42 @@ export class AcademicPlenoService {
       throw new Error('Sesi sidang pleno tidak ditemukan');
     }
 
-    const presentCount = session.attendances.filter((a: any) => a.is_present).length;
+    const [presentCount, leaderUser, secretaryUser, decisionsCount, triageSummary] = await Promise.all([
+      prisma.academicPlenoAttendance.count({
+        where: { session_id: sessionId, is_present: true },
+      }),
+      session.leader_user_id
+        ? prisma.user.findUnique({
+            where: { id: session.leader_user_id },
+            select: { id: true, full_name: true, Guru: { select: { nip: true } } },
+          })
+        : Promise.resolve(null),
+      session.secretary_user_id
+        ? prisma.user.findUnique({
+            where: { id: session.secretary_user_id },
+            select: { id: true, full_name: true, Guru: { select: { nip: true } } },
+          })
+        : Promise.resolve(null),
+      prisma.academicPlenoDecision.groupBy({
+        by: ['keputusan_akhir'],
+        where: { session_id: sessionId },
+        _count: true,
+      }),
+      prisma.academicPlenoDecision.groupBy({
+        by: ['triage_zone'],
+        where: { session_id: sessionId },
+        _count: true,
+      }),
+    ]);
+
+    const leader = leaderUser
+      ? { id: leaderUser.id, nama_lengkap: leaderUser.full_name, nip: leaderUser.Guru?.nip }
+      : null;
+    const secretary = secretaryUser
+      ? { id: secretaryUser.id, nama_lengkap: secretaryUser.full_name, nip: secretaryUser.Guru?.nip }
+      : null;
+
     const isQuorumReached = presentCount >= session.quorum_target;
-
-    // Leader & Secretary info
-    let leader = null;
-    let secretary = null;
-    if (session.leader_user_id) {
-      const u = await prisma.user.findUnique({
-        where: { id: session.leader_user_id },
-        select: { id: true, full_name: true, Guru: { select: { nip: true } } },
-      });
-      if (u) {
-        leader = { id: u.id, nama_lengkap: u.full_name, nip: u.Guru?.nip };
-      }
-    }
-    if (session.secretary_user_id) {
-      const u = await prisma.user.findUnique({
-        where: { id: session.secretary_user_id },
-        select: { id: true, full_name: true, Guru: { select: { nip: true } } },
-      });
-      if (u) {
-        secretary = { id: u.id, nama_lengkap: u.full_name, nip: u.Guru?.nip };
-      }
-    }
-
-    // Overall summary of decisions
-    const decisionsCount = await prisma.academicPlenoDecision.groupBy({
-      by: ['keputusan_akhir'],
-      where: { session_id: sessionId },
-      _count: true,
-    });
-
-    const triageSummary = await prisma.academicPlenoDecision.groupBy({
-      by: ['triage_zone'],
-      where: { session_id: sessionId },
-      _count: true,
-    });
 
     return {
       ...session,
@@ -270,6 +258,34 @@ export class AcademicPlenoService {
     });
 
     return updated;
+  }
+
+  /**
+   * 4B. Delete Session (Non-Finalized Only, Cascading Cleanup)
+   */
+  async deleteSession(tenant_id: string, sessionId: string) {
+    const session = await prisma.academicPlenoSession.findFirst({
+      where: { id: sessionId, tenant_id },
+      select: { id: true, title: true, status: true },
+    });
+
+    if (!session) {
+      const err: any = new Error('Sesi sidang pleno tidak ditemukan');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    if (session.status === AcademicPlenoStatus.FINALIZED) {
+      const err: any = new Error('Sesi sidang pleno yang sudah difinalisasi (BAP resmi) tidak dapat dihapus.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    await prisma.academicPlenoSession.delete({
+      where: { id: sessionId },
+    });
+
+    return { deleted: true, id: sessionId, title: session.title };
   }
 
   /**
@@ -434,6 +450,7 @@ export class AcademicPlenoService {
   async bulkInviteAttendance(tenant_id: string, sessionId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true },
     });
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
 
@@ -446,73 +463,64 @@ export class AcademicPlenoService {
       select: { id: true },
     });
 
-    let added = 0;
-    for (const u of teachers) {
-      const exists = await prisma.academicPlenoAttendance.findUnique({
-        where: {
-          session_id_user_id: {
-            session_id: sessionId,
-            user_id: u.id,
-          },
-        },
-      });
-
-      if (!exists) {
-        await prisma.academicPlenoAttendance.create({
-          data: {
-            session_id: sessionId,
-            user_id: u.id,
-            role_in_meeting: 'GURU_MAPEL',
-            is_present: false,
-          },
-        });
-        added++;
-      }
+    if (teachers.length === 0) {
+      return { total_teachers: 0, added: 0 };
     }
 
-    return { total_teachers: teachers.length, added };
+    const result = await prisma.academicPlenoAttendance.createMany({
+      data: teachers.map((u) => ({
+        session_id: sessionId,
+        user_id: u.id,
+        role_in_meeting: 'GURU_MAPEL',
+        is_present: false,
+      })),
+      skipDuplicates: true,
+    });
+
+    return { total_teachers: teachers.length, added: result.count };
   }
 
   /**
-   * 9. List Rombels
+   * 9. List Rombels (No N+1 fallback)
    */
   async listRombels(tenant_id: string, sessionId: string) {
-    const session = await prisma.academicPlenoSession.findFirst({
-      where: { id: sessionId, tenant_id },
-    });
-    if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
-
-    const rombels = await prisma.academicPlenoRombel.findMany({
-      where: { session_id: sessionId },
-      include: {
-        Kelas: {
-          select: {
-            id: true,
-            nama_kelas: true,
-            tingkat: true,
+    const [session, rombels, assignments] = await Promise.all([
+      prisma.academicPlenoSession.findFirst({
+        where: { id: sessionId, tenant_id },
+        select: { id: true },
+      }),
+      prisma.academicPlenoRombel.findMany({
+        where: { session_id: sessionId },
+        include: {
+          Kelas: {
+            select: {
+              id: true,
+              nama_kelas: true,
+              tingkat: true,
+            },
           },
         },
-      },
-      orderBy: [
-        { Kelas: { tingkat: 'asc' } },
-        { Kelas: { nama_kelas: 'asc' } },
-      ],
-    });
-
-    // Populate wali kelas from OrganizationalAssignment
-    const assignments = await prisma.organizationalAssignment.findMany({
-      where: {
-        tenant_id,
-        is_active: true,
-        Position: { code: 'WALIKELAS' },
-        kelas_id: { not: null },
-      },
-      include: {
-        User: {
-          select: { id: true, full_name: true, Guru: { select: { nip: true } } },
+        orderBy: [
+          { Kelas: { tingkat: 'asc' } },
+          { Kelas: { nama_kelas: 'asc' } },
+        ],
+      }),
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id,
+          is_active: true,
+          Position: { code: 'WALIKELAS' },
+          kelas_id: { not: null },
         },
-      },
-    });
+        include: {
+          User: {
+            select: { id: true, full_name: true, Guru: { select: { nip: true } } },
+          },
+        },
+      }),
+    ]);
+
+    if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
 
     const walikelasMap = new Map<string, { id: string; nama_lengkap: string; nip?: string | null }>();
     for (const a of assignments) {
@@ -525,34 +533,43 @@ export class AcademicPlenoService {
       }
     }
 
-    const enrichedRombels = await Promise.all(
-      rombels.map(async (r: any) => {
-        let waliKelas = walikelasMap.get(r.kelas_id) || null;
-        if (!waliKelas && r.wali_kelas_user_id) {
-          const u = await prisma.user.findUnique({
-            where: { id: r.wali_kelas_user_id },
-            select: { id: true, full_name: true, Guru: { select: { nip: true } } },
-          });
-          if (u) {
-            waliKelas = { id: u.id, nama_lengkap: u.full_name, nip: u.Guru?.nip };
-          }
-        }
-        return {
-          ...r,
-          wali_kelas: waliKelas,
-        };
-      })
+    const missingWaliUserIds = Array.from(
+      new Set(
+        rombels
+          .filter((r) => !walikelasMap.has(r.kelas_id) && r.wali_kelas_user_id)
+          .map((r) => r.wali_kelas_user_id!)
+      )
     );
 
-    return enrichedRombels;
+    const fallbackUserMap = new Map<string, { id: string; nama_lengkap: string; nip?: string | null }>();
+    if (missingWaliUserIds.length > 0) {
+      const users = await prisma.user.findMany({
+        where: { id: { in: missingWaliUserIds } },
+        select: { id: true, full_name: true, Guru: { select: { nip: true } } },
+      });
+      for (const u of users) {
+        fallbackUserMap.set(u.id, { id: u.id, nama_lengkap: u.full_name, nip: u.Guru?.nip || null });
+      }
+    }
+
+    return rombels.map((r: any) => {
+      const waliKelas =
+        walikelasMap.get(r.kelas_id) ||
+        (r.wali_kelas_user_id ? fallbackUserMap.get(r.wali_kelas_user_id) || null : null);
+      return {
+        ...r,
+        wali_kelas: waliKelas,
+      };
+    });
   }
 
   /**
-   * 10. Smart Auto-Triage Engine
+   * 10. Smart Auto-Triage Engine (Batched Bulk Query + Period Scoped)
    */
   async calculateTriage(tenant_id: string, sessionId: string, rombelId?: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true, tahun_pelajaran_id: true, semester_id: true },
     });
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
 
@@ -564,118 +581,204 @@ export class AcademicPlenoService {
       include: { Kelas: true },
     });
 
-    const triageResults: any[] = [];
+    if (rombels.length === 0) return [];
+
+    const kelasIds = Array.from(new Set(rombels.map((r) => r.kelas_id)));
+    const students = await prisma.siswa.findMany({
+      where: {
+        tenant_id,
+        kelas_id: { in: kelasIds },
+        status: 'AKTIF',
+      },
+      select: {
+        id: true,
+        kelas_id: true,
+      },
+    });
+
+    const studentsByKelas = new Map<string, string[]>();
+    const allStudentIds: string[] = [];
+    for (const s of students) {
+      allStudentIds.push(s.id);
+      if (s.kelas_id) {
+        const arr = studentsByKelas.get(s.kelas_id) || [];
+        arr.push(s.id);
+        studentsByKelas.set(s.kelas_id, arr);
+      }
+    }
+
+    const kktp = 75;
+    const belowKktpMap = new Map<string, number>();
+    const attendanceMap = new Map<string, { total: number; hadir: number; alpa: number }>();
+    const poinMap = new Map<string, number>();
+    const bkMap = new Map<string, number>();
+    const existingDecisionIdMap = new Map<string, string>();
+
+    if (allStudentIds.length > 0) {
+      const [nilaiRows, absenGrouped, pelanggaranGrouped, bkGrouped, existingDecisions] = await Promise.all([
+        prisma.nilaiSiswa.findMany({
+          where: {
+            tenant_id,
+            siswa_id: { in: allStudentIds },
+            tahun_pelajaran_id: session.tahun_pelajaran_id,
+            semester_id: session.semester_id,
+          },
+          select: {
+            siswa_id: true,
+            nilai_rapor_final: true,
+            nilai_akhir_sumatif: true,
+            nilai: true,
+          },
+        }),
+        prisma.absenSiswa.groupBy({
+          by: ['siswa_id', 'status'],
+          where: {
+            tenant_id,
+            siswa_id: { in: allStudentIds },
+            SesiAbsensi: {
+              tahun_pelajaran_id: session.tahun_pelajaran_id,
+              semester_id: session.semester_id,
+            },
+          },
+          _count: { _all: true },
+        }),
+        prisma.pelanggaranSiswa.groupBy({
+          by: ['siswa_id'],
+          where: {
+            tenant_id,
+            siswa_id: { in: allStudentIds },
+            OR: [
+              { tahun_pelajaran_id: session.tahun_pelajaran_id },
+              {
+                tahun_pelajaran_id: null,
+                SiswaAkademik: { tahun_pelajaran_id: session.tahun_pelajaran_id },
+              },
+            ],
+          },
+          _sum: { poin: true },
+        }),
+        prisma.konselingSiswa.groupBy({
+          by: ['siswa_id'],
+          where: {
+            tenant_id,
+            siswa_id: { in: allStudentIds },
+            status: 'PROSES',
+            deleted_at: null,
+          },
+          _count: { _all: true },
+        }),
+        prisma.academicPlenoDecision.findMany({
+          where: {
+            session_id: sessionId,
+            siswa_id: { in: allStudentIds },
+          },
+          select: { id: true, siswa_id: true },
+        }),
+      ]);
+
+      for (const n of nilaiRows) {
+        const finalScore = n.nilai_rapor_final ?? n.nilai_akhir_sumatif ?? n.nilai ?? 0;
+        if (finalScore < kktp) {
+          belowKktpMap.set(n.siswa_id, (belowKktpMap.get(n.siswa_id) || 0) + 1);
+        }
+      }
+
+      for (const row of absenGrouped) {
+        if (!row.siswa_id) continue;
+        const cnt = Number(row._count?._all || 0);
+        const curr = attendanceMap.get(row.siswa_id) || { total: 0, hadir: 0, alpa: 0 };
+        curr.total += cnt;
+        const st = String(row.status || '').toUpperCase();
+        if (st === 'HADIR' || st === 'TERLAMBAT') curr.hadir += cnt;
+        else if (st === 'ALPA' || st === 'A' || st === 'ALPHA') curr.alpa += cnt;
+        attendanceMap.set(row.siswa_id, curr);
+      }
+
+      for (const p of pelanggaranGrouped) {
+        poinMap.set(p.siswa_id, Number(p._sum?.poin || 0));
+      }
+
+      for (const b of bkGrouped) {
+        bkMap.set(b.siswa_id, Number(b._count?._all || 0));
+      }
+
+      for (const d of existingDecisions) {
+        existingDecisionIdMap.set(d.siswa_id, d.id);
+      }
+    }
+
+    const toCreate: Array<{
+      session_id: string;
+      rombel_id: string;
+      siswa_id: string;
+      triage_zone: PlenoTriageZone;
+      triage_reasons: string;
+      rekomendasi_awal: PlenoDecisionType;
+      keputusan_akhir: PlenoDecisionType;
+      alasan_keputusan: string;
+    }> = [];
+
+    const toUpdate: Array<{
+      id: string;
+      data: {
+        rombel_id: string;
+        triage_zone: PlenoTriageZone;
+        triage_reasons: string;
+        rekomendasi_awal: PlenoDecisionType;
+      };
+    }> = [];
+
+    const rombelUpdates: Array<{
+      id: string;
+      total_students: number;
+      green_count: number;
+      yellow_count: number;
+      red_count: number;
+    }> = [];
 
     for (const r of rombels) {
-      // Find students in this class
-      const studentsInClass = await prisma.siswa.findMany({
-        where: {
-          tenant_id,
-          kelas_id: r.kelas_id,
-          status: 'AKTIF',
-        },
-        select: {
-          id: true,
-          nis: true,
-          nama_siswa: true,
-          jenis_kelamin: true,
-        },
-      });
-
+      const classStudentIds = studentsByKelas.get(r.kelas_id) || [];
       let greenCount = 0;
       let yellowCount = 0;
       let redCount = 0;
 
-      for (const s of studentsInClass) {
+      for (const siswaId of classStudentIds) {
         const reasons: string[] = [];
         let zone: PlenoTriageZone = PlenoTriageZone.GREEN;
         let recommendation: PlenoDecisionType = PlenoDecisionType.NAIK;
 
-        // A. Cek Nilai Akademik
-        const nilaiList = await prisma.nilaiSiswa.findMany({
-          where: {
-            tenant_id,
-            siswa_id: s.id,
-            tahun_pelajaran_id: session.tahun_pelajaran_id,
-            semester_id: session.semester_id,
-          },
-        });
-
-        const kktp = 75; // Default standar ketuntasan KKTP
-        let belowKktpCount = 0;
-        for (const n of nilaiList) {
-          const finalScore = n.nilai_rapor_final ?? n.nilai_akhir_sumatif ?? n.nilai ?? 0;
-          if (finalScore < kktp) {
-            belowKktpCount++;
-          }
-        }
-
+        const belowKktpCount = belowKktpMap.get(siswaId) || 0;
         if (belowKktpCount >= 3) {
           reasons.push(`${belowKktpCount} mata pelajaran di bawah KKTP (${kktp})`);
         } else if (belowKktpCount > 0) {
           reasons.push(`${belowKktpCount} mata pelajaran belum tuntas KKTP`);
         }
 
-        // B. Cek Kehadiran (Absensi)
-        const attendanceLogs = await prisma.absenSiswa.findMany({
-          where: {
-            tenant_id,
-            siswa_id: s.id,
-          },
-          select: { status: true },
-        });
+        const att = attendanceMap.get(siswaId) || { total: 0, hadir: 0, alpa: 0 };
+        const alpaPercent = att.total > 0 ? (att.alpa / att.total) * 100 : 0;
+        const presencePercent = att.total > 0 ? (att.hadir / att.total) * 100 : 100;
 
-        const totalDays = attendanceLogs.length;
-        let hadir = 0;
-        let alpa = 0;
-
-        for (const a of attendanceLogs) {
-          const st = (a.status || '').toUpperCase();
-          if (st === 'HADIR') hadir++;
-          else if (st === 'ALPA' || st === 'A') alpa++;
-        }
-
-        const alpaPercent = totalDays > 0 ? (alpa / totalDays) * 100 : 0;
-        const presencePercent = totalDays > 0 ? (hadir / totalDays) * 100 : 100;
-
-        const isHanging = alpaPercent >= 40 || alpa >= 25;
+        const isHanging = alpaPercent >= 40 || att.alpa >= 25;
         if (isHanging) {
-          reasons.push(`⚠️ Indikasi Status Menggantung (Alpa ${alpa} hari / ${alpaPercent.toFixed(1)}% - Verifikasi Mutasi/DO)`);
-        } else if (alpaPercent > 15 || alpa >= 10) {
-          reasons.push(`Alpa tinggi: ${alpa} hari (${alpaPercent.toFixed(1)}%)`);
+          reasons.push(`⚠️ Indikasi Status Menggantung (Alpa ${att.alpa} hari / ${alpaPercent.toFixed(1)}% - Verifikasi Mutasi/DO)`);
+        } else if (alpaPercent > 15 || att.alpa >= 10) {
+          reasons.push(`Alpa tinggi: ${att.alpa} hari (${alpaPercent.toFixed(1)}%)`);
         } else if (presencePercent < 80) {
           reasons.push(`Kehadiran di bawah 80% (${presencePercent.toFixed(1)}%)`);
         }
 
-        // C. Cek Pelanggaran Kesiswaan
-        const violations = await prisma.pelanggaranSiswa.findMany({
-          where: {
-            tenant_id,
-            siswa_id: s.id,
-          },
-          select: { poin: true, jenis_pelanggaran: true },
-        });
-
-        const totalPoin = violations.reduce((acc: number, v: any) => acc + (v.poin || 0), 0);
+        const totalPoin = poinMap.get(siswaId) || 0;
         if (totalPoin >= 50) {
           reasons.push(`Akumulasi poin pelanggaran berat: ${totalPoin} poin`);
         } else if (totalPoin >= 20) {
           reasons.push(`Akumulasi poin pelanggaran sedang: ${totalPoin} poin`);
         }
 
-        // D. Cek Kasus BK
-        const bkCases = await prisma.konselingSiswa.count({
-          where: {
-            tenant_id,
-            siswa_id: s.id,
-            status: 'PROSES',
-          },
-        });
+        const bkCases = bkMap.get(siswaId) || 0;
         if (bkCases > 0) {
           reasons.push(`${bkCases} kasus konseling BK masih aktif`);
         }
 
-        // Evaluate Triage Zone & Recommendation
         if (alpaPercent > 15 || totalPoin >= 50 || belowKktpCount >= 3) {
           zone = PlenoTriageZone.RED;
           recommendation = PlenoDecisionType.TINGGAL_KELAS;
@@ -690,47 +793,75 @@ export class AcademicPlenoService {
           greenCount++;
         }
 
-        // Upsert decision record
-        await prisma.academicPlenoDecision.upsert({
-          where: {
-            session_id_siswa_id: {
-              session_id: sessionId,
-              siswa_id: s.id,
+        const triageReasonsText = reasons.join('; ');
+        const existingId = existingDecisionIdMap.get(siswaId);
+        if (existingId) {
+          toUpdate.push({
+            id: existingId,
+            data: {
+              rombel_id: r.id,
+              triage_zone: zone,
+              triage_reasons: triageReasonsText,
+              rekomendasi_awal: recommendation,
             },
-          },
-          update: {
-            rombel_id: r.id,
-            triage_zone: zone,
-            triage_reasons: reasons.join('; '),
-            rekomendasi_awal: recommendation,
-          },
-          create: {
+          });
+        } else {
+          toCreate.push({
             session_id: sessionId,
             rombel_id: r.id,
-            siswa_id: s.id,
+            siswa_id: siswaId,
             triage_zone: zone,
-            triage_reasons: reasons.join('; '),
+            triage_reasons: triageReasonsText,
             rekomendasi_awal: recommendation,
             keputusan_akhir: recommendation,
-            alasan_keputusan: reasons.length > 0 ? reasons.join('; ') : 'Memenuhi seluruh kriteria ketuntasan',
-          },
-        });
+            alasan_keputusan: reasons.length > 0 ? triageReasonsText : 'Memenuhi seluruh kriteria ketuntasan',
+          });
+        }
       }
 
-      // Update Rombel stats
-      const updatedRombel = await prisma.academicPlenoRombel.update({
-        where: { id: r.id },
-        data: {
-          total_students: studentsInClass.length,
-          green_count: greenCount,
-          yellow_count: yellowCount,
-          red_count: redCount,
-          status: 'TRIAGED',
-        },
+      rombelUpdates.push({
+        id: r.id,
+        total_students: classStudentIds.length,
+        green_count: greenCount,
+        yellow_count: yellowCount,
+        red_count: redCount,
       });
-
-      triageResults.push(updatedRombel);
     }
+
+    if (toCreate.length > 0) {
+      await prisma.academicPlenoDecision.createMany({
+        data: toCreate,
+        skipDuplicates: true,
+      });
+    }
+
+    const CHUNK_SIZE = 100;
+    for (let i = 0; i < toUpdate.length; i += CHUNK_SIZE) {
+      const chunk = toUpdate.slice(i, i + CHUNK_SIZE);
+      await prisma.$transaction(
+        chunk.map((item) =>
+          prisma.academicPlenoDecision.update({
+            where: { id: item.id },
+            data: item.data,
+          })
+        )
+      );
+    }
+
+    const triageResults = await prisma.$transaction(
+      rombelUpdates.map((ru) =>
+        prisma.academicPlenoRombel.update({
+          where: { id: ru.id },
+          data: {
+            total_students: ru.total_students,
+            green_count: ru.green_count,
+            yellow_count: ru.yellow_count,
+            red_count: ru.red_count,
+            status: 'TRIAGED',
+          },
+        })
+      )
+    );
 
     return triageResults;
   }
@@ -770,8 +901,8 @@ export class AcademicPlenoService {
       ],
     });
 
-    // Auto-calculate on-the-fly if empty!
-    if (decisions.length === 0) {
+    // Auto-calculate only if rombel is still PENDING (avoids write side-effect on 0-student classes)
+    if (decisions.length === 0 && rombel.status === 'PENDING') {
       const tid = rombel.Session?.tenant_id || tenant_id;
       await this.calculateTriage(tid, sessionId, rombelId);
       decisions = await prisma.academicPlenoDecision.findMany({
@@ -851,34 +982,92 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 13. Student Dossier 360°
+   * 13. Student Dossier 360° (Parallel 9-Query Execution)
    */
   async getStudentDossier(tenant_id: string, sessionId: string, siswaId: string): Promise<StudentDossier360> {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
+      select: { id: true, tahun_pelajaran_id: true, semester_id: true },
     });
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
 
-    const siswa = await prisma.siswa.findFirst({
-      where: { id: siswaId, tenant_id },
-      include: { Kelas: true },
-    });
+    const [
+      siswa,
+      decision,
+      nilaiList,
+      ekskulList,
+      absenGrouped,
+      violations,
+      prestasiList,
+      bkKonseling,
+      homeVisits,
+    ] = await Promise.all([
+      prisma.siswa.findFirst({
+        where: { id: siswaId, tenant_id },
+        include: { Kelas: true },
+      }),
+      prisma.academicPlenoDecision.findFirst({
+        where: { session_id: sessionId, siswa_id: siswaId },
+      }),
+      prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id,
+          siswa_id: siswaId,
+          tahun_pelajaran_id: session.tahun_pelajaran_id,
+          semester_id: session.semester_id,
+        },
+        include: { Mapel: true },
+      }),
+      prisma.nilaiEskul.findMany({
+        where: {
+          tenant_id,
+          siswa_id: siswaId,
+          tahun_pelajaran_id: session.tahun_pelajaran_id,
+          semester_id: session.semester_id,
+        },
+        include: { JenisKegiatanMaster: true },
+      }),
+      prisma.absenSiswa.groupBy({
+        by: ['status', 'is_terlambat'],
+        where: {
+          tenant_id,
+          siswa_id: siswaId,
+          SesiAbsensi: {
+            tahun_pelajaran_id: session.tahun_pelajaran_id,
+            semester_id: session.semester_id,
+          },
+        },
+        _count: { _all: true },
+      }),
+      prisma.pelanggaranSiswa.findMany({
+        where: {
+          tenant_id,
+          siswa_id: siswaId,
+          OR: [
+            { tahun_pelajaran_id: session.tahun_pelajaran_id },
+            {
+              tahun_pelajaran_id: null,
+              SiswaAkademik: { tahun_pelajaran_id: session.tahun_pelajaran_id },
+            },
+          ],
+        },
+        orderBy: { tanggal: 'desc' },
+      }),
+      prisma.prestasiSiswa.findMany({
+        where: { tenant_id, siswa_id: siswaId },
+        orderBy: { tanggal: 'desc' },
+      }),
+      prisma.konselingSiswa.findMany({
+        where: { tenant_id, siswa_id: siswaId, deleted_at: null },
+        orderBy: { tanggal: 'desc' },
+      }),
+      prisma.homeVisit.findMany({
+        where: { tenant_id, siswa_id: siswaId },
+        orderBy: { tanggal: 'desc' },
+      }),
+    ]);
+
     if (!siswa) throw new Error('Data siswa tidak ditemukan');
-
-    const decision = await prisma.academicPlenoDecision.findFirst({
-      where: { session_id: sessionId, siswa_id: siswaId },
-    });
-
-    // 1. Akademik: Nilai Siswa
-    const nilaiList = await prisma.nilaiSiswa.findMany({
-      where: {
-        tenant_id,
-        siswa_id: siswaId,
-        tahun_pelajaran_id: session.tahun_pelajaran_id,
-        semester_id: session.semester_id,
-      },
-      include: { Mapel: true },
-    });
 
     const kktp = 75;
     let totalScore = 0;
@@ -904,52 +1093,31 @@ export class AcademicPlenoService {
 
     const rataRata = nilaiList.length > 0 ? totalScore / nilaiList.length : 0;
 
-    // Nilai Ekskul
-    const ekskulList = await prisma.nilaiEskul.findMany({
-      where: {
-        tenant_id,
-        siswa_id: siswaId,
-        tahun_pelajaran_id: session.tahun_pelajaran_id,
-        semester_id: session.semester_id,
-      },
-      include: { JenisKegiatanMaster: true },
-    });
-
     const formattedEkskul = ekskulList.map((e: any) => ({
       nama_kegiatan: e.JenisKegiatanMaster?.nama_kegiatan || 'Ekstrakurikuler',
       predikat: e.predikat || 'B',
       keterangan: e.keterangan,
     }));
 
-    // 2. Kehadiran
-    const absensiLogs = await prisma.absenSiswa.findMany({
-      where: { tenant_id, siswa_id: siswaId },
-      select: { status: true, is_terlambat: true },
-    });
-
     let hadir = 0;
     let sakit = 0;
     let izin = 0;
     let alpa = 0;
     let terlambat = 0;
+    let totalHari = 0;
 
-    for (const a of absensiLogs) {
-      const st = (a.status || '').toUpperCase();
-      if (st === 'HADIR') hadir++;
-      else if (st === 'SAKIT' || st === 'S') sakit++;
-      else if (st === 'IZIN' || st === 'I') izin++;
-      else if (st === 'ALPA' || st === 'A') alpa++;
-      if (a.is_terlambat) terlambat++;
+    for (const row of absenGrouped) {
+      const cnt = Number(row._count?._all || 0);
+      totalHari += cnt;
+      const st = String(row.status || '').toUpperCase();
+      if (st === 'HADIR' || st === 'TERLAMBAT') hadir += cnt;
+      else if (st === 'SAKIT' || st === 'S') sakit += cnt;
+      else if (st === 'IZIN' || st === 'I' || st === 'DISPEN') izin += cnt;
+      else if (st === 'ALPA' || st === 'A' || st === 'ALPHA') alpa += cnt;
+      if (row.is_terlambat) terlambat += cnt;
     }
 
-    const totalHari = absensiLogs.length;
     const persentaseKehadiran = totalHari > 0 ? (hadir / totalHari) * 100 : 100;
-
-    // 3. Kesiswaan & Pelanggaran
-    const violations = await prisma.pelanggaranSiswa.findMany({
-      where: { tenant_id, siswa_id: siswaId },
-      orderBy: { tanggal: 'desc' },
-    });
 
     const totalPoin = violations.reduce((acc: number, v: any) => acc + (v.poin || 0), 0);
     const formattedViolations = violations.map((v: any) => ({
@@ -960,12 +1128,6 @@ export class AcademicPlenoService {
       sanksi: v.status,
     }));
 
-    // Prestasi
-    const prestasiList = await prisma.prestasiSiswa.findMany({
-      where: { tenant_id, siswa_id: siswaId },
-      orderBy: { tanggal: 'desc' },
-    });
-
     const formattedPrestasi = prestasiList.map((p: any) => ({
       tanggal: p.tanggal,
       nama_prestasi: p.nama_prestasi,
@@ -973,23 +1135,12 @@ export class AcademicPlenoService {
       peringkat: p.peringkat,
     }));
 
-    // 4. Bimbingan Konseling (BK)
-    const bkKonseling = await prisma.konselingSiswa.findMany({
-      where: { tenant_id, siswa_id: siswaId },
-      orderBy: { tanggal: 'desc' },
-    });
-
     const formattedBk = bkKonseling.map((b: any) => ({
       tanggal: b.tanggal,
-      judul: b.masalah.substring(0, 50) + '...',
+      judul: b.masalah ? b.masalah.substring(0, 50) + (b.masalah.length > 50 ? '...' : '') : '-',
       status: b.status,
       tindakan_lanjut: b.solusi,
     }));
-
-    const homeVisits = await prisma.homeVisit.findMany({
-      where: { tenant_id, siswa_id: siswaId },
-      orderBy: { tanggal: 'desc' },
-    });
 
     const formattedHomeVisits = homeVisits.map((h: any) => ({
       tanggal: h.tanggal,
@@ -1059,7 +1210,7 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 14. Decide Single Student
+   * 14. Decide Single Student (Transactional)
    */
   async decideStudent(
     tenant_id: string,
@@ -1068,26 +1219,25 @@ export class AcademicPlenoService {
     data: DecideStudentDTO,
     userId: string
   ) {
-    const session = await prisma.academicPlenoSession.findFirst({
-      where: { id: sessionId, tenant_id },
-    });
+    const [session, siswa, existing] = await Promise.all([
+      prisma.academicPlenoSession.findFirst({
+        where: { id: sessionId, tenant_id },
+        select: { id: true, status: true },
+      }),
+      prisma.siswa.findFirst({
+        where: { id: siswaId, tenant_id },
+        select: { id: true, kelas_id: true },
+      }),
+      prisma.academicPlenoDecision.findFirst({
+        where: { session_id: sessionId, siswa_id: siswaId },
+      }),
+    ]);
+
     if (!session) throw new Error('Sesi sidang pleno tidak ditemukan');
     if (session.status === AcademicPlenoStatus.FINALIZED) {
       throw new Error('Sesi sudah difinalisasi. Putusan terkunci.');
     }
-
-    const siswa = await prisma.siswa.findFirst({
-      where: { id: siswaId, tenant_id },
-    });
     if (!siswa) throw new Error('Siswa tidak ditemukan');
-
-    // Find existing decision or create
-    const existing = await prisma.academicPlenoDecision.findFirst({
-      where: { session_id: sessionId, siswa_id: siswaId },
-    });
-
-    let record: any;
-    let targetRombelId = '';
 
     const mutasiData: any = {};
     if (data.mutasi_sekolah_tujuan !== undefined) mutasiData.mutasi_sekolah_tujuan = data.mutasi_sekolah_tujuan;
@@ -1096,81 +1246,85 @@ export class AcademicPlenoService {
       mutasiData.mutasi_tanggal = data.mutasi_tanggal ? new Date(data.mutasi_tanggal) : null;
     }
 
-    if (existing) {
-      targetRombelId = existing.rombel_id;
-      record = await prisma.academicPlenoDecision.update({
-        where: { id: existing.id },
-        data: {
-          keputusan_akhir: data.keputusan_akhir,
-          target_kelas_id: data.target_kelas_id,
-          alasan_keputusan: data.alasan_keputusan,
-          catatan_pendampingan: data.catatan_pendampingan,
-          ...mutasiData,
-          is_disputed: data.is_disputed !== undefined ? data.is_disputed : false,
-          voted_by_consensus: data.voted_by_consensus !== undefined ? data.voted_by_consensus : true,
-          voting_yes: data.voting_yes,
-          voting_no: data.voting_no,
-          decided_by_user_id: userId,
-          decided_at: new Date(),
-        },
-      });
-    } else {
-      // Find rombel
-      const rombel = await prisma.academicPlenoRombel.findFirst({
-        where: { session_id: sessionId, kelas_id: siswa.kelas_id || '' },
-      });
-      targetRombelId = rombel?.id || '';
+    return prisma.$transaction(async (tx) => {
+      let record: any;
+      let targetRombelId = '';
 
-      record = await prisma.academicPlenoDecision.create({
-        data: {
-          session_id: sessionId,
-          rombel_id: rombel?.id || '',
-          siswa_id: siswaId,
-          triage_zone: PlenoTriageZone.YELLOW,
-          rekomendasi_awal: data.keputusan_akhir,
-          keputusan_akhir: data.keputusan_akhir,
-          target_kelas_id: data.target_kelas_id,
-          alasan_keputusan: data.alasan_keputusan,
-          catatan_pendampingan: data.catatan_pendampingan,
-          ...mutasiData,
-          is_disputed: data.is_disputed || false,
-          voted_by_consensus: data.voted_by_consensus !== undefined ? data.voted_by_consensus : true,
-          voting_yes: data.voting_yes,
-          voting_no: data.voting_no,
-          decided_by_user_id: userId,
-          decided_at: new Date(),
-        },
-      });
-    }
+      if (existing) {
+        targetRombelId = existing.rombel_id;
+        record = await tx.academicPlenoDecision.update({
+          where: { id: existing.id },
+          data: {
+            keputusan_akhir: data.keputusan_akhir,
+            target_kelas_id: data.target_kelas_id,
+            alasan_keputusan: data.alasan_keputusan,
+            catatan_pendampingan: data.catatan_pendampingan,
+            ...mutasiData,
+            is_disputed: data.is_disputed !== undefined ? data.is_disputed : false,
+            voted_by_consensus: data.voted_by_consensus !== undefined ? data.voted_by_consensus : true,
+            voting_yes: data.voting_yes,
+            voting_no: data.voting_no,
+            decided_by_user_id: userId,
+            decided_at: new Date(),
+          },
+        });
+      } else {
+        const rombel = await tx.academicPlenoRombel.findFirst({
+          where: { session_id: sessionId, kelas_id: siswa.kelas_id || '' },
+          select: { id: true },
+        });
+        targetRombelId = rombel?.id || '';
 
-    // Refresh Rombel breakdown counters
-    if (targetRombelId) {
-      const counts = await prisma.academicPlenoDecision.groupBy({
-        by: ['keputusan_akhir'],
-        where: { session_id: sessionId, rombel_id: targetRombelId },
-        _count: true,
-      });
-
-      let green = 0, yellow = 0, red = 0, mutasi = 0;
-      for (const c of counts) {
-        if (c.keputusan_akhir === 'NAIK') green += c._count;
-        else if (c.keputusan_akhir === 'NAIK_BERSYARAT') yellow += c._count;
-        else if (c.keputusan_akhir === 'TINGGAL_KELAS') red += c._count;
-        else if (['MUTASI', 'KELUAR', 'MENINGGAL'].includes(c.keputusan_akhir as string)) mutasi += c._count;
+        record = await tx.academicPlenoDecision.create({
+          data: {
+            session_id: sessionId,
+            rombel_id: rombel?.id || '',
+            siswa_id: siswaId,
+            triage_zone: PlenoTriageZone.YELLOW,
+            rekomendasi_awal: data.keputusan_akhir,
+            keputusan_akhir: data.keputusan_akhir,
+            target_kelas_id: data.target_kelas_id,
+            alasan_keputusan: data.alasan_keputusan,
+            catatan_pendampingan: data.catatan_pendampingan,
+            ...mutasiData,
+            is_disputed: data.is_disputed || false,
+            voted_by_consensus: data.voted_by_consensus !== undefined ? data.voted_by_consensus : true,
+            voting_yes: data.voting_yes,
+            voting_no: data.voting_no,
+            decided_by_user_id: userId,
+            decided_at: new Date(),
+          },
+        });
       }
 
-      await prisma.academicPlenoRombel.update({
-        where: { id: targetRombelId },
-        data: {
-          green_count: green,
-          yellow_count: yellow,
-          red_count: red,
-          mutasi_count: mutasi,
-        },
-      });
-    }
+      if (targetRombelId) {
+        const counts = await tx.academicPlenoDecision.groupBy({
+          by: ['keputusan_akhir'],
+          where: { session_id: sessionId, rombel_id: targetRombelId },
+          _count: true,
+        });
 
-    return record;
+        let green = 0, yellow = 0, red = 0, mutasi = 0;
+        for (const c of counts) {
+          if (c.keputusan_akhir === 'NAIK') green += c._count;
+          else if (c.keputusan_akhir === 'NAIK_BERSYARAT') yellow += c._count;
+          else if (c.keputusan_akhir === 'TINGGAL_KELAS') red += c._count;
+          else if (['MUTASI', 'KELUAR', 'MENINGGAL'].includes(c.keputusan_akhir as string)) mutasi += c._count;
+        }
+
+        await tx.academicPlenoRombel.update({
+          where: { id: targetRombelId },
+          data: {
+            green_count: green,
+            yellow_count: yellow,
+            red_count: red,
+            mutasi_count: mutasi,
+          },
+        });
+      }
+
+      return record;
+    });
   }
 
   /**
@@ -1216,16 +1370,21 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 16. Sync Finalized Decisions to Transition / Database Class Placement
+   * 16. Sync Finalized Decisions to Transition / Database Class Placement (Batched & Transactional)
    */
   async syncToTransition(tenant_id: string, sessionId: string, targetTahunPelajaranId: string) {
     const session = await prisma.academicPlenoSession.findFirst({
       where: { id: sessionId, tenant_id },
-      include: {
+      select: {
+        id: true,
+        status: true,
         decisions: {
-          include: {
-            Siswa: true,
-            Rombel: { include: { Kelas: true } },
+          select: {
+            siswa_id: true,
+            keputusan_akhir: true,
+            target_kelas_id: true,
+            mutasi_tanggal: true,
+            alasan_keputusan: true,
           },
         },
       },
@@ -1241,22 +1400,24 @@ export class AcademicPlenoService {
     let conditionalCount = 0;
     let mutatedCount = 0;
 
+    const classMoves = new Map<string, string[]>();
+    const mutasiUpdates: Array<{
+      siswa_id: string;
+      status: string;
+      tanggal_keluar: Date;
+      alasan_keluar: string;
+    }> = [];
+
     for (const d of session.decisions) {
       if (d.keputusan_akhir === PlenoDecisionType.NAIK || d.keputusan_akhir === PlenoDecisionType.NAIK_BERSYARAT) {
         if (d.target_kelas_id) {
-          // Update student current class
-          await prisma.siswa.update({
-            where: { id: d.siswa_id },
-            data: {
-              kelas_id: d.target_kelas_id,
-              tahun_pelajaran_id: targetTahunPelajaranId,
-            },
-          });
+          const ids = classMoves.get(d.target_kelas_id) || [];
+          ids.push(d.siswa_id);
+          classMoves.set(d.target_kelas_id, ids);
         }
         if (d.keputusan_akhir === PlenoDecisionType.NAIK) promotedCount++;
         else conditionalCount++;
       } else if (d.keputusan_akhir === PlenoDecisionType.TINGGAL_KELAS) {
-        // Retained in same class level
         retainedCount++;
       } else if (
         d.keputusan_akhir === PlenoDecisionType.MUTASI ||
@@ -1264,18 +1425,42 @@ export class AcademicPlenoService {
         (d.keputusan_akhir as string) === 'MENINGGAL'
       ) {
         const newStatus = (d.keputusan_akhir as string) === 'KELUAR' ? 'KELUAR' : 'PINDAH';
-        await prisma.siswa.update({
-          where: { id: d.siswa_id },
-          data: {
-            status: newStatus,
-            tanggal_keluar: (d as any).mutasi_tanggal || new Date(),
-            alasan_keluar: d.alasan_keputusan || 'Putusan Sidang Pleno Kenaikan Kelas',
-            kelas_id: null,
-          },
+        mutasiUpdates.push({
+          siswa_id: d.siswa_id,
+          status: newStatus,
+          tanggal_keluar: (d as any).mutasi_tanggal || new Date(),
+          alasan_keluar: d.alasan_keputusan || 'Putusan Sidang Pleno Kenaikan Kelas',
         });
         mutatedCount++;
       }
     }
+
+    await prisma.$transaction(
+      async (tx) => {
+        for (const [targetKelasId, studentIds] of classMoves.entries()) {
+          await tx.siswa.updateMany({
+            where: { id: { in: studentIds }, tenant_id },
+            data: {
+              kelas_id: targetKelasId,
+              tahun_pelajaran_id: targetTahunPelajaranId,
+            },
+          });
+        }
+
+        for (const m of mutasiUpdates) {
+          await tx.siswa.updateMany({
+            where: { id: m.siswa_id, tenant_id },
+            data: {
+              status: m.status,
+              tanggal_keluar: m.tanggal_keluar,
+              alasan_keluar: m.alasan_keluar,
+              kelas_id: null,
+            },
+          });
+        }
+      },
+      { timeout: 30000 }
+    );
 
     return {
       success: true,
@@ -1287,22 +1472,23 @@ export class AcademicPlenoService {
   }
 
   /**
-   * 17. Export BAP Data
+   * 17. Export BAP Data (Parallel)
    */
   async getBapData(tenant_id: string, sessionId: string) {
-    const session = await this.getSessionDetail(tenant_id, sessionId);
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenant_id },
-      select: {
-        name: true,
-        logo_url: true,
-        subdomain: true,
-      },
-    });
-
-    const attendances = await this.listAttendance(tenant_id, sessionId);
-    const rombels = await this.listRombels(tenant_id, sessionId);
-    const minutes = await this.listMinutes(tenant_id, sessionId);
+    const [session, tenant, attendances, rombels, minutes] = await Promise.all([
+      this.getSessionDetail(tenant_id, sessionId),
+      prisma.tenant.findUnique({
+        where: { id: tenant_id },
+        select: {
+          name: true,
+          logo_url: true,
+          subdomain: true,
+        },
+      }),
+      this.listAttendance(tenant_id, sessionId),
+      this.listRombels(tenant_id, sessionId),
+      this.listMinutes(tenant_id, sessionId),
+    ]);
 
     return {
       school: tenant,

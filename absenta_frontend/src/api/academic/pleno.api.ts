@@ -297,6 +297,14 @@ export const updatePlenoSession = async (id: string, payload: Partial<CreateSess
   );
 };
 
+export const deletePlenoSession = async (id: string) => {
+  return requestWithFallback<{
+    success: boolean;
+    data: { deleted: boolean; id: string; title: string };
+    message?: string;
+  }>('delete', `/academic/pleno/sessions/${id}`);
+};
+
 export const startPlenoSession = async (id: string) => {
   return requestWithFallback<{ success: boolean; data: PlenoSession }>(
     'post',

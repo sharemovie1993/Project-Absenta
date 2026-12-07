@@ -61,6 +61,24 @@ export class AcademicPlenoController {
     }
   }
 
+  async deleteSession(request: any, reply: any) {
+    try {
+      const tenant_id = request.dataScope?.tenant_id || request.user?.tenant_id;
+      const { id } = request.params;
+      const result = await academicPlenoService.deleteSession(tenant_id, id);
+      return reply.send({
+        success: true,
+        data: result,
+        message: 'Sesi sidang pleno berhasil dihapus',
+      });
+    } catch (error: any) {
+      return reply.status(error.statusCode || 500).send({
+        success: false,
+        message: error.message || 'Gagal menghapus sesi sidang pleno',
+      });
+    }
+  }
+
   async startSession(request: any, reply: any) {
     try {
       const tenant_id = request.dataScope?.tenant_id || request.user?.tenant_id;
