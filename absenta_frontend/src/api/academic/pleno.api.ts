@@ -424,8 +424,16 @@ export const syncPlenoToTransition = async (id: string, targetTahunPelajaranId: 
   });
 };
 
+export interface PlenoBapExportData {
+  school?: { name?: string; logo_url?: string | null; subdomain?: string } | null;
+  session: PlenoSession;
+  attendances: PlenoAttendance[];
+  rombels: PlenoRombel[];
+  minutes: PlenoMinute[];
+}
+
 export const exportPlenoBap = async (id: string) => {
-  return requestWithFallback<{ success: boolean; data: any }>(
+  return requestWithFallback<{ success: boolean; data: PlenoBapExportData }>(
     'get',
     `/academic/pleno/sessions/${id}/export-bap`
   );

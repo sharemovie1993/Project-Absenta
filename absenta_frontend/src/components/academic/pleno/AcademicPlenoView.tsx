@@ -65,6 +65,11 @@ import { getSemesterList, Semester } from '@/api/academic/semester.api';
 import { getKelasList, Kelas } from '@/api/academic/kelas.api';
 
 const AcademicTransitionPage = React.lazy(() => import('@/pages/academic/transition/AcademicTransitionPage'));
+const PlenoBapPrintModal = React.lazy(() =>
+  import('./PlenoBapPrintModal').then((m) => ({ default: m.PlenoBapPrintModal }))
+);
+
+export type PlenoStepId = 'attendance' | 'navigator' | 'minutes' | 'finalize' | 'transition';
 
 export interface UniversalAcademicPlenoViewProps {
   tahunPelajaranId?: string;
@@ -94,10 +99,12 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   const [sessions, setSessions] = useState<PlenoSession[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [sessionDetail, setSessionDetail] = useState<PlenoSession | null>(null);
-  const [activeTab, setActiveTab] = useState<'navigator' | 'attendance' | 'minutes' | 'transition'>('navigator');
+  const [activeStep, setActiveStep] = useState<PlenoStepId>('attendance');
+  const lastAutoSteppedSessionRef = React.useRef<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [showInlineTransition, setShowInlineTransition] = useState<boolean>(false);
+  const [showBapPrintModal, setShowBapPrintModal] = useState<boolean>(false);
 
   // Master References
   const [tahunPelajaranList, setTahunPelajaranList] = useState<TahunPelajaran[]>([]);
@@ -114,7 +121,6 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   // Modals & Dialogs
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [showDossierModal, setShowDossierModal] = useState<boolean>(false);
-  const [showFinalizeModal, setShowFinalizeModal] = useState<boolean>(false);
   const [dossierLoading, setDossierLoading] = useState<boolean>(false);
   const [currentDossier, setCurrentDossier] = useState<StudentDossier360 | null>(null);
   const [selectedSiswaId, setSelectedSiswaId] = useState<string | null>(null);
@@ -259,17 +265,24 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   const refreshTabData = useCallback(async (sessionId: string) => {
     if (!sessionId) return;
     try {
-      if (activeTab === 'attendance') {
+      if (activeStep === 'attendance') {
         const attRes = await listPlenoAttendance(sessionId);
         if (attRes?.data) setAttendances(attRes.data);
-      } else if (activeTab === 'minutes') {
+      } else if (activeStep === 'minutes') {
         const minRes = await listPlenoMinutes(sessionId);
+        if (minRes?.data) setMinutes(minRes.data);
+      } else if (activeStep === 'finalize') {
+        const [attRes, minRes] = await Promise.all([
+          listPlenoAttendance(sessionId),
+          listPlenoMinutes(sessionId),
+        ]);
+        if (attRes?.data) setAttendances(attRes.data);
         if (minRes?.data) setMinutes(minRes.data);
       }
     } catch (err) {
-      console.error('Gagal memuat data tab:', err);
+      console.error('Gagal memuat data tahap sidang:', err);
     }
-  }, [activeTab]);
+  }, [activeStep]);
 
   // Fetch header detail & rombels only when the active session changes (prevents tab-switch double fetch)
   useEffect(() => {
@@ -280,13 +293,27 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     ]);
   }, [selectedSessionId, fetchSessionDetail, fetchRombels]);
 
-  // Fetch lazy tab-specific lists when opening Attendance or Minutes tabs
+  // Auto-select initial SOP stage once when switching sessions
+  useEffect(() => {
+    if (!sessionDetail || !selectedSessionId || sessionDetail.id !== selectedSessionId) return;
+    if (lastAutoSteppedSessionRef.current === selectedSessionId) return;
+    lastAutoSteppedSessionRef.current = selectedSessionId;
+    if (sessionDetail.status === 'FINALIZED') {
+      setActiveStep('finalize');
+    } else if (sessionDetail.status === 'IN_PROGRESS') {
+      setActiveStep('navigator');
+    } else {
+      setActiveStep('attendance');
+    }
+  }, [sessionDetail, selectedSessionId]);
+
+  // Fetch lazy step-specific lists when opening Attendance, Minutes, or Finalize stages
   useEffect(() => {
     if (!selectedSessionId) return;
-    if (activeTab === 'attendance' || activeTab === 'minutes') {
+    if (activeStep === 'attendance' || activeStep === 'minutes' || activeStep === 'finalize') {
       void refreshTabData(selectedSessionId);
     }
-  }, [selectedSessionId, activeTab, refreshTabData]);
+  }, [selectedSessionId, activeStep, refreshTabData]);
 
   // 5. Fetch Rombel Candidates when selected rombel changes
   const fetchCandidates = useCallback(async (sessionId: string, rombelId: string) => {
@@ -312,14 +339,18 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   }, [selectedSessionId, selectedRombelId, fetchCandidates]);
 
   // Actions
-  const handleStartSession = async () => {
+  const handleStartSession = async (advanceToRombel: boolean = false) => {
     if (!selectedSessionId || readOnly) return;
     try {
       setActionLoading(true);
       await startPlenoSession(selectedSessionId);
       await fetchSessionDetail(selectedSessionId);
+      toast.success('Sidang pleno resmi dibuka');
+      if (advanceToRombel) {
+        setActiveStep('navigator');
+      }
     } catch (err: any) {
-      alert(err.message || 'Gagal memulai sidang');
+      toast.error(err.message || 'Gagal memulai sidang');
     } finally {
       setActionLoading(false);
     }
@@ -331,8 +362,9 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       setActionLoading(true);
       await pausePlenoSession(selectedSessionId);
       await fetchSessionDetail(selectedSessionId);
+      toast.success('Sidang pleno diskors sementara');
     } catch (err: any) {
-      alert(err.message || 'Gagal menunda sidang');
+      toast.error(err.message || 'Gagal menunda sidang');
     } finally {
       setActionLoading(false);
     }
@@ -343,14 +375,14 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       await calculatePlenoTriage(selectedSessionId);
-      await fetchSessionDetail(selectedSessionId);
-      await refreshTabData(selectedSessionId);
-      if (selectedRombelId) {
-        await fetchCandidates(selectedSessionId, selectedRombelId);
-      }
-      alert('Perhitungan triase otomatis berhasil dijalankan untuk seluruh rombel.');
+      await Promise.all([
+        fetchSessionDetail(selectedSessionId),
+        fetchRombels(selectedSessionId),
+        selectedRombelId ? fetchCandidates(selectedSessionId, selectedRombelId) : Promise.resolve(),
+      ]);
+      toast.success('Triase otomatis seluruh rombel berhasil diperbarui');
     } catch (err: any) {
-      alert(err.message || 'Gagal menghitung triase');
+      toast.error(err.message || 'Gagal menghitung triase');
     } finally {
       setActionLoading(false);
     }
@@ -366,12 +398,14 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       const res = await batchApproveGreenCandidates(selectedSessionId, rombelId);
-      alert(`Aklamasi sukses: ${res.data.approved_count} siswa zona hijau disahkan NAIK.`);
-      await fetchCandidates(selectedSessionId, rombelId);
-      await refreshTabData(selectedSessionId);
-      await fetchSessionDetail(selectedSessionId);
+      toast.success(`Aklamasi sukses: ${res.data.approved_count} siswa zona hijau disahkan NAIK`);
+      await Promise.all([
+        fetchCandidates(selectedSessionId, rombelId),
+        fetchRombels(selectedSessionId),
+        fetchSessionDetail(selectedSessionId),
+      ]);
     } catch (err: any) {
-      alert(err.message || 'Gagal aklamasi zona hijau');
+      toast.error(err.message || 'Gagal aklamasi zona hijau');
     } finally {
       setActionLoading(false);
     }
@@ -392,7 +426,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       );
       await fetchSessionDetail(selectedSessionId);
     } catch (err: any) {
-      alert(err.message || 'Gagal memperbarui kehadiran');
+      toast.error(err.message || 'Gagal memperbarui kehadiran');
     }
   };
 
@@ -401,12 +435,12 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       const res = await bulkInvitePlenoAttendance(selectedSessionId);
-      alert(`Berhasil menyinkronkan daftar dewan guru. Total ${res.data.total_teachers} guru aktif.`);
+      toast.success(`Daftar dewan guru disinkronkan (${res.data.total_teachers} guru aktif)`);
       const attRes = await listPlenoAttendance(selectedSessionId);
       if (attRes?.data) setAttendances(attRes.data);
       await fetchSessionDetail(selectedSessionId);
     } catch (err: any) {
-      alert(err.message || 'Gagal mengundang dewan guru');
+      toast.error(err.message || 'Gagal mengundang dewan guru');
     } finally {
       setActionLoading(false);
     }
@@ -450,7 +484,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
         }
       }
     } catch (err: any) {
-      alert(err.message || 'Gagal memuat dossier siswa');
+      toast.error(err.message || 'Gagal memuat dossier siswa');
     } finally {
       setDossierLoading(false);
     }
@@ -474,14 +508,15 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
         voting_no: formConsensus ? undefined : Number(formVoteNo),
       });
 
-      alert('Putusan sidang pleno untuk siswa berhasil disimpan.');
+      toast.success('Putusan sidang pleno untuk siswa berhasil disimpan');
       setShowDossierModal(false);
-      if (selectedRombelId) {
-        await fetchCandidates(selectedSessionId, selectedRombelId);
-      }
-      await fetchSessionDetail(selectedSessionId);
+      await Promise.all([
+        selectedRombelId ? fetchCandidates(selectedSessionId, selectedRombelId) : Promise.resolve(),
+        fetchRombels(selectedSessionId),
+        fetchSessionDetail(selectedSessionId),
+      ]);
     } catch (err: any) {
-      alert(err.message || 'Gagal menyimpan putusan');
+      toast.error(err.message || 'Gagal menyimpan putusan');
     } finally {
       setActionLoading(false);
     }
@@ -504,11 +539,12 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       setNewMinuteSpeaker('');
       setNewMinuteContent('');
       setNewMinuteAction('');
+      toast.success('Risalah sidang berhasil dicatat');
 
       const minRes = await listPlenoMinutes(selectedSessionId);
       if (minRes?.data) setMinutes(minRes.data);
     } catch (err: any) {
-      alert(err.message || 'Gagal mencatat risalah');
+      toast.error(err.message || 'Gagal mencatat risalah');
     } finally {
       setActionLoading(false);
     }
@@ -518,7 +554,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     e.preventDefault();
     if (readOnly) return;
     if (!newTahunId || !newSemesterId || !newTitle) {
-      alert('Mohon lengkapi data form');
+      toast.error('Mohon lengkapi Tahun Pelajaran, Semester, dan Judul Sidang');
       return;
     }
     try {
@@ -533,13 +569,15 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
         quorum_target: newQuorum > 0 ? Number(newQuorum) : undefined,
       });
       setShowCreateModal(false);
-      alert('Sesi sidang pleno baru berhasil dibuat!');
+      toast.success('Sesi sidang pleno baru berhasil dibuat');
+      lastAutoSteppedSessionRef.current = null;
       await fetchSessions();
       if (res?.data?.id) {
         setSelectedSessionId(res.data.id);
+        setActiveStep('attendance');
       }
     } catch (err: any) {
-      alert(err.message || 'Gagal membuat sesi sidang pleno');
+      toast.error(err.message || 'Gagal membuat sesi sidang pleno');
     } finally {
       setActionLoading(false);
     }
@@ -560,6 +598,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       await deletePlenoSession(selectedSessionId);
+      lastAutoSteppedSessionRef.current = null;
       setSelectedSessionId(null);
       setSessionDetail(null);
       setRombels([]);
@@ -586,12 +625,13 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       const res = await finalizePlenoSession(selectedSessionId, closingNotes);
-      setShowFinalizeModal(false);
-      alert(`Sidang Pleno telah resmi DIFINALISASI!\nNomor BAP Resmi: ${res.data.nomor_bap}`);
-      await fetchSessionDetail(selectedSessionId);
-      await fetchSessions();
+      toast.success(`Sidang Pleno resmi difinalisasi! No. BAP: ${res.data.nomor_bap}`);
+      await Promise.all([
+        fetchSessionDetail(selectedSessionId),
+        fetchSessions(),
+      ]);
     } catch (err: any) {
-      alert(err.message || 'Gagal memfinalisasi sidang pleno');
+      toast.error(err.message || 'Gagal memfinalisasi sidang pleno');
     } finally {
       setActionLoading(false);
     }
@@ -600,7 +640,7 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
   const handleSyncToTransition = async () => {
     if (readOnly) return;
     if (!selectedSessionId || !targetTransitionTahunId) {
-      alert('Pilih Tahun Pelajaran tujuan terlebih dahulu.');
+      toast.error('Pilih Tahun Pelajaran tujuan terlebih dahulu.');
       return;
     }
     const ok = window.confirm(
@@ -611,14 +651,11 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     try {
       setActionLoading(true);
       const res = await syncPlenoToTransition(selectedSessionId, targetTransitionTahunId);
-      alert(
-        `Sinkronisasi berhasil dieksekusi!\n` +
-          `Siswa Naik Kelas: ${res.data.promoted_count}\n` +
-          `Siswa Naik Bersyarat: ${res.data.conditional_count}\n` +
-          `Siswa Tinggal Kelas: ${res.data.retained_count}`
+      toast.success(
+        `Transisi berhasil: ${res.data.promoted_count} Naik, ${res.data.conditional_count} Bersyarat, ${res.data.retained_count} Tinggal Kelas`
       );
     } catch (err: any) {
-      alert(err.message || 'Gagal menyinkronkan data transisi');
+      toast.error(err.message || 'Gagal menyinkronkan data transisi');
     } finally {
       setActionLoading(false);
     }
@@ -694,6 +731,78 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
     const item = (sessionDetail as any)?.triage_breakdown?.find((t: any) => t.triage_zone === 'RED');
     return item?._count || 0;
   }, [visibleRombels, sessionDetail]);
+
+  const reviewedRombelsCount = useMemo(
+    () => visibleRombels.filter((r) => r.status === 'REVIEWED').length,
+    [visibleRombels]
+  );
+
+  const presentCount = useMemo(
+    () => sessionDetail?.present_count ?? attendances.filter((a) => a.is_present).length,
+    [sessionDetail?.present_count, attendances]
+  );
+
+  const minutesCount = useMemo(
+    () => Math.max(minutes.length, sessionDetail?._count?.minutes || 0),
+    [minutes.length, sessionDetail?._count?.minutes]
+  );
+
+  const isSessionFinalized = sessionDetail?.status === 'FINALIZED';
+
+  const plenoSteps = useMemo(
+    () => [
+      {
+        id: 'attendance' as PlenoStepId,
+        stepNumber: 1,
+        label: 'Presensi & Kuorum',
+        subLabel: sessionDetail
+          ? `${presentCount}/${sessionDetail.quorum_target || 0} Guru`
+          : 'Daftar Hadir',
+        done: Boolean(
+          sessionDetail?.is_quorum_reached ||
+            sessionDetail?.status === 'IN_PROGRESS' ||
+            isSessionFinalized
+        ),
+        icon: UserCheck,
+      },
+      {
+        id: 'navigator' as PlenoStepId,
+        stepNumber: 2,
+        label: 'Sidang Rombel',
+        subLabel: `${reviewedRombelsCount}/${visibleRombels.length} Rombel`,
+        done: Boolean(
+          isSessionFinalized ||
+            (visibleRombels.length > 0 && reviewedRombelsCount === visibleRombels.length)
+        ),
+        icon: BookOpen,
+      },
+      {
+        id: 'minutes' as PlenoStepId,
+        stepNumber: 3,
+        label: 'Risalah Sidang',
+        subLabel: `${minutesCount} Catatan`,
+        done: Boolean(isSessionFinalized || minutesCount > 0),
+        icon: MessageSquare,
+      },
+      {
+        id: 'finalize' as PlenoStepId,
+        stepNumber: 4,
+        label: 'Pengesahan BAP',
+        subLabel: isSessionFinalized ? 'BAP Terbit' : 'Belum Final',
+        done: isSessionFinalized,
+        icon: Award,
+      },
+      {
+        id: 'transition' as PlenoStepId,
+        stepNumber: 5,
+        label: 'Transisi Kelas',
+        subLabel: 'Rollover Siswa',
+        done: false,
+        icon: ArrowRightCircle,
+      },
+    ],
+    [sessionDetail, presentCount, isSessionFinalized, reviewedRombelsCount, visibleRombels.length, minutesCount]
+  );
 
   if (loading && sessions.length === 0) {
     return (
@@ -856,20 +965,24 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             )}
           </div>
 
-          {/* Session Switcher & Action Controls */}
+          {/* Session Switcher & Decluttered Management Controls */}
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedSessionId || ''}
-              onChange={(e) => setSelectedSessionId(e.target.value)}
-              className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500"
-            >
-              {sessions.length === 0 && <option value="">Belum ada sesi pleno</option>}
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} ({s.status})
-                </option>
-              ))}
-            </select>
+            {sessions.length > 0 && (
+              <select
+                value={selectedSessionId || ''}
+                onChange={(e) => {
+                  lastAutoSteppedSessionRef.current = null;
+                  setSelectedSessionId(e.target.value);
+                }}
+                className="text-xs bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium text-slate-800 focus:ring-2 focus:ring-indigo-500 max-w-[260px]"
+              >
+                {sessions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title} ({s.status})
+                  </option>
+                ))}
+              </select>
+            )}
 
             {!readOnly && (
               <button
@@ -882,66 +995,27 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             )}
 
             {!readOnly && sessionDetail && sessionDetail.status !== 'FINALIZED' && (
-              <>
-                {sessionDetail.status !== 'IN_PROGRESS' ? (
-                  <button
-                    onClick={handleStartSession}
-                    disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    Buka Sidang
-                  </button>
-                ) : (
-                  <button
-                    onClick={handlePauseSession}
-                    disabled={actionLoading}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-lg transition"
-                  >
-                    <Pause className="w-3.5 h-3.5" />
-                    Skors Sidang
-                  </button>
-                )}
-
-                <button
-                  onClick={handleCalculateTriage}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
-                  title="Hitung Ulang Triase Otomatis"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${actionLoading ? 'animate-spin' : ''}`} />
-                  Hitung Triase
-                </button>
-
-                <button
-                  onClick={() => setShowFinalizeModal(true)}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Finalisasi BAP
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDeleteSession}
-                  disabled={actionLoading}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
-                  title="Hapus Sesi Sidang Pleno"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={handleDeleteSession}
+                disabled={actionLoading}
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                title="Hapus Sesi Sidang Pleno"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Hapus</span>
+              </button>
             )}
 
-            {sessionDetail?.status === 'FINALIZED' && (
+            {sessionDetail && (
               <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+                type="button"
+                onClick={() => setShowBapPrintModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+                title="Pratinjau & Cetak Berita Acara Pleno"
               >
                 <Printer className="w-3.5 h-3.5" />
-                Cetak BAP
+                <span className="hidden sm:inline">Pratinjau BAP</span>
               </button>
             )}
 
@@ -958,152 +1032,150 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
         </div>
 
         {/* ═══════════════════════════════════════════════════════════════ */}
-        {/* 2. QUORUM & TRIAGE SUMMARY INDICATORS                           */}
+        {/* 2. 5-STAGE GUIDED STEPPER BAR                                  */}
         {/* ═══════════════════════════════════════════════════════════════ */}
         {sessionDetail && (
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6 pt-5 border-t border-slate-100">
-            {/* Quorum Progress */}
-            <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-indigo-600" />
-                  Status Kuorum Dewan Guru
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    sessionDetail.is_quorum_reached
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {sessionDetail.is_quorum_reached ? 'KUORUM TERCAPAI' : 'BELUM KUORUM'}
-                </span>
-              </div>
-              <div className="mt-2">
-                <div className="flex justify-between text-xs font-bold text-slate-800 mb-1">
-                  <span>{sessionDetail.present_count || 0} Hadir</span>
-                  <span className="text-slate-500 font-normal">
-                    Target: {sessionDetail.quorum_target} dari {sessionDetail.total_eligible_voters} Guru
-                  </span>
-                </div>
-                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-500 ${
-                      sessionDetail.is_quorum_reached ? 'bg-emerald-500' : 'bg-amber-500'
-                    }`}
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          ((sessionDetail.present_count || 0) / (sessionDetail.quorum_target || 1)) * 100
-                        )
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Zona Hijau Metric */}
-            <div className="bg-emerald-50/60 rounded-xl p-3.5 border border-emerald-200 flex items-center gap-3">
-              <span className="p-2.5 bg-emerald-100 text-emerald-700 rounded-lg">
-                <CheckCircle2 className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-[11px] font-medium text-emerald-800 uppercase tracking-wide">
-                  🟢 Zona Hijau (Tuntas Prima)
-                </p>
-                <h3 className="text-xl font-bold text-emerald-950">{totalGreen} Siswa</h3>
-                <p className="text-[10px] text-emerald-700">Layak aklamasi mufakat pleno</p>
-              </div>
-            </div>
-
-            {/* Zona Kuning Metric */}
-            <div className="bg-amber-50/60 rounded-xl p-3.5 border border-amber-200 flex items-center gap-3">
-              <span className="p-2.5 bg-amber-100 text-amber-700 rounded-lg">
-                <AlertTriangle className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-[11px] font-medium text-amber-800 uppercase tracking-wide">
-                  🟡 Zona Kuning (Bersyarat)
-                </p>
-                <h3 className="text-xl font-bold text-amber-950">{totalYellow} Siswa</h3>
-                <p className="text-[10px] text-amber-700">Perlu klausul catatan pendampingan</p>
-              </div>
-            </div>
-
-            {/* Zona Merah Metric */}
-            <div className="bg-rose-50/60 rounded-xl p-3.5 border border-rose-200 flex items-center gap-3">
-              <span className="p-2.5 bg-rose-100 text-rose-700 rounded-lg">
-                <XCircle className="w-5 h-5" />
-              </span>
-              <div>
-                <p className="text-[11px] font-medium text-rose-800 uppercase tracking-wide">
-                  🔴 Zona Merah (Kasus Khusus)
-                </p>
-                <h3 className="text-xl font-bold text-rose-950">{totalRed} Siswa</h3>
-                <p className="text-[10px] text-rose-700">Musyawarah komprehensif / voting</p>
-              </div>
+          <div className="mt-5 pt-4 border-t border-slate-100 overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-5 min-w-[660px] gap-2">
+              {plenoSteps.map((step) => {
+                const isActive = activeStep === step.id;
+                const StepIcon = step.icon;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setActiveStep(step.id)}
+                    className={cn(
+                      'flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition cursor-pointer',
+                      isActive
+                        ? 'border-indigo-600 bg-indigo-50/70 shadow-xs'
+                        : step.done
+                        ? 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-300'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold shrink-0',
+                        isActive
+                          ? 'bg-indigo-600 text-white'
+                          : step.done
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      )}
+                    >
+                      {step.done && !isActive ? (
+                        <CheckCircle2 className="w-4 h-4" />
+                      ) : (
+                        step.stepNumber
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1 text-xs font-bold text-slate-900 truncate">
+                        <StepIcon className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+                        <span className="truncate">{step.label}</span>
+                      </div>
+                      <p
+                        className={cn(
+                          'text-[10px] font-medium truncate mt-0.5',
+                          isActive
+                            ? 'text-indigo-700'
+                            : step.done
+                            ? 'text-emerald-700'
+                            : 'text-slate-500'
+                        )}
+                      >
+                        {step.subLabel}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
-
-        {/* Tab Navigation (Mobile-Scrollable Inline Tabs) */}
-        <div className="flex border-b border-slate-200 mt-6 gap-6 text-sm font-semibold overflow-x-auto whitespace-nowrap no-scrollbar">
-          <button
-            onClick={() => setActiveTab('navigator')}
-            className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 ${
-              activeTab === 'navigator'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            Navigator Rombel &amp; Triase Siswa
-          </button>
-          <button
-            onClick={() => setActiveTab('attendance')}
-            className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 ${
-              activeTab === 'attendance'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <UserCheck className="w-4 h-4" />
-            Presensi Dewan Guru ({attendances.filter((a) => a.is_present).length}/{attendances.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('minutes')}
-            className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 ${
-              activeTab === 'minutes'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <MessageSquare className="w-4 h-4" />
-            Risalah &amp; Notulensi ({minutes.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('transition')}
-            className={`pb-3 flex items-center gap-2 border-b-2 transition shrink-0 ${
-              activeTab === 'transition'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <ArrowRightCircle className="w-4 h-4" />
-            Sinkronisasi Transisi Kenaikan Kelas
-          </button>
-        </div>
       </div>
 
+      {/* Empty State Onboarding (When no session exists for selected period) */}
+      {!sessionDetail && !loading && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 text-center space-y-5 shadow-sm">
+          <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+            <Gavel className="w-7 h-7" />
+          </div>
+          <div className="max-w-lg mx-auto space-y-1.5">
+            <h3 className="text-base font-bold text-slate-900">
+              Belum Ada Sesi Sidang Pleno Pada Periode Ini
+            </h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Buat sesi baru untuk memulai alur bertahap: 1. Presensi &amp; Kuorum Dewan Guru → 2. Evaluasi Rombel &amp; Triase → 3. Risalah Sidang → 4. Pengesahan BAP → 5. Transisi Kenaikan Kelas.
+            </p>
+          </div>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Buat Sesi Sidang Pleno Baru
+            </button>
+          )}
+        </div>
+      )}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* 3. TAB CONTENT: NAVIGATOR ROMBEL & TRIASE SISWA                 */}
+      {/* 3. TAHAP 2: SIDANG ROMBEL & TRIASE SISWA                         */}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'navigator' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Rombel Selector Cards */}
-          <div className="lg:col-span-4 space-y-4">
+      {sessionDetail && activeStep === 'navigator' && (
+        <div className="space-y-4">
+          {/* Compact 3-Zone Summary + Contextual Controls */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                Rombel Ditinjau: {reviewedRombelsCount}/{visibleRombels.length}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                🟢 Hijau: {totalGreen}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
+                🟡 Kuning: {totalYellow}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
+                🔴 Merah: {totalRed}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveStep('attendance')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Presensi
+              </button>
+              {!readOnly && !isSessionFinalized && (
+                <button
+                  type="button"
+                  onClick={handleCalculateTriage}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${actionLoading ? 'animate-spin' : ''}`} />
+                  Hitung Ulang Triase
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setActiveStep('minutes')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs transition"
+              >
+                Lanjut ke Risalah
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
               <h2 className="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
                 <span>Daftar Rombongan Belajar ({visibleRombels.length})</span>
@@ -1372,25 +1444,55 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* 4. TAB CONTENT: PRESENSI KUORUM DEWAN GURU                      */}
+      {/* 4. TAHAP 1: PRESENSI KUORUM DEWAN GURU                           */}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'attendance' && (
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                Daftar Hadir Dewan Guru &amp; Kuorum Sidang
-              </h3>
-              <p className="text-xs text-slate-500">
-                Memastikan keabsahan hukum pengambilan keputusan berdasarkan ketentuan kuorum 2/3 peserta
-              </p>
+      {sessionDetail && activeStep === 'attendance' && (
+        <div className="space-y-4">
+          {/* Quorum Progress & Contextual Action Card */}
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex-1 space-y-2 max-w-xl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-indigo-600" />
+                  Tahap 1: Presensi &amp; Validasi Kuorum Dewan Guru
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                    sessionDetail.is_quorum_reached
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {sessionDetail.is_quorum_reached ? 'KUORUM TERCAPAI' : 'BELUM KUORUM'}
+                </span>
+              </div>
+              <div className="flex justify-between text-xs font-semibold text-slate-700">
+                <span>{presentCount} Hadir</span>
+                <span className="text-slate-500 font-normal">
+                  Target Kuorum: {sessionDetail.quorum_target} dari {sessionDetail.total_eligible_voters} Guru
+                </span>
+              </div>
+              <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                <div
+                  className={`h-full transition-all duration-500 ${
+                    sessionDetail.is_quorum_reached ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((presentCount / (sessionDetail.quorum_target || 1)) * 100)
+                    )}%`,
+                  }}
+                />
+              </div>
             </div>
 
-            {!readOnly && (
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {!readOnly && (
                 <button
                   onClick={handleBulkInvite}
                   disabled={actionLoading}
@@ -1399,9 +1501,52 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
                   <RefreshCw className="w-3.5 h-3.5" />
                   Sinkronkan Dewan Guru
                 </button>
-              </div>
-            )}
+              )}
+
+              {!readOnly && !isSessionFinalized && sessionDetail.status === 'IN_PROGRESS' && (
+                <button
+                  onClick={handlePauseSession}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-lg transition"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  Skors Sidang
+                </button>
+              )}
+
+              {!readOnly && !isSessionFinalized && sessionDetail.status !== 'IN_PROGRESS' ? (
+                <button
+                  type="button"
+                  onClick={() => handleStartSession(true)}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Buka Sidang &amp; Lanjut
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('navigator')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs transition"
+                >
+                  Lanjut ke Sidang Rombel
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="text-base font-bold text-slate-900">
+                Daftar Hadir Dewan Guru ({attendances.filter((a) => a.is_present).length}/{attendances.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Klik status kehadiran guru untuk mencatat kehadiran secara langsung selama sidang pleno.
+              </p>
+            </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -1458,14 +1603,43 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
               </tbody>
             </table>
           </div>
+          </div>
         </div>
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* 5. TAB CONTENT: RISALAH & NOTULENSI SIDANG                       */}
+      {/* 5. TAHAP 3: RISALAH & NOTULENSI SIDANG                           */}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'minutes' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {sessionDetail && activeStep === 'minutes' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Tahap 3: Risalah &amp; Notulensi Dinamika Sidang</h3>
+              <p className="text-xs text-slate-500">
+                Catat usulan, pertimbangan dewan guru, dan tindak lanjut penting sebagai bagian dari BAP.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveStep('navigator')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Sidang Rombel
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveStep('finalize')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs transition"
+              >
+                Lanjut ke Pengesahan BAP
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column: Form Catat Risalah */}
           {!readOnly && (
             <div className="lg:col-span-5 bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
@@ -1564,12 +1738,236 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* 6. TAB CONTENT: SINKRONISASI TRANSISI & KENAIKAN KELAS          */}
+      {/* 6. TAHAP 4: PENGESAHAN & PENERBITAN BAP RESMI                    */}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {activeTab === 'transition' && (
+      {sessionDetail && activeStep === 'finalize' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+                  <Award className="w-6 h-6" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Tahap 4: Validasi Kesiapan &amp; Penerbitan Berita Acara Pleno (BAP)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Finalisasi akan mengunci seluruh putusan sidang dan menerbitkan nomor BAP resmi sekolah.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveStep('minutes')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition self-start sm:self-auto"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Risalah Sidang
+              </button>
+            </div>
+
+            {/* Readiness Checklist Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div
+                className={cn(
+                  'p-4 rounded-xl border flex items-center justify-between gap-3',
+                  sessionDetail.is_quorum_reached
+                    ? 'bg-emerald-50/50 border-emerald-200'
+                    : 'bg-amber-50/50 border-amber-200'
+                )}
+              >
+                <div>
+                  <p className="text-xs font-bold text-slate-900">1. Kuorum Dewan Guru (Minimal 2/3)</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {presentCount} hadir dari target {sessionDetail.quorum_target} guru ({sessionDetail.total_eligible_voters} eligible)
+                  </p>
+                </div>
+                {sessionDetail.is_quorum_reached ? (
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">
+                    MEMENUHI
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('attendance')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-600 text-white hover:bg-amber-700 shrink-0"
+                  >
+                    Atur Presensi
+                  </button>
+                )}
+              </div>
+
+              <div
+                className={cn(
+                  'p-4 rounded-xl border flex items-center justify-between gap-3',
+                  visibleRombels.length > 0 && reviewedRombelsCount === visibleRombels.length
+                    ? 'bg-emerald-50/50 border-emerald-200'
+                    : 'bg-amber-50/50 border-amber-200'
+                )}
+              >
+                <div>
+                  <p className="text-xs font-bold text-slate-900">2. Peninjauan &amp; Aklamasi Rombel</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {reviewedRombelsCount}/{visibleRombels.length} rombel berstatus REVIEWED • 🟢 {totalGreen} • 🟡 {totalYellow} • 🔴 {totalRed}
+                  </p>
+                </div>
+                {visibleRombels.length > 0 && reviewedRombelsCount === visibleRombels.length ? (
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">
+                    LENGKAP
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('navigator')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+                  >
+                    Tinjau Rombel
+                  </button>
+                )}
+              </div>
+
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">3. Dokumentasi Risalah Sidang</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    {minutesCount} catatan notulensi tersimpan dalam BAP
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveStep('minutes')}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 shrink-0"
+                >
+                  Lihat Risalah
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">4. Status Pelaksanaan Sidang</p>
+                  <p className="text-[11px] text-slate-600 mt-0.5">
+                    Status saat ini: <strong>{sessionDetail.status}</strong>
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    'px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0',
+                    isSessionFinalized ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-100 text-indigo-800'
+                  )}
+                >
+                  {isSessionFinalized ? 'TERKUNCI' : 'SIAP FINALISASI'}
+                </span>
+              </div>
+            </div>
+
+            {!isSessionFinalized ? (
+              <div className="space-y-4 pt-2 border-t border-slate-100">
+                {(!sessionDetail.is_quorum_reached || reviewedRombelsCount < visibleRombels.length) && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      Disarankan memastikan kuorum tercapai dan seluruh rombel telah ditinjau sebelum mengesahkan BAP, namun pimpinan sidang tetap dapat memfinalisasi bila diperlukan.
+                    </span>
+                  </div>
+                )}
+
+                {!readOnly && (
+                  <>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                        Catatan Penutup Pimpinan Sidang (Opsional)
+                      </label>
+                      <textarea
+                        rows={3}
+                        placeholder="Misal: Seluruh proses sidang pleno kenaikan kelas telah diselesaikan dengan musyawarah mufakat..."
+                        value={closingNotes}
+                        onChange={(e) => setClosingNotes(e.target.value)}
+                        className="w-full text-xs p-3 bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowBapPrintModal(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                      >
+                        <Printer className="w-4 h-4" />
+                        Pratinjau Draf BAP
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleFinalizeSession}
+                        disabled={actionLoading}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        Sahkan &amp; Terbitkan Nomor BAP Resmi
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 uppercase">
+                      <CheckCircle2 className="w-4 h-4" />
+                      Sidang Pleno Resmi Difinalisasi
+                    </span>
+                    <h4 className="text-lg font-black text-emerald-950 mt-1">
+                      Nomor BAP: {sessionDetail.nomor_bap || '-'}
+                    </h4>
+                    {sessionDetail.finalized_at && (
+                      <p className="text-xs text-emerald-700 mt-0.5">
+                        Disahkan pada {new Date(sessionDetail.finalized_at).toLocaleString('id-ID')} WIB
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowBapPrintModal(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-emerald-900 bg-white hover:bg-emerald-100 border border-emerald-300 rounded-xl shadow-xs transition"
+                    >
+                      <Printer className="w-4 h-4" />
+                      Pratinjau &amp; Cetak BAP Resmi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveStep('transition')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition"
+                    >
+                      Lanjut ke Transisi Kelas
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {sessionDetail.closing_notes && (
+                  <div className="text-xs text-emerald-900 bg-white/80 p-3 rounded-xl border border-emerald-200">
+                    <span className="font-semibold">Catatan Penutup: </span>
+                    {sessionDetail.closing_notes}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ═════════════════════════════════════════════════════════════════ */}
+      {/* 7. TAHAP 5: SINKRONISASI TRANSISI & KENAIKAN KELAS               */}
+      {/* ═════════════════════════════════════════════════════════════════ */}
+      {sessionDetail && activeStep === 'transition' && (
         <div className="space-y-6">
           {/* Header Card */}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -1591,7 +1989,15 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
               </div>
 
               {!readOnly && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveStep('finalize')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Pengesahan BAP
+                  </button>
                   <button
                     type="button"
                     onClick={handleOpenTransitionWizard}
@@ -2278,57 +2684,16 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
       )}
 
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {/* 9. MODAL FINALISASI SIDANG                                      */}
+      {/* 9. MODAL PRATINJAU & CETAK BAP RESMI (LAZY)                      */}
       {/* ═════════════════════════════════════════════════════════════════ */}
-      {showFinalizeModal && !readOnly && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center gap-3 text-indigo-700">
-              <Award className="w-8 h-8 text-indigo-600" />
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Finalisasi Sidang Pleno</h3>
-                <p className="text-xs text-slate-500">Penerbitan Berita Acara Pleno (BAP) Resmi</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 bg-amber-50 p-3 rounded-lg border border-amber-200">
-              Dengan mengklik tombol finalisasi, sidang akan ditutup secara sah, seluruh putusan kenaikan kelas akan
-              dikunci, dan nomor dokumen BAP akan diterbitkan secara otomatis.
-            </p>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
-                Catatan Penutup Pimpinan Sidang (Opsional)
-              </label>
-              <textarea
-                rows={3}
-                placeholder="Misal: Seluruh proses sidang pleno kenaikan kelas telah diselesaikan dengan musyawarah mufakat..."
-                value={closingNotes}
-                onChange={(e) => setClosingNotes(e.target.value)}
-                className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-lg"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t">
-              <button
-                type="button"
-                onClick={() => setShowFinalizeModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleFinalizeSession}
-                disabled={actionLoading}
-                className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                Sahkan &amp; Terbitkan BAP
-              </button>
-            </div>
-          </div>
-        </div>
+      {showBapPrintModal && (
+        <Suspense fallback={null}>
+          <PlenoBapPrintModal
+            isOpen={showBapPrintModal}
+            onClose={() => setShowBapPrintModal(false)}
+            sessionId={selectedSessionId}
+          />
+        </Suspense>
       )}
     </div>
   );
