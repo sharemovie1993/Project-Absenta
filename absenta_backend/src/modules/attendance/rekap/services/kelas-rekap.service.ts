@@ -14,8 +14,12 @@ export class KelasRekapService {
     return rekapImplService.getRekapHarianKelas(kelasId, tanggal, tenantId, tahunPelajaranId);
   }
 
-  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string) {
-    return rekapImplService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId);
+  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, scope?: any) {
+    return rekapImplService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId, scope);
+  }
+
+  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, scope?: any) {
+    return rekapImplService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId, scope);
   }
 
   async getRekapBulananSekolah(tenantId: string, bulan: string, jurusanId?: string) {

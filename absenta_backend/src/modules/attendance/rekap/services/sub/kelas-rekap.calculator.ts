@@ -165,251 +165,240 @@ export interface GuruPresensiSummaryResult {
 
 
 export class KelasRekapCalculator {
-  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, scope?: DataScope): Promise<RekapKelasBulananData> {
-    // Security check for DataScope
+  private assertKelasScopeAccess(kelasId: string, scope?: DataScope): void {
     if (scope && Array.isArray(scope.kelasIds) && scope.kelasIds.length > 0 && scope.tenantWide !== true) {
-      if (!scope.kelasIds.map(id => String(id)).includes(String(kelasId))) {
+      if (!scope.kelasIds.map((id) => String(id)).includes(String(kelasId))) {
         throw new Error('Forbidden: You do not have access to this class data.');
       }
     }
+  }
 
-    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_BULANAN(tenantId, kelasId, bulan, tahunPelajaranId);
-    const cached = await cacheService.get<RekapKelasBulananData>(cacheKey);
-    if (cached) return cached;
+  private async resolveWaliKelasInfo(
+    kelasId: string,
+    tenantId: string
+  ): Promise<{ nama_guru: string; nip: string | null } | null> {
+    try {
+      const waliAssign = await prisma.organizationalAssignment.findFirst({
+        where: { kelas_id: kelasId, tenant_id: tenantId, is_active: true },
+        include: { User: { include: { Guru: true } } },
+      });
+      const g = Array.isArray(waliAssign?.User?.Guru) ? waliAssign?.User?.Guru[0] : waliAssign?.User?.Guru;
+      if (g?.nama_guru) {
+        return { nama_guru: g.nama_guru, nip: g.nip || null };
+      }
+      const fallbackAssign = await prisma.organizationalAssignment.findFirst({
+        where: { kelas_id: kelasId, tenant_id: tenantId },
+        include: { User: { include: { Guru: true } } },
+      });
+      const fg = Array.isArray(fallbackAssign?.User?.Guru) ? fallbackAssign?.User?.Guru[0] : fallbackAssign?.User?.Guru;
+      if (fg?.nama_guru) {
+        return { nama_guru: fg.nama_guru, nip: fg.nip || null };
+      }
+    } catch (_) {}
+    return null;
+  }
 
-    const [yearStr, monthStr] = bulan.split('-');
-    const year = parseInt(yearStr);
-    const month = parseInt(monthStr);
-    
-    // Get Tenant Timezone
-    const timeZone = await getTenantTimezone(tenantId);
-    const offsetStr = getTenantOffsetString(timeZone);
+  private async aggregateHybridClassStats(params: {
+    kelasId: string;
+    tenantId: string;
+    students: any[];
+    timeZone: string;
+    startDate: Date;
+    endDate: Date;
+    tahunPelajaranId?: string;
+    sesiWhere: any;
+    includeDailyMap?: boolean;
+  }) {
+    const {
+      kelasId,
+      tenantId,
+      students,
+      timeZone,
+      startDate,
+      endDate,
+      tahunPelajaranId,
+      sesiWhere,
+      includeDailyMap = true,
+    } = params;
 
-    const startOfMonth = new Date(`${String(year).padStart(4,'0')}-${String(month).padStart(2,'0')}-01T00:00:00.000${offsetStr}`);
-    const lastDay = new Date(year, month, 0);
-    const lastDayStr = `${String(lastDay.getFullYear()).padStart(4,'0')}-${String(lastDay.getMonth()+1).padStart(2,'0')}-${String(lastDay.getDate()).padStart(2,'0')}`;
-    const endOfMonth = new Date(`${lastDayStr}T23:59:59.999${offsetStr}`);
-
-    // 1. Get Students (Strict Academic Year Alignment)
-    const students = await this.getStudentsForClass(kelasId, tenantId, tahunPelajaranId);
-
-    // If no students enrolled in this class for the selected academic year, return clean empty result
-    if (students.length === 0) {
-      let waliKelasData: { nama_guru: string; nip: string | null } | null = null;
-      try {
-        const waliAssign = await prisma.organizationalAssignment.findFirst({
-          where: { kelas_id: kelasId, tenant_id: tenantId, is_active: true },
-          include: { User: { include: { Guru: true } } }
-        });
-        const g = Array.isArray(waliAssign?.User?.Guru) ? waliAssign?.User?.Guru[0] : waliAssign?.User?.Guru;
-        if (g?.nama_guru) {
-          waliKelasData = { nama_guru: g.nama_guru, nip: g.nip || null };
-        }
-      } catch (e) {}
-
-      const emptyResult: RekapKelasBulananData = {
-        kelas_id: kelasId,
-        bulan,
-        total_hadir: 0,
-        total_sakit: 0,
-        total_izin: 0,
-        total_alpa: 0,
-        total_telat: 0,
-        persentase_kehadiran: 0,
-        wali_kelas: waliKelasData,
-        students: []
-      };
-      await cacheService.set(cacheKey, emptyResult, 300);
-      return emptyResult;
-    }
-
-    const studentIds = students.map(s => s.id);
-
-    // Get Tenant Mode & Gerbang Switch
+    const studentIds = students.map((s) => s.id);
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { absensi_mode: true, gerbang_enabled: true }
+      select: { absensi_mode: true, gerbang_enabled: true },
     });
     const isGerbangEnabled = tenant?.gerbang_enabled !== false;
 
     const formatDateKey = (date: Date) => {
       const formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: timeZone,
+        timeZone,
         year: 'numeric',
         month: '2-digit',
-        day: '2-digit'
+        day: '2-digit',
       });
-      const [{ value: month }, , { value: day }, , { value: year }] = formatter.formatToParts(date);
-      return `${year}-${month}-${day}`;
+      const [{ value: m }, , { value: d }, , { value: y }] = formatter.formatToParts(date);
+      return `${y}-${m}-${d}`;
     };
 
-    const studentStats = new Map<string, { hadir: number, sakit: number, izin: number, alpa: number, telat: number, poin: number, dailyMap: Record<string, string> }>();
-    students.forEach(s => {
+    const studentStats = new Map<
+      string,
+      { hadir: number; sakit: number; izin: number; alpa: number; telat: number; poin: number; dailyMap: Record<string, string> }
+    >();
+    students.forEach((s) => {
       studentStats.set(s.id, { hadir: 0, sakit: 0, izin: 0, alpa: 0, telat: 0, poin: 0, dailyMap: {} });
     });
 
-    // --- MERGE STRATEGY: Fetch BOTH Gate and Class Data ---
-
-    // 1. Fetch Gate Data (AbsenGerbangSiswa) - Hanya jika Engine Gerbang aktif
     const whereGerbang: any = {
       siswa_id: { in: studentIds },
       tenant_id: tenantId,
-      waktu_tap: { gte: startOfMonth, lte: endOfMonth },
+      waktu_tap: { gte: startDate, lte: endDate },
     };
     if (tahunPelajaranId) whereGerbang.tahun_pelajaran_id_snapshot = tahunPelajaranId;
-    
-    const absenGerbang = isGerbangEnabled
-      ? await prisma.absenGerbangSiswa.findMany({
-          where: whereGerbang,
-          select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true }
-        })
-      : [];
 
-    // 2. Fetch Class Data (AbsenSiswa) - Valid for MULTI_SESI
-    let absenSiswa: any[] = [];
-    if (tenant?.absensi_mode !== AbsensiMode.SIMPLE) {
-        const sesiWhere: any = { tanggal: { gte: startOfMonth, lte: endOfMonth } };
-        if (tahunPelajaranId) sesiWhere.tahun_pelajaran_id = tahunPelajaranId;
-
-        absenSiswa = await prisma.absenSiswa.findMany({
+    const [absenGerbang, absenSiswa, absenPkl] = await Promise.all([
+      isGerbangEnabled
+        ? prisma.absenGerbangSiswa.findMany({
+            where: whereGerbang,
+            select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true },
+          })
+        : Promise.resolve([]),
+      tenant?.absensi_mode !== AbsensiMode.SIMPLE
+        ? prisma.absenSiswa.findMany({
             where: {
-            tenant_id: tenantId,
-            SiswaAkademik: { siswa_id: { in: studentIds } },
-            SesiAbsensi: sesiWhere,
+              tenant_id: tenantId,
+              SiswaAkademik: { siswa_id: { in: studentIds } },
+              SesiAbsensi: sesiWhere,
             },
             select: {
-            status: true, is_terlambat: true, poin_kehadiran: true,
-            SiswaAkademik: { select: { siswa_id: true } },
-            SesiAbsensi: { select: { tanggal: true } }
-            }
-        });
-    }
+              status: true,
+              is_terlambat: true,
+              poin_kehadiran: true,
+              SiswaAkademik: { select: { siswa_id: true } },
+              SesiAbsensi: { select: { tanggal: true } },
+            },
+          })
+        : Promise.resolve([]),
+      prisma.absensiPkl.findMany({
+        where: {
+          tenant_id: tenantId,
+          SiswaPkl: { siswa_id: { in: studentIds } },
+          tanggal: { gte: startDate, lte: endDate },
+        },
+        select: {
+          status: true,
+          tanggal: true,
+          SiswaPkl: { select: { siswa_id: true } },
+        },
+      }),
+    ]);
 
-    // 2b. Fetch PKL Data (AbsensiPkl)
-    const absenPkl = await prisma.absensiPkl.findMany({
-      where: {
-        tenant_id: tenantId,
-        SiswaPkl: { siswa_id: { in: studentIds } },
-        tanggal: { gte: startOfMonth, lte: endOfMonth },
-      },
-      select: {
-        status: true,
-        tanggal: true,
-        SiswaPkl: { select: { siswa_id: true } }
-      }
-    });
+    const dailyRecords = new Map<
+      string,
+      Map<string, { gate: any; class: { status: string; poin: number; is_terlambat: boolean }[]; pkl: any | null }>
+    >();
 
-    // 3. Process & Merge Data
-    const dailyRecords = new Map<string, Map<string, { gate: any, class: { status: string, poin: number, is_terlambat: boolean }[], pkl: any | null }>>();
-
-    // Helper to ensure record exists
     const getRecord = (sid: string, date: string) => {
-        if (!dailyRecords.has(sid)) dailyRecords.set(sid, new Map());
-        const studentMap = dailyRecords.get(sid)!;
-        if (!studentMap.has(date)) studentMap.set(date, { gate: null, class: [], pkl: null });
-        return studentMap.get(date)!;
+      if (!dailyRecords.has(sid)) dailyRecords.set(sid, new Map());
+      const studentMap = dailyRecords.get(sid)!;
+      if (!studentMap.has(date)) studentMap.set(date, { gate: null, class: [], pkl: null });
+      return studentMap.get(date)!;
     };
 
-    // Populate from PKL
-    absenPkl.forEach(absen => {
+    absenPkl.forEach((absen: any) => {
       const date = formatDateKey(absen.tanggal);
       const sid = absen.SiswaPkl?.siswa_id;
       if (date && sid) {
-        const rec = getRecord(sid, date);
-        rec.pkl = absen;
+        getRecord(sid, date).pkl = absen;
       }
     });
 
-    // Populate from Gate
-    absenGerbang.forEach(tap => {
-        if (!tap.waktu_tap) return;
-        const date = formatDateKey(tap.waktu_tap);
-        const rec = getRecord(tap.siswa_id, date);
-        if (!rec.gate || (tap.status === 'HADIR' && rec.gate.status !== 'HADIR')) {
-            rec.gate = tap;
-        }
+    absenGerbang.forEach((tap: any) => {
+      if (!tap.waktu_tap) return;
+      const date = formatDateKey(tap.waktu_tap);
+      const rec = getRecord(tap.siswa_id, date);
+      if (!rec.gate || (tap.status === 'HADIR' && rec.gate.status !== 'HADIR')) {
+        rec.gate = tap;
+      }
     });
 
-    // Populate from Class
-    absenSiswa.forEach(absen => {
-        if (absen.SesiAbsensi?.tanggal) {
-            const date = formatDateKey(absen.SesiAbsensi.tanggal);
-            const sid = absen.SiswaAkademik?.siswa_id;
-            if (date && sid) {
-                const rec = getRecord(sid, date);
-                let s = absen.status;
-                if (s === 'HADIR' && absen.is_terlambat) s = 'TERLAMBAT';
-                rec.class.push({ 
-                    status: s, 
-                    poin: absen.poin_kehadiran || 0,
-                    is_terlambat: absen.is_terlambat
-                });
-            }
+    absenSiswa.forEach((absen: any) => {
+      if (absen.SesiAbsensi?.tanggal) {
+        const date = formatDateKey(absen.SesiAbsensi.tanggal);
+        const sid = absen.SiswaAkademik?.siswa_id;
+        if (date && sid) {
+          let s = absen.status;
+          if (s === 'HADIR' && absen.is_terlambat) s = 'TERLAMBAT';
+          getRecord(sid, date).class.push({
+            status: s,
+            poin: absen.poin_kehadiran || 0,
+            is_terlambat: absen.is_terlambat,
+          });
         }
+      }
     });
 
-    // 4. Calculate Final Stats
     dailyRecords.forEach((datesMap, sid) => {
-        const stats = studentStats.get(sid);
-        if (!stats) return;
+      const stats = studentStats.get(sid);
+      if (!stats) return;
 
-        datesMap.forEach((rec, dateKey) => {
-            let dbPoin = 0;
-            const gatePoin = rec.gate?.poin_kehadiran || 0;
+      datesMap.forEach((rec, dateKey) => {
+        let dbPoin = 0;
+        const gatePoin = rec.gate?.poin_kehadiran || 0;
+        if (rec.class.length > 0) {
+          dbPoin = Math.max(...rec.class.map((c) => c.poin));
+        } else if (rec.gate) {
+          dbPoin = gatePoin;
+        }
 
-            if (rec.class.length > 0) {
-                const maxClassPoin = Math.max(...rec.class.map(c => c.poin));
-                dbPoin = maxClassPoin;
-            } else if (rec.gate) {
-                dbPoin = gatePoin;
-            }
+        const gateItems = rec.gate ? [{ arah: 'GERBANG', status: rec.gate.status, is_terlambat: rec.gate.is_terlambat }] : [];
+        const classItems = rec.class.map((c) => ({
+          status: c.status === 'TERLAMBAT' ? 'HADIR' : c.status,
+          is_terlambat: c.is_terlambat || c.status === 'TERLAMBAT',
+        }));
+        const hybridRes = AttendanceRuleEngine.calculateHybridStatus(gateItems, classItems, rec.pkl);
 
-            const gateItems = rec.gate ? [{ arah: 'GERBANG', status: rec.gate.status, is_terlambat: rec.gate.is_terlambat }] : [];
-            const classItems = rec.class.map(c => ({ status: c.status === 'TERLAMBAT' ? 'HADIR' : c.status, is_terlambat: c.is_terlambat || c.status === 'TERLAMBAT' }));
-            const hybridRes = AttendanceRuleEngine.calculateHybridStatus(gateItems, classItems, rec.pkl);
+        const finalStatus = hybridRes.status;
+        const isLate = hybridRes.isLate;
+        const calculatedPoin = hybridRes.points;
 
-            const finalStatus = hybridRes.status;
-            const isLate = hybridRes.isLate;
-            const calculatedPoin = hybridRes.points;
+        let statusCode = 'A';
+        if (finalStatus === 'HADIR') {
+          stats.hadir++;
+          if (isLate) {
+            stats.telat++;
+            statusCode = 'T';
+          } else {
+            statusCode = 'H';
+          }
+        } else if (finalStatus === 'SAKIT') {
+          stats.sakit++;
+          statusCode = 'S';
+        } else if (finalStatus === 'IZIN') {
+          stats.izin++;
+          statusCode = 'I';
+        } else {
+          stats.alpa++;
+          statusCode = 'A';
+        }
 
-            let statusCode = 'A';
-            if (finalStatus === 'HADIR') {
-                stats.hadir++;
-                if (isLate) {
-                    stats.telat++;
-                    statusCode = 'T';
-                } else {
-                    statusCode = 'H';
-                }
-            } else if (finalStatus === 'SAKIT') {
-                stats.sakit++;
-                statusCode = 'S';
-            } else if (finalStatus === 'IZIN') {
-                stats.izin++;
-                statusCode = 'I';
-            } else {
-                stats.alpa++;
-                statusCode = 'A';
-            }
+        if (includeDailyMap) {
+          const dayNum = parseInt(dateKey.split('-')[2] || '0', 10).toString();
+          if (dayNum !== '0') {
+            stats.dailyMap[dayNum] = statusCode;
+          }
+        }
 
-            const dayNum = parseInt(dateKey.split('-')[2] || '0', 10).toString();
-            if (dayNum !== '0') {
-              stats.dailyMap[dayNum] = statusCode;
-            }
-
-            if (dbPoin > 0) {
-                stats.poin += dbPoin;
-            } else {
-                stats.poin += calculatedPoin;
-            }
-        });
+        stats.poin += dbPoin > 0 ? dbPoin : calculatedPoin;
+      });
     });
 
-    // Aggregate Class Stats
-    let totalHadir = 0, totalSakit = 0, totalIzin = 0, totalAlpa = 0, totalTelat = 0;
+    let totalHadir = 0;
+    let totalSakit = 0;
+    let totalIzin = 0;
+    let totalAlpa = 0;
+    let totalTelat = 0;
     const studentList: any[] = [];
 
-    students.forEach(s => {
+    students.forEach((s) => {
       const st = studentStats.get(s.id)!;
       totalHadir += st.hadir;
       totalSakit += st.sakit;
@@ -437,59 +426,17 @@ export class KelasRekapCalculator {
         TERLAMBAT: st.telat,
         persentase,
         total_poin: st.poin,
-        dailyMap: st.dailyMap
+        ...(includeDailyMap ? { dailyMap: st.dailyMap } : {}),
       });
     });
-    
-    // Sort students by Attendance Score (Total Poin descending, then Name)
+
     studentList.sort((a, b) => b.total_poin - a.total_poin || a.nama.localeCompare(b.nama));
 
     const grandTotal = totalHadir + totalSakit + totalIzin + totalAlpa;
     const classPersentase = grandTotal > 0 ? Math.round((totalHadir / grandTotal) * 100) : 0;
+    const waliKelasData = await this.resolveWaliKelasInfo(kelasId, tenantId);
 
-    let waliKelasData: { nama_guru: string; nip: string | null } | null = null;
-    try {
-      const waliAssign = await prisma.organizationalAssignment.findFirst({
-        where: {
-          kelas_id: kelasId,
-          tenant_id: tenantId,
-          is_active: true,
-        },
-        include: {
-          User: {
-            include: {
-              Guru: true
-            }
-          }
-        }
-      });
-      const g = Array.isArray(waliAssign?.User?.Guru) ? waliAssign?.User?.Guru[0] : waliAssign?.User?.Guru;
-      if (g?.nama_guru) {
-        waliKelasData = { nama_guru: g.nama_guru, nip: g.nip || null };
-      } else {
-        const fallbackAssign = await prisma.organizationalAssignment.findFirst({
-          where: {
-            kelas_id: kelasId,
-            tenant_id: tenantId,
-          },
-          include: {
-            User: {
-              include: {
-                Guru: true
-              }
-            }
-          }
-        });
-        const fg = Array.isArray(fallbackAssign?.User?.Guru) ? fallbackAssign?.User?.Guru[0] : fallbackAssign?.User?.Guru;
-        if (fg?.nama_guru) {
-          waliKelasData = { nama_guru: fg.nama_guru, nip: fg.nip || null };
-        }
-      }
-    } catch (e) {}
-
-    const result: RekapKelasBulananData = {
-      kelas_id: kelasId,
-      bulan,
+    return {
       total_hadir: totalHadir,
       total_sakit: totalSakit,
       total_izin: totalIzin,
@@ -497,7 +444,174 @@ export class KelasRekapCalculator {
       total_telat: totalTelat,
       persentase_kehadiran: classPersentase,
       wali_kelas: waliKelasData,
-      students: studentList
+      students: studentList,
+    };
+  }
+
+  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, scope?: DataScope): Promise<RekapKelasBulananData> {
+    this.assertKelasScopeAccess(kelasId, scope);
+
+    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_BULANAN(tenantId, kelasId, bulan, tahunPelajaranId);
+    const cached = await cacheService.get<RekapKelasBulananData>(cacheKey);
+    if (cached) return cached;
+
+    const [yearStr, monthStr] = bulan.split('-');
+    const year = parseInt(yearStr);
+    const month = parseInt(monthStr);
+
+    const timeZone = await getTenantTimezone(tenantId);
+    const offsetStr = getTenantOffsetString(timeZone);
+
+    const startOfMonth = new Date(`${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01T00:00:00.000${offsetStr}`);
+    const lastDay = new Date(year, month, 0);
+    const lastDayStr = `${String(lastDay.getFullYear()).padStart(4, '0')}-${String(lastDay.getMonth() + 1).padStart(2, '0')}-${String(lastDay.getDate()).padStart(2, '0')}`;
+    const endOfMonth = new Date(`${lastDayStr}T23:59:59.999${offsetStr}`);
+
+    const students = await this.getStudentsForClass(kelasId, tenantId, tahunPelajaranId);
+    if (students.length === 0) {
+      const waliKelasData = await this.resolveWaliKelasInfo(kelasId, tenantId);
+      const emptyResult: RekapKelasBulananData = {
+        kelas_id: kelasId,
+        bulan,
+        total_hadir: 0,
+        total_sakit: 0,
+        total_izin: 0,
+        total_alpa: 0,
+        total_telat: 0,
+        persentase_kehadiran: 0,
+        wali_kelas: waliKelasData,
+        students: [],
+      };
+      await cacheService.set(cacheKey, emptyResult, 300);
+      return emptyResult;
+    }
+
+    const sesiWhere: any = { tanggal: { gte: startOfMonth, lte: endOfMonth } };
+    if (tahunPelajaranId) sesiWhere.tahun_pelajaran_id = tahunPelajaranId;
+
+    const aggregated = await this.aggregateHybridClassStats({
+      kelasId,
+      tenantId,
+      students,
+      timeZone,
+      startDate: startOfMonth,
+      endDate: endOfMonth,
+      tahunPelajaranId,
+      sesiWhere,
+      includeDailyMap: true,
+    });
+
+    const result: RekapKelasBulananData = {
+      kelas_id: kelasId,
+      bulan,
+      ...aggregated,
+    };
+
+    await cacheService.set(cacheKey, result, 300);
+    return result;
+  }
+
+  async getRekapSemesterKelas(
+    kelasId: string,
+    tenantId: string,
+    semesterId?: string,
+    tahunPelajaranId?: string,
+    scope?: DataScope
+  ) {
+    this.assertKelasScopeAccess(kelasId, scope);
+
+    let semObj: any = null;
+    if (semesterId) {
+      semObj = await prisma.semester.findFirst({
+        where: { id: semesterId, tenant_id: tenantId },
+        include: { TahunPelajaran: true },
+      });
+    } else if (tahunPelajaranId) {
+      semObj = await prisma.semester.findFirst({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tahunPelajaranId },
+        orderBy: [{ is_active: 'desc' }, { created_at: 'desc' }],
+        include: { TahunPelajaran: true },
+      });
+    } else {
+      semObj = await prisma.semester.findFirst({
+        where: { tenant_id: tenantId },
+        orderBy: [{ is_active: 'desc' }, { created_at: 'desc' }],
+        include: { TahunPelajaran: true },
+      });
+    }
+
+    const effectiveTpId = tahunPelajaranId || semObj?.tahun_pelajaran_id || undefined;
+    const tpObj =
+      semObj?.TahunPelajaran ||
+      (effectiveTpId
+        ? await prisma.tahunPelajaran.findFirst({ where: { id: effectiveTpId, tenant_id: tenantId } })
+        : null);
+
+    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_SEMESTER(tenantId, kelasId, semObj?.id, effectiveTpId);
+    const cached = await cacheService.get<any>(cacheKey);
+    if (cached) return cached;
+
+    const timeZone = await getTenantTimezone(tenantId);
+    const offsetStr = getTenantOffsetString(timeZone);
+
+    const tpMatch = String(tpObj?.tahun || '').match(/^(\d{4})\s*\/\s*(\d{4})/);
+    const now = new Date();
+    const fallbackStartYear = now.getMonth() + 1 >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+    const startYear = tpMatch ? parseInt(tpMatch[1], 10) : fallbackStartYear;
+    const endYear = tpMatch ? parseInt(tpMatch[2], 10) : fallbackStartYear + 1;
+    const isGenap = /genap|2/i.test(semObj?.nama_semester || '');
+
+    const startOfSemester = isGenap
+      ? new Date(`${endYear}-01-01T00:00:00.000${offsetStr}`)
+      : new Date(`${startYear}-07-01T00:00:00.000${offsetStr}`);
+    const endOfSemester = isGenap
+      ? new Date(`${endYear}-06-30T23:59:59.999${offsetStr}`)
+      : new Date(`${startYear}-12-31T23:59:59.999${offsetStr}`);
+
+    const students = await this.getStudentsForClass(kelasId, tenantId, effectiveTpId);
+    if (students.length === 0) {
+      const waliKelasData = await this.resolveWaliKelasInfo(kelasId, tenantId);
+      const emptyResult = {
+        kelas_id: kelasId,
+        semester_id: semObj?.id || '',
+        nama_semester: semObj?.nama_semester || 'Semester Aktif',
+        tahun_pelajaran: tpObj?.tahun || '',
+        total_hadir: 0,
+        total_sakit: 0,
+        total_izin: 0,
+        total_alpa: 0,
+        total_telat: 0,
+        persentase_kehadiran: 0,
+        wali_kelas: waliKelasData,
+        students: [],
+      };
+      await cacheService.set(cacheKey, emptyResult, 300);
+      return emptyResult;
+    }
+
+    const sesiWhere: any = {
+      ...(semObj?.id ? { semester_id: semObj.id } : { tanggal: { gte: startOfSemester, lte: endOfSemester } }),
+      ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+    };
+
+    const aggregated = await this.aggregateHybridClassStats({
+      kelasId,
+      tenantId,
+      students,
+      timeZone,
+      startDate: startOfSemester,
+      endDate: endOfSemester,
+      tahunPelajaranId: effectiveTpId,
+      sesiWhere,
+      includeDailyMap: false,
+    });
+
+    const result = {
+      kelas_id: kelasId,
+      semester_id: semObj?.id || '',
+      nama_semester: semObj?.nama_semester || 'Semester Aktif',
+      tahun_pelajaran: tpObj?.tahun || '',
+      ...aggregated,
     };
 
     await cacheService.set(cacheKey, result, 300);

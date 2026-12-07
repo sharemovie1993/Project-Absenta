@@ -70,7 +70,7 @@ export const WALAS_SUBTABS_BASE: WalasTabDefinition[] = [
   { id: 'ketuntasan', label: 'Ketuntasan', shortLabel: 'Ketuntasan', category: 'akademik', icon: Radio, targetPath: '/dashboard?tab=binaan&subtab=ketuntasan', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
 
   // 🛡️ KATEGORI 2: PRESENSI & DISIPLIN
-  { id: 'presensi', label: 'Presensi', shortLabel: 'Presensi', category: 'pembinaan', icon: CalendarCheck, targetPath: '/dashboard?tab=binaan&subtab=presensi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+  { id: 'presensi', label: 'Rekap', shortLabel: 'Rekap', category: 'pembinaan', icon: CalendarCheck, targetPath: '/dashboard?tab=binaan&subtab=presensi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'kegiatan', label: 'Sesi Kegiatan', shortLabel: 'Kegiatan', category: 'pembinaan', icon: Flag, targetPath: '/dashboard?tab=binaan&subtab=kegiatan', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
   { id: 'deteksi', label: 'Deteksi', shortLabel: 'Deteksi', category: 'pembinaan', icon: ShieldAlert, targetPath: '/dashboard?tab=binaan&subtab=deteksi', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
   { id: 'izin', label: 'Izin', shortLabel: 'Izin', category: 'pembinaan', icon: FileCheck2, targetPath: '/dashboard?tab=binaan&subtab=izin', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },

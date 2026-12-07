@@ -311,6 +311,34 @@ export async function getRekapBulananKelas(
   });
 }
 
+export async function getRekapSemesterKelas(
+  kelas_id: string,
+  params?: { semester_id?: string; tahun_pelajaran_id?: string }
+): Promise<{
+  success: boolean;
+  semester_id?: string;
+  nama_semester?: string;
+  tahun_pelajaran?: string;
+  wali_kelas?: { nama_guru: string; nip?: string | null } | null;
+  data: Array<{
+    siswa_id: string;
+    nama_siswa: string;
+    nis?: string | null;
+    HADIR: number;
+    IZIN: number;
+    SAKIT: number;
+    ALPA: number;
+    TERLAMBAT: number;
+    persentase?: number;
+    total_poin?: number;
+  }>;
+}> {
+  return requestWithFallback('get', `/attendance/rekap/kelas/${kelas_id}/semester`, {
+    params,
+    headers: { 'X-Skip-403-Redirect': 'true' },
+  });
+}
+
 export interface CohortLineageStage {
   tingkat: number;
   label: string;

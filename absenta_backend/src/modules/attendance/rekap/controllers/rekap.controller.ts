@@ -473,6 +473,66 @@ export async function getRekapBulananKelas(request: AuthenticatedRequest, reply:
   }
 }
 
+// GET /api/attendance/rekap/kelas/:id/semester?semester_id=...&tahun_pelajaran_id=...
+export async function getRekapSemesterKelas(request: AuthenticatedRequest, reply: any) {
+  try {
+    const { id: kelasId } = request.params as { id: string };
+    const { semester_id, tahun_pelajaran_id } = request.query as { semester_id?: string; tahun_pelajaran_id?: string };
+    const tenantId = (request as any).tenantId ?? request.tenant?.id;
+    const userId = request.user?.id;
+
+    if (!tenantId) {
+      return reply.status(400).send({
+        success: false,
+        message: 'Tenant ID is required',
+      });
+    }
+
+    if (!userId) {
+      return reply.status(401).send({
+        success: false,
+        message: 'User authentication required',
+      });
+    }
+
+    const scope = (request as any).dataScope;
+    const data = await rekapService.getRekapSemesterKelas(kelasId, tenantId, semester_id, tahun_pelajaran_id, scope);
+
+    await rekapService.logActivity(userId, tenantId, 'VIEW_REKAP_SEMESTER_KELAS', kelasId);
+
+    const normalized = Array.isArray((data as any)?.students)
+      ? (data as any).students.map((s: any) => ({
+          siswa_id: s.id ?? s.siswa_id ?? '',
+          nama_siswa: s.nama ?? s.nama_siswa ?? '',
+          nis: s.nis ?? null,
+          HADIR: Number(s.hadir ?? s.HADIR ?? 0),
+          IZIN: Number(s.izin ?? s.IZIN ?? 0),
+          SAKIT: Number(s.sakit ?? s.SAKIT ?? 0),
+          ALPA: Number(s.alpa ?? s.ALPA ?? 0),
+          TERLAMBAT: Number(s.telat ?? s.TERLAMBAT ?? 0),
+          persentase: Number(s.persentase ?? 0),
+          total_poin: Number(s.total_poin ?? 0),
+        }))
+      : [];
+
+    return reply.status(200).send({
+      success: true,
+      semester_id: (data as any)?.semester_id || '',
+      nama_semester: (data as any)?.nama_semester || 'Semester Aktif',
+      tahun_pelajaran: (data as any)?.tahun_pelajaran || '',
+      wali_kelas: (data as any)?.wali_kelas || null,
+      data: normalized,
+    });
+  } catch (error: any) {
+    console.error('Error getting semester class recap:', error);
+    const statusCode = typeof error?.message === 'string' && error.message.startsWith('Forbidden:') ? 403 : 500;
+    return reply.status(statusCode).send({
+      success: false,
+      message: error?.message || 'Failed to get semester class recap',
+    });
+  }
+}
+
 // GET /api/attendance/rekap/kelas/:id/lineage?tahun_pelajaran_id=...
 export async function getKelasCohortLineage(request: AuthenticatedRequest, reply: any) {
   try {

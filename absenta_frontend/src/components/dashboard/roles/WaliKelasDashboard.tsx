@@ -223,7 +223,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
       case 'analitik': return 'Analitik Kelas Binaan';
       case 'siswa': return 'Data Siswa';
       case 'struktur': return 'Struktur Kelas';
-      case 'presensi': return 'Presensi Rombel';
+      case 'presensi': return 'Rekap';
       case 'deteksi': return 'Deteksi Kerawanan';
       case 'ketuntasan': return 'Ketuntasan Belajar';
       case 'jurnal': return 'Jurnal KBM';

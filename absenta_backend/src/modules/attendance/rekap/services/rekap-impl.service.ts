@@ -187,6 +187,7 @@ export class RekapImplService {
   async getRekapHarianSiswa(...args: any[]) { return (this.siswaCalc as any).getRekapHarianSiswa(...args); }
 
   async getRekapBulananKelas(...args: any[]) { return (this.kelasCalc as any).getRekapBulananKelas(...args); }
+  async getRekapSemesterKelas(...args: any[]) { return (this.kelasCalc as any).getRekapSemesterKelas(...args); }
   async getRekapBulananMapel(...args: any[]) { return (this.kelasCalc as any).getRekapBulananMapel(...args); }
   async getRekapSemesterMapel(...args: any[]) { return (this.kelasCalc as any).getRekapSemesterMapel(...args); }
   async getRekapBulananSekolah(...args: any[]) { return (this.kelasCalc as any).getRekapBulananSekolah(...args); }

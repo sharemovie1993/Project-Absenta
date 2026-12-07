@@ -89,6 +89,7 @@ export const CACHE_KEYS = {
     JADWAL_GRID: (tenantId: string, kelasId?: string, yearId?: string, semId?: string) => `academic:${tenantId}:jadwal_grid:${kelasId || 'all'}:${yearId || 'default'}:${semId || 'default'}`,
     JADWAL_GURU_TIMELINE: (tenantId: string, guruId: string, day?: string) => `academic:${tenantId}:jadwal_guru:${guruId}:${day || 'all'}`,
     REKAP_KELAS_BULANAN: (tenantId: string, kelasId: string, bulan: string, yearId?: string) => `academic:${tenantId}:rekap:kelas:${kelasId}:${bulan}:${yearId || 'default'}`,
+    REKAP_KELAS_SEMESTER: (tenantId: string, kelasId: string, semId?: string, yearId?: string) => `academic:${tenantId}:rekap:kelas:semester:${kelasId}:${semId || 'active'}:${yearId || 'default'}`,
     REKAP_MAPEL_BULANAN: (tenantId: string, kelasId: string, mapelId: string, bulan: string, yearId?: string) => `academic:${tenantId}:rekap:mapel:${kelasId}:${mapelId}:${bulan}:${yearId || 'default'}`,
     REKAP_HARIAN_KELAS: (tenantId: string, kelasId: string, tanggal: string, yearId?: string) => `academic:${tenantId}:rekap:harian:${kelasId}:${tanggal}:${yearId || 'default'}`,
     REKAP_SISWA_INDIVIDUAL: (tenantId: string, siswaId: string, bulan: string) => `academic:${tenantId}:rekap:siswa:${siswaId}:${bulan}`,

@@ -27,7 +27,7 @@ import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/Button';
 import { Loader } from '@/components/ui/Loader';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
-import { getRekapBulananKelas } from '@/api/attendanceGerbang.api';
+import { getRekapBulananKelas, getRekapSemesterKelas } from '@/api/attendanceGerbang.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { getTenantById } from '@/api/tenants.api';
 import { getStrukturList } from '@/api/academic/strukturOrganisasi.api';
@@ -141,25 +141,28 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   // Unified Academic Filter Engine
   const academicFilter = useAcademicFilter({
     enableTp: true,
+    enableSemester: viewMode === 'SUMMARY',
     enableTingkat: true,
     enableKelas: true,
-    enableBulan: true,
+    enableBulan: viewMode === 'MATRIX',
     enableSearch: true,
     enableCohort: true,
     jurusanId: effectiveJurusanId,
     initialTpId: propTahunPelajaranId || '',
+    initialSemesterId: propSemesterId || '',
     initialKelasId: effectiveKelasId || '',
     initialBulan: initialBulan || undefined,
     isKelasDisabled: Boolean(effectiveKelasId && isWaliKelas && !isKaprog && !isAdmin),
   });
 
   const {
-    values: { kelasId, tahunPelajaranId, bulan, searchQuery },
+    values: { kelasId, tahunPelajaranId, semesterId, bulan, searchQuery },
     cohortStages,
     suggestedStage,
     handleJumpCohortStage,
     handleTpChange: handleTahunPelajaranChange,
     selectedKelasLabel,
+    selectedSemesterNama,
     activeTpYear,
     kelasOptions,
     tpOptions: tahunOptions,
@@ -187,8 +190,8 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   const tenantInfo = kopQuery.data?.tenantInfo || null;
   const strukturList = kopQuery.data?.strukturList || [];
 
-  // Fetch Hasil Rekapitulasi Kolektif Kelas Terpilih
-  const { data: rekapData, isLoading } = useQuery({
+  // Fetch Hasil Rekapitulasi Bulanan (Mode Matriks Per Hari)
+  const monthlyRekapQuery = useQuery({
     queryKey: ['rekap-bulanan-kelas-data', kelasId, bulan, tahunPelajaranId],
     queryFn: async () => {
       if (!kelasId) return { rows: [], waliKelasName: '', waliKelasNip: '' };
@@ -202,11 +205,38 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
         waliKelasNip: res?.wali_kelas?.nip || '',
       };
     },
-    enabled: !!kelasId,
+    enabled: Boolean(kelasId && bulan && viewMode === 'MATRIX'),
     staleTime: 60 * 1000,
   });
 
+  // Fetch Hasil Rekapitulasi Akumulasi 1 Semester Penuh (Mode Akumulasi / Summary)
+  const effectiveSemesterId = semesterId || propSemesterId || undefined;
+  const semesterRekapQuery = useQuery({
+    queryKey: ['rekap-semester-kelas-data', kelasId, effectiveSemesterId || 'ACTIVE', tahunPelajaranId],
+    queryFn: async () => {
+      if (!kelasId) return { rows: [], waliKelasName: '', waliKelasNip: '', namaSemester: '' };
+      const res = await getRekapSemesterKelas(kelasId, {
+        semester_id: effectiveSemesterId,
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+      });
+      return {
+        rows: Array.isArray(res?.data) ? (res.data as RekapBulananKelasRow[]) : [],
+        waliKelasName: res?.wali_kelas?.nama_guru || '',
+        waliKelasNip: res?.wali_kelas?.nip || '',
+        namaSemester: res?.nama_semester || '',
+      };
+    },
+    enabled: Boolean(kelasId && viewMode === 'SUMMARY'),
+    staleTime: 60 * 1000,
+  });
+
+  const rekapData = viewMode === 'SUMMARY' ? semesterRekapQuery.data : monthlyRekapQuery.data;
+  const isLoading = viewMode === 'SUMMARY' ? semesterRekapQuery.isLoading : monthlyRekapQuery.isLoading;
   const rows = rekapData?.rows || [];
+  const namaSemester =
+    (viewMode === 'SUMMARY' ? semesterRekapQuery.data?.namaSemester : '') ||
+    selectedSemesterNama ||
+    'Semester Aktif';
 
   // Hitung jumlah hari dalam bulan untuk mode Matriks
   const daysInMonth = useMemo(() => {
@@ -236,10 +266,10 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     return filteredRows.slice(start, start + limit);
   }, [filteredRows, page, limit]);
 
-  // Reset page ke 1 saat kelas, bulan, atau pencarian berubah
+  // Reset page ke 1 saat kelas, bulan, semester, tampilan, atau pencarian berubah
   useEffect(() => {
     setPage(1);
-  }, [kelasId, bulan, searchQuery]);
+  }, [kelasId, bulan, semesterId, viewMode, searchQuery]);
 
   // Statistik Ringkas Kehadiran Kelas Terpilih
   const stats = useMemo(() => {
@@ -250,18 +280,16 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     let sumSakit = 0;
     let sumIzin = 0;
     let sumAlpa = 0;
-    let sumTerlambat = 0;
 
     rows.forEach(r => {
       sumHadir += r.HADIR || 0;
       sumSakit += r.SAKIT || 0;
       sumIzin += r.IZIN || 0;
       sumAlpa += r.ALPA || 0;
-      sumTerlambat += r.TERLAMBAT || 0;
     });
 
-    const totalDays = sumHadir + sumSakit + sumIzin + sumAlpa + sumTerlambat;
-    const avgHadir = totalDays > 0 ? Math.round(((sumHadir + sumTerlambat) / totalDays) * 100) : 0;
+    const totalDays = sumHadir + sumSakit + sumIzin + sumAlpa;
+    const avgHadir = totalDays > 0 ? Math.round((sumHadir / totalDays) * 100) : 0;
 
     return { avgHadir, totalHadir: sumHadir, totalSakit: sumSakit, totalIzin: sumIzin, totalAlpa: sumAlpa };
   }, [rows]);
@@ -275,8 +303,14 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     }
     try {
       const namaKelas = selectedKelasLabel;
-      const title = `Hasil Rekapitulasi Presensi - ${namaKelas} (${bulan})${searchQuery ? ` - Filter '${searchQuery}'` : ''}`;
-      const filename = `Rekap_Kolektif_${namaKelas.replace(/[^a-zA-Z0-9]/g, '_')}_${bulan}`;
+      const periodeTitle = viewMode === 'SUMMARY' ? `Akumulasi 1 Semester (${namaSemester})` : bulan;
+      const title = `Hasil Rekapitulasi Presensi - ${namaKelas} (${periodeTitle})${searchQuery ? ` - Filter '${searchQuery}'` : ''}`;
+      const cleanKelas = namaKelas.replace(/[^a-zA-Z0-9]/g, '_');
+      const cleanSem = namaSemester.replace(/[^a-zA-Z0-9]/g, '_');
+      const filename =
+        viewMode === 'SUMMARY'
+          ? `Rekap_Semester_${cleanKelas}_${cleanSem}`
+          : `Rekap_Kolektif_${cleanKelas}_${bulan}`;
       const excelCols = [
         { header: 'No', accessor: (_: unknown, i?: number) => (i ?? 0) + 1, width: 6 },
         { header: 'Nama Siswa', accessor: (r: RekapBulananKelasRow) => r.nama_siswa, width: 28 },
@@ -293,7 +327,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     } catch {
       toast.error('Gagal mengekspor data ke Excel');
     }
-  }, [filteredRows, rows, selectedKelasLabel, bulan, searchQuery]);
+  }, [filteredRows, rows, selectedKelasLabel, viewMode, namaSemester, bulan, searchQuery]);
 
   // Selected Tahun Label untuk Header Dokumen
   const selectedTahunLabel = useMemo(() => {
@@ -530,14 +564,18 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
           </div>
         ) : viewMode === 'SUMMARY' ? (
           <>
-            {/* UX Helper Hint: Afodansi Klik Tracking Siswa */}
-            <div className="mb-2 p-2.5 px-3 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl border border-indigo-100 dark:border-indigo-900/40 text-xs flex items-center justify-between gap-2">
+            {/* UX Helper Hint: Afodansi Klik Tracking Siswa + Badge Akumulasi 1 Semester */}
+            <div className="mb-2 p-2.5 px-3 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl border border-indigo-100 dark:border-indigo-900/40 text-xs flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-indigo-900 dark:text-indigo-200">
                 <Sparkles className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="font-medium text-[11px] sm:text-xs">
                   <strong>Fitur Pelacakan:</strong> Klik nama siswa atau tombol <strong>Lacak</strong> untuk menganalisis jejak kehadiran 4 channel (Gerbang, Pembiasaan, KBM, PKL) secara individual.
                 </span>
               </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-bold shrink-0">
+                <Calendar className="w-3 h-3" />
+                <span>Akumulasi 1 Semester · {namaSemester}</span>
+              </span>
             </div>
 
             {/* TABEL SUMMARY DESKTOP (11 Kolom Proporsional) */}
@@ -567,8 +605,8 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                 ) : (
                   pagedRows.map((r, idx) => {
                     const rowNum = (page - 1) * limit + idx + 1;
-                    const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0) + (r.TERLAMBAT ?? 0);
-                    const pct = totalDays === 0 ? 0 : Math.round((((r.HADIR ?? 0) + (r.TERLAMBAT ?? 0)) / totalDays) * 100);
+                    const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0);
+                    const pct = r.persentase !== undefined ? r.persentase : (totalDays === 0 ? 0 : Math.round(((r.HADIR ?? 0) / totalDays) * 100));
                     return (
                       <tr key={r.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
                         <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px]">
@@ -638,8 +676,8 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
               ) : (
                 pagedRows.map((r, idx) => {
                   const rowNum = (page - 1) * limit + idx + 1;
-                  const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0) + (r.TERLAMBAT ?? 0);
-                  const pct = totalDays === 0 ? 0 : Math.round((((r.HADIR ?? 0) + (r.TERLAMBAT ?? 0)) / totalDays) * 100);
+                  const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0);
+                  const pct = r.persentase !== undefined ? r.persentase : (totalDays === 0 ? 0 : Math.round(((r.HADIR ?? 0) / totalDays) * 100));
                   return (
                     <div
                       key={r.siswa_id}
@@ -940,7 +978,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
           kelasNama={effectiveKelasNama}
           jurusanId={effectiveJurusanId}
           jurusanNama={effectiveJurusanNama}
-          tahunPelajaranId={propTpId}
+          tahunPelajaranId={propTahunPelajaranId}
           semesterId={propSemesterId}
           onClose={() => setInlineTrackingTarget(null)}
         />

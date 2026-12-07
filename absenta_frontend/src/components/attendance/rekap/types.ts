@@ -10,6 +10,7 @@ export interface RekapBulananKelasRow {
   SAKIT?: number;
   ALPA?: number;
   TERLAMBAT?: number;
+  persentase?: number;
   total_poin?: number;
   dailyMap?: Record<string, string>;
 }

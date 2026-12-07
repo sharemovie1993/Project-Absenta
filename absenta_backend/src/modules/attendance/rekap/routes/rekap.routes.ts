@@ -9,6 +9,7 @@ import {
   getRekapBulananSiswa,
   getRekapBulananSiswaMe,
   getRekapBulananKelas,
+  getRekapSemesterKelas,
   getRekapBulananKelasMe,
   getKelasCohortLineage,
   getRekapHarianGuru,
@@ -400,6 +401,65 @@ export async function rekapRoutes(fastify: any) {
       },
     },
   }, getRekapBulananKelas);
+
+  fastify.get('/kelas/:id/semester', {
+    preHandler: [allowBothModes, organizationalScopeMiddleware, requireCapability(['attendance.reports.view', 'academic.structures.view.list']), determineDataScope()],
+    schema: {
+      description: 'Get full-semester hybrid attendance recap for a specific class',
+      tags: ['Rekap'],
+      params: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Class ID' },
+        },
+        required: ['id'],
+      },
+      querystring: {
+        type: 'object',
+        properties: {
+          semester_id: { type: 'string', description: 'Optional Semester ID filter' },
+          tahun_pelajaran_id: { type: 'string', description: 'Optional Tahun Pelajaran filter' },
+        },
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            semester_id: { type: 'string' },
+            nama_semester: { type: 'string' },
+            tahun_pelajaran: { type: 'string' },
+            wali_kelas: {
+              type: 'object',
+              nullable: true,
+              properties: {
+                nama_guru: { type: 'string' },
+                nip: { type: 'string', nullable: true },
+              },
+            },
+            data: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  siswa_id: { type: 'string' },
+                  nama_siswa: { type: 'string' },
+                  nis: { type: 'string', nullable: true },
+                  HADIR: { type: 'number' },
+                  SAKIT: { type: 'number' },
+                  ALPA: { type: 'number' },
+                  IZIN: { type: 'number' },
+                  TERLAMBAT: { type: 'number' },
+                  persentase: { type: 'number' },
+                  total_poin: { type: 'number' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  }, getRekapSemesterKelas);
 
   // 3a. Linimasa Angkatan Rombel (Cohort Progression Lineage)
   fastify.get('/kelas/:id/lineage', {
