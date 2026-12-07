@@ -59,8 +59,8 @@ export class RaporService {
       );
     }
 
-    // Invalidate leger cache for this class
-    void cacheInvalidationService.invalidateRaporCache(tenantId);
+    // Invalidate leger cache for this class before refetch
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
 
     try {
       const siswa = await prisma.siswa.findUnique({ where: { id: data.siswa_id }, select: { nama_siswa: true, nis: true } });
@@ -860,57 +860,73 @@ export class RaporService {
       throw new Error('Data parameter kelas, tahun pelajaran, atau semester tidak ditemukan');
     }
 
-    // Resolusi siswa: Utamakan siswa historis yang tercatat di RaporSiswa / SiswaAkademik untuk tahun & semester ini
-    // Saring siswa yang berstatus keluar/pindah/DO/non-aktif, sambil tetap menjaga status historis NAIK & LULUS untuk arsip
+    // Resolusi siswa: Gabungkan siswa dari SiswaAkademik & RaporSiswa (plus Siswa aktif bila TP aktif / belum ada riwayat)
+    // agar menyimpan catatan 1 siswa di RaporSiswa tidak menyembunyikan siswa lain di kelas tersebut.
+    // Tetap saring siswa berstatus keluar/pindah/DO/non-aktif, sambil menjaga arsip historis NAIK & LULUS.
     const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
-    const historicalRapor = await prisma.raporSiswa.findMany({
-      where: {
-        tenant_id: tenantId,
-        kelas_id: params.kelas_id,
-        tahun_pelajaran_id: params.tahun_pelajaran_id,
-        semester_id: params.semester_id,
-        Siswa: { status: { notIn: EXIT_STATUSES } },
-        OR: [
-          { siswa_akademik_id: null },
-          { SiswaAkademik: { status: { not: 'PINDAH' } } },
-        ],
-      },
-      include: {
-        Siswa: true,
-      },
-    });
-
-    let listSiswa: any[] = [];
-    if (historicalRapor.length > 0) {
-      listSiswa = historicalRapor
-        .map((r) => r.Siswa)
-        .filter((s): s is NonNullable<typeof s> => !!s)
-        .sort((a, b) => (a.nama_siswa || '').localeCompare(b.nama_siswa || ''));
-    } else {
-      const historicalAkademik = await prisma.siswaAkademik.findMany({
+    const [historicalRapor, historicalAkademikAll] = await Promise.all([
+      prisma.raporSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: params.kelas_id,
+          tahun_pelajaran_id: params.tahun_pelajaran_id,
+          semester_id: params.semester_id,
+          Siswa: { status: { notIn: EXIT_STATUSES } },
+          OR: [
+            { siswa_akademik_id: null },
+            { SiswaAkademik: { status: { not: 'PINDAH' } } },
+          ],
+        },
+        include: {
+          Siswa: true,
+        },
+      }),
+      prisma.siswaAkademik.findMany({
         where: {
           kelas_id: params.kelas_id,
           tahun_pelajaran_id: params.tahun_pelajaran_id,
           semester_id: params.semester_id,
-          status: { not: 'PINDAH' },
           siswa: { tenant_id: tenantId, status: { notIn: EXIT_STATUSES } },
         },
         include: {
           siswa: true,
         },
-      });
-      if (historicalAkademik.length > 0) {
-        listSiswa = historicalAkademik
-          .map((a) => a.siswa)
-          .filter((s): s is NonNullable<typeof s> => !!s)
-          .sort((a, b) => (a.nama_siswa || '').localeCompare(b.nama_siswa || ''));
-      } else {
-        listSiswa = await prisma.siswa.findMany({
-          where: { tenant_id: tenantId, kelas_id: params.kelas_id, status: 'AKTIF' },
-          orderBy: { nama_siswa: 'asc' },
-        });
+      }),
+    ]);
+
+    const pindahOutIds = new Set<string>(
+      historicalAkademikAll
+        .filter((a) => (a.status || '').toUpperCase() === 'PINDAH')
+        .map((a) => a.siswa_id)
+    );
+
+    const siswaMap = new Map<string, any>();
+    for (const a of historicalAkademikAll) {
+      if ((a.status || '').toUpperCase() !== 'PINDAH' && a.siswa?.id && !siswaMap.has(a.siswa.id)) {
+        siswaMap.set(a.siswa.id, a.siswa);
       }
     }
+    for (const r of historicalRapor) {
+      if (r.Siswa?.id && !pindahOutIds.has(r.Siswa.id) && !siswaMap.has(r.Siswa.id)) {
+        siswaMap.set(r.Siswa.id, r.Siswa);
+      }
+    }
+
+    if (tp.is_active || siswaMap.size === 0) {
+      const activeSiswa = await prisma.siswa.findMany({
+        where: { tenant_id: tenantId, kelas_id: params.kelas_id, status: 'AKTIF' },
+        orderBy: { nama_siswa: 'asc' },
+      });
+      for (const s of activeSiswa) {
+        if (!pindahOutIds.has(s.id) && !siswaMap.has(s.id)) {
+          siswaMap.set(s.id, s);
+        }
+      }
+    }
+
+    const listSiswa: any[] = Array.from(siswaMap.values()).sort((a, b) =>
+      (a.nama_siswa || '').localeCompare(b.nama_siswa || '')
+    );
 
     const listNilai = await prisma.nilaiSiswa.findMany({
       where: {
