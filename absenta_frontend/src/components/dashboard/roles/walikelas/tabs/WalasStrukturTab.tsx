@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { 
   GitBranch, 
+  Leaf,
   Sparkles,
   Users
 } from 'lucide-react';
@@ -10,6 +11,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useGuruMe } from '@/hooks/useGuruMe';
 import { BaganStrukturOrganisasi } from './struktur/BaganStrukturOrganisasi';
 import { JadwalPiketPintar } from './struktur/JadwalPiketPintar';
+import { BaganKaderEkologiKelas } from './struktur/BaganKaderEkologiKelas';
 import type { WalasDashboardData } from '../types';
 
 export interface WalasStrukturTabProps {
@@ -53,16 +55,16 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
     onlyActive: true,
   });
 
-  // Active view switcher: Langsung fokus ke 'struktur' (Bagan) atau 'piket' (Jadwal Piket)
-  const [activeSection, setActiveSection] = useState<'struktur' | 'piket'>('struktur');
+  // Active view switcher: Langsung fokus ke 'struktur' (Bagan), 'piket' (Jadwal Piket), atau 'kader_ekologi' (Struktur Kader Ekologi)
+  const [activeSection, setActiveSection] = useState<'struktur' | 'piket' | 'kader_ekologi'>('struktur');
 
   const totalSiswaRombel = studentsList.length || kelasInfo?.totalSiswa || 0;
 
   return (
     <div className="space-y-3.5 w-full max-w-full min-w-0 pb-16 animate-in fade-in duration-200">
-      {/* ── 1. Direct Segmented Switcher (Fokus Langsung: Bagan Organisasi vs Jadwal Piket) ── */}
+      {/* ── 1. Direct Segmented Switcher (Fokus Langsung: Bagan Organisasi vs Jadwal Piket vs Kader Ekologi) ── */}
       <div className="flex items-center justify-between gap-2 p-1.5 bg-slate-100 dark:bg-slate-850 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-        <div className="grid grid-cols-2 gap-1 w-full sm:w-auto sm:flex sm:items-center">
+        <div className="grid grid-cols-3 gap-1 w-full sm:w-auto sm:flex sm:items-center">
           <button
             type="button"
             onClick={() => setActiveSection('struktur')}
@@ -86,6 +88,18 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
           >
             <Sparkles className="w-4 h-4 shrink-0" />
             <span>Jadwal Piket</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSection('kader_ekologi')}
+            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              activeSection === 'kader_ekologi'
+                ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs ring-1 ring-slate-200/60 dark:ring-slate-700/60'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            }`}
+          >
+            <Leaf className="w-4 h-4 shrink-0" />
+            <span>Kader Ekologi</span>
           </button>
         </div>
 
@@ -111,12 +125,22 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
             studentsList={studentsList}
             isLoadingStudents={isLoadingStudents}
           />
-        ) : (
+        ) : activeSection === 'piket' ? (
           <JadwalPiketPintar
             kelasId={effectiveKelasId}
             kelasNama={effectiveKelasNama}
             waliKelasNama={waliKelasNama}
             waliKelasNip={waliKelasNip}
+            tahunPelajaran={tahunPelajaran}
+            studentsList={studentsList}
+            isLoadingStudents={isLoadingStudents}
+          />
+        ) : (
+          <BaganKaderEkologiKelas
+            kelasId={effectiveKelasId}
+            kelasNama={effectiveKelasNama}
+            waliKelasNama={waliKelasNama}
+            tahunPelajaranId={data?.academicContext?.selectedTahunPelajaranId}
             tahunPelajaran={tahunPelajaran}
             studentsList={studentsList}
             isLoadingStudents={isLoadingStudents}
