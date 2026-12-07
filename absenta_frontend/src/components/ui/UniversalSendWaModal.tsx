@@ -47,21 +47,36 @@ export interface UniversalSendWaModalProps {
   defaultRecipientType?: WaRecipientTab;
   defaultRecipientTarget?: string; // JID or phone
   defaultRecipientLabel?: string;
+  mode?: 'GATEWAY' | 'PERSONAL';
+  zIndex?: number;
   onSuccess?: (details: { target: string; targetLabel: string; message: string }) => void;
 }
 
 export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
   isOpen,
   onClose,
-  title = 'Kirim Pesan WhatsApp Gateway',
-  subtitle = 'Kirim pengumuman, colek, atau notifikasi langsung via server WA Gateway sekolah',
+  title,
+  subtitle,
   defaultMessage = '',
   defaultRecipientType = 'GROUP',
   defaultRecipientTarget,
   defaultRecipientLabel,
+  mode = 'GATEWAY',
+  zIndex = 80,
   onSuccess,
 }) => {
-  const [activeTab, setActiveTab] = useState<WaRecipientTab>(defaultRecipientType);
+  const isPersonalMode = mode === 'PERSONAL';
+  const effectiveDefaultTab: WaRecipientTab =
+    isPersonalMode && defaultRecipientType === 'GROUP' ? 'GURU' : defaultRecipientType;
+  const resolvedTitle =
+    title || (isPersonalMode ? 'Colek via WhatsApp Pribadi' : 'Kirim Pesan WhatsApp Gateway');
+  const resolvedSubtitle =
+    subtitle ||
+    (isPersonalMode
+      ? 'Kirim langsung ke nomor guru atau teruskan (forward) lewat aplikasi WhatsApp pribadi Anda'
+      : 'Kirim pengumuman, colek, atau notifikasi langsung via server WA Gateway sekolah');
+
+  const [activeTab, setActiveTab] = useState<WaRecipientTab>(effectiveDefaultTab);
   const [message, setMessage] = useState<string>(defaultMessage);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [manualPhone, setManualPhone] = useState<string>('');
@@ -110,7 +125,7 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setMessage(defaultMessage || '');
-    setActiveTab(defaultRecipientType);
+    setActiveTab(effectiveDefaultTab);
     setSearchQuery('');
     setManualPhone('');
     setCopied(false);
@@ -120,14 +135,23 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
         key: defaultRecipientTarget,
         label: defaultRecipientLabel || defaultRecipientTarget,
         target: defaultRecipientTarget,
-        badge: defaultRecipientType,
+        badge: effectiveDefaultTab,
       });
     } else {
       setSelectedTarget(null);
     }
 
-    void fetchTargets(false);
-  }, [isOpen, defaultMessage, defaultRecipientType, defaultRecipientTarget, defaultRecipientLabel]);
+    if (!isPersonalMode) {
+      void fetchTargets(false);
+    }
+  }, [
+    isOpen,
+    defaultMessage,
+    effectiveDefaultTab,
+    defaultRecipientTarget,
+    defaultRecipientLabel,
+    isPersonalMode,
+  ]);
 
   useEffect(() => {
     if (isOpen && activeTab === 'GURU') {
@@ -153,7 +177,7 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
   }, [targetsInfo?.groups, searchQuery]);
 
   // Handler pemilihan target
-  const handleSelectGroup = (g: { id: string; subject: string; participantsCount?: number }) => {
+  const handleSelectGroup = (g: { id: string; subject?: string; participantsCount?: number }) => {
     setSelectedTarget({
       key: g.id,
       label: g.subject || 'Grup WhatsApp',
@@ -201,7 +225,7 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
     }
   };
 
-  // Fallback: Buka via WhatsApp Web / App
+  // Buka via WhatsApp Web / App (WA Pribadi / Forward)
   const handleOpenViaWhatsApp = () => {
     if (!message.trim()) {
       toast.error('Pesan tidak boleh kosong');
@@ -212,19 +236,31 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
     } catch {}
 
     let waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+    let hasDirectPhone = false;
     if (selectedTarget && !selectedTarget.target.includes('@g.us')) {
       const cleanDigits = selectedTarget.target.replace(/\D/g, '');
-      const formatted = cleanDigits.startsWith('0') ? `62${cleanDigits.slice(1)}` : cleanDigits;
-      waUrl = `https://wa.me/${formatted}?text=${encodeURIComponent(message)}`;
+      if (cleanDigits.length >= 8) {
+        const formatted = cleanDigits.startsWith('0')
+          ? `62${cleanDigits.slice(1)}`
+          : cleanDigits.startsWith('62')
+          ? cleanDigits
+          : `62${cleanDigits}`;
+        waUrl = `https://wa.me/${formatted}?text=${encodeURIComponent(message)}`;
+        hasDirectPhone = true;
+      }
     }
 
-    window.open(waUrl, '_blank');
-    toast.success('Membuka WhatsApp Web / App (pesan telah disalin)');
-    if (onSuccess && selectedTarget) {
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    toast.success(
+      hasDirectPhone
+        ? `Membuka WhatsApp Pribadi ke ${selectedTarget?.label || 'penerima'}`
+        : 'Membuka WhatsApp Pribadi (pilih kontak / grup untuk Forward)'
+    );
+    if (onSuccess) {
       onSuccess({
-        target: selectedTarget.target,
-        targetLabel: selectedTarget.label,
-        message,
+        target: selectedTarget?.target || 'FORWARD',
+        targetLabel: selectedTarget?.label || 'Forward WA Pribadi',
+        message: message.trim(),
       });
     }
     onClose();
@@ -276,6 +312,7 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
       onClose={onClose}
       title=""
       size="lg"
+      zIndex={zIndex}
       className="p-0 overflow-hidden max-w-2xl"
     >
       <div className="flex flex-col max-h-[85vh]">
@@ -287,60 +324,69 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
                 <MessageCircle size={18} />
               </div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 truncate">
-                {title}
+                {resolvedTitle}
               </h2>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-              {subtitle}
+              {resolvedSubtitle}
             </p>
           </div>
 
-          {/* Status Badge WA Gateway */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 bg-white dark:bg-slate-800 shadow-2xs">
-            <span
-              className={cn(
-                'w-2 h-2 rounded-full shrink-0',
-                gatewayConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-              )}
-            />
-            <span className={gatewayConnected ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
-              {gatewayConnected
-                ? `Gateway Online${gatewayNumber ? ` (${gatewayNumber})` : ''}`
-                : 'Gateway Terputus'}
-            </span>
-          </div>
+          {/* Status Badge WA */}
+          {isPersonalMode ? (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 shrink-0 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shadow-2xs">
+              <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-500" />
+              <span>WA Pribadi (Forward)</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 bg-white dark:bg-slate-800 shadow-2xs">
+              <span
+                className={cn(
+                  'w-2 h-2 rounded-full shrink-0',
+                  gatewayConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                )}
+              />
+              <span className={gatewayConnected ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}>
+                {gatewayConnected
+                  ? `Gateway Online${gatewayNumber ? ` (${gatewayNumber})` : ''}`
+                  : 'Gateway Terputus'}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Body Modal */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
           {/* 1. Target Selector Section */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                 <Users size={14} className="text-indigo-600 dark:text-indigo-400" />
-                <span>Pilih Penerima:</span>
+                <span>{isPersonalMode ? 'Tujuan WhatsApp (Opsional):' : 'Pilih Penerima:'}</span>
               </label>
 
               {/* Tab Selector */}
               <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('GROUP');
-                    if (selectedTarget && selectedTarget.badge !== 'GROUP') {
-                      setSelectedTarget(null);
-                    }
-                  }}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1',
-                    activeTab === 'GROUP'
-                      ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                  )}
-                >
-                  <Building2 size={12} />
-                  <span>Grup WA</span>
-                </button>
+                {!isPersonalMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('GROUP');
+                      if (selectedTarget && selectedTarget.badge !== 'GROUP') {
+                        setSelectedTarget(null);
+                      }
+                    }}
+                    className={cn(
+                      'px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1',
+                      activeTab === 'GROUP'
+                        ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs font-bold'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                    )}
+                  >
+                    <Building2 size={12} />
+                    <span>Grup WA</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -410,6 +456,11 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
             )}
 
             {/* Content per Tab */}
+            {!selectedTarget && isPersonalMode && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Tanpa memilih nomor, tombol di bawah akan membuka WhatsApp pribadi Anda untuk memilih kontak atau grup tujuan (Forward).
+              </p>
+            )}
             {!selectedTarget && (
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900">
                 {/* Search Bar for Group & Guru */}
@@ -590,17 +641,19 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
               <span>{copied ? 'Tersalin!' : 'Salin Pesan'}</span>
             </Button>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleOpenViaWhatsApp}
-              className="h-8 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center gap-1 shadow-2xs"
-              title="Kirim secara manual melalui aplikasi atau WhatsApp Web Anda"
-            >
-              <ExternalLink size={13} />
-              <span>Buka WA Web/App</span>
-            </Button>
+            {!isPersonalMode && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleOpenViaWhatsApp}
+                className="h-8 px-2.5 text-xs font-bold text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center gap-1 shadow-2xs"
+                title="Kirim secara manual melalui aplikasi atau WhatsApp Web Anda"
+              >
+                <ExternalLink size={13} />
+                <span>Buka WA Web/App</span>
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center gap-2 justify-end">
@@ -615,25 +668,44 @@ export const UniversalSendWaModal: React.FC<UniversalSendWaModalProps> = ({
               Tutup
             </Button>
 
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleSendViaGateway}
-              disabled={isSending || !selectedTarget || !message.trim()}
-              className="h-8 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm flex items-center gap-1.5 disabled:opacity-50"
-            >
-              {isSending ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Mengirim via Gateway...</span>
-                </>
-              ) : (
-                <>
-                  <Send size={13} />
-                  <span>Kirim via WA Gateway</span>
-                </>
-              )}
-            </Button>
+            {isPersonalMode ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleOpenViaWhatsApp}
+                disabled={!message.trim()}
+                className="h-8 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <ExternalLink size={13} />
+                <span>
+                  {selectedTarget &&
+                  !selectedTarget.target.includes('@g.us') &&
+                  selectedTarget.target.replace(/\D/g, '').length >= 8
+                    ? 'Kirim via WA Pribadi'
+                    : 'Forward via WA Pribadi'}
+                </span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSendViaGateway}
+                disabled={isSending || !selectedTarget || !message.trim()}
+                className="h-8 px-4 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {isSending ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" />
+                    <span>Mengirim via Gateway...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send size={13} />
+                    <span>Kirim via WA Gateway</span>
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
       </div>

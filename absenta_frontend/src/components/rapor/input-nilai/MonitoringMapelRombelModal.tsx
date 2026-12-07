@@ -12,13 +12,17 @@ import {
   Sparkles,
   Layers,
   Copy,
-  Check
+  Check,
+  MessageCircle,
+  Send
 } from 'lucide-react';
 import { Badge } from '../../ui/Badge';
 import { SearchableSelect, SearchableSelectOption } from '../../ui/SearchableSelect';
+import { UniversalSendWaModal } from '../../ui/UniversalSendWaModal';
 import { ClassSubjectProgressData, ClassSubjectItem } from '../cetak-rapor/ClassSubjectProgressCard';
 import { getShortSubjectName } from '../../../utils/mapelAbbreviator';
 import { useIsMobile } from '../../../hooks/useIsMobile';
+import { useAuthStore } from '../../../store/authStore';
 import { cn } from '../../../lib/utils';
 
 export interface MonitoringMapelRombelModalProps {
@@ -51,25 +55,40 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
   isWaliKelas = false,
 }) => {
   const isMobile = useIsMobile(640);
+  const { user } = useAuthStore();
   const [filterStatus, setFilterStatus] = useState<'all' | 'completed' | 'partial' | 'empty'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
+  const [waModal, setWaModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    defaultMessage: string;
+    defaultRecipientTarget?: string;
+    defaultRecipientLabel?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    subtitle: '',
+    defaultMessage: '',
+  });
 
   // Handle escape key
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !waModal.isOpen) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, waModal.isOpen]);
 
   // Reset filter when modal opens
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('');
       setFilterStatus('all');
+      setWaModal((prev) => ({ ...prev, isOpen: false }));
     }
   }, [isOpen]);
 
@@ -97,7 +116,7 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
   const mapelPartial = data?.mapel_partial ?? subjects.filter(s => s.status === 'partial').length;
   const mapelEmpty = data?.mapel_empty ?? subjects.filter(s => s.status === 'empty').length;
 
-  const handleCopySummary = () => {
+  const buildSummaryText = () => {
     const lines = [
       `📊 *STATUS PENGISIAN NILAI RAPOR*`,
       `Kelas: *${currentClassName}*`,
@@ -111,12 +130,56 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
         return `${idx + 1}. ${icon} [${label}] *${s.nama_mapel}*\n   Guru: ${s.nama_guru || 'Belum diplot'} (${s.siswa_terisi}/${s.total_siswa} siswa)`;
       }),
       ``,
-      `_Diperbarui otomatis via Absenta.id_`
+      `_Diperbarui otomatis via Absenta.id_`,
     ];
+    return lines.join('\n');
+  };
 
-    navigator.clipboard.writeText(lines.join('\n'));
+  const handleCopySummary = () => {
+    navigator.clipboard.writeText(buildSummaryText());
     setIsCopied(true);
     setTimeout(() => setIsCopied(false), 2500);
+  };
+
+  const handleOpenForwardSummaryWa = () => {
+    setWaModal({
+      isOpen: true,
+      title: `Forward Rekap Progres • ${currentClassName}`,
+      subtitle: 'Kirim atau forward ringkasan status nilai kelas lewat WhatsApp pribadi Anda',
+      defaultMessage: buildSummaryText(),
+      defaultRecipientTarget: undefined,
+      defaultRecipientLabel: undefined,
+    });
+  };
+
+  const handleOpenColekGuru = (s: ClassSubjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const senderName = user?.full_name || (user as any)?.nama || 'Wali Kelas / Kurikulum';
+    const guruName = s.nama_guru || 'Bapak/Ibu Guru Pengampu';
+    const statusLabel = s.status === 'partial' ? 'PROSES' : 'BELUM DIISI';
+    const msg = [
+      `Assalamu'alaikum / Salam hormat, Bapak/Ibu *${guruName}*.`,
+      ``,
+      `Mengingatkan progres input nilai rapor kelas *${currentClassName}* (${activeYearNama || 'TP Aktif'} • ${activeSemesterNama || 'Semester Aktif'}):`,
+      `• Mata Pelajaran: *${s.nama_mapel}*`,
+      `• Progres Terisi: *${s.siswa_terisi}/${s.total_siswa} siswa* (${statusLabel})`,
+      ``,
+      `Mohon kesediaannya untuk melengkapi nilai dan capaian kompetensi sebelum batas waktu rekap rapor.`,
+      ``,
+      `Terima kasih.`,
+      `— ${senderName}`,
+    ].join('\n');
+
+    setWaModal({
+      isOpen: true,
+      title: `Colek WA • ${guruName}`,
+      subtitle: `Pengingat input nilai ${s.nama_mapel} (${currentClassName}) lewat WA pribadi`,
+      defaultMessage: msg,
+      defaultRecipientTarget: s.no_telepon_guru || undefined,
+      defaultRecipientLabel: s.nama_guru
+        ? `${s.nama_guru}${s.no_telepon_guru ? ` (${s.no_telepon_guru})` : ' (No. WA belum terdaftar)'}`
+        : undefined,
+    });
   };
 
   return (
@@ -370,6 +433,22 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
                         {isComplete ? '✓ Tuntas' : isPartial ? 'Proses' : 'Belum'}
                       </span>
 
+                      {!isComplete && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenColekGuru(s, e)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+                          title={
+                            s.nama_guru
+                              ? `Colek ${s.nama_guru} via WhatsApp pribadi`
+                              : `Forward pengingat pengisian nilai ${s.nama_mapel} via WA pribadi`
+                          }
+                        >
+                          <MessageCircle size={12} />
+                          <span className="hidden xs:inline">Colek WA</span>
+                        </button>
+                      )}
+
                       {onSelectMapel && (
                         <ExternalLink
                           size={13}
@@ -385,16 +464,27 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
         </div>
 
         {/* Footer */}
-        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between text-xs shrink-0">
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold text-xs border border-indigo-200 dark:border-indigo-800 transition-all cursor-pointer"
-            title="Salin ringkasan ke format WhatsApp"
-          >
-            {isCopied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-            <span>{isCopied ? 'Tersalin' : 'Salin Format WA'}</span>
-          </button>
+        <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold text-xs border border-indigo-200 dark:border-indigo-800 transition-all cursor-pointer"
+              title="Salin ringkasan ke format WhatsApp"
+            >
+              {isCopied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+              <span>{isCopied ? 'Tersalin' : 'Salin Format WA'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenForwardSummaryWa}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 font-bold text-xs border border-emerald-200 dark:border-emerald-800 transition-all cursor-pointer"
+              title="Forward ringkasan progres via WhatsApp pribadi Anda"
+            >
+              <Send size={13} />
+              <span>Forward Rekap WA</span>
+            </button>
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -404,6 +494,21 @@ export const MonitoringMapelRombelModal: React.FC<MonitoringMapelRombelModalProp
           </button>
         </div>
       </div>
+
+      {waModal.isOpen && (
+        <UniversalSendWaModal
+          isOpen={waModal.isOpen}
+          onClose={() => setWaModal((prev) => ({ ...prev, isOpen: false }))}
+          mode="PERSONAL"
+          zIndex={80}
+          title={waModal.title}
+          subtitle={waModal.subtitle}
+          defaultMessage={waModal.defaultMessage}
+          defaultRecipientType="GURU"
+          defaultRecipientTarget={waModal.defaultRecipientTarget}
+          defaultRecipientLabel={waModal.defaultRecipientLabel}
+        />
+      )}
     </div>
   );
 });

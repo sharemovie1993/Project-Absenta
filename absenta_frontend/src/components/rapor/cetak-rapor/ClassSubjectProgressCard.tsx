@@ -9,11 +9,14 @@ import {
   Phone, 
   BookOpen, 
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  MessageCircle
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '../../ui/Card';
 import { Badge } from '../../ui/Badge';
+import { UniversalSendWaModal } from '../../ui/UniversalSendWaModal';
+import { useAuthStore } from '../../../store/authStore';
 import { getShortSubjectName } from '../../../utils/mapelAbbreviator';
 
 export interface ClassSubjectItem {
@@ -60,8 +63,53 @@ export const ClassSubjectProgressCard: React.FC<ClassSubjectProgressCardProps> =
   semesterId,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [filter, setFilter] = useState<'all' | 'completed' | 'partial' | 'empty'>('all');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [waModal, setWaModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    defaultMessage: string;
+    defaultRecipientTarget?: string;
+    defaultRecipientLabel?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    subtitle: '',
+    defaultMessage: '',
+  });
+
+  const handleColekGuru = (s: ClassSubjectItem, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const className = data?.kelas?.nama_kelas || 'Kelas Binaan';
+    const guruName = s.nama_guru || 'Bapak/Ibu Guru Pengampu';
+    const senderName = user?.full_name || (user as any)?.nama || 'Wali Kelas / Kurikulum';
+    const statusLabel = s.status === 'partial' ? 'PROSES' : 'BELUM DIISI';
+    const msg = [
+      `Assalamu'alaikum / Salam hormat, Bapak/Ibu *${guruName}*.`,
+      ``,
+      `Mengingatkan progres input nilai rapor kelas *${className}*:`,
+      `• Mata Pelajaran: *${s.nama_mapel}*`,
+      `• Progres Terisi: *${s.siswa_terisi}/${s.total_siswa} siswa* (${statusLabel})`,
+      ``,
+      `Mohon kesediaannya untuk melengkapi nilai dan capaian kompetensi sebelum batas waktu rekap rapor.`,
+      ``,
+      `Terima kasih.`,
+      `— ${senderName}`,
+    ].join('\n');
+
+    setWaModal({
+      isOpen: true,
+      title: `Colek WA • ${guruName}`,
+      subtitle: `Pengingat input nilai ${s.nama_mapel} (${className}) lewat WA pribadi`,
+      defaultMessage: msg,
+      defaultRecipientTarget: s.no_telepon_guru || undefined,
+      defaultRecipientLabel: s.nama_guru
+        ? `${s.nama_guru}${s.no_telepon_guru ? ` (${s.no_telepon_guru})` : ' (No. WA belum terdaftar)'}`
+        : undefined,
+    });
+  };
 
   const buildNilaiUrl = (kelasId: string, mapelId: string) => {
     const params = new URLSearchParams({
@@ -266,11 +314,28 @@ export const ClassSubjectProgressCard: React.FC<ClassSubjectProgressCardProps> =
                           {s.siswa_terisi} / {s.total_siswa}
                         </span>
                       </div>
-                      <div className="flex items-center gap-1 truncate text-slate-600 dark:text-slate-300 font-medium pt-1 border-t border-slate-200/50 dark:border-slate-800">
-                        <User size={10} className="shrink-0 text-slate-400" />
-                        <span className="truncate" title={s.nama_guru || 'Belum diplot guru'}>
-                          {s.nama_guru || <span className="italic text-slate-400">Belum diplot guru</span>}
-                        </span>
+                      <div className="flex items-center justify-between gap-1.5 text-slate-600 dark:text-slate-300 font-medium pt-1 border-t border-slate-200/50 dark:border-slate-800">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <User size={10} className="shrink-0 text-slate-400" />
+                          <span className="truncate" title={s.nama_guru || 'Belum diplot guru'}>
+                            {s.nama_guru || <span className="italic text-slate-400">Belum diplot guru</span>}
+                          </span>
+                        </div>
+                        {!isComplete && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleColekGuru(s, e)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold shrink-0 transition-colors cursor-pointer"
+                            title={
+                              s.nama_guru
+                                ? `Colek ${s.nama_guru} via WA pribadi`
+                                : `Forward pengingat ${s.nama_mapel} via WA pribadi`
+                            }
+                          >
+                            <MessageCircle size={10} />
+                            <span>Colek WA</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -279,6 +344,21 @@ export const ClassSubjectProgressCard: React.FC<ClassSubjectProgressCardProps> =
             </div>
           )}
         </div>
+      )}
+
+      {waModal.isOpen && (
+        <UniversalSendWaModal
+          isOpen={waModal.isOpen}
+          onClose={() => setWaModal((prev) => ({ ...prev, isOpen: false }))}
+          mode="PERSONAL"
+          zIndex={80}
+          title={waModal.title}
+          subtitle={waModal.subtitle}
+          defaultMessage={waModal.defaultMessage}
+          defaultRecipientType="GURU"
+          defaultRecipientTarget={waModal.defaultRecipientTarget}
+          defaultRecipientLabel={waModal.defaultRecipientLabel}
+        />
       )}
     </Card>
   );

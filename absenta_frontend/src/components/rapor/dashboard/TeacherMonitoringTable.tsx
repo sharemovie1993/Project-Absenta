@@ -13,10 +13,13 @@ import {
   ArrowDown,
   ArrowUpDown,
   ArrowLeft,
-  ShieldCheck
+  ShieldCheck,
+  MessageCircle
 } from 'lucide-react';
 import { Card } from '../../ui/Card';
 import { Badge } from '../../ui/Badge';
+import { UniversalSendWaModal } from '../../ui/UniversalSendWaModal';
+import { useAuthStore } from '../../../store/authStore';
 import { getShortSubjectName } from '../../../utils/mapelAbbreviator';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { InputNilaiView } from '../input-nilai/InputNilaiView';
@@ -62,6 +65,60 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
   semesterId,
 }) => {
   const isMobile = useIsMobile();
+  const { user } = useAuthStore();
+  const [waModal, setWaModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    defaultMessage: string;
+    defaultRecipientTarget?: string;
+    defaultRecipientLabel?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    subtitle: '',
+    defaultMessage: '',
+  });
+
+  const handleOpenColekTeacher = (guru: TeacherProgressSummary, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const senderName = user?.full_name || (user as any)?.nama || 'Tim Kurikulum / Supervisi';
+    const unfinishedTasks = guru.tasks.filter((t) => t.status !== 'completed');
+    const taskLines = (unfinishedTasks.length > 0 ? unfinishedTasks : guru.tasks)
+      .slice(0, 12)
+      .map(
+        (t, i) =>
+          `${i + 1}. ${t.nama_kelas} — *${t.nama_mapel}* (${t.siswa_terisi}/${t.total_siswa} siswa • ${
+            t.status === 'partial' ? 'PROSES' : t.status === 'completed' ? 'TUNTAS' : 'BELUM'
+          })`
+      );
+
+    const msg = [
+      `Assalamu'alaikum / Salam hormat, Bapak/Ibu *${guru.nama_guru}*.`,
+      ``,
+      `Mengingatkan progres input nilai rapor saat ini (*${guru.tuntas_tugas}/${guru.total_tugas}* rombel tuntas • ${guru.percentage}%):`,
+      ...taskLines,
+      unfinishedTasks.length > 12 ? `...dan ${unfinishedTasks.length - 12} rombel lainnya.` : '',
+      ``,
+      `Mohon kesediaannya segera melengkapi nilai dan capaian kompetensi yang masih tersisa.`,
+      ``,
+      `Terima kasih.`,
+      `— ${senderName}`,
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+
+    setWaModal({
+      isOpen: true,
+      title: `Colek WA • ${guru.nama_guru}`,
+      subtitle: 'Pengingat progres input nilai guru melalui WhatsApp pribadi Anda',
+      defaultMessage: msg,
+      defaultRecipientTarget: guru.no_telepon || undefined,
+      defaultRecipientLabel: `${guru.nama_guru}${
+        guru.no_telepon ? ` (${guru.no_telepon})` : ' (No. WA belum terdaftar)'
+      }`,
+    });
+  };
   const [selectedInlineTask, setSelectedInlineTask] = useState<{
     guruName: string;
     kelasId: string;
@@ -381,17 +438,30 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
-                      guru.status === 'completed'
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                        : guru.status === 'partial'
-                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                    }`}
-                  >
-                    {guru.status === 'completed' ? 'Tuntas' : guru.status === 'partial' ? 'Proses' : 'Belum'}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {guru.status !== 'completed' && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenColekTeacher(guru, e)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold cursor-pointer"
+                        title={`Colek ${guru.nama_guru} via WA pribadi`}
+                      >
+                        <MessageCircle size={10} />
+                        <span>Colek WA</span>
+                      </button>
+                    )}
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
+                        guru.status === 'completed'
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : guru.status === 'partial'
+                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                      }`}
+                    >
+                      {guru.status === 'completed' ? 'Tuntas' : guru.status === 'partial' ? 'Proses' : 'Belum'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Mapel chips */}
@@ -544,7 +614,7 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                     {renderSortIcon('status')}
                   </div>
                 </th>
-                <th className="p-3.5 text-center w-20 pr-4">Detail</th>
+                <th className="p-3.5 text-center w-28 pr-4">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
@@ -647,10 +717,23 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                         </span>
                       </td>
 
-                      {/* Toggle button */}
+                      {/* Aksi: Colek WA & Toggle Rincian */}
                       <td className="p-3.5 text-center pr-4">
-                        <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto text-slate-500">
-                          {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                        <div className="inline-flex items-center justify-center gap-1.5">
+                          {guru.status !== 'completed' && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleOpenColekTeacher(guru, e)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                              title={`Colek ${guru.nama_guru} via WA pribadi`}
+                            >
+                              <MessageCircle size={12} />
+                              <span>Colek WA</span>
+                            </button>
+                          )}
+                          <div className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500">
+                            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -763,6 +846,20 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
         </div>
       )}
 
+      {waModal.isOpen && (
+        <UniversalSendWaModal
+          isOpen={waModal.isOpen}
+          onClose={() => setWaModal((prev) => ({ ...prev, isOpen: false }))}
+          mode="PERSONAL"
+          zIndex={80}
+          title={waModal.title}
+          subtitle={waModal.subtitle}
+          defaultMessage={waModal.defaultMessage}
+          defaultRecipientType="GURU"
+          defaultRecipientTarget={waModal.defaultRecipientTarget}
+          defaultRecipientLabel={waModal.defaultRecipientLabel}
+        />
+      )}
     </Card>
   );
 };
