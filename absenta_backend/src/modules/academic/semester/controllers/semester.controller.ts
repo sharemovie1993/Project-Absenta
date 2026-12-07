@@ -209,10 +209,12 @@ export class SemesterController {
       });
     } catch (error: any) {
       appLogger.error({ err: error }, 'Controller error');
-      reply.status(500).send({
+      const msg = String(error?.message || 'Failed to set active semester');
+      const isClientError = msg.startsWith('Aktivasi') || msg.includes('not found');
+      reply.status(isClientError ? 400 : 500).send({
         success: false,
-        message: 'Failed to set active semester',
-        error: error.message,
+        message: isClientError ? msg : 'Failed to set active semester',
+        error: msg,
       });
     }
   }

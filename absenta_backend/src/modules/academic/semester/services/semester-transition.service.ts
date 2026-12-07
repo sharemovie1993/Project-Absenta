@@ -124,23 +124,22 @@ export class SemesterTransitionService {
 
     const targetSemesterName: 'Ganjil' | 'Genap' = mode === 'IN_YEAR' ? 'Genap' : 'Ganjil';
 
-    const availableTargetYears = allYears.filter((y) =>
-      effectiveSourceYear ? y.id !== effectiveSourceYear.id : true
-    );
+    const availableTargetYears = allYears
+      .filter((y) => {
+        if (!effectiveSourceYear) return true;
+        if (mode === 'CROSS_YEAR') return y.id !== effectiveSourceYear.id && y.tahun > effectiveSourceYear.tahun;
+        return y.id !== effectiveSourceYear.id;
+      })
+      .sort((a, b) => a.tahun.localeCompare(b.tahun));
 
     let targetYear: { id: string; tahun: string; is_active: boolean } | null = null;
     if (mode === 'IN_YEAR') {
       targetYear = effectiveSourceYear;
     } else if (requestedTargetTpId) {
       targetYear = availableTargetYears.find((y) => y.id === requestedTargetTpId) || null;
-    } else if (effectiveSourceYear) {
-      // Pilih tahun tidak aktif terdekat setelah tahun berjalan (ascending), fallback ke tahun tidak aktif pertama
-      const newerInactive = availableTargetYears
-        .filter((y) => y.tahun > effectiveSourceYear.tahun)
-        .sort((a, b) => a.tahun.localeCompare(b.tahun));
-      targetYear = newerInactive[0] || availableTargetYears[0] || null;
     } else {
-      targetYear = availableTargetYears[0] || allYears[0] || null;
+      // Ambil tahun ajaran baru terdekat (> tahun aktif)
+      targetYear = availableTargetYears[0] || null;
     }
 
     const targetSemester = targetYear
@@ -720,6 +719,30 @@ export class SemesterTransitionService {
           data: { is_active: true },
         });
 
+        // 5b. Sinkronkan penugasan struktural organisasi saat transisi lintas tahun agar tidak bocor ke tahun baru
+        if (precheck.mode === 'CROSS_YEAR') {
+          await tx.organizationalAssignment.updateMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: { not: targetTp.id },
+              is_active: true,
+            },
+            data: { is_active: false },
+          });
+
+          await tx.organizationalAssignment.updateMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: targetTp.id,
+              OR: [
+                { end_date: null },
+                { end_date: { gte: new Date() } },
+              ],
+            },
+            data: { is_active: true },
+          });
+        }
+
         // 6. Aktifkan siswa NAIK/TINGGAL pada semester tujuan -> AKTIF
         const upgraded = await tx.siswaAkademik.updateMany({
           where: {
@@ -776,6 +799,9 @@ export class SemesterTransitionService {
       { timeout: 30000 }
     );
 
+    if (precheck.mode === 'CROSS_YEAR') {
+      await cacheInvalidationService.invalidateStrukturTree(tenantId);
+    }
     await cacheInvalidationService.invalidateAcademicCache(tenantId);
     return txResult;
   }

@@ -431,6 +431,55 @@ export class SemesterService {
       throw new Error('Semester not found or insufficient permissions');
     }
 
+    // Validasi ketat urutan periode & wajib melalui Wizard Transisi Semester saat berpindah periode
+    const currentActive = await prisma.semester.findFirst({
+      where: {
+        tenant_id: existingSemester.tenant_id,
+        is_active: true,
+      },
+      include: {
+        TahunPelajaran: { select: { id: true, tahun: true } },
+      },
+    });
+
+    if (currentActive && currentActive.id !== semesterId) {
+      const isGanjilSem = (name?: string | null) =>
+        ['ganjil', '1', 'semester ganjil', 'ganjil / 1'].includes(String(name || '').trim().toLowerCase());
+
+      const currentIsGanjil = isGanjilSem(currentActive.nama_semester);
+      const targetIsGanjil = isGanjilSem(existingSemester.nama_semester);
+      const currentTahun = currentActive.TahunPelajaran?.tahun || '';
+      const targetTahun = existingSemester.TahunPelajaran?.tahun || '';
+
+      if (currentIsGanjil && targetIsGanjil && existingSemester.tahun_pelajaran_id !== currentActive.tahun_pelajaran_id) {
+        throw new Error(
+          `Aktivasi diblokir: tidak dapat melompat langsung dari Ganjil ${currentTahun} ke Ganjil ${targetTahun} lintas tahun pelajaran. Selesaikan Semester Genap ${currentTahun} terlebih dahulu melalui Wizard Transisi Semester.`
+        );
+      }
+
+      if (currentIsGanjil && !targetIsGanjil && existingSemester.tahun_pelajaran_id !== currentActive.tahun_pelajaran_id) {
+        throw new Error(
+          `Aktivasi diblokir: tidak dapat berpindah dari Ganjil ${currentTahun} ke Genap ${targetTahun} (lintas tahun pelajaran). Gunakan Wizard Transisi Semester untuk berpindah ke Genap ${currentTahun}.`
+        );
+      }
+
+      if (!currentIsGanjil && !targetIsGanjil) {
+        throw new Error(
+          `Aktivasi diblokir: tidak dapat melompat langsung dari Genap ${currentTahun} ke Genap ${targetTahun} tanpa melalui Semester Ganjil.`
+        );
+      }
+
+      if (!currentIsGanjil && targetIsGanjil && targetTahun <= currentTahun) {
+        throw new Error(
+          `Aktivasi diblokir: tidak dapat berpindah mundur dari Genap ${currentTahun} ke Ganjil ${targetTahun}.`
+        );
+      }
+
+      throw new Error(
+        `Aktivasi manual diblokir: perpindahan dari Semester ${currentActive.nama_semester} (${currentTahun}) ke Semester ${existingSemester.nama_semester} (${targetTahun}) wajib melalui Wizard Transisi Semester agar pre-check kesiapan dan sinkronisasi data siswa/jadwal dijalankan.`
+      );
+    }
+
     // Execute everything in a transaction to ensure atomicity
     const result = await prisma.$transaction(async (tx) => {
       // 1. Deactivate all other semesters in the same tenant

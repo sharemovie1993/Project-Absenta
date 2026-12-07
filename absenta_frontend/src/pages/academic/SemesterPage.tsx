@@ -28,6 +28,7 @@ export const SemesterPage: React.FC = () => {
   const [modalState, setModalState] = useState<ModalState>({ mode: null, isOpen: false });
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardTargetYearId, setWizardTargetYearId] = useState<string | undefined>(undefined);
 
   // Permissions
   const canCreate = isAdmin || isKurikulum || can('academic.semesters.create');
@@ -103,11 +104,18 @@ export const SemesterPage: React.FC = () => {
 
   const handleWizardDone = useCallback(() => {
     setWizardOpen(false);
+    setWizardTargetYearId(undefined);
     setRefreshTrigger(prev => prev + 1);
   }, []);
 
   const handleCloseWizard = useCallback(() => {
     setWizardOpen(false);
+    setWizardTargetYearId(undefined);
+  }, []);
+
+  const handleRequestTransition = useCallback((targetYearId?: string) => {
+    setWizardTargetYearId(targetYearId);
+    setWizardOpen(true);
   }, []);
 
   return (
@@ -152,6 +160,8 @@ export const SemesterPage: React.FC = () => {
             onView={handleViewSemester}
             onRefresh={() => setRefreshTrigger(prev => prev + 1)}
             refreshTrigger={refreshTrigger}
+            activeSemester={activeSemesterData}
+            onRequestTransition={canSetActive ? handleRequestTransition : undefined}
             toolbarRight={canSetActive ? (
               <Card className="p-2 border-gray-100 dark:border-slate-800 dark:bg-slate-900/50 shadow-none">
                 <div className="flex items-center gap-3">
@@ -164,7 +174,7 @@ export const SemesterPage: React.FC = () => {
                       <p className="text-[9px] text-gray-500 dark:text-gray-400 leading-tight">Pindah semester dengan aman</p>
                     </div>
                   </div>
-                  <Button variant="toolbarPrimary" size="toolbar" onClick={() => setWizardOpen(true)} className="h-8 text-xs">Buka Wizard</Button>
+                  <Button variant="toolbarPrimary" size="toolbar" onClick={() => handleRequestTransition()} className="h-8 text-xs">Buka Wizard</Button>
                 </div>
               </Card>
             ) : undefined}
@@ -199,6 +209,7 @@ export const SemesterPage: React.FC = () => {
         {wizardOpen && (
           <Suspense fallback={<div className="p-8 text-center text-gray-500">Memuat form...</div>}>
             <SemesterTransitionWizard
+              initialTargetYearId={wizardTargetYearId}
               onDone={handleWizardDone}
               onClose={handleCloseWizard}
             />

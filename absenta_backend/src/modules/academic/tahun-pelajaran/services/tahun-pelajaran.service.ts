@@ -444,6 +444,39 @@ export class TahunPelajaranService {
       throw new Error('Tahun pelajaran not found or insufficient permissions');
     }
 
+    // Validasi ketat urutan periode & cegah bypass lintas tahun saat masih Semester Ganjil atau mundur
+    const [currentActiveYear, currentActiveSemester] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: existingTahunPelajaran.tenant_id, is_active: true },
+        select: { id: true, tahun: true },
+      }),
+      prisma.semester.findFirst({
+        where: { tenant_id: existingTahunPelajaran.tenant_id, is_active: true },
+        select: { id: true, nama_semester: true, tahun_pelajaran_id: true },
+      }),
+    ]);
+
+    if (currentActiveYear && currentActiveYear.id !== tahunPelajaranId) {
+      const currentSemName = String(currentActiveSemester?.nama_semester || '').trim().toLowerCase();
+      const isCurrentlyGanjil = ['ganjil', '1', 'semester ganjil', 'ganjil / 1'].includes(currentSemName);
+
+      if (isCurrentlyGanjil) {
+        throw new Error(
+          `Aktivasi Tahun Pelajaran diblokir: periode aktif masih berada di Semester Ganjil ${currentActiveYear.tahun}. Selesaikan Semester Genap terlebih dahulu, lalu gunakan Wizard Transisi Semester untuk berpindah tahun pelajaran.`
+        );
+      }
+
+      if (existingTahunPelajaran.tahun <= currentActiveYear.tahun) {
+        throw new Error(
+          `Aktivasi Tahun Pelajaran diblokir: tidak dapat berpindah mundur dari ${currentActiveYear.tahun} ke ${existingTahunPelajaran.tahun}.`
+        );
+      }
+
+      throw new Error(
+        `Aktivasi manual Tahun Pelajaran diblokir: perpindahan dari ${currentActiveYear.tahun} ke ${existingTahunPelajaran.tahun} wajib melalui Wizard Transisi Semester agar pre-check Sidang Pleno, kenaikan kelas, dan aktivasi Semester Ganjil dijalankan secara atomik.`
+      );
+    }
+
     // Deactivate all other tahun pelajaran in the same tenant
     await prisma.tahunPelajaran.updateMany({
       where: {

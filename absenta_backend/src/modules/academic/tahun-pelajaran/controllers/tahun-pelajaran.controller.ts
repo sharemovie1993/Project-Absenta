@@ -177,10 +177,12 @@ export class TahunPelajaranController {
         data: tahunPelajaran,
       });
     } catch (error: any) {
-      reply.status(500).send({
+      const msg = String(error?.message || 'Failed to set active tahun pelajaran');
+      const isClientError = msg.startsWith('Aktivasi') || msg.includes('not found');
+      reply.status(isClientError ? 400 : 500).send({
         success: false,
-        message: 'Failed to set active tahun pelajaran',
-        error: error.message,
+        message: isClientError ? msg : 'Failed to set active tahun pelajaran',
+        error: msg,
       });
     }
   }

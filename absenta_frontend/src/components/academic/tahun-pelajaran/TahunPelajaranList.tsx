@@ -114,8 +114,8 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
       queryClient.invalidateQueries({ queryKey: ['tahun-pelajaran-options-list'] });
       queryClient.invalidateQueries({ queryKey: ['semester-aktif'] });
     },
-    onError: (error: Error) => {
-      toast.error(error.message || 'Gagal mengaktifkan tahun pelajaran');
+    onError: (error: any) => {
+      toast.error(error?.response?.data?.message || error?.message || 'Gagal mengaktifkan tahun pelajaran');
     }
   });
 

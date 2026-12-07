@@ -21,7 +21,69 @@ interface SemesterListProps {
   refreshTrigger?: number;
   tahunPelajaranId?: string;
   toolbarRight?: React.ReactNode;
+  activeSemester?: Semester | null;
+  onRequestTransition?: (targetYearId?: string) => void;
 }
+
+type ManualSwitchEvaluation =
+  | { kind: 'INITIAL_SETUP' }
+  | { kind: 'ALREADY_ACTIVE' }
+  | { kind: 'USE_WIZARD'; targetYearId?: string }
+  | { kind: 'BLOCKED'; reason: string };
+
+const isGanjilSemesterName = (name?: string | null) =>
+  ['ganjil', '1', 'semester ganjil', 'ganjil / 1'].includes(String(name || '').trim().toLowerCase());
+
+function evaluateManualSwitch(
+  currentActive: Semester | null | undefined,
+  targetSem: Semester
+): ManualSwitchEvaluation {
+  if (targetSem.is_active || currentActive?.id === targetSem.id) {
+    return { kind: 'ALREADY_ACTIVE' };
+  }
+  if (!currentActive) {
+    return { kind: 'INITIAL_SETUP' };
+  }
+
+  const currentIsGanjil = isGanjilSemesterName(currentActive.nama_semester);
+  const targetIsGanjil = isGanjilSemesterName(targetSem.nama_semester);
+  const currentTp = currentActive.TahunPelajaran?.tahun || '';
+  const targetTp = targetSem.TahunPelajaran?.tahun || '';
+
+  if (currentIsGanjil && targetIsGanjil && targetSem.tahun_pelajaran_id !== currentActive.tahun_pelajaran_id) {
+    return {
+      kind: 'BLOCKED',
+      reason: `Tidak dapat melompat langsung dari Ganjil ${currentTp} ke Ganjil ${targetTp} lintas tahun pelajaran. Selesaikan Semester Genap ${currentTp} terlebih dahulu.`,
+    };
+  }
+
+  if (currentIsGanjil && !targetIsGanjil && targetSem.tahun_pelajaran_id !== currentActive.tahun_pelajaran_id) {
+    return {
+      kind: 'BLOCKED',
+      reason: `Tidak dapat berpindah dari Ganjil ${currentTp} ke Genap ${targetTp} (lintas tahun pelajaran).`,
+    };
+  }
+
+  if (!currentIsGanjil && !targetIsGanjil) {
+    return {
+      kind: 'BLOCKED',
+      reason: `Tidak dapat melompat langsung dari Genap ${currentTp} ke Genap ${targetTp} tanpa melalui Semester Ganjil.`,
+    };
+  }
+
+  if (!currentIsGanjil && targetIsGanjil && targetTp <= currentTp) {
+    return {
+      kind: 'BLOCKED',
+      reason: `Tidak dapat berpindah mundur dari Genap ${currentTp} ke Ganjil ${targetTp}.`,
+    };
+  }
+
+  return {
+    kind: 'USE_WIZARD',
+    targetYearId: targetSem.tahun_pelajaran_id,
+  };
+}
+
 const SemesterList: React.FC<SemesterListProps> = React.memo(({
   onEdit,
   onView,
@@ -29,7 +91,9 @@ const SemesterList: React.FC<SemesterListProps> = React.memo(({
   onRefresh,
   refreshTrigger = 0,
   tahunPelajaranId,
-  toolbarRight
+  toolbarRight,
+  activeSemester,
+  onRequestTransition
 }) => {
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -210,17 +274,44 @@ const SemesterList: React.FC<SemesterListProps> = React.memo(({
     }
   }, [confirm, currentPage, searchTerm, onRefresh, invalidateSemesterCache, queryClient, refetch]);
 
-  // Handle set active
+  // Handle set active (hanya untuk setup awal; perpindahan periode wajib lewat Wizard Transisi)
+  const effectiveActiveSemester = useMemo(
+    () => activeSemester || rawSemesters.find((s: Semester) => s.is_active) || null,
+    [activeSemester, rawSemesters]
+  );
+
   const handleSetActive = useCallback(async (semester: Semester) => {
+    const evaluation = evaluateManualSwitch(effectiveActiveSemester, semester);
+
+    if (evaluation.kind === 'ALREADY_ACTIVE') {
+      toast.error('Semester aktif tidak dapat dinonaktifkan secara langsung. Gunakan Wizard Transisi Semester untuk berpindah.');
+      return;
+    }
+
+    if (evaluation.kind === 'BLOCKED') {
+      toast.error(evaluation.reason);
+      return;
+    }
+
+    if (evaluation.kind === 'USE_WIZARD') {
+      if (onRequestTransition) {
+        toast('Perpindahan semester diarahkan melalui Wizard Transisi agar pre-check kesiapan dijalankan.', { icon: '🛡️' });
+        onRequestTransition(evaluation.targetYearId);
+      } else {
+        toast.error('Perpindahan semester wajib melalui Wizard Transisi Semester.');
+      }
+      return;
+    }
+
     const ok = await confirm({
-      title: 'Konfirmasi Aktivasi Semester',
+      title: 'Konfirmasi Aktivasi Semester Awal',
       description: <div className="space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Apakah Anda yakin ingin mengaktifkan semester <strong>{semester.nama_semester}</strong>?
           </p>
           <div className="p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-xl">
             <p className="text-xs text-blue-600 dark:text-blue-400 font-bold leading-relaxed">
-              Tindakan ini juga akan otomatis mengaktifkan Tahun Pelajaran "{semester.TahunPelajaran?.tahun}" dan mensinkronisasi status siswa menjadi AKTIF.
+              Tindakan ini juga akan otomatis mengaktifkan Tahun Pelajaran &quot;{semester.TahunPelajaran?.tahun}&quot; dan mensinkronisasi status siswa menjadi AKTIF.
             </p>
           </div>
         </div>,
@@ -243,16 +334,16 @@ const SemesterList: React.FC<SemesterListProps> = React.memo(({
         refetch();
         onRefresh?.();
       } else {
-        toast.error('Gagal mengaktifkan semester');
+        toast.error(response.message || 'Gagal mengaktifkan semester');
       }
     } catch (error: any) {
       console.error('Error activating semester:', error);
-      toast.error(error.response?.data?.message || 'Terjadi kesalahan saat mengaktifkan semester');
+      toast.error(error.response?.data?.message || error.message || 'Terjadi kesalahan saat mengaktifkan semester');
     } finally {
       setActivating(false);
       confirm.setLoading(false);
     }
-  }, [confirm, currentPage, searchTerm, onRefresh, invalidateSemesterCache, queryClient, refetch]);
+  }, [effectiveActiveSemester, onRequestTransition, confirm, onRefresh, invalidateSemesterCache, queryClient, refetch]);
 
   // Table columns configuration
   const columns = useMemo(() => [{
@@ -277,44 +368,48 @@ const SemesterList: React.FC<SemesterListProps> = React.memo(({
   }, {
     key: 'is_active',
     label: 'Status',
-    render: (isActive: boolean, sem: Semester) => <div className="flex items-center gap-3" onClick={e => e.stopPropagation()}>
+    render: (isActive: boolean, sem: Semester) => {
+      const switchEval = evaluateManualSwitch(effectiveActiveSemester, sem);
+      const isBlocked = switchEval.kind === 'BLOCKED';
+      const titleText =
+        switchEval.kind === 'BLOCKED'
+          ? switchEval.reason
+          : switchEval.kind === 'USE_WIZARD'
+          ? 'Buka Wizard Transisi Semester untuk berpindah ke periode ini'
+          : switchEval.kind === 'ALREADY_ACTIVE'
+          ? 'Semester sedang aktif'
+          : `Aktifkan ${sem.nama_semester}`;
+
+      return (
+        <div className="flex items-center gap-3" onClick={e => e.stopPropagation()}>
           <Badge variant={isActive ? "success" : "secondary"}>
             {isActive ? 'Aktif' : 'Nonaktif'}
           </Badge>
-          {canManage && <button type="button" onClick={async () => {
-        if (isActive) {
-          toast.error('Semester aktif tidak dapat dinonaktifkan secara langsung. Silakan aktifkan semester lainnya.');
-          return;
-        }
-        const ok = await confirm({
-          title: 'Konfirmasi Aktivasi Semester',
-          description: <div className="space-y-3">
-                      <p className="text-sm text-slate-600 dark:text-slate-400">
-                        Apakah Anda yakin ingin mengaktifkan semester <strong>{sem.nama_semester}</strong>?
-                      </p>
-                      <div className="p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-100 dark:border-blue-900/30 rounded-xl">
-                        <p className="text-xs text-blue-600 dark:text-blue-400 font-bold leading-relaxed">
-                          Tindakan ini juga akan otomatis mengaktifkan Tahun Pelajaran "{sem.TahunPelajaran?.tahun || sem.TahunPelajaran?.tahun || ''}" dan mensinkronisasi status siswa menjadi AKTIF.
-                        </p>
-                      </div>
-                    </div>,
-          confirmText: 'Aktifkan',
-          cancelText: 'Batal',
-          style: 'success',
-          withProgress: true,
-          progressLabel: 'Mengaktifkan semester...'
-        });
-        if (ok) {
-          await handleSetActive(sem);
-        }
-      }} className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isActive ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-slate-300 dark:bg-slate-750'}`} style={{
-        transition: 'background-color 0.2s'
-      }} aria-label={`Toggle status ${sem.nama_semester}`}>
-              <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isActive ? 'translate-x-4' : 'translate-x-0'}`} style={{
-          transition: 'transform 0.2s'
-        }} />
-            </button>}
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => handleSetActive(sem)}
+              title={titleText}
+              aria-label={`Toggle status ${sem.nama_semester}`}
+              className={cn(
+                'relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                isActive
+                  ? 'bg-emerald-500 hover:bg-emerald-600 cursor-pointer'
+                  : isBlocked
+                  ? 'bg-slate-200 dark:bg-slate-800 opacity-40 cursor-not-allowed'
+                  : 'bg-slate-300 dark:bg-slate-750 hover:bg-indigo-400 cursor-pointer'
+              )}
+              style={{ transition: 'background-color 0.2s' }}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isActive ? 'translate-x-4' : 'translate-x-0'}`}
+                style={{ transition: 'transform 0.2s' }}
+              />
+            </button>
+          )}
         </div>
+      );
+    }
   }, {
     key: 'actions',
     label: 'Aksi',
@@ -335,7 +430,7 @@ const SemesterList: React.FC<SemesterListProps> = React.memo(({
         )}
       </div>
     )
-  }], [canManage, onEdit, onView, confirm, handleDelete, handleSetActive]);
+  }], [canManage, effectiveActiveSemester, onEdit, onView, handleDelete, handleSetActive]);
 
   const isMobile = useIsMobile();
 

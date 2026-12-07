@@ -37,6 +37,7 @@ import { cn } from '@/lib/utils';
 interface Props {
   onDone: () => void;
   onClose: () => void;
+  initialTargetYearId?: string;
 }
 
 const CHECK_STATUS_META = {
@@ -63,7 +64,7 @@ const CHECK_STATUS_META = {
   },
 } as const;
 
-const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose }) => {
+const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose, initialTargetYearId }) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -107,8 +108,8 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose 
   }, []);
 
   useEffect(() => {
-    loadPrecheck();
-  }, [loadPrecheck]);
+    loadPrecheck(initialTargetYearId);
+  }, [loadPrecheck, initialTargetYearId]);
 
   const handleTargetYearChange = useCallback(
     (newYearId: string) => {
