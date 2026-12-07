@@ -265,3 +265,15 @@ export function formatWAJid(val: any): string {
   if (!phone) return '';
   return `${phone}@s.whatsapp.net`;
 }
+
+/**
+ * Memformat nama lengkap menjadi maksimal 2 kata pertama (konsisten dengan formatTwoWordsName
+ * pada pencetakan matriks jadwal pengawasan ujian agar muat 1 baris rapi).
+ */
+export function formatTwoWordsName(fullName?: string | null): string {
+  if (!fullName) return '';
+  const trimmed = String(fullName).trim();
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length <= 2) return trimmed.replace(/[,;]+$/, '');
+  return `${words[0]} ${words[1]}`.replace(/[,;]+$/, '');
+}

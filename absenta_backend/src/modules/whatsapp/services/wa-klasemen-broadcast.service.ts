@@ -8,6 +8,7 @@ import {
 } from '@/utils/timezone.utils';
 import { NilaiMonitoringService } from '@/modules/rapor/services/sub/nilai-monitoring.service';
 import { KbmManualBackfillService } from '@/modules/attendance/staging/services/kbm-manual-backfill.service';
+import { formatTwoWordsName } from '@/utils/normalization';
 import { WhatsappService } from './whatsapp.service';
 
 export type KlasemenSingleMode = 'combined' | 'nilai' | 'backfill';
@@ -375,14 +376,14 @@ function appendBlockSection(
 
   if (isNewLeader && currentLeader) {
     lines.push(
-      `👑 *Pemuncak Baru:* Selamat *${currentLeader.nama_guru}* memimpin #1 (*${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%)!`
+      `👑 *Pemuncak Baru:* Selamat *${formatTwoWordsName(currentLeader.nama_guru)}* memimpin #1 (*${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%)!`
     );
   }
   if (newlyEntered.length > 0) {
     lines.push(
       `🆕 *Masuk Top ${topCount}:* ${newlyEntered
         .slice(0, 3)
-        .map((e) => `*${e.nama_guru}* (#${e.rank})`)
+        .map((e) => `*${formatTwoWordsName(e.nama_guru)}* (#${e.rank})`)
         .join(', ')}`
     );
   }
@@ -390,7 +391,7 @@ function appendBlockSection(
     lines.push(
       `✅ *Baru Tuntas:* ${newlyCompleted
         .slice(0, 3)
-        .map((e) => `*${e.nama_guru}*`)
+        .map((e) => `*${formatTwoWordsName(e.nama_guru)}*`)
         .join(', ')}`
     );
   }
@@ -420,24 +421,24 @@ function appendBlockSection(
       }
     }
 
-    const detailParts: string[] = [];
+    const shortName = formatTwoWordsName(entry.nama_guru) || entry.nama_guru;
+    const checkMark = entry.is_complete ? ' ✓' : '';
+    let compactDetail = '';
+
     if (blockMode === 'nilai') {
-      detailParts.push(`${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kelas`);
-      detailParts.push(`${entry.nilai_siswa_terisi}/${entry.nilai_total_siswa} siswa`);
+      compactDetail = `${entry.active_pct}% • ${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kls${checkMark}`;
     } else if (blockMode === 'backfill') {
-      detailParts.push(`${entry.backfill_filled}/${entry.backfill_expected} sesi`);
+      compactDetail = `${entry.active_pct}% • ${entry.backfill_filled}/${entry.backfill_expected} sesi${checkMark}`;
     } else {
-      if (entry.has_nilai) detailParts.push(`Nilai ${entry.nilai_pct}%`);
-      if (entry.has_backfill) detailParts.push(`Backfill ${entry.backfill_pct}%`);
+      const combinedParts: string[] = [];
+      if (entry.has_nilai) combinedParts.push(`N:${entry.nilai_pct}%`);
+      if (entry.has_backfill) combinedParts.push(`B:${entry.backfill_pct}%`);
+      compactDetail = `${combinedParts.join(' ')}${checkMark}`;
     }
-    if (entry.is_complete) detailParts.push('Tuntas ✓');
 
     lines.push(
-      `${medal} *${entry.nama_guru}* — *${entry.fair_score} pts* (${entry.active_pct}%)${deltaBadge}`
+      `${medal} *${shortName}* — *${entry.fair_score} pts* (${compactDetail})${deltaBadge}`
     );
-    if (detailParts.length > 0) {
-      lines.push(`    _${detailParts.join(' • ')}_`);
-    }
   }
   lines.push(
     `📌 _Tuntas: *${block.completeCount} dari ${block.totalCandidates}* pendidik aktif._`
@@ -839,7 +840,7 @@ export class WaKlasemenBroadcastService {
     const currentLeader = data.topList[0];
     if (currentLeader) {
       lines.push(
-        `Selamat kepada *${data.topList.length} Pendidik Terbaik* (dipimpin *${currentLeader.nama_guru}* — *${currentLeader.active_pct}%*) atas dedikasi & ketepatan pengisian administrasi pembelajaran.`
+        `Selamat kepada *${data.topList.length} Pendidik Terbaik* (dipimpin *${formatTwoWordsName(currentLeader.nama_guru)}* — *${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%) atas dedikasi & ketepatan pengisian administrasi pembelajaran.`
       );
     }
 
