@@ -1415,6 +1415,9 @@ class EkologiService {
       const totalSampahKg = Math.round((personalKg + sharedCollectiveKg) * 100) / 100;
 
       const sTanaman = tanamanRows.filter((t) => t.siswa_id === student.id);
+      const hasTanaman = sTanaman.length > 0 || classTanamanAny;
+      const hasAnyActivity = totalAksiVerified > 0 || totalSampahKg > 0 || rataZonaKelas > 0 || hasTanaman;
+
       let skorTanaman = 50;
       if (sTanaman.some((t) => t.kondisi_terakhir === 'SEHAT') || classTanamanHealthy) {
         skorTanaman = 100;
@@ -1436,6 +1439,7 @@ class EkologiService {
 
       const saved = rekapMap.get(student.id);
       const computedPredikat = computeEkologiPredikat(skorAkhir);
+      const isUnevaluated = !saved && !hasAnyActivity;
 
       return {
         siswa_id: student.id,
@@ -1445,9 +1449,9 @@ class EkologiService {
         total_aksi_verified: saved ? saved.total_aksi_verified : totalAksiVerified,
         total_sampah_kg: saved ? saved.total_sampah_kg : totalSampahKg,
         rata_skor_zona: saved ? saved.rata_skor_zona : rataZonaKelas,
-        skor_tanaman: saved ? saved.skor_tanaman : skorTanaman,
-        skor_akhir: saved ? saved.skor_akhir : skorAkhir,
-        predikat: saved?.predikat || computedPredikat,
+        skor_tanaman: saved ? saved.skor_tanaman : (isUnevaluated ? 0 : skorTanaman),
+        skor_akhir: saved ? saved.skor_akhir : (isUnevaluated ? 0 : skorAkhir),
+        predikat: saved ? saved.predikat : (isUnevaluated ? '' : computedPredikat),
         deskripsi_rapor: saved?.deskripsi_rapor || '',
         is_locked: saved?.is_locked ?? false,
         _live: {

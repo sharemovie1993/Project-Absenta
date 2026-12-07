@@ -28,6 +28,21 @@ interface EkologiRekapConfigSectionProps {
   canManageConfig?: boolean;
 }
 
+function getPredikatBadgeClass(predikat?: string): string {
+  switch (predikat) {
+    case 'A':
+      return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'B':
+      return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300';
+    case 'C':
+      return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+    case 'D':
+      return 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300';
+    default:
+      return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+  }
+}
+
 export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps> = ({
   tahunPelajaranId,
   semesterId,
@@ -207,7 +222,7 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
             </p>
           </div>
 
-          {kelasId && (canEditRekap || canLockRekap) && (
+          {kelasId && (canEditRekap || canLockRekap) ? (
             <div className="flex flex-wrap items-center gap-2">
               {canEditRekap && (
                 <Button
@@ -241,6 +256,10 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                 </Button>
               )}
             </div>
+          ) : (
+            <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold">
+              Mode Pantau — Nilai &amp; Narasi dikelola Koordinator Ekologi
+            </span>
           )}
         </div>
 
@@ -265,12 +284,13 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                   <th className="py-1.5 px-2 text-center">Skor</th>
                   <th className="py-1.5 px-2 text-center">Predikat</th>
                   <th className="py-1.5 px-2">Narasi Kokurikuler Rapor</th>
-                  <th className="py-1.5 text-right">Aksi</th>
+                  {canEditRekap && <th className="py-1.5 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r) => {
                   const isEditing = editingSiswaId === r.siswa_id;
+                  const isEvaluated = Boolean(r.predikat);
                   return (
                     <tr key={r.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 align-top">
                       <td className="py-1.5 pr-2 whitespace-nowrap">
@@ -281,8 +301,14 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                       <td className="py-1.5 px-2 text-center font-mono">{r.total_sampah_kg}</td>
                       <td className="py-1.5 px-2 text-center font-mono">{r.rata_skor_zona}</td>
                       <td className="py-1.5 px-2 text-center font-mono">{r.skor_tanaman}</td>
-                      <td className="py-1.5 px-2 text-center font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                        {r.skor_akhir}
+                      <td
+                        className={`py-1.5 px-2 text-center font-mono ${
+                          isEvaluated
+                            ? 'font-black text-emerald-600 dark:text-emerald-400'
+                            : 'font-semibold text-slate-400'
+                        }`}
+                      >
+                        {isEvaluated ? r.skor_akhir : '-'}
                       </td>
                       <td className="py-1.5 px-2 text-center">
                         {isEditing ? (
@@ -296,9 +322,13 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                             <option value="C">C</option>
                             <option value="D">D</option>
                           </select>
+                        ) : isEvaluated ? (
+                          <Badge className={`${getPredikatBadgeClass(r.predikat)} font-bold`}>
+                            {r.predikat}
+                          </Badge>
                         ) : (
-                          <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold">
-                            {r.predikat || '-'}
+                          <Badge className={`${getPredikatBadgeClass('')} text-[10px] font-semibold`}>
+                            Belum Dinilai
                           </Badge>
                         )}
                       </td>
@@ -318,44 +348,44 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                           </p>
                         )}
                       </td>
-                      <td className="py-2 text-right whitespace-nowrap">
-                        {r.is_locked ? (
-                          <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-600">
-                            <Lock className="w-3 h-3" /> Terkunci
-                          </span>
-                        ) : !canEditRekap ? (
-                          <span className="text-[10.5px] text-slate-400 font-medium">Read-only</span>
-                        ) : isEditing ? (
-                          <div className="flex items-center justify-end gap-1">
+                      {canEditRekap && (
+                        <td className="py-2 text-right whitespace-nowrap">
+                          {r.is_locked ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-600">
+                              <Lock className="w-3 h-3" /> Terkunci
+                            </span>
+                          ) : isEditing ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                type="button"
+                                onClick={() => saveSingleMut.mutate(r)}
+                                disabled={saveSingleMut.isPending}
+                                className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                                title="Simpan"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingSiswaId(null)}
+                                className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                                title="Batal"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
                             <button
                               type="button"
-                              onClick={() => saveSingleMut.mutate(r)}
-                              disabled={saveSingleMut.isPending}
-                              className="p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
-                              title="Simpan"
+                              onClick={() => startEdit(r)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer"
+                              title="Sunting predikat & narasi"
                             >
-                              <Save className="w-3.5 h-3.5" />
+                              <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingSiswaId(null)}
-                              className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer"
-                              title="Batal"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => startEdit(r)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 cursor-pointer"
-                            title="Sunting predikat & narasi"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </td>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

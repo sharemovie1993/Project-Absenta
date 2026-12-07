@@ -65,7 +65,7 @@ export function resolveEkologiPermissions(
     canManageKader: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas',
     canVerifyAksi:
       roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas' || roleMode === 'kaprog',
-    canEditRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas',
+    canEditRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan',
     canLockRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan',
     canManageKepanitiaan: roleMode === 'koordinator' || roleMode === 'kesiswaan',
     canPrintPortfolio: roleMode === 'koordinator' || roleMode === 'kesiswaan',
