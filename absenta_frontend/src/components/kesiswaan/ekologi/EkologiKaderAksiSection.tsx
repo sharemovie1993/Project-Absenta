@@ -32,17 +32,18 @@ interface EkologiKaderAksiSectionProps {
 }
 
 const DIVISI_OPTIONS = [
-  { value: 'KEBERSIHAN_SANITASI', label: 'Kebersihan, Sanitasi & Drainase' },
-  { value: 'BANK_SAMPAH_3R', label: 'Pengelolaan Sampah & Bank Sampah 3R' },
-  { value: 'PENANAMAN_TANAMAN', label: 'Penanaman & Pemeliharaan Tanaman' },
-  { value: 'KONSERVASI_AIR_ENERGI', label: 'Konservasi Air & Energi' },
-  { value: 'KAMPANYE_INOVASI', label: 'Kampanye, Publikasi & Inovasi PRLH' },
+  { value: 'UMUM', label: 'Umum / Lintas Pokja' },
+  { value: 'KEBERSIHAN', label: 'Kebersihan, Sanitasi & Drainase' },
+  { value: 'BANK_SAMPAH', label: 'Pengelolaan Sampah & Bank Sampah 3R' },
+  { value: 'TAMAN', label: 'Penanaman & Pemeliharaan Tanaman' },
+  { value: 'ENERGI_AIR', label: 'Konservasi Air & Energi' },
+  { value: 'KAMPANYE', label: 'Kampanye, Publikasi & Inovasi PRLH' },
 ];
 
 const JABATAN_OPTIONS = [
-  { value: 'KETUA_KADER', label: 'Ketua Kader' },
-  { value: 'KOORDINATOR_DIVISI', label: 'Koordinator Divisi' },
-  { value: 'ANGGOTA_KADER', label: 'Anggota Kader' },
+  { value: 'KETUA', label: 'Ketua Kader' },
+  { value: 'KOORDINATOR_KELAS', label: 'Koordinator Kelas / Divisi' },
+  { value: 'ANGGOTA', label: 'Anggota Kader' },
 ];
 
 export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = ({
@@ -57,8 +58,8 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
   // State Form Kader Adiwiyata
   const [formKelasId, setFormKelasId] = useState(kelasId || '');
   const [selectedSiswaId, setSelectedSiswaId] = useState('');
-  const [divisi, setDivisi] = useState('BANK_SAMPAH_3R');
-  const [jabatan, setJabatan] = useState('ANGGOTA_KADER');
+  const [divisi, setDivisi] = useState('BANK_SAMPAH');
+  const [jabatan, setJabatan] = useState('ANGGOTA');
 
   // State Verifikasi Aksi Ekologi
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
