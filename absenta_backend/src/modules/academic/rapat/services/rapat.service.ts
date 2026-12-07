@@ -317,6 +317,76 @@ export class RapatService {
           skipDuplicates: true,
         });
       }
+    } else if (targetPeserta === 'WALI_KELAS') {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+
+      const assignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALI'] } },
+          ...(activeTp ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+        },
+        include: {
+          Kelas: { select: { nama_kelas: true } },
+          User: {
+            include: {
+              Guru: {
+                select: {
+                  id: true,
+                  nama_guru: true,
+                  nip: true,
+                  nuptk: true,
+                  jabatan: true,
+                  jenis_ptk: true,
+                  no_hp: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const guruMap = new Map<string, { guru: any; kelasNames: Set<string> }>();
+      for (const a of assignments as any[]) {
+        const guru = a.User?.Guru;
+        if (!guru?.id) continue;
+        if (!guruMap.has(guru.id)) {
+          guruMap.set(guru.id, { guru, kelasNames: new Set<string>() });
+        }
+        if (a.Kelas?.nama_kelas) {
+          guruMap.get(guru.id)!.kelasNames.add(a.Kelas.nama_kelas);
+        }
+      }
+
+      const pesertaData = Array.from(guruMap.values())
+        .sort((a, b) => String(a.guru.nama_guru || '').localeCompare(String(b.guru.nama_guru || '')))
+        .map(({ guru, kelasNames }) => {
+          const kelasList = Array.from(kelasNames).sort().join(', ');
+          return {
+            tenant_id: tenantId,
+            rapat_id: rapatId,
+            tipe_peserta: 'GURU' as any,
+            peserta_id: guru.id,
+            nama_peserta: guru.nama_guru,
+            nomor_identitas: guru.nip || guru.nuptk || '-',
+            jabatan_keterangan: kelasList ? `Wali Kelas ${kelasList}` : 'Wali Kelas',
+            no_hp: guru.no_hp || undefined,
+            is_hadir: false,
+            metode_kehadiran: 'BELUM_HADIR' as any,
+          };
+        });
+
+      if (pesertaData.length > 0) {
+        await prisma.rapatPeserta.createMany({
+          data: pesertaData,
+          skipDuplicates: true,
+        });
+      }
     }
   }
 
@@ -672,9 +742,27 @@ export class RapatService {
   }
 
   /**
-   * Mengambil sesi rapat aktif (BERLANGSUNG atau DIJADWALKAN hari ini WIB) untuk kebutuhan banner & scanner dashboard
+   * Mengambil sesi rapat aktif (BERLANGSUNG atau DIJADWALKAN hari ini WIB) yang relevan bagi user yang login
+   * berdasarkan keanggotaan PesertaRapat atau fallback target_peserta jika daftar peserta masih kosong.
    */
-  static async getActiveMeeting(tenantId: string, _role?: string) {
+  static async getActiveMeeting(
+    tenantId: string,
+    userCtx?: string | { userId?: string; role?: string; guruId?: string; siswaId?: string }
+  ) {
+    const ctx =
+      typeof userCtx === 'string'
+        ? { role: userCtx }
+        : userCtx || {};
+
+    if (!ctx.userId && !ctx.guruId && !ctx.siswaId) {
+      return null;
+    }
+
+    const roleUpper = ctx.role ? String(ctx.role).trim().toUpperCase() : '';
+    const todayWibStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    const startOfDay = new Date(`${todayWibStr}T00:00:00.000Z`);
+    const endOfDay = new Date(`${todayWibStr}T23:59:59.999Z`);
+
     const pesertaSelect = {
       id: true,
       peserta_id: true,
@@ -684,65 +772,158 @@ export class RapatService {
       waktu_hadir: true,
     };
 
-    let activeRapat = await prisma.rapatMaster.findFirst({
+    const candidates = await prisma.rapatMaster.findMany({
       where: {
         tenant_id: tenantId,
-        status: 'BERLANGSUNG',
+        OR: [
+          { status: 'BERLANGSUNG' },
+          {
+            status: 'DIJADWALKAN',
+            tanggal_rapat: { gte: startOfDay, lte: endOfDay },
+          },
+        ],
       },
-      orderBy: { updated_at: 'desc' },
       include: {
         PesertaRapat: { select: pesertaSelect },
       },
     });
 
-    if (!activeRapat) {
-      const todayWibStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
-      const startOfDay = new Date(`${todayWibStr}T00:00:00.000Z`);
-      const endOfDay = new Date(`${todayWibStr}T23:59:59.999Z`);
-
-      activeRapat = await prisma.rapatMaster.findFirst({
-        where: {
-          tenant_id: tenantId,
-          status: 'DIJADWALKAN',
-          tanggal_rapat: { gte: startOfDay, lte: endOfDay },
-        },
-        orderBy: [{ jam_mulai: 'asc' }, { updated_at: 'desc' }],
-        include: {
-          PesertaRapat: { select: pesertaSelect },
-        },
-      });
-    }
-
-    if (!activeRapat) {
+    if (candidates.length === 0) {
       return null;
     }
 
-    const totalPeserta = activeRapat.PesertaRapat.length;
-    const hadirCount = activeRapat.PesertaRapat.filter((p: any) => p.is_hadir).length;
+    candidates.sort((a: any, b: any) => {
+      const aLive = a.status === 'BERLANGSUNG' ? 0 : 1;
+      const bLive = b.status === 'BERLANGSUNG' ? 0 : 1;
+      if (aLive !== bLive) return aLive - bLive;
+      if (aLive === 0) {
+        return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+      }
+      const jamCmp = String(a.jam_mulai || '').localeCompare(String(b.jam_mulai || ''));
+      if (jamCmp !== 0) return jamCmp;
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
+
+    const guru =
+      ctx.guruId || ctx.userId
+        ? await prisma.guru.findFirst({
+            where: {
+              tenant_id: tenantId,
+              ...(ctx.guruId ? { id: ctx.guruId } : { user_id: ctx.userId }),
+            },
+            select: { id: true, nip: true, nuptk: true },
+          })
+        : null;
+
+    const siswa =
+      !guru && (ctx.siswaId || ctx.userId)
+        ? await prisma.siswa.findFirst({
+            where: {
+              tenant_id: tenantId,
+              ...(ctx.siswaId ? { id: ctx.siswaId } : { user_id: ctx.userId }),
+            },
+            select: { id: true, nisn: true, nis: true },
+          })
+        : null;
+
+    const identityIds = new Set<string>(
+      [guru?.id, siswa?.id].filter((v): v is string => Boolean(v))
+    );
+    const identityNumbers = new Set<string>(
+      [guru?.nip, guru?.nuptk, siswa?.nisn, siswa?.nis]
+        .map((v) => String(v || '').trim())
+        .filter((v) => Boolean(v) && v !== '-')
+    );
+
+    let cachedIsWaliKelas: boolean | null = null;
+    const checkIsWaliKelas = async (): Promise<boolean> => {
+      if (cachedIsWaliKelas !== null) return cachedIsWaliKelas;
+      if (!ctx.userId) {
+        cachedIsWaliKelas = false;
+        return false;
+      }
+      const count = await prisma.organizationalAssignment.count({
+        where: {
+          tenant_id: tenantId,
+          user_id: ctx.userId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALI'] } },
+        },
+      });
+      cachedIsWaliKelas = count > 0;
+      return cachedIsWaliKelas;
+    };
+
+    let selectedRapat: any = null;
+    let matchedAttendee: any = null;
+
+    for (const rapat of candidates as any[]) {
+      const pesertaList = Array.isArray(rapat.PesertaRapat) ? rapat.PesertaRapat : [];
+
+      if (pesertaList.length > 0) {
+        const match = pesertaList.find((p: any) => {
+          if (p.peserta_id && identityIds.has(p.peserta_id)) return true;
+          const idNum = String(p.nomor_identitas || '').trim();
+          return Boolean(idNum) && idNum !== '-' && identityNumbers.has(idNum);
+        });
+        if (match) {
+          selectedRapat = rapat;
+          matchedAttendee = match;
+          break;
+        }
+      } else {
+        const target = String(rapat.target_peserta || '').toUpperCase();
+        let isEligible = false;
+        if (target === 'SEMUA_GURU' || target === 'GURU_DAN_STAF' || target === 'GURU_MAPEL') {
+          isEligible = Boolean(guru);
+        } else if (target === 'WALI_KELAS') {
+          isEligible = Boolean(guru) && (await checkIsWaliKelas());
+        } else if (target === 'SISWA') {
+          isEligible = Boolean(siswa) || roleUpper === 'SISWA';
+        } else if (target === 'WALI_MURID') {
+          isEligible = roleUpper === 'ORANG_TUA' || roleUpper === 'WALI_MURID';
+        }
+        if (isEligible) {
+          selectedRapat = rapat;
+          matchedAttendee = null;
+          break;
+        }
+      }
+    }
+
+    if (!selectedRapat) {
+      return null;
+    }
+
+    const totalPeserta = selectedRapat.PesertaRapat.length;
+    const hadirCount = selectedRapat.PesertaRapat.filter((p: any) => p.is_hadir).length;
 
     return {
-      id: activeRapat.id,
-      tenant_id: activeRapat.tenant_id,
-      judul_rapat: activeRapat.judul_rapat,
-      kategori_rapat: activeRapat.kategori_rapat,
-      target_peserta: activeRapat.target_peserta,
-      tanggal_rapat: activeRapat.tanggal_rapat,
-      jam_mulai: activeRapat.jam_mulai,
-      jam_selesai: activeRapat.jam_selesai,
-      tempat: activeRapat.tempat,
-      link_daring: activeRapat.link_daring,
-      pimpinan_rapat: activeRapat.pimpinan_rapat,
-      notulis: activeRapat.notulis,
-      agenda: activeRapat.agenda,
-      notulen_hasil: activeRapat.notulen_hasil,
-      qr_token: activeRapat.qr_token,
-      status: activeRapat.status,
+      id: selectedRapat.id,
+      tenant_id: selectedRapat.tenant_id,
+      judul_rapat: selectedRapat.judul_rapat,
+      kategori_rapat: selectedRapat.kategori_rapat,
+      target_peserta: selectedRapat.target_peserta,
+      tanggal_rapat: selectedRapat.tanggal_rapat,
+      jam_mulai: selectedRapat.jam_mulai,
+      jam_selesai: selectedRapat.jam_selesai,
+      tempat: selectedRapat.tempat,
+      link_daring: selectedRapat.link_daring,
+      pimpinan_rapat: selectedRapat.pimpinan_rapat,
+      notulis: selectedRapat.notulis,
+      agenda: selectedRapat.agenda,
+      notulen_hasil: selectedRapat.notulen_hasil,
+      qr_token: selectedRapat.qr_token,
+      status: selectedRapat.status,
+      is_user_invited: true,
+      my_attendance: matchedAttendee || null,
       stats: {
         totalPeserta,
         hadirCount,
         persentaseHadir: totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0,
       },
-      attendees: activeRapat.PesertaRapat,
+      attendees: selectedRapat.PesertaRapat,
     };
   }
 

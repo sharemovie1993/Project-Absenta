@@ -80,6 +80,7 @@ import { rapatApi, rapatQueryKeys } from '@/api/academic/rapat.api';
 import {
   normalizeActiveMeetingForScanner,
   findMyMeetingAttendance,
+  isUserInvitedToActiveRapat,
 } from '@/helpers/sosialisasiHelper';
 
 // Code-Split Sub-Tabs & Heavy Modals (Zero Network Leak on Initial Load)
@@ -376,7 +377,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
 
   // ── Query Sesi Aktif Rapat Sekolah (RapatMaster) & Rapat Sosialisasi Platform ──
   const { data: activeRapatData, refetch: refetchActiveRapat } = useQuery({
-    queryKey: rapatQueryKeys.active(),
+    queryKey: [...rapatQueryKeys.active(), user?.id],
     queryFn: () => rapatApi.getActiveMeeting().catch(() => null),
     staleTime: 60 * 1000,
   });
@@ -391,19 +392,41 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     () => normalizeActiveMeetingForScanner(activeRapatData),
     [activeRapatData]
   );
-  const isGlobalRapatActive = Boolean(normalizedGlobalRapat);
+  const currentNip = String((user?.guru_profile as any)?.nip || (user as any)?.nip || '').trim();
+  const currentNuptk = String((user?.guru_profile as any)?.nuptk || (user as any)?.nuptk || '').trim();
+  const isWaliKelasUser = useMemo(
+    () =>
+      Boolean(
+        (user as any)?.walikelas_kelas ||
+          (user?.guru_profile as any)?.wali_kelas_di ||
+          ((user as any)?.position_codes || []).some((c: string) =>
+            ['WALIKELAS', 'WALI_KELAS', 'WALI'].includes(String(c).toUpperCase())
+          )
+      ),
+    [user]
+  );
+  const isInvitedToGlobalRapat = useMemo(
+    () =>
+      isUserInvitedToActiveRapat(activeRapatData, {
+        guruId: effectiveGuruId,
+        nipClean: currentNip,
+        nuptkClean: currentNuptk,
+        isWaliKelas: isWaliKelasUser,
+      }),
+    [activeRapatData, effectiveGuruId, currentNip, currentNuptk, isWaliKelasUser]
+  );
+  const isGlobalRapatActive = Boolean(normalizedGlobalRapat) && isInvitedToGlobalRapat;
   const isSosialisasiActive = sosialisasiData?.session?.status === 'AKTIF';
   const effectiveRapatSession = useMemo(
-    () => normalizedGlobalRapat || (isSosialisasiActive ? sosialisasiData?.session || null : null),
-    [normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
+    () => (isGlobalRapatActive ? normalizedGlobalRapat : isSosialisasiActive ? sosialisasiData?.session || null : null),
+    [isGlobalRapatActive, normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
   );
   const isMeetingScanAvailable = isGlobalRapatActive || isSosialisasiActive;
 
   const myAttendanceItem = useMemo(() => {
-    const currentNip = (user?.guru_profile as any)?.nip || (user as any)?.nip;
     const attendees = isGlobalRapatActive ? activeRapatData?.attendees : sosialisasiData?.attendees;
-    return findMyMeetingAttendance(attendees, effectiveGuruId, currentNip);
-  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, effectiveGuruId, user]);
+    return findMyMeetingAttendance(attendees, effectiveGuruId, currentNip, currentNuptk);
+  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, effectiveGuruId, currentNip, currentNuptk]);
   const isMyAttendanceDone = Boolean(myAttendanceItem?.is_hadir);
 
   // ── Query Adaptif: Guru Sebagai Pengawas Ruang / Proktor Ujian CBT (SSOT useMyPengawasCbt) ──

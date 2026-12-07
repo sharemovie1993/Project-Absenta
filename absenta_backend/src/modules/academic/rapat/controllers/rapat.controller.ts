@@ -120,10 +120,17 @@ export class RapatController {
 
   static async getActiveMeeting(request: any, reply: any) {
     try {
-      const tenantId = request.user?.tenant_id || request.tenantId;
-      const role = request.user?.role;
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const userCtx = {
+        userId: request.user?.id || request.user?.userId || request.user?.user_id,
+        role:
+          request.user?.roleName ||
+          (typeof request.user?.role === 'string' ? request.user.role : request.user?.role?.name),
+        guruId: request.user?.guru_id || request.user?.guruId,
+        siswaId: request.user?.siswa_id || request.user?.siswaId,
+      };
 
-      const active = await RapatService.getActiveMeeting(tenantId, role);
+      const active = await RapatService.getActiveMeeting(tenantId, userCtx);
       return reply.code(200).send({
         success: true,
         data: active,

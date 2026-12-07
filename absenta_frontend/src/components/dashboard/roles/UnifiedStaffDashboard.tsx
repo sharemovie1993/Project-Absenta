@@ -143,6 +143,7 @@ import {
   isSosialisasiInSchedule,
   normalizeActiveMeetingForScanner,
   findMyMeetingAttendance,
+  isUserInvitedToActiveRapat,
 } from '@/helpers/sosialisasiHelper';
 
 // Hooks & APIs
@@ -231,7 +232,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
   // ── Query Sesi Aktif Rapat Sekolah (RapatMaster) & Rapat Sosialisasi Platform (Universal All Roles & All Dashboards) ──
   const { data: activeRapatData, refetch: refetchActiveRapat } = useQuery({
-    queryKey: rapatQueryKeys.active(),
+    queryKey: [...rapatQueryKeys.active(), user?.id],
     queryFn: () => rapatApi.getActiveMeeting().catch(() => null),
     staleTime: 60 * 1000,
   });
@@ -246,15 +247,38 @@ export const UnifiedStaffDashboard: React.FC = () => {
     () => normalizeActiveMeetingForScanner(activeRapatData),
     [activeRapatData]
   );
-  const isGlobalRapatActive = Boolean(normalizedGlobalRapat);
+  const nuptkClean = String((user?.guru_profile as any)?.nuptk || (user as any)?.nuptk || '').trim();
+  const isWaliKelasUser = useMemo(
+    () =>
+      Boolean(
+        isWaliKelasFromCaps ||
+          (user as any)?.walikelas_kelas ||
+          (user?.guru_profile as any)?.wali_kelas_di ||
+          ((user as any)?.position_codes || []).some((c: string) =>
+            ['WALIKELAS', 'WALI_KELAS', 'WALI'].includes(String(c).toUpperCase())
+          )
+      ),
+    [isWaliKelasFromCaps, user]
+  );
+  const isInvitedToGlobalRapat = useMemo(
+    () =>
+      isUserInvitedToActiveRapat(activeRapatData, {
+        guruId,
+        nipClean: teacherIdentity.nipClean,
+        nuptkClean,
+        isWaliKelas: isWaliKelasUser,
+      }),
+    [activeRapatData, guruId, teacherIdentity.nipClean, nuptkClean, isWaliKelasUser]
+  );
+  const isGlobalRapatActive = Boolean(normalizedGlobalRapat) && isInvitedToGlobalRapat;
   const isSosialisasiActive = sosialisasiData?.session?.status === 'AKTIF';
   const isSosialisasiLive = useMemo(() => {
     return isSosialisasiActive && isSosialisasiInSchedule(sosialisasiData?.session);
   }, [isSosialisasiActive, sosialisasiData?.session]);
 
   const effectiveRapatSession = useMemo(
-    () => normalizedGlobalRapat || (isSosialisasiActive ? sosialisasiData?.session || null : null),
-    [normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
+    () => (isGlobalRapatActive ? normalizedGlobalRapat : isSosialisasiActive ? sosialisasiData?.session || null : null),
+    [isGlobalRapatActive, normalizedGlobalRapat, isSosialisasiActive, sosialisasiData?.session]
   );
 
   const isMeetingScanAvailable = isGlobalRapatActive || isSosialisasiActive;
@@ -287,8 +311,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
   const myAttendanceItem = useMemo(() => {
     const attendees = isGlobalRapatActive ? activeRapatData?.attendees : sosialisasiData?.attendees;
-    return findMyMeetingAttendance(attendees, guruId, teacherIdentity.nipClean);
-  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, guruId, teacherIdentity.nipClean]);
+    return findMyMeetingAttendance(attendees, guruId, teacherIdentity.nipClean, nuptkClean);
+  }, [isGlobalRapatActive, activeRapatData?.attendees, sosialisasiData?.attendees, guruId, teacherIdentity.nipClean, nuptkClean]);
   const isMyAttendanceDone = Boolean(myAttendanceItem?.is_hadir);
 
   const handleRefreshMeetingAttendance = () => {

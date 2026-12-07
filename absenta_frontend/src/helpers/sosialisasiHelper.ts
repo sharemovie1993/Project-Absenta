@@ -126,14 +126,70 @@ export function normalizeActiveMeetingForScanner(activeRapatData: any): RapatSos
 export function findMyMeetingAttendance(
   attendees: any[] | undefined,
   guruId?: string | null,
-  nipClean?: string | null
+  nipClean?: string | null,
+  nuptkClean?: string | null
 ): { is_hadir?: boolean; waktu_hadir?: string } | null {
   if (!Array.isArray(attendees) || attendees.length === 0) return null;
+  const gId = guruId ? String(guruId).trim() : '';
+  const nip = nipClean && String(nipClean).trim() !== '-' ? String(nipClean).trim() : '';
+  const nuptk = nuptkClean && String(nuptkClean).trim() !== '-' ? String(nuptkClean).trim() : '';
+
+  if (!gId && !nip && !nuptk) return null;
+
   return (
-    attendees.find(
-      (a: any) =>
-        (guruId && (a.guru_id === guruId || a.peserta_id === guruId)) ||
-        (nipClean && (a.nip === nipClean || a.nomor_identitas === nipClean))
-    ) || null
+    attendees.find((a: any) => {
+      if (gId && (a.guru_id === gId || a.peserta_id === gId)) return true;
+      const aNip = a.nip ? String(a.nip).trim() : '';
+      const aNomor = a.nomor_identitas ? String(a.nomor_identitas).trim() : '';
+      if (nip && ((aNip && aNip !== '-' && aNip === nip) || (aNomor && aNomor !== '-' && aNomor === nip))) {
+        return true;
+      }
+      if (nuptk && ((aNip && aNip !== '-' && aNip === nuptk) || (aNomor && aNomor !== '-' && aNomor === nuptk))) {
+        return true;
+      }
+      return false;
+    }) || null
   );
+}
+
+/**
+ * Memastikan sesi rapat aktif hanya ditampilkan kepada peserta yang benar-benar diundang/ditargetkan.
+ */
+export function isUserInvitedToActiveRapat(
+  activeRapatData: any,
+  params: {
+    guruId?: string | null;
+    nipClean?: string | null;
+    nuptkClean?: string | null;
+    isWaliKelas?: boolean;
+  }
+): boolean {
+  if (!activeRapatData?.id || activeRapatData.is_user_invited === false) return false;
+
+  if (Array.isArray(activeRapatData.attendees) && activeRapatData.attendees.length > 0) {
+    return Boolean(
+      findMyMeetingAttendance(
+        activeRapatData.attendees,
+        params.guruId,
+        params.nipClean,
+        params.nuptkClean
+      )
+    );
+  }
+
+  const target = String(activeRapatData.target_peserta || '').toUpperCase();
+  const hasTeacherIdentity = Boolean(
+    params.guruId ||
+    (params.nipClean && String(params.nipClean).trim() !== '-') ||
+    (params.nuptkClean && String(params.nuptkClean).trim() !== '-')
+  );
+
+  if (target === 'SEMUA_GURU' || target === 'GURU_DAN_STAF' || target === 'GURU_MAPEL') {
+    return hasTeacherIdentity;
+  }
+  if (target === 'WALI_KELAS') {
+    return Boolean(params.isWaliKelas);
+  }
+
+  return false;
 }
