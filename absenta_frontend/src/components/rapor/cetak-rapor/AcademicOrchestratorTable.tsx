@@ -9,6 +9,8 @@ import {
   Loader,
   ArrowRightLeft,
   FileSpreadsheet,
+  Edit3,
+  CheckCircle2,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import type { LegerStudent, SemesterDocumentOption } from '../../../types/cetakRapor.types';
@@ -57,6 +59,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
   onOpenSummaryModal,
 }) => {
   const showSumatif = modeCetakRapor === 'SUMATIF_AND_CP' || modeCetakRapor === 'SUMATIF_ONLY';
+  const showCatatanWalas = !sertifikatPklOnly && Boolean(onOpenSummaryModal);
   const isMobile = useIsMobile();
 
   if (isLoading) {
@@ -101,6 +104,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
             const isUkkEligible = elig ? elig.sertifikat_ukk?.eligible ?? true : true;
             const isSklEligible = elig ? elig.skl?.eligible ?? true : true;
             const isTranskripEligible = elig ? elig.transkrip?.eligible ?? true : true;
+            const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
 
             return (
             <div
@@ -292,14 +296,28 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 )}
 
                 {/* Catatan / Summary Modal Walas */}
-                {!sertifikatPklOnly && onOpenSummaryModal && (
+                {showCatatanWalas && (
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => onOpenSummaryModal(student)}
-                    className="h-7 px-2 text-[10.5px] font-semibold border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 shrink-0 rounded-lg cursor-pointer"
-                    title="Buka Catatan Walas, Ekstrakurikuler & Absensi"
+                    onClick={() => onOpenSummaryModal?.(student)}
+                    className={cn(
+                      'h-7 px-2 text-[10.5px] font-semibold shrink-0 rounded-lg cursor-pointer',
+                      hasCatatanWali
+                        ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70'
+                        : 'border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50'
+                    )}
+                    title={
+                      hasCatatanWali
+                        ? `Catatan terisi: "${student.catatan_wali.trim()}" — Klik untuk edit catatan, presensi & kenaikan kelas`
+                        : 'Isi Catatan Wali Kelas, Presensi & Kenaikan Kelas'
+                    }
                   >
+                    {hasCatatanWali ? (
+                      <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Edit3 className="w-3 h-3 mr-1 text-indigo-500" />
+                    )}
                     <span>Catatan</span>
                   </Button>
                 )}
@@ -317,6 +335,9 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
             <tr className="bg-slate-50/90 dark:bg-slate-850 border-b border-slate-200/80 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-bold uppercase tracking-wider text-[10px]">
               <th className="py-2.5 px-2 w-9 text-center">No</th>
               <th className="py-2.5 px-3 min-w-[150px]">Siswa</th>
+              {showCatatanWalas && (
+                <th className="py-2.5 px-1.5 text-center whitespace-nowrap">Catatan Walas</th>
+              )}
               {!sertifikatPklOnly && (
                 <>
                   <th className="py-2.5 px-1.5 text-center whitespace-nowrap">1. Biodata</th>
@@ -343,6 +364,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
               const isUkkEligible = elig ? elig.sertifikat_ukk?.eligible ?? true : true;
               const isSklEligible = elig ? elig.skl?.eligible ?? true : true;
               const isTranskripEligible = elig ? elig.transkrip?.eligible ?? true : true;
+              const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
 
               return (
                 <tr
@@ -380,6 +402,35 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                       </div>
                     </div>
                   </td>
+
+                  {/* Catatan Wali Kelas */}
+                  {showCatatanWalas && (
+                    <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onOpenSummaryModal?.(student)}
+                        className={cn(
+                          'h-7 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer rounded-lg',
+                          hasCatatanWali
+                            ? 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-950/70'
+                            : 'border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'
+                        )}
+                        title={
+                          hasCatatanWali
+                            ? `Catatan terisi: "${student.catatan_wali.trim()}" — Klik untuk edit catatan, presensi & kenaikan kelas`
+                            : 'Isi Catatan Wali Kelas, Presensi & Kenaikan Kelas'
+                        }
+                      >
+                        {hasCatatanWali ? (
+                          <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Edit3 className="w-3 h-3 mr-1 text-indigo-500" />
+                        )}
+                        <span>Catatan</span>
+                      </Button>
+                    </td>
+                  )}
 
                   {/* 3. Cover & Biodata */}
                   {!sertifikatPklOnly && (
