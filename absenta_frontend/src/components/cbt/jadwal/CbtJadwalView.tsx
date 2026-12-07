@@ -166,8 +166,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   const pagination = data?.pagination;
 
   const [sessionFilter, setSessionFilter] = useState<'all' | 'main' | 'remedial'>('all');
-  const [expandedParents, setExpandedParents] = useState<Set<string>>(new Set());
-  const [hasInitializedExpanded, setHasInitializedExpanded] = useState(false);
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => new Set());
   const [collapsedMapels, setCollapsedMapels] = useState<Set<string>>(new Set());
 
   const toggleMapelGroup = (mapelName: string) => {
@@ -179,26 +178,8 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     });
   };
 
-  // Auto-expand all parents that have remedial children on data load
-  useEffect(() => {
-    if (!hasInitializedExpanded && items.length > 0) {
-      const parentIdsWithRemedial = new Set<string>();
-      items.forEach((item) => {
-        const isRemedial = Boolean((item.setting_keamanan as any)?.is_remedial || item.nama_sesi?.startsWith('[REMEDIAL]'));
-        if (isRemedial) {
-          const pId = (item.setting_keamanan as any)?.parent_jadwal_id;
-          if (pId) parentIdsWithRemedial.add(pId);
-        }
-      });
-      if (parentIdsWithRemedial.size > 0) {
-        setExpandedParents(parentIdsWithRemedial);
-      }
-      setHasInitializedExpanded(true);
-    }
-  }, [items, hasInitializedExpanded]);
-
   const toggleExpandParent = (parentId: string) => {
-    setExpandedParents((prev) => {
+    setCollapsedParents((prev) => {
       const next = new Set(prev);
       if (next.has(parentId)) next.delete(parentId);
       else next.add(parentId);
@@ -217,7 +198,13 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
 
     // 1. Petakan sesi remedial ke sesi induknya
     items.forEach((item) => {
-      const isRemedial = Boolean((item.setting_keamanan as any)?.is_remedial || item.nama_sesi?.startsWith('[REMEDIAL]'));
+      const upperName = String(item.nama_sesi || '').toUpperCase();
+      const isRemedial = Boolean(
+        (item.setting_keamanan as any)?.is_remedial ||
+          (item.setting_keamanan as any)?.parent_jadwal_id ||
+          upperName.startsWith('[REMEDIAL') ||
+          upperName.startsWith('[SUSULAN')
+      );
       if (isRemedial) {
         remedialCount++;
         const parentId = (item.setting_keamanan as any)?.parent_jadwal_id;
@@ -229,12 +216,13 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
         }
 
         // Fallback matching: Cocokkan via bank_soal_id dan nama bersih
-        const cleanName = item.nama_sesi.replace(/^\[REMEDIAL\]\s*/i, '').trim();
+        const cleanName = String(item.nama_sesi || '').replace(/^\[(REMEDIAL|SUSULAN)\]\s*/i, '').trim();
         const matchedParent = items.find(
           (p) =>
             !childIds.has(p.id) &&
             p.id !== item.id &&
-            !p.nama_sesi?.startsWith('[REMEDIAL]') &&
+            !String(p.nama_sesi || '').toUpperCase().startsWith('[REMEDIAL') &&
+            !String(p.nama_sesi || '').toUpperCase().startsWith('[SUSULAN') &&
             !(p.setting_keamanan as any)?.is_remedial &&
             (p.nama_sesi === cleanName || p.bank_soal_id === item.bank_soal_id)
         );
@@ -280,7 +268,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
         );
       }
       const hasChildren = children.length > 0;
-      const isExpanded = expandedParents.has(item.id);
+      const isExpanded = sessionFilter === 'remedial' || !collapsedParents.has(item.id);
       mainCount++;
 
       result.push({
@@ -311,14 +299,26 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
       totalRemedialCount: remedialCount,
       remedialChildrenMap: childrenMap,
     };
-  }, [items, expandedParents, guruId]);
+  }, [items, collapsedParents, sessionFilter, guruId]);
 
   const displayData = useMemo(() => {
     if (sessionFilter === 'main') {
-      return flattenedData.filter((d: any) => !d._isChildRow && !(d.setting_keamanan as any)?.is_remedial);
+      return flattenedData.filter(
+        (d: any) =>
+          !d._isChildRow &&
+          !(d.setting_keamanan as any)?.is_remedial &&
+          !String(d.nama_sesi || '').toUpperCase().startsWith('[REMEDIAL')
+      );
     }
     if (sessionFilter === 'remedial') {
-      return flattenedData.filter((d: any) => d._isChildRow || (d.setting_keamanan as any)?.is_remedial);
+      return flattenedData.filter(
+        (d: any) =>
+          d._isChildRow ||
+          (d.setting_keamanan as any)?.is_remedial ||
+          Boolean((d.setting_keamanan as any)?.parent_jadwal_id) ||
+          String(d.nama_sesi || '').toUpperCase().startsWith('[REMEDIAL') ||
+          String(d.nama_sesi || '').toUpperCase().startsWith('[SUSULAN')
+      );
     }
     return flattenedData;
   }, [flattenedData, sessionFilter]);
@@ -331,10 +331,19 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(row);
     });
-    return Array.from(groups.entries()).map(([mapelName, rows]) => ({
-      mapelName,
-      rows,
-    }));
+    return Array.from(groups.entries()).map(([mapelName, rows]) => {
+      const remedialCount = rows.filter(
+        (r: any) =>
+          r._isChildRow ||
+          Boolean((r.setting_keamanan as any)?.is_remedial) ||
+          String(r.nama_sesi || '').toUpperCase().startsWith('[REMEDIAL')
+      ).length;
+      return {
+        mapelName,
+        rows,
+        remedialCount,
+      };
+    });
   }, [displayData, guruId]);
 
   // Copy token helper
@@ -578,18 +587,18 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                       toggleExpandParent(row.id);
                     }}
                     className={cn(
-                      "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer transition-all shadow-2xs",
+                      "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border cursor-pointer transition-all shadow-2xs",
                       row._isExpanded
-                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800"
+                        ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700"
                     )}
-                    title={row._isExpanded ? "Sembunyikan Sesi Lanjutan" : "Tampilkan Sesi Lanjutan (Remedial & Susulan)"}
+                    title={row._isExpanded ? "Sembunyikan Sesi Remedial" : "Tampilkan Sesi Remedial / Susulan"}
                   >
-                    <GitBranch size={10} className="text-indigo-500 shrink-0" />
-                    <span>{row._childCount} Sesi Lanjutan</span>
+                    <GitBranch size={10} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>{row._childCount} Sesi Remedial</span>
                     <ChevronDown
                       size={11}
-                      className={cn("transition-transform duration-200 text-slate-400", row._isExpanded && "rotate-180")}
+                      className={cn("transition-transform duration-200 text-amber-600/70 dark:text-amber-400/70", row._isExpanded && "rotate-180")}
                     />
                   </button>
                 )}
@@ -1287,13 +1296,13 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             className={cn(
               'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5',
               sessionFilter === 'remedial'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs font-black'
+                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-2xs font-black'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             )}
           >
-            <GitBranch size={12} className="text-indigo-500" />
-            <span>Sesi Lanjutan</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300 font-bold">
+            <Sparkles size={12} className="text-amber-500" />
+            <span>Sesi Remedial</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300 font-bold">
               {totalRemedialCount}
             </span>
           </button>
@@ -1539,15 +1548,15 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                       toggleExpandParent(item.id);
                     }}
                     className={cn(
-                      "w-full flex items-center justify-between p-2 rounded-xl text-xs font-semibold cursor-pointer border transition-all",
+                      "w-full flex items-center justify-between p-2 rounded-xl text-xs font-bold cursor-pointer border transition-all",
                       item._isExpanded
-                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800"
+                        ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700"
                     )}
                   >
                     <div className="flex items-center gap-1.5">
-                      <GitBranch size={12} className="text-indigo-500" />
-                      <span>{item._childCount} Sesi Lanjutan (Remedial &amp; Susulan)</span>
+                      <GitBranch size={12} className="text-amber-600 dark:text-amber-400" />
+                      <span>{item._childCount} Sesi Remedial</span>
                     </div>
                     {item._isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </button>
@@ -1793,6 +1802,15 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     <Badge variant="outline" className={cn('text-[10px] font-bold px-2 py-0.5', theme.badge)}>
                       {group.rows.length} Sesi
                     </Badge>
+                    {group.remedialCount > 0 && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-bold px-2 py-0.5 bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700 gap-1"
+                      >
+                        <Sparkles size={10} className="text-amber-600 dark:text-amber-400" />
+                        <span>{group.remedialCount} Remedial</span>
+                      </Badge>
+                    )}
                   </div>
                   <span className="text-slate-500 dark:text-slate-400 shrink-0">
                     {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
