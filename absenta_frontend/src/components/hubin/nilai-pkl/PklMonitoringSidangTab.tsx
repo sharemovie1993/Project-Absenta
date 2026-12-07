@@ -31,7 +31,7 @@ import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { getWaDocumentRecipients } from '@/api/whatsapp.api';
 import { hubinApi } from '@/api/hubin.api';
-import { cn } from '@/lib/utils';
+import { cn, resolveMediaUrl } from '@/lib/utils';
 
 export interface PklMonitoringSidangTabProps {
   scores: ScoreRow[];
@@ -53,6 +53,104 @@ export interface PklMonitoringSidangTabProps {
   setSelectedKelas?: (kelasId: string) => void;
   onNavigateCetakRapor?: () => void;
 }
+
+interface JurusanLogoColumnProps {
+  singkatan: string;
+  nama: string;
+  logoUrl?: string | null;
+  warna?: string | null;
+  isDone?: boolean;
+}
+
+const JurusanLogoColumn: React.FC<JurusanLogoColumnProps> = React.memo(({
+  singkatan,
+  nama,
+  logoUrl,
+  warna,
+  isDone,
+}) => {
+  const [imgError, setImgError] = useState(false);
+
+  const resolvedLogo = useMemo(
+    () => (logoUrl ? resolveMediaUrl(logoUrl) : ''),
+    [logoUrl]
+  );
+
+  useEffect(() => {
+    setImgError(false);
+  }, [resolvedLogo]);
+
+  const safeHex = useMemo(() => {
+    const raw = String(warna || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+    const m3 = raw.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+    if (m3) return `#${m3[1]}${m3[1]}${m3[2]}${m3[2]}${m3[3]}${m3[3]}`;
+    return null;
+  }, [warna]);
+
+  if (resolvedLogo && !imgError) {
+    return (
+      <div
+        className="w-16 sm:w-[76px] shrink-0 self-stretch relative overflow-hidden flex flex-col items-center justify-center border-r border-slate-200/80 dark:border-slate-700/80 bg-gradient-to-br from-slate-50 to-slate-100/90 dark:from-slate-800/80 dark:to-slate-900"
+        style={
+          safeHex
+            ? { background: `linear-gradient(135deg, ${safeHex}18 0%, ${safeHex}08 100%)` }
+            : undefined
+        }
+      >
+        <div className="pb-5 pt-2 px-1.5 flex items-center justify-center w-full h-full">
+          <img
+            src={resolvedLogo}
+            alt={singkatan || nama}
+            onError={() => setImgError(true)}
+            className="w-11 h-11 sm:w-12 sm:h-12 object-contain drop-shadow-xs"
+          />
+        </div>
+        <span
+          className="absolute inset-x-0 bottom-0 py-0.5 px-1 text-[9.5px] font-black tracking-wide text-center truncate bg-slate-900/80 text-white backdrop-blur-2xs"
+          title={nama}
+        >
+          {singkatan}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        'w-16 sm:w-[76px] shrink-0 self-stretch flex flex-col items-center justify-center text-center px-1.5 py-2 border-r transition-colors',
+        isDone
+          ? 'bg-gradient-to-br from-emerald-50 via-teal-50/70 to-emerald-100/60 dark:from-emerald-950/60 dark:via-teal-950/40 dark:to-slate-900 border-emerald-200/70 dark:border-emerald-900/60'
+          : 'bg-gradient-to-br from-amber-50 via-orange-50/70 to-amber-100/60 dark:from-amber-950/50 dark:via-orange-950/30 dark:to-slate-900 border-amber-200/70 dark:border-amber-900/50'
+      )}
+    >
+      <span
+        className={cn(
+          'text-[8.5px] font-extrabold uppercase tracking-widest mb-0.5',
+          isDone
+            ? 'text-emerald-600/80 dark:text-emerald-400/80'
+            : 'text-amber-600/80 dark:text-amber-400/80'
+        )}
+      >
+        Jurusan
+      </span>
+      <span
+        className={cn(
+          'text-xs sm:text-sm font-black leading-tight break-words line-clamp-2',
+          isDone
+            ? 'text-emerald-800 dark:text-emerald-200'
+            : 'text-amber-900 dark:text-amber-200'
+        )}
+        title={nama}
+      >
+        {singkatan}
+      </span>
+    </div>
+  );
+});
+
+JurusanLogoColumn.displayName = 'JurusanLogoColumn';
 
 export const PklMonitoringSidangTab: React.FC<PklMonitoringSidangTabProps> = React.memo(({
   scores,
@@ -353,6 +451,8 @@ export const PklMonitoringSidangTab: React.FC<PklMonitoringSidangTabProps> = Rea
       jurusanId: string;
       jurusanNama: string;
       jurusanSingkatan: string;
+      jurusanLogoUrl: string | null;
+      jurusanWarna: string | null;
       totalSiswa: number;
       sudahDiplot: number;
       belumDiplot: number;
@@ -369,16 +469,21 @@ export const PklMonitoringSidangTab: React.FC<PklMonitoringSidangTabProps> = Rea
       let jNama = s.nama_jurusan || '';
       let jSingkatan = s.singkatan_jurusan || '';
 
-      if (!jId && rawJurusanList.length > 0) {
-        const matchedJ = rawJurusanList.find((j) =>
+      let matchedJ = jId && rawJurusanList.length > 0
+        ? rawJurusanList.find((j) => j.id === jId)
+        : undefined;
+
+      if (!matchedJ && rawJurusanList.length > 0) {
+        matchedJ = rawJurusanList.find((j) =>
           (jNama && (j.nama || '').toLowerCase() === jNama.toLowerCase()) ||
           (jSingkatan && (j.singkatan || j.kode || '').toLowerCase() === jSingkatan.toLowerCase())
         );
-        if (matchedJ) {
-          jId = matchedJ.id;
-          jNama = matchedJ.nama || jNama;
-          jSingkatan = matchedJ.singkatan || matchedJ.kode || jSingkatan;
-        }
+      }
+
+      if (!jId && matchedJ) {
+        jId = matchedJ.id;
+        jNama = matchedJ.nama || jNama;
+        jSingkatan = matchedJ.singkatan || matchedJ.kode || jSingkatan;
       }
 
       const key = jId || jSingkatan || jNama || 'UMUM';
@@ -387,8 +492,10 @@ export const PklMonitoringSidangTab: React.FC<PklMonitoringSidangTabProps> = Rea
         const kap = jId ? kaprogByJurusanId.get(jId) : undefined;
         item = {
           jurusanId: jId,
-          jurusanNama: kap?.jurusan_nama || jNama || 'Jurusan',
-          jurusanSingkatan: kap?.jurusan_singkatan || jSingkatan || jNama || 'Jurusan',
+          jurusanNama: kap?.jurusan_nama || matchedJ?.nama || jNama || 'Jurusan',
+          jurusanSingkatan: kap?.jurusan_singkatan || matchedJ?.singkatan || matchedJ?.kode || jSingkatan || jNama || 'Jurusan',
+          jurusanLogoUrl: matchedJ?.logo_url || null,
+          jurusanWarna: matchedJ?.warna || null,
           totalSiswa: 0,
           sudahDiplot: 0,
           belumDiplot: 0,
@@ -910,7 +1017,7 @@ Terima kasih.
           noPadding
         >
           <div className="p-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
               {kaprogPlotingSummaryList.map((kapItem) => {
                 const isSelectedJur = kapItem.jurusanId && selectedJurusan === kapItem.jurusanId;
                 const isDone = kapItem.belumDiplot === 0;
@@ -924,78 +1031,77 @@ Terima kasih.
                       }
                     }}
                     className={cn(
-                      "p-2.5 rounded-xl border transition-all cursor-pointer select-none",
+                      "rounded-xl border transition-all cursor-pointer select-none overflow-hidden flex items-stretch min-h-[92px]",
                       isSelectedJur
                         ? "bg-amber-50/80 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-500/20"
                         : "bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700/80 hover:border-amber-300 hover:bg-slate-50/50"
                     )}
                     title={`Klik untuk memfilter data sidang jurusan ${kapItem.jurusanNama}`}
                   >
-                    <div className="flex items-start justify-between gap-1.5">
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <PersonPhoto
-                          name={kapItem.kaprogNama}
-                          foto={kapItem.kaprogFoto}
-                          variant="circle"
-                          size="sm"
-                        />
+                    {/* Kolom 1: Logo Jurusan Full-Height */}
+                    <JurusanLogoColumn
+                      singkatan={kapItem.jurusanSingkatan}
+                      nama={kapItem.jurusanNama}
+                      logoUrl={kapItem.jurusanLogoUrl}
+                      warna={kapItem.jurusanWarna}
+                      isDone={isDone}
+                    />
+
+                    {/* Kolom 2: Kaprog & Progres Ploting */}
+                    <div className="min-w-0 flex-1 p-2.5 flex flex-col justify-between gap-1.5">
+                      <div className="flex items-start justify-between gap-1.5">
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1">
-                            <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[9.5px] font-black shrink-0">
-                              {kapItem.jurusanSingkatan}
-                            </span>
-                            <span className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
-                              {kapItem.kaprogNama}
-                            </span>
+                          <div className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">
+                            {kapItem.kaprogNama}
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                             {kapItem.sudahDiplot} dari {kapItem.totalSiswa} siswa diploting
                           </div>
                         </div>
-                      </div>
-                      <span className={cn(
-                        "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
-                        isDone
-                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                          : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
-                      )}>
-                        {kapItem.persentase}%
-                      </span>
-                    </div>
-
-                    <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden mt-1.5">
-                      <div
-                        className={cn(
-                          "h-full transition-all duration-300",
-                          isDone ? "bg-emerald-500" : "bg-amber-500"
-                        )}
-                        style={{ width: `${kapItem.persentase}%` }}
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 pt-1 border-t border-slate-100 dark:border-slate-750">
-                      <span>
-                        Belum Diplot: <strong className={isDone ? "text-emerald-600" : "text-rose-600 dark:text-rose-400"}>{kapItem.belumDiplot}</strong>
-                      </span>
-                      {!isDone ? (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleColekKaprogPloting(kapItem);
-                          }}
-                          className="px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                          title={`Colek WA Kaprog ${kapItem.kaprogNama} untuk ploting ${kapItem.belumDiplot} siswa`}
-                        >
-                          <MessageCircle size={10} className="text-amber-600 dark:text-amber-400" />
-                          <span>Colek Kaprog ({kapItem.belumDiplot})</span>
-                        </button>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1">
-                          <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
-                          <span>Lengkap ✓</span>
+                        <span className={cn(
+                          "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
+                          isDone
+                            ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                            : "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                        )}>
+                          {kapItem.persentase}%
                         </span>
-                      )}
+                      </div>
+
+                      <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className={cn(
+                            "h-full transition-all duration-300",
+                            isDone ? "bg-emerald-500" : "bg-amber-500"
+                          )}
+                          style={{ width: `${kapItem.persentase}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-700/70 gap-1.5">
+                        <span>
+                          Belum Diplot: <strong className={isDone ? "text-emerald-600" : "text-rose-600 dark:text-rose-400"}>{kapItem.belumDiplot}</strong>
+                        </span>
+                        {!isDone ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleColekKaprogPloting(kapItem);
+                            }}
+                            className="px-1.5 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                            title={`Colek WA Kaprog ${kapItem.kaprogNama} untuk ploting ${kapItem.belumDiplot} siswa`}
+                          >
+                            <MessageCircle size={10} className="text-amber-600 dark:text-amber-400" />
+                            <span>Colek Kaprog ({kapItem.belumDiplot})</span>
+                          </button>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1">
+                            <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
+                            <span>Lengkap ✓</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -1058,7 +1164,7 @@ Terima kasih.
         noPadding
       >
         <div className="p-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {pengujiSummaryList.map((penguji) => {
               const isSelected = selectedPenguji === penguji.nama;
               return (
@@ -1066,22 +1172,27 @@ Terima kasih.
                   key={penguji.nama}
                   onClick={() => setSelectedPenguji(isSelected ? 'ALL' : penguji.nama)}
                   className={cn(
-                    "p-2.5 rounded-xl border transition-all cursor-pointer relative select-none",
+                    "rounded-xl border transition-all cursor-pointer relative select-none overflow-hidden flex items-stretch min-h-[92px]",
                     isSelected
                       ? "bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-500 dark:border-indigo-500 shadow-2xs ring-2 ring-indigo-500/20"
                       : "bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700/80 hover:border-indigo-300 hover:bg-slate-50/50"
                   )}
                   title={`Klik untuk memfilter daftar siswa khusus ${penguji.nama}`}
                 >
-                  {/* Nama Penguji & Status Selesai */}
-                  <div className="flex items-start justify-between gap-1.5">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <PersonPhoto
-                        name={penguji.nama}
-                        foto={penguji.foto}
-                        variant="circle"
-                        size="sm"
-                      />
+                  {/* Kolom 1: Foto Penguji Full-Height */}
+                  <PersonPhoto
+                    name={penguji.nama}
+                    foto={penguji.foto}
+                    variant="portrait"
+                    size="sm"
+                    badgeLabel={penguji.nama === 'Belum Diploting' ? 'Belum' : 'Penguji'}
+                    className="w-16 sm:w-[74px] h-auto self-stretch rounded-none border-0 border-r border-slate-200/80 dark:border-slate-700/80 shadow-none"
+                    imgClassName="absolute inset-0 w-full h-full object-cover object-top"
+                  />
+
+                  {/* Kolom 2: Deskripsi & Progres */}
+                  <div className="min-w-0 flex-1 p-2.5 flex flex-col justify-between gap-1.5">
+                    <div className="flex items-start justify-between gap-1.5">
                       <div className="min-w-0 flex-1">
                         <div className={cn(
                           "font-bold text-xs truncate",
@@ -1093,67 +1204,67 @@ Terima kasih.
                           {penguji.sudahDinilai} dari {penguji.totalSiswa} siswa dinilai
                         </div>
                       </div>
+
+                      <span className={cn(
+                        "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
+                        penguji.isComplete
+                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                          : penguji.sudahDinilai > 0
+                          ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-500"
+                      )}>
+                        {penguji.persentase}%
+                      </span>
                     </div>
 
-                    <span className={cn(
-                      "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
-                      penguji.isComplete
-                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                        : penguji.sudahDinilai > 0
-                        ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-                        : "bg-slate-100 dark:bg-slate-700 text-slate-500"
-                    )}>
-                      {penguji.persentase}%
-                    </span>
-                  </div>
-
-                  {/* Progress Bar Ramping */}
-                  <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden mt-1.5">
-                    <div
-                      className={cn(
-                        "h-full transition-all duration-300",
-                        penguji.isComplete ? "bg-emerald-500" : "bg-indigo-600"
-                      )}
-                      style={{ width: `${penguji.persentase}%` }}
-                    />
-                  </div>
-
-                  {/* Mini Stats: Rata-rata Nilai & Presensi & Colek WA */}
-                  <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 pt-1 border-t border-slate-100 dark:border-slate-750">
-                    <div className="flex items-center gap-1.5">
-                      <span>Avg: <strong className="text-slate-700 dark:text-slate-200">{penguji.avgNilai}</strong></span>
-                      <span>TTD: <strong className="text-slate-700 dark:text-slate-200">{penguji.sudahTtd}/{penguji.totalSiswa}</strong></span>
+                    {/* Progress Bar Ramping */}
+                    <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full transition-all duration-300",
+                          penguji.isComplete ? "bg-emerald-500" : "bg-indigo-600"
+                        )}
+                        style={{ width: `${penguji.persentase}%` }}
+                      />
                     </div>
-                    <div className="flex items-center gap-1">
-                      {penguji.nama !== 'Belum Diploting' && (
-                        penguji.belumDinilai > 0 ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleColekPenguji(penguji);
-                            }}
-                            className="px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                            title={`Colek WhatsApp ${penguji.nama} untuk ${penguji.belumDinilai} siswa yang belum dinilai sidang`}
-                          >
-                            <MessageCircle size={10} className="text-indigo-600 dark:text-indigo-400" />
-                            <span>Colek WA ({penguji.belumDinilai})</span>
-                          </button>
-                        ) : (
-                          <span
-                            className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1 cursor-default select-none shadow-2xs"
-                            title={`Luar biasa! Seluruh ${penguji.totalSiswa} siswa sidang telah tuntas dinilai.`}
-                          >
-                            <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
-                            <span>Tuntas ✓</span>
+
+                    {/* Mini Stats: Rata-rata Nilai & Presensi & Colek WA */}
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-700/70 gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span>Avg: <strong className="text-slate-700 dark:text-slate-200">{penguji.avgNilai}</strong></span>
+                        <span>TTD: <strong className="text-slate-700 dark:text-slate-200">{penguji.sudahTtd}/{penguji.totalSiswa}</strong></span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {penguji.nama !== 'Belum Diploting' && (
+                          penguji.belumDinilai > 0 ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleColekPenguji(penguji);
+                              }}
+                              className="px-1.5 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                              title={`Colek WhatsApp ${penguji.nama} untuk ${penguji.belumDinilai} siswa yang belum dinilai sidang`}
+                            >
+                              <MessageCircle size={10} className="text-indigo-600 dark:text-indigo-400" />
+                              <span>Colek WA ({penguji.belumDinilai})</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1 cursor-default select-none shadow-2xs"
+                              title={`Luar biasa! Seluruh ${penguji.totalSiswa} siswa sidang telah tuntas dinilai.`}
+                            >
+                              <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
+                              <span>Tuntas ✓</span>
+                            </span>
+                          )
+                        )}
+                        {isSelected && (
+                          <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">
+                            ✓
                           </span>
-                        )
-                      )}
-                      {isSelected && (
-                        <span className="text-[9px] font-bold text-indigo-600 dark:text-indigo-400">
-                          ✓
-                        </span>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

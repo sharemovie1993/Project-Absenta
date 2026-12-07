@@ -867,7 +867,7 @@ Terima kasih.
         noPadding
       >
         <div className="p-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {pembimbingSummaryList.map((pembimbing) => {
               const isSelected = selectedPembimbing === pembimbing.nama;
               return (
@@ -875,21 +875,27 @@ Terima kasih.
                   key={pembimbing.nama}
                   onClick={() => setSelectedPembimbing(isSelected ? 'ALL' : pembimbing.nama)}
                   className={cn(
-                    "p-2.5 rounded-xl border transition-all cursor-pointer relative select-none",
+                    "rounded-xl border transition-all cursor-pointer relative select-none overflow-hidden flex items-stretch min-h-[92px]",
                     isSelected
                       ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-500 dark:border-emerald-500 shadow-2xs ring-2 ring-emerald-500/20"
                       : "bg-white dark:bg-slate-800/80 border-slate-200/90 dark:border-slate-700/80 hover:border-emerald-300 hover:bg-slate-50/50"
                   )}
                   title={`Klik untuk memfilter daftar siswa khusus pembimbing ${pembimbing.nama}`}
                 >
-                  <div className="flex items-start justify-between gap-1.5">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <PersonPhoto
-                        name={pembimbing.nama}
-                        foto={pembimbing.foto}
-                        variant="circle"
-                        size="sm"
-                      />
+                  {/* Kolom 1: Foto Pembimbing Full-Height */}
+                  <PersonPhoto
+                    name={pembimbing.nama}
+                    foto={pembimbing.foto}
+                    variant="portrait"
+                    size="sm"
+                    badgeLabel={pembimbing.nama === 'Belum Diploting' ? 'Belum' : 'Pembimbing'}
+                    className="w-16 sm:w-[74px] h-auto self-stretch rounded-none border-0 border-r border-slate-200/80 dark:border-slate-700/80 shadow-none"
+                    imgClassName="absolute inset-0 w-full h-full object-cover object-top"
+                  />
+
+                  {/* Kolom 2: Deskripsi & Progres */}
+                  <div className="min-w-0 flex-1 p-2.5 flex flex-col justify-between gap-1.5">
+                    <div className="flex items-start justify-between gap-1.5">
                       <div className="min-w-0 flex-1">
                         <div className={cn(
                           "font-bold text-xs truncate",
@@ -901,62 +907,62 @@ Terima kasih.
                           {pembimbing.sudahDinilai} dari {pembimbing.totalSiswa} siswa dinilai
                         </div>
                       </div>
+
+                      <span className={cn(
+                        "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
+                        pembimbing.isComplete
+                          ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                          : pembimbing.sudahDinilai > 0
+                          ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
+                          : "bg-slate-100 dark:bg-slate-700 text-slate-500"
+                      )}>
+                        {pembimbing.persentase}%
+                      </span>
                     </div>
 
-                    <span className={cn(
-                      "px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0",
-                      pembimbing.isComplete
-                        ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                        : pembimbing.sudahDinilai > 0
-                        ? "bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-                        : "bg-slate-100 dark:bg-slate-700 text-slate-500"
-                    )}>
-                      {pembimbing.persentase}%
-                    </span>
-                  </div>
+                    <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={cn(
+                          "h-full transition-all duration-300",
+                          pembimbing.isComplete ? "bg-emerald-500" : "bg-emerald-600"
+                        )}
+                        style={{ width: `${pembimbing.persentase}%` }}
+                      />
+                    </div>
 
-                  <div className="w-full bg-slate-100 dark:bg-slate-700 h-1.5 rounded-full overflow-hidden mt-1.5">
-                    <div
-                      className={cn(
-                        "h-full transition-all duration-300",
-                        pembimbing.isComplete ? "bg-emerald-500" : "bg-emerald-600"
-                      )}
-                      style={{ width: `${pembimbing.persentase}%` }}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 mt-1.5 pt-1 border-t border-slate-100 dark:border-slate-750">
-                    <span>Avg Nilai: <strong className="text-slate-700 dark:text-slate-200">{pembimbing.avgNilai}</strong></span>
-                    <div className="flex items-center gap-1.5">
-                      {pembimbing.nama !== 'Belum Diploting' && (
-                        pembimbing.belumDinilai > 0 ? (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleColekPembimbing(pembimbing);
-                            }}
-                            className="px-1.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
-                            title={`Colek WhatsApp ${pembimbing.nama} untuk ${pembimbing.belumDinilai} siswa yang belum dinilai`}
-                          >
-                            <MessageCircle size={10} className="text-emerald-600 dark:text-emerald-400" />
-                            <span>Colek WA ({pembimbing.belumDinilai})</span>
-                          </button>
-                        ) : (
-                          <span
-                            className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1 cursor-default select-none shadow-2xs"
-                            title={`Luar biasa! Seluruh ${pembimbing.totalSiswa} siswa bimbingan telah tuntas dinilai.`}
-                          >
-                            <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
-                            <span>Tuntas ✓</span>
+                    <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-700/70 gap-1.5">
+                      <span>Avg Nilai: <strong className="text-slate-700 dark:text-slate-200">{pembimbing.avgNilai}</strong></span>
+                      <div className="flex items-center gap-1.5">
+                        {pembimbing.nama !== 'Belum Diploting' && (
+                          pembimbing.belumDinilai > 0 ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleColekPembimbing(pembimbing);
+                              }}
+                              className="px-1.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
+                              title={`Colek WhatsApp ${pembimbing.nama} untuk ${pembimbing.belumDinilai} siswa yang belum dinilai`}
+                            >
+                              <MessageCircle size={10} className="text-emerald-600 dark:text-emerald-400" />
+                              <span>Colek WA ({pembimbing.belumDinilai})</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="px-1.5 py-0.5 rounded-md bg-emerald-100/70 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300/80 dark:border-emerald-700 text-[9px] font-bold flex items-center gap-1 cursor-default select-none shadow-2xs"
+                              title={`Luar biasa! Seluruh ${pembimbing.totalSiswa} siswa bimbingan telah tuntas dinilai.`}
+                            >
+                              <CheckCircle2 size={10} className="text-emerald-600 dark:text-emerald-400" />
+                              <span>Tuntas ✓</span>
+                            </span>
+                          )
+                        )}
+                        {isSelected && (
+                          <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
+                            ✓
                           </span>
-                        )
-                      )}
-                      {isSelected && (
-                        <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">
-                          ✓ Terpilih
-                        </span>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
