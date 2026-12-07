@@ -181,7 +181,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   const [isScanSosialisasiOpen, setIsScanSosialisasiOpen] = useState(false);
   const [isLeaderboardModalOpen, setIsLeaderboardModalOpen] = useState(false);
   const [manualLeaderboardView, setManualLeaderboardView] = useState<'nilai_backfill' | 'kbm' | null>(null);
-  const [overviewAnalyticsTab, setOverviewAnalyticsTab] = useState<'beban' | 'klasemen'>('beban');
+  const [overviewAnalyticsTab, setOverviewAnalyticsTab] = useState<'klasemen' | 'beban'>('klasemen');
   const { phase: schoolPhase } = useSchoolPhase();
 
   const isInputOrBackfillPhase = useMemo(() => {
@@ -1107,22 +1107,6 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                       <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
                         <button
                           type="button"
-                          onClick={() => setOverviewAnalyticsTab('beban')}
-                          className={cn(
-                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            overviewAnalyticsTab === 'beban'
-                              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                          )}
-                        >
-                          <Award size={13} className="shrink-0" />
-                          <span>Beban &amp; Presensi</span>
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0} JP
-                          </span>
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => setOverviewAnalyticsTab('klasemen')}
                           className={cn(
                             'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
@@ -1138,6 +1122,22 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                               #{myLeaderboardRank.rank}
                             </span>
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOverviewAnalyticsTab('beban')}
+                          className={cn(
+                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                            overviewAnalyticsTab === 'beban'
+                              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          )}
+                        >
+                          <Award size={13} className="shrink-0" />
+                          <span>Beban &amp; Presensi</span>
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            {teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0} JP
+                          </span>
                         </button>
                       </div>
 
