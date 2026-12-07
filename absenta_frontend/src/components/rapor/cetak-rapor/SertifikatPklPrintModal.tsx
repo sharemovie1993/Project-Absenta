@@ -368,6 +368,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       nama_dinas_bawah: tenantInfo?.nama_dinas_bawah,
       nama_cabang_dinas: tenantInfo?.nama_cabang_dinas,
       kode_pos: tenantInfo?.kode_pos || certData?.sekolah?.kode_pos,
+      print_header_lines: tenantInfo?.print_header_lines,
     }),
     [tenantInfo, certData]
   );

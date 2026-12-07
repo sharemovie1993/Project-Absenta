@@ -5,9 +5,11 @@ import {
   type SertifikatFrameStyle,
   type SertifikatLayoutElement,
   type SertifikatPageConfig,
+  buildDefaultKopLinesFromTenant,
   computeCertSummary,
   resolveSertifikatText,
 } from './sertifikatLayoutSchema';
+import { PrintHeaderPure } from '../../ui/PrintHeader';
 import {
   type SertifikatPklPrintData,
   formatTanggalIndonesia,
@@ -263,59 +265,82 @@ export const SertifikatCustomSheet: React.FC<SertifikatCustomSheetProps> = ({
     }
 
     if (el.type === 'kop_surat') {
-      const showLeft = settings.showLogoKiri !== false && Boolean(tenantInfo.logo_daerah_url);
-      const showRight = settings.showLogoKanan !== false && Boolean(tenantInfo.logo_url);
+      const kopMode = el.kopMode || 'school_header';
+      const showLeft = el.kopShowLogoLeft ?? (settings.showLogoKiri !== false);
+      const showRight = el.kopShowLogoRight ?? (settings.showLogoKanan !== false);
+      const showDivider = el.kopShowDivider ?? true;
+
+      if (kopMode === 'school_header') {
+        return (
+          <div className="w-full h-full flex flex-col justify-center overflow-hidden" style={{ fontFamily }}>
+            <PrintHeaderPure
+              variant="landscape"
+              tenantInfo={{
+                ...tenantInfo,
+                name: tenantInfo.name || certData.sekolah.nama,
+                address: tenantInfo.address || certData.sekolah.alamat,
+              }}
+              showDivider={showDivider}
+              showLogoDaerah={showLeft}
+              showLogoSekolah={showRight}
+              className="w-full"
+            />
+          </div>
+        );
+      }
+
+      const lines =
+        el.kopLines && el.kopLines.length > 0
+          ? el.kopLines
+          : buildDefaultKopLinesFromTenant(tenantInfo, certData);
+      const logoDaerahSrc = showLeft ? resolveProfilePhotoUrl(tenantInfo.logo_daerah_url) : '';
+      const logoSekolahSrc = showRight ? resolveProfilePhotoUrl(tenantInfo.logo_url) : '';
+
       return (
-        <div className="w-full h-full flex flex-col justify-center">
-          <div className="flex items-center justify-between gap-3 pb-1.5 border-b-[2.5px] border-double border-slate-900">
+        <div className="w-full h-full flex flex-col justify-center overflow-hidden">
+          <div
+            className={`flex items-center justify-between gap-3 ${
+              showDivider ? 'pb-1.5 border-b-[2.5px] border-double border-slate-900' : ''
+            }`}
+          >
             <div className="w-[20mm] h-[20mm] flex items-center justify-center shrink-0">
-              {showLeft && (
+              {logoDaerahSrc && (
                 <img
-                  src={tenantInfo.logo_daerah_url}
+                  src={logoDaerahSrc}
                   alt="Logo Daerah"
                   className="max-w-full max-h-full object-contain"
                 />
               )}
             </div>
-            <div className="flex-1 text-center leading-tight" style={{ fontFamily }}>
-              {tenantInfo.nama_dinas_atas && (
-                <div className="text-[9.5pt] font-bold uppercase text-slate-900">
-                  {tenantInfo.nama_dinas_atas}
-                </div>
-              )}
-              {tenantInfo.nama_dinas_bawah && (
-                <div className="text-[9.5pt] font-bold uppercase text-slate-900">
-                  {tenantInfo.nama_dinas_bawah}
-                </div>
-              )}
-              {tenantInfo.nama_cabang_dinas && (
-                <div className="text-[8.5pt] font-bold uppercase text-slate-800">
-                  {tenantInfo.nama_cabang_dinas}
-                </div>
-              )}
-              <div className="text-[12.5pt] font-extrabold uppercase text-slate-950 tracking-wide mt-0.5">
-                {tenantInfo.name || certData.sekolah.nama}
-              </div>
-              <div className="text-[7.5pt] text-slate-700 mt-0.5">
-                {[tenantInfo.address || certData.sekolah.alamat, tenantInfo.phone ? `Telp. ${tenantInfo.phone}` : '']
-                  .filter(Boolean)
-                  .join(' | ')}
-              </div>
-              {(tenantInfo.website || tenantInfo.email) && (
-                <div className="text-[7.2pt] text-slate-600">
-                  {[
-                    tenantInfo.website ? `Website: ${tenantInfo.website}` : '',
-                    tenantInfo.email ? `Email: ${tenantInfo.email}` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' | ')}
-                </div>
-              )}
+            <div className="flex-1 text-center leading-tight space-y-0.5" style={{ fontFamily }}>
+              {lines.map((line) => {
+                const resolvedLine = resolveSertifikatText(
+                  line.text,
+                  certData,
+                  periodeMulai,
+                  periodeSelesai
+                );
+                return (
+                  <div
+                    key={line.id}
+                    style={{
+                      fontSize: `${line.fontSize ?? 10}pt`,
+                      fontWeight: line.bold ? 700 : 400,
+                      fontStyle: line.italic ? 'italic' : 'normal',
+                      textDecoration: line.underline ? 'underline' : 'none',
+                      textTransform: line.uppercase ? 'uppercase' : 'none',
+                      color: line.color || '#0f172a',
+                    }}
+                  >
+                    {resolvedLine || '\u00A0'}
+                  </div>
+                );
+              })}
             </div>
             <div className="w-[20mm] h-[20mm] flex items-center justify-center shrink-0">
-              {showRight && (
+              {logoSekolahSrc && (
                 <img
-                  src={tenantInfo.logo_url}
+                  src={logoSekolahSrc}
                   alt="Logo Sekolah"
                   className="max-w-full max-h-full object-contain"
                 />

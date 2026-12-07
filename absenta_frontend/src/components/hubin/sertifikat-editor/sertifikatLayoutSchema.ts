@@ -4,10 +4,24 @@ import {
   getPredikatHuruf,
   getPredikatLabel,
 } from '../../../utils/print/modules/pdfSertifikatPkl';
+import type { ModernSheetTenantInfo } from '../SertifikatPklModernSheets';
 
 export type SertifikatPageSide = 'front' | 'back';
 
 export type SertifikatFrameStyle = 'none' | 'classic_double' | 'modern_navy_gold' | 'minimal_line';
+
+export type SertifikatKopMode = 'school_header' | 'custom_lines';
+
+export interface SertifikatKopLine {
+  id: string;
+  text: string;
+  fontSize?: number; // in pt
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  uppercase?: boolean;
+  color?: string;
+}
 
 export type SertifikatElementType =
   | 'text'
@@ -50,6 +64,12 @@ export interface SertifikatLayoutElement {
   borderWidth?: number; // in px
   borderRadius?: number; // in px
   opacity?: number; // 0..1
+  /** Kop surat hybrid properties */
+  kopMode?: SertifikatKopMode;
+  kopLines?: SertifikatKopLine[];
+  kopShowDivider?: boolean;
+  kopShowLogoLeft?: boolean;
+  kopShowLogoRight?: boolean;
 }
 
 export interface SertifikatPageConfig {
@@ -185,6 +205,122 @@ export function resolveSertifikatText(
     out = out.split(token).join(value);
   }
   return out;
+}
+
+/**
+ * Membangun daftar baris kop surat default dari profil sekolah / print_header_lines
+ * sebagai titik awal saat admin memilih mode Kustom Per Baris.
+ */
+export function buildDefaultKopLinesFromTenant(
+  tenantInfo?: ModernSheetTenantInfo | null,
+  certData?: SertifikatPklPrintData | null
+): SertifikatKopLine[] {
+  const customHeaderLines = tenantInfo?.print_header_lines;
+  if (Array.isArray(customHeaderLines) && customHeaderLines.length > 0) {
+    return customHeaderLines.map((item, idx) => {
+      if (typeof item === 'string') {
+        const isTitleLine = idx === customHeaderLines.length - 1 || item.toUpperCase().includes('SMK');
+        return {
+          id: `kop-line-${idx + 1}`,
+          text: item,
+          fontSize: isTitleLine ? 12.5 : 9.5,
+          bold: true,
+          italic: false,
+          underline: false,
+          uppercase: true,
+          color: '#0f172a',
+        };
+      }
+      return {
+        id: `kop-line-${idx + 1}`,
+        text: item.text || '',
+        fontSize: item.fontSize ?? 10,
+        bold: item.bold ?? true,
+        italic: item.italic ?? false,
+        underline: item.underline ?? false,
+        uppercase: false,
+        color: '#0f172a',
+      };
+    });
+  }
+
+  const lines: SertifikatKopLine[] = [];
+  if (tenantInfo?.nama_dinas_atas) {
+    lines.push({
+      id: 'kop-dinas-atas',
+      text: tenantInfo.nama_dinas_atas,
+      fontSize: 9.5,
+      bold: true,
+      uppercase: true,
+      color: '#0f172a',
+    });
+  }
+  if (tenantInfo?.nama_dinas_bawah) {
+    lines.push({
+      id: 'kop-dinas-bawah',
+      text: tenantInfo.nama_dinas_bawah,
+      fontSize: 9.5,
+      bold: true,
+      uppercase: true,
+      color: '#0f172a',
+    });
+  }
+  if (tenantInfo?.nama_cabang_dinas) {
+    lines.push({
+      id: 'kop-cabang',
+      text: tenantInfo.nama_cabang_dinas,
+      fontSize: 8.5,
+      bold: true,
+      uppercase: true,
+      color: '#1e293b',
+    });
+  }
+
+  const schoolName = tenantInfo?.name || certData?.sekolah?.nama || 'NAMA SEKOLAH';
+  lines.push({
+    id: 'kop-sekolah',
+    text: schoolName,
+    fontSize: 12.5,
+    bold: true,
+    uppercase: true,
+    color: '#020617',
+  });
+
+  const addrPhone = [
+    tenantInfo?.address || certData?.sekolah?.alamat || '',
+    tenantInfo?.phone ? `Telp. ${tenantInfo.phone}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  if (addrPhone) {
+    lines.push({
+      id: 'kop-alamat',
+      text: addrPhone,
+      fontSize: 7.5,
+      bold: false,
+      uppercase: false,
+      color: '#334155',
+    });
+  }
+
+  const webEmail = [
+    tenantInfo?.website ? `Website: ${tenantInfo.website}` : '',
+    tenantInfo?.email ? `Email: ${tenantInfo.email}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+  if (webEmail) {
+    lines.push({
+      id: 'kop-kontak',
+      text: webEmail,
+      fontSize: 7.2,
+      bold: false,
+      uppercase: false,
+      color: '#475569',
+    });
+  }
+
+  return lines;
 }
 
 export function createSampleCertData(): SertifikatPklPrintData {

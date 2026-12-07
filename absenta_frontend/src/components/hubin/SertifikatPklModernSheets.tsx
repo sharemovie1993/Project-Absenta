@@ -14,6 +14,7 @@ import {
   resolveActiveBackPklSigners,
   type PklOrgSignersContext,
 } from './PklSignaturesBlock';
+import type { PrintHeaderLine } from '../ui/PrintHeader';
 
 export interface ModernSheetTenantInfo {
   name?: string;
@@ -28,6 +29,7 @@ export interface ModernSheetTenantInfo {
   nama_cabang_dinas?: string;
   kode_pos?: string;
   kota?: string;
+  print_header_lines?: string[] | PrintHeaderLine[];
 }
 
 export interface SertifikatModernRenderProps {

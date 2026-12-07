@@ -32,6 +32,8 @@ import {
   Image as ImageIcon,
   Layers,
   Sliders,
+  RotateCcw,
+  Building2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '../../ui/Button';
@@ -46,6 +48,8 @@ import {
   type SertifikatFrameStyle,
   type SertifikatLayoutElement,
   type SertifikatPageSide,
+  type SertifikatKopLine,
+  buildDefaultKopLinesFromTenant,
   createDefaultCustomLayout,
   createSampleCertData,
 } from './sertifikatLayoutSchema';
@@ -1140,6 +1144,371 @@ export const SertifikatTemplateEditorModal: React.FC<SertifikatTemplateEditorMod
                       </div>
                     </div>
                   )}
+
+                  {/* Hybrid Kop Surat Controls */}
+                  {selectedEl.type === 'kop_surat' && (() => {
+                    const activeKopMode = selectedEl.kopMode || 'school_header';
+                    const activeKopLines: SertifikatKopLine[] =
+                      selectedEl.kopLines && selectedEl.kopLines.length > 0
+                        ? selectedEl.kopLines
+                        : buildDefaultKopLinesFromTenant(tenantForPreview, certDataForPreview);
+
+                    const updateKopLines = (updater: (lines: SertifikatKopLine[]) => SertifikatKopLine[]) => {
+                      handleUpdateElement(selectedEl.id, {
+                        kopMode: 'custom_lines',
+                        kopLines: updater(activeKopLines),
+                      });
+                    };
+
+                    const moveKopLine = (idx: number, dir: -1 | 1) => {
+                      const targetIdx = idx + dir;
+                      if (targetIdx < 0 || targetIdx >= activeKopLines.length) return;
+                      updateKopLines((prev) => {
+                        const copy = [...prev];
+                        const [moved] = copy.splice(idx, 1);
+                        copy.splice(targetIdx, 0, moved);
+                        return copy;
+                      });
+                    };
+
+                    return (
+                      <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+                        {/* Mode Toggle */}
+                        <div>
+                          <label className="block text-[10.5px] font-bold text-slate-500 uppercase mb-1.5">
+                            Sumber Kop Surat (Hybrid)
+                          </label>
+                          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateElement(selectedEl.id, { kopMode: 'school_header' })
+                              }
+                              className={`px-2 py-1.5 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
+                                activeKopMode === 'school_header'
+                                  ? 'bg-indigo-600 text-white shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              Kop Sekolah Resmi
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleUpdateElement(selectedEl.id, {
+                                  kopMode: 'custom_lines',
+                                  kopLines:
+                                    selectedEl.kopLines && selectedEl.kopLines.length > 0
+                                      ? selectedEl.kopLines
+                                      : buildDefaultKopLinesFromTenant(
+                                          tenantForPreview,
+                                          certDataForPreview
+                                        ),
+                                })
+                              }
+                              className={`px-2 py-1.5 rounded-md text-[10.5px] font-bold transition-all cursor-pointer ${
+                                activeKopMode === 'custom_lines'
+                                  ? 'bg-indigo-600 text-white shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                              }`}
+                            >
+                              Kustom Per Baris
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Toggles Umum (Logo & Garis Pemisah) + Font */}
+                        <div className="space-y-1.5 bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                          <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
+                            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={selectedEl.kopShowLogoLeft ?? (currentSettings.showLogoKiri !== false)}
+                                onChange={(e) =>
+                                  handleUpdateElement(selectedEl.id, { kopShowLogoLeft: e.target.checked })
+                                }
+                                className="rounded border-slate-300 text-indigo-600"
+                              />
+                              <span>Logo Kiri</span>
+                            </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-200">
+                              <input
+                                type="checkbox"
+                                checked={selectedEl.kopShowLogoRight ?? (currentSettings.showLogoKanan !== false)}
+                                onChange={(e) =>
+                                  handleUpdateElement(selectedEl.id, { kopShowLogoRight: e.target.checked })
+                                }
+                                className="rounded border-slate-300 text-indigo-600"
+                              />
+                              <span>Logo Kanan</span>
+                            </label>
+                            <label className="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-200 col-span-2">
+                              <input
+                                type="checkbox"
+                                checked={selectedEl.kopShowDivider ?? true}
+                                onChange={(e) =>
+                                  handleUpdateElement(selectedEl.id, { kopShowDivider: e.target.checked })
+                                }
+                                className="rounded border-slate-300 text-indigo-600"
+                              />
+                              <span>Tampilkan Garis Bawah Kop</span>
+                            </label>
+                          </div>
+
+                          <div className="pt-1">
+                            <label className="block text-[10px] text-slate-500 mb-0.5">Keluarga Font Kop</label>
+                            <select
+                              value={selectedEl.fontFamily || 'sans'}
+                              onChange={(e) =>
+                                handleUpdateElement(selectedEl.id, { fontFamily: e.target.value as any })
+                              }
+                              className="w-full px-2 py-1 text-xs rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                            >
+                              <option value="sans">Sans-Serif (Arial)</option>
+                              <option value="serif">Serif (Times New Roman)</option>
+                              <option value="mono">Monospace</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        {activeKopMode === 'school_header' ? (
+                          <div className="p-2.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 text-[10.5px] text-indigo-800 dark:text-indigo-200 leading-relaxed space-y-1">
+                            <div className="font-bold flex items-center gap-1.5">
+                              <Building2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Sinkron Otomatis Komponen PrintHeader</span>
+                            </div>
+                            <p className="text-[10px] opacity-90">
+                              Isi dan gaya baris kop mengikuti Pengaturan Kop Sekolah resmi (termasuk baris kustom sekolah). Pilih{' '}
+                              <strong>Kustom Per Baris</strong> di atas jika ingin mengedit tiap baris khusus sertifikat ini.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[10px] font-bold uppercase text-slate-500">
+                                Daftar Baris Kop ({activeKopLines.length})
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    handleUpdateElement(selectedEl.id, {
+                                      kopLines: buildDefaultKopLinesFromTenant(
+                                        tenantForPreview,
+                                        certDataForPreview
+                                      ),
+                                    });
+                                    toast.success('Baris kop dimuat ulang dari profil sekolah');
+                                  }}
+                                  className="px-1.5 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 flex items-center gap-1 cursor-pointer"
+                                  title="Muat ulang baris default dari Kop Sekolah"
+                                >
+                                  <RotateCcw className="w-2.5 h-2.5" />
+                                  <span>Muat Kop</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateKopLines((prev) => [
+                                      ...prev,
+                                      {
+                                        id: `kop-${Date.now().toString(36)}`,
+                                        text: 'Baris Kop Baru',
+                                        fontSize: 9,
+                                        bold: false,
+                                        italic: false,
+                                        underline: false,
+                                        uppercase: false,
+                                        color: '#0f172a',
+                                      },
+                                    ])
+                                  }
+                                  className="px-1.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold flex items-center gap-0.5 cursor-pointer"
+                                >
+                                  <Plus className="w-2.5 h-2.5" />
+                                  <span>Baris</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
+                              {activeKopLines.map((line, idx) => (
+                                <div
+                                  key={line.id}
+                                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                      Baris #{idx + 1}
+                                    </span>
+                                    <div className="flex items-center gap-0.5">
+                                      <button
+                                        type="button"
+                                        disabled={idx === 0}
+                                        onClick={() => moveKopLine(idx, -1)}
+                                        className="p-0.5 rounded text-slate-500 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
+                                        title="Geser ke atas"
+                                      >
+                                        <ArrowUp className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={idx === activeKopLines.length - 1}
+                                        onClick={() => moveKopLine(idx, 1)}
+                                        className="p-0.5 rounded text-slate-500 hover:bg-slate-200 disabled:opacity-30 cursor-pointer"
+                                        title="Geser ke bawah"
+                                      >
+                                        <ArrowDown className="w-3 h-3" />
+                                      </button>
+                                      {activeKopLines.length > 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            updateKopLines((prev) =>
+                                              prev.filter((l) => l.id !== line.id)
+                                            )
+                                          }
+                                          className="p-0.5 rounded text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/40 cursor-pointer"
+                                          title="Hapus baris"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <input
+                                    type="text"
+                                    value={line.text}
+                                    placeholder="Teks atau {{nama_sekolah}}"
+                                    onChange={(e) =>
+                                      updateKopLines((prev) =>
+                                        prev.map((l) =>
+                                          l.id === line.id ? { ...l, text: e.target.value } : l
+                                        )
+                                      )
+                                    }
+                                    className="w-full px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                  />
+
+                                  <div className="flex items-center justify-between gap-1">
+                                    <div className="flex items-center gap-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id ? { ...l, bold: !l.bold } : l
+                                            )
+                                          )
+                                        }
+                                        className={`p-1 rounded border text-[10px] cursor-pointer ${
+                                          line.bold
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'border-slate-300 dark:border-slate-700'
+                                        }`}
+                                        title="Tebal"
+                                      >
+                                        <Bold className="w-2.5 h-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id ? { ...l, italic: !l.italic } : l
+                                            )
+                                          )
+                                        }
+                                        className={`p-1 rounded border text-[10px] cursor-pointer ${
+                                          line.italic
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'border-slate-300 dark:border-slate-700'
+                                        }`}
+                                        title="Miring"
+                                      >
+                                        <Italic className="w-2.5 h-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id ? { ...l, underline: !l.underline } : l
+                                            )
+                                          )
+                                        }
+                                        className={`p-1 rounded border text-[10px] cursor-pointer ${
+                                          line.underline
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'border-slate-300 dark:border-slate-700'
+                                        }`}
+                                        title="Garis bawah"
+                                      >
+                                        <Underline className="w-2.5 h-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id ? { ...l, uppercase: !l.uppercase } : l
+                                            )
+                                          )
+                                        }
+                                        className={`px-1 py-0.5 rounded border text-[9px] font-bold cursor-pointer ${
+                                          line.uppercase
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'border-slate-300 dark:border-slate-700'
+                                        }`}
+                                        title="Huruf kapital"
+                                      >
+                                        AA
+                                      </button>
+                                    </div>
+
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min={6}
+                                        max={24}
+                                        step={0.5}
+                                        value={line.fontSize ?? 10}
+                                        onChange={(e) =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id
+                                                ? { ...l, fontSize: Number(e.target.value) || 10 }
+                                                : l
+                                            )
+                                          )
+                                        }
+                                        className="w-12 px-1 py-0.5 text-[10.5px] font-mono rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                        title="Ukuran font (pt)"
+                                      />
+                                      <input
+                                        type="color"
+                                        value={line.color || '#0f172a'}
+                                        onChange={(e) =>
+                                          updateKopLines((prev) =>
+                                            prev.map((l) =>
+                                              l.id === line.id ? { ...l, color: e.target.value } : l
+                                            )
+                                          )
+                                        }
+                                        className="w-5 h-5 rounded cursor-pointer border border-slate-300"
+                                        title="Warna teks baris"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Font size for Table / Signature blocks */}
                   {(selectedEl.type === 'biodata_table' ||
