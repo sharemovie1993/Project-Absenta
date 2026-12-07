@@ -415,6 +415,55 @@ export class ParentAppController {
     }
   }
 
+  // GET /siswa/:id/rekap-semester
+  async getSemesterRecap(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      if (!(await this.isFeatureEnabled(parent.tenant_id, 'external.parent.view.monthly_recap'))) {
+        return reply.status(403).send({
+          success: false,
+          message: 'Parent App feature is disabled for this tenant',
+        });
+      }
+
+      const { id: siswaId } = request.params;
+      const { semester_id, bulan } = request.query || {};
+
+      const isLinked = parent.OrangTuaSiswa?.some(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!isLinked) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const data = await parentDataService.getSemesterRecap(siswaId, {
+        semesterId: semester_id ? String(semester_id) : undefined,
+        bulan: bulan ? String(bulan) : undefined,
+      });
+
+      await this.logActivity(
+        parent.tenant_id,
+        'external.parent.view.monthly_recap',
+        siswaId,
+        {
+          source: 'PARENT_APP',
+          scope: 'SEMESTER',
+          parentId: parent.id,
+          studentId: siswaId,
+          semesterId: semester_id || null,
+        }
+      );
+
+      return reply.send({
+        success: true,
+        data,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
   // GET /siswa/:id/tracking-harian
   async getDailyTracking(request: any, reply: any) {
     try {

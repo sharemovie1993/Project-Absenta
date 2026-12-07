@@ -592,6 +592,371 @@ export class ParentDataService {
   }
 
   /**
+   * Get Semester Accumulated Attendance Recap for Parent App (SSoT via siswaRekapService)
+   */
+  async getSemesterRecap(siswaId: string, options?: { semesterId?: string; bulan?: string }) {
+    const siswa = await prisma.siswa.findUnique({
+      where: { id: siswaId },
+      select: { tenant_id: true, nama_siswa: true },
+    });
+
+    if (!siswa) {
+      throw new Error('Siswa not found');
+    }
+
+    const allSemesters = await prisma.semester.findMany({
+      where: { tenant_id: siswa.tenant_id },
+      include: { TahunPelajaran: true },
+      orderBy: [
+        { TahunPelajaran: { tahun: 'desc' } },
+        { is_active: 'desc' },
+        { created_at: 'desc' },
+      ],
+    });
+
+    let selectedSemester: (typeof allSemesters)[number] | null = null;
+    if (options?.semesterId) {
+      selectedSemester = allSemesters.find((s) => s.id === options.semesterId) || null;
+    }
+
+    if (!selectedSemester && options?.bulan) {
+      const mMatch = String(options.bulan).match(/^(\d{4})-(\d{2})$/);
+      if (mMatch) {
+        const y = parseInt(mMatch[1], 10);
+        const m = parseInt(mMatch[2], 10);
+        const targetTpStr = m >= 7 ? `${y}/${y + 1}` : `${y - 1}/${y}`;
+        const wantGenap = m >= 1 && m <= 6;
+        selectedSemester =
+          allSemesters.find((s) => {
+            const tpClean = String(s.TahunPelajaran?.tahun || '').replace(/\s+/g, '');
+            const semIsGenap = /genap|2/i.test(s.nama_semester || '');
+            return tpClean === targetTpStr && semIsGenap === wantGenap;
+          }) || null;
+      }
+    }
+
+    if (!selectedSemester) {
+      selectedSemester = allSemesters.find((s) => s.is_active) || allSemesters[0] || null;
+    }
+
+    // Resolve rentang 6 bulan semester memakai konvensi TahunPelajaran Absenta
+    const nowWib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const nowYear = nowWib.getUTCFullYear();
+    const nowMonthNum = nowWib.getUTCMonth() + 1;
+    const nowMonthStr = `${String(nowYear).padStart(4, '0')}-${String(nowMonthNum).padStart(2, '0')}`;
+
+    const tpMatch = String(selectedSemester?.TahunPelajaran?.tahun || '').match(
+      /^(\d{4})\s*\/\s*(\d{4})/
+    );
+    const fallbackStartYear = nowMonthNum >= 7 ? nowYear : nowYear - 1;
+    const startYear = tpMatch ? parseInt(tpMatch[1], 10) : fallbackStartYear;
+    const endYear = tpMatch ? parseInt(tpMatch[2], 10) : startYear + 1;
+    const isGenap = selectedSemester
+      ? /genap|2/i.test(selectedSemester.nama_semester || '')
+      : nowMonthNum <= 6;
+
+    const monthNums = isGenap ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12];
+    const targetYear = isGenap ? endYear : startYear;
+    const MONTH_NAMES_ID = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+
+    const monthTargets = monthNums.map((m) => {
+      const bulanKey = `${String(targetYear).padStart(4, '0')}-${String(m).padStart(2, '0')}`;
+      return {
+        bulan: bulanKey,
+        label: `${MONTH_NAMES_ID[m - 1]} ${targetYear}`,
+        is_future: bulanKey > nowMonthStr,
+      };
+    });
+
+    const monthlyResults = await Promise.all(
+      monthTargets.map(async (target) => {
+        if (target.is_future) return null;
+        try {
+          return await siswaRekapService.getRekapBulananSiswa(
+            siswaId,
+            target.bulan,
+            siswa.tenant_id,
+            selectedSemester?.tahun_pelajaran_id
+          );
+        } catch (err: any) {
+          console.warn(
+            `[ParentDataService.getSemesterRecap] Gagal muat ${target.bulan}:`,
+            err?.message
+          );
+          return null;
+        }
+      })
+    );
+
+    const statistik = { HADIR: 0, TERLAMBAT: 0, SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 };
+    let gerbangHadirTotal = 0;
+    let gerbangTerlambatTotal = 0;
+    let pembiasaanHadirTotal = 0;
+    let pembiasaanAlpaTotal = 0;
+    let pembiasaanTotalSesi = 0;
+    let kbmHadirTotal = 0;
+    let kbmTotalSesi = 0;
+    let pklHadirTotal = 0;
+    let pklIsActive = false;
+
+    const mapelMap = new Map<
+      string,
+      {
+        mapel_id: string;
+        nama_mapel: string;
+        hadir: number;
+        terlambat: number;
+        sakit: number;
+        izin: number;
+        alpa: number;
+        total_sesi: number;
+      }
+    >();
+
+    const bulanan = monthTargets.map((target, idx) => {
+      const res: any = monthlyResults[idx];
+      if (!res || target.is_future) {
+        return {
+          bulan: target.bulan,
+          label: target.label,
+          is_future: target.is_future,
+          hadir: 0,
+          terlambat: 0,
+          sakit: 0,
+          izin: 0,
+          alpa: 0,
+          dispen: 0,
+          gerbang_hadir: 0,
+          pembiasaan_hadir: 0,
+          kbm_hadir: 0,
+          kbm_total: 0,
+          kbm_persentase: null as number | null,
+          persentase_kehadiran: null as number | null,
+        };
+      }
+
+      const st = res.statistik || {};
+      const hadir = Number(st.HADIR || 0);
+      const terlambat = Number(st.TERLAMBAT || 0);
+      const sakit = Number(st.SAKIT || 0);
+      const izin = Number(st.IZIN || 0);
+      const alpa = Number(st.ALPA || 0);
+      const dispen = Number(st.DISPEN || 0);
+
+      statistik.HADIR += hadir;
+      statistik.TERLAMBAT += terlambat;
+      statistik.SAKIT += sakit;
+      statistik.IZIN += izin;
+      statistik.ALPA += alpa;
+      statistik.DISPEN += dispen;
+
+      const dayDetails: any[] = Array.isArray(res.detail) ? res.detail : [];
+      let monthGerbangHadir = 0;
+      let monthPembiasaanHadir = 0;
+
+      for (const d of dayDetails) {
+        if (d?.gerbang?.datang_status === 'HADIR' || d?.gerbang?.datang_status === 'TERLAMBAT') {
+          monthGerbangHadir += 1;
+          gerbangHadirTotal += 1;
+        }
+        if (d?.gerbang?.is_terlambat || d?.gerbang?.datang_status === 'TERLAMBAT') {
+          gerbangTerlambatTotal += 1;
+        }
+        if (d?.pembiasaan?.status) {
+          pembiasaanTotalSesi += 1;
+          if (d.pembiasaan.status === 'HADIR') {
+            monthPembiasaanHadir += 1;
+            pembiasaanHadirTotal += 1;
+          } else if (d.pembiasaan.status === 'ALPA') {
+            pembiasaanAlpaTotal += 1;
+          }
+        }
+        if (d?.pkl?.status) {
+          pklIsActive = true;
+          if (d.pkl.status === 'HADIR') pklHadirTotal += 1;
+        }
+      }
+
+      let monthKbmHadir = 0;
+      let monthKbmTotal = 0;
+      const matrix = res.mapel_matrix;
+      if (matrix?.summary_per_mapel) {
+        Object.values(matrix.summary_per_mapel).forEach((m: any) => {
+          monthKbmTotal += Number(m?.total_sesi || 0);
+          monthKbmHadir += Number(m?.hadir || 0);
+        });
+      }
+      kbmHadirTotal += monthKbmHadir;
+      kbmTotalSesi += monthKbmTotal;
+
+      // Akumulasi per mata pelajaran
+      const mapelList: Array<{ id: string; nama_mapel: string }> = Array.isArray(matrix?.mapel_list)
+        ? matrix.mapel_list
+        : [];
+      const records: any[] = Array.isArray(matrix?.records) ? matrix.records : [];
+
+      for (const m of mapelList) {
+        if (!m?.id) continue;
+        if (!mapelMap.has(m.id)) {
+          mapelMap.set(m.id, {
+            mapel_id: m.id,
+            nama_mapel: m.nama_mapel || 'Mata Pelajaran',
+            hadir: 0,
+            terlambat: 0,
+            sakit: 0,
+            izin: 0,
+            alpa: 0,
+            total_sesi: 0,
+          });
+        }
+      }
+
+      if (records.length > 0) {
+        for (const rec of records) {
+          const sessions = rec?.mapel_sessions;
+          if (!sessions || typeof sessions !== 'object') continue;
+          for (const [mId, sess] of Object.entries(sessions) as Array<[string, any]>) {
+            if (!sess || !sess.status) continue;
+            const entry = mapelMap.get(mId);
+            if (!entry) continue;
+            entry.total_sesi += 1;
+            const statusUpper = String(sess.status).toUpperCase();
+            if (statusUpper === 'HADIR' || statusUpper === 'DISPEN') {
+              entry.hadir += 1;
+            } else if (statusUpper === 'TERLAMBAT' || statusUpper === 'TELAT') {
+              entry.terlambat += 1;
+              entry.hadir += 1;
+            } else if (statusUpper === 'SAKIT') {
+              entry.sakit += 1;
+            } else if (statusUpper === 'IZIN') {
+              entry.izin += 1;
+            } else if (statusUpper === 'ALPA') {
+              entry.alpa += 1;
+            }
+          }
+        }
+      } else if (matrix?.summary_per_mapel) {
+        for (const [mId, mSum] of Object.entries(matrix.summary_per_mapel) as Array<[string, any]>) {
+          const entry = mapelMap.get(mId) || {
+            mapel_id: mId,
+            nama_mapel: mSum?.nama_mapel || 'Mata Pelajaran',
+            hadir: 0,
+            terlambat: 0,
+            sakit: 0,
+            izin: 0,
+            alpa: 0,
+            total_sesi: 0,
+          };
+          entry.hadir += Number(mSum?.hadir || 0);
+          entry.alpa += Number(mSum?.alpa || 0);
+          entry.total_sesi += Number(mSum?.total_sesi || 0);
+          mapelMap.set(mId, entry);
+        }
+      }
+
+      const monthTotalHari = hadir + terlambat + sakit + izin + alpa + dispen;
+      const monthPct =
+        res.persentase_kehadiran !== undefined && res.persentase_kehadiran !== null
+          ? Number(res.persentase_kehadiran)
+          : monthTotalHari > 0
+          ? Math.round(((hadir + terlambat + dispen) / monthTotalHari) * 1000) / 10
+          : null;
+
+      return {
+        bulan: target.bulan,
+        label: target.label,
+        is_future: false,
+        hadir,
+        terlambat,
+        sakit,
+        izin,
+        alpa,
+        dispen,
+        gerbang_hadir: monthGerbangHadir,
+        pembiasaan_hadir: monthPembiasaanHadir,
+        kbm_hadir: monthKbmHadir,
+        kbm_total: monthKbmTotal,
+        kbm_persentase: monthKbmTotal > 0 ? Math.round((monthKbmHadir / monthKbmTotal) * 100) : null,
+        persentase_kehadiran: monthPct,
+      };
+    });
+
+    const totalHariTercatat =
+      statistik.HADIR +
+      statistik.TERLAMBAT +
+      statistik.SAKIT +
+      statistik.IZIN +
+      statistik.ALPA +
+      statistik.DISPEN;
+
+    const persentaseKehadiran =
+      totalHariTercatat > 0
+        ? Math.round(
+            ((statistik.HADIR + statistik.TERLAMBAT + statistik.DISPEN) / totalHariTercatat) * 1000
+          ) / 10
+        : null;
+
+    const mapelAkumulasi = Array.from(mapelMap.values())
+      .sort((a, b) => a.nama_mapel.localeCompare(b.nama_mapel, 'id'))
+      .map((m) => ({
+        ...m,
+        persentase: m.total_sesi > 0 ? Math.round((m.hadir / m.total_sesi) * 100) : 100,
+      }));
+
+    return {
+      nama_siswa: siswa.nama_siswa,
+      semester: {
+        id: selectedSemester?.id || '',
+        nama_semester: selectedSemester?.nama_semester || (isGenap ? 'Genap' : 'Ganjil'),
+        tahun_pelajaran: selectedSemester?.TahunPelajaran?.tahun || `${startYear}/${endYear}`,
+        is_active: Boolean(selectedSemester?.is_active),
+        range_label: `${monthTargets[0].label} – ${monthTargets[monthTargets.length - 1].label}`,
+      },
+      available_semesters: allSemesters.slice(0, 6).map((s) => ({
+        id: s.id,
+        nama_semester: s.nama_semester,
+        tahun_pelajaran: s.TahunPelajaran?.tahun || '',
+        is_active: s.is_active,
+        label: `${s.nama_semester}${s.TahunPelajaran?.tahun ? ` • ${s.TahunPelajaran.tahun}` : ''}${s.is_active ? ' (Aktif)' : ''}`,
+      })),
+      statistik: {
+        ...statistik,
+        total_hari_tercatat: totalHariTercatat,
+        persentase_kehadiran: persentaseKehadiran,
+      },
+      channel_summary: {
+        gerbang: { total_hadir: gerbangHadirTotal, total_terlambat: gerbangTerlambatTotal },
+        pembiasaan: {
+          total_hadir: pembiasaanHadirTotal,
+          total_alpa: pembiasaanAlpaTotal,
+          total_sesi: pembiasaanTotalSesi,
+        },
+        kbm: {
+          hadir_sesi: kbmHadirTotal,
+          total_sesi: kbmTotalSesi,
+          persentase: kbmTotalSesi > 0 ? Math.round((kbmHadirTotal / kbmTotalSesi) * 100) : 100,
+        },
+        pkl: { is_active: pklIsActive, total_hadir: pklHadirTotal },
+      },
+      bulanan,
+      mapel_akumulasi: mapelAkumulasi,
+    };
+  }
+
+  /**
    * Get Daily Tracking for Parent App
    * Wrapper around rekapService.getTrackingHarianSiswa
    */

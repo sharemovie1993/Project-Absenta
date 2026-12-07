@@ -59,6 +59,13 @@ export async function parentAppRoutes(fastify: any) {
     handler: parentAppController.getMonthlyRecap.bind(parentAppController)
   });
 
+  // Student Semester Accumulated Recap
+  fastify.get('/siswa/:id/rekap-semester', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: parentAppController.getSemesterRecap.bind(parentAppController)
+  });
+
   // Student Daily Tracking
   fastify.get('/siswa/:id/tracking-harian', {
     config: { skipAuth: true },

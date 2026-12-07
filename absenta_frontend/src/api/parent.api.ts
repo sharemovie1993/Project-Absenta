@@ -104,6 +104,74 @@ export interface MonthlyRecapResponse {
   mapel_matrix?: any;
 }
 
+export interface SemesterRecapMonthItem {
+  bulan: string;
+  label: string;
+  is_future: boolean;
+  hadir: number;
+  terlambat: number;
+  sakit: number;
+  izin: number;
+  alpa: number;
+  dispen: number;
+  gerbang_hadir: number;
+  pembiasaan_hadir: number;
+  kbm_hadir: number;
+  kbm_total: number;
+  kbm_persentase: number | null;
+  persentase_kehadiran: number | null;
+}
+
+export interface SemesterRecapMapelItem {
+  mapel_id: string;
+  nama_mapel: string;
+  hadir: number;
+  terlambat: number;
+  sakit: number;
+  izin: number;
+  alpa: number;
+  total_sesi: number;
+  persentase: number;
+}
+
+export interface SemesterRecapOption {
+  id: string;
+  nama_semester: string;
+  tahun_pelajaran: string;
+  is_active: boolean;
+  label: string;
+}
+
+export interface SemesterRecapResponse {
+  nama_siswa: string;
+  semester: {
+    id: string;
+    nama_semester: string;
+    tahun_pelajaran: string;
+    is_active: boolean;
+    range_label: string;
+  };
+  available_semesters: SemesterRecapOption[];
+  statistik: {
+    HADIR: number;
+    TERLAMBAT: number;
+    SAKIT: number;
+    IZIN: number;
+    ALPA: number;
+    DISPEN: number;
+    total_hari_tercatat: number;
+    persentase_kehadiran: number | null;
+  };
+  channel_summary: {
+    gerbang: { total_hadir: number; total_terlambat: number };
+    pembiasaan: { total_hadir: number; total_alpa: number; total_sesi: number };
+    kbm: { hadir_sesi: number; total_sesi: number; persentase: number };
+    pkl: { is_active: boolean; total_hadir: number };
+  };
+  bulanan: SemesterRecapMonthItem[];
+  mapel_akumulasi: SemesterRecapMapelItem[];
+}
+
 export interface TrackingHarianResponse {
   nama: string;
   tanggal: string;
@@ -182,6 +250,17 @@ export const getStudentMonthlyRecap = async (siswaId: string, bulan: string) => 
   const { data } = await parentAxiosInstance.get<ApiResponse<MonthlyRecapResponse>>(`/parent-app/siswa/${siswaId}/rekap-bulanan`, {
     params: { bulan }
   });
+  return data.data;
+};
+
+export const getStudentSemesterRecap = async (
+  siswaId: string,
+  params?: { semester_id?: string; bulan?: string }
+) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<SemesterRecapResponse>>(
+    `/parent-app/siswa/${siswaId}/rekap-semester`,
+    { params }
+  );
   return data.data;
 };
 
