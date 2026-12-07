@@ -303,39 +303,39 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
     return (
       <Card
         key={slot.roleType}
-        className={`flex flex-col justify-between rounded-2xl border ${slot.borderClass} overflow-hidden shadow-2xs`}
+        className={`flex flex-col justify-between rounded-xl border ${slot.borderClass} overflow-hidden shadow-2xs`}
       >
         <div>
-          <div className={`p-3 border-b ${slot.borderClass} ${slot.headerBgClass}`}>
-            <div className="flex items-center justify-between gap-2">
+          <div className={`px-2.5 py-1.5 border-b ${slot.borderClass} ${slot.headerBgClass}`}>
+            <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Icon className="w-4 h-4 shrink-0" />
-                <h6 className="text-xs font-extrabold truncate">{slot.title}</h6>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <h6 className="text-[11.5px] font-extrabold truncate">{slot.title}</h6>
               </div>
-              <Badge className={`${slot.badgeClass} text-[10px] shrink-0`}>{members.length}</Badge>
+              <Badge className={`${slot.badgeClass} text-[10px] px-1.5 py-0 shrink-0`}>{members.length}</Badge>
             </div>
-            <p className="text-[10.5px] opacity-80 mt-0.5 line-clamp-1">{slot.subtitle}</p>
+            <p className="text-[10px] opacity-80 mt-0.2 line-clamp-1">{slot.subtitle}</p>
           </div>
 
-          <div className={`p-2.5 space-y-1.5 ${compact ? 'min-h-[82px]' : 'min-h-[68px]'}`}>
+          <div className={`p-2 space-y-1 ${compact ? 'min-h-[44px]' : 'min-h-[44px]'}`}>
             {members.length === 0 ? (
-              <div className="h-14 flex items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-400 italic text-center px-2">
+              <div className="h-9 flex items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-[10.5px] text-slate-400 italic text-center px-2">
                 (Belum Ditentukan)
               </div>
             ) : (
               members.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 text-xs"
+                  className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 text-[11px]"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="font-bold text-slate-800 dark:text-slate-100 truncate">{m.nama}</p>
                       <span
-                        className="inline-flex items-center gap-0.5 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0"
+                        className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0"
                         title="Terhubung ke akses Dashboard Ekologi"
                       >
-                        <ShieldCheck className="w-3 h-3" /> Aktif
+                        <ShieldCheck className="w-2.5 h-2.5" /> Aktif
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-500 truncate">
@@ -347,10 +347,10 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
                       type="button"
                       onClick={() => removeMut.mutate(m.id)}
                       disabled={removeMut.isPending}
-                      className="p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer shrink-0"
+                      className="p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer shrink-0"
                       title="Kosongkan dari slot ini"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3 h-3" />
                     </button>
                   )}
                 </div>
@@ -360,15 +360,15 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
         </div>
 
         {canManageKepanitiaan && (
-          <div className="p-2.5 pt-0">
+          <div className="px-2 pb-2 pt-0">
             <Button
               type="button"
               size="sm"
               variant="outline"
               onClick={() => openPicker(slot)}
-              className="w-full h-8 text-[11px] font-bold border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer"
+              className="w-full h-7 text-[10.5px] font-bold rounded-lg border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5 mr-1" />
+              <Plus className="w-3 h-3 mr-1" />
               {members.length > 0 ? 'Tambah / Ganti Guru' : 'Pilih Guru'}
             </Button>
           </div>
@@ -378,106 +378,103 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
   };
 
   return (
-    <div className="space-y-4">
-      {/* 1. Banner Status Formasi Kepanitiaan & Sinkronisasi Dashboard Ekologi */}
-      <div className="p-4 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-slate-900 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-              <Network className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Bagan Struktur Organisasi Kepanitiaan Ekologi &amp; Adiwiyata
-              </h4>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                Slot struktur tim GPBLHS sudah disiapkan. Setiap guru yang ditempatkan di slot di bawah ini otomatis tercatat di <strong>Struktur Organisasi</strong> dan memperoleh tab <strong>Dashboard Ekologi</strong>.
-              </p>
-            </div>
+    <div className="space-y-3">
+      {/* 1. Status Strip Ringkas Formasi Kepanitiaan & Sinkronisasi Dashboard Ekologi */}
+      <div className="px-3 py-2 rounded-xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/25 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+            <Network className="w-3.5 h-3.5" />
           </div>
-
-          <div className="flex items-center gap-2">
-            <Badge className="bg-emerald-600 text-white text-xs px-3 py-1">
-              {filledCoreSlotsCount} / {CORE_FORMASI_SLOTS.length} Slot Terisi ({formasiPct}%)
-            </Badge>
-            <Badge variant="outline" className="text-xs border-emerald-300 text-emerald-700 dark:text-emerald-300">
-              {panitia.length} Pengurus Aktif
-            </Badge>
+          <div className="min-w-0">
+            <h4 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+              Struktur Kepanitiaan Ekologi &amp; Adiwiyata
+            </h4>
+            <p className="text-[10.5px] text-slate-600 dark:text-slate-300 truncate">
+              Guru di slot ini otomatis tercatat di Struktur Organisasi &amp; mendapat tab Dashboard Ekologi.
+            </p>
           </div>
         </div>
 
-        <div className="w-full h-2 rounded-full bg-white/80 dark:bg-slate-800 overflow-hidden border border-emerald-200/60 dark:border-emerald-900/40">
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${formasiPct}%` }}
-          />
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden sm:block w-20 h-1.5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-emerald-200/70 dark:border-emerald-900/50">
+            <div
+              className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${formasiPct}%` }}
+            />
+          </div>
+          <Badge className="bg-emerald-600 text-white text-[10.5px] px-2 py-0.5">
+            {filledCoreSlotsCount}/{CORE_FORMASI_SLOTS.length} Slot ({formasiPct}%)
+          </Badge>
+          <Badge variant="outline" className="text-[10.5px] px-2 py-0.5 border-emerald-300 text-emerald-700 dark:text-emerald-300">
+            {panitia.length} Pengurus
+          </Badge>
         </div>
       </div>
 
       {/* 2. Bagan Hierarki Slot-Based Kepanitiaan */}
       {isLoading ? (
-        <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
-          <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+        <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
           <span>Memuat Bagan Struktur Kepanitiaan...</span>
         </div>
       ) : (
         <div className="flex flex-col items-center space-y-0">
           {/* LEVEL 1: EX-OFFICIO PIMPINAN SEKOLAH */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Card className="p-3.5 rounded-2xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 text-center">
-              <span className="text-[10px] font-extrabold uppercase text-indigo-700 dark:text-indigo-300 block">
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <Card className="px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 text-center">
+              <span className="text-[9.5px] font-extrabold uppercase text-indigo-700 dark:text-indigo-300 block">
                 Penanggung Jawab (Ex-Officio)
               </span>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
                 {exOfficio?.penanggung_jawab?.nama || '(Kepala Sekolah)'}
               </p>
-              <p className="text-[11px] text-slate-500">Kepala Sekolah</p>
+              <p className="text-[10.5px] text-slate-500">Kepala Sekolah</p>
             </Card>
 
-            <Card className="p-3.5 rounded-2xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 text-center">
-              <span className="text-[10px] font-extrabold uppercase text-amber-700 dark:text-amber-300 block">
+            <Card className="px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 text-center">
+              <span className="text-[9.5px] font-extrabold uppercase text-amber-700 dark:text-amber-300 block">
                 Pengarah Program (Ex-Officio)
               </span>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
                 {exOfficio?.pengarah?.nama || '(Waka Kesiswaan)'}
               </p>
-              <p className="text-[11px] text-slate-500">Waka Bidang Kesiswaan</p>
+              <p className="text-[10.5px] text-slate-500">Waka Bidang Kesiswaan</p>
             </Card>
 
-            <Card className="p-3.5 rounded-2xl border border-teal-200 dark:border-teal-900/50 bg-teal-50/40 dark:bg-teal-950/20 text-center">
-              <span className="text-[10px] font-extrabold uppercase text-teal-700 dark:text-teal-300 inline-flex items-center gap-1">
+            <Card className="px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-900/50 bg-teal-50/40 dark:bg-teal-950/20 text-center">
+              <span className="text-[9.5px] font-extrabold uppercase text-teal-700 dark:text-teal-300 inline-flex items-center gap-1">
                 <Building2 className="w-3 h-3" /> Mitra Zona &amp; Sanitasi
               </span>
-              <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-0.5">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
                 {exOfficio?.mitra_sarpras?.nama || '(Waka Sarpras)'}
               </p>
-              <p className="text-[11px] text-slate-500">Waka Sarana &amp; Prasarana</p>
+              <p className="text-[10.5px] text-slate-500">Waka Sarana &amp; Prasarana</p>
             </Card>
           </div>
 
-          <div className="w-0.5 h-6 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
 
           {/* LEVEL 2: SLOT KOORDINATOR UTAMA EKOLOGI */}
           <div className="w-full max-w-md">{renderSlotCard(KOORDINATOR_SLOT)}</div>
 
-          <div className="w-0.5 h-6 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
           <div className="hidden md:block w-2/3 h-0.5 bg-emerald-200 dark:bg-emerald-900" />
 
           {/* LEVEL 3: 3 SLOT PENGURUS INTI (WAKIL, SEKRETARIS, BENDAHARA BANK SAMPAH) */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1.5">
             {PENGURUS_INTI_SLOTS.map((slot) => renderSlotCard(slot, true))}
           </div>
 
-          <div className="w-0.5 h-6 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
           <div className="hidden lg:block w-4/5 h-0.5 bg-emerald-200 dark:bg-emerald-900" />
 
           {/* LEVEL 4: 5 SLOT KOORDINATOR POKJA PRLH */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 pt-2">
+          <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 pt-1.5">
             {POKJA_SLOTS.map((slot) => renderSlotCard(slot, true))}
           </div>
 
           {/* LEVEL 5: SLOT PEMBINA LAPANGAN / ANGGOTA TIM TAMBAHAN */}
-          <div className="w-full pt-4">{renderSlotCard(ANGGOTA_TIM_SLOT)}</div>
+          <div className="w-full pt-2.5">{renderSlotCard(ANGGOTA_TIM_SLOT)}</div>
         </div>
       )}
 

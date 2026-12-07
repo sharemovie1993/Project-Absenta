@@ -105,9 +105,9 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
   const totalKg = logs.reduce((s, l) => s + Number(l.berat_kg || 0), 0);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {canManageSampah && (
-        <Card className="lg:col-span-5 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center gap-2">
           <Recycle className="w-4 h-4 text-teal-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -237,7 +237,7 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
       </Card>
       )}
 
-      <Card className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
+      <Card className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -263,32 +263,32 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase text-slate-500">
                 <tr>
-                  <th className="py-2 px-2">Tanggal</th>
-                  <th className="py-2 px-2">Penyetor / Kelas</th>
-                  <th className="py-2 px-2">Jenis &amp; 3R</th>
-                  <th className="py-2 px-2 text-right">Berat</th>
-                  <th className="py-2 px-2 text-right">Poin</th>
-                  {canManageSampah && <th className="py-2 px-2 text-center">Aksi</th>}
+                  <th className="py-1.5 px-2">Tanggal</th>
+                  <th className="py-1.5 px-2">Penyetor / Kelas</th>
+                  <th className="py-1.5 px-2">Jenis &amp; 3R</th>
+                  <th className="py-1.5 px-2 text-right">Berat</th>
+                  <th className="py-1.5 px-2 text-right">Poin</th>
+                  {canManageSampah && <th className="py-1.5 px-2 text-center">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {logs.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2 px-2 font-mono text-[11px] whitespace-nowrap">{String(row.tanggal).slice(0, 10)}</td>
-                    <td className="py-2 px-2">
+                    <td className="py-1.5 px-2 font-mono text-[11px] whitespace-nowrap">{String(row.tanggal).slice(0, 10)}</td>
+                    <td className="py-1.5 px-2">
                       <div className="font-bold text-slate-800 dark:text-slate-100">
                         {row.Siswa?.nama_siswa || `Kolektif ${row.Kelas?.nama_kelas || ''}`}
                       </div>
                       <div className="text-[10px] text-slate-400">{row.Kelas?.nama_kelas || '-'}</div>
                     </td>
-                    <td className="py-2 px-2">
+                    <td className="py-1.5 px-2">
                       <div className="font-semibold">{EKOLOGI_SAMPAH_LABELS[row.jenis_sampah] || row.jenis_sampah}</div>
                       <div className="text-[10px] text-teal-600 font-bold">{row.metode_3r}</div>
                     </td>
-                    <td className="py-2 px-2 text-right font-mono font-bold">{row.berat_kg} kg</td>
-                    <td className="py-2 px-2 text-right font-mono font-bold text-emerald-600">+{row.poin_ekologi}</td>
+                    <td className="py-1.5 px-2 text-right font-mono font-bold">{row.berat_kg} kg</td>
+                    <td className="py-1.5 px-2 text-right font-mono font-bold text-emerald-600">+{row.poin_ekologi}</td>
                     {canManageSampah && (
-                      <td className="py-2 px-2 text-center">
+                      <td className="py-1.5 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => deleteMut.mutate(row.id)}

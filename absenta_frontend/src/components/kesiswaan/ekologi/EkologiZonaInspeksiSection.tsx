@@ -170,10 +170,10 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
   const showLeftColumn = canInputInspeksi || canManageMasterZona;
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {/* Kiri: Form Inspeksi Cepat 4 Indikator PRLH & Master Zona */}
       {showLeftColumn && (
-        <Card className="lg:col-span-5 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           {canInputInspeksi && (
             <>
               <div className="flex items-center justify-between">
@@ -437,7 +437,7 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
       )}
 
       {/* Kanan: Riwayat Inspeksi Zona */}
-      <Card className={`${showLeftColumn ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
+      <Card className={`${showLeftColumn ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
             Riwayat Inspeksi Kebersihan, Sanitasi, Air &amp; Energi ({inspeksiRows.length})
@@ -460,30 +460,30 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase text-slate-500">
                 <tr>
-                  <th className="py-2 px-2">Tanggal</th>
-                  <th className="py-2 px-2">Zona</th>
-                  <th className="py-2 px-1 text-center">Keb</th>
-                  <th className="py-2 px-1 text-center">San</th>
-                  <th className="py-2 px-1 text-center">Air</th>
-                  <th className="py-2 px-1 text-center">Ene</th>
-                  <th className="py-2 px-2 text-right">Total</th>
+                  <th className="py-1.5 px-2">Tanggal</th>
+                  <th className="py-1.5 px-2">Zona</th>
+                  <th className="py-1.5 px-1 text-center">Keb</th>
+                  <th className="py-1.5 px-1 text-center">San</th>
+                  <th className="py-1.5 px-1 text-center">Air</th>
+                  <th className="py-1.5 px-1 text-center">Ene</th>
+                  <th className="py-1.5 px-2 text-right">Total</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {inspeksiRows.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2 px-2 font-mono text-[11px] whitespace-nowrap">
+                    <td className="py-1.5 px-2 font-mono text-[11px] whitespace-nowrap">
                       {String(row.tanggal).slice(0, 10)}
                     </td>
-                    <td className="py-2 px-2">
+                    <td className="py-1.5 px-2">
                       <div className="font-bold text-slate-800 dark:text-slate-100">{row.Zona?.nama_zona || '-'}</div>
                       {row.catatan && <div className="text-[10px] text-slate-400 truncate max-w-[200px]">{row.catatan}</div>}
                     </td>
-                    <td className="py-2 px-1 text-center font-mono">{row.skor_kebersihan}</td>
-                    <td className="py-2 px-1 text-center font-mono">{row.skor_sanitasi}</td>
-                    <td className="py-2 px-1 text-center font-mono">{row.skor_air}</td>
-                    <td className="py-2 px-1 text-center font-mono">{row.skor_energi}</td>
-                    <td className="py-2 px-2 text-right font-black text-emerald-600">{row.skor_total}</td>
+                    <td className="py-1.5 px-1 text-center font-mono">{row.skor_kebersihan}</td>
+                    <td className="py-1.5 px-1 text-center font-mono">{row.skor_sanitasi}</td>
+                    <td className="py-1.5 px-1 text-center font-mono">{row.skor_air}</td>
+                    <td className="py-1.5 px-1 text-center font-mono">{row.skor_energi}</td>
+                    <td className="py-1.5 px-2 text-right font-black text-emerald-600">{row.skor_total}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Award,
@@ -67,9 +67,17 @@ export interface UniversalEkologiViewProps {
   // 2. Role & Display Modifiers (Standard Universal Role-Ready View)
   roleMode?: EkologiRoleMode;
   defaultSubTab?: EkologiSubTabId;
+  controlledSubTab?: EkologiSubTabId;
+  onSelectSubTab?: (tabId: EkologiSubTabId) => void;
   isModal?: boolean;
   hideLayout?: boolean;
+  hideHeader?: boolean;
+  hideFilterToolbar?: boolean;
+  hideSubTabs?: boolean;
   readOnly?: boolean;
+  externalKelasOptions?: Array<{ value: string; label: string }>;
+  externalPrintOpen?: boolean;
+  onExternalPrintClose?: () => void;
 
   // 3. Callbacks
   onClose?: () => void;
@@ -81,6 +89,35 @@ export interface UniversalEkologiViewProps {
 }
 
 export type EkologiMonitoringViewProps = UniversalEkologiViewProps;
+
+export async function exportEkologiRekapRows(rows: EkologiRekapRow[], kelasLabel?: string): Promise<void> {
+  if (rows.length === 0) {
+    toast.error('Pilih kelas pada filter terlebih dahulu untuk mengekspor Rekap Excel.');
+    return;
+  }
+  try {
+    const { exportDataToExcel } = await import('@/utils/export.utils');
+    exportDataToExcel<EkologiRekapRow>(
+      rows,
+      [
+        { header: 'NIS', accessor: (r) => r.nis, width: 14 },
+        { header: 'Nama Siswa', accessor: (r) => r.nama_siswa, width: 28 },
+        { header: 'Aksi Sah', accessor: (r) => r.total_aksi_verified, width: 12 },
+        { header: 'Sampah (kg)', accessor: (r) => r.total_sampah_kg, width: 14 },
+        { header: 'Rata Skor Zona', accessor: (r) => r.rata_skor_zona, width: 15 },
+        { header: 'Skor Tanaman', accessor: (r) => r.skor_tanaman, width: 14 },
+        { header: 'Skor Akhir', accessor: (r) => r.skor_akhir, width: 12 },
+        { header: 'Predikat', accessor: (r) => r.predikat, width: 10 },
+        { header: 'Narasi Rapor Kokurikuler', accessor: (r) => r.deskripsi_rapor, width: 55 },
+      ],
+      `Rekap_Ekologi_${(kelasLabel || 'Kelas').replace(/[^a-zA-Z0-9]/g, '_')}`,
+      `REKAPITULASI EKOLOGI & ADIWIYATA — ${kelasLabel || 'KELAS'}`
+    );
+    toast.success('File Excel Rekap Ekologi berhasil diunduh.');
+  } catch (err: any) {
+    toast.error(err?.message || 'Gagal mengekspor Excel.');
+  }
+}
 
 const SectionFallback: React.FC = () => (
   <div className="py-12 rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 text-center text-xs text-slate-400 animate-pulse">
@@ -128,18 +165,26 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
   semesterId,
   roleMode = 'koordinator',
   defaultSubTab,
+  controlledSubTab,
+  onSelectSubTab,
   isModal = false,
   hideLayout = false,
+  hideHeader = false,
+  hideFilterToolbar = false,
+  hideSubTabs = false,
   readOnly = false,
+  externalKelasOptions,
+  externalPrintOpen,
+  onExternalPrintClose,
   onClose,
   isEmbedded = false,
   lockedKelasId,
   lockedKelasName,
 }) => {
-  const effectiveLockedKelasId = kelasId || lockedKelasId;
+  const effectiveLockedKelasId = hideFilterToolbar ? lockedKelasId : (kelasId || lockedKelasId);
   const effectiveLockedKelasName = kelasNama || lockedKelasName;
   const effectiveReadOnly = readOnly || roleMode === 'kepsek' || roleMode === 'kurikulum';
-  const isCompactLayout = hideLayout || isEmbedded;
+  const isCompactLayout = hideLayout || isEmbedded || hideHeader;
 
   const perms = useMemo(
     () => resolveEkologiPermissions(roleMode, effectiveReadOnly),
@@ -152,25 +197,45 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
   );
 
   const initialTab: EkologiSubTabId =
-    defaultSubTab && visibleSubTabIds.includes(defaultSubTab) ? defaultSubTab : visibleSubTabIds[0];
+    controlledSubTab && visibleSubTabIds.includes(controlledSubTab)
+      ? controlledSubTab
+      : defaultSubTab && visibleSubTabIds.includes(defaultSubTab)
+      ? defaultSubTab
+      : visibleSubTabIds[0];
 
-  const [activeSubTab, setActiveSubTab] = useState<EkologiSubTabId>(initialTab);
+  const [internalSubTab, setInternalSubTab] = useState<EkologiSubTabId>(initialTab);
+  const activeSubTab: EkologiSubTabId =
+    controlledSubTab && visibleSubTabIds.includes(controlledSubTab) ? controlledSubTab : internalSubTab;
+
   const [visitedSubTabs, setVisitedSubTabs] = useState<Set<EkologiSubTabId>>(
     () => new Set([initialTab])
   );
   const [isPrintOpen, setIsPrintOpen] = useState(false);
 
-  const handleSelectSubTab = useCallback((tabId: EkologiSubTabId) => {
-    setActiveSubTab(tabId);
-    setVisitedSubTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
-  }, []);
+  useEffect(() => {
+    if (controlledSubTab && visibleSubTabIds.includes(controlledSubTab)) {
+      setVisitedSubTabs((prev) => (prev.has(controlledSubTab) ? prev : new Set(prev).add(controlledSubTab)));
+    }
+  }, [controlledSubTab, visibleSubTabIds]);
+
+  const handleSelectSubTab = useCallback(
+    (tabId: EkologiSubTabId) => {
+      if (onSelectSubTab) {
+        onSelectSubTab(tabId);
+      } else {
+        setInternalSubTab(tabId);
+      }
+      setVisitedSubTabs((prev) => (prev.has(tabId) ? prev : new Set(prev).add(tabId)));
+    },
+    [onSelectSubTab]
+  );
 
   const isReadOnlyKelas = Boolean(effectiveLockedKelasId);
 
   const filter = useAcademicFilter({
-    enableTp: !tahunPelajaranId,
-    enableSemester: !semesterId,
-    enableKelas: !isReadOnlyKelas,
+    enableTp: !hideFilterToolbar && !tahunPelajaranId,
+    enableSemester: !hideFilterToolbar && !semesterId,
+    enableKelas: !hideFilterToolbar && !isReadOnlyKelas,
     initialTpId: tahunPelajaranId || '',
     initialSemesterId: semesterId || '',
     initialKelasId: effectiveLockedKelasId || '',
@@ -178,9 +243,10 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
     allowAllKelas: !isReadOnlyKelas,
   });
 
+  const resolvedKelasOptions = externalKelasOptions ?? filter.kelasOptions;
   const effectiveTpId = tahunPelajaranId || filter.values.tahunPelajaranId || undefined;
   const effectiveSemesterId = semesterId || filter.values.semesterId || undefined;
-  const effectiveKelasId = effectiveLockedKelasId || filter.values.kelasId || undefined;
+  const effectiveKelasId = kelasId || lockedKelasId || filter.values.kelasId || undefined;
   const effectiveKelasLabel =
     effectiveLockedKelasName || filter.selectedKelasLabel || (jurusanNama ? `Jurusan ${jurusanNama}` : '');
 
@@ -207,33 +273,11 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
   });
 
   const handleExportExcel = async () => {
-    const rows = rekapData?.rows || [];
-    if (!effectiveKelasId || rows.length === 0) {
+    if (!effectiveKelasId) {
       toast.error('Pilih kelas pada filter terlebih dahulu untuk mengekspor Rekap Excel.');
       return;
     }
-    try {
-      const { exportDataToExcel } = await import('@/utils/export.utils');
-      exportDataToExcel<EkologiRekapRow>(
-        rows,
-        [
-          { header: 'NIS', accessor: (r) => r.nis, width: 14 },
-          { header: 'Nama Siswa', accessor: (r) => r.nama_siswa, width: 28 },
-          { header: 'Aksi Sah', accessor: (r) => r.total_aksi_verified, width: 12 },
-          { header: 'Sampah (kg)', accessor: (r) => r.total_sampah_kg, width: 14 },
-          { header: 'Rata Skor Zona', accessor: (r) => r.rata_skor_zona, width: 15 },
-          { header: 'Skor Tanaman', accessor: (r) => r.skor_tanaman, width: 14 },
-          { header: 'Skor Akhir', accessor: (r) => r.skor_akhir, width: 12 },
-          { header: 'Predikat', accessor: (r) => r.predikat, width: 10 },
-          { header: 'Narasi Rapor Kokurikuler', accessor: (r) => r.deskripsi_rapor, width: 55 },
-        ],
-        `Rekap_Ekologi_${(effectiveKelasLabel || 'Kelas').replace(/[^a-zA-Z0-9]/g, '_')}`,
-        `REKAPITULASI EKOLOGI & ADIWIYATA — ${effectiveKelasLabel || 'KELAS'}`
-      );
-      toast.success('File Excel Rekap Ekologi berhasil diunduh.');
-    } catch (err: any) {
-      toast.error(err?.message || 'Gagal mengekspor Excel.');
-    }
+    await exportEkologiRekapRows(rekapData?.rows || [], effectiveKelasLabel);
   };
 
   const allSubTabs: Array<{ id: EkologiSubTabId; label: string; icon: React.FC<{ className?: string }> }> = useMemo(
@@ -265,103 +309,117 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
     ? `Ekologi & Adiwiyata — ${jurusanNama}`
     : 'Gerakan Peduli & Berbudaya Lingkungan Hidup di Sekolah (GPBLHS)';
 
-  const showFilterToolbar = !tahunPelajaranId || !semesterId || !isReadOnlyKelas;
+  const showFilterToolbar = !hideFilterToolbar && (!tahunPelajaranId || !semesterId || !isReadOnlyKelas);
+  const isHeadlessShell = hideHeader && !showFilterToolbar && (hideSubTabs || subTabs.length <= 1);
+  const isPrintModalOpen = Boolean(externalPrintOpen || isPrintOpen);
+  const handleClosePrintModal = () => {
+    setIsPrintOpen(false);
+    onExternalPrintClose?.();
+  };
 
   return (
-    <div className={cn('space-y-4', isModal && 'p-1 sm:p-2', isCompactLayout && 'space-y-3.5')}>
-      {/* Header Banner (Tampil penuh saat standalone/modal, ringkas saat embedded tab) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-emerald-50 via-teal-50 to-white dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-slate-900 p-4 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/50">
-        <div className="flex items-start gap-3">
-          {!isCompactLayout && (
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Leaf className="w-5 h-5" />
-            </div>
-          )}
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-                {headerTitle}
-              </h3>
-              <Badge className="bg-emerald-600 text-white text-[10px]">{roleMeta.badge}</Badge>
-              {effectiveReadOnly && (
-                <Badge variant="outline" className="text-[10px] border-emerald-300 text-emerald-700 dark:text-emerald-300">
-                  <Eye className="w-3 h-3 mr-1" /> Mode Pantau
-                </Badge>
+    <div className={cn(isHeadlessShell ? 'space-y-0' : 'space-y-3', isModal && 'p-1 sm:p-1.5')}>
+      {/* Compact Header Bar (Disembunyikan saat dijalankan dari Sidebar EkologiDashboard) */}
+      {!hideHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-emerald-50/90 via-teal-50/60 to-white dark:from-emerald-950/35 dark:via-teal-950/25 dark:to-slate-900 px-3 py-2 rounded-xl border border-emerald-200/70 dark:border-emerald-900/50">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {!isCompactLayout && (
+              <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <Leaf className="w-4 h-4" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                  {headerTitle}
+                </h3>
+                <Badge className="bg-emerald-600 text-white text-[10px] px-2 py-0.2">{roleMeta.badge}</Badge>
+                {effectiveReadOnly && (
+                  <Badge variant="outline" className="text-[10px] px-1.5 py-0.2 border-emerald-300 text-emerald-700 dark:text-emerald-300">
+                    <Eye className="w-2.5 h-2.5 mr-1" /> Mode Pantau
+                  </Badge>
+                )}
+                {overview && overview.kpi.total_aksi_pending > 0 && visibleSubTabIds.includes('kader_aksi') && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSubTab('kader_aksi')}
+                    className="px-2 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 text-[10px] font-bold cursor-pointer hover:bg-amber-200"
+                  >
+                    {overview.kpi.total_aksi_pending} Aksi Menunggu
+                  </button>
+                )}
+              </div>
+              {!isCompactLayout && (
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">{roleMeta.subtitle}</p>
               )}
-              {overview && overview.kpi.total_aksi_pending > 0 && visibleSubTabIds.includes('kader_aksi') && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectSubTab('kader_aksi')}
-                  className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 text-[10.5px] font-bold cursor-pointer hover:bg-amber-200"
-                >
-                  {overview.kpi.total_aksi_pending} Aksi Menunggu
-                </button>
-              )}
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">{roleMeta.subtitle}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleExportExcel}
+              className="h-7 px-2.5 text-[11px] rounded-lg border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3 h-3 mr-1" />
+              Excel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setIsPrintOpen(true)}
+              className="h-7 px-2.5 text-[11px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+            >
+              <Printer className="w-3 h-3 mr-1" />
+              Portofolio PDF
+            </Button>
+            {isModal && onClose && (
+              <Button size="sm" variant="ghost" onClick={onClose} className="h-7 px-2 text-[11px]">
+                <X className="w-3.5 h-3.5 mr-0.5" /> Tutup
+              </Button>
+            )}
           </div>
         </div>
+      )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handleExportExcel}
-            className="border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" />
-            Ekspor Excel
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => setIsPrintOpen(true)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white"
-          >
-            <Printer className="w-3.5 h-3.5 mr-1.5" />
-            Cetak Portofolio PDF
-          </Button>
-          {isModal && onClose && (
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              <X className="w-4 h-4 mr-1" /> Tutup
-            </Button>
-          )}
+      {/* Unified Academic Filter Toolbar (Compact Variant) */}
+      {showFilterToolbar && <AcademicFilterToolbar {...filter.toolbarProps} variant="compact" />}
+
+      {/* Compact Modular Sub-Tab Navigation */}
+      {!hideSubTabs && subTabs.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+          {subTabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleSelectSubTab(tab.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold transition-all cursor-pointer',
+                  isActive
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                )}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {tab.id === 'kader_aksi' && overview && overview.kpi.total_aksi_pending > 0 && (
+                  <span
+                    className={cn(
+                      'ml-0.5 px-1.5 py-0.2 rounded-full text-[10px]',
+                      isActive ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'
+                    )}
+                  >
+                    {overview.kpi.total_aksi_pending}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      </div>
-
-      {/* Unified Academic Filter Toolbar */}
-      {showFilterToolbar && <AcademicFilterToolbar {...filter.toolbarProps} />}
-
-      {/* Modular Sub-Tab Navigation */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
-        {subTabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeSubTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleSelectSubTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                isActive
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-              {tab.id === 'kader_aksi' && overview && overview.kpi.total_aksi_pending > 0 && (
-                <span
-                  className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'
-                  }`}
-                >
-                  {overview.kpi.total_aksi_pending}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+      )}
 
       {/* Keep-Alive Sub-Tab Content Panes (Lazy-Mount + Zero DOM Destruction + Zero Initial Leak) */}
       {visitedSubTabs.has('overview') && (
@@ -382,7 +440,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               semesterId={effectiveSemesterId}
               kelasId={effectiveKelasId}
               jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={filter.kelasOptions}
+              kelasOptions={resolvedKelasOptions}
               isReadOnlyKelas={isReadOnlyKelas}
               canInputInspeksi={perms.canInputInspeksi}
               canManageMasterZona={perms.canManageMasterZona}
@@ -399,7 +457,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               semesterId={effectiveSemesterId}
               kelasId={effectiveKelasId}
               jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={filter.kelasOptions}
+              kelasOptions={resolvedKelasOptions}
               isReadOnlyKelas={isReadOnlyKelas}
               canManageSampah={perms.canManageSampah}
             />
@@ -414,7 +472,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               tahunPelajaranId={effectiveTpId}
               kelasId={effectiveKelasId}
               jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={filter.kelasOptions}
+              kelasOptions={resolvedKelasOptions}
               isReadOnlyKelas={isReadOnlyKelas}
               canManageTanaman={perms.canManageTanaman}
             />
@@ -430,7 +488,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               semesterId={effectiveSemesterId}
               kelasId={effectiveKelasId}
               jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={filter.kelasOptions}
+              kelasOptions={resolvedKelasOptions}
               isReadOnlyKelas={isReadOnlyKelas}
               canManageKader={perms.canManageKader}
               canVerifyAksi={perms.canVerifyAksi}
@@ -464,11 +522,11 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
       )}
 
       {/* Modal Cetak Portofolio Adiwiyata PDF (Lazy Loaded) */}
-      {isPrintOpen && (
+      {isPrintModalOpen && (
         <Suspense fallback={null}>
           <EkologiPortfolioPrintModal
-            isOpen={isPrintOpen}
-            onClose={() => setIsPrintOpen(false)}
+            isOpen={isPrintModalOpen}
+            onClose={handleClosePrintModal}
             tahunPelajaranId={effectiveTpId}
             semesterId={effectiveSemesterId}
             kelasId={effectiveKelasId}

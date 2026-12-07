@@ -92,9 +92,9 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
   });
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {canManageTanaman && (
-        <Card className="lg:col-span-4 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card className="lg:col-span-4 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center gap-2">
           <Sprout className="w-4 h-4 text-lime-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -185,7 +185,7 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
       </Card>
       )}
 
-      <Card className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
+      <Card className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
             Daftar Pohon Asuh &amp; Kebun Sekolah ({tanamans.length} catatan)
@@ -206,26 +206,26 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800 text-[10px] uppercase text-slate-500">
                 <tr>
-                  <th className="py-2 px-2">Nama Tanaman</th>
-                  <th className="py-2 px-2">Zona / Pengasuh</th>
-                  <th className="py-2 px-2 text-center">Jml</th>
-                  <th className="py-2 px-2 text-center">Kondisi</th>
-                  {canManageTanaman && <th className="py-2 px-2 text-center">Aksi</th>}
+                  <th className="py-1.5 px-2">Nama Tanaman</th>
+                  <th className="py-1.5 px-2">Zona / Pengasuh</th>
+                  <th className="py-1.5 px-2 text-center">Jml</th>
+                  <th className="py-1.5 px-2 text-center">Kondisi</th>
+                  {canManageTanaman && <th className="py-1.5 px-2 text-center">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {tanamans.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2 px-2">
+                    <td className="py-1.5 px-2">
                       <div className="font-bold text-slate-800 dark:text-slate-100">{t.nama_tanaman}</div>
                       <div className="text-[10px] text-slate-400">{t.jenis_tanaman}</div>
                     </td>
-                    <td className="py-2 px-2 text-[11px] text-slate-600 dark:text-slate-300">
+                    <td className="py-1.5 px-2 text-[11px] text-slate-600 dark:text-slate-300">
                       {t.Zona?.nama_zona || '-'}
                       {t.Siswa?.nama_siswa && <span className="block text-[10px] text-emerald-600">Siswa: {t.Siswa.nama_siswa}</span>}
                     </td>
-                    <td className="py-2 px-2 text-center font-mono font-bold">{t.jumlah}</td>
-                    <td className="py-2 px-2 text-center">
+                    <td className="py-1.5 px-2 text-center font-mono font-bold">{t.jumlah}</td>
+                    <td className="py-1.5 px-2 text-center">
                       {canManageTanaman ? (
                         <select
                           value={t.kondisi_terakhir}
@@ -243,7 +243,7 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
                       )}
                     </td>
                     {canManageTanaman && (
-                      <td className="py-2 px-2 text-center">
+                      <td className="py-1.5 px-2 text-center">
                         <button
                           type="button"
                           onClick={() => deleteMut.mutate(t.id)}

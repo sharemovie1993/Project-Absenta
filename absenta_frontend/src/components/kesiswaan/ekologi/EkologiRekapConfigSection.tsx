@@ -191,9 +191,9 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* 1. REKAP SEMESTER & INTEGRASI RAPOR KOKURIKULER */}
-      <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -255,15 +255,15 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[10.5px] uppercase text-slate-500">
-                  <th className="py-2 pr-2">Siswa</th>
-                  <th className="py-2 px-2 text-center">Aksi</th>
-                  <th className="py-2 px-2 text-center">Sampah (kg)</th>
-                  <th className="py-2 px-2 text-center">Zona</th>
-                  <th className="py-2 px-2 text-center">Tanaman</th>
-                  <th className="py-2 px-2 text-center">Skor</th>
-                  <th className="py-2 px-2 text-center">Predikat</th>
-                  <th className="py-2 px-2">Narasi Kokurikuler Rapor</th>
-                  <th className="py-2 text-right">Aksi</th>
+                  <th className="py-1.5 pr-2">Siswa</th>
+                  <th className="py-1.5 px-2 text-center">Aksi</th>
+                  <th className="py-1.5 px-2 text-center">Sampah (kg)</th>
+                  <th className="py-1.5 px-2 text-center">Zona</th>
+                  <th className="py-1.5 px-2 text-center">Tanaman</th>
+                  <th className="py-1.5 px-2 text-center">Skor</th>
+                  <th className="py-1.5 px-2 text-center">Predikat</th>
+                  <th className="py-1.5 px-2">Narasi Kokurikuler Rapor</th>
+                  <th className="py-1.5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -271,18 +271,18 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
                   const isEditing = editingSiswaId === r.siswa_id;
                   return (
                     <tr key={r.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 align-top">
-                      <td className="py-2 pr-2 whitespace-nowrap">
+                      <td className="py-1.5 pr-2 whitespace-nowrap">
                         <p className="font-bold text-slate-800 dark:text-slate-100">{r.nama_siswa}</p>
                         <p className="text-[10.5px] font-mono text-slate-500">{r.nis}</p>
                       </td>
-                      <td className="py-2 px-2 text-center font-mono">{r.total_aksi_verified}</td>
-                      <td className="py-2 px-2 text-center font-mono">{r.total_sampah_kg}</td>
-                      <td className="py-2 px-2 text-center font-mono">{r.rata_skor_zona}</td>
-                      <td className="py-2 px-2 text-center font-mono">{r.skor_tanaman}</td>
-                      <td className="py-2 px-2 text-center font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      <td className="py-1.5 px-2 text-center font-mono">{r.total_aksi_verified}</td>
+                      <td className="py-1.5 px-2 text-center font-mono">{r.total_sampah_kg}</td>
+                      <td className="py-1.5 px-2 text-center font-mono">{r.rata_skor_zona}</td>
+                      <td className="py-1.5 px-2 text-center font-mono">{r.skor_tanaman}</td>
+                      <td className="py-1.5 px-2 text-center font-black text-emerald-600 dark:text-emerald-400 font-mono">
                         {r.skor_akhir}
                       </td>
-                      <td className="py-2 px-2 text-center">
+                      <td className="py-1.5 px-2 text-center">
                         {isEditing ? (
                           <select
                             value={editPredikat}
@@ -365,7 +365,7 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
 
       {/* 2. PENGATURAN BOBOT & SK KOORDINATOR (KHUSUS KOORDINATOR & KESISWAAN) */}
       {showConfigPanel && (
-        <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4">
+        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">

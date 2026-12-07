@@ -45,65 +45,65 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
   const maxPrlh = Math.max(1, ...(overview?.breakdown_prlh || []).map((p) => p.jumlah_aksi));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="p-3.5 rounded-2xl border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <Card className="p-3 rounded-xl border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
+            <span className="text-[10.5px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
               Kader Adiwiyata
             </span>
-            <Users className="w-4 h-4 text-emerald-600" />
+            <Users className="w-3.5 h-3.5 text-emerald-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{kpi.total_kader}</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-black text-slate-900 dark:text-white">{kpi.total_kader}</span>
             <Badge className="bg-emerald-600 text-white text-[10px]">{kpi.rasio_kader_persen}% siswa</Badge>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">Dari {kpi.total_siswa_aktif} siswa aktif</p>
+          <p className="text-[10.5px] text-slate-500 mt-0.5">Dari {kpi.total_siswa_aktif} siswa aktif</p>
         </Card>
 
-        <Card className="p-3.5 rounded-2xl border border-teal-200/70 dark:border-teal-900/50 bg-teal-50/50 dark:bg-teal-950/20">
+        <Card className="p-3 rounded-xl border border-teal-200/70 dark:border-teal-900/50 bg-teal-50/50 dark:bg-teal-950/20">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase text-teal-700 dark:text-teal-300">
+            <span className="text-[10.5px] font-bold uppercase text-teal-700 dark:text-teal-300">
               Bank Sampah 3R
             </span>
-            <Recycle className="w-4 h-4 text-teal-600" />
+            <Recycle className="w-3.5 h-3.5 text-teal-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{kpi.total_sampah_kg}</span>
+          <div className="mt-1 flex items-baseline gap-1.5">
+            <span className="text-xl font-black text-slate-900 dark:text-white">{kpi.total_sampah_kg}</span>
             <span className="text-xs font-bold text-slate-500">kg</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">
+          <p className="text-[10.5px] text-slate-500 mt-0.5">
             {kpi.total_poin_sampah.toLocaleString('id-ID')} poin · Rp {kpi.total_nilai_sampah_rp.toLocaleString('id-ID')}
           </p>
         </Card>
 
-        <Card className="p-3.5 rounded-2xl border border-lime-200/70 dark:border-lime-900/50 bg-lime-50/50 dark:bg-lime-950/20">
+        <Card className="p-3 rounded-xl border border-lime-200/70 dark:border-lime-900/50 bg-lime-50/50 dark:bg-lime-950/20">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase text-lime-700 dark:text-lime-300">
+            <span className="text-[10.5px] font-bold uppercase text-lime-700 dark:text-lime-300">
               Pohon &amp; Kebun Asuh
             </span>
-            <Sprout className="w-4 h-4 text-lime-600" />
+            <Sprout className="w-3.5 h-3.5 text-lime-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{kpi.tanaman_sehat}</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-black text-slate-900 dark:text-white">{kpi.tanaman_sehat}</span>
             <span className="text-xs font-bold text-slate-500">/ {kpi.total_tanaman} sehat</span>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">{kpi.total_zona_aktif} zona rawat aktif</p>
+          <p className="text-[10.5px] text-slate-500 mt-0.5">{kpi.total_zona_aktif} zona rawat aktif</p>
         </Card>
 
-        <Card className="p-3.5 rounded-2xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/50 dark:bg-indigo-950/20">
+        <Card className="p-3 rounded-xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/50 dark:bg-indigo-950/20">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase text-indigo-700 dark:text-indigo-300">
+            <span className="text-[10.5px] font-bold uppercase text-indigo-700 dark:text-indigo-300">
               Skor Green Class &amp; Aksi
             </span>
-            <Award className="w-4 h-4 text-indigo-600" />
+            <Award className="w-3.5 h-3.5 text-indigo-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-black text-slate-900 dark:text-white">{kpi.rata_skor_zona}</span>
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-black text-slate-900 dark:text-white">{kpi.rata_skor_zona}</span>
             <span className="text-xs font-bold text-slate-500">/ 100</span>
           </div>
-          <div className="flex items-center justify-between mt-1 text-[11px]">
+          <div className="flex items-center justify-between mt-0.5 text-[10.5px]">
             <span className="text-slate-500">{kpi.total_aksi_verified} aksi sah</span>
             {kpi.total_aksi_pending > 0 && onJumpToAksi && (
               <button
@@ -118,9 +118,9 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* 6 Aspek PRLH Progress */}
-        <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Leaf className="w-4 h-4 text-emerald-600" />
@@ -169,7 +169,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
         </Card>
 
         {/* Leaderboard Green Class */}
-        <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-500" />
@@ -181,7 +181,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
           </div>
 
           {(overview?.leaderboard_green_class || []).length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400">
+            <div className="py-8 text-center text-xs text-slate-400">
               Belum ada data inspeksi zona pada semester ini. Buka tab <strong>Zona &amp; Inspeksi</strong> untuk mulai menilai.
             </div>
           ) : (
@@ -189,19 +189,19 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500">
-                    <th className="py-2 pr-2">#</th>
-                    <th className="py-2 pr-2">Kelas / Zona</th>
-                    <th className="py-2 px-1 text-center">Kebersihan</th>
-                    <th className="py-2 px-1 text-center">Sanitasi</th>
-                    <th className="py-2 px-1 text-center">Air</th>
-                    <th className="py-2 px-1 text-center">Energi</th>
-                    <th className="py-2 pl-2 text-right">Rata Skor</th>
+                    <th className="py-1.5 pr-2">#</th>
+                    <th className="py-1.5 pr-2">Kelas / Zona</th>
+                    <th className="py-1.5 px-1 text-center">Kebersihan</th>
+                    <th className="py-1.5 px-1 text-center">Sanitasi</th>
+                    <th className="py-1.5 px-1 text-center">Air</th>
+                    <th className="py-1.5 px-1 text-center">Energi</th>
+                    <th className="py-1.5 pl-2 text-right">Rata Skor</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {overview!.leaderboard_green_class.slice(0, 10).map((row, idx) => (
                     <tr key={row.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-2 pr-2 font-black text-slate-500">
+                      <td className="py-1.5 pr-2 font-black text-slate-500">
                         {idx < 3 ? (
                           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 text-amber-700 text-[10px]">
                             {idx + 1}
@@ -210,12 +210,12 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
                           idx + 1
                         )}
                       </td>
-                      <td className="py-2 pr-2 font-bold text-slate-800 dark:text-slate-100">{row.label}</td>
-                      <td className="py-2 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_kebersihan}</td>
-                      <td className="py-2 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_sanitasi}</td>
-                      <td className="py-2 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_air}</td>
-                      <td className="py-2 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_energi}</td>
-                      <td className="py-2 pl-2 text-right">
+                      <td className="py-1.5 pr-2 font-bold text-slate-800 dark:text-slate-100">{row.label}</td>
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_kebersihan}</td>
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_sanitasi}</td>
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_air}</td>
+                      <td className="py-1.5 px-1 text-center font-mono text-slate-600 dark:text-slate-300">{row.rata_energi}</td>
+                      <td className="py-1.5 pl-2 text-right">
                         <span className="inline-flex items-center gap-1 font-black text-emerald-600 dark:text-emerald-400">
                           <CheckCircle2 className="w-3 h-3" />
                           {row.rata_skor}

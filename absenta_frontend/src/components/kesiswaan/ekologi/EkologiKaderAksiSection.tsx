@@ -183,9 +183,9 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
     EKOLOGI_PRLH_OPTIONS.find((opt) => opt.value === aspek)?.shortLabel || aspek;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* 1. MANAJEMEN TIM KADER ADIWIYATA (POKJA SISWA) */}
-      <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-4">
+      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -308,34 +308,34 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
             <table className="w-full text-xs text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-[10.5px] uppercase text-slate-500">
-                  <th className="py-2 pr-3">Nama Siswa</th>
-                  <th className="py-2 pr-3">NIS</th>
-                  <th className="py-2 pr-3">Kelas</th>
-                  <th className="py-2 pr-3">Divisi Pokja</th>
-                  <th className="py-2 pr-3">Jabatan</th>
-                  {canManageKader && <th className="py-2 text-right">Aksi</th>}
+                  <th className="py-1.5 pr-3">Nama Siswa</th>
+                  <th className="py-1.5 pr-3">NIS</th>
+                  <th className="py-1.5 pr-3">Kelas</th>
+                  <th className="py-1.5 pr-3">Divisi Pokja</th>
+                  <th className="py-1.5 pr-3">Jabatan</th>
+                  {canManageKader && <th className="py-1.5 text-right">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {kaders.map((k) => (
                   <tr key={k.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2 pr-3 font-bold text-slate-800 dark:text-slate-100">
+                    <td className="py-1.5 pr-3 font-bold text-slate-800 dark:text-slate-100">
                       {k.Siswa?.nama_siswa || '-'}
                     </td>
-                    <td className="py-2 pr-3 font-mono text-slate-500">{k.Siswa?.nis || '-'}</td>
-                    <td className="py-2 pr-3">{k.Kelas?.nama_kelas || '-'}</td>
-                    <td className="py-2 pr-3">
+                    <td className="py-1.5 pr-3 font-mono text-slate-500">{k.Siswa?.nis || '-'}</td>
+                    <td className="py-1.5 pr-3">{k.Kelas?.nama_kelas || '-'}</td>
+                    <td className="py-1.5 pr-3">
                       <Badge variant="outline" className="text-[10px]">
                         {DIVISI_OPTIONS.find((d) => d.value === k.divisi)?.label || k.divisi}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="py-1.5 pr-3">
                       <Badge className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 text-[10px]">
                         {JABATAN_OPTIONS.find((j) => j.value === k.jabatan)?.label || k.jabatan}
                       </Badge>
                     </td>
                     {canManageKader && (
-                      <td className="py-2 text-right">
+                      <td className="py-1.5 text-right">
                         <button
                           type="button"
                           onClick={() => removeKaderMut.mutate(k.id)}
@@ -356,7 +356,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
       </Card>
 
       {/* 2. ANTREAN VERIFIKASI AKSI EKOLOGI SISWA */}
-      <Card className="p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
