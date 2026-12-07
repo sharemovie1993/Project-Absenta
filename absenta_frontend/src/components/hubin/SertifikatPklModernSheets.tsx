@@ -11,6 +11,7 @@ import { SertifikatPklPrintSettings } from './PengaturanCetakSertifikatModal';
 import {
   PklSignaturesBlock,
   resolveActivePklSigners,
+  resolveActiveBackPklSigners,
   type PklOrgSignersContext,
 } from './PklSignaturesBlock';
 
@@ -365,6 +366,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
   certData,
   settings,
   tenantInfo,
+  orgSigners,
   periodeMulai,
   periodeSelesai,
 }) => {
@@ -375,21 +377,24 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
   const customBg = isCustomBlanko ? (settings.customBackBg || settings.customFrontBg || '') : '';
 
   const hardScores = [
-    certData.penilaian.hard_kompetensi_teknis ?? 88,
-    certData.penilaian.hard_sop_k3lh ?? 89,
-    certData.penilaian.hard_alur_bisnis ?? 87,
+    certData.penilaian.hard_kompetensi_teknis ?? 0,
+    certData.penilaian.hard_sop_k3lh ?? 0,
+    certData.penilaian.hard_alur_bisnis ?? 0,
   ];
   const softScores = [
-    certData.penilaian.soft_kedisiplinan ?? 83,
-    certData.penilaian.soft_kerajinan_inisiatif ?? 84,
-    certData.penilaian.soft_kerjasama ?? 86,
-    certData.penilaian.soft_kejujuran ?? 88,
-    certData.penilaian.soft_tanggung_jawab ?? 85,
+    certData.penilaian.soft_kedisiplinan ?? 0,
+    certData.penilaian.soft_kerajinan_inisiatif ?? 0,
+    certData.penilaian.soft_kerjasama ?? 0,
+    certData.penilaian.soft_kejujuran ?? 0,
+    certData.penilaian.soft_tanggung_jawab ?? 0,
   ];
 
-  const hardAvg = hardScores.reduce((a, b) => a + b, 0) / hardScores.length;
-  const softAvg = softScores.reduce((a, b) => a + b, 0) / softScores.length;
-  const dudiAvg = (hardScores.reduce((a, b) => a + b, 0) + softScores.reduce((a, b) => a + b, 0)) / 8;
+  const validHard = hardScores.filter((v) => v > 0);
+  const validSoft = softScores.filter((v) => v > 0);
+  const validAll = [...validHard, ...validSoft];
+  const hardAvg = validHard.length > 0 ? validHard.reduce((a, b) => a + b, 0) / validHard.length : 0;
+  const softAvg = validSoft.length > 0 ? validSoft.reduce((a, b) => a + b, 0) / validSoft.length : 0;
+  const dudiAvg = validAll.length > 0 ? validAll.reduce((a, b) => a + b, 0) / validAll.length : 0;
 
   const isComposite = certData.assessment_mode === 'COMPOSITE';
   const isDudiSidang = certData.assessment_mode === 'DUDI_SIDANG';
@@ -600,30 +605,26 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           </div>
         </div>
 
-        {/* Bottom DUDI Signature */}
-        <div className="flex justify-end pr-12 pb-1">
-          <div className="text-center font-sans text-[12px] leading-snug min-w-[270px]">
-            <div className="text-slate-800">{certData.tanggal_terbit}</div>
-            <div className="text-slate-800 mt-0.5">Pimpinan Perusahaan / Instansi,</div>
-            {settings.showDudiName && (
-              <div className="text-[11px] font-semibold text-slate-700 uppercase mt-0.5">
-                {certData.mitra.nama}
-              </div>
+        {/* Bottom Back Signatures (Mengikuti Pengaturan Preset & Manual Halaman Belakang) */}
+        <div className="w-full pt-2">
+          <PklSignaturesBlock
+            signers={resolveActiveBackPklSigners(
+              settings.backSigPreset,
+              settings.backCustomSigners,
+              certData,
+              {
+                showDudiName: settings.showDudiName,
+                showPicName: settings.showPicName,
+                overrideJabatan: settings.overrideJabatan,
+                kaprogName: orgSigners?.kaprogName,
+                kaprogNip: orgSigners?.kaprogNip,
+                wakaHubinName: orgSigners?.wakaHubinName,
+                wakaHubinNip: orgSigners?.wakaHubinNip,
+              }
             )}
-            <div className="h-14" />
-            {settings.showPicName ? (
-              <div className="font-bold text-slate-950 text-[12.5px]">
-                {certData.mitra.penanggung_jawab_nama || certData.mitra.instruktur_nama || '................................................'}
-              </div>
-            ) : (
-              <div className="font-bold text-slate-950 text-[12.5px]">
-                ( ................................................ )
-              </div>
-            )}
-            <div className="text-[11.5px] text-slate-700">
-              {settings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan || 'Pimpinan / Pembimbing Lapangan'}
-            </div>
-          </div>
+            tanggalTerbit={certData.tanggal_terbit}
+            variant="modern"
+          />
         </div>
       </div>
     </div>

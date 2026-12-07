@@ -26,7 +26,11 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from '@/components/hubin/SertifikatPklModernSheets';
-import { PklSignaturesBlock, resolveActivePklSigners } from '@/components/hubin/PklSignaturesBlock';
+import {
+  PklSignaturesBlock,
+  resolveActivePklSigners,
+  resolveActiveBackPklSigners,
+} from '@/components/hubin/PklSignaturesBlock';
 import { SertifikatCustomSheet } from '@/components/hubin/sertifikat-editor/SertifikatCustomSheet';
 import { SertifikatTemplateEditorModal } from '@/components/hubin/sertifikat-editor/SertifikatTemplateEditorModal';
 import { createDefaultCustomLayout } from '@/components/hubin/sertifikat-editor/sertifikatLayoutSchema';
@@ -383,9 +387,27 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         doc.save(`Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`);
         return;
       }
+      const backSigners = resolveActiveBackPklSigners(
+        effectiveSettings.backSigPreset,
+        effectiveSettings.backCustomSigners,
+        certData,
+        {
+          showDudiName: effectiveSettings.showDudiName,
+          showPicName: effectiveSettings.showPicName,
+          overrideJabatan: effectiveSettings.overrideJabatan,
+          kaprogName: orgSigners.kaprogName,
+          kaprogNip: orgSigners.kaprogNip,
+          wakaHubinName: orgSigners.wakaHubinName,
+          wakaHubinNip: orgSigners.wakaHubinNip,
+        }
+      );
       const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
         logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
         logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
+        showDudiName: effectiveSettings.showDudiName,
+        showPicName: effectiveSettings.showPicName,
+        picJabatan: effectiveSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+        backSigners,
       });
       const link = document.createElement('a');
       link.href = blobUrl;
@@ -399,7 +421,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     } finally {
       setIsExportingPdf(false);
     }
-  }, [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
+  }, [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, effectiveSettings, orgSigners]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!eligibleStudents.length || isBatchExporting) {
@@ -491,6 +513,24 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         {
           logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
           logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
+          showDudiName: effectiveSettings.showDudiName,
+          showPicName: effectiveSettings.showPicName,
+          picJabatan: effectiveSettings.overrideJabatan || undefined,
+          resolveBackSigners: (item) =>
+            resolveActiveBackPklSigners(
+              effectiveSettings.backSigPreset,
+              effectiveSettings.backCustomSigners,
+              item,
+              {
+                showDudiName: effectiveSettings.showDudiName,
+                showPicName: effectiveSettings.showPicName,
+                overrideJabatan: effectiveSettings.overrideJabatan,
+                kaprogName: orgSigners.kaprogName,
+                kaprogNip: orgSigners.kaprogNip,
+                wakaHubinName: orgSigners.wakaHubinName,
+                wakaHubinNip: orgSigners.wakaHubinNip,
+              }
+            ),
         }
       );
       const link = document.createElement('a');
@@ -507,7 +547,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       setIsBatchExporting(false);
       setBatchProgressText('');
     }
-  }, [eligibleStudents, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting]);
+  }, [eligibleStudents, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting, effectiveSettings, orgSigners]);
 
   if (!isOpen || !selectedStudent) return null;
 
@@ -683,6 +723,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 certData={certData}
                 settings={effectiveSettings}
                 tenantInfo={sharedTenantInfo}
+                orgSigners={orgSigners}
                 periodeMulai={rawMulai}
                 periodeSelesai={rawSelesai}
               />
@@ -945,21 +986,25 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
               </div>
             </div>
 
-            {/* Tanda Tangan Halaman Belakang Menggunakan Universal Signature Engine */}
-            <div className="w-full px-[6mm] mt-[6mm]">
-              <UniversalDocumentSignatures
-                layout="dual_unit_kepsek"
-                tahunPelajaranId={tahunPelajaranId}
-                overrideSignerLeft={{
-                  roleTitle: 'Instruktur Industri,',
-                  personName: certData?.mitra.instruktur_nama || certData?.mitra.penanggung_jawab_nama || 'Instruktur Industri',
-                }}
-                overrideSignerRight={{
-                  topDate: certData?.tanggal_terbit,
-                  personName: certData?.sekolah?.kepala_sekolah,
-                  nip: certData?.sekolah?.nip_kepala,
-                }}
-                spacingHeightMm={20}
+            {/* Tanda Tangan Halaman Belakang (Mengikuti Pengaturan Preset & Manual Halaman Belakang) */}
+            <div className="w-full px-[4mm] mt-[4mm]">
+              <PklSignaturesBlock
+                signers={resolveActiveBackPklSigners(
+                  effectiveSettings.backSigPreset,
+                  effectiveSettings.backCustomSigners,
+                  certData,
+                  {
+                    showDudiName: effectiveSettings.showDudiName,
+                    showPicName: effectiveSettings.showPicName,
+                    overrideJabatan: effectiveSettings.overrideJabatan,
+                    kaprogName: orgSigners.kaprogName,
+                    kaprogNip: orgSigners.kaprogNip,
+                    wakaHubinName: orgSigners.wakaHubinName,
+                    wakaHubinNip: orgSigners.wakaHubinNip,
+                  }
+                )}
+                tanggalTerbit={certData?.tanggal_terbit || ''}
+                variant="classic"
               />
             </div>
           </div>

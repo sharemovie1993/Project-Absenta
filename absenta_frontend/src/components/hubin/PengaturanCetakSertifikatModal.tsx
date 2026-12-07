@@ -28,11 +28,13 @@ import { toast } from 'sonner';
 import type { SertifikatCustomLayout } from './sertifikat-editor/sertifikatLayoutSchema';
 import {
   PKL_SIG_PRESETS,
+  PKL_BACK_SIG_PRESETS,
   type PklSigPresetId,
+  type PklBackSigPresetId,
   type PklCustomSignerSlot,
 } from './PklSignaturesBlock';
 
-export type { PklSigPresetId, PklCustomSignerSlot };
+export type { PklSigPresetId, PklBackSigPresetId, PklCustomSignerSlot };
 
 export type SertifikatTemplateVariant =
   | 'CLASSIC_FORMAL'
@@ -45,6 +47,8 @@ export interface SertifikatPklPrintSettings {
   customLayout?: SertifikatCustomLayout;
   sigPreset?: PklSigPresetId;
   customSigners?: PklCustomSignerSlot[];
+  backSigPreset?: PklBackSigPresetId;
+  backCustomSigners?: PklCustomSignerSlot[];
   accentPrimary: string;
   accentSecondary: string;
   accentGold: string;
@@ -73,6 +77,8 @@ export const DEFAULT_SERTIFIKAT_SETTINGS: SertifikatPklPrintSettings = {
   templateVariant: 'CLASSIC_FORMAL',
   sigPreset: '1_PIHAK_KEPSEK',
   customSigners: [],
+  backSigPreset: '1_PIHAK_DUDI',
+  backCustomSigners: [],
   accentPrimary: '#16325C',
   accentSecondary: '#0284C7',
   accentGold: '#A6863B',
@@ -279,6 +285,121 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
 
   const isModernOrCustom =
     formState.templateVariant === 'MODERN_NAVY_GOLD' || formState.templateVariant === 'CUSTOM_BLANKO';
+
+  /**
+   * Merender editor daftar penandatangan kustom yang dipakai ulang untuk Piagam Depan & Halaman Belakang.
+   */
+  const renderCustomSignerListEditor = (listKey: 'customSigners' | 'backCustomSigners') => {
+    const signers = formState[listKey] || [];
+    return (
+      <div className="space-y-2.5 pt-1">
+        {signers.map((slot, idx) => (
+          <div
+            key={slot.id}
+            className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                Penandatangan #{idx + 1}
+              </span>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(slot.showTitimangsa)}
+                    onChange={(e) =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        [listKey]: (prev[listKey] || []).map((s) =>
+                          s.id === slot.id ? { ...s, showTitimangsa: e.target.checked } : s
+                        ),
+                      }))
+                    }
+                    className="rounded border-slate-300 text-indigo-600"
+                  />
+                  Tampilkan Titimangsa
+                </label>
+                {signers.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormState((prev) => ({
+                        ...prev,
+                        [listKey]: (prev[listKey] || []).filter((s) => s.id !== slot.id),
+                      }))
+                    }
+                    className="p-1 rounded text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50 cursor-pointer"
+                    title="Hapus penandatangan"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Prefix (mis. Mengetahui, / Diverifikasi oleh,)"
+                value={slot.headerPrefix}
+                onChange={(e) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    [listKey]: (prev[listKey] || []).map((s) =>
+                      s.id === slot.id ? { ...s, headerPrefix: e.target.value } : s
+                    ),
+                  }))
+                }
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                placeholder="Jabatan (mis. Instruktur Lapangan,)"
+                value={slot.roleTitle}
+                onChange={(e) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    [listKey]: (prev[listKey] || []).map((s) =>
+                      s.id === slot.id ? { ...s, roleTitle: e.target.value } : s
+                    ),
+                  }))
+                }
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                placeholder="Nama Lengkap Pejabat"
+                value={slot.personName}
+                onChange={(e) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    [listKey]: (prev[listKey] || []).map((s) =>
+                      s.id === slot.id ? { ...s, personName: e.target.value } : s
+                    ),
+                  }))
+                }
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+              <input
+                type="text"
+                placeholder="NIP / Keterangan (opsional)"
+                value={slot.nip}
+                onChange={(e) =>
+                  setFormState((prev) => ({
+                    ...prev,
+                    [listKey]: (prev[listKey] || []).map((s) =>
+                      s.id === slot.id ? { ...s, nip: e.target.value } : s
+                    ),
+                  }))
+                }
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-[60] bg-slate-900/60 dark:bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
@@ -807,6 +928,101 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
                   Kosongkan untuk menggunakan jabatan otomatis dari data penempatan DUDI.
                 </p>
               </div>
+
+              {/* Sub-section: Preset TTD & Penandatangan Manual (Halaman Belakang / Daftar Nilai) */}
+              <div className="pt-4 border-t border-slate-200/80 dark:border-slate-700/40 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                    <PenTool size={14} />
+                    <span>Preset TTD &amp; Penandatangan Manual (Halaman Belakang)</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={(formState.backCustomSigners?.length || 0) >= 4 && formState.backSigPreset === 'CUSTOM'}
+                    onClick={() => {
+                      setFormState((prev) => {
+                        const currentList =
+                          prev.backSigPreset === 'CUSTOM' && prev.backCustomSigners && prev.backCustomSigners.length > 0
+                            ? [...prev.backCustomSigners]
+                            : [
+                                {
+                                  id: `bsig-${Date.now()}-1`,
+                                  headerPrefix: '',
+                                  roleTitle: prev.overrideJabatan || defaultData?.picJabatan || 'Instruktur / Pembimbing Lapangan,',
+                                  personName: '',
+                                  nip: '',
+                                  showTitimangsa: true,
+                                },
+                              ];
+                        if (currentList.length >= 4) return prev;
+                        currentList.push({
+                          id: `bsig-${Date.now()}-${currentList.length + 1}`,
+                          headerPrefix: 'Mengetahui,',
+                          roleTitle: 'Guru Pembimbing PKL,',
+                          personName: '',
+                          nip: '',
+                          showTitimangsa: false,
+                        });
+                        return {
+                          ...prev,
+                          backSigPreset: 'CUSTOM',
+                          backCustomSigners: currentList,
+                        };
+                      });
+                    }}
+                    className="h-7 px-2.5 text-[11px] font-bold gap-1 border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300"
+                  >
+                    <Plus size={13} />
+                    Tambah TTD Manual
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {PKL_BACK_SIG_PRESETS.map((preset) => {
+                    const active = (formState.backSigPreset || '1_PIHAK_DUDI') === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          setFormState((prev) => ({
+                            ...prev,
+                            backSigPreset: preset.id,
+                            ...(preset.id === 'CUSTOM' && (!prev.backCustomSigners || prev.backCustomSigners.length === 0)
+                              ? {
+                                  backCustomSigners: [
+                                    {
+                                      id: `bsig-${Date.now()}-1`,
+                                      headerPrefix: '',
+                                      roleTitle: prev.overrideJabatan || defaultData?.picJabatan || 'Instruktur / Pembimbing Lapangan,',
+                                      personName: '',
+                                      nip: '',
+                                      showTitimangsa: true,
+                                    },
+                                  ],
+                                }
+                              : {}),
+                          }))
+                        }
+                        className={`text-left p-2.5 rounded-xl border-2 transition-all cursor-pointer ${
+                          active
+                            ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-500/15'
+                            : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">{preset.label}</div>
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                          {preset.desc}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {formState.backSigPreset === 'CUSTOM' && renderCustomSignerListEditor('backCustomSigners')}
+              </div>
             </div>
           </div>
 
@@ -1032,114 +1248,7 @@ export const PengaturanCetakSertifikatModal: React.FC<PengaturanCetakSertifikatM
               })}
             </div>
 
-            {formState.sigPreset === 'CUSTOM' && (
-              <div className="space-y-2.5 pt-1">
-                {(formState.customSigners || []).map((slot, idx) => (
-                  <div
-                    key={slot.id}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                        Penandatangan #{idx + 1}
-                      </span>
-                      <div className="flex items-center gap-3">
-                        <label className="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(slot.showTitimangsa)}
-                            onChange={(e) =>
-                              setFormState((prev) => ({
-                                ...prev,
-                                customSigners: (prev.customSigners || []).map((s) =>
-                                  s.id === slot.id ? { ...s, showTitimangsa: e.target.checked } : s
-                                ),
-                              }))
-                            }
-                            className="rounded border-slate-300 text-indigo-600"
-                          />
-                          Tampilkan Titimangsa
-                        </label>
-                        {(formState.customSigners?.length || 0) > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFormState((prev) => ({
-                                ...prev,
-                                customSigners: (prev.customSigners || []).filter((s) => s.id !== slot.id),
-                              }))
-                            }
-                            className="p-1 rounded text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-950/50"
-                            title="Hapus penandatangan"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        placeholder="Prefix (mis. Mengetahui, / Diverifikasi oleh,)"
-                        value={slot.headerPrefix}
-                        onChange={(e) =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            customSigners: (prev.customSigners || []).map((s) =>
-                              s.id === slot.id ? { ...s, headerPrefix: e.target.value } : s
-                            ),
-                          }))
-                        }
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Jabatan (mis. Kepala Sekolah,)"
-                        value={slot.roleTitle}
-                        onChange={(e) =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            customSigners: (prev.customSigners || []).map((s) =>
-                              s.id === slot.id ? { ...s, roleTitle: e.target.value } : s
-                            ),
-                          }))
-                        }
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Nama Lengkap Pejabat"
-                        value={slot.personName}
-                        onChange={(e) =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            customSigners: (prev.customSigners || []).map((s) =>
-                              s.id === slot.id ? { ...s, personName: e.target.value } : s
-                            ),
-                          }))
-                        }
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                      />
-                      <input
-                        type="text"
-                        placeholder="NIP / Keterangan (opsional)"
-                        value={slot.nip}
-                        onChange={(e) =>
-                          setFormState((prev) => ({
-                            ...prev,
-                            customSigners: (prev.customSigners || []).map((s) =>
-                              s.id === slot.id ? { ...s, nip: e.target.value } : s
-                            ),
-                          }))
-                        }
-                        className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            {formState.sigPreset === 'CUSTOM' && renderCustomSignerListEditor('customSigners')}
           </div>
         </div>
 

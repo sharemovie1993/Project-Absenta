@@ -13,6 +13,7 @@ import {
 } from '../../../utils/print/modules/pdfSertifikatPkl';
 import { resolveCoverImageBase64 } from '../../../utils/print/rapor/raporShared';
 import { getStoredSertifikatSettings } from '../../hubin/PengaturanCetakSertifikatModal';
+import { resolveActiveBackPklSigners } from '../../hubin/PklSignaturesBlock';
 import { LegerStudent, AcademicYear, Semester } from '../../../types/cetakRapor.types';
 import { User, useAuthStore } from '../../../store/authStore';
 import { useRaporRenderStore } from '../../../store/raporRenderStore';
@@ -754,6 +755,16 @@ export function useRaporPklPrint({
           showDudiName: printSettings.showDudiName,
           showPicName: printSettings.showPicName,
           picJabatan: printSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+          backSigners: resolveActiveBackPklSigners(
+            printSettings.backSigPreset,
+            printSettings.backCustomSigners,
+            certData,
+            {
+              showDudiName: printSettings.showDudiName,
+              showPicName: printSettings.showPicName,
+              overrideJabatan: printSettings.overrideJabatan,
+            }
+          ),
         });
 
         finishRender(blobUrl, filename, `Sertifikat PKL ${student.nama_siswa} berhasil dibuat!`);
@@ -944,7 +955,18 @@ export function useRaporPklPrint({
           logoSekolahBase64,
           showPicName: printSettings.showPicName,
           showDudiName: printSettings.showDudiName,
-          picJabatan: printSettings.picJabatanOverride || undefined,
+          picJabatan: printSettings.overrideJabatan || undefined,
+          resolveBackSigners: (item) =>
+            resolveActiveBackPklSigners(
+              printSettings.backSigPreset,
+              printSettings.backCustomSigners,
+              item,
+              {
+                showDudiName: printSettings.showDudiName,
+                showPicName: printSettings.showPicName,
+                overrideJabatan: printSettings.overrideJabatan,
+              }
+            ),
         }
       );
 

@@ -43,6 +43,10 @@ import {
   SertifikatPklModernBackSheet,
   exportSertifikatDomToPdf,
 } from './SertifikatPklModernSheets';
+import {
+  PklSignaturesBlock,
+  resolveActiveBackPklSigners,
+} from './PklSignaturesBlock';
 import { SertifikatCustomSheet } from './sertifikat-editor/SertifikatCustomSheet';
 import { SertifikatTemplateEditorModal } from './sertifikat-editor/SertifikatTemplateEditorModal';
 import { createDefaultCustomLayout } from './sertifikat-editor/sertifikatLayoutSchema';
@@ -314,6 +318,33 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
   const avgScoreFormatted = (Math.round(avgScore * 100) / 100).toFixed(2).replace('.', ',');
   const finalPredikat = certData.penilaian.predikat_pkl ? certData.penilaian.predikat_pkl.toUpperCase() : getPredikatLabel(avgScore);
 
+  const backSigners = useMemo(
+    () =>
+      resolveActiveBackPklSigners(
+        settings.backSigPreset,
+        settings.backCustomSigners,
+        certData,
+        {
+          showDudiName: settings.showDudiName,
+          showPicName: settings.showPicName,
+          overrideJabatan: settings.overrideJabatan,
+          kaprogName: orgSigners.kaprogName,
+          kaprogNip: orgSigners.kaprogNip,
+          wakaHubinName: orgSigners.wakaHubinName,
+          wakaHubinNip: orgSigners.wakaHubinNip,
+        }
+      ),
+    [
+      settings.backSigPreset,
+      settings.backCustomSigners,
+      settings.showDudiName,
+      settings.showPicName,
+      settings.overrideJabatan,
+      certData,
+      orgSigners,
+    ]
+  );
+
   const handlePrint = () => {
     window.print();
   };
@@ -333,6 +364,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
       logoSekolahBase64,
       showDudiName,
       showPicName,
+      picJabatan: settings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+      backSigners,
     });
   };
 
@@ -627,6 +660,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                   certData={certData}
                   settings={settings}
                   tenantInfo={tenantInfoForKop}
+                  orgSigners={orgSigners}
                   periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                   periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                 />
@@ -905,48 +939,55 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                 </div>
               </div>
 
-              {/* Bottom Legend & Company Signature */}
-              <div className="flex items-start justify-between pt-4 font-sans text-[11px]">
-                {/* Keterangan Nilai Box (Border hitam) */}
-                <div className="border border-slate-950 p-2.5 w-64 space-y-1">
-                  <div className="font-semibold mb-1 italic">Keterangan Nilai :</div>
-                  <div className="grid grid-cols-[60px_20px_1fr] text-[10px] leading-tight">
-                    <span>90 - 100</span>
-                    <span className="font-bold">A</span>
-                    <span className="italic">Amat Baik</span>
-
-                    <span>80 - 89</span>
-                    <span className="font-bold">B</span>
-                    <span className="italic">Baik</span>
-
-                    <span>70 - 79</span>
-                    <span className="font-bold">C</span>
-                    <span className="italic">Cukup Baik</span>
-
-                    <span>60 - 69</span>
-                    <span className="font-bold">D</span>
-                    <span className="italic">Kurang Baik</span>
+              {/* Bottom Legend & Back Signatures */}
+              {backSigners.length >= 2 ? (
+                <div className="space-y-3 pt-3 font-sans text-[10.5px]">
+                  <div className="border border-slate-950 px-3 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
+                    <span className="font-semibold italic">Keterangan Nilai :</span>
+                    <span><strong>90–100</strong> A (Amat Baik)</span>
+                    <span><strong>80–89</strong> B (Baik)</span>
+                    <span><strong>70–79</strong> C (Cukup Baik)</span>
+                    <span><strong>60–69</strong> D (Kurang Baik)</span>
                   </div>
+                  <PklSignaturesBlock
+                    signers={backSigners}
+                    tanggalTerbit={certData.tanggal_terbit}
+                    variant="classic"
+                  />
                 </div>
+              ) : (
+                <div className="flex items-start justify-between pt-4 font-sans text-[11px]">
+                  {/* Keterangan Nilai Box (Border hitam) */}
+                  <div className="border border-slate-950 p-2.5 w-64 space-y-1 shrink-0">
+                    <div className="font-semibold mb-1 italic">Keterangan Nilai :</div>
+                    <div className="grid grid-cols-[60px_20px_1fr] text-[10px] leading-tight">
+                      <span>90 - 100</span>
+                      <span className="font-bold">A</span>
+                      <span className="italic">Amat Baik</span>
 
-                {/* Signature block – Instruktur Lapangan / Penanggung Jawab DUDI */}
-                <div className="text-center text-[12px] mr-10 leading-relaxed min-w-[240px]">
-                  <div className="font-medium text-slate-800">{certData.tanggal_terbit}</div>
-                  <div>{certData.mitra.instruktur_nama ? 'Instruktur Lapangan,' : 'Penanggung Jawab Perusahaan / Instansi,'}</div>
-                  {showDudiName && (
-                    <div className="font-semibold text-slate-900 dark:text-white whitespace-nowrap overflow-hidden text-ellipsis max-w-[280px] mx-auto text-[11px]">
-                      {certData.mitra.nama}
+                      <span>80 - 89</span>
+                      <span className="font-bold">B</span>
+                      <span className="italic">Baik</span>
+
+                      <span>70 - 79</span>
+                      <span className="font-bold">C</span>
+                      <span className="italic">Cukup Baik</span>
+
+                      <span>60 - 69</span>
+                      <span className="font-bold">D</span>
+                      <span className="italic">Kurang Baik</span>
                     </div>
-                  )}
-                  <div className="h-16" />
-                  <div className="border-b border-slate-950 w-56 mx-auto font-bold min-h-[1.35em]">
-                    {showPicName ? ((certData.mitra.instruktur_nama || certData.mitra.penanggung_jawab_nama) || '\u00A0') : '\u00A0'}
                   </div>
-                  <div className="text-[10px] mt-0.5 text-slate-700 font-medium">
-                    {certData.mitra.instruktur_nama ? 'Instruktur / Pembimbing Lapangan' : (certData.mitra.penanggung_jawab_jabatan || 'Pimpinan Perusahaan')}
+
+                  <div className="flex-1 flex justify-end">
+                    <PklSignaturesBlock
+                      signers={backSigners}
+                      tanggalTerbit={certData.tanggal_terbit}
+                      variant="classic"
+                    />
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
@@ -995,6 +1036,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     certData={certData}
                     settings={settings}
                     tenantInfo={tenantInfoForKop}
+                    orgSigners={orgSigners}
                     periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />
@@ -1006,6 +1048,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     certData={certData}
                     settings={settings}
                     tenantInfo={tenantInfoForKop}
+                    orgSigners={orgSigners}
                     periodeMulai={pklData?.tanggal_mulai || defaultData?.tanggal_mulai}
                     periodeSelesai={pklData?.tanggal_selesai || defaultData?.tanggal_selesai}
                   />
@@ -1174,35 +1217,42 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
               </div>
             </div>
 
-            <div className="flex items-start justify-between pt-2 font-sans text-[8.5pt]">
-              <div className="border border-black p-1.5 w-56">
-                <div className="font-semibold italic mb-0.5">Keterangan Nilai :</div>
-                <div className="grid grid-cols-[45px_15px_1fr] text-[7.5pt] leading-tight">
-                  <span>90 - 100</span><span className="font-bold">A</span><span>Amat Baik</span>
-                  <span>80 - 89</span><span className="font-bold">B</span><span>Baik</span>
-                  <span>70 - 79</span><span className="font-bold">C</span><span>Cukup Baik</span>
-                  <span>60 - 69</span><span className="font-bold">D</span><span>Kurang Baik</span>
+            {backSigners.length >= 2 ? (
+              <div className="space-y-2 pt-2 font-sans text-[8pt]">
+                <div className="border border-black px-2 py-1 flex flex-wrap items-center gap-x-3 text-[7.5pt]">
+                  <span className="font-semibold italic">Keterangan Nilai :</span>
+                  <span><strong>90-100</strong> A (Amat Baik)</span>
+                  <span><strong>80-89</strong> B (Baik)</span>
+                  <span><strong>70-79</strong> C (Cukup Baik)</span>
+                  <span><strong>60-69</strong> D (Kurang Baik)</span>
                 </div>
+                <PklSignaturesBlock
+                  signers={backSigners}
+                  tanggalTerbit={certData.tanggal_terbit}
+                  variant="classic"
+                />
               </div>
-
-              {/* Signature block in print portal: Instruktur Lapangan / Penanggung Jawab DUDI */}
-              <div className="text-center text-[9pt] mr-12 min-w-[55mm]">
-                <div>{certData.tanggal_terbit}</div>
-                <div>{certData.mitra.instruktur_nama ? 'Instruktur Lapangan,' : 'Penanggung Jawab Perusahaan / Instansi,'}</div>
-                {showDudiName && (
-                  <div className="font-semibold whitespace-nowrap overflow-hidden text-ellipsis max-w-[75mm] mx-auto text-[8pt]">
-                    {certData.mitra.nama}
+            ) : (
+              <div className="flex items-start justify-between pt-2 font-sans text-[8.5pt]">
+                <div className="border border-black p-1.5 w-56 shrink-0">
+                  <div className="font-semibold italic mb-0.5">Keterangan Nilai :</div>
+                  <div className="grid grid-cols-[45px_15px_1fr] text-[7.5pt] leading-tight">
+                    <span>90 - 100</span><span className="font-bold">A</span><span>Amat Baik</span>
+                    <span>80 - 89</span><span className="font-bold">B</span><span>Baik</span>
+                    <span>70 - 79</span><span className="font-bold">C</span><span>Cukup Baik</span>
+                    <span>60 - 69</span><span className="font-bold">D</span><span>Kurang Baik</span>
                   </div>
-                )}
-                <div className="h-[15mm]" />
-                <div className="border-b border-black w-48 mx-auto font-bold min-h-[1.35em]">
-                  {showPicName ? ((certData.mitra.instruktur_nama || certData.mitra.penanggung_jawab_nama) || '\u00A0') : '\u00A0'}
                 </div>
-                <div className="text-[7.5pt] mt-0.5">
-                  {certData.mitra.instruktur_nama ? 'Instruktur / Pembimbing Lapangan' : (certData.mitra.penanggung_jawab_jabatan || 'Pimpinan Perusahaan')}
+
+                <div className="flex-1 flex justify-end">
+                  <PklSignaturesBlock
+                    signers={backSigners}
+                    tanggalTerbit={certData.tanggal_terbit}
+                    variant="classic"
+                  />
                 </div>
               </div>
-            </div>
+            )}
           </div>
           </>
           )}

@@ -9,6 +9,15 @@ export type PklSigPresetId =
   | '3_PIHAK_HUBIN_KEPSEK_DUDI'
   | 'CUSTOM';
 
+export type PklBackSigPresetId =
+  | '1_PIHAK_DUDI'
+  | '2_PIHAK_INSTRUKTUR_PIMPINAN'
+  | '2_PIHAK_PEMBIMBING_DUDI'
+  | '2_PIHAK_DUDI_KAPROG'
+  | '2_PIHAK_DUDI_KEPSEK'
+  | '3_PIHAK_PEMBIMBING_DUDI_KEPSEK'
+  | 'CUSTOM';
+
 export interface PklCustomSignerSlot {
   id: string;
   headerPrefix: string;
@@ -55,6 +64,44 @@ export const PKL_SIG_PRESETS: Array<{ id: PklSigPresetId; label: string; desc: s
     id: 'CUSTOM',
     label: 'Kustom / Manual',
     desc: 'Tambah & atur penandatangan bebas (maks. 4 pihak)',
+  },
+];
+
+export const PKL_BACK_SIG_PRESETS: Array<{ id: PklBackSigPresetId; label: string; desc: string }> = [
+  {
+    id: '1_PIHAK_DUDI',
+    label: '1 Pihak (Instruktur / Pimpinan DUDI)',
+    desc: 'Rata kanan, standar daftar nilai industri',
+  },
+  {
+    id: '2_PIHAK_INSTRUKTUR_PIMPINAN',
+    label: '2 Pihak (Pimpinan DUDI • Instruktur)',
+    desc: 'Mengetahui Pimpinan DUDI (kiri) & Instruktur Lapangan (kanan)',
+  },
+  {
+    id: '2_PIHAK_PEMBIMBING_DUDI',
+    label: '2 Pihak (Pembimbing Sekolah • DUDI)',
+    desc: 'Pembimbing PKL Sekolah (kiri) & Instruktur / PIC DUDI (kanan)',
+  },
+  {
+    id: '2_PIHAK_DUDI_KAPROG',
+    label: '2 Pihak (Kaprog • DUDI)',
+    desc: 'Mengetahui Ketua Program Keahlian (kiri) & Instruktur / PIC DUDI (kanan)',
+  },
+  {
+    id: '2_PIHAK_DUDI_KEPSEK',
+    label: '2 Pihak (DUDI • Kepala Sekolah)',
+    desc: 'Instruktur / PIC DUDI (kiri) & Kepala Sekolah (kanan)',
+  },
+  {
+    id: '3_PIHAK_PEMBIMBING_DUDI_KEPSEK',
+    label: '3 Pihak (Pembimbing • Kepsek • DUDI)',
+    desc: 'Pembimbing Sekolah (kiri), Mengetahui Kepsek (tengah), & DUDI (kanan)',
+  },
+  {
+    id: 'CUSTOM',
+    label: 'Kustom / Manual',
+    desc: 'Tambah & atur penandatangan halaman belakang bebas (maks. 4 pihak)',
   },
 ];
 
@@ -169,6 +216,157 @@ export function resolveActivePklSigners(
     return customSigners;
   }
   return buildPresetPklSigners(preset, certData, options);
+}
+
+/**
+ * Menyusun daftar penandatangan Halaman Belakang (Daftar Nilai PKL) berdasarkan preset.
+ */
+export function buildBackPresetPklSigners(
+  preset: PklBackSigPresetId,
+  certData?: SertifikatPklPrintData | null,
+  options?: {
+    showDudiName?: boolean;
+    showPicName?: boolean;
+    overrideJabatan?: string;
+    schoolShortTitle?: string;
+    kaprogName?: string;
+    kaprogNip?: string;
+    wakaHubinName?: string;
+    wakaHubinNip?: string;
+  }
+): PklCustomSignerSlot[] {
+  const maskPic = options?.showPicName === false;
+  const blankPlaceholder = '( .................................... )';
+  const showMitraLine = options?.showDudiName !== false && Boolean(certData?.mitra?.nama);
+
+  const hasInstruktur = Boolean(certData?.mitra?.instruktur_nama && certData.mitra.instruktur_nama.trim() !== '-' && certData.mitra.instruktur_nama.trim() !== '');
+  const dudiRoleBase =
+    options?.overrideJabatan ||
+    (hasInstruktur
+      ? 'Instruktur / Pembimbing Lapangan,'
+      : `${certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'},`);
+
+  const singleDudiSlot: PklCustomSignerSlot = {
+    id: 'dudi-nilai',
+    headerPrefix: hasInstruktur ? 'Instruktur Lapangan,' : 'Penanggung Jawab Perusahaan / Instansi,',
+    roleTitle:
+      showMitraLine
+        ? `${certData!.mitra!.nama}\n${dudiRoleBase}`
+        : dudiRoleBase,
+    personName: maskPic
+      ? blankPlaceholder
+      : certData?.mitra?.instruktur_nama ||
+        certData?.mitra?.penanggung_jawab_nama ||
+        blankPlaceholder,
+    nip: '',
+    showTitimangsa: true,
+  };
+
+  const pimpinanDudiSlot: PklCustomSignerSlot = {
+    id: 'pimpinan-dudi',
+    headerPrefix: 'Mengetahui,',
+    roleTitle: showMitraLine
+      ? `${options?.overrideJabatan || certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'}\n${certData!.mitra!.nama}`
+      : options?.overrideJabatan || certData?.mitra?.penanggung_jawab_jabatan || 'Pimpinan Perusahaan,',
+    personName: maskPic
+      ? blankPlaceholder
+      : certData?.mitra?.penanggung_jawab_nama || certData?.mitra?.instruktur_nama || blankPlaceholder,
+    nip: '',
+    showTitimangsa: false,
+  };
+
+  const instrukturDudiSlot: PklCustomSignerSlot = {
+    id: 'instruktur-dudi',
+    headerPrefix: '',
+    roleTitle: showMitraLine
+      ? `Instruktur / Pembimbing Lapangan,\n${certData!.mitra!.nama}`
+      : 'Instruktur / Pembimbing Lapangan,',
+    personName: maskPic
+      ? blankPlaceholder
+      : certData?.mitra?.instruktur_nama || certData?.mitra?.penanggung_jawab_nama || blankPlaceholder,
+    nip: '',
+    showTitimangsa: true,
+  };
+
+  const pembimbingSekolahSlot: PklCustomSignerSlot = {
+    id: 'pembimbing-sekolah',
+    headerPrefix: '',
+    roleTitle: 'Guru Pembimbing PKL,',
+    personName: certData?.pembimbing?.nama || 'Pembimbing PKL',
+    nip: certData?.pembimbing?.nip ? `NIP. ${certData.pembimbing.nip}` : '',
+    showTitimangsa: false,
+  };
+
+  const jurusanLabel =
+    certData?.siswa?.konsentrasi_keahlian || certData?.siswa?.program_keahlian || '';
+  const kaprogSlot: PklCustomSignerSlot = {
+    id: 'kaprog-back',
+    headerPrefix: 'Mengetahui,',
+    roleTitle: jurusanLabel
+      ? `Ketua Program Keahlian\n${jurusanLabel},`
+      : 'Ketua Program Keahlian,',
+    personName: options?.kaprogName || 'Ketua Program Keahlian',
+    nip: options?.kaprogNip ? `NIP. ${options.kaprogNip}` : '',
+    showTitimangsa: false,
+  };
+
+  const schoolTitle = options?.schoolShortTitle
+    ? `Kepala ${options.schoolShortTitle},`
+    : 'Kepala Sekolah,';
+  const kepsekRightSlot: PklCustomSignerSlot = {
+    id: 'kepsek-back',
+    headerPrefix: 'Mengetahui,',
+    roleTitle: schoolTitle,
+    personName: certData?.sekolah?.kepala_sekolah || 'Kepala Sekolah',
+    nip: certData?.sekolah?.nip_kepala ? `NIP. ${certData.sekolah.nip_kepala}` : '',
+    showTitimangsa: preset === '2_PIHAK_DUDI_KEPSEK',
+  };
+
+  if (preset === '2_PIHAK_INSTRUKTUR_PIMPINAN') {
+    return [pimpinanDudiSlot, instrukturDudiSlot];
+  }
+  if (preset === '2_PIHAK_PEMBIMBING_DUDI') {
+    return [pembimbingSekolahSlot, singleDudiSlot];
+  }
+  if (preset === '2_PIHAK_DUDI_KAPROG') {
+    return [kaprogSlot, singleDudiSlot];
+  }
+  if (preset === '2_PIHAK_DUDI_KEPSEK') {
+    return [{ ...singleDudiSlot, showTitimangsa: false }, kepsekRightSlot];
+  }
+  if (preset === '3_PIHAK_PEMBIMBING_DUDI_KEPSEK') {
+    return [
+      pembimbingSekolahSlot,
+      { ...kepsekRightSlot, showTitimangsa: false },
+      singleDudiSlot,
+    ];
+  }
+  return [singleDudiSlot];
+}
+
+/**
+ * Mengembalikan daftar penandatangan aktif untuk Halaman Belakang (Daftar Nilai PKL).
+ */
+export function resolveActiveBackPklSigners(
+  backSigPreset: PklBackSigPresetId | undefined,
+  backCustomSigners: PklCustomSignerSlot[] | undefined,
+  certData?: SertifikatPklPrintData | null,
+  options?: {
+    showDudiName?: boolean;
+    showPicName?: boolean;
+    overrideJabatan?: string;
+    schoolShortTitle?: string;
+    kaprogName?: string;
+    kaprogNip?: string;
+    wakaHubinName?: string;
+    wakaHubinNip?: string;
+  }
+): PklCustomSignerSlot[] {
+  const preset = backSigPreset || '1_PIHAK_DUDI';
+  if (preset === 'CUSTOM' && Array.isArray(backCustomSigners) && backCustomSigners.length > 0) {
+    return backCustomSigners;
+  }
+  return buildBackPresetPklSigners(preset, certData, options);
 }
 
 interface PklSignaturesBlockProps {

@@ -440,6 +440,14 @@ export const renderSertifikatFront = (
   doc.text(`NIP. ${kepalaSekolahNip}`, sigX, kepsekNameY + 5, { align: 'center' });
 };
 
+export interface PdfBackSignerSlot {
+  headerPrefix?: string;
+  roleTitle: string;
+  personName: string;
+  nip?: string;
+  showTitimangsa?: boolean;
+}
+
 export const renderSertifikatBack = (
   doc: jsPDF,
   data: SertifikatPklPrintData,
@@ -448,6 +456,7 @@ export const renderSertifikatBack = (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    backSigners?: PdfBackSignerSlot[];
   }
 ) => {
   const showDudiName = options?.showDudiName ?? true;
@@ -690,38 +699,150 @@ export const renderSertifikatBack = (
   });
 
   const finalTableY = (doc as any).lastAutoTable?.finalY ?? (hasSchoolEval ? 130 : 145);
-  const footerY = finalTableY + (hasSchoolEval ? 6 : 7);
-
-  // Kotak Keterangan Nilai
-  const boxH = hasSchoolEval ? 28 : 32;
-  doc.setLineWidth(0.25);
-  doc.rect(20, footerY, 60, boxH);
-
-  doc.setFontSize(hasSchoolEval ? 8 : 8.5);
-  doc.setFont('Helvetica', 'normal');
-  doc.text('Keterangan Nilai :', 22, footerY + (hasSchoolEval ? 4.5 : 5));
-
-  const legY = footerY + (hasSchoolEval ? 9.5 : 10.5);
-  const legGap = hasSchoolEval ? 4.4 : 5;
-  doc.setFontSize(hasSchoolEval ? 7.5 : 8);
-  doc.text('90 - 100', 23, legY);
-  doc.text('A', 41, legY);
-  doc.text('Amat Baik', 49, legY);
-
-  doc.text('80 - 89', 23, legY + legGap);
-  doc.text('B', 41, legY + legGap);
-  doc.text('Baik', 49, legY + legGap);
-
-  doc.text('70 - 79', 23, legY + legGap * 2);
-  doc.text('C', 41, legY + legGap * 2);
-  doc.text('Cukup Baik', 49, legY + legGap * 2);
-
-  doc.text('60 - 69', 23, legY + legGap * 3);
-  doc.text('D', 41, legY + legGap * 3);
-  doc.text('Kurang Baik', 49, legY + legGap * 3);
-
+  const footerY = finalTableY + (hasSchoolEval ? 5 : 6);
   const kotaSekolah = data.sekolah?.kota || 'Purwakarta';
   const tanggalTerbit = data.tanggal_terbit || `${kotaSekolah}, 22 Desember 2025`;
+  const customBackSigners = options?.backSigners && options.backSigners.length > 0 ? options.backSigners : null;
+
+  /**
+   * Menggambar kotak/baris Keterangan Nilai standar.
+   */
+  const drawCompactLegendStrip = (yPos: number) => {
+    doc.setFontSize(7.5);
+    doc.setFont('Helvetica', 'bold');
+    doc.text('Keterangan Nilai:', 20, yPos);
+    doc.setFont('Helvetica', 'normal');
+    doc.text(
+      '90 - 100 = A (Amat Baik)   |   80 - 89 = B (Baik)   |   70 - 79 = C (Cukup Baik)   |   60 - 69 = D (Kurang Baik)',
+      46,
+      yPos
+    );
+  };
+
+  const drawFullLegendBox = (yPos: number) => {
+    const boxH = hasSchoolEval ? 28 : 32;
+    doc.setLineWidth(0.25);
+    doc.rect(20, yPos, 60, boxH);
+
+    doc.setFontSize(hasSchoolEval ? 8 : 8.5);
+    doc.setFont('Helvetica', 'normal');
+    doc.text('Keterangan Nilai :', 22, yPos + (hasSchoolEval ? 4.5 : 5));
+
+    const legY = yPos + (hasSchoolEval ? 9.5 : 10.5);
+    const legGap = hasSchoolEval ? 4.4 : 5;
+    doc.setFontSize(hasSchoolEval ? 7.5 : 8);
+    doc.text('90 - 100', 23, legY);
+    doc.text('A', 41, legY);
+    doc.text('Amat Baik', 49, legY);
+
+    doc.text('80 - 89', 23, legY + legGap);
+    doc.text('B', 41, legY + legGap);
+    doc.text('Baik', 49, legY + legGap);
+
+    doc.text('70 - 79', 23, legY + legGap * 2);
+    doc.text('C', 41, legY + legGap * 2);
+    doc.text('Cukup Baik', 49, legY + legGap * 2);
+
+    doc.text('60 - 69', 23, legY + legGap * 3);
+    doc.text('D', 41, legY + legGap * 3);
+    doc.text('Kurang Baik', 49, legY + legGap * 3);
+  };
+
+  /**
+   * Menggambar 1 slot TTD halaman belakang secara proporsional agar teks tidak bertumpuk.
+   */
+  const drawBackSignerSlot = (
+    slot: PdfBackSignerSlot,
+    centerX: number,
+    startY: number,
+    lineY: number,
+    maxColWidth: number,
+    compactMode: boolean
+  ) => {
+    const baseFontSize = compactMode ? 8 : 8.8;
+    let curHeaderY = startY;
+
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(baseFontSize);
+
+    if (slot.showTitimangsa) {
+      doc.text(tanggalTerbit, centerX, curHeaderY, { align: 'center' });
+      curHeaderY += 4.2;
+      if (slot.headerPrefix) {
+        doc.text(slot.headerPrefix, centerX, curHeaderY, { align: 'center' });
+        curHeaderY += 4.2;
+      }
+    } else if (slot.headerPrefix) {
+      doc.text(slot.headerPrefix, centerX, curHeaderY, { align: 'center' });
+      curHeaderY += 4.2;
+    } else {
+      curHeaderY += 4.2;
+    }
+
+    const roleLines = String(slot.roleTitle || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    roleLines.forEach((line, idx) => {
+      let fontSize = idx > 0 ? baseFontSize - 0.5 : baseFontSize;
+      doc.setFont('Helvetica', idx > 0 ? 'bold' : 'normal');
+      doc.setFontSize(fontSize);
+      while (doc.getTextWidth(line) > maxColWidth && fontSize > 5.5) {
+        fontSize -= 0.3;
+        doc.setFontSize(fontSize);
+      }
+      doc.text(line, centerX, curHeaderY, { align: 'center' });
+      curHeaderY += 4.0;
+    });
+
+    const halfLine = Math.min(36, Math.max(22, (maxColWidth - 8) / 2));
+    doc.setLineWidth(0.3);
+    doc.line(centerX - halfLine, lineY, centerX + halfLine, lineY);
+
+    if (slot.personName && slot.personName.trim().length > 0) {
+      let nameFontSize = baseFontSize;
+      doc.setFont('Helvetica', 'bold');
+      doc.setFontSize(nameFontSize);
+      while (doc.getTextWidth(slot.personName) > maxColWidth && nameFontSize > 6) {
+        nameFontSize -= 0.3;
+        doc.setFontSize(nameFontSize);
+      }
+      doc.text(slot.personName, centerX, lineY - 1.5, { align: 'center' });
+    }
+
+    if (slot.nip && slot.nip.trim().length > 0) {
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(baseFontSize - 1);
+      doc.text(slot.nip, centerX, lineY + 3.8, { align: 'center' });
+    }
+  };
+
+  if (customBackSigners && customBackSigners.length >= 2) {
+    drawCompactLegendStrip(footerY + 2);
+    const signStartY = footerY + 8;
+    const count = Math.min(customBackSigners.length, 4);
+    const marginX = 20;
+    const usableWidth = pageWidth - marginX * 2;
+    const colWidth = usableWidth / count;
+    const lineY = Math.min(194, signStartY + 27);
+    const isCompact = count >= 3;
+
+    customBackSigners.slice(0, 4).forEach((slot, idx) => {
+      const centerX = marginX + colWidth * idx + colWidth / 2;
+      drawBackSignerSlot(slot, centerX, signStartY, lineY, colWidth - 6, isCompact);
+    });
+    return;
+  }
+
+  // Tata letak 1 pihak (default DUDI atau 1 custom signer) dengan kotak Keterangan Nilai di kiri
+  drawFullLegendBox(footerY);
+
+  if (customBackSigners && customBackSigners.length === 1) {
+    const lineY = Math.min(194, footerY + (hasSchoolEval ? 32 : 35));
+    drawBackSignerSlot(customBackSigners[0], 230, footerY + 2, lineY, 92, false);
+    return;
+  }
 
   const picNama = options?.picNama !== undefined ? options.picNama : (mitra.instruktur_nama || mitra.penanggung_jawab_nama || '');
   const picJabatan = options?.picJabatan || (mitra.instruktur_nama ? 'Instruktur / Pembimbing Lapangan' : (mitra.penanggung_jawab_jabatan || 'Pimpinan Perusahaan'));
@@ -778,6 +899,7 @@ export const generateSertifikatPdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    backSigners?: PdfBackSignerSlot[];
   }
 ): Promise<jsPDF> => {
   const mode = options?.mode || 'all';
@@ -819,6 +941,7 @@ export const generateSertifikatPdf = async (
       showPicName: options?.showPicName,
       picNama: options?.picNama,
       picJabatan: options?.picJabatan,
+      backSigners: options?.backSigners,
     });
   }
 
@@ -837,6 +960,7 @@ export const generateSertifikatSinglePdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    backSigners?: PdfBackSignerSlot[];
   }
 ): Promise<{ blobUrl: string; filename: string }> => {
   const doc = await generateSertifikatPdf(data, {
@@ -847,6 +971,7 @@ export const generateSertifikatSinglePdf = async (
     showPicName: options?.showPicName ?? true,
     picNama: options?.picNama,
     picJabatan: options?.picJabatan,
+    backSigners: options?.backSigners,
   });
 
   const cleanName = (data.siswa.nama_siswa || 'Siswa').replace(/\s+/g, '_');
@@ -870,6 +995,8 @@ export const generateSertifikatBatchPdf = async (
     showPicName?: boolean;
     picNama?: string;
     picJabatan?: string;
+    backSigners?: PdfBackSignerSlot[];
+    resolveBackSigners?: (item: SertifikatPklPrintData) => PdfBackSignerSlot[];
   }
 ): Promise<{ blobUrl: string; filename: string }> => {
   const doc = new jsPDF({
@@ -908,6 +1035,7 @@ export const generateSertifikatBatchPdf = async (
       showPicName: options?.showPicName ?? true,
       picNama: options?.picNama,
       picJabatan: options?.picJabatan,
+      backSigners: options?.resolveBackSigners ? options.resolveBackSigners(data) : options?.backSigners,
     });
   }
 
