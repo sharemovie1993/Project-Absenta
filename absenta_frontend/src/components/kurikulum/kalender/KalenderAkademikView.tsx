@@ -541,12 +541,12 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setIsPrintModalOpen(true)}
-              className="flex items-center gap-1.5 rounded-xl text-xs px-3"
+              className="flex items-center gap-1.5 rounded-xl text-xs px-3 min-h-[34px]"
             >
               <Printer size={13} />
               <span>Cetak Kalender</span>
@@ -555,7 +555,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
               variant="outline"
               size="sm"
               onClick={handleExportICal}
-              className="flex items-center gap-1.5 rounded-xl text-xs px-2.5 hidden sm:flex"
+              className="flex items-center gap-1.5 rounded-xl text-xs px-2.5 hidden sm:flex min-h-[34px]"
             >
               <span>iCal</span>
             </Button>
@@ -566,7 +566,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
                   size="sm"
                   onClick={handleBulkSeed}
                   disabled={bulkSeedMutation.isPending}
-                  className="rounded-xl text-xs px-2.5 hidden md:flex"
+                  className="rounded-xl text-xs px-2.5 hidden md:flex min-h-[34px]"
                 >
                   Auto-Seed Libur
                 </Button>
@@ -574,7 +574,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
                   variant="primary"
                   size="sm"
                   onClick={openCreateModal}
-                  className="flex items-center gap-1 rounded-xl text-xs px-3"
+                  className="flex items-center gap-1 rounded-xl text-xs px-3 min-h-[34px]"
                 >
                   <Plus size={13} /> Tambah Event
                 </Button>
@@ -706,7 +706,21 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {canManage && selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditTarget(null);
+                    setDefaultDateValue(selectedDate);
+                    setModalOpen(true);
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 rounded-lg transition-colors cursor-pointer shadow-2xs"
+                >
+                  <Plus size={12} />
+                  <span>+ Event</span>
+                </button>
+              )}
               {selectedDate && (
                 <button
                   type="button"
@@ -814,7 +828,7 @@ export const KalenderAkademikView: React.FC<UniversalKalenderAkademikViewProps> 
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDelete(ev)}
+                          onClick={() => handleDelete(ev.id)}
                           className="h-6 w-6 p-0 text-slate-400 hover:text-red-600 rounded-lg"
                           title="Hapus event"
                         >
