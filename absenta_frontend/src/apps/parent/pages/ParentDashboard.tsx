@@ -11,6 +11,7 @@ import {
   type TrackingHarianResponse,
 } from '../../../api/parent.api';
 import { ParentDynamicPhaseBanner } from '../components/ParentDynamicPhaseBanner';
+import { ParentPoinCatatanTab } from '../components/ParentPoinCatatanTab';
 import { toLocalDate } from '../../../utils/attendance/time';
 import { getTimezone } from '../../../utils/attendance/time';
 import { useParentSocket } from '../hooks/useParentSocket';
@@ -123,6 +124,7 @@ export default function ParentDashboard() {
       setData(newData);
       if (student?.siswa_id) {
         void queryClient.invalidateQueries({ queryKey: ['parent-school-phase', student.siswa_id] });
+        void queryClient.invalidateQueries({ queryKey: ['parent-poin-catatan', student.siswa_id] });
         const [notifRes, trackRes] = await Promise.all([
           getStudentNotifications(student.siswa_id, 1, 5),
           getStudentDailyTracking(student.siswa_id, toLocalDate()).catch(() => null),
@@ -857,74 +859,18 @@ export default function ParentDashboard() {
               </div>
             </motion.div>}
 
-          {/* 🛡️ TAB 4: POIN & KASUS (CATATAN KEDISIPLINAN) */}
-          {activeTab === 'catatan' && <motion.div key="tab-catatan" initial={{
-          opacity: 0,
-          y: 8
-        }} animate={{
-          opacity: 1,
-          y: 0
-        }} exit={{
-          opacity: 0,
-          y: -8
-        }} transition={{
-          duration: 0.2
-        }} className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-              {/* Header Title */}
-              <div className="pb-2 border-b border-slate-100 dark:border-slate-800/80">
-                <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                  Catatan Prestasi &amp; Kedisiplinan Anak
-                </h3>
-              </div>
-
-              {/* Discipline Record List (Adopsi Layout Mockup Poin & Kasus) */}
-              <div className="space-y-3">
-                {[{
-              id: 'pk1',
-              title: 'Juara 1 LKS Rekayasa Perangkat Lunak Tingkat Kota',
-              meta: 'Tanggal: 2026-07-28 • Diproses oleh: Drs. Budi Santoso, M.Pd',
-              poin: '+15 Poin',
-              poinColor: 'text-emerald-600 dark:text-emerald-400'
-            }, {
-              id: 'pk2',
-              title: 'Terlambat Masuk Sekolah (>15 Menit)',
-              meta: 'Tanggal: 2026-08-02 • Diproses oleh: Pak Hendra (Satpam Gerbang)',
-              poin: '-5 Poin',
-              poinColor: 'text-rose-600 dark:text-rose-400'
-            }, {
-              id: 'pk3',
-              title: 'Petugas Upacara Bendera HUT Kemerdekaan RI',
-              meta: 'Tanggal: 2026-08-05 • Diproses oleh: Ibu Rahmawati, S.Pd',
-              poin: '+5 Poin',
-              poinColor: 'text-emerald-600 dark:text-emerald-400'
-            }, {
-              id: 'pk4',
-              title: 'Seragam Tidak Sesuai Ketentuan (Sepatu Putih)',
-              meta: 'Tanggal: 2026-08-08 • Diproses oleh: Tim Ketertiban BK',
-              poin: '-10 Poin',
-              poinColor: 'text-rose-600 dark:text-rose-400'
-            }, {
-              id: 'pk5',
-              title: 'Meninggalkan Sekolah Tanpa Izin (Membolos Pelajaran)',
-              meta: 'Tanggal: 2026-08-04 • Diproses oleh: Pak Suwandi, S.ST (Guru Piket)',
-              poin: '-25 Poin',
-              poinColor: 'text-rose-600 dark:text-rose-400'
-            }].map(item => <div key={item.id} className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 flex items-center justify-between gap-4 hover:border-slate-300 dark:hover:border-slate-700 transition-all">
-                    <div className="space-y-1 min-w-0">
-                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white leading-snug">
-                        {item.title}
-                      </h4>
-                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        {item.meta}
-                      </p>
-                    </div>
-
-                    <span className={cn("text-xs sm:text-sm font-extrabold font-mono shrink-0", item.poinColor)}>
-                      {item.poin}
-                    </span>
-                  </div>)}
-              </div>
-            </motion.div>}
+          {/* 🛡️ TAB 4: POIN & CATATAN (PRESTASI, PELANGGARAN & CATATAN BK ASLI) */}
+          {activeTab === 'catatan' && (
+            <motion.div
+              key="tab-catatan"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+            >
+              <ParentPoinCatatanTab siswaId={student.siswa_id} studentName={student.nama_siswa} />
+            </motion.div>
+          )}
 
           {/* 🎓 TAB: RAPOR & NILAI ANAK */}
           {activeTab === 'rapor' && <motion.div key="tab-rapor" initial={{

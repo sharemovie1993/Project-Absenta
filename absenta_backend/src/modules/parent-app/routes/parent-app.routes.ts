@@ -80,6 +80,13 @@ export async function parentAppRoutes(fastify: any) {
     handler: parentAppController.getSchoolPhase.bind(parentAppController)
   });
 
+  // Student Points, Achievements, Violations & Parent-Visible BK Notes
+  fastify.get('/siswa/:id/poin-catatan', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: parentAppController.getPoinCatatan.bind(parentAppController)
+  });
+
   // Report Absence (SAKIT/IZIN)
   fastify.post('/siswa/:id/lapor-absen', {
     config: { skipAuth: true },

@@ -867,6 +867,258 @@ export class ParentAppController {
       return reply.status(500).send({ success: false, message: error.message });
     }
   }
+
+  // GET /siswa/:id/poin-catatan
+  async getPoinCatatan(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      const { id: siswaId } = request.params;
+
+      const linkedEntry = parent.OrangTuaSiswa?.find(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!linkedEntry) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const tenantId = parent.tenant_id;
+      const cacheKey = `parent:${tenantId}:poin-catatan:${siswaId}`;
+
+      const payload = await cacheService.getOrSet(
+        cacheKey,
+        async () => {
+          const targetSiswaId = String(siswaId);
+          const [
+            prestasiList,
+            pelanggaranList,
+            jenisPelanggaranList,
+            pemanggilanList,
+            homeVisitList,
+            kasusBkList,
+            prestasiAgg,
+            pelanggaranAgg,
+            pelanggaranAktifCount,
+          ] = await Promise.all([
+            prisma.prestasiSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: targetSiswaId },
+              include: {
+                Jenis: { select: { kategori: true, nama_prestasi: true } },
+                Kelas: { select: { nama_kelas: true } },
+              },
+              orderBy: [{ tanggal: 'desc' }, { created_at: 'desc' }],
+              take: 100,
+            }),
+            prisma.pelanggaranSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: targetSiswaId },
+              include: {
+                Kelas: { select: { nama_kelas: true } },
+                TahunPelajaran: { select: { tahun: true } },
+                Semester: { select: { nama_semester: true } },
+              },
+              orderBy: [{ tanggal: 'desc' }, { created_at: 'desc' }],
+              take: 100,
+            }),
+            prisma.jenisPelanggaran.findMany({
+              where: { tenant_id: tenantId },
+              select: { nama_pelanggaran: true, kategori: true },
+            }),
+            prisma.pemanggilanOrangTua.findMany({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                deleted_at: null,
+                OR: [{ ortu_notified: true }, { visibility: 'PUBLIC' }],
+              },
+              orderBy: [{ tanggal_pemanggilan: 'desc' }, { created_at: 'desc' }],
+              take: 30,
+            }),
+            prisma.homeVisit.findMany({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                deleted_at: null,
+                OR: [{ ortu_notified: true }, { visibility: 'PUBLIC' }],
+              },
+              orderBy: [{ tanggal: 'desc' }, { created_at: 'desc' }],
+              take: 30,
+            }),
+            prisma.kasusBK.findMany({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                deleted_at: null,
+                visibility: 'PUBLIC',
+              },
+              orderBy: [{ tanggal_kasus: 'desc' }, { created_at: 'desc' }],
+              take: 30,
+            }),
+            prisma.prestasiSiswa.aggregate({
+              where: { tenant_id: tenantId, siswa_id: targetSiswaId },
+              _sum: { poin: true },
+              _count: { _all: true },
+            }),
+            prisma.pelanggaranSiswa.aggregate({
+              where: { tenant_id: tenantId, siswa_id: targetSiswaId },
+              _sum: { poin: true },
+              _count: { _all: true },
+            }),
+            prisma.pelanggaranSiswa.count({
+              where: {
+                tenant_id: tenantId,
+                siswa_id: targetSiswaId,
+                status: { not: 'SELESAI' },
+              },
+            }),
+          ]);
+
+          const jenisPelanggaranMap = new Map<string, string>();
+          for (const jp of jenisPelanggaranList) {
+            const key = String(jp.nama_pelanggaran || '').trim().toLowerCase();
+            if (key && jp.kategori) {
+              jenisPelanggaranMap.set(key, jp.kategori);
+            }
+          }
+
+          const toDateStr = (d: Date | string | null | undefined): string => {
+            if (!d) return '';
+            const dt = new Date(d);
+            return Number.isNaN(dt.getTime()) ? '' : dt.toISOString().slice(0, 10);
+          };
+
+          const items: any[] = [
+            ...prestasiList.map((p) => {
+              const poinVal = Math.abs(Number(p.poin || 0));
+              return {
+                id: `prestasi-${p.id}`,
+                source_id: p.id,
+                type: 'PRESTASI' as const,
+                subtype: null,
+                tanggal: toDateStr(p.tanggal),
+                judul: p.nama_prestasi || p.Jenis?.nama_prestasi || 'Prestasi Siswa',
+                kategori: p.Jenis?.kategori || 'Prestasi',
+                keterangan: p.keterangan || null,
+                poin: poinVal,
+                poin_abs: poinVal,
+                status: 'TERCATAT',
+                meta: {
+                  kelas: p.Kelas?.nama_kelas || null,
+                },
+                created_at: p.created_at.toISOString(),
+              };
+            }),
+            ...pelanggaranList.map((v) => {
+              const poinVal = Math.abs(Number(v.poin || 0));
+              const lookupKey = String(v.jenis_pelanggaran || '').trim().toLowerCase();
+              return {
+                id: `pelanggaran-${v.id}`,
+                source_id: v.id,
+                type: 'PELANGGARAN' as const,
+                subtype: null,
+                tanggal: toDateStr(v.tanggal),
+                judul: v.jenis_pelanggaran || 'Pelanggaran Tata Tertib',
+                kategori: jenisPelanggaranMap.get(lookupKey) || 'Kedisiplinan',
+                keterangan: v.keterangan || null,
+                poin: -poinVal,
+                poin_abs: poinVal,
+                status: v.status || 'BARU',
+                meta: {
+                  kelas: v.Kelas?.nama_kelas || null,
+                  tahun_pelajaran: v.TahunPelajaran?.tahun || null,
+                  semester: v.Semester?.nama_semester || null,
+                },
+                created_at: v.created_at.toISOString(),
+              };
+            }),
+            ...pemanggilanList.map((pm) => ({
+              id: `pemanggilan-${pm.id}`,
+              source_id: pm.id,
+              type: 'CATATAN_BK' as const,
+              subtype: 'PEMANGGILAN_ORTU' as const,
+              tanggal: toDateStr(pm.tanggal_pemanggilan),
+              judul: 'Pemanggilan Orang Tua / Wali',
+              kategori: 'Bimbingan Konseling',
+              keterangan: pm.alasan || null,
+              poin: 0,
+              poin_abs: 0,
+              status: pm.status || 'DIKIRIM',
+              meta: {
+                tanggal_pertemuan: pm.tanggal_pertemuan ? toDateStr(pm.tanggal_pertemuan) : null,
+                waktu_pertemuan: pm.waktu_pertemuan || null,
+                tempat_pertemuan: pm.tempat_pertemuan || null,
+                keterangan_pertemuan: pm.keterangan_pertemuan || null,
+              },
+              created_at: pm.created_at.toISOString(),
+            })),
+            ...homeVisitList.map((hv) => ({
+              id: `homevisit-${hv.id}`,
+              source_id: hv.id,
+              type: 'CATATAN_BK' as const,
+              subtype: 'HOME_VISIT' as const,
+              tanggal: toDateStr(hv.tanggal),
+              judul: 'Kunjungan Rumah (Home Visit)',
+              kategori: 'Bimbingan Konseling',
+              keterangan: hv.alasan || null,
+              poin: 0,
+              poin_abs: 0,
+              status: hv.hasil ? 'SELESAI' : 'TERJADWAL',
+              meta: {
+                hasil: hv.hasil || null,
+              },
+              created_at: hv.created_at.toISOString(),
+            })),
+            ...kasusBkList.map((k) => ({
+              id: `kasus-${k.id}`,
+              source_id: k.id,
+              type: 'CATATAN_BK' as const,
+              subtype: 'KASUS_BK' as const,
+              tanggal: toDateStr(k.tanggal_kasus),
+              judul: k.judul || 'Catatan Pembinaan BK',
+              kategori: k.kategori || 'Bimbingan Konseling',
+              keterangan: k.keterangan || k.catatan_selesai || null,
+              poin: 0,
+              poin_abs: 0,
+              status: k.status || 'PROSES',
+              meta: {
+                prioritas: k.prioritas || null,
+              },
+              created_at: k.created_at.toISOString(),
+            })),
+          ];
+
+          items.sort((a, b) => {
+            const dateCmp = String(b.tanggal || '').localeCompare(String(a.tanggal || ''));
+            if (dateCmp !== 0) return dateCmp;
+            return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+          });
+
+          const totalPoinPrestasi = Math.abs(Number(prestasiAgg._sum.poin || 0));
+          const totalPoinPelanggaran = Math.abs(Number(pelanggaranAgg._sum.poin || 0));
+
+          return {
+            summary: {
+              total_poin_prestasi: totalPoinPrestasi,
+              total_poin_pelanggaran: totalPoinPelanggaran,
+              saldo_poin: totalPoinPrestasi - totalPoinPelanggaran,
+              jumlah_prestasi: prestasiAgg._count._all || 0,
+              jumlah_pelanggaran: pelanggaranAgg._count._all || 0,
+              jumlah_catatan_bk: pemanggilanList.length + homeVisitList.length + kasusBkList.length,
+              pelanggaran_aktif: pelanggaranAktifCount || 0,
+            },
+            items,
+          };
+        },
+        CACHE_TTL.REAL_TIME
+      );
+
+      return reply.send({
+        success: true,
+        data: payload,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
 }
 
 export const parentAppController = new ParentAppController();

@@ -207,6 +207,9 @@ export class CacheInvalidationService {
     await cacheService.deletePattern(`kesiswaan:${tenantId}:*`);
     if (siswaId) {
       await cacheService.deletePattern(`bpbk:${tenantId}:ews:${siswaId}*`);
+      await cacheService.delete(`parent:${tenantId}:poin-catatan:${siswaId}`);
+    } else {
+      await cacheService.deletePattern(`parent:${tenantId}:poin-catatan:*`);
     }
     await this.invalidateDashboardCache(tenantId);
   }
@@ -235,6 +238,9 @@ export class CacheInvalidationService {
     await cacheService.deletePattern(`kesiswaan:${tenantId}:*`);
     if (siswaId) {
       await cacheService.deletePattern(`bpbk:${tenantId}:ews:${siswaId}*`);
+      await cacheService.delete(`parent:${tenantId}:poin-catatan:${siswaId}`);
+    } else {
+      await cacheService.deletePattern(`parent:${tenantId}:poin-catatan:*`);
     }
     await this.invalidateDashboardCache(tenantId);
   }
@@ -265,6 +271,9 @@ export class CacheInvalidationService {
     await cacheService.deletePattern(`bpbk:${tenantId}:*`);
     if (siswaId) {
       await cacheService.deletePattern(`bpbk:${tenantId}:ews:${siswaId}*`);
+      await cacheService.delete(`parent:${tenantId}:poin-catatan:${siswaId}`);
+    } else {
+      await cacheService.deletePattern(`parent:${tenantId}:poin-catatan:*`);
     }
     await this.invalidateDashboardCache(tenantId);
   }

@@ -322,6 +322,54 @@ export const getStudentSchoolPhase = async (siswaId: string) => {
   return data.data;
 };
 
+export interface ParentPoinCatatanItem {
+  id: string;
+  source_id: string;
+  type: 'PRESTASI' | 'PELANGGARAN' | 'CATATAN_BK';
+  subtype: 'PEMANGGILAN_ORTU' | 'HOME_VISIT' | 'KASUS_BK' | null;
+  tanggal: string;
+  judul: string;
+  kategori: string;
+  keterangan: string | null;
+  poin: number;
+  poin_abs: number;
+  status: string;
+  meta: {
+    kelas?: string | null;
+    tahun_pelajaran?: string | null;
+    semester?: string | null;
+    tanggal_pertemuan?: string | null;
+    waktu_pertemuan?: string | null;
+    tempat_pertemuan?: string | null;
+    keterangan_pertemuan?: string | null;
+    hasil?: string | null;
+    prioritas?: string | null;
+  };
+  created_at: string;
+}
+
+export interface ParentPoinCatatanSummary {
+  total_poin_prestasi: number;
+  total_poin_pelanggaran: number;
+  saldo_poin: number;
+  jumlah_prestasi: number;
+  jumlah_pelanggaran: number;
+  jumlah_catatan_bk: number;
+  pelanggaran_aktif: number;
+}
+
+export interface ParentPoinCatatanResponse {
+  summary: ParentPoinCatatanSummary;
+  items: ParentPoinCatatanItem[];
+}
+
+export const getStudentPoinCatatan = async (siswaId: string) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentPoinCatatanResponse>>(
+    `/parent-app/siswa/${siswaId}/poin-catatan`
+  );
+  return data.data;
+};
+
 // 6. Push Notification
 export const getVapidPublicKey = async () => {
   const { data } = await parentAxiosInstance.get<{ success: boolean; publicKey: string }>('/parent-app/notifications/push/vapid-public-key');
