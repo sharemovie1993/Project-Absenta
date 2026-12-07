@@ -266,9 +266,9 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
   };
 
   return (
-    <div className={embedded ? 'space-y-5' : 'min-h-screen bg-slate-50 dark:bg-slate-950 pb-20 p-4'}>
+    <div className={embedded ? 'space-y-3' : 'min-h-screen bg-slate-50 dark:bg-slate-950 pb-14 p-3'}>
       {!embedded && (
-        <div className="flex items-center justify-between mb-6 max-w-5xl mx-auto">
+        <div className="flex items-center justify-between mb-4 max-w-5xl mx-auto">
           <Button
             onClick={() => navigate('/parent-app/dashboard')}
             variant="ghost"
@@ -283,11 +283,14 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
         </div>
       )}
 
-      <div className={embedded ? 'space-y-5' : 'max-w-5xl mx-auto space-y-5'}>
+      <div className={embedded ? 'space-y-3' : 'max-w-5xl mx-auto space-y-3'}>
         {/* Header & Selector Periode + Tombol Versi Cetak A4 / PDF */}
-        <Card className="p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm dark:bg-slate-900/50 space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+        <Card
+          noPadding
+          className="p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm dark:bg-slate-900/50"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 flex-1">
               <div className="space-y-1">
                 <label className="flex items-center gap-1.5 text-[10px] font-black text-slate-400 uppercase tracking-wider">
                   <Calendar className="w-3 h-3 text-indigo-500" />
@@ -297,7 +300,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                   value={selectedTp}
                   onChange={(e) => handleChangeTp(e.target.value)}
                   disabled={isLoadingPeriods || years.length === 0}
-                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-xl text-xs font-bold p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-xl text-xs font-bold py-2 px-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 >
                   {years.length === 0 && <option value="">Memuat tahun pelajaran...</option>}
                   {years.map((y) => (
@@ -317,7 +320,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                   value={selectedSem}
                   onChange={(e) => setSelectedSem(e.target.value)}
                   disabled={isLoadingPeriods || availableSemesters.length === 0}
-                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-xl text-xs font-bold p-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-xl text-xs font-bold py-2 px-2.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 >
                   {availableSemesters.length === 0 && <option value="">Pilih semester...</option>}
                   {availableSemesters.map((s) => {
@@ -343,7 +346,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                   type="button"
                   variant="outline"
                   onClick={() => setIsPrintModalOpen(true)}
-                  className="h-9 px-3.5 rounded-xl border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-bold gap-1.5 cursor-pointer"
+                  className="h-8.5 px-3 rounded-xl border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-bold gap-1.5 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Pratinjau Lembar Rapor (A4)</span>
@@ -354,7 +357,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                     type="button"
                     onClick={handleDirectDownloadPdf}
                     disabled={isDownloadingPdf}
-                    className="h-9 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1.5 shadow-xs cursor-pointer"
+                    className="h-8.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>{isDownloadingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}</span>
@@ -367,15 +370,18 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
 
         {/* Loading State */}
         {isLoadingPeriods || isLoadingRapor ? (
-          <Card className="p-12 text-center border border-slate-200/80 dark:border-slate-800">
+          <Card noPadding className="p-6 sm:p-8 text-center border border-slate-200/80 dark:border-slate-800">
             <div className="text-xs font-semibold text-slate-400 animate-pulse">
               Memuat status &amp; rincian e-Rapor...
             </div>
           </Card>
         ) : !rapor || rapor.status === 'UNPUBLISHED' ? (
-          <Card className="p-10 text-center flex flex-col items-center justify-center space-y-3 border border-slate-200/80 dark:border-slate-800">
-            <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
-              <Lock className="w-6 h-6" />
+          <Card
+            noPadding
+            className="p-6 sm:p-8 text-center flex flex-col items-center justify-center space-y-2.5 border border-slate-200/80 dark:border-slate-800"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+              <Lock className="w-5 h-5" />
             </div>
             <h4 className="text-sm font-black text-slate-800 dark:text-slate-100">
               Rapor Belum Dipublikasikan
@@ -390,9 +396,12 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
             </div>
           </Card>
         ) : rapor.status === 'HELD' ? (
-          <Card className="p-10 text-center flex flex-col items-center justify-center space-y-3 border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
-              <ShieldAlert className="w-6 h-6" />
+          <Card
+            noPadding
+            className="p-6 sm:p-8 text-center flex flex-col items-center justify-center space-y-2.5 border border-amber-200 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
+              <ShieldAlert className="w-5 h-5" />
             </div>
             <h4 className="text-sm font-black text-amber-900 dark:text-amber-200">
               Konsultasi Hasil Belajar Diperlukan
@@ -403,11 +412,11 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
             </p>
           </Card>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3">
             {/* Banner Info Rilis & Identitas Rapor */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 text-xs">
               <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-semibold">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
                   e-Rapor {effectiveSemesterNama} ({effectiveTahunNama}) • Kelas{' '}
                   <strong>{rapor.siswa?.kelas || student?.kelas || '-'}</strong>
@@ -421,16 +430,19 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
 
             {/* Banner Keputusan Kenaikan Kelas / Kelulusan (Khusus Genap) */}
             {rapor.is_genap && rapor.keputusan_transisi && (
-              <Card className="p-4 border border-indigo-200 dark:border-indigo-800/70 bg-gradient-to-r from-indigo-50 to-emerald-50/70 dark:from-indigo-950/40 dark:to-emerald-950/30 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                    <GraduationCap className="w-5 h-5" />
+              <Card
+                noPadding
+                className="p-3 border border-indigo-200 dark:border-indigo-800/70 bg-gradient-to-r from-indigo-50 to-emerald-50/70 dark:from-indigo-950/40 dark:to-emerald-950/30 flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="text-[10px] font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                       Keputusan Akhir Semester Genap
                     </div>
-                    <div className="text-sm font-black text-slate-900 dark:text-white">
+                    <div className="text-sm font-black text-slate-900 dark:text-white leading-tight">
                       {rapor.keputusan_transisi}
                     </div>
                   </div>
@@ -439,28 +451,34 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
             )}
 
             {/* 4 KPI Summary Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-              <Card className="p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between">
-                <div className="space-y-1">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <Card
+                noPadding
+                className="p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2"
+              >
+                <div className="space-y-0.5 min-w-0">
                   <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
                     Rata-rata Nilai
                   </h3>
-                  <p className="text-2xl font-black text-slate-800 dark:text-white">
+                  <p className="text-lg sm:text-xl font-black text-slate-800 dark:text-white leading-tight">
                     {kpiStats.average !== null ? kpiStats.average.toFixed(1) : '-'}
                   </p>
                   <p className="text-[10px] text-slate-400">
                     Dari {kpiStats.gradedCount} mapel dinilai
                   </p>
                 </div>
-                <TrendingUp className="w-6 h-6 text-emerald-500 shrink-0" />
+                <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0" />
               </Card>
 
-              <Card className="p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between">
-                <div className="space-y-1">
+              <Card
+                noPadding
+                className="p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2"
+              >
+                <div className="space-y-0.5 min-w-0">
                   <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
                     Ketuntasan KKTP
                   </h3>
-                  <p className="text-2xl font-black text-slate-800 dark:text-white">
+                  <p className="text-lg sm:text-xl font-black text-slate-800 dark:text-white leading-tight">
                     {kpiStats.passedCount}/{kpiStats.gradedCount}
                   </p>
                   <p className="text-[10px] text-slate-400">
@@ -472,17 +490,20 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                   </p>
                 </div>
                 <CheckCircle2
-                  className={`w-6 h-6 shrink-0 ${
+                  className={`w-5 h-5 shrink-0 ${
                     kpiStats.needGuidanceCount > 0 ? 'text-amber-500' : 'text-emerald-500'
                   }`}
                 />
               </Card>
 
-              <Card className="p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1.5">
+              <Card
+                noPadding
+                className="p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-0.5"
+              >
+                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
                   Absensi Rapor (S / I / A)
                 </h3>
-                <div className="flex items-baseline gap-2 text-lg font-black text-slate-800 dark:text-white">
+                <div className="flex items-baseline gap-1.5 text-lg sm:text-xl font-black text-slate-800 dark:text-white leading-tight">
                   <span>{rapor.absensi?.sakit ?? 0}</span>
                   <span className="text-slate-300 font-normal">/</span>
                   <span>{rapor.absensi?.izin ?? 0}</span>
@@ -491,28 +512,34 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                     {rapor.absensi?.alpa ?? 0}
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">Hari ketidakhadiran</p>
+                <p className="text-[10px] text-slate-400">Hari ketidakhadiran</p>
               </Card>
 
-              <Card className="p-4 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between">
-                <div className="space-y-1">
+              <Card
+                noPadding
+                className="p-3 border border-slate-200/80 dark:border-slate-800 shadow-2xs flex items-center justify-between gap-2"
+              >
+                <div className="space-y-0.5 min-w-0">
                   <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
                     Ekstrakurikuler
                   </h3>
-                  <p className="text-2xl font-black text-slate-800 dark:text-white">
+                  <p className="text-lg sm:text-xl font-black text-slate-800 dark:text-white leading-tight">
                     {rapor.ekskul?.length ?? 0}
                   </p>
                   <p className="text-[10px] text-slate-400">Kegiatan diikuti</p>
                 </div>
-                <Award className="w-6 h-6 text-indigo-500 shrink-0" />
+                <Award className="w-5 h-5 text-indigo-500 shrink-0" />
               </Card>
             </div>
 
             {/* Rincian Nilai Akademik Terkelompok + Capaian Kompetensi */}
-            <Card className="p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
-                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-indigo-500" />
+            <Card
+              noPadding
+              className="p-3 sm:p-4 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2">
+                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
                   <span>Rincian Nilai &amp; Capaian Kompetensi</span>
                 </h3>
                 <span className="text-[11px] font-semibold text-slate-400">
@@ -521,15 +548,15 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
               </div>
 
               {groupedAcademic.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 italic">
+                <div className="py-6 text-center text-xs text-slate-400 italic">
                   Belum ada daftar mata pelajaran yang tercatat untuk periode ini.
                 </div>
               ) : (
-                <div className="space-y-5">
+                <div className="space-y-3">
                   {groupedAcademic.map(({ grpName, items }, grpIdx) => (
-                    <div key={grpName} className="space-y-2.5">
-                      <div className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-100/80 dark:bg-slate-800/70">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    <div key={grpName} className="space-y-1.5">
+                      <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-100/80 dark:bg-slate-800/70">
+                        <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
                           {String.fromCharCode(65 + grpIdx)}. {grpName}
                         </span>
                         <span className="text-[10px] font-bold text-slate-500">
@@ -537,7 +564,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2.5">
+                      <div className="grid grid-cols-1 gap-1.5">
                         {items.map((item: any, idx: number) => {
                           const hasScore =
                             Boolean(item.has_nilai) ||
@@ -551,14 +578,14 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                           return (
                             <div
                               key={item.mapel_id || `${grpName}-${idx}`}
-                              className="p-3.5 sm:p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                              className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-2"
                             >
-                              <div className="space-y-1.5 flex-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
+                              <div className="space-y-0.5 flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="text-[11px] font-bold text-slate-400">
                                     {idx + 1}.
                                   </span>
-                                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100">
+                                  <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                     {item.mapel_name || '-'}
                                   </h4>
                                   <span className="text-[10px] font-semibold text-slate-400">
@@ -566,11 +593,11 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                                   </span>
                                 </div>
                                 {descText ? (
-                                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                  <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-snug">
                                     {descText}
                                   </p>
                                 ) : (
-                                  <p className="text-[11px] text-slate-400 italic">
+                                  <p className="text-[11px] text-slate-400 italic leading-snug">
                                     {hasScore
                                       ? 'Deskripsi capaian kompetensi belum ditambahkan guru.'
                                       : 'Nilai akhir mata pelajaran sedang dalam proses pengisian guru.'}
@@ -578,12 +605,12 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                                 )}
                               </div>
 
-                              <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/60 dark:border-slate-800">
+                              <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/60 dark:border-slate-800">
                                 {hasScore ? (
                                   <>
                                     <div className="flex items-baseline gap-1.5">
                                       <span
-                                        className={`text-xl font-black ${
+                                        className={`text-lg font-black leading-none ${
                                           isPassed
                                             ? 'text-indigo-600 dark:text-indigo-400'
                                             : 'text-amber-600 dark:text-amber-400'
@@ -592,7 +619,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                                         {scoreVal}
                                       </span>
                                       {item.predikat && item.predikat !== '-' && (
-                                        <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                        <span className="text-[10.5px] font-extrabold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                                           {item.predikat}
                                         </span>
                                       )}
@@ -608,7 +635,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                                     </Badge>
                                   </>
                                 ) : (
-                                  <Badge className="bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-none text-[10px] font-bold px-2.5 py-1 rounded-full">
+                                  <Badge className="bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-none text-[10px] font-bold px-2 py-0.5 rounded-full">
                                     Belum Dinilai
                                   </Badge>
                                 )}
@@ -624,11 +651,14 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
             </Card>
 
             {/* Kokurikuler, Ekstrakurikuler & Catatan Wali Kelas */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
               {rapor.tampilkan_kokurikuler && rapor.catatan_kokurikuler && (
-                <Card className="p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
-                  <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
+                <Card
+                  noPadding
+                  className="p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2"
+                >
+                  <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>Kokurikuler</span>
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -637,17 +667,20 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                 </Card>
               )}
 
-              <Card className="p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
-                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                  <Award className="w-4 h-4 text-indigo-500" />
+              <Card
+                noPadding
+                className="p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2"
+              >
+                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                  <Award className="w-3.5 h-3.5 text-indigo-500" />
                   <span>Ekstrakurikuler</span>
                 </h3>
                 {rapor.ekskul && rapor.ekskul.length > 0 ? (
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {rapor.ekskul.map((e, i) => (
                       <div
                         key={`${e.nama_ekskul}-${i}`}
-                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800"
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -660,7 +693,7 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                           )}
                         </div>
                         {e.keterangan && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
                             {e.keterangan}
                           </p>
                         )}
@@ -675,12 +708,13 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
               </Card>
 
               <Card
-                className={`p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3 ${
+                noPadding
+                className={`p-3 sm:p-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2 ${
                   !(rapor.tampilkan_kokurikuler && rapor.catatan_kokurikuler) ? 'lg:col-span-1' : 'lg:col-span-2'
                 }`}
               >
-                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                  <FileText className="w-4 h-4 text-indigo-500" />
+                <h3 className="text-xs font-black uppercase text-slate-600 dark:text-slate-300 tracking-wider flex items-center gap-1.5 border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                  <FileText className="w-3.5 h-3.5 text-indigo-500" />
                   <span>Catatan Wali Kelas</span>
                   {rapor.wali_kelas_nama && (
                     <span className="ml-auto text-[11px] font-semibold normal-case text-slate-400">
