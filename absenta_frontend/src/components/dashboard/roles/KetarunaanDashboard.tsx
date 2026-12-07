@@ -736,7 +736,7 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
                         semesterId={selectedSemId}
                         kelasId={academicFilter.values.kelasId}
                         kelasNama={academicFilter.selectedKelasLabel}
-                        kelasList={academicFilter.options.kelasOptions}
+                        kelasList={academicFilter.kelasOptions}
                       />
                     </Suspense>
                   </div>
@@ -897,15 +897,15 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
               onClose={() => setIsBackfillModalOpen(false)}
               kelasId={
                 academicFilter.values.kelasId ||
-                academicFilter.options.kelasOptions?.[0]?.value ||
+                academicFilter.kelasOptions?.[0]?.value ||
                 ''
               }
               kelasNama={
                 academicFilter.selectedKelasLabel ||
-                academicFilter.options.kelasOptions?.[0]?.label ||
+                academicFilter.kelasOptions?.[0]?.label ||
                 'Pilih Rombel'
               }
-              kelasList={academicFilter.options.kelasOptions}
+              kelasList={academicFilter.kelasOptions}
               jenisKegiatan="KETARUNAAN"
               jadwalKegiatanId={jadwalKegiatanId || undefined}
               tahunPelajaranId={selectedTpId}
