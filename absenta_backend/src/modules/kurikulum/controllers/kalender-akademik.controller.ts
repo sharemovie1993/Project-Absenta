@@ -1,5 +1,6 @@
 import { prisma } from '../../../utils/prisma';
 import { cacheInvalidationService } from '../../../utils/cache-invalidation.service';
+import { SchoolPhaseService } from '../../tenant/services/school-phase.service';
 
 export class KalenderAkademikController {
   // GET /kurikulum/kalender?tahun_pelajaran_id=xxx
@@ -173,6 +174,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+        void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
       return reply.status(201).send({ data: event, message: 'Event kalender berhasil ditambahkan.' });
@@ -206,6 +208,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+        void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
       return reply.send({ data: updated, message: 'Event kalender berhasil diperbarui.' });
@@ -229,6 +232,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+        void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
       return reply.send({ message: 'Event kalender berhasil dihapus.' });
@@ -402,6 +406,7 @@ export class KalenderAkademikController {
       if (createdEvents.length > 0 && tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+        void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
       let message = '';
@@ -527,6 +532,7 @@ export class KalenderAkademikController {
       if (tenantId) {
         await cacheInvalidationService.invalidateAcademicCache(tenantId);
         await cacheInvalidationService.invalidateAttendanceCache(tenantId);
+        void SchoolPhaseService.invalidatePhaseCache(tenantId);
       }
 
       return reply.send({ message: `Berhasil menghapus ${ids.length} event kalender secara massal.` });

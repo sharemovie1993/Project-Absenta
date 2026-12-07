@@ -34,6 +34,9 @@ export interface SchoolPhasePayload {
   kaih_active: boolean;
   kaih_label: string | null;
   secondary_badges: string[];
+  is_partial_scope?: boolean;
+  backfill_guard_active?: boolean;
+  backfill_guard_label?: string | null;
 }
 
 export async function getActiveSchoolPhase(): Promise<{ success: boolean; data: SchoolPhasePayload }> {
@@ -58,8 +61,9 @@ export function useSchoolPhase() {
       return res.data;
     },
     enabled: !!tenantId && tenantId !== 'system',
-    staleTime: 60 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   return {

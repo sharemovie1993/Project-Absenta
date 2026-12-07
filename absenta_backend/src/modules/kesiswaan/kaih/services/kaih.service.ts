@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 
 export const KAIH_HABITS = [
   { key: 'bangun_pagi', label: 'Bangun Pagi', shortLabel: 'Bangun Pagi' },
@@ -207,6 +208,8 @@ class KaihService {
         },
       });
     }
+
+    void SchoolPhaseService.invalidatePhaseCache(tenantId);
 
     return this.getProgramConfig(tenantId);
   }

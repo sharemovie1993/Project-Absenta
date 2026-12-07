@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 import { getRedisConnection } from '@/infra/redis/redisClient';
 import { getTenantTimezone } from '@/utils/timezone.utils';
 import {
@@ -274,6 +275,7 @@ export class PeriodeOperasionalKbmService {
 
     await this.purgePendingSuspendedSessions(tenantId, mulaiDate, selesaiDate);
     await this.broadcastOperationalPeriodChange(tenantId, 'periode_created');
+    void SchoolPhaseService.invalidatePhaseCache(tenantId);
     return created;
   }
 
@@ -346,6 +348,7 @@ export class PeriodeOperasionalKbmService {
       await this.purgePendingSuspendedSessions(tenantId, mulaiDate, selesaiDate);
     }
     await this.broadcastOperationalPeriodChange(tenantId, 'periode_updated');
+    void SchoolPhaseService.invalidatePhaseCache(tenantId);
     return updated;
   }
 
@@ -362,6 +365,7 @@ export class PeriodeOperasionalKbmService {
       where: { id },
     });
     await this.broadcastOperationalPeriodChange(tenantId, 'periode_deleted');
+    void SchoolPhaseService.invalidatePhaseCache(tenantId);
     return deleted;
   }
 }

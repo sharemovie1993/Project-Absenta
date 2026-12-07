@@ -2,6 +2,7 @@ import { prisma } from '@/utils/prisma';
 import { DataScope } from '../../../../types/fastify';
 import { authorizationService } from '@/modules/auth/services/authorization.service';
 import { ATTENDANCE_POINTS } from '@/constants/attendance-points';
+import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 
 export interface CreateKejadianKhususInput {
   tanggal: string; // YYYY-MM-DD
@@ -52,6 +53,7 @@ export class KejadianKhususService {
 
     // Selalu jalankan aksi global untuk menangani skenario retroaktif (kejadian yang terlewat)
     await this.applyGlobalAction(scope.tenantId, input.tanggal, input.mode_kejadian || 'NORMAL', input.keterangan, input.abaikan_terlambat, input.kelas_id);
+    void SchoolPhaseService.invalidatePhaseCache(scope.tenantId);
 
     return created;
   }
@@ -189,9 +191,11 @@ export class KejadianKhususService {
       throw new Error('Record not found or access denied');
     }
 
-    return prisma.absensiKejadianKhusus.delete({
+    const deleted = await prisma.absensiKejadianKhusus.delete({
       where: { id }
     });
+    void SchoolPhaseService.invalidatePhaseCache(scope.tenantId);
+    return deleted;
   }
 }
 

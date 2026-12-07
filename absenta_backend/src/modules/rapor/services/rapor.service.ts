@@ -2770,6 +2770,7 @@ export class RaporService {
     }
 
     await this.updateConfig(tenantId, key, JSON.stringify(nextConfig));
+    void cacheService.deletePattern(`parent:${tenantId}:school-phase:*`).catch(() => {});
 
     try {
       activityLogService.logEvent({

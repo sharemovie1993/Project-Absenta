@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
+import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 import {
   AttendanceStagingParserService,
   ParsedAttendanceSheetData,
@@ -73,6 +74,7 @@ export class AttendanceStagingService {
     }
     await upsertConfig('ATTENDANCE_STAGING_UPDATED_BY', updatedBy);
     await upsertConfig('ATTENDANCE_STAGING_UPDATED_AT', nowIso);
+    void SchoolPhaseService.invalidatePhaseCache(tenantId);
 
     return this.getGuardStatus(tenantId);
   }

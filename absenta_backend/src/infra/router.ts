@@ -410,7 +410,21 @@ export async function registerRoutes(fastify: any, prisma: any) {
           }
           try {
             const { SchoolPhaseService } = await import('../modules/tenant/services/school-phase.service');
-            const phase = await SchoolPhaseService.getActivePhase(tenantId);
+            const rawRole = String(
+              request.user?.roleName || request.user?.Role?.name || request.user?.role?.name || ''
+            ).toUpperCase();
+            let kelasId: string | null = null;
+            if (rawRole === 'SISWA') {
+              kelasId = request.user?.kelas_id || request.user?.siswa_profile?.kelas_id || null;
+              if (!kelasId && request.user?.id) {
+                const siswaRow = await prisma.siswa.findFirst({
+                  where: { user_id: String(request.user.id), tenant_id: String(tenantId) },
+                  select: { kelas_id: true },
+                });
+                kelasId = siswaRow?.kelas_id || null;
+              }
+            }
+            const phase = await SchoolPhaseService.getActivePhase(tenantId, { kelasId });
             return reply.status(200).send({ success: true, data: phase });
           } catch (e: any) {
             return reply.status(500).send({ success: false, message: e.message || 'Gagal memuat fase sekolah', data: null });

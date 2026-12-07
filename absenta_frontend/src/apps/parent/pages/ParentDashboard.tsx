@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParentAuthStore } from '../../../store/parentAuthStore';
 import {
   getStudentNotifications,
@@ -38,6 +38,7 @@ export default function ParentDashboard() {
     socket
   } = useParentSocket();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Tab State (?tab=ringkasan)
@@ -121,6 +122,7 @@ export default function ParentDashboard() {
       const newData = await getParentDashboard();
       setData(newData);
       if (student?.siswa_id) {
+        void queryClient.invalidateQueries({ queryKey: ['parent-school-phase', student.siswa_id] });
         const [notifRes, trackRes] = await Promise.all([
           getStudentNotifications(student.siswa_id, 1, 5),
           getStudentDailyTracking(student.siswa_id, toLocalDate()).catch(() => null),
@@ -173,7 +175,10 @@ export default function ParentDashboard() {
     queryKey: ['parent-school-phase', student?.siswa_id],
     queryFn: () => getStudentSchoolPhase(student!.siswa_id).catch(() => null),
     enabled: Boolean(student?.siswa_id),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    placeholderData: (prev) => prev,
   });
   const childInitials = useMemo(() => {
     const name = student.nama_siswa || 'Anak';
