@@ -54,18 +54,10 @@ export function resolveEkologiPermissions(
     canManageMasterZona: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'sarpras',
     // Inspeksi Green Class bersifat independen agar Wali Kelas/Kaprog tidak menilai kelas/jurusannya sendiri
     canInputInspeksi: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'sarpras',
-    canManageSampah:
-      roleMode === 'koordinator' ||
-      roleMode === 'kesiswaan' ||
-      roleMode === 'walas' ||
-      roleMode === 'kaprog' ||
-      roleMode === 'sarpras',
+    // Transaksi operasional harian (Bank Sampah, Tanaman, Inspeksi Zona) terpusat di Tim/Koordinator Ekologi
+    canManageSampah: roleMode === 'koordinator' || roleMode === 'kesiswaan',
     canManageTanaman:
-      roleMode === 'koordinator' ||
-      roleMode === 'kesiswaan' ||
-      roleMode === 'walas' ||
-      roleMode === 'kaprog' ||
-      roleMode === 'sarpras',
+      roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'sarpras',
     canManageKader: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas',
     canVerifyAksi:
       roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas' || roleMode === 'kaprog',

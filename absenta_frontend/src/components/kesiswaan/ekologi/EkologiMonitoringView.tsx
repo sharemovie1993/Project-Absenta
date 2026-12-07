@@ -95,7 +95,7 @@ const ROLE_HEADER_META: Record<EkologiRoleMode, { badge: string; subtitle: strin
   },
   walas: {
     badge: 'Wali Kelas',
-    subtitle: 'Pendampingan kader kelas, verifikasi aksi siswa, bank sampah, & narasi Rapor Kokurikuler.',
+    subtitle: 'Pantau capaian ekologi kelas, verifikasi aksi siswa & sempurnakan narasi Rapor Kokurikuler (transaksi dicatat Tim Ekologi).',
   },
   kaprog: {
     badge: 'Kepala Program',

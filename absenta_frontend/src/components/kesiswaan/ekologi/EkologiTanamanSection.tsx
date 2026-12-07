@@ -186,9 +186,16 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
       )}
 
       <Card className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
-        <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
-          Daftar Pohon Asuh &amp; Kebun Sekolah ({tanamans.length} catatan)
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
+            Daftar Pohon Asuh &amp; Kebun Sekolah ({tanamans.length} catatan)
+          </h4>
+          {!canManageTanaman && (
+            <span className="px-2.5 py-0.5 rounded-lg bg-lime-50 dark:bg-lime-950/40 text-lime-700 dark:text-lime-300 text-[11px] font-semibold">
+              Mode Pantau — Pengelolaan inventaris oleh Tim Ekologi &amp; Sarpras
+            </span>
+          )}
+        </div>
 
         {isLoading ? (
           <div className="py-10 text-center text-xs text-slate-400">Memuat inventaris tanaman...</div>

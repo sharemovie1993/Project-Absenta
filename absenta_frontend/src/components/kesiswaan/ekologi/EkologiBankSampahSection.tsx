@@ -238,10 +238,17 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
       )}
 
       <Card className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3`}>
-        <div className="flex items-center justify-between">
-          <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
-            Riwayat Setoran Bank Sampah ({logs.length})
-          </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
+              Riwayat Setoran Bank Sampah ({logs.length})
+            </h4>
+            {!canManageSampah && (
+              <span className="px-2.5 py-0.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 text-[11px] font-semibold">
+                Mode Pantau — Pencatatan setoran oleh Tim / Koordinator Ekologi
+              </span>
+            )}
+          </div>
           <span className="px-2.5 py-0.5 rounded-lg bg-teal-50 dark:bg-teal-950/50 text-xs font-black text-teal-700 dark:text-teal-300">
             Total: {Math.round(totalKg * 100) / 100} kg
           </span>
