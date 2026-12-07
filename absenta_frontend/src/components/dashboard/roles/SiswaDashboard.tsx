@@ -817,7 +817,7 @@ export const SiswaDashboard: React.FC = () => {
               className={cn('w-full min-w-0', activeTab === 'classroom' ? 'block' : 'hidden')}
             >
               <Suspense fallback={<div className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
-                <ClassroomHubView onNavigateCbt={() => handleTabChange('cbt')} />
+                <ClassroomHubView hideLayout={true} onNavigateCbt={() => handleTabChange('cbt')} />
               </Suspense>
             </div>
           )}

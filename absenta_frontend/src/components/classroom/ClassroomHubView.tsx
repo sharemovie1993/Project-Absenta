@@ -5,8 +5,10 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   Clock,
   ExternalLink,
@@ -20,6 +22,7 @@ import {
   Pencil,
   Pin,
   Plus,
+  Search,
   Send,
   Table as TableIcon,
   Trash2,
@@ -66,24 +69,6 @@ const ClassroomGradebookTab = lazy(() =>
   }))
 );
 
-const COURSE_GRADIENTS = [
-  'from-indigo-600 via-blue-600 to-cyan-600',
-  'from-emerald-600 via-teal-600 to-cyan-700',
-  'from-purple-600 via-violet-600 to-indigo-700',
-  'from-rose-600 via-pink-600 to-orange-500',
-  'from-amber-600 via-orange-600 to-rose-600',
-  'from-sky-600 via-blue-700 to-indigo-800',
-];
-
-const TASK_CARD_THEMES = [
-  'bg-indigo-50/55 dark:bg-indigo-950/25 border-indigo-200/80 dark:border-indigo-800/60 border-l-4 border-l-indigo-500',
-  'bg-emerald-50/55 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/60 border-l-4 border-l-emerald-500',
-  'bg-amber-50/55 dark:bg-amber-950/25 border-amber-200/80 dark:border-amber-800/60 border-l-4 border-l-amber-500',
-  'bg-rose-50/55 dark:bg-rose-950/25 border-rose-200/80 dark:border-rose-800/60 border-l-4 border-l-rose-500',
-  'bg-sky-50/55 dark:bg-sky-950/25 border-sky-200/80 dark:border-sky-800/60 border-l-4 border-l-sky-500',
-  'bg-violet-50/55 dark:bg-violet-950/25 border-violet-200/80 dark:border-violet-800/60 border-l-4 border-l-violet-500',
-];
-
 const HARI_SHORT_LABEL: Record<string, string> = {
   SENIN: 'Sen',
   SELASA: 'Sel',
@@ -106,17 +91,28 @@ const HARI_FULL_LABEL: Record<string, string> = {
 
 export interface ClassroomHubViewProps {
   guruId?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
+  hideLayout?: boolean;
+  readOnly?: boolean;
   onNavigateCbt?: () => void;
 }
 
 export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   guruId,
+  tahunPelajaranId,
+  semesterId,
+  hideLayout = false,
+  readOnly = false,
   onNavigateCbt,
 }) => {
   const queryClient = useQueryClient();
   const [selectedCourse, setSelectedCourse] = useState<{ kelas_id: string; mapel_id: string } | null>(null);
   const [studentFilter, setStudentFilter] = useState<'all' | 'today' | 'tasks'>('all');
+  const [courseSearch, setCourseSearch] = useState('');
+  const [debouncedCourseSearch, setDebouncedCourseSearch] = useState('');
   const [roomTab, setRoomTab] = useState<'stream' | 'classwork' | 'cbt' | 'gradebook' | 'progress'>('stream');
+  const [showRoomMeta, setShowRoomMeta] = useState(false);
   const [topicFilter, setTopicFilter] = useState<string>('ALL');
   const [createOpen, setCreateOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ClassroomStreamItem | null>(null);
@@ -206,18 +202,28 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
     enableTp: true,
     enableSemester: true,
   });
-  const selectedTpId = academicFilter.values.tahunPelajaranId || undefined;
-  const selectedSemId = academicFilter.values.semesterId || undefined;
+  const effectiveTpId = tahunPelajaranId || academicFilter.values.tahunPelajaranId || undefined;
+  const effectiveSemId = semesterId || academicFilter.values.semesterId || undefined;
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedCourseSearch(courseSearch), 250);
+    return () => clearTimeout(t);
+  }, [courseSearch]);
+
+  useEffect(() => {
+    setShowRoomMeta(false);
+    setTopicFilter('ALL');
+  }, [selectedCourse?.kelas_id, selectedCourse?.mapel_id]);
 
   // Reset ruang kelas terpilih HANYA jika pengguna benar-benar mengganti TP/Semester
   const prevPeriodRef = useRef<string | null>(null);
   useEffect(() => {
-    const key = `${selectedTpId || ''}::${selectedSemId || ''}`;
+    const key = `${effectiveTpId || ''}::${effectiveSemId || ''}`;
     if (prevPeriodRef.current !== null && prevPeriodRef.current !== key) {
       setSelectedCourse(null);
     }
     prevPeriodRef.current = key;
-  }, [selectedTpId, selectedSemId]);
+  }, [effectiveTpId, effectiveSemId]);
 
   // Student inline submission state
   const [activeSubmitItemId, setActiveSubmitItemId] = useState<string | null>(null);
@@ -230,23 +236,23 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
   const { data: coursesRes, isLoading: loadingCourses } = useQuery({
-    queryKey: ['classroom-my-courses', guruId || '', selectedTpId || '', selectedSemId || ''],
+    queryKey: ['classroom-my-courses', guruId || '', effectiveTpId || '', effectiveSemId || ''],
     queryFn: () =>
       classroomApi.getMyCourses({
         ...(guruId ? { guru_id: guruId } : {}),
-        ...(selectedTpId ? { tahun_pelajaran_id: selectedTpId } : {}),
-        ...(selectedSemId ? { semester_id: selectedSemId } : {}),
+        ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+        ...(effectiveSemId ? { semester_id: effectiveSemId } : {}),
       }),
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
   const { data: streamRes, isLoading: loadingStream } = useQuery({
-    queryKey: ['classroom-stream', selectedCourse?.kelas_id, selectedCourse?.mapel_id, selectedTpId || '', selectedSemId || ''],
+    queryKey: ['classroom-stream', selectedCourse?.kelas_id, selectedCourse?.mapel_id, effectiveTpId || '', effectiveSemId || ''],
     queryFn: () =>
       classroomApi.getCourseStream(selectedCourse!.kelas_id, selectedCourse!.mapel_id, {
-        ...(selectedTpId ? { tahun_pelajaran_id: selectedTpId } : {}),
-        ...(selectedSemId ? { semester_id: selectedSemId } : {}),
+        ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+        ...(effectiveSemId ? { semester_id: effectiveSemId } : {}),
       }),
     enabled: Boolean(selectedCourse?.kelas_id && selectedCourse?.mapel_id),
     staleTime: 60 * 1000,
@@ -257,18 +263,33 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const courses: ClassroomCourseCard[] = coursesData?.courses || [];
   const roleMode = coursesData?.role_mode || 'siswa';
   const isArchiveMode = coursesData?.is_academic_active === false || streamRes?.data?.is_academic_active === false;
+  const isReadOnlyMode = isArchiveMode || Boolean(readOnly);
   const todayHariLabel = coursesData?.today_hari
     ? HARI_FULL_LABEL[coursesData.today_hari] || coursesData.today_hari
     : '';
 
+  const searchedCourses = useMemo(() => {
+    const q = debouncedCourseSearch.trim().toLowerCase();
+    if (!q) return courses;
+    return courses.filter(
+      (c) =>
+        c.nama_kelas.toLowerCase().includes(q) ||
+        c.nama_mapel.toLowerCase().includes(q) ||
+        (c.nama_guru || '').toLowerCase().includes(q)
+    );
+  }, [courses, debouncedCourseSearch]);
+
   const { todayCourses, otherCourses, taskCourses } = useMemo(() => {
-    const today = courses
+    const today = searchedCourses
       .filter((c) => c.is_today)
       .sort((a, b) => (a.today_time_range || '99:99').localeCompare(b.today_time_range || '99:99') || a.nama_mapel.localeCompare(b.nama_mapel));
-    const other = courses.filter((c) => !c.is_today);
-    const tasks = courses.filter((c) => c.pending_tasks > 0);
+    const other = searchedCourses.filter((c) => !c.is_today);
+    const tasks = searchedCourses.filter((c) => c.pending_tasks > 0);
     return { todayCourses: today, otherCourses: other, taskCourses: tasks };
-  }, [courses]);
+  }, [searchedCourses]);
+
+  const totalTodayCount = useMemo(() => courses.filter((c) => c.is_today).length, [courses]);
+  const totalTaskCount = useMemo(() => courses.filter((c) => c.pending_tasks > 0).length, [courses]);
 
   const parallelCourses = useMemo(() => {
     if (!selectedCourse) return [];
@@ -424,11 +445,10 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // VIEW 1: COURSE GRID (DAFTAR RUANG KELAS)
+  // VIEW 1: COURSE GRID (DAFTAR RUANG KELAS — CALM & MOBILE-FIRST)
   // ═══════════════════════════════════════════════════════════════════════════
   if (!selectedCourse) {
-    const renderCourseCard = (course: ClassroomCourseCard, idx: number) => {
-      const grad = COURSE_GRADIENTS[idx % COURSE_GRADIENTS.length];
+    const renderCourseCard = (course: ClassroomCourseCard) => {
       const scheduleLabel =
         roleMode === 'siswa' && !course.is_today && course.schedule_days && course.schedule_days.length > 0
           ? course.schedule_days.map((d) => HARI_SHORT_LABEL[d] || d).join(', ')
@@ -442,171 +462,208 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             setSelectedCourse({ kelas_id: course.kelas_id, mapel_id: course.mapel_id });
             setRoomTab('stream');
           }}
-          className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-700 transition-all cursor-pointer flex flex-col"
+          className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-3.5 shadow-2xs hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between gap-2"
         >
-          <div className={cn('p-4 bg-gradient-to-br text-white relative', grad)}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
-                    {course.nama_kelas}
-                  </span>
-                  {roleMode === 'siswa' && course.is_today && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-400/25 border border-emerald-200/40 text-[9px] font-black uppercase tracking-wide text-emerald-50 inline-flex items-center gap-1">
-                      <Calendar className="w-2.5 h-2.5" />
-                      Hari Ini{course.today_time_range ? ` • ${course.today_time_range}` : ''}
+          {roleMode === 'guru' ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <span className="px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold shrink-0">
+                  {course.nama_kelas}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {course.ungraded_count > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 text-[10px] font-bold">
+                      {course.ungraded_count} Perlu Nilai
                     </span>
                   )}
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors" />
                 </div>
-                <h4 className="text-sm sm:text-base font-black truncate mt-0.5">
+              </div>
+
+              <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">
+                {course.nama_mapel}
+              </h4>
+
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {course.total_siswa} Siswa &bull; {course.total_meetings || 0} Pertemuan &bull; {course.total_tasks} Tugas
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1 min-w-0">
                   {course.nama_mapel}
                 </h4>
+                <div className="flex items-center gap-1 shrink-0">
+                  {course.is_today && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10px] font-bold">
+                      Hari Ini
+                    </span>
+                  )}
+                  {course.pending_tasks > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-[10px] font-bold">
+                      {course.pending_tasks} Tugas
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors" />
+                </div>
               </div>
-              {roleMode === 'siswa' && course.pending_tasks > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0 shadow-xs">
-                  {course.pending_tasks} Tugas
-                </span>
-              )}
-              {roleMode === 'guru' && course.ungraded_count > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0 shadow-xs">
-                  {course.ungraded_count} Perlu Nilai
-                </span>
-              )}
-            </div>
 
-            <div className="flex items-center gap-2 mt-3">
-              <PersonPhoto
-                name={course.nama_guru}
-                foto={course.guru_foto}
-                variant="circle"
-                size="sm"
-                className="border-white/50"
-              />
-              <span className="text-xs font-semibold text-white/95 truncate">
-                {roleMode === 'guru' ? `${course.total_siswa} Siswa Terdaftar` : course.nama_guru}
-              </span>
-            </div>
-          </div>
+              <div className="flex items-center justify-between gap-2 min-w-0 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <PersonPhoto
+                    name={course.nama_guru}
+                    foto={course.guru_foto}
+                    variant="circle"
+                    size="sm"
+                    className="w-5 h-5 text-[9px] shrink-0"
+                  />
+                  <span className="truncate font-medium text-slate-600 dark:text-slate-300">
+                    {course.nama_guru}
+                  </span>
+                </div>
+                {(course.today_time_range || scheduleLabel) && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold shrink-0">
+                    {course.today_time_range || scheduleLabel}
+                  </span>
+                )}
+              </div>
 
-          <div className="p-3.5 flex-1 flex flex-col justify-between gap-2 text-xs">
-            <div className="space-y-1">
+              {!course.next_deadline_title && (
+                <div className="text-[11px] text-slate-400 truncate">
+                  {course.total_meetings ? `${course.total_meetings} Pertemuan • ` : ''}
+                  {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
+                </div>
+              )}
+            </>
+          )}
+
+          {(course.next_deadline_title || (roleMode === 'guru' && course.last_material)) && (
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] truncate">
               {course.next_deadline_title ? (
-                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 truncate flex items-center gap-1">
+                <span className="font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 truncate max-w-full">
                   <Clock className="w-3 h-3 shrink-0" />
-                  Tenggat: {course.next_deadline_title}
-                </p>
-              ) : course.last_material ? (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Terbaru: {course.last_material}
-                </p>
+                  <span className="truncate">Tenggat: {course.next_deadline_title}</span>
+                </span>
               ) : (
-                <p className="text-[11px] text-slate-400 italic">Belum ada kiriman materi/tugas</p>
+                <span className="text-slate-500 dark:text-slate-400 truncate block">
+                  Terbaru: {course.last_material}
+                </span>
               )}
             </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500">
-              <span className="truncate">
-                {typeof course.total_meetings === 'number' && course.total_meetings > 0
-                  ? `${course.total_meetings} Pertemuan • `
-                  : ''}
-                {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
-                {scheduleLabel ? ` • ${scheduleLabel}` : ''}
-              </span>
-              <span className="text-indigo-600 dark:text-indigo-400 group-hover:translate-x-0.5 transition-transform shrink-0">
-                Masuk →
-              </span>
-            </div>
-          </div>
+          )}
         </button>
       );
     };
 
+    const showPeriodToolbar = !(tahunPelajaranId && semesterId);
+    const showTopControls = !hideLayout || showPeriodToolbar || courses.length > 3 || (roleMode === 'siswa' && courses.length > 0);
+
     return (
-      <div className="space-y-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 text-indigo-600" />
-                <span>Absenta Classroom</span>
-              </h3>
-              <p className="text-xs text-slate-500">
-                {roleMode === 'guru'
-                  ? 'Kelola materi, tugas multi-kelas, penilaian, dan sinkronisasi ke Buku Nilai secara terpadu.'
-                  : 'Ruang kelas digital otomatis untuk semua mata pelajaran Anda — materi jurnal, tugas, & CBT di satu tempat.'}
-              </p>
+      <div className="space-y-3 sm:space-y-4">
+        {showTopControls && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-2xs space-y-2.5">
+            {!hideLayout && (
+              <div className="pb-1">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <GraduationCap className="w-5 h-5 text-indigo-600" />
+                  <span>Absenta Classroom</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {roleMode === 'guru'
+                    ? 'Kelola materi, tugas, dan penilaian kelas secara terpadu.'
+                    : 'Ruang kelas digital untuk semua mata pelajaran Anda.'}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              {showPeriodToolbar ? (
+                <div className="min-w-0">
+                  <AcademicFilterToolbar {...academicFilter.toolbarProps} variant="compact" />
+                </div>
+              ) : (
+                <div />
+              )}
+
+              {courses.length > 3 && (
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={courseSearch}
+                    onChange={(e) => setCourseSearch(e.target.value)}
+                    placeholder={roleMode === 'guru' ? 'Cari kelas atau mapel...' : 'Cari mata pelajaran...'}
+                    className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                  />
+                </div>
+              )}
             </div>
-            <div className="shrink-0 self-start sm:self-auto">
-              <AcademicFilterToolbar {...academicFilter.toolbarProps} variant="compact" />
-            </div>
+
+            {isArchiveMode && (
+              <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">
+                Mode Arsip (Read-Only): TP {coursesData?.tahun_pelajaran} &bull; {coursesData?.semester}.
+              </div>
+            )}
+
+            {roleMode === 'siswa' && courses.length > 0 && (
+              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setStudentFilter('all')}
+                  className={cn(
+                    'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1',
+                    studentFilter === 'all'
+                      ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  )}
+                >
+                  <span>Semua</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200/70 dark:bg-slate-700">
+                    {courses.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStudentFilter('today')}
+                  className={cn(
+                    'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1',
+                    studentFilter === 'today'
+                      ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  )}
+                >
+                  <span>Hari Ini</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                    {totalTodayCount}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStudentFilter('tasks')}
+                  className={cn(
+                    'px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-1',
+                    studentFilter === 'tasks'
+                      ? 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  )}
+                >
+                  <span>Tugas</span>
+                  <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', totalTaskCount > 0 ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300' : 'bg-slate-200/70 dark:bg-slate-700')}>
+                    {totalTaskCount}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
-
-          {isArchiveMode && (
-            <div className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-xs font-semibold">
-              Mode Arsip (Read-Only): Anda sedang melihat Classroom pada periode akademik non-aktif (TP {coursesData?.tahun_pelajaran} &bull; {coursesData?.semester}).
-            </div>
-          )}
-
-          {roleMode === 'siswa' && courses.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setStudentFilter('all')}
-                className={cn(
-                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
-                  studentFilter === 'all'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                )}
-              >
-                <BookOpen className="w-3.5 h-3.5" />
-                Semua Mapel
-                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700')}>
-                  {courses.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStudentFilter('today')}
-                className={cn(
-                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
-                  studentFilter === 'today'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                )}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                Hari Ini{todayHariLabel ? ` (${todayHariLabel})` : ''}
-                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'today' ? 'bg-white/20 text-white' : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300')}>
-                  {todayCourses.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStudentFilter('tasks')}
-                className={cn(
-                  'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5',
-                  studentFilter === 'tasks'
-                    ? 'bg-rose-600 text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                )}
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-                Ada Tugas
-                <span className={cn('px-1.5 py-0.2 rounded-full text-[10px]', studentFilter === 'tasks' ? 'bg-white/20 text-white' : taskCourses.length > 0 ? 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300' : 'bg-slate-200 dark:bg-slate-700')}>
-                  {taskCourses.length}
-                </span>
-              </button>
-            </div>
-          )}
-        </div>
+        )}
 
         {loadingCourses ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 animate-pulse">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 animate-pulse">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-44 rounded-2xl bg-slate-100 dark:bg-slate-800/60" />
+              <div key={i} className="h-24 rounded-2xl bg-slate-100 dark:bg-slate-800/60" />
             ))}
           </div>
         ) : courses.length === 0 ? (
@@ -619,6 +676,13 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               Ruang kelas akan otomatis muncul begitu Jadwal KBM rombel Anda diterbitkan oleh Kurikulum.
             </p>
           </div>
+        ) : searchedCourses.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center space-y-2">
+            <Search className="w-7 h-7 text-slate-300 mx-auto" />
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Tidak ada kelas yang cocok dengan pencarian &ldquo;{debouncedCourseSearch}&rdquo;.
+            </p>
+          </div>
         ) : roleMode === 'siswa' && studentFilter === 'today' ? (
           todayCourses.length === 0 ? (
             <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-8 text-center space-y-2">
@@ -627,7 +691,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                 Tidak ada jadwal KBM hari ini{todayHariLabel ? ` (${todayHariLabel})` : ''}.
               </p>
               <p className="text-xs text-slate-400">
-                Anda tetap bisa membuka materi atau mengerjakan tugas melalui tab Semua Mapel.
+                Anda tetap bisa membuka materi atau mengerjakan tugas melalui tab Semua.
               </p>
               <button
                 type="button"
@@ -638,8 +702,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {todayCourses.map((course, idx) => renderCourseCard(course, idx))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {todayCourses.map((course) => renderCourseCard(course))}
             </div>
           )
         ) : roleMode === 'siswa' && studentFilter === 'tasks' ? (
@@ -654,41 +718,37 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {taskCourses.map((course, idx) => renderCourseCard(course, idx))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {taskCourses.map((course) => renderCourseCard(course))}
             </div>
           )
         ) : roleMode === 'siswa' && todayCourses.length > 0 ? (
-          <div className="space-y-5">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  Jadwal Hari Ini{todayHariLabel ? ` • ${todayHariLabel}` : ''} ({todayCourses.length} Mapel)
-                </h4>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {todayCourses.map((course, idx) => renderCourseCard(course, idx))}
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 px-0.5">
+                <Calendar className="w-3.5 h-3.5" />
+                Jadwal Hari Ini{todayHariLabel ? ` • ${todayHariLabel}` : ''} ({todayCourses.length})
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {todayCourses.map((course) => renderCourseCard(course))}
               </div>
             </div>
 
             {otherCourses.length > 0 && (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                    <BookOpen className="w-3.5 h-3.5" />
-                    Mata Pelajaran Lainnya Minggu Ini ({otherCourses.length} Mapel)
-                  </h4>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {otherCourses.map((course, idx) => renderCourseCard(course, idx + todayCourses.length))}
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 px-0.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Mapel Lainnya ({otherCourses.length})
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {otherCourses.map((course) => renderCourseCard(course))}
                 </div>
               </div>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {courses.map((course, idx) => renderCourseCard(course, idx))}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {searchedCourses.map((course) => renderCourseCard(course))}
           </div>
         )}
       </div>
@@ -702,127 +762,149 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   const taskItems = (stream?.items || []).filter((i) => i.tipe === 'TUGAS');
 
   return (
-    <div className="space-y-4">
-      {/* Banner Header Ruang Kelas */}
-      <div className="rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 text-white p-4 sm:p-5 shadow-sm space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
+    <div className="space-y-3 sm:space-y-4">
+      {/* Banner Header Ruang Kelas (Ringkas & Netral) */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-2xs space-y-2.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setSelectedCourse(null)}
-              className="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer shrink-0"
               title="Kembali ke Daftar Kelas"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <span className="text-[10.5px] font-bold uppercase tracking-wider text-white/80 block">
-                {stream?.course.nama_kelas || 'Ruang Kelas'} &bull; {stream?.course.total_siswa ?? 0} Siswa
-              </span>
-              <h3 className="text-base sm:text-xl font-black truncate">
-                {stream?.course.nama_mapel || 'Memuat Ruang Kelas...'}
-              </h3>
-              <div className="flex items-center gap-2 mt-1.5">
-                <PersonPhoto
-                  name={stream?.course.nama_guru}
-                  foto={stream?.course.guru_foto}
-                  variant="circle"
-                  size="sm"
-                  className="border-white/60 w-6 h-6 text-[10px]"
-                />
-                <p className="text-xs text-white/95 font-semibold truncate">
-                  Pengampu: {stream?.course.nama_guru || '-'}
-                </p>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-extrabold uppercase shrink-0">
+                  {stream?.course.nama_kelas || 'Kelas'}
+                </span>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  {stream?.course.nama_mapel || 'Memuat Ruang Kelas...'}
+                </h3>
               </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                {stream?.course.total_siswa ?? 0} Siswa &bull; Pengampu: {stream?.course.nama_guru || '-'}
+              </p>
             </div>
           </div>
 
-          {isGuru && !isArchiveMode && (
+          {isGuru && !isReadOnlyMode && (
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-black shadow-xs cursor-pointer shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs cursor-pointer shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              Buat Tugas / Materi
+              <Plus className="w-3.5 h-3.5" />
+              <span>Buat</span>
             </button>
           )}
           {isArchiveMode && (
-            <span className="px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-200/40 text-amber-100 text-[11px] font-bold shrink-0 self-start sm:self-auto">
-              Arsip (Read-Only)
+            <span className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">
+              Arsip
             </span>
           )}
         </div>
 
-        {/* Strip Telemetri Progres Pertemuan KBM (Read-Only dari SesiAbsensi) */}
+        {/* Strip Telemetri Ringkas 1 Baris (Collapsible untuk Rincian Lengkap) */}
         {stream?.kbm_progress && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white">
-              <Calendar className="w-3.5 h-3.5 text-emerald-200" />
-              {stream.kbm_progress.total_meetings > 0
-                ? `Pertemuan ke-${stream.kbm_progress.total_meetings}`
-                : 'Belum Ada Pertemuan KBM'}
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white/95">
-              <BookOpen className="w-3.5 h-3.5 text-sky-200" />
-              Jurnal Materi: {stream.kbm_progress.jurnal_filled_count}/{stream.kbm_progress.total_meetings}
-            </span>
-            {stream.kbm_progress.last_meeting_date && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white/90">
-                <Clock className="w-3.5 h-3.5 text-amber-200" />
-                Terakhir: {formatDate(stream.kbm_progress.last_meeting_date)}
-              </span>
-            )}
-            {isGuru && stream.kbm_progress.class_avg_hadir_pct != null && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-400/20 border border-emerald-200/40 text-emerald-50">
-                <Users className="w-3.5 h-3.5" />
-                Rata-rata Hadir Kelas: {stream.kbm_progress.class_avg_hadir_pct}%
-              </span>
-            )}
-            {!isGuru && stream.my_progress?.hadir_pct != null && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-400/20 border border-emerald-200/40 text-emerald-50">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Hadir Saya: {stream.kbm_progress.my_hadir_count ?? 0}/{stream.kbm_progress.my_total_absen ?? 0} ({stream.my_progress.hadir_pct}%)
-              </span>
-            )}
-            {stream.curriculum_roadmap?.has_plan && stream.curriculum_roadmap.total_alokasi_jp > 0 && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 border border-white/20 text-white/95">
-                <ClipboardList className="w-3.5 h-3.5 text-violet-200" />
-                Target Promes/ATP: {stream.curriculum_roadmap.total_alokasi_jp} JP
-              </span>
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-2 min-w-0 text-slate-600 dark:text-slate-300 truncate">
+                <span className="font-semibold">
+                  {stream.kbm_progress.total_meetings > 0
+                    ? `Pertemuan ${stream.kbm_progress.total_meetings}`
+                    : 'Belum ada pertemuan'}
+                </span>
+                {isGuru && stream.kbm_progress.class_avg_hadir_pct != null && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600">&bull;</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      Hadir {stream.kbm_progress.class_avg_hadir_pct}%
+                    </span>
+                  </>
+                )}
+                {!isGuru && stream.my_progress?.hadir_pct != null && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600">&bull;</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                      Hadir {stream.my_progress.hadir_pct}%
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowRoomMeta((v) => !v)}
+                className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-semibold cursor-pointer shrink-0"
+              >
+                <span>Info</span>
+                {showRoomMeta ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            </div>
+
+            {showRoomMeta && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                  <BookOpen className="w-3 h-3 text-sky-500" />
+                  Jurnal Materi: {stream.kbm_progress.jurnal_filled_count}/{stream.kbm_progress.total_meetings}
+                </span>
+                {stream.kbm_progress.last_meeting_date && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <Clock className="w-3 h-3 text-amber-500" />
+                    Terakhir: {formatDate(stream.kbm_progress.last_meeting_date)}
+                  </span>
+                )}
+                {!isGuru && stream.my_progress?.hadir_pct != null && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Hadir Saya: {stream.kbm_progress.my_hadir_count ?? 0}/{stream.kbm_progress.my_total_absen ?? 0}
+                  </span>
+                )}
+                {stream.curriculum_roadmap?.has_plan && stream.curriculum_roadmap.total_alokasi_jp > 0 && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <ClipboardList className="w-3 h-3 text-violet-500" />
+                    Target Promes/ATP: {stream.curriculum_roadmap.total_alokasi_jp} JP
+                  </span>
+                )}
+              </div>
             )}
           </div>
         )}
+      </div>
 
-        {/* 4 Tab Navigasi Ruang Kelas */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-          {(
-            [
-              { id: 'stream', label: 'Aliran Kelas', icon: Megaphone },
-              { id: 'classwork', label: `Tugas & Materi (${taskItems.length})`, icon: ClipboardList },
-              { id: 'cbt', label: `Kuis & CBT (${stream?.cbt_exams.length ?? 0})`, icon: FileText },
-              ...(isGuru ? [{ id: 'gradebook', label: 'Rekap Nilai', icon: TableIcon }] : []),
-              ...(!isGuru ? [{ id: 'progress', label: 'Progres Saya', icon: GraduationCap }] : []),
-            ] as Array<{ id: typeof roomTab; label: string; icon: any }>
-          ).map((t) => {
-            const Icon = t.icon;
-            const active = roomTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setRoomTab(t.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0',
-                  active ? 'bg-white text-indigo-700 shadow-xs' : 'bg-white/15 text-white hover:bg-white/25'
-                )}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* 4 Tab Navigasi Ruang Kelas (Segmented Strip di Luar Header) */}
+      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
+        {(
+          [
+            { id: 'stream', label: 'Aliran', icon: Megaphone },
+            { id: 'classwork', label: `Tugas (${taskItems.length})`, icon: ClipboardList },
+            { id: 'cbt', label: `CBT (${stream?.cbt_exams.length ?? 0})`, icon: FileText },
+            ...(isGuru ? [{ id: 'gradebook', label: 'Rekap Nilai', icon: TableIcon }] : []),
+            ...(!isGuru ? [{ id: 'progress', label: 'Progres', icon: GraduationCap }] : []),
+          ] as Array<{ id: typeof roomTab; label: string; icon: any }>
+        ).map((t) => {
+          const Icon = t.icon;
+          const active = roomTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setRoomTab(t.id)}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0',
+                active
+                  ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              )}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {loadingStream ? (
@@ -868,12 +950,14 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                 Belum ada kiriman di aliran kelas ini.
               </div>
             ) : (
-              filteredStreamItems.map((item, itemIdx) => (
+              filteredStreamItems.map((item) => (
                 <div
                   key={item.id}
                   className={cn(
-                    'border rounded-2xl p-4 shadow-2xs space-y-3 transition-colors',
-                    TASK_CARD_THEMES[itemIdx % TASK_CARD_THEMES.length]
+                    'bg-white dark:bg-slate-900 border rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3 transition-colors',
+                    item.is_pinned
+                      ? 'border-indigo-300/80 dark:border-indigo-700/70'
+                      : 'border-slate-200/80 dark:border-slate-800'
                   )}
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -929,7 +1013,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {isGuru && (item.status === 'DRAFT' || item.is_scheduled) && !isArchiveMode && (
+                      {isGuru && (item.status === 'DRAFT' || item.is_scheduled) && !isReadOnlyMode && (
                         <button
                           type="button"
                           onClick={() => publishDraftMutation.mutate(item.id)}
@@ -948,7 +1032,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           <span className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3" /> Sudah Dibaca
                           </span>
-                        ) : !isArchiveMode ? (
+                        ) : !isReadOnlyMode ? (
                           <button
                             type="button"
                             disabled={markReadMutation.isPending}
@@ -983,7 +1067,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           Nilai ({item.submission_stats?.submitted ?? 0}/{item.submission_stats?.total_siswa ?? 0})
                         </button>
                       )}
-                      {isGuru && !isArchiveMode && (
+                      {isGuru && !isReadOnlyMode && (
                         <>
                           <button
                             type="button"
@@ -1016,7 +1100,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           </button>
                         </>
                       )}
-                      {!isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (!isArchiveMode || item.my_submission) && (
+                      {!isGuru && item.tipe === 'TUGAS' && item.wajib_kumpul !== false && (!isReadOnlyMode || item.my_submission) && (
                         (item.quiz_questions?.length || 0) > 0 ? (
                           <button
                             type="button"
@@ -1036,11 +1120,11 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         ) : (
                         <button
                           type="button"
-                          disabled={isArchiveMode}
-                          onClick={() => !isArchiveMode && handleOpenSubmit(item)}
+                          disabled={isReadOnlyMode}
+                          onClick={() => !isReadOnlyMode && handleOpenSubmit(item)}
                           className={cn(
                             'px-2.5 py-1 rounded-lg text-[11px] font-bold',
-                            isArchiveMode ? 'cursor-default opacity-80' : 'cursor-pointer',
+                            isReadOnlyMode ? 'cursor-default opacity-80' : 'cursor-pointer',
                             item.my_submission?.status === 'DINILAI'
                               ? 'bg-emerald-100 text-emerald-700'
                               : item.my_submission
@@ -1051,7 +1135,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                           {item.my_submission?.status === 'DINILAI'
                             ? `Nilai: ${item.my_submission.nilai}`
                             : item.my_submission
-                            ? isArchiveMode
+                            ? isReadOnlyMode
                               ? 'Sudah Dikumpulkan'
                               : 'Perbarui Jawaban'
                             : 'Kerjakan / Kumpul'}
@@ -1271,7 +1355,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                         ))}
                       </div>
                     )}
-                    {!isArchiveMode && (
+                    {!isReadOnlyMode && (
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -1456,13 +1540,10 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               <p className="text-xs text-slate-400 py-4 text-center">Belum ada tugas pada mata pelajaran ini.</p>
             ) : (
               <div className="space-y-2.5">
-                {taskItems.map((t, tIdx) => (
+                {taskItems.map((t) => (
                   <div
                     key={t.id}
-                    className={cn(
-                      'p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors',
-                      TASK_CARD_THEMES[tIdx % TASK_CARD_THEMES.length]
-                    )}
+                    className="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors"
                   >
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">{t.judul}</p>
@@ -1476,7 +1557,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                       </span>
                     ) : isGuru ? (
                       <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                        {!isArchiveMode && (
+                        {!isReadOnlyMode && (
                           <button
                             type="button"
                             onClick={() => setEditingItem(t)}
@@ -1496,13 +1577,13 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
                     ) : (
                       <button
                         type="button"
-                        disabled={isArchiveMode && !(t.quiz_questions?.length && t.my_submission)}
+                        disabled={isReadOnlyMode && !(t.quiz_questions?.length && t.my_submission)}
                         onClick={() => {
                           if ((t.quiz_questions?.length || 0) > 0) {
                             setActiveQuizItem(t);
                             return;
                           }
-                          if (isArchiveMode) return;
+                          if (isReadOnlyMode) return;
                           setRoomTab('stream');
                           handleOpenSubmit(t);
                         }}
@@ -1589,8 +1670,8 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             namaKelas={stream.course.nama_kelas}
             mapelId={stream.course.mapel_id}
             namaMapel={stream.course.nama_mapel}
-            tahunPelajaranId={selectedTpId}
-            semesterId={selectedSemId}
+            tahunPelajaranId={effectiveTpId}
+            semesterId={effectiveSemId}
           />
         </Suspense>
       ) : (
@@ -1669,7 +1750,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
               (stream?.items || []).find((it) => it.id === activeQuizItem.id) || activeQuizItem
             }
             isGuru={isGuru}
-            isArchiveMode={isArchiveMode}
+            isArchiveMode={isReadOnlyMode}
             onClose={() => setActiveQuizItem(null)}
           />
         )}

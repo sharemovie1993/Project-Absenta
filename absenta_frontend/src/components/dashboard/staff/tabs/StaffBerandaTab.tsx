@@ -1388,6 +1388,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
               >
                 <ClassroomHubView
                   guruId={effectiveGuruId}
+                  hideLayout={true}
                   onNavigateCbt={() => handleSubTabChange('cbt')}
                 />
               </Suspense>
