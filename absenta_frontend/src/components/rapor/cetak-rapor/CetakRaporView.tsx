@@ -531,6 +531,27 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     enabled: Boolean(effectiveTpId),
   });
 
+  const { data: p5ProjekRes, isLoading: isLoadingP5Projek } = useQuery({
+    queryKey: ['rapor-p5-projek', effectiveTpId, effectiveSemId],
+    queryFn: () =>
+      raporApi.getP5Projek({
+        tahun_pelajaran_id: effectiveTpId,
+        semester_id: effectiveSemId,
+      }),
+    enabled: Boolean(effectiveTpId && effectiveSemId && !sertifikatPklOnly),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const p5ProjekList = useMemo<any[]>(() => {
+    const raw = (p5ProjekRes as any)?.data ?? p5ProjekRes ?? [];
+    return Array.isArray(raw) ? raw : [];
+  }, [p5ProjekRes]);
+
+  const isP5Available = !isLoadingP5Projek && p5ProjekList.length > 0;
+  const p5UnavailableReason = isLoadingP5Projek
+    ? 'Memeriksa ketersediaan program Projek P5...'
+    : 'Program Projek P5 belum dibuat di Setting Rapor (tab Tim Fasilitator Projek P5) untuk periode ini.';
+
   const tampilkanKokurikuler = useMemo(() => {
     if (settingsRes?.data?.tampilkan_kokurikuler !== undefined) {
       return Boolean(settingsRes.data.tampilkan_kokurikuler);
@@ -1259,6 +1280,8 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         sertifikatPklOnly={sertifikatPklOnly}
         pdfLoading={pdfLoading}
         modeCetakRapor={modeCetakRapor}
+        isP5Available={isP5Available}
+        p5UnavailableReason={p5UnavailableReason}
         parentPublishState={sertifikatPklOnly ? undefined : parentPublishData}
         isTogglingParentPublish={isUpdatingParentPublish}
         onToggleStudentParentHold={!sertifikatPklOnly && !readOnly ? handleToggleStudentParentHold : undefined}
@@ -1276,6 +1299,10 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         }}
         onPrintRaporSumatif={(sId, tpId, semId) => printRaporSumatif(sId, tpId, semId)}
         onPrintP5={(sId) => {
+          if (!isP5Available) {
+            toast.error(p5UnavailableReason);
+            return;
+          }
           const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
           setSelectedP5Student(s);
         }}

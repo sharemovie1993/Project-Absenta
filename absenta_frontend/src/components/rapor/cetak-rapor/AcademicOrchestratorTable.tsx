@@ -34,6 +34,8 @@ export interface AcademicOrchestratorTableProps {
   sertifikatPklOnly?: boolean;
   pdfLoading?: Record<string, boolean>;
   modeCetakRapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
+  isP5Available?: boolean;
+  p5UnavailableReason?: string;
   startIndex?: number;
   onPrintBiodata: (studentId: string) => void;
   onPrintRaporSemester: (studentId: string, customTpId?: string, customSemId?: string) => void;
@@ -61,6 +63,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
   sertifikatPklOnly = false,
   pdfLoading = {},
   modeCetakRapor = 'CP_ONLY',
+  isP5Available = true,
+  p5UnavailableReason = 'Program Projek P5 belum dibuat di Setting Rapor untuk periode ini.',
   onPrintBiodata,
   onPrintRaporSemester,
   onPrintRaporSumatif,
@@ -375,12 +379,24 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => onPrintP5(student.id)}
-                  className="h-7 px-2 text-[10.5px] font-semibold border-amber-200/80 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 shrink-0 rounded-lg cursor-pointer"
-                  title="Cetak Rapor P5"
+                  onClick={() => {
+                    if (!isP5Available) {
+                      toast.warning(`Rapor P5: ${p5UnavailableReason}`);
+                      return;
+                    }
+                    onPrintP5(student.id);
+                  }}
+                  className={cn(
+                    'h-7 px-2 text-[10.5px] font-semibold shrink-0 rounded-lg',
+                    isP5Available
+                      ? 'border-amber-200/80 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer'
+                      : 'opacity-50 cursor-not-allowed border-slate-200 dark:border-slate-800 text-slate-400'
+                  )}
+                  title={isP5Available ? 'Cetak Rapor P5' : `Terkunci: ${p5UnavailableReason}`}
                 >
                   <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
                   <span>P5</span>
+                  {!isP5Available && <Lock className="w-2.5 h-2.5 ml-0.5 text-amber-500 shrink-0" />}
                 </Button>
                 )}
 
@@ -786,12 +802,28 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => onPrintP5(student.id)}
-                      className="h-7 px-2 py-0.5 text-[11px] font-semibold border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 whitespace-nowrap cursor-pointer rounded-lg"
-                      title="Cetak Lembar Rapor Projek Penguatan Profil Pelajar Pancasila"
+                      onClick={() => {
+                        if (!isP5Available) {
+                          toast.warning(`Rapor P5: ${p5UnavailableReason}`);
+                          return;
+                        }
+                        onPrintP5(student.id);
+                      }}
+                      className={cn(
+                        'h-7 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap rounded-lg',
+                        isP5Available
+                          ? 'border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50 cursor-pointer'
+                          : 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-slate-850 text-slate-400 border-slate-200 dark:border-slate-800'
+                      )}
+                      title={
+                        isP5Available
+                          ? 'Cetak Lembar Rapor Projek Penguatan Profil Pelajar Pancasila'
+                          : `Terkunci: ${p5UnavailableReason}`
+                      }
                     >
                       <Sparkles className="w-3 h-3 mr-1 text-amber-500" />
                       <span>P5</span>
+                      {!isP5Available && <Lock className="w-2.5 h-2.5 ml-0.5 text-amber-500 shrink-0" />}
                     </Button>
                   </td>
 
