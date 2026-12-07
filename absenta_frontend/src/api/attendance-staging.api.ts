@@ -282,6 +282,7 @@ export const attendanceStagingApi = {
     start_date?: string;
     end_date?: string;
     mine_only?: boolean;
+    leaderboard?: boolean;
   }): Promise<{
     success: boolean;
     data: KbmBackfillProgressResponse;
@@ -429,6 +430,7 @@ export interface KbmBackfillTeacherProgress {
   guru_id: string;
   nama_guru: string;
   nip: string | null;
+  foto?: string | null;
   total_assignments: number;
   expected_sessions: number;
   filled_sessions: number;

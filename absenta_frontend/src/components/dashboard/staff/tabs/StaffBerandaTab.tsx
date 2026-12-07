@@ -51,6 +51,7 @@ import { TeacherDynamicPhaseCanvas } from '../components/TeacherDynamicPhaseCanv
 import { StaffWeeklyScheduleWidget } from '../../widgets/StaffWeeklyScheduleWidget';
 import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
+import { TeacherInputProgressLeaderboardWidget } from '../widgets/TeacherInputProgressLeaderboardWidget';
 import { useTenant } from '../../../../hooks/useTenant';
 import { useTahunPelajaranOptions, useSemesterOptions } from '@/components/common';
 import { toLocalDate, formatLocalTimeFromISO } from '../../../../utils/attendance/time';
@@ -1037,6 +1038,14 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                       });
                       handleSubTabChange('rekap');
                     }}
+                  />
+
+                  {/* Klasemen Ketuntasan Input Nilai Rapor & Backfill KBM Guru */}
+                  <TeacherInputProgressLeaderboardWidget
+                    currentGuruId={effectiveGuruId || guruId}
+                    currentUserName={guruNama || user?.full_name || (user as any)?.name}
+                    onNavigateInputNilai={() => handleSubTabChange('nilai')}
+                    onNavigateBackfill={() => handleSubTabChange('rekap')}
                   />
 
                   {/* Klasemen & Poin Kinerja Guru (Ditempatkan di Area Analisis Kinerja Bawah) */}

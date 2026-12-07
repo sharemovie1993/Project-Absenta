@@ -2,6 +2,8 @@ import { randomUUID } from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { AttendanceStagingService } from './attendance-staging.service';
 import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import { cacheService } from '@/utils/cache.service';
+import { CACHE_TTL } from '@/constants/cache-keys';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import {
@@ -833,7 +835,7 @@ export class KbmManualBackfillService {
   static async getBackfillProgress(
     tenantId: string,
     user: any,
-    params: { start_date?: string; end_date?: string; mine_only?: boolean } = {}
+    params: { start_date?: string; end_date?: string; mine_only?: boolean; leaderboard?: boolean } = {}
   ) {
     const tenantTz = await getTenantTimezone(tenantId);
     const todayLocal = getTenantNowParts(tenantTz).dateStr;
@@ -856,350 +858,378 @@ export class KbmManualBackfillService {
       throw new Error('Rentang tanggal maksimal 210 hari (1 semester).');
     }
 
-    const [activeTp, activeSem] = await Promise.all([
-      prisma.tahunPelajaran.findFirst({
-        where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, tahun: true },
-      }),
-      prisma.semester.findFirst({
-        where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, nama_semester: true },
-      }),
-    ]);
+    const isLeaderboard = Boolean(params.leaderboard);
 
-    const isPrivileged = !params.mine_only && isPrivilegedBackfillRole(user);
-    const actorGuruId = await resolveActorGuruId(tenantId, user);
+    const computeResult = async () => {
+      const [activeTp, activeSem] = await Promise.all([
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, tahun: true },
+        }),
+        prisma.semester.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, nama_semester: true },
+        }),
+      ]);
 
-    if (!activeTp || !activeSem || (!isPrivileged && !actorGuruId)) {
-      return {
-        summary: {
-          start_date: startDateStr,
-          end_date: endDateStr,
-          tahun_pelajaran: activeTp?.tahun || null,
-          semester: activeSem?.nama_semester || null,
-          total_teachers: 0,
-          complete_teachers: 0,
-          in_progress_teachers: 0,
-          not_started_teachers: 0,
-          total_assignments: 0,
-          total_expected_sessions: 0,
-          total_filled_sessions: 0,
-          total_live_sessions: 0,
-          total_backfill_sessions: 0,
-          overall_progress_pct: 0,
-        },
-        teachers: [],
-      };
-    }
+      const includeAllTeachers = isLeaderboard || (!params.mine_only && isPrivilegedBackfillRole(user));
+      const actorGuruId = await resolveActorGuruId(tenantId, user);
 
-    const jadwalWhere: any = {
-      tenant_id: tenantId,
-      tahun_pelajaran_id: activeTp.id,
-      semester_id: activeSem.id,
-      jenis_kegiatan: 'KBM',
-      mapel_id: { not: null },
-    };
-    if (!isPrivileged && actorGuruId) {
-      jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
-    }
-
-    const endInclusive = new Date(`${endDateStr}T23:59:59.999Z`);
-
-    const [jadwals, sessions, holidays, opRangeFilter] = await Promise.all([
-      prisma.jadwalKBM.findMany({
-        where: jadwalWhere,
-        select: {
-          kelas_id: true,
-          mapel_id: true,
-          guru_id: true,
-          guru_pelaksana_id: true,
-          hari: true,
-          Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-          Mapel: { select: { id: true, nama_mapel: true } },
-          Guru: { select: { id: true, nama_guru: true, nip: true } },
-        },
-      }),
-      prisma.sesiAbsensi.findMany({
-        where: {
-          tenant_id: tenantId,
-          jenis_kegiatan: 'KBM',
-          tanggal: { gte: startUtc, lte: endInclusive },
-          AbsenSiswa: { some: {} },
-        },
-        select: {
-          kelas_id: true,
-          mapel_id: true,
-          tanggal: true,
-          sumber_sesi: true,
-          keterangan: true,
-          created_at: true,
-        },
-      }),
-      prisma.kalenderAkademik.findMany({
-        where: {
-          tenant_id: tenantId,
-          jenis: { contains: 'LIBUR', mode: 'insensitive' },
-          tanggal_mulai: { lte: endInclusive },
-          tanggal_selesai: { gte: startUtc },
-        },
-        select: { tanggal_mulai: true, tanggal_selesai: true },
-      }),
-      resolveKbmOperationalFilterRange(tenantId, startDateStr, endDateStr),
-    ]);
-
-    // Pre-compute daftar tanggal non-libur dalam rentang sekali saja (O(D))
-    const isHolidayDate = (dateStr: string): boolean => {
-      const dMs = new Date(`${dateStr}T00:00:00.000Z`).getTime();
-      for (const h of holidays) {
-        const sMs = new Date(new Date(h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
-        const eMs = new Date(new Date(h.tanggal_selesai || h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
-        if (dMs >= sMs && dMs <= eMs) return true;
-      }
-      return false;
-    };
-
-    const datesByHari = new Map<Hari, string[]>();
-    for (let cursor = new Date(startUtc); cursor <= endUtc; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
-      const dateStr = cursor.toISOString().slice(0, 10);
-      if (isHolidayDate(dateStr)) continue;
-      const hari = JS_DAY_TO_HARI[cursor.getUTCDay()];
-      const list = datesByHari.get(hari) || [];
-      list.push(dateStr);
-      datesByHari.set(hari, list);
-    }
-
-    // Index sesi eksisting per (kelas_id::mapel_id) -> Map<dateStr, { isBackfill, createdAt }>
-    const sessionIndex = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
-    for (const s of sessions) {
-      if (!s.kelas_id || !s.mapel_id) continue;
-      const key = `${s.kelas_id}::${s.mapel_id}`;
-      const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
-      const isBackfill =
-        s.sumber_sesi === 'MANUAL' || String(s.keterangan || '').toLowerCase().includes('backfill');
-      let byDate = sessionIndex.get(key);
-      if (!byDate) {
-        byDate = new Map();
-        sessionIndex.set(key, byDate);
-      }
-      const prev = byDate.get(localDate);
-      if (!prev || s.created_at > prev.createdAt) {
-        byDate.set(localDate, { isBackfill, createdAt: s.created_at });
-      }
-    }
-
-    // Kelompokkan jadwal menjadi penugasan unik (guru_id :: kelas_id :: mapel_id)
-    type AssignmentAcc = {
-      guru_id: string;
-      nama_guru: string;
-      nip: string | null;
-      kelas_id: string;
-      kelas_nama: string;
-      tingkat: number;
-      mapel_id: string;
-      mapel_nama: string;
-      hariSet: Set<Hari>;
-    };
-
-    const assignmentMap = new Map<string, AssignmentAcc>();
-    for (const j of jadwals) {
-      const effGuruId = j.guru_pelaksana_id || j.guru_id;
-      if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
-      const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
-      let acc = assignmentMap.get(aKey);
-      if (!acc) {
-        acc = {
-          guru_id: effGuruId,
-          nama_guru: j.Guru?.nama_guru || 'Guru',
-          nip: j.Guru?.nip || null,
-          kelas_id: j.kelas_id,
-          kelas_nama: j.Kelas.nama_kelas,
-          tingkat: j.Kelas.tingkat,
-          mapel_id: j.mapel_id,
-          mapel_nama: j.Mapel.nama_mapel,
-          hariSet: new Set<Hari>(),
+      if (!activeTp || !activeSem || (!includeAllTeachers && !actorGuruId)) {
+        return {
+          summary: {
+            start_date: startDateStr,
+            end_date: endDateStr,
+            tahun_pelajaran: activeTp?.tahun || null,
+            semester: activeSem?.nama_semester || null,
+            total_teachers: 0,
+            complete_teachers: 0,
+            in_progress_teachers: 0,
+            not_started_teachers: 0,
+            total_assignments: 0,
+            total_expected_sessions: 0,
+            total_filled_sessions: 0,
+            total_live_sessions: 0,
+            total_backfill_sessions: 0,
+            overall_progress_pct: 0,
+          },
+          teachers: [],
         };
-        assignmentMap.set(aKey, acc);
       }
-      acc.hariSet.add(j.hari);
-    }
 
-    // Hitung progres per penugasan & agregasikan per guru
-    type TeacherAcc = {
-      guru_id: string;
-      nama_guru: string;
-      nip: string | null;
-      expected_sessions: number;
-      filled_sessions: number;
-      live_sessions: number;
-      backfill_sessions: number;
-      missing_sessions: number;
-      last_filled_at: Date | null;
-      assignments: Array<{
+      const jadwalWhere: any = {
+        tenant_id: tenantId,
+        tahun_pelajaran_id: activeTp.id,
+        semester_id: activeSem.id,
+        jenis_kegiatan: 'KBM',
+        mapel_id: { not: null },
+      };
+      if (!includeAllTeachers && actorGuruId) {
+        jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+      }
+
+      const endInclusive = new Date(`${endDateStr}T23:59:59.999Z`);
+
+      const [jadwals, sessions, holidays, opRangeFilter] = await Promise.all([
+        prisma.jadwalKBM.findMany({
+          where: jadwalWhere,
+          select: {
+            kelas_id: true,
+            mapel_id: true,
+            guru_id: true,
+            guru_pelaksana_id: true,
+            hari: true,
+            Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+            Mapel: { select: { id: true, nama_mapel: true } },
+            Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+          },
+        }),
+        prisma.sesiAbsensi.findMany({
+          where: {
+            tenant_id: tenantId,
+            jenis_kegiatan: 'KBM',
+            tanggal: { gte: startUtc, lte: endInclusive },
+            AbsenSiswa: { some: {} },
+          },
+          select: {
+            kelas_id: true,
+            mapel_id: true,
+            tanggal: true,
+            sumber_sesi: true,
+            keterangan: true,
+            created_at: true,
+          },
+        }),
+        prisma.kalenderAkademik.findMany({
+          where: {
+            tenant_id: tenantId,
+            jenis: { contains: 'LIBUR', mode: 'insensitive' },
+            tanggal_mulai: { lte: endInclusive },
+            tanggal_selesai: { gte: startUtc },
+          },
+          select: { tanggal_mulai: true, tanggal_selesai: true },
+        }),
+        resolveKbmOperationalFilterRange(tenantId, startDateStr, endDateStr),
+      ]);
+
+      // Pre-compute daftar tanggal non-libur dalam rentang sekali saja (O(D))
+      const isHolidayDate = (dateStr: string): boolean => {
+        const dMs = new Date(`${dateStr}T00:00:00.000Z`).getTime();
+        for (const h of holidays) {
+          const sMs = new Date(new Date(h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
+          const eMs = new Date(new Date(h.tanggal_selesai || h.tanggal_mulai).toISOString().slice(0, 10) + 'T00:00:00.000Z').getTime();
+          if (dMs >= sMs && dMs <= eMs) return true;
+        }
+        return false;
+      };
+
+      const datesByHari = new Map<Hari, string[]>();
+      for (let cursor = new Date(startUtc); cursor <= endUtc; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
+        const dateStr = cursor.toISOString().slice(0, 10);
+        if (isHolidayDate(dateStr)) continue;
+        const hari = JS_DAY_TO_HARI[cursor.getUTCDay()];
+        const list = datesByHari.get(hari) || [];
+        list.push(dateStr);
+        datesByHari.set(hari, list);
+      }
+
+      // Index sesi eksisting per (kelas_id::mapel_id) -> Map<dateStr, { isBackfill, createdAt }>
+      const sessionIndex = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
+      for (const s of sessions) {
+        if (!s.kelas_id || !s.mapel_id) continue;
+        const key = `${s.kelas_id}::${s.mapel_id}`;
+        const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
+        const isBackfill =
+          s.sumber_sesi === 'MANUAL' || String(s.keterangan || '').toLowerCase().includes('backfill');
+        let byDate = sessionIndex.get(key);
+        if (!byDate) {
+          byDate = new Map();
+          sessionIndex.set(key, byDate);
+        }
+        const prev = byDate.get(localDate);
+        if (!prev || s.created_at > prev.createdAt) {
+          byDate.set(localDate, { isBackfill, createdAt: s.created_at });
+        }
+      }
+
+      // Kelompokkan jadwal menjadi penugasan unik (guru_id :: kelas_id :: mapel_id)
+      type AssignmentAcc = {
+        guru_id: string;
+        nama_guru: string;
+        nip: string | null;
+        foto: string | null;
         kelas_id: string;
         kelas_nama: string;
         tingkat: number;
         mapel_id: string;
         mapel_nama: string;
+        hariSet: Set<Hari>;
+      };
+
+      const assignmentMap = new Map<string, AssignmentAcc>();
+      for (const j of jadwals) {
+        const effGuruId = j.guru_pelaksana_id || j.guru_id;
+        if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
+        const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
+        let acc = assignmentMap.get(aKey);
+        if (!acc) {
+          acc = {
+            guru_id: effGuruId,
+            nama_guru: j.Guru?.nama_guru || 'Guru',
+            nip: j.Guru?.nip || null,
+            foto: (j.Guru as any)?.foto || null,
+            kelas_id: j.kelas_id,
+            kelas_nama: j.Kelas.nama_kelas,
+            tingkat: j.Kelas.tingkat,
+            mapel_id: j.mapel_id,
+            mapel_nama: j.Mapel.nama_mapel,
+            hariSet: new Set<Hari>(),
+          };
+          assignmentMap.set(aKey, acc);
+        }
+        acc.hariSet.add(j.hari);
+      }
+
+      // Hitung progres per penugasan & agregasikan per guru
+      type TeacherAcc = {
+        guru_id: string;
+        nama_guru: string;
+        nip: string | null;
+        foto: string | null;
         expected_sessions: number;
         filled_sessions: number;
         live_sessions: number;
         backfill_sessions: number;
         missing_sessions: number;
-        progress_pct: number;
-        last_filled_at: string | null;
-      }>;
-    };
+        last_filled_at: Date | null;
+        assignments: Array<{
+          kelas_id: string;
+          kelas_nama: string;
+          tingkat: number;
+          mapel_id: string;
+          mapel_nama: string;
+          expected_sessions: number;
+          filled_sessions: number;
+          live_sessions: number;
+          backfill_sessions: number;
+          missing_sessions: number;
+          progress_pct: number;
+          last_filled_at: string | null;
+        }>;
+      };
 
-    const teacherMap = new Map<string, TeacherAcc>();
+      const teacherMap = new Map<string, TeacherAcc>();
 
-    for (const acc of assignmentMap.values()) {
-      const kmKey = `${acc.kelas_id}::${acc.mapel_id}`;
-      const existingByDate = sessionIndex.get(kmKey);
+      for (const acc of assignmentMap.values()) {
+        const kmKey = `${acc.kelas_id}::${acc.mapel_id}`;
+        const existingByDate = sessionIndex.get(kmKey);
 
-      let expectedSessions = 0;
-      let filledSessions = 0;
-      let liveSessions = 0;
-      let backfillSessions = 0;
-      let lastFilledAt: Date | null = null;
+        let expectedSessions = 0;
+        let filledSessions = 0;
+        let liveSessions = 0;
+        let backfillSessions = 0;
+        let lastFilledAt: Date | null = null;
 
-      for (const hari of acc.hariSet) {
-        const candidateDates = datesByHari.get(hari) || [];
-        for (const dateStr of candidateDates) {
-          const opCheck = opRangeFilter.checkScheduleOnDate(dateStr, {
-            kelas_id: acc.kelas_id,
-            mapel_id: acc.mapel_id,
-          });
-          if (opCheck.suspended) continue;
+        for (const hari of acc.hariSet) {
+          const candidateDates = datesByHari.get(hari) || [];
+          for (const dateStr of candidateDates) {
+            const opCheck = opRangeFilter.checkScheduleOnDate(dateStr, {
+              kelas_id: acc.kelas_id,
+              mapel_id: acc.mapel_id,
+            });
+            if (opCheck.suspended) continue;
 
-          expectedSessions += 1;
-          const hit = existingByDate?.get(dateStr);
-          if (hit) {
-            filledSessions += 1;
-            if (hit.isBackfill) backfillSessions += 1;
-            else liveSessions += 1;
-            if (!lastFilledAt || hit.createdAt > lastFilledAt) {
-              lastFilledAt = hit.createdAt;
+            expectedSessions += 1;
+            const hit = existingByDate?.get(dateStr);
+            if (hit) {
+              filledSessions += 1;
+              if (hit.isBackfill) backfillSessions += 1;
+              else liveSessions += 1;
+              if (!lastFilledAt || hit.createdAt > lastFilledAt) {
+                lastFilledAt = hit.createdAt;
+              }
             }
           }
         }
+
+        const missingSessions = Math.max(0, expectedSessions - filledSessions);
+        const progressPct =
+          expectedSessions > 0 ? Math.min(100, Math.round((filledSessions / expectedSessions) * 1000) / 10) : 100;
+
+        let tAcc = teacherMap.get(acc.guru_id);
+        if (!tAcc) {
+          tAcc = {
+            guru_id: acc.guru_id,
+            nama_guru: acc.nama_guru,
+            nip: acc.nip,
+            foto: acc.foto,
+            expected_sessions: 0,
+            filled_sessions: 0,
+            live_sessions: 0,
+            backfill_sessions: 0,
+            missing_sessions: 0,
+            last_filled_at: null,
+            assignments: [],
+          };
+          teacherMap.set(acc.guru_id, tAcc);
+        }
+
+        tAcc.expected_sessions += expectedSessions;
+        tAcc.filled_sessions += filledSessions;
+        tAcc.live_sessions += liveSessions;
+        tAcc.backfill_sessions += backfillSessions;
+        tAcc.missing_sessions += missingSessions;
+        if (lastFilledAt && (!tAcc.last_filled_at || lastFilledAt > tAcc.last_filled_at)) {
+          tAcc.last_filled_at = lastFilledAt;
+        }
+
+        tAcc.assignments.push({
+          kelas_id: acc.kelas_id,
+          kelas_nama: acc.kelas_nama,
+          tingkat: acc.tingkat,
+          mapel_id: acc.mapel_id,
+          mapel_nama: acc.mapel_nama,
+          expected_sessions: expectedSessions,
+          filled_sessions: filledSessions,
+          live_sessions: liveSessions,
+          backfill_sessions: backfillSessions,
+          missing_sessions: missingSessions,
+          progress_pct: progressPct,
+          last_filled_at: lastFilledAt ? lastFilledAt.toISOString() : null,
+        });
       }
 
-      const missingSessions = Math.max(0, expectedSessions - filledSessions);
-      const progressPct =
-        expectedSessions > 0 ? Math.min(100, Math.round((filledSessions / expectedSessions) * 1000) / 10) : 100;
+      let completeTeachers = 0;
+      let inProgressTeachers = 0;
+      let notStartedTeachers = 0;
+      let totalExpected = 0;
+      let totalFilled = 0;
+      let totalLive = 0;
+      let totalBackfill = 0;
+      let totalAssignments = 0;
 
-      let tAcc = teacherMap.get(acc.guru_id);
-      if (!tAcc) {
-        tAcc = {
-          guru_id: acc.guru_id,
-          nama_guru: acc.nama_guru,
-          nip: acc.nip,
-          expected_sessions: 0,
-          filled_sessions: 0,
-          live_sessions: 0,
-          backfill_sessions: 0,
-          missing_sessions: 0,
-          last_filled_at: null,
-          assignments: [],
+      const teachers = Array.from(teacherMap.values()).map((t) => {
+        const progressPct =
+          t.expected_sessions > 0
+            ? Math.min(100, Math.round((t.filled_sessions / t.expected_sessions) * 1000) / 10)
+            : 100;
+        const status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED' =
+          progressPct >= 90 ? 'COMPLETE' : t.filled_sessions > 0 ? 'IN_PROGRESS' : 'NOT_STARTED';
+
+        if (status === 'COMPLETE') completeTeachers += 1;
+        else if (status === 'IN_PROGRESS') inProgressTeachers += 1;
+        else notStartedTeachers += 1;
+
+        totalExpected += t.expected_sessions;
+        totalFilled += t.filled_sessions;
+        totalLive += t.live_sessions;
+        totalBackfill += t.backfill_sessions;
+        totalAssignments += t.assignments.length;
+
+        t.assignments.sort((a, b) => a.progress_pct - b.progress_pct || b.missing_sessions - a.missing_sessions);
+
+        return {
+          guru_id: t.guru_id,
+          nama_guru: t.nama_guru,
+          nip: isLeaderboard ? null : t.nip,
+          foto: t.foto,
+          total_assignments: t.assignments.length,
+          expected_sessions: t.expected_sessions,
+          filled_sessions: t.filled_sessions,
+          live_sessions: t.live_sessions,
+          backfill_sessions: t.backfill_sessions,
+          missing_sessions: t.missing_sessions,
+          progress_pct: progressPct,
+          status,
+          last_filled_at: t.last_filled_at ? t.last_filled_at.toISOString() : null,
+          assignments: isLeaderboard ? [] : t.assignments,
         };
-        teacherMap.set(acc.guru_id, tAcc);
-      }
-
-      tAcc.expected_sessions += expectedSessions;
-      tAcc.filled_sessions += filledSessions;
-      tAcc.live_sessions += liveSessions;
-      tAcc.backfill_sessions += backfillSessions;
-      tAcc.missing_sessions += missingSessions;
-      if (lastFilledAt && (!tAcc.last_filled_at || lastFilledAt > tAcc.last_filled_at)) {
-        tAcc.last_filled_at = lastFilledAt;
-      }
-
-      tAcc.assignments.push({
-        kelas_id: acc.kelas_id,
-        kelas_nama: acc.kelas_nama,
-        tingkat: acc.tingkat,
-        mapel_id: acc.mapel_id,
-        mapel_nama: acc.mapel_nama,
-        expected_sessions: expectedSessions,
-        filled_sessions: filledSessions,
-        live_sessions: liveSessions,
-        backfill_sessions: backfillSessions,
-        missing_sessions: missingSessions,
-        progress_pct: progressPct,
-        last_filled_at: lastFilledAt ? lastFilledAt.toISOString() : null,
       });
-    }
 
-    let completeTeachers = 0;
-    let inProgressTeachers = 0;
-    let notStartedTeachers = 0;
-    let totalExpected = 0;
-    let totalFilled = 0;
-    let totalLive = 0;
-    let totalBackfill = 0;
-    let totalAssignments = 0;
+      if (isLeaderboard) {
+        // Urutkan descending dari yang paling tuntas (progres tertinggi, lalu sesi terisi terbanyak, lalu yang paling cepat selesai)
+        teachers.sort((a, b) => {
+          if (b.progress_pct !== a.progress_pct) return b.progress_pct - a.progress_pct;
+          if (b.filled_sessions !== a.filled_sessions) return b.filled_sessions - a.filled_sessions;
+          const timeA = a.last_filled_at ? new Date(a.last_filled_at).getTime() : Number.MAX_SAFE_INTEGER;
+          const timeB = b.last_filled_at ? new Date(b.last_filled_at).getTime() : Number.MAX_SAFE_INTEGER;
+          if (timeA !== timeB) return timeA - timeB;
+          return a.nama_guru.localeCompare(b.nama_guru);
+        });
+      } else {
+        // Urutkan dari yang paling butuh tindak lanjut (progress terendah dulu, lalu missing terbanyak)
+        teachers.sort((a, b) => a.progress_pct - b.progress_pct || b.missing_sessions - a.missing_sessions);
+      }
 
-    const teachers = Array.from(teacherMap.values()).map((t) => {
-      const progressPct =
-        t.expected_sessions > 0
-          ? Math.min(100, Math.round((t.filled_sessions / t.expected_sessions) * 1000) / 10)
-          : 100;
-      const status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED' =
-        progressPct >= 90 ? 'COMPLETE' : t.filled_sessions > 0 ? 'IN_PROGRESS' : 'NOT_STARTED';
-
-      if (status === 'COMPLETE') completeTeachers += 1;
-      else if (status === 'IN_PROGRESS') inProgressTeachers += 1;
-      else notStartedTeachers += 1;
-
-      totalExpected += t.expected_sessions;
-      totalFilled += t.filled_sessions;
-      totalLive += t.live_sessions;
-      totalBackfill += t.backfill_sessions;
-      totalAssignments += t.assignments.length;
-
-      t.assignments.sort((a, b) => a.progress_pct - b.progress_pct || b.missing_sessions - a.missing_sessions);
+      const overallProgressPct =
+        totalExpected > 0 ? Math.min(100, Math.round((totalFilled / totalExpected) * 1000) / 10) : 0;
 
       return {
-        guru_id: t.guru_id,
-        nama_guru: t.nama_guru,
-        nip: t.nip,
-        total_assignments: t.assignments.length,
-        expected_sessions: t.expected_sessions,
-        filled_sessions: t.filled_sessions,
-        live_sessions: t.live_sessions,
-        backfill_sessions: t.backfill_sessions,
-        missing_sessions: t.missing_sessions,
-        progress_pct: progressPct,
-        status,
-        last_filled_at: t.last_filled_at ? t.last_filled_at.toISOString() : null,
-        assignments: t.assignments,
+        summary: {
+          start_date: startDateStr,
+          end_date: endDateStr,
+          tahun_pelajaran: activeTp.tahun,
+          semester: activeSem.nama_semester,
+          total_teachers: teachers.length,
+          complete_teachers: completeTeachers,
+          in_progress_teachers: inProgressTeachers,
+          not_started_teachers: notStartedTeachers,
+          total_assignments: totalAssignments,
+          total_expected_sessions: totalExpected,
+          total_filled_sessions: totalFilled,
+          total_live_sessions: totalLive,
+          total_backfill_sessions: totalBackfill,
+          overall_progress_pct: overallProgressPct,
+        },
+        teachers,
       };
-    });
-
-    // Urutkan dari yang paling butuh tindak lanjut (progress terendah dulu, lalu missing terbanyak)
-    teachers.sort((a, b) => a.progress_pct - b.progress_pct || b.missing_sessions - a.missing_sessions);
-
-    const overallProgressPct =
-      totalExpected > 0 ? Math.min(100, Math.round((totalFilled / totalExpected) * 1000) / 10) : 0;
-
-    return {
-      summary: {
-        start_date: startDateStr,
-        end_date: endDateStr,
-        tahun_pelajaran: activeTp.tahun,
-        semester: activeSem.nama_semester,
-        total_teachers: teachers.length,
-        complete_teachers: completeTeachers,
-        in_progress_teachers: inProgressTeachers,
-        not_started_teachers: notStartedTeachers,
-        total_assignments: totalAssignments,
-        total_expected_sessions: totalExpected,
-        total_filled_sessions: totalFilled,
-        total_live_sessions: totalLive,
-        total_backfill_sessions: totalBackfill,
-        overall_progress_pct: overallProgressPct,
-      },
-      teachers,
     };
+
+    if (isLeaderboard) {
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:${startDateStr}:${endDateStr}`;
+      return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
+    }
+
+    return await computeResult();
   }
 }

@@ -84,6 +84,7 @@ export default async function attendanceStagingRoutes(fastify: any) {
         start_date: q.start_date || undefined,
         end_date: q.end_date || undefined,
         mine_only: String(q.mine_only || '').toLowerCase() === 'true',
+        leaderboard: String(q.leaderboard || '').toLowerCase() === 'true',
       });
       return reply.send({ success: true, data });
     } catch (err: any) {
