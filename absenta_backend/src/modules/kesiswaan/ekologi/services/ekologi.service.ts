@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { EkologiAspekPrlh } from '@prisma/client';
 
 export const EKOLOGI_PRLH_LABELS: Record<EkologiAspekPrlh, string> = {
@@ -1599,6 +1600,232 @@ class EkologiService {
       kaders: kadersData.kaders,
       verified_samples: verifiedSamples,
     };
+  }
+
+  // ── 12. STRUKTUR KEPANITIAAN TIM EKOLOGI (ORGANIZATIONAL ASSIGNMENT) ────────
+  async getKepanitiaan(tenantId: string) {
+    const [posKoordinator, posPembina] = await Promise.all([
+      prisma.organizationalPosition.upsert({
+        where: { tenant_id_code: { tenant_id: tenantId, code: 'KOORDINATOR_EKOLOGI' } },
+        create: {
+          tenant_id: tenantId,
+          code: 'KOORDINATOR_EKOLOGI',
+          name: 'Koordinator Ekologi & Adiwiyata',
+          scope_type: 'global',
+          unit_type: 'student',
+          order: 52,
+          is_active: true,
+        },
+        update: {},
+      }),
+      prisma.organizationalPosition.upsert({
+        where: { tenant_id_code: { tenant_id: tenantId, code: 'PEMBINA_EKOLOGI' } },
+        create: {
+          tenant_id: tenantId,
+          code: 'PEMBINA_EKOLOGI',
+          name: 'Pembina Ekologi / Tim Adiwiyata',
+          scope_type: 'global',
+          unit_type: 'student',
+          order: 53,
+          is_active: true,
+        },
+        update: {},
+      }),
+    ]);
+
+    const [panitiaAssigns, exOfficioAssigns] = await Promise.all([
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          position_id: { in: [posKoordinator.id, posPembina.id] },
+        },
+        include: {
+          User: { include: { Guru: true } },
+          Position: true,
+        },
+        orderBy: [{ is_leader: 'desc' }, { created_at: 'asc' }],
+      }),
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          Position: { code: { in: ['KEPALA_SEKOLAH', 'KESISWAAN', 'SARPRAS'] } },
+        },
+        include: {
+          User: { include: { Guru: true } },
+          Position: true,
+        },
+      }),
+    ]);
+
+    const toPersonSummary = (a: (typeof exOfficioAssigns)[number] | undefined) => {
+      if (!a) return null;
+      const guru = a.User?.Guru;
+      return {
+        assignment_id: a.id,
+        guru_id: guru?.id || null,
+        user_id: a.user_id,
+        nama: guru?.nama_guru || a.User?.email || 'Pejabat Sekolah',
+        nip: guru?.nip || null,
+        jabatan: a.custom_title || a.Position?.name || '',
+      };
+    };
+
+    const kepsekAssign = exOfficioAssigns.find((a) => a.Position?.code === 'KEPALA_SEKOLAH');
+    const kesiswaanAssign =
+      exOfficioAssigns.find((a) => a.Position?.code === 'KESISWAAN' && (a.is_leader || !a.assignment_flag)) ||
+      exOfficioAssigns.find((a) => a.Position?.code === 'KESISWAAN');
+    const sarprasAssign =
+      exOfficioAssigns.find((a) => a.Position?.code === 'SARPRAS' && (a.is_leader || !a.assignment_flag)) ||
+      exOfficioAssigns.find((a) => a.Position?.code === 'SARPRAS');
+
+    return {
+      ex_officio: {
+        penanggung_jawab: toPersonSummary(kepsekAssign),
+        pengarah: toPersonSummary(kesiswaanAssign),
+        mitra_sarpras: toPersonSummary(sarprasAssign),
+      },
+      panitia: panitiaAssigns.map((a) => {
+        const guru = a.User?.Guru;
+        return {
+          id: a.id,
+          user_id: a.user_id,
+          guru_id: guru?.id || null,
+          nama: guru?.nama_guru || a.User?.email || 'Guru',
+          nip: guru?.nip || null,
+          position_code: a.Position?.code || (a.is_leader ? 'KOORDINATOR_EKOLOGI' : 'PEMBINA_EKOLOGI'),
+          position_name: a.Position?.name || '',
+          is_leader: Boolean(a.is_leader || a.Position?.code === 'KOORDINATOR_EKOLOGI'),
+          role_type: a.assignment_flag || (a.is_leader ? 'KOORDINATOR' : 'ANGGOTA_TIM'),
+          custom_title: a.custom_title || a.Position?.name || 'Pembina Ekologi',
+        };
+      }),
+      positions: [posKoordinator, posPembina],
+    };
+  }
+
+  async assignPanitia(
+    tenantId: string,
+    payload: { guru_id: string; role_type: string; custom_title?: string }
+  ) {
+    const guru = await prisma.guru.findFirst({
+      where: { id: payload.guru_id, tenant_id: tenantId },
+      select: { id: true, user_id: true, nama_guru: true },
+    });
+    if (!guru?.user_id) {
+      throw new EkologiServiceError('Data guru tidak ditemukan atau akun user belum terhubung.', 'GURU_NOT_FOUND', 404);
+    }
+
+    const isLeader = payload.role_type === 'KOORDINATOR';
+    const [posKoordinator, posPembina] = await Promise.all([
+      prisma.organizationalPosition.upsert({
+        where: { tenant_id_code: { tenant_id: tenantId, code: 'KOORDINATOR_EKOLOGI' } },
+        create: {
+          tenant_id: tenantId,
+          code: 'KOORDINATOR_EKOLOGI',
+          name: 'Koordinator Ekologi & Adiwiyata',
+          scope_type: 'global',
+          unit_type: 'student',
+          order: 52,
+          is_active: true,
+        },
+        update: {},
+      }),
+      prisma.organizationalPosition.upsert({
+        where: { tenant_id_code: { tenant_id: tenantId, code: 'PEMBINA_EKOLOGI' } },
+        create: {
+          tenant_id: tenantId,
+          code: 'PEMBINA_EKOLOGI',
+          name: 'Pembina Ekologi / Tim Adiwiyata',
+          scope_type: 'global',
+          unit_type: 'student',
+          order: 53,
+          is_active: true,
+        },
+        update: {},
+      }),
+    ]);
+
+    const targetPosition = isLeader ? posKoordinator : posPembina;
+
+    const titleMap: Record<string, string> = {
+      KOORDINATOR: 'Koordinator Utama Ekologi & Adiwiyata',
+      WAKIL_KOORDINATOR: 'Wakil Koordinator / Ketua Harian',
+      SEKRETARIS: 'Sekretaris & Administrasi GPBLHS',
+      BENDAHARA_BANK_SAMPAH: 'Bendahara & Pengelola Bank Sampah',
+      POKJA_KEBERSIHAN: 'Koordinator Pokja Kebersihan, Sanitasi & Drainase',
+      POKJA_SAMPAH_3R: 'Koordinator Pokja Pengelolaan Sampah 3R',
+      POKJA_TANAMAN: 'Koordinator Pokja Penanaman & Kebun Asuh',
+      POKJA_AIR_ENERGI: 'Koordinator Pokja Konservasi Air & Energi',
+      POKJA_KAMPANYE: 'Koordinator Pokja Kampanye & Inovasi Lingkungan',
+      ANGGOTA_TIM: 'Pembina Ekologi / Anggota Tim Adiwiyata',
+    };
+
+    const finalTitle = payload.custom_title?.trim() || titleMap[payload.role_type] || 'Pembina Ekologi / Tim Adiwiyata';
+
+    const existing = await prisma.organizationalAssignment.findFirst({
+      where: {
+        tenant_id: tenantId,
+        user_id: guru.user_id,
+        position_id: { in: [posKoordinator.id, posPembina.id] },
+      },
+    });
+
+    const assignment = existing
+      ? await prisma.organizationalAssignment.update({
+          where: { id: existing.id },
+          data: {
+            position_id: targetPosition.id,
+            is_active: true,
+            is_leader: isLeader,
+            assignment_flag: payload.role_type,
+            custom_title: finalTitle,
+            updated_at: new Date(),
+          },
+        })
+      : await prisma.organizationalAssignment.create({
+          data: {
+            tenant_id: tenantId,
+            position_id: targetPosition.id,
+            user_id: guru.user_id,
+            is_active: true,
+            is_leader: isLeader,
+            assignment_flag: payload.role_type,
+            custom_title: finalTitle,
+          },
+        });
+
+    try {
+      await cacheInvalidationService.invalidateStrukturTree(tenantId, [guru.user_id]);
+    } catch {}
+
+    return {
+      assignment,
+      message: `${guru.nama_guru} ditetapkan sebagai ${finalTitle} (Dashboard Ekologi aktif otomatis).`,
+    };
+  }
+
+  async removePanitia(tenantId: string, assignmentId: string) {
+    const existing = await prisma.organizationalAssignment.findFirst({
+      where: { id: assignmentId, tenant_id: tenantId },
+      include: { Position: { select: { code: true } } },
+    });
+    if (!existing) {
+      throw new EkologiServiceError('Penugasan panitia Ekologi tidak ditemukan.', 'PANITIA_NOT_FOUND', 404);
+    }
+    if (!['KOORDINATOR_EKOLOGI', 'PEMBINA_EKOLOGI'].includes(existing.Position?.code || '')) {
+      throw new EkologiServiceError('Penugasan ini bukan bagian dari Tim Ekologi.', 'FORBIDDEN_POSITION', 403);
+    }
+
+    await prisma.organizationalAssignment.delete({ where: { id: existing.id } });
+    try {
+      if (existing.user_id) {
+        await cacheInvalidationService.invalidateStrukturTree(tenantId, [existing.user_id]);
+      }
+    } catch {}
+
+    return { deleted: true, message: 'Anggota dikeluarkan dari Tim Kepanitiaan Ekologi.' };
   }
 }
 

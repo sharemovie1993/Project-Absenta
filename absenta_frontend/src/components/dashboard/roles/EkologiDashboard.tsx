@@ -27,6 +27,7 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
     await queryClient.invalidateQueries({ queryKey: ['ekologi-tanaman'] });
     await queryClient.invalidateQueries({ queryKey: ['ekologi-kaders'] });
     await queryClient.invalidateQueries({ queryKey: ['ekologi-rekap'] });
+    await queryClient.invalidateQueries({ queryKey: ['ekologi-kepanitiaan'] });
     setIsRefreshing(false);
   };
 

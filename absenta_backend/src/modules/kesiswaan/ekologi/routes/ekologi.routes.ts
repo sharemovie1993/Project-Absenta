@@ -60,4 +60,9 @@ export async function ekologiRoutes(fastify: any) {
   fastify.post('/rekap/auto-generate', { preHandler: [requireStaffForEkologi] }, ekologiController.autoGenerateRekap);
   fastify.post('/rekap/save', { preHandler: [requireStaffForEkologi] }, ekologiController.saveSingleRekap);
   fastify.post('/rekap/lock', { preHandler: [requireStaffForEkologi] }, ekologiController.lockRekap);
+
+  // Struktur Kepanitiaan Tim Ekologi (OrganizationalAssignment)
+  fastify.get('/kepanitiaan', { preHandler: [requireStaffForEkologi] }, ekologiController.getKepanitiaan);
+  fastify.post('/kepanitiaan/assign', { preHandler: [requireStaffForEkologi] }, ekologiController.assignPanitia);
+  fastify.delete('/kepanitiaan/:id', { preHandler: [requireStaffForEkologi] }, ekologiController.removePanitia);
 }

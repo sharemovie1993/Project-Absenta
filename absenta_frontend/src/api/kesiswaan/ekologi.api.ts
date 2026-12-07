@@ -193,6 +193,37 @@ export interface EkologiRekapRow {
   is_locked: boolean;
 }
 
+export interface EkologiExOfficioPerson {
+  assignment_id: string;
+  guru_id: string | null;
+  user_id: string;
+  nama: string;
+  nip: string | null;
+  jabatan: string;
+}
+
+export interface EkologiPanitiaMember {
+  id: string;
+  user_id: string;
+  guru_id: string | null;
+  nama: string;
+  nip: string | null;
+  position_code: string;
+  position_name: string;
+  is_leader: boolean;
+  role_type: string;
+  custom_title: string;
+}
+
+export interface EkologiKepanitiaanResponse {
+  ex_officio: {
+    penanggung_jawab: EkologiExOfficioPerson | null;
+    pengarah: EkologiExOfficioPerson | null;
+    mitra_sarpras: EkologiExOfficioPerson | null;
+  };
+  panitia: EkologiPanitiaMember[];
+}
+
 export const ekologiApi = {
   getConfig: async (params?: { tahun_pelajaran_id?: string; semester_id?: string }): Promise<EkologiConfig> => {
     const res = await apiClient.get('/kesiswaan/ekologi/config', { params });
@@ -439,6 +470,21 @@ export const ekologiApi = {
   getPortfolioReport: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) => {
     const res = await apiClient.get('/kesiswaan/ekologi/portfolio-report', { params });
     return res.data.data;
+  },
+
+  getKepanitiaan: async (): Promise<EkologiKepanitiaanResponse> => {
+    const res = await apiClient.get('/kesiswaan/ekologi/kepanitiaan');
+    return res.data.data;
+  },
+
+  assignPanitia: async (payload: { guru_id: string; role_type: string; custom_title?: string }) => {
+    const res = await apiClient.post('/kesiswaan/ekologi/kepanitiaan/assign', payload);
+    return res.data;
+  },
+
+  removePanitia: async (id: string) => {
+    const res = await apiClient.delete(`/kesiswaan/ekologi/kepanitiaan/${id}`);
+    return res.data;
   },
 
   uploadPhoto: async (file: File): Promise<string> => {

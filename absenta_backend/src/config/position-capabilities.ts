@@ -1263,10 +1263,10 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'attendance.events.delete',
   ],
 
-  // Koordinator Ekologi & Adiwiyata (GPBLHS — dinaungi di bawah Kesiswaan)
+  // Koordinator Ekologi & Adiwiyata (GPBLHS — akses terkunci ke Dashboard Ekologi)
   [STRUKTUR_CODES.KOORDINATOR_EKOLOGI]: [
     'organization.scope.tenant_wide',
-    'dashboard.view.kesiswaan',
+    'dashboard.view.ekologi',
     'academic.students.view.list',
     'academic.students.view.detail',
     'academic.students.view.history',
@@ -1281,10 +1281,10 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'attendance.events.create',
   ],
 
-  // Pembina Ekologi / Tim Adiwiyata
+  // Pembina Ekologi / Tim Adiwiyata (akses terkunci ke Dashboard Ekologi)
   [STRUKTUR_CODES.PEMBINA_EKOLOGI]: [
     'organization.scope.tenant_wide',
-    'dashboard.view.kesiswaan',
+    'dashboard.view.ekologi',
     'academic.students.view.list',
     'academic.students.view.detail',
     'academic.teachers.view.list',

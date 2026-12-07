@@ -1,4 +1,4 @@
-export type EkologiSubTabId = 'overview' | 'zona' | 'sampah' | 'tanaman' | 'kader_aksi' | 'rekap';
+export type EkologiSubTabId = 'overview' | 'zona' | 'sampah' | 'tanaman' | 'kader_aksi' | 'rekap' | 'kepanitiaan';
 
 export type EkologiRoleMode =
   | 'koordinator'
@@ -19,14 +19,15 @@ export interface EkologiPermissions {
   canVerifyAksi: boolean;
   canEditRekap: boolean;
   canLockRekap: boolean;
+  canManageKepanitiaan: boolean;
 }
 
 export const EKOLOGI_ROLE_VISIBLE_TABS: Record<EkologiRoleMode, EkologiSubTabId[]> = {
-  koordinator: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
-  kesiswaan: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
+  koordinator: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
+  kesiswaan: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
   walas: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
   kaprog: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
-  kepsek: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
+  kepsek: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
   sarpras: ['overview', 'zona', 'sampah', 'tanaman'],
   kurikulum: ['overview', 'rekap'],
 };
@@ -46,6 +47,7 @@ export function resolveEkologiPermissions(
       canVerifyAksi: false,
       canEditRekap: false,
       canLockRekap: false,
+      canManageKepanitiaan: false,
     };
   }
 
@@ -63,5 +65,6 @@ export function resolveEkologiPermissions(
       roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas' || roleMode === 'kaprog',
     canEditRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas',
     canLockRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan',
+    canManageKepanitiaan: roleMode === 'koordinator' || roleMode === 'kesiswaan',
   };
 }

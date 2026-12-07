@@ -1,5 +1,6 @@
 import {
   addKaderSchema,
+  assignEkologiPanitiaSchema,
   autoGenerateRekapSchema,
   createAksiSchema,
   createBankSampahSchema,
@@ -472,6 +473,43 @@ class EkologiController {
       return reply.send({ success: true, data });
     } catch (err) {
       return sendError(reply, err, 'Gagal memuat portofolio Adiwiyata sekolah.');
+    }
+  }
+
+  // ── KEPANITIAAN TIM EKOLOGI (ORGANIZATIONAL ASSIGNMENT) ─────────────────────
+  async getKepanitiaan(request: any, reply: any) {
+    try {
+      const data = await ekologiService.getKepanitiaan(getTenantId(request));
+      return reply.send({ success: true, data });
+    } catch (err) {
+      return sendError(reply, err, 'Gagal memuat struktur kepanitiaan Ekologi.');
+    }
+  }
+
+  async assignPanitia(request: any, reply: any) {
+    try {
+      const parsed = assignEkologiPanitiaSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: parsed.error.issues[0]?.message || 'Data penugasan kepanitiaan tidak valid.',
+        });
+      }
+      const data = await ekologiService.assignPanitia(getTenantId(request), parsed.data);
+      return reply.code(201).send({ success: true, data: data.assignment, message: data.message });
+    } catch (err) {
+      return sendError(reply, err, 'Gagal menetapkan anggota Tim Ekologi.');
+    }
+  }
+
+  async removePanitia(request: any, reply: any) {
+    try {
+      const { id } = request.params as { id: string };
+      const data = await ekologiService.removePanitia(getTenantId(request), id);
+      return reply.send({ success: true, data, message: data.message });
+    } catch (err) {
+      return sendError(reply, err, 'Gagal menghapus anggota Tim Ekologi.');
     }
   }
 }

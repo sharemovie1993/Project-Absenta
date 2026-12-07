@@ -146,3 +146,20 @@ export const lockRekapSchema = z.object({
   siswa_id: z.string().optional(),
   is_locked: z.boolean(),
 });
+
+export const assignEkologiPanitiaSchema = z.object({
+  guru_id: z.string().min(1),
+  role_type: z.enum([
+    'KOORDINATOR',
+    'WAKIL_KOORDINATOR',
+    'SEKRETARIS',
+    'BENDAHARA_BANK_SAMPAH',
+    'POKJA_KEBERSIHAN',
+    'POKJA_SAMPAH_3R',
+    'POKJA_TANAMAN',
+    'POKJA_AIR_ENERGI',
+    'POKJA_KAMPANYE',
+    'ANGGOTA_TIM',
+  ]),
+  custom_title: z.string().max(120).optional(),
+});

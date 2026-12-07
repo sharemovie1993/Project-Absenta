@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   Leaf,
   MapPin,
+  Network,
   Printer,
   Recycle,
   Sprout,
@@ -45,6 +46,9 @@ const EkologiRekapConfigSection = React.lazy(() =>
 );
 const EkologiPortfolioPrintModal = React.lazy(() =>
   import('./EkologiPortfolioPrintModal').then((m) => ({ default: m.EkologiPortfolioPrintModal }))
+);
+const EkologiKepanitiaanSection = React.lazy(() =>
+  import('./EkologiKepanitiaanSection').then((m) => ({ default: m.EkologiKepanitiaanSection }))
 );
 
 export type { EkologiRoleMode, EkologiSubTabId };
@@ -244,6 +248,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
         label: perms.canManageConfig ? 'Rekap Rapor & Pengaturan' : 'Rekap Rapor',
         icon: Award,
       },
+      { id: 'kepanitiaan', label: 'Tim & Kepanitiaan', icon: Network },
     ],
     [perms.canManageConfig]
   );
@@ -446,6 +451,14 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               canLockRekap={perms.canLockRekap}
               canManageConfig={perms.canManageConfig}
             />
+          </Suspense>
+        </div>
+      )}
+
+      {visitedSubTabs.has('kepanitiaan') && (
+        <div className={cn('w-full', activeSubTab === 'kepanitiaan' ? 'block animate-in fade-in duration-100' : 'hidden')}>
+          <Suspense fallback={<SectionFallback />}>
+            <EkologiKepanitiaanSection canManageKepanitiaan={perms.canManageKepanitiaan} />
           </Suspense>
         </div>
       )}

@@ -1172,8 +1172,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 4.10d Ekologi & Adiwiyata (Koordinator Ekologi, Pembina Ekologi, Kesiswaan & Admin)
-    if ((isEkologi || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
+    // 4.10d Ekologi & Adiwiyata (Hanya Koordinator/Pembina Ekologi terdaftar, Kesiswaan & Admin)
+    if ((isEkologi || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.ekologi')) && !isKepsek) {
       list.push({
         id: 'ekologi',
         label: 'Dashboard Ekologi',
