@@ -199,6 +199,7 @@ export interface EkologiExOfficioPerson {
   user_id: string;
   nama: string;
   nip: string | null;
+  foto?: string | null;
   jabatan: string;
 }
 
@@ -208,6 +209,7 @@ export interface EkologiPanitiaMember {
   guru_id: string | null;
   nama: string;
   nip: string | null;
+  foto?: string | null;
   position_code: string;
   position_name: string;
   is_leader: boolean;

@@ -26,6 +26,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { guruApi } from '@/api/academic.api';
 import { ekologiApi, type EkologiPanitiaMember } from '@/api/kesiswaan/ekologi.api';
 
@@ -88,7 +89,7 @@ const PENGURUS_INTI_SLOTS: SlotDefinition[] = [
   },
   {
     roleType: 'BENDAHARA_BANK_SAMPAH',
-    title: 'Bendahara & Pengelola Bank Sampah',
+    title: 'Bendahara & Bank Sampah',
     subtitle: 'Pembukuan tabungan sampah 3R & nilai ekonomi',
     icon: Wallet,
     borderClass: 'border-amber-200 dark:border-amber-900/60',
@@ -100,7 +101,7 @@ const PENGURUS_INTI_SLOTS: SlotDefinition[] = [
 const POKJA_SLOTS: SlotDefinition[] = [
   {
     roleType: 'POKJA_KEBERSIHAN',
-    title: 'Pokja Kebersihan & Sanitasi',
+    title: 'Pokja Kebersihan',
     subtitle: 'Drainase, toilet & kebersihan ruang',
     icon: Sparkles,
     borderClass: 'border-sky-200 dark:border-sky-900/60',
@@ -109,7 +110,7 @@ const POKJA_SLOTS: SlotDefinition[] = [
   },
   {
     roleType: 'POKJA_SAMPAH_3R',
-    title: 'Pokja Bank Sampah 3R',
+    title: 'Pokja Sampah 3R',
     subtitle: 'Pemilahan, daur ulang & kompos',
     icon: Recycle,
     borderClass: 'border-teal-200 dark:border-teal-900/60',
@@ -118,7 +119,7 @@ const POKJA_SLOTS: SlotDefinition[] = [
   },
   {
     roleType: 'POKJA_TANAMAN',
-    title: 'Pokja Taman & Pohon Asuh',
+    title: 'Pokja Tanaman',
     subtitle: 'Penanaman, TOGA & kebun sekolah',
     icon: Sprout,
     borderClass: 'border-lime-200 dark:border-lime-900/60',
@@ -136,7 +137,7 @@ const POKJA_SLOTS: SlotDefinition[] = [
   },
   {
     roleType: 'POKJA_KAMPANYE',
-    title: 'Pokja Kampanye & Inovasi',
+    title: 'Pokja Kampanye',
     subtitle: 'Edukasi PRLH & publikasi Adiwiyata',
     icon: Megaphone,
     borderClass: 'border-purple-200 dark:border-purple-900/60',
@@ -147,8 +148,8 @@ const POKJA_SLOTS: SlotDefinition[] = [
 
 const ANGGOTA_TIM_SLOT: SlotDefinition = {
   roleType: 'ANGGOTA_TIM',
-  title: 'Pembina Ekologi / Anggota Tim Adiwiyata Lapangan',
-  subtitle: 'Guru pendamping lintas zona, penilai Green Class & pembina lapangan (PEMBINA_EKOLOGI)',
+  title: 'Pembina Ekologi / Anggota Tim Adiwiyata Lapangan (PEMBINA_EKOLOGI)',
+  subtitle: 'Guru pendamping lintas zona, penilai Green Class & pembina lapangan',
   icon: Users,
   borderClass: 'border-slate-200 dark:border-slate-800',
   headerBgClass: 'bg-slate-50/90 dark:bg-slate-900/60 text-slate-800 dark:text-slate-100',
@@ -296,185 +297,254 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
     }
   };
 
-  const renderSlotCard = (slot: SlotDefinition, compact = false) => {
+  const renderMemberRow = (m: EkologiPanitiaMember, slot: SlotDefinition) => (
+    <div
+      key={m.id}
+      className="flex items-center justify-between gap-1.5 px-1.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60"
+    >
+      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+        <PersonPhoto
+          name={m.nama}
+          foto={m.foto}
+          variant="circle"
+          size="sm"
+          className="w-7 h-7 text-[10px] border-emerald-200 dark:border-emerald-800 shrink-0"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1 min-w-0">
+            <p className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+              {m.nama}
+            </p>
+            <span title="Dashboard Ekologi Aktif" className="shrink-0">
+              <ShieldCheck className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
+            </span>
+          </div>
+          <p className="text-[9.5px] text-slate-500 dark:text-slate-400 truncate leading-tight">
+            {m.custom_title !== slot.title ? m.custom_title : m.nip ? `NIP: ${m.nip}` : m.position_code}
+          </p>
+        </div>
+      </div>
+      {canManageKepanitiaan && (
+        <button
+          type="button"
+          onClick={() => removeMut.mutate(m.id)}
+          disabled={removeMut.isPending}
+          className="p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer shrink-0"
+          title="Kosongkan dari slot ini"
+        >
+          <Trash2 className="w-3 h-3" />
+        </button>
+      )}
+    </div>
+  );
+
+  const renderSlotCard = (slot: SlotDefinition, isGridList = false) => {
     const Icon = slot.icon;
     const members = membersByRoleType.get(slot.roleType) || [];
 
     return (
       <Card
         key={slot.roleType}
+        noPadding
         className={`flex flex-col justify-between rounded-xl border ${slot.borderClass} overflow-hidden shadow-2xs`}
       >
-        <div>
-          <div className={`px-2.5 py-1.5 border-b ${slot.borderClass} ${slot.headerBgClass}`}>
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <h6 className="text-[11.5px] font-extrabold truncate">{slot.title}</h6>
-              </div>
-              <Badge className={`${slot.badgeClass} text-[10px] px-1.5 py-0 shrink-0`}>{members.length}</Badge>
-            </div>
-            <p className="text-[10px] opacity-80 mt-0.2 line-clamp-1">{slot.subtitle}</p>
+        <div
+          className={`px-2 py-1 border-b ${slot.borderClass} ${slot.headerBgClass} flex items-center justify-between gap-1`}
+          title={slot.subtitle}
+        >
+          <div className="flex items-center gap-1 min-w-0">
+            <Icon className="w-3 h-3 shrink-0" />
+            <h6 className="text-[11px] font-extrabold truncate">{slot.title}</h6>
           </div>
-
-          <div className={`p-2 space-y-1 ${compact ? 'min-h-[44px]' : 'min-h-[44px]'}`}>
-            {members.length === 0 ? (
-              <div className="h-9 flex items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-[10.5px] text-slate-400 italic text-center px-2">
-                (Belum Ditentukan)
-              </div>
-            ) : (
-              members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 text-[11px]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="font-bold text-slate-800 dark:text-slate-100 truncate">{m.nama}</p>
-                      <span
-                        className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0"
-                        title="Terhubung ke akses Dashboard Ekologi"
-                      >
-                        <ShieldCheck className="w-2.5 h-2.5" /> Aktif
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-500 truncate">
-                      {m.custom_title !== slot.title ? m.custom_title : m.nip ? `NIP: ${m.nip}` : m.position_code}
-                    </p>
-                  </div>
-                  {canManageKepanitiaan && (
-                    <button
-                      type="button"
-                      onClick={() => removeMut.mutate(m.id)}
-                      disabled={removeMut.isPending}
-                      className="p-0.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded cursor-pointer shrink-0"
-                      title="Kosongkan dari slot ini"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              ))
+          <div className="flex items-center gap-1 shrink-0">
+            <Badge className={`${slot.badgeClass} text-[9.5px] px-1.5 py-0 leading-4`}>
+              {members.length}
+            </Badge>
+            {canManageKepanitiaan && (
+              <button
+                type="button"
+                onClick={() => openPicker(slot)}
+                className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-white/85 dark:bg-slate-800/90 border border-emerald-300/80 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition-colors cursor-pointer"
+                title={members.length > 0 ? `Tambah / ganti guru di ${slot.title}` : `Pilih guru untuk ${slot.title}`}
+              >
+                <Plus className="w-3 h-3" />
+              </button>
             )}
           </div>
         </div>
 
-        {canManageKepanitiaan && (
-          <div className="px-2 pb-2 pt-0">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => openPicker(slot)}
-              className="w-full h-7 text-[10.5px] font-bold rounded-lg border-dashed border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 cursor-pointer"
+        <div className="p-1.5">
+          {members.length === 0 ? (
+            canManageKepanitiaan ? (
+              <button
+                type="button"
+                onClick={() => openPicker(slot)}
+                className="w-full h-9 flex items-center justify-center gap-1 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-[10px] font-medium text-slate-400 hover:border-emerald-400 hover:text-emerald-600 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-colors cursor-pointer px-2"
+              >
+                <Plus className="w-3 h-3 shrink-0" />
+                <span>Pilih Guru</span>
+              </button>
+            ) : (
+              <div className="h-9 flex items-center justify-center rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 italic text-center px-2">
+                (Belum Ditentukan)
+              </div>
+            )
+          ) : (
+            <div
+              className={
+                isGridList
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5'
+                  : 'space-y-1'
+              }
             >
-              <Plus className="w-3 h-3 mr-1" />
-              {members.length > 0 ? 'Tambah / Ganti Guru' : 'Pilih Guru'}
-            </Button>
-          </div>
-        )}
+              {members.map((m) => renderMemberRow(m, slot))}
+            </div>
+          )}
+        </div>
       </Card>
     );
   };
 
   return (
-    <div className="space-y-3">
-      {/* 1. Status Strip Ringkas Formasi Kepanitiaan & Sinkronisasi Dashboard Ekologi */}
-      <div className="px-3 py-2 rounded-xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/25 flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-2">
+      {/* 1. Status Strip Ringkas 1 Baris */}
+      <div className="px-3 py-1.5 rounded-xl border border-emerald-200/80 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/25 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
             <Network className="w-3.5 h-3.5" />
           </div>
-          <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
             <h4 className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
               Struktur Kepanitiaan Ekologi &amp; Adiwiyata
             </h4>
-            <p className="text-[10.5px] text-slate-600 dark:text-slate-300 truncate">
-              Guru di slot ini otomatis tercatat di Struktur Organisasi &amp; mendapat tab Dashboard Ekologi.
-            </p>
+            <span className="hidden xl:inline text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+              · Guru di slot ini otomatis memperoleh tab Dashboard Ekologi
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="hidden sm:block w-20 h-1.5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-emerald-200/70 dark:border-emerald-900/50">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="hidden sm:block w-16 h-1.5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-emerald-200/70 dark:border-emerald-900/50">
             <div
               className="h-full rounded-full bg-emerald-500 transition-all duration-300"
               style={{ width: `${formasiPct}%` }}
             />
           </div>
-          <Badge className="bg-emerald-600 text-white text-[10.5px] px-2 py-0.5">
+          <Badge className="bg-emerald-600 text-white text-[10px] px-2 py-0.5">
             {filledCoreSlotsCount}/{CORE_FORMASI_SLOTS.length} Slot ({formasiPct}%)
           </Badge>
-          <Badge variant="outline" className="text-[10.5px] px-2 py-0.5 border-emerald-300 text-emerald-700 dark:text-emerald-300">
+          <Badge variant="outline" className="text-[10px] px-2 py-0.5 border-emerald-300 text-emerald-700 dark:text-emerald-300">
             {panitia.length} Pengurus
           </Badge>
         </div>
       </div>
 
-      {/* 2. Bagan Hierarki Slot-Based Kepanitiaan */}
+      {/* 2. Bagan Hierarki 1-Layar dengan PersonPhoto */}
       {isLoading ? (
-        <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+        <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
           <span>Memuat Bagan Struktur Kepanitiaan...</span>
         </div>
       ) : (
         <div className="flex flex-col items-center space-y-0">
           {/* LEVEL 1: EX-OFFICIO PIMPINAN SEKOLAH */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            <Card className="px-3 py-2 rounded-xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 text-center">
-              <span className="text-[9.5px] font-extrabold uppercase text-indigo-700 dark:text-indigo-300 block">
-                Penanggung Jawab (Ex-Officio)
-              </span>
-              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
-                {exOfficio?.penanggung_jawab?.nama || '(Kepala Sekolah)'}
-              </p>
-              <p className="text-[10.5px] text-slate-500">Kepala Sekolah</p>
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2">
+            <Card
+              noPadding
+              className="px-2.5 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20"
+            >
+              <div className="flex items-center gap-2.5">
+                <PersonPhoto
+                  name={exOfficio?.penanggung_jawab?.nama || 'Kepala Sekolah'}
+                  foto={exOfficio?.penanggung_jawab?.foto}
+                  variant="circle"
+                  size="sm"
+                  className="w-8 h-8 text-[10px] border-indigo-200 dark:border-indigo-800 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left">
+                  <span className="text-[9px] font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300 block leading-tight">
+                    Penanggung Jawab (Ex-Officio)
+                  </span>
+                  <p className="text-[11.5px] font-extrabold text-slate-900 dark:text-white truncate leading-tight mt-0.5">
+                    {exOfficio?.penanggung_jawab?.nama || '(Kepala Sekolah)'}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate leading-tight">Kepala Sekolah</p>
+                </div>
+              </div>
             </Card>
 
-            <Card className="px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20 text-center">
-              <span className="text-[9.5px] font-extrabold uppercase text-amber-700 dark:text-amber-300 block">
-                Pengarah Program (Ex-Officio)
-              </span>
-              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
-                {exOfficio?.pengarah?.nama || '(Waka Kesiswaan)'}
-              </p>
-              <p className="text-[10.5px] text-slate-500">Waka Bidang Kesiswaan</p>
+            <Card
+              noPadding
+              className="px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/40 dark:bg-amber-950/20"
+            >
+              <div className="flex items-center gap-2.5">
+                <PersonPhoto
+                  name={exOfficio?.pengarah?.nama || 'Waka Kesiswaan'}
+                  foto={exOfficio?.pengarah?.foto}
+                  variant="circle"
+                  size="sm"
+                  className="w-8 h-8 text-[10px] border-amber-200 dark:border-amber-800 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left">
+                  <span className="text-[9px] font-extrabold uppercase tracking-wide text-amber-700 dark:text-amber-300 block leading-tight">
+                    Pengarah Program (Ex-Officio)
+                  </span>
+                  <p className="text-[11.5px] font-extrabold text-slate-900 dark:text-white truncate leading-tight mt-0.5">
+                    {exOfficio?.pengarah?.nama || '(Waka Kesiswaan)'}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate leading-tight">Waka Bidang Kesiswaan</p>
+                </div>
+              </div>
             </Card>
 
-            <Card className="px-3 py-2 rounded-xl border border-teal-200 dark:border-teal-900/50 bg-teal-50/40 dark:bg-teal-950/20 text-center">
-              <span className="text-[9.5px] font-extrabold uppercase text-teal-700 dark:text-teal-300 inline-flex items-center gap-1">
-                <Building2 className="w-3 h-3" /> Mitra Zona &amp; Sanitasi
-              </span>
-              <p className="text-xs font-extrabold text-slate-900 dark:text-white mt-0.5 truncate">
-                {exOfficio?.mitra_sarpras?.nama || '(Waka Sarpras)'}
-              </p>
-              <p className="text-[10.5px] text-slate-500">Waka Sarana &amp; Prasarana</p>
+            <Card
+              noPadding
+              className="px-2.5 py-1.5 rounded-xl border border-teal-200 dark:border-teal-900/50 bg-teal-50/40 dark:bg-teal-950/20"
+            >
+              <div className="flex items-center gap-2.5">
+                <PersonPhoto
+                  name={exOfficio?.mitra_sarpras?.nama || 'Waka Sarpras'}
+                  foto={exOfficio?.mitra_sarpras?.foto}
+                  variant="circle"
+                  size="sm"
+                  className="w-8 h-8 text-[10px] border-teal-200 dark:border-teal-800 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-left">
+                  <span className="text-[9px] font-extrabold uppercase tracking-wide text-teal-700 dark:text-teal-300 inline-flex items-center gap-1 leading-tight">
+                    <Building2 className="w-2.5 h-2.5" /> Mitra Zona &amp; Sanitasi
+                  </span>
+                  <p className="text-[11.5px] font-extrabold text-slate-900 dark:text-white truncate leading-tight mt-0.5">
+                    {exOfficio?.mitra_sarpras?.nama || '(Waka Sarpras)'}
+                  </p>
+                  <p className="text-[10px] text-slate-500 truncate leading-tight">Waka Sarana &amp; Prasarana</p>
+                </div>
+              </div>
             </Card>
           </div>
 
-          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="w-0.5 h-2 bg-emerald-300 dark:bg-emerald-800" />
 
-          {/* LEVEL 2: SLOT KOORDINATOR UTAMA EKOLOGI */}
-          <div className="w-full max-w-md">{renderSlotCard(KOORDINATOR_SLOT)}</div>
+          {/* LEVEL 2: KOORDINATOR UTAMA EKOLOGI */}
+          <div className="w-full max-w-sm">{renderSlotCard(KOORDINATOR_SLOT)}</div>
 
-          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
-          <div className="hidden md:block w-2/3 h-0.5 bg-emerald-200 dark:bg-emerald-900" />
+          <div className="w-0.5 h-2 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="hidden md:block w-2/3 h-px bg-emerald-200 dark:bg-emerald-900" />
 
-          {/* LEVEL 3: 3 SLOT PENGURUS INTI (WAKIL, SEKRETARIS, BENDAHARA BANK SAMPAH) */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1.5">
-            {PENGURUS_INTI_SLOTS.map((slot) => renderSlotCard(slot, true))}
+          {/* LEVEL 3: 3 PENGURUS INTI */}
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+            {PENGURUS_INTI_SLOTS.map((slot) => renderSlotCard(slot))}
           </div>
 
-          <div className="w-0.5 h-3 bg-emerald-300 dark:bg-emerald-800" />
-          <div className="hidden lg:block w-4/5 h-0.5 bg-emerald-200 dark:bg-emerald-900" />
+          <div className="w-0.5 h-2 bg-emerald-300 dark:bg-emerald-800" />
+          <div className="hidden lg:block w-4/5 h-px bg-emerald-200 dark:bg-emerald-900" />
 
-          {/* LEVEL 4: 5 SLOT KOORDINATOR POKJA PRLH */}
-          <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5 pt-1.5">
-            {POKJA_SLOTS.map((slot) => renderSlotCard(slot, true))}
+          {/* LEVEL 4: 5 KOORDINATOR POKJA PRLH */}
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-1">
+            {POKJA_SLOTS.map((slot) => renderSlotCard(slot))}
           </div>
 
-          {/* LEVEL 5: SLOT PEMBINA LAPANGAN / ANGGOTA TIM TAMBAHAN */}
-          <div className="w-full pt-2.5">{renderSlotCard(ANGGOTA_TIM_SLOT)}</div>
+          {/* LEVEL 5: PEMBINA LAPANGAN / ANGGOTA TIM */}
+          <div className="w-full pt-1.5">{renderSlotCard(ANGGOTA_TIM_SLOT, true)}</div>
         </div>
       )}
 
@@ -529,7 +599,7 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
                 return (
                   <label
                     key={g.id}
-                    className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer transition-colors ${
+                    className={`flex items-center justify-between gap-3 px-3 py-2 cursor-pointer transition-colors ${
                       checked
                         ? 'bg-emerald-50/80 dark:bg-emerald-950/40'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
@@ -541,6 +611,13 @@ export const EkologiKepanitiaanSection: React.FC<EkologiKepanitiaanSectionProps>
                         checked={checked}
                         onChange={() => toggleGuruSelection(g.id)}
                         className="rounded border-slate-300 text-emerald-600 shrink-0"
+                      />
+                      <PersonPhoto
+                        name={g.nama_guru}
+                        foto={(g as { foto?: string | null }).foto}
+                        variant="circle"
+                        size="sm"
+                        className="w-7 h-7 text-[10px] shrink-0"
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">

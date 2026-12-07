@@ -195,7 +195,7 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
   return (
     <div className="space-y-3">
       {/* 1. REKAP SEMESTER & INTEGRASI RAPOR KOKURIKULER */}
-      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+      <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -367,7 +367,7 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
 
       {/* 2. PENGATURAN BOBOT & SK KOORDINATOR (KHUSUS KOORDINATOR & KESISWAAN) */}
       {showConfigPanel && (
-        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">

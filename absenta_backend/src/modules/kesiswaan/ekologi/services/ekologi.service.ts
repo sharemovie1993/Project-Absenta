@@ -1786,6 +1786,7 @@ class EkologiService {
         user_id: a.user_id,
         nama: guru?.nama_guru || a.User?.email || 'Pejabat Sekolah',
         nip: guru?.nip || null,
+        foto: guru?.foto || null,
         jabatan: a.custom_title || a.Position?.name || '',
       };
     };
@@ -1812,6 +1813,7 @@ class EkologiService {
           guru_id: guru?.id || null,
           nama: guru?.nama_guru || a.User?.email || 'Guru',
           nip: guru?.nip || null,
+          foto: guru?.foto || null,
           position_code: a.Position?.code || (a.is_leader ? 'KOORDINATOR_EKOLOGI' : 'PEMBINA_EKOLOGI'),
           position_name: a.Position?.name || '',
           is_leader: Boolean(a.is_leader || a.Position?.code === 'KOORDINATOR_EKOLOGI'),

@@ -48,7 +48,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
     <div className="space-y-3">
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <Card className="p-3 rounded-xl border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
+        <Card noPadding className="p-3 rounded-xl border border-emerald-200/70 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase text-emerald-700 dark:text-emerald-300">
               Kader Adiwiyata
@@ -62,7 +62,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
           <p className="text-[10.5px] text-slate-500 mt-0.5">Dari {kpi.total_siswa_aktif} siswa aktif</p>
         </Card>
 
-        <Card className="p-3 rounded-xl border border-teal-200/70 dark:border-teal-900/50 bg-teal-50/50 dark:bg-teal-950/20">
+        <Card noPadding className="p-3 rounded-xl border border-teal-200/70 dark:border-teal-900/50 bg-teal-50/50 dark:bg-teal-950/20">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase text-teal-700 dark:text-teal-300">
               Bank Sampah 3R
@@ -78,7 +78,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
           </p>
         </Card>
 
-        <Card className="p-3 rounded-xl border border-lime-200/70 dark:border-lime-900/50 bg-lime-50/50 dark:bg-lime-950/20">
+        <Card noPadding className="p-3 rounded-xl border border-lime-200/70 dark:border-lime-900/50 bg-lime-50/50 dark:bg-lime-950/20">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase text-lime-700 dark:text-lime-300">
               Pohon &amp; Kebun Asuh
@@ -92,7 +92,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
           <p className="text-[10.5px] text-slate-500 mt-0.5">{kpi.total_zona_aktif} zona rawat aktif</p>
         </Card>
 
-        <Card className="p-3 rounded-xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/50 dark:bg-indigo-950/20">
+        <Card noPadding className="p-3 rounded-xl border border-indigo-200/70 dark:border-indigo-900/50 bg-indigo-50/50 dark:bg-indigo-950/20">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase text-indigo-700 dark:text-indigo-300">
               Skor Green Class &amp; Aksi
@@ -120,7 +120,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* 6 Aspek PRLH Progress */}
-        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Leaf className="w-4 h-4 text-emerald-600" />
@@ -169,7 +169,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
         </Card>
 
         {/* Leaderboard Green Class */}
-        <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-500" />

@@ -109,7 +109,7 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {canManageSampah && (
-        <Card className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <Card noPadding className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center gap-2">
           <Recycle className="w-4 h-4 text-teal-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -239,7 +239,7 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
       </Card>
       )}
 
-      <Card className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
+      <Card noPadding className={`${canManageSampah ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">

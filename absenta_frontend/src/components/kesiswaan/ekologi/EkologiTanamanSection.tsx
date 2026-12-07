@@ -96,7 +96,7 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {canManageTanaman && (
-        <Card className="lg:col-span-4 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <Card noPadding className="lg:col-span-4 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex items-center gap-2">
           <Sprout className="w-4 h-4 text-lime-600" />
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
@@ -187,7 +187,7 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
       </Card>
       )}
 
-      <Card className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
+      <Card noPadding className={`${canManageTanaman ? 'lg:col-span-8' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
             Daftar Pohon Asuh &amp; Kebun Sekolah ({tanamans.length} catatan)

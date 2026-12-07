@@ -174,7 +174,7 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
       {/* Kiri: Form Inspeksi Cepat 4 Indikator PRLH & Master Zona */}
       {showLeftColumn && (
-        <Card className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+        <Card noPadding className="lg:col-span-5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
           {canInputInspeksi && (
             <>
               <div className="flex items-center justify-between">
@@ -438,7 +438,7 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
       )}
 
       {/* Kanan: Riwayat Inspeksi Zona */}
-      <Card className={`${showLeftColumn ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
+      <Card noPadding className={`${showLeftColumn ? 'lg:col-span-7' : 'lg:col-span-12'} p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-extrabold uppercase text-slate-800 dark:text-slate-100">
             Riwayat Inspeksi Kebersihan, Sanitasi, Air &amp; Energi ({inspeksiRows.length})

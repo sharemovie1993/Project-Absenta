@@ -185,7 +185,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
   return (
     <div className="space-y-3">
       {/* 1. MANAJEMEN TIM KADER ADIWIYATA (POKJA SISWA) */}
-      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+      <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -356,7 +356,7 @@ export const EkologiKaderAksiSection: React.FC<EkologiKaderAksiSectionProps> = (
       </Card>
 
       {/* 2. ANTREAN VERIFIKASI AKSI EKOLOGI SISWA */}
-      <Card className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+      <Card noPadding className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
