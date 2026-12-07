@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { AttendanceStagingService } from './attendance-staging.service';
 import {
+  resolveEffectiveExcludedKelasSet,
   resolveExcludedPklNonKbmKelas,
   resolveKbmOperationalFilterRange,
 } from '@/modules/attendance/helpers/kbm-operational-period.helper';
@@ -955,7 +956,12 @@ export class KbmManualBackfillService {
         resolveKbmOperationalFilterRange(tenantId, startDateStr, endDateStr),
         isLeaderboard
           ? resolveExcludedPklNonKbmKelas(tenantId, todayLocal)
-          : Promise.resolve({ excludeAll: false, excludedKelasIds: new Set<string>(), activePeriodNames: [] as string[] }),
+          : Promise.resolve({
+              excludeAll: false,
+              excludedKelasIds: new Set<string>(),
+              pklOnlyKelasIds: new Set<string>(),
+              activePeriodNames: [] as string[],
+            }),
       ]);
 
       // Pre-compute daftar tanggal non-libur dalam rentang sekali saja (O(D))
@@ -1012,14 +1018,19 @@ export class KbmManualBackfillService {
         hariSet: Set<Hari>;
       };
 
+      const scheduledKelasIds = new Set<string>();
+      for (const j of jadwals) {
+        if (j.kelas_id) scheduledKelasIds.add(j.kelas_id);
+      }
+      const effectiveExcludedKelasIds = isLeaderboard
+        ? resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm)
+        : new Set<string>();
+
       const assignmentMap = new Map<string, AssignmentAcc>();
       for (const j of jadwals) {
         const effGuruId = j.guru_pelaksana_id || j.guru_id;
         if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
-        if (
-          isLeaderboard &&
-          (excludedPklNonKbm.excludeAll || excludedPklNonKbm.excludedKelasIds.has(j.kelas_id))
-        ) {
+        if (isLeaderboard && effectiveExcludedKelasIds.has(j.kelas_id)) {
           continue;
         }
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
@@ -1243,7 +1254,7 @@ export class KbmManualBackfillService {
     };
 
     if (isLeaderboard) {
-      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v2:${startDateStr}:${endDateStr}`;
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v3:${startDateStr}:${endDateStr}`;
       return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
     }
 

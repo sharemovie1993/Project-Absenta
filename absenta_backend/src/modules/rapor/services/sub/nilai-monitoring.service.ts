@@ -4,7 +4,10 @@ import { appLogger } from '@/utils/app-logger';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
-import { resolveExcludedPklNonKbmKelas } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import {
+  resolveEffectiveExcludedKelasSet,
+  resolveExcludedPklNonKbmKelas,
+} from '@/modules/attendance/helpers/kbm-operational-period.helper';
 
 export class NilaiMonitoringService {
   /**
@@ -14,7 +17,7 @@ export class NilaiMonitoringService {
     tenantId: string,
     params: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }
   ) {
-    const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm' : '';
+    const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm-v2' : '';
     const cacheKey = `rapor:${tenantId}:progress:school:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
 
     return await cacheService.getOrSet(
@@ -63,6 +66,7 @@ export class NilaiMonitoringService {
     let excludedPklNonKbm = {
       excludeAll: false,
       excludedKelasIds: new Set<string>(),
+      pklOnlyKelasIds: new Set<string>(),
       activePeriodNames: [] as string[],
     };
     if (params.exclude_non_kbm) {
@@ -83,6 +87,14 @@ export class NilaiMonitoringService {
       },
     });
 
+    const scheduledKelasIds = new Set<string>();
+    schedules.forEach((s) => {
+      if (s.kelas_id) scheduledKelasIds.add(s.kelas_id);
+    });
+    const effectiveExcludedKelasIds = params.exclude_non_kbm
+      ? resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm)
+      : new Set<string>();
+
     // 3. Petakan task unik per guru (guru_id -> Set key kelas_id + mapel_id)
     const teacherTaskMap = new Map<string, Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>>();
     const allClassIds = new Set<string>();
@@ -90,10 +102,7 @@ export class NilaiMonitoringService {
 
     schedules.forEach((s) => {
       if (s.guru_id && s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
-        if (
-          params.exclude_non_kbm &&
-          (excludedPklNonKbm.excludeAll || excludedPklNonKbm.excludedKelasIds.has(s.kelas_id))
-        ) {
+        if (params.exclude_non_kbm && effectiveExcludedKelasIds.has(s.kelas_id)) {
           excludedClassIdsHit.add(s.kelas_id);
           return;
         }

@@ -330,10 +330,6 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     };
   };
 
-  if (!isLoading && rankedList.length === 0) {
-    return null;
-  }
-
   return (
     <div
       className={cn(
@@ -398,6 +394,15 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
         <div className="space-y-2 animate-pulse">
           <div className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800" />
           <div className="h-44 rounded-xl bg-slate-100 dark:bg-slate-800" />
+        </div>
+      ) : rankedList.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700/80 py-6 px-4 text-center space-y-1">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+            Belum ada data klasemen {MODE_LABELS[mode].toLowerCase()} saat ini
+          </p>
+          <p className="text-[11px] text-slate-400">
+            Silakan pilih kategori lain atau periksa kembali jadwal KBM aktif semester ini.
+          </p>
         </div>
       ) : (
         <>

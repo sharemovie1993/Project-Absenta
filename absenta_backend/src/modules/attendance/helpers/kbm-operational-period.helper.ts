@@ -31,12 +31,14 @@ export interface KbmSuspensionCheckResult {
 export interface ExcludedPklNonKbmResult {
   excludeAll: boolean;
   excludedKelasIds: Set<string>;
+  pklOnlyKelasIds: Set<string>;
   activePeriodNames: string[];
 }
 
 /**
- * Mengambil daftar kelas_id yang sedang berada pada periode PKL atau NON_KBM aktif
- * pada tanggal target (tidak termasuk CbtEvent asesmen agar pemeringkatan input nilai ujian tetap berjalan).
+ * Mengambil daftar kelas_id spesifik yang sedang berada pada periode PKL atau NON_KBM aktif
+ * pada tanggal target. Aturan global (`target_semua_kelas === true`, misal Classmeeting /
+ * Pasca ASAS / Pengolahan Rapor se-sekolah) sengaja diabaikan agar klasemen tidak ikut terhapus.
  */
 export async function resolveExcludedPklNonKbmKelas(
   tenantId: string,
@@ -45,6 +47,7 @@ export async function resolveExcludedPklNonKbmKelas(
   const empty: ExcludedPklNonKbmResult = {
     excludeAll: false,
     excludedKelasIds: new Set<string>(),
+    pklOnlyKelasIds: new Set<string>(),
     activePeriodNames: [],
   };
   if (!tenantId || !targetDateStr) return empty;
@@ -72,30 +75,76 @@ export async function resolveExcludedPklNonKbmKelas(
 
     if (!activeRules || activeRules.length === 0) return empty;
 
-    let excludeAll = false;
     const excludedKelasIds = new Set<string>();
+    const pklOnlyKelasIds = new Set<string>();
     const nameSet = new Set<string>();
 
     for (const rule of activeRules) {
-      const label = `${rule.nama} (${String(rule.tipe || '').toUpperCase()})`;
-      nameSet.add(label);
-      if (rule.target_semua_kelas) {
-        excludeAll = true;
-      } else if (Array.isArray(rule.target_kelas_ids)) {
-        for (const kId of rule.target_kelas_ids) {
-          if (kId) excludedKelasIds.add(String(kId));
+      // Abaikan periode global seluruh sekolah (seperti Classmeeting / Pekan Pengolahan Rapor)
+      if (rule.target_semua_kelas) continue;
+      if (!Array.isArray(rule.target_kelas_ids) || rule.target_kelas_ids.length === 0) continue;
+
+      const tipeUpper = String(rule.tipe || '').toUpperCase();
+      nameSet.add(`${rule.nama} (${tipeUpper})`);
+
+      for (const kId of rule.target_kelas_ids) {
+        if (!kId) continue;
+        const cleanId = String(kId);
+        excludedKelasIds.add(cleanId);
+        if (tipeUpper === 'PKL') {
+          pklOnlyKelasIds.add(cleanId);
         }
       }
     }
 
     return {
-      excludeAll,
+      excludeAll: false,
       excludedKelasIds,
+      pklOnlyKelasIds,
       activePeriodNames: Array.from(nameSet),
     };
   } catch {
     return empty;
   }
+}
+
+/**
+ * Guard keamanan: memastikan pengecualian kelas PKL/Non-KBM tidak pernah menghapus 100% kelas
+ * di sekolah (misal jika seluruh kelas kebetulan dipilih manual pada aturan NON_KBM).
+ */
+export function resolveEffectiveExcludedKelasSet(
+  scheduledKelasIds: Set<string>,
+  excluded: ExcludedPklNonKbmResult
+): Set<string> {
+  if (scheduledKelasIds.size === 0 || excluded.excludedKelasIds.size === 0) {
+    return new Set<string>();
+  }
+
+  let remainingWithAll = 0;
+  for (const kId of scheduledKelasIds) {
+    if (!excluded.excludedKelasIds.has(kId)) {
+      remainingWithAll += 1;
+      break;
+    }
+  }
+  if (remainingWithAll > 0) {
+    return excluded.excludedKelasIds;
+  }
+
+  if (excluded.pklOnlyKelasIds.size > 0) {
+    let remainingWithPklOnly = 0;
+    for (const kId of scheduledKelasIds) {
+      if (!excluded.pklOnlyKelasIds.has(kId)) {
+        remainingWithPklOnly += 1;
+        break;
+      }
+    }
+    if (remainingWithPklOnly > 0) {
+      return excluded.pklOnlyKelasIds;
+    }
+  }
+
+  return new Set<string>();
 }
 
 /**
