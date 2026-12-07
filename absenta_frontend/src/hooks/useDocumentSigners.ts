@@ -340,7 +340,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
     };
 
     // ── C. Resolve Wali Kelas ──
-    const walasAssigns = getAssignmentsForCode(['WALI_KELAS', 'WALAS', 'HOMEROOM']);
+    const walasAssigns = getAssignmentsForCode(['WALIKELAS', 'WALI_KELAS', 'WALAS', 'HOMEROOM']);
     let matchedWalasAssign: any = null;
 
     if (kelasId) {
@@ -350,7 +350,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
           (!tahunPelajaranId || !a.tahun_pelajaran_id || a.tahun_pelajaran_id === tahunPelajaranId)
       );
     }
-    if (!matchedWalasAssign && walasAssigns.length > 0) {
+    if (!kelasId && !matchedWalasAssign && walasAssigns.length > 0) {
       matchedWalasAssign = resolveLeaderAssignment(walasAssigns);
     }
 

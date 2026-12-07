@@ -8,6 +8,11 @@ export interface PrintRaporOptions {
   tahunPelajaranNama?: string;
   semesterNama?: string;
   tenantId?: string;
+  kelasId?: string;
+  walasNama?: string;
+  walasNip?: string;
+  kepalaSekolahNama?: string;
+  kepalaSekolahNip?: string;
 }
 
 export interface PrintRaporBatchOptions {
@@ -17,6 +22,11 @@ export interface PrintRaporBatchOptions {
   tahunPelajaranNama?: string;
   semesterNama?: string;
   kelasNama?: string;
+  kelasId?: string;
+  walasNama?: string;
+  walasNip?: string;
+  kepalaSekolahNama?: string;
+  kepalaSekolahNip?: string;
   onProgress?: (current: number, total: number, studentName: string) => void;
 }
 

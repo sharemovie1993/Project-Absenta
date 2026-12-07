@@ -1441,6 +1441,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           semesterId={activeSemester?.id}
           tahunPelajaranNama={activeYear?.nama || academicActiveYear?.tahun}
           semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
+          kelasId={selectedKelas}
           kelasNama={currentKelasObj?.nama_kelas || waliKelasNama}
         />
       </Suspense>

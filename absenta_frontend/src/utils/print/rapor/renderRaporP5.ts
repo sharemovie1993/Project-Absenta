@@ -4,6 +4,8 @@ import { raporApi } from '../../../api/rapor.api';
 import { sekolahApi } from '../../../api/academic/sekolah.api';
 import { siswaApi } from '../../../api/academic.api';
 import { getMyTenant, getTenantById } from '../../../api/tenants.api';
+import { getStrukturTree } from '../../../api/academic/strukturOrganisasi.api';
+import { cleanNipValue, resolveLeaderAssignment } from '../../../hooks/useDocumentSigners';
 import { useAuthStore } from '../../../store/authStore';
 import {
   formatIndoDate,
@@ -57,6 +59,74 @@ const formatKualifikasi = (k?: string | null): string => {
   if (upper === 'BB') return 'Belum Berkembang (BB)';
   return k;
 };
+
+const DOTTED_SIGN_PLACEHOLDER = '....................................................';
+
+function resolveSignersFromStrukturTree(
+  tree: any,
+  kelasId?: string,
+  tahunPelajaranId?: string
+): { walasNama: string; walasNip: string; kepsekNama: string; kepsekNip: string } {
+  const root = tree && typeof tree === 'object' && !Array.isArray(tree) ? tree : {};
+
+  const getAssigns = (codes: string[]) => {
+    const res: any[] = [];
+    for (const code of codes) {
+      const key = Object.keys(root).find((k) => k.toUpperCase() === code.toUpperCase());
+      if (key && Array.isArray(root[key])) {
+        for (const node of root[key]) {
+          if (Array.isArray(node?.members)) res.push(...node.members);
+          else if (Array.isArray(node?.organizationalAssigns)) res.push(...node.organizationalAssigns);
+        }
+      }
+    }
+    return res;
+  };
+
+  const getName = (a: any): string => {
+    if (!a) return '';
+    const guru = a?.User?.Guru || a?.User;
+    const v =
+      guru?.nama_guru ||
+      guru?.nama ||
+      a?.User?.full_name ||
+      (a?.name && a.name !== 'Unknown' ? a.name : '');
+    return v ? String(v).trim() : '';
+  };
+
+  const getNip = (a: any): string => {
+    if (!a) return '';
+    const guru = a?.User?.Guru || a?.User;
+    if (guru?.nip) return cleanNipValue(String(guru.nip));
+    if (typeof a?.details === 'string') {
+      const m = a.details.match(/^NIP:\s*(.+)$/i);
+      if (m?.[1]) return cleanNipValue(m[1]);
+    }
+    return '';
+  };
+
+  const walasList = getAssigns(['WALIKELAS', 'WALI_KELAS', 'WALAS', 'HOMEROOM']);
+  let matchedWalas: any = null;
+  if (kelasId) {
+    matchedWalas = walasList.find(
+      (a: any) =>
+        a.kelas_id === kelasId &&
+        (!tahunPelajaranId || !a.tahun_pelajaran_id || a.tahun_pelajaran_id === tahunPelajaranId)
+    );
+  } else if (walasList.length > 0) {
+    matchedWalas = resolveLeaderAssignment(walasList);
+  }
+
+  const kepsekList = getAssigns(['KEPALA_SEKOLAH', 'KEPSEK', 'PRINCIPAL']);
+  const matchedKepsek = resolveLeaderAssignment(kepsekList);
+
+  return {
+    walasNama: getName(matchedWalas),
+    walasNip: getNip(matchedWalas),
+    kepsekNama: getName(matchedKepsek),
+    kepsekNip: getNip(matchedKepsek),
+  };
+}
 
 /**
  * 🌟 Render Halaman Rapor P5 untuk 1 Siswa (Sesuai Referensi Resmi)
@@ -260,7 +330,13 @@ export const renderOfficialP5Page = (
   const rightSignX = 140;
   const centerX = pageWidth / 2;
 
-  const effectiveKota = sekolah?.kota || tenantInfo?.city || 'Purwakarta';
+  const effectiveKota =
+    settingsData?.tempat_terbit ||
+    settingsData?.kota_rapor ||
+    settingsData?.kota ||
+    sekolah?.kota ||
+    tenantInfo?.city ||
+    'Purwakarta';
   const isGenap = Boolean(semText.toLowerCase().includes('genap') || semText.includes('2'));
   let effectiveDateVal = settingsData?.tanggal_rapor_p5 || settingsData?.tanggal_rapor;
   if (!effectiveDateVal) {
@@ -277,15 +353,43 @@ export const renderOfficialP5Page = (
     dateStr = formatIndoDate(new Date());
   }
 
-  const kepalaSekolahNama = sekolah?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
-  const kepalaSekolahNip = sekolah?.nip_kepala_sekolah || tenantInfo?.nip_kepala_sekolah || '197111022008011001';
-  const walasRaw = {
-    nama: siswa?.walas_nama || siswa?.walas?.nama || (siswa.kelas_detail?.wali_kelas?.nama) || tenantInfo?.walas_nama || 'HERI JUNAEDI, S.E.',
-    nip: siswa?.walas_nip || siswa?.walas?.nip || (siswa.kelas_detail?.wali_kelas?.nip) || tenantInfo?.walas_nip || '196907222025211018',
-  };
-  const normalizedWalas = normalizeTeacherIdentity(walasRaw);
-  const walasNama = normalizedWalas.nama;
-  const walasNip = normalizedWalas.nipFormatted || 'NIP. -';
+  const rawKepsekNama = String(
+    settingsData?.kepsek_nama ||
+      siswa?.kepsek_nama ||
+      sekolah?.kepala_sekolah ||
+      tenantInfo?.kepala_sekolah ||
+      ''
+  ).trim();
+  const cleanKepsekNip = cleanNipValue(
+    settingsData?.kepsek_nip ||
+      siswa?.kepsek_nip ||
+      sekolah?.nip_kepala_sekolah ||
+      tenantInfo?.nip_kepala_sekolah
+  );
+  const normalizedKepsek = rawKepsekNama
+    ? normalizeTeacherIdentity({ nama: rawKepsekNama, nip: cleanKepsekNip })
+    : null;
+  const kepalaSekolahNama = normalizedKepsek?.nama || rawKepsekNama || '';
+  const kepalaSekolahNipLine = normalizedKepsek?.nipFormatted || (cleanKepsekNip ? `NIP. ${cleanKepsekNip}` : '');
+
+  const rawWalasNama = String(
+    siswa?.walas_nama ||
+      siswa?.wali_kelas_nama ||
+      siswa?.walas?.nama ||
+      siswa?.kelas_detail?.wali_kelas?.nama ||
+      ''
+  ).trim();
+  const cleanWalasNip = cleanNipValue(
+    siswa?.walas_nip ||
+      siswa?.wali_kelas_nip ||
+      siswa?.walas?.nip ||
+      siswa?.kelas_detail?.wali_kelas?.nip
+  );
+  const normalizedWalas = rawWalasNama
+    ? normalizeTeacherIdentity({ nama: rawWalasNama, nip: cleanWalasNip })
+    : null;
+  const walasNama = normalizedWalas?.nama || rawWalasNama || '';
+  const walasNipLine = normalizedWalas?.nipFormatted || (cleanWalasNip ? `NIP. ${cleanWalasNip}` : '');
 
   // 1. Ortu (Left)
   doc.setFont('Helvetica', 'normal');
@@ -297,15 +401,27 @@ export const renderOfficialP5Page = (
   doc.text('Wali Kelas,', rightSignX, signY + 4.5);
 
   const walasSignY = signY + 24;
-  doc.setFont('Helvetica', 'bold');
-  doc.text(walasNama, rightSignX, walasSignY);
-  doc.setFont('Helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(walasNip, rightSignX, walasSignY + 4.5);
+  if (walasNama) {
+    doc.setFont('Helvetica', 'bold');
+    doc.text(walasNama, rightSignX, walasSignY);
+    const walasWidth = doc.getTextWidth(walasNama);
+    doc.setLineWidth(0.25);
+    doc.line(rightSignX, walasSignY + 0.6, rightSignX + walasWidth, walasSignY + 0.6);
+    if (walasNipLine) {
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text(walasNipLine, rightSignX, walasSignY + 4.5);
+    }
+  } else {
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(DOTTED_SIGN_PLACEHOLDER, rightSignX, walasSignY);
+  }
 
   // Ortu line (dotted)
   doc.setFont('Helvetica', 'normal');
-  doc.text('....................................................', leftSignX, walasSignY);
+  doc.setFontSize(8);
+  doc.text(DOTTED_SIGN_PLACEHOLDER, leftSignX, walasSignY);
 
   // 3. Kepala Sekolah (Center Bottom)
   const kepsekSignY = walasSignY + 12;
@@ -314,15 +430,22 @@ export const renderOfficialP5Page = (
   doc.text('Kepala Sekolah,', centerX, kepsekSignY + 4.5, { align: 'center' });
 
   const kepsekNameY = kepsekSignY + 24;
-  doc.setFont('Helvetica', 'bold');
-  doc.text(kepalaSekolahNama, centerX, kepsekNameY, { align: 'center' });
-  const kepsekWidth = doc.getTextWidth(kepalaSekolahNama);
-  doc.setLineWidth(0.25);
-  doc.line(centerX - (kepsekWidth / 2), kepsekNameY + 0.6, centerX + (kepsekWidth / 2), kepsekNameY + 0.6);
-
-  doc.setFont('Helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(`NIP. ${kepalaSekolahNip}`, centerX, kepsekNameY + 4.5, { align: 'center' });
+  if (kepalaSekolahNama) {
+    doc.setFont('Helvetica', 'bold');
+    doc.text(kepalaSekolahNama, centerX, kepsekNameY, { align: 'center' });
+    const kepsekWidth = doc.getTextWidth(kepalaSekolahNama);
+    doc.setLineWidth(0.25);
+    doc.line(centerX - (kepsekWidth / 2), kepsekNameY + 0.6, centerX + (kepsekWidth / 2), kepsekNameY + 0.6);
+    if (kepalaSekolahNipLine) {
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text(kepalaSekolahNipLine, centerX, kepsekNameY + 4.5, { align: 'center' });
+    }
+  } else {
+    doc.setFont('Helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(DOTTED_SIGN_PLACEHOLDER, centerX, kepsekNameY, { align: 'center' });
+  }
 };
 
 /**
@@ -331,7 +454,7 @@ export const renderOfficialP5Page = (
 export const generateP5RaporPdf = async (options: PrintRaporOptions): Promise<{ blobUrl: string; filename: string }> => {
   const { siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama = '', semesterNama = '' } = options;
 
-  const [p5Res, raporRes, siswaRes, sekolahRes, tenantRes, settingsRes, projekRes] = await Promise.allSettled([
+  const [p5Res, raporRes, siswaRes, sekolahRes, tenantRes, settingsRes, projekRes, strukturRes] = await Promise.allSettled([
     raporApi.getP5Nilai({ siswa_id: siswaId }),
     raporApi.getRaporDetail({ siswa_id: siswaId, tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }),
     siswaApi.getById(siswaId),
@@ -339,14 +462,41 @@ export const generateP5RaporPdf = async (options: PrintRaporOptions): Promise<{ 
     getMyTenant().catch(() => null),
     raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
     raporApi.getP5Projek({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
+    getStrukturTree(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined).catch(() => null),
   ]);
 
   const allP5: any[] = p5Res.status === 'fulfilled' ? (p5Res.value?.data || p5Res.value || []) : [];
   const raporData = raporRes.status === 'fulfilled' ? (raporRes.value?.data || raporRes.value) : null;
   const siswaDirect = siswaRes.status === 'fulfilled' ? (siswaRes.value?.data || siswaRes.value) : null;
+  const settingsData = settingsRes.status === 'fulfilled' ? (settingsRes.value?.data || settingsRes.value) : null;
+  const strukturTree = strukturRes.status === 'fulfilled' ? ((strukturRes.value as any)?.data ?? strukturRes.value) : null;
+
+  const effectiveKelasId =
+    options.kelasId ||
+    (raporData?.siswa as any)?.kelas_id ||
+    (siswaDirect as any)?.kelas_id ||
+    (siswaDirect as any)?.SiswaAkademik?.[0]?.kelas_id;
+  const fromTree = resolveSignersFromStrukturTree(strukturTree, effectiveKelasId, tahunPelajaranId);
+
   const siswa = {
     ...(siswaDirect || {}),
     ...(raporData?.siswa || {}),
+    walas_nama:
+      raporData?.wali_kelas_nama ||
+      options.walasNama ||
+      fromTree.walasNama ||
+      (siswaDirect as any)?.walas_nama ||
+      (siswaDirect as any)?.kelas_detail?.wali_kelas?.nama ||
+      '',
+    walas_nip:
+      raporData?.wali_kelas_nip ||
+      options.walasNip ||
+      fromTree.walasNip ||
+      (siswaDirect as any)?.walas_nip ||
+      (siswaDirect as any)?.kelas_detail?.wali_kelas?.nip ||
+      '',
+    kepsek_nama: options.kepalaSekolahNama || settingsData?.kepsek_nama || fromTree.kepsekNama || '',
+    kepsek_nip: options.kepalaSekolahNip || settingsData?.kepsek_nip || fromTree.kepsekNip || '',
   };
 
   const sekolah = sekolahRes.status === 'fulfilled' ? (sekolahRes.value?.data || sekolahRes.value) : null;
@@ -363,7 +513,6 @@ export const generateP5RaporPdf = async (options: PrintRaporOptions): Promise<{ 
     ...(tenantData || {}),
   };
 
-  const settingsData = settingsRes.status === 'fulfilled' ? (settingsRes.value?.data || settingsRes.value) : null;
   const projekList = projekRes.status === 'fulfilled' ? (projekRes.value?.data || projekRes.value || []) : [];
   const activeProjek = Array.isArray(projekList) && projekList.length > 0 ? projekList[0] : null;
 
@@ -397,11 +546,12 @@ export const generateP5KelasBatchPdf = async (options: PrintRaporBatchOptions): 
     throw new Error('Tidak ada data siswa untuk dicetak.');
   }
 
-  const [sekolahRes, tenantRes, settingsRes, projekRes] = await Promise.allSettled([
+  const [sekolahRes, tenantRes, settingsRes, projekRes, strukturRes] = await Promise.allSettled([
     sekolahApi.getProfile(),
     getMyTenant().catch(() => null),
     raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
     raporApi.getP5Projek({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
+    getStrukturTree(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined).catch(() => null),
   ]);
   const sekolah = sekolahRes.status === 'fulfilled' ? (sekolahRes.value?.data || sekolahRes.value) : null;
   const currentUser = useAuthStore.getState().user;
@@ -419,6 +569,7 @@ export const generateP5KelasBatchPdf = async (options: PrintRaporBatchOptions): 
   const settingsData = settingsRes.status === 'fulfilled' ? (settingsRes.value?.data || settingsRes.value) : null;
   const projekList = projekRes.status === 'fulfilled' ? (projekRes.value?.data || projekRes.value || []) : [];
   const activeProjek = Array.isArray(projekList) && projekList.length > 0 ? projekList[0] : null;
+  const strukturTree = strukturRes.status === 'fulfilled' ? ((strukturRes.value as any)?.data ?? strukturRes.value) : null;
 
   const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
   let renderedCount = 0;
@@ -437,10 +588,34 @@ export const generateP5KelasBatchPdf = async (options: PrintRaporBatchOptions): 
       const allP5 = p5Res.status === 'fulfilled' ? (p5Res.value?.data || p5Res.value || []) : [];
       const raporData = raporRes.status === 'fulfilled' ? (raporRes.value?.data || raporRes.value) : null;
       const siswaDirect = siswaRes.status === 'fulfilled' ? (siswaRes.value?.data || siswaRes.value) : null;
+      const effectiveKelasId =
+        options.kelasId ||
+        (student as any)?.kelas_id ||
+        (raporData?.siswa as any)?.kelas_id ||
+        (siswaDirect as any)?.kelas_id ||
+        (siswaDirect as any)?.SiswaAkademik?.[0]?.kelas_id;
+      const fromTree = resolveSignersFromStrukturTree(strukturTree, effectiveKelasId, tahunPelajaranId);
+
       const siswa = {
         ...(siswaDirect || {}),
         ...(raporData?.siswa || {}),
         ...student,
+        walas_nama:
+          raporData?.wali_kelas_nama ||
+          options.walasNama ||
+          fromTree.walasNama ||
+          (siswaDirect as any)?.walas_nama ||
+          (siswaDirect as any)?.kelas_detail?.wali_kelas?.nama ||
+          '',
+        walas_nip:
+          raporData?.wali_kelas_nip ||
+          options.walasNip ||
+          fromTree.walasNip ||
+          (siswaDirect as any)?.walas_nip ||
+          (siswaDirect as any)?.kelas_detail?.wali_kelas?.nip ||
+          '',
+        kepsek_nama: options.kepalaSekolahNama || settingsData?.kepsek_nama || fromTree.kepsekNama || '',
+        kepsek_nip: options.kepalaSekolahNip || settingsData?.kepsek_nip || fromTree.kepsekNip || '',
       };
 
       renderOfficialP5Page(

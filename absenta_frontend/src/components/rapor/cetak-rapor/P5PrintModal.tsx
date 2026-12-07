@@ -7,6 +7,7 @@ import {
   usePrintHeaderData,
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
+import { useDocumentSigners } from '@/hooks/useDocumentSigners';
 import { siswaApi } from '@/api/academic.api';
 import { raporApi } from '@/api/rapor.api';
 import { generateP5RaporPdf, generateP5KelasBatchPdf } from '@/utils/print/rapor/renderRaporP5';
@@ -25,6 +26,7 @@ export interface P5PrintModalProps {
   semesterId?: string;
   tahunPelajaranNama?: string;
   semesterNama?: string;
+  kelasId?: string;
   kelasNama?: string;
 }
 
@@ -81,6 +83,7 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
   semesterId = '',
   tahunPelajaranNama = '',
   semesterNama = '',
+  kelasId,
   kelasNama = '',
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -132,6 +135,20 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
     };
   }, [selectedStudent, detailSiswa]);
 
+  const effectiveKelasId =
+    kelasId ||
+    (siswa as any)?.kelas_id ||
+    (detailSiswa as any)?.kelas_id ||
+    (detailSiswa as any)?.SiswaAkademik?.[0]?.kelas_id ||
+    undefined;
+
+  const signers = useDocumentSigners({
+    tahunPelajaranId,
+    semesterId,
+    kelasId: effectiveKelasId,
+    skipFetch: !isOpen,
+  });
+
   const allP5: any[] = useMemo(() => {
     const raw = (p5Res as any)?.data || p5Res || [];
     return Array.isArray(raw) ? raw : [];
@@ -175,6 +192,11 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
         semesterId,
         tahunPelajaranNama,
         semesterNama,
+        kelasId: effectiveKelasId,
+        walasNama: signers.walas.isAssigned ? signers.walas.personName : undefined,
+        walasNip: signers.walas.isAssigned ? signers.walas.nip : undefined,
+        kepalaSekolahNama: signers.kepsek.isAssigned ? signers.kepsek.personName : undefined,
+        kepalaSekolahNip: signers.kepsek.isAssigned ? signers.kepsek.nip : undefined,
       });
       const link = document.createElement('a');
       link.href = blobUrl;
@@ -188,7 +210,7 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
     } finally {
       setIsExportingPdf(false);
     }
-  }, [siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, isExportingPdf]);
+  }, [siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, isExportingPdf, effectiveKelasId, signers]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || isBatchExporting) return;
@@ -201,7 +223,12 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
         semesterId,
         tahunPelajaranNama,
         semesterNama,
+        kelasId: effectiveKelasId,
         kelasNama: kelasNama || 'Sekelas',
+        walasNama: signers.walas.isAssigned ? signers.walas.personName : undefined,
+        walasNip: signers.walas.isAssigned ? signers.walas.nip : undefined,
+        kepalaSekolahNama: signers.kepsek.isAssigned ? signers.kepsek.personName : undefined,
+        kepalaSekolahNip: signers.kepsek.isAssigned ? signers.kepsek.nip : undefined,
         onProgress: (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
       });
       const link = document.createElement('a');
@@ -218,7 +245,7 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
       setIsBatchExporting(false);
       setBatchProgressText('');
     }
-  }, [students, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, kelasNama, isBatchExporting]);
+  }, [students, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, kelasNama, isBatchExporting, effectiveKelasId, signers]);
 
   // Metadata Format (Universal Academic Identity Engine) - Diposisikan sebelum early return mematuhi Rules of Hooks
   const normalizedStudent = useMemo(
@@ -282,7 +309,13 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
       }));
 
   // Signatures Data
-  const effectiveKota = (rawSekolah as any)?.kota || tenantInfo?.city || 'Purwakarta';
+  const effectiveKota =
+    settingsData?.tempat_terbit ||
+    settingsData?.kota_rapor ||
+    settingsData?.kota ||
+    (rawSekolah as any)?.kota ||
+    tenantInfo?.city ||
+    'Purwakarta';
   const isGenap = Boolean(semText.toLowerCase().includes('genap') || semText.includes('2'));
   let effectiveDateVal = settingsData?.tanggal_rapor_p5 || settingsData?.tanggal_rapor;
   if (!effectiveDateVal) {
@@ -298,11 +331,6 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
   } else {
     dateStr = formatIndoDate(new Date());
   }
-
-  const kepalaSekolahNama = (rawSekolah as any)?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
-  const kepalaSekolahNip = (rawSekolah as any)?.nip_kepala_sekolah || tenantInfo?.nip_kepala_sekolah || '197111022008011001';
-  const walasNama = siswa?.walas_nama || siswa?.walas?.nama || (siswa.kelas_detail?.wali_kelas?.nama) || tenantInfo?.walas_nama || 'HERI JUNAEDI, S.E.';
-  const walasNip = siswa?.walas_nip || siswa?.walas?.nip || (siswa.kelas_detail?.wali_kelas?.nip) || tenantInfo?.walas_nip || '196907222025211018';
 
   return (
     <UniversalDocumentModal
@@ -490,18 +518,10 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
                 layout="triangle_rapor"
                 tahunPelajaranId={tahunPelajaranId}
                 semesterId={semesterId}
-                kelasId={(siswa as any)?.kelas_id}
+                kelasId={effectiveKelasId}
                 titimangsaCity={effectiveKota}
                 titimangsaDate={dateStr}
                 parentName={siswa?.nama_ayah || siswa?.nama_wali || '....................................................'}
-                overrideSignerRight={{
-                  personName: walasNama,
-                  nip: walasNip,
-                }}
-                overrideSignerCenter={{
-                  personName: kepalaSekolahNama,
-                  nip: kepalaSekolahNip,
-                }}
                 fontFamilyClass="font-cambria"
                 spacingHeightMm={20}
               />
