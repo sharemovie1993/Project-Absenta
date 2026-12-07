@@ -373,6 +373,7 @@ interface PklSignaturesBlockProps {
   signers: PklCustomSignerSlot[];
   tanggalTerbit: string;
   variant?: 'modern' | 'classic';
+  dense?: boolean;
   className?: string;
 }
 
@@ -380,6 +381,7 @@ export const PklSignaturesBlock: React.FC<PklSignaturesBlockProps> = ({
   signers,
   tanggalTerbit,
   variant = 'modern',
+  dense = false,
   className = '',
 }) => {
   const safeList = signers.length > 0 ? signers : [];
@@ -406,31 +408,65 @@ export const PklSignaturesBlock: React.FC<PklSignaturesBlockProps> = ({
       {safeList.map((slot) => (
         <div
           key={slot.id}
-          className={`text-center font-sans leading-snug ${
+          className={`text-center font-sans ${dense ? 'leading-tight' : 'leading-snug'} ${
             isSingle ? 'min-w-[260px]' : safeList.length === 2 ? 'min-w-[240px]' : 'w-full'
           }`}
           style={{
-            fontSize: isCompact ? '11px' : variant === 'classic' ? '9.5pt' : '12.5px',
+            fontSize: dense
+              ? isCompact
+                ? '10px'
+                : variant === 'classic'
+                ? '8.5pt'
+                : '11px'
+              : isCompact
+              ? '11px'
+              : variant === 'classic'
+              ? '9.5pt'
+              : '12.5px',
           }}
         >
-          <div className="min-h-[16px] text-slate-800">
+          <div className={`${dense ? 'min-h-[13px]' : 'min-h-[16px]'} text-slate-800`}>
             {slot.showTitimangsa ? tanggalTerbit : slot.headerPrefix || '\u00A0'}
           </div>
           {slot.showTitimangsa && slot.headerPrefix && (
             <div className="text-slate-700">{slot.headerPrefix}</div>
           )}
           <div className="text-slate-800 whitespace-pre-line mt-0.5">{slot.roleTitle}</div>
-          <div className={isCompact ? 'h-12' : 'h-15'} />
+          <div className={dense ? (isCompact ? 'h-9' : 'h-11') : isCompact ? 'h-12' : 'h-15'} />
           <div
             className={`font-bold text-slate-950 ${variant === 'classic' ? 'underline underline-offset-2' : ''}`}
-            style={{ fontSize: isCompact ? '11.5px' : variant === 'classic' ? '9.5pt' : '13px' }}
+            style={{
+              fontSize: dense
+                ? isCompact
+                  ? '10.5px'
+                  : variant === 'classic'
+                  ? '8.5pt'
+                  : '11.5px'
+                : isCompact
+                ? '11.5px'
+                : variant === 'classic'
+                ? '9.5pt'
+                : '13px',
+            }}
           >
             {slot.personName || '........................................'}
           </div>
           {slot.nip && (
             <div
               className="text-slate-700"
-              style={{ fontSize: isCompact ? '10px' : variant === 'classic' ? '8.5pt' : '11.5px' }}
+              style={{
+                fontSize: dense
+                  ? isCompact
+                    ? '9.5px'
+                    : variant === 'classic'
+                    ? '7.5pt'
+                    : '10px'
+                  : isCompact
+                  ? '10px'
+                  : variant === 'classic'
+                  ? '8.5pt'
+                  : '11.5px',
+              }}
             >
               {slot.nip}
             </div>

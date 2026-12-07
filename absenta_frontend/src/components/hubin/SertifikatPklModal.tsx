@@ -168,18 +168,20 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
     const rawMitra = pklData?.Mitra || defaultData?.Mitra || {};
     const rawSekolah = pklData?.sekolah || {};
 
-    const hardTeknis = pklData?.hard_kompetensi_teknis ?? defaultData?.hard_kompetensi_teknis ?? 88;
-    const hardK3lh = pklData?.hard_sop_k3lh ?? defaultData?.hard_sop_k3lh ?? 89;
-    const hardBisnis = pklData?.hard_alur_bisnis ?? defaultData?.hard_alur_bisnis ?? 87;
+    const hardTeknis = pklData?.hard_kompetensi_teknis ?? defaultData?.hard_kompetensi_teknis ?? 0;
+    const hardK3lh = pklData?.hard_sop_k3lh ?? defaultData?.hard_sop_k3lh ?? 0;
+    const hardBisnis = pklData?.hard_alur_bisnis ?? defaultData?.hard_alur_bisnis ?? 0;
 
-    const softDisiplin = pklData?.soft_kedisiplinan ?? defaultData?.soft_kedisiplinan ?? 83;
-    const softInisiatif = pklData?.soft_kerajinan_inisiatif ?? defaultData?.soft_kerajinan_inisiatif ?? 84;
-    const softKerjasama = pklData?.soft_kerjasama ?? defaultData?.soft_kerjasama ?? 86;
-    const softJujur = pklData?.soft_kejujuran ?? defaultData?.soft_kejujuran ?? 88;
-    const softTanggungJawab = pklData?.soft_tanggung_jawab ?? defaultData?.soft_tanggung_jawab ?? 85;
+    const softDisiplin = pklData?.soft_kedisiplinan ?? defaultData?.soft_kedisiplinan ?? 0;
+    const softInisiatif = pklData?.soft_kerajinan_inisiatif ?? defaultData?.soft_kerajinan_inisiatif ?? 0;
+    const softKerjasama = pklData?.soft_kerjasama ?? defaultData?.soft_kerjasama ?? 0;
+    const softJujur = pklData?.soft_kejujuran ?? defaultData?.soft_kejujuran ?? 0;
+    const softTanggungJawab = pklData?.soft_tanggung_jawab ?? defaultData?.soft_tanggung_jawab ?? 0;
 
-    const scores = [hardTeknis, hardK3lh, hardBisnis, softDisiplin, softInisiatif, softKerjasama, softJujur, softTanggungJawab];
-    const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+    const scores = [hardTeknis, hardK3lh, hardBisnis, softDisiplin, softInisiatif, softKerjasama, softJujur, softTanggungJawab].filter(
+      (v) => typeof v === 'number' && !Number.isNaN(v) && v > 0
+    );
+    const avg = scores.length > 0 ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
 
     const refSertifikat = (pklData as any)?.referensi_sertifikat;
     const nomorResmi = pklData?.nomor_sertifikat || refSertifikat?.nomor_surat || defaultData?.nomor_sertifikat || '425.1/0630/SMKN1PLD-KCD Wil.IV';
@@ -256,23 +258,36 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
 
   // Calculations for Daftar Nilai
   const hardScores = [
-    certData.penilaian.hard_kompetensi_teknis ?? 88,
-    certData.penilaian.hard_sop_k3lh ?? 89,
-    certData.penilaian.hard_alur_bisnis ?? 87,
+    certData.penilaian.hard_kompetensi_teknis ?? 0,
+    certData.penilaian.hard_sop_k3lh ?? 0,
+    certData.penilaian.hard_alur_bisnis ?? 0,
   ];
   const softScores = [
-    certData.penilaian.soft_kedisiplinan ?? 83,
-    certData.penilaian.soft_kerajinan_inisiatif ?? 84,
-    certData.penilaian.soft_kerjasama ?? 86,
-    certData.penilaian.soft_kejujuran ?? 88,
-    certData.penilaian.soft_tanggung_jawab ?? 85,
+    certData.penilaian.soft_kedisiplinan ?? 0,
+    certData.penilaian.soft_kerajinan_inisiatif ?? 0,
+    certData.penilaian.soft_kerjasama ?? 0,
+    certData.penilaian.soft_kejujuran ?? 0,
+    certData.penilaian.soft_tanggung_jawab ?? 0,
   ];
   const isComposite = certData.assessment_mode === 'COMPOSITE';
   const isDudiSidang = certData.assessment_mode === 'DUDI_SIDANG';
   const hasSchoolEval = isComposite || isDudiSidang;
-  const dudiScoresArr = [...hardScores, ...softScores];
+  const dudiScoresArr = [...hardScores, ...softScores].filter((v) => typeof v === 'number' && !Number.isNaN(v) && v > 0);
   const dudiTotal = dudiScoresArr.reduce((acc, s) => acc + s, 0);
-  const dudiAvg = dudiTotal / dudiScoresArr.length;
+  const dudiAvg = dudiScoresArr.length > 0 ? dudiTotal / dudiScoresArr.length : 0;
+  const wDudi = certData.weight_dudi ?? 70;
+  const wLaporan = certData.weight_laporan ?? 15;
+  const wSidang = certData.weight_sidang ?? (isDudiSidang ? 30 : 15);
+  const previewCellPad = isComposite
+    ? 'py-0.5 px-1.5 text-[10px]'
+    : isDudiSidang
+    ? 'py-1 px-1.5 text-[10.5px]'
+    : 'p-1.5 text-[11px]';
+  const portalCellPad = isComposite
+    ? 'py-[0.55mm] px-1.5 text-[8pt]'
+    : isDudiSidang
+    ? 'py-[0.75mm] px-1.5 text-[8.5pt]'
+    : 'p-1 text-[9pt]';
 
   // For display purposes (total row on DUDI_ONLY)
   const totalScore = dudiTotal;
@@ -786,107 +801,132 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
               Halaman 2: Belakang (Daftar Nilai Praktik Kerja Lapangan)
             </span>
 
-            <div className="w-[1050px] min-h-[742px] bg-white text-slate-900 p-12 shadow-2xl rounded-none border border-slate-200 flex flex-col justify-between font-serif relative box-border">
+            <div
+              className={`w-[1050px] h-[742px] overflow-hidden bg-white text-slate-900 ${
+                hasSchoolEval ? 'p-8' : 'p-11'
+              } shadow-2xl rounded-none border border-slate-200 flex flex-col justify-between font-serif relative box-border`}
+            >
               <div>
                 {/* Header Title */}
-                <div className="text-center my-2 font-serif">
-                  <h1 className="text-[18px] font-black uppercase tracking-wider text-slate-950">
+                <div className={`text-center ${hasSchoolEval ? 'my-1' : 'my-2'} font-serif`}>
+                  <h1 className={`${hasSchoolEval ? 'text-[16px]' : 'text-[18px]'} font-black uppercase tracking-wider text-slate-950`}>
                     DAFTAR NILAI PRAKTIK KERJA LAPANGAN
                   </h1>
                 </div>
 
                 {/* Student Short Identity */}
-                <div className="grid grid-cols-[180px_20px_1fr] text-[12px] font-sans gap-y-1.5 my-4">
-                  <div className="text-slate-800">Nama</div>
-                  <div>:</div>
-                  <div className="font-bold uppercase text-slate-950">{certData.siswa.nama_siswa}</div>
+                {hasSchoolEval ? (
+                  <div className="grid grid-cols-2 gap-x-6 text-[11px] font-sans my-2">
+                    <div className="grid grid-cols-[130px_14px_1fr] gap-y-0.5">
+                      <div className="text-slate-800">Nama</div>
+                      <div>:</div>
+                      <div className="font-bold uppercase text-slate-950 truncate">{certData.siswa.nama_siswa}</div>
+                      <div className="text-slate-800">Nomor Induk Siswa</div>
+                      <div>:</div>
+                      <div className="font-mono truncate">{certData.siswa.nisn || certData.siswa.nis}</div>
+                    </div>
+                    <div className="grid grid-cols-[145px_14px_1fr] gap-y-0.5">
+                      <div className="text-slate-800">Konsentrasi Keahlian</div>
+                      <div>:</div>
+                      <div className="truncate">{certData.siswa.konsentrasi_keahlian}</div>
+                      <div className="text-slate-800">Perusahaan / Instansi</div>
+                      <div>:</div>
+                      <div className="font-bold uppercase text-slate-950 truncate">{certData.mitra.nama}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-[180px_20px_1fr] text-[12px] font-sans gap-y-1.5 my-4">
+                    <div className="text-slate-800">Nama</div>
+                    <div>:</div>
+                    <div className="font-bold uppercase text-slate-950">{certData.siswa.nama_siswa}</div>
 
-                  <div className="text-slate-800">Nomor Induk siswa</div>
-                  <div>:</div>
-                  <div className="font-mono">{certData.siswa.nisn || certData.siswa.nis}</div>
+                    <div className="text-slate-800">Nomor Induk siswa</div>
+                    <div>:</div>
+                    <div className="font-mono">{certData.siswa.nisn || certData.siswa.nis}</div>
 
-                  <div className="text-slate-800">Konsentrasi Keahlian</div>
-                  <div>:</div>
-                  <div>{certData.siswa.konsentrasi_keahlian}</div>
+                    <div className="text-slate-800">Konsentrasi Keahlian</div>
+                    <div>:</div>
+                    <div>{certData.siswa.konsentrasi_keahlian}</div>
 
-                  <div className="text-slate-800">Nama Perusahaan/Instansi</div>
-                  <div>:</div>
-                  <div className="font-bold uppercase text-slate-950">{certData.mitra.nama}</div>
-                </div>
+                    <div className="text-slate-800">Nama Perusahaan/Instansi</div>
+                    <div>:</div>
+                    <div className="font-bold uppercase text-slate-950">{certData.mitra.nama}</div>
+                  </div>
+                )}
 
                 {/* Formal Assessment Table */}
-                <div className="overflow-hidden border border-slate-950 my-2">
-                  <table className="w-full text-left font-sans text-[11px] border-collapse">
+                <div className={`overflow-hidden border border-slate-950 ${hasSchoolEval ? 'my-1.5' : 'my-2'}`}>
+                  <table className={`w-full text-left font-sans border-collapse ${isComposite ? 'text-[10px]' : isDudiSidang ? 'text-[10.5px]' : 'text-[11px]'}`}>
                     <thead>
                       <tr className="border-b border-slate-950 text-center font-bold">
-                        <th rowSpan={2} className="w-12 p-2 border-r border-slate-950">NO.</th>
-                        <th rowSpan={2} className="p-2 border-r border-slate-950 text-center">ASPEK PENILAIAN</th>
-                        <th colSpan={2} className="p-1 border-b border-slate-950 text-center">NILAI</th>
+                        <th rowSpan={2} className={`w-12 ${hasSchoolEval ? 'p-1' : 'p-2'} border-r border-slate-950`}>NO.</th>
+                        <th rowSpan={2} className={`${hasSchoolEval ? 'p-1' : 'p-2'} border-r border-slate-950 text-center`}>ASPEK PENILAIAN</th>
+                        <th colSpan={2} className={`${hasSchoolEval ? 'py-0.5 px-1' : 'p-1'} border-b border-slate-950 text-center`}>NILAI</th>
                       </tr>
                       <tr className="border-b border-slate-950 text-center font-bold">
-                        <th className="w-24 p-1.5 border-r border-slate-950">ANGKA</th>
-                        <th className="w-24 p-1.5">HURUF</th>
+                        <th className={`w-24 ${hasSchoolEval ? 'py-0.5 px-1' : 'p-1.5'} border-r border-slate-950`}>ANGKA</th>
+                        <th className={`w-24 ${hasSchoolEval ? 'py-0.5 px-1' : 'p-1.5'}`}>HURUF</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-950">
                       {/* A. HARD SKILL */}
                       <tr className="font-bold bg-slate-50/50">
-                        <td className="p-1.5 text-center border-r border-slate-950">A</td>
-                        <td colSpan={3} className="p-1.5">HARD SKILL</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>A</td>
+                        <td colSpan={3} className={previewCellPad}>HARD SKILL</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">1</td>
-                        <td className="p-1.5 border-r border-slate-950">Kompetensi Teknis</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{hardScores[0]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(hardScores[0])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>1</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Kompetensi Teknis</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{hardScores[0]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(hardScores[0])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">2</td>
-                        <td className="p-1.5 border-r border-slate-950">Penerapan SOP dan K3LH</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{hardScores[1]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(hardScores[1])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>2</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Penerapan SOP dan K3LH</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{hardScores[1]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(hardScores[1])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">3</td>
-                        <td className="p-1.5 border-r border-slate-950">Memahami Alur Bisnis</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{hardScores[2]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(hardScores[2])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>3</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Memahami Alur Bisnis</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{hardScores[2]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(hardScores[2])}</td>
                       </tr>
 
                       {/* B. SOFT SKILL */}
                       <tr className="font-bold bg-slate-50/50">
-                        <td className="p-1.5 text-center border-r border-slate-950">B</td>
-                        <td colSpan={3} className="p-1.5">SOFT SKILL</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>B</td>
+                        <td colSpan={3} className={previewCellPad}>SOFT SKILL</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">1</td>
-                        <td className="p-1.5 border-r border-slate-950">Kedisiplinan</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{softScores[0]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(softScores[0])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>1</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Kedisiplinan</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{softScores[0]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(softScores[0])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">2</td>
-                        <td className="p-1.5 border-r border-slate-950">Kerajinan, Inisiatif & Kreatifitas</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{softScores[1]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(softScores[1])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>2</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Kerajinan, Inisiatif &amp; Kreatifitas</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{softScores[1]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(softScores[1])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">3</td>
-                        <td className="p-1.5 border-r border-slate-950">Kerjasama (Team Work)</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{softScores[2]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(softScores[2])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>3</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Kerjasama (Team Work)</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{softScores[2]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(softScores[2])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">4</td>
-                        <td className="p-1.5 border-r border-slate-950">Kejujuran</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{softScores[3]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(softScores[3])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>4</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Kejujuran</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{softScores[3]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(softScores[3])}</td>
                       </tr>
                       <tr>
-                        <td className="p-1.5 text-center border-r border-slate-950">5</td>
-                        <td className="p-1.5 border-r border-slate-950">Tanggung Jawab</td>
-                        <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{softScores[4]}</td>
-                        <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(softScores[4])}</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950`}>5</td>
+                        <td className={`${previewCellPad} border-r border-slate-950`}>Tanggung Jawab</td>
+                        <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{softScores[4]}</td>
+                        <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(softScores[4])}</td>
                       </tr>
 
                       {/* JUMLAH NILAI – only on DUDI_ONLY */}
@@ -902,37 +942,46 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                       {hasSchoolEval && (
                         <>
                           <tr className="font-bold bg-slate-50/50">
-                            <td className="p-1.5 text-center border-r border-slate-950">C</td>
-                            <td colSpan={3} className="p-1.5 text-[10px]">
+                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>C</td>
+                            <td colSpan={3} className={previewCellPad}>
                               EVALUASI AKADEMIK SEKOLAH{' '}
                               <span className="font-normal italic text-slate-600">
-                                (Bobot: DUDI {certData.weight_dudi ?? 70}% | Sidang {certData.weight_sidang ?? 30}%)
+                                (DUDI {wDudi}%{isComposite ? ` | Laporan ${wLaporan}%` : ''} | Sidang {wSidang}%)
                               </span>
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-1.5 text-center border-r border-slate-950">1</td>
-                            <td className="p-1.5 border-r border-slate-950">Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
-                            <td className="p-1.5 text-center border-r border-slate-950 font-semibold">{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
-                            <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(dudiAvg)}</td>
+                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>1</td>
+                            <td className={`${previewCellPad} border-r border-slate-950`}>Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
+                            <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
+                            <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(dudiAvg)}</td>
                           </tr>
-                          {/* Skema Sertifikat Hanya 2 Opsi: DUDI ONLY atau DUDI + SIDANG */}
+                          {isComposite && (
+                            <tr>
+                              <td className={`${previewCellPad} text-center border-r border-slate-950`}>2</td>
+                              <td className={`${previewCellPad} border-r border-slate-950`}>Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)</td>
+                              <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>
+                                {certData.penilaian.nilai_laporan !== null && certData.penilaian.nilai_laporan !== undefined ? certData.penilaian.nilai_laporan : '-'}
+                              </td>
+                              <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}</td>
+                            </tr>
+                          )}
                           <tr>
-                            <td className="p-1.5 text-center border-r border-slate-950">2</td>
-                            <td className="p-1.5 border-r border-slate-950">Sidang / Presentasi PKL</td>
-                            <td className="p-1.5 text-center border-r border-slate-950 font-semibold">
+                            <td className={`${previewCellPad} text-center border-r border-slate-950`}>{isComposite ? '3' : '2'}</td>
+                            <td className={`${previewCellPad} border-r border-slate-950`}>Sidang / Presentasi PKL (Bobot {wSidang}%)</td>
+                            <td className={`${previewCellPad} text-center border-r border-slate-950 font-semibold`}>
                               {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
                             </td>
-                            <td className="p-1.5 text-center font-semibold">{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
+                            <td className={`${previewCellPad} text-center font-semibold`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
                           </tr>
                         </>
                       )}
 
                       {/* NILAI AKHIR RATA-RATA */}
                       <tr className="font-bold border-t border-slate-950">
-                        <td colSpan={2} className="p-2 text-center border-r border-slate-950">NILAI AKHIR RATA-RATA</td>
-                        <td className="p-2 text-center border-r border-slate-950 font-mono font-bold">{avgScoreFormatted}</td>
-                        <td className="p-2 text-center font-bold text-slate-950">{finalPredikat}</td>
+                        <td colSpan={2} className={`${hasSchoolEval ? 'py-1 px-1.5' : 'p-2'} text-center border-r border-slate-950`}>NILAI AKHIR RATA-RATA</td>
+                        <td className={`${hasSchoolEval ? 'py-1 px-1.5' : 'p-2'} text-center border-r border-slate-950 font-mono font-bold`}>{avgScoreFormatted}</td>
+                        <td className={`${hasSchoolEval ? 'py-1 px-1.5' : 'p-2'} text-center font-bold text-slate-950`}>{finalPredikat}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -941,8 +990,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
 
               {/* Bottom Legend & Back Signatures */}
               {backSigners.length >= 2 ? (
-                <div className="space-y-3 pt-3 font-sans text-[10.5px]">
-                  <div className="border border-slate-950 px-3 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px]">
+                <div className={`${hasSchoolEval ? 'space-y-1.5 pt-1' : 'space-y-2.5 pt-3'} font-sans text-[10.5px]`}>
+                  <div className="border border-slate-950 px-3 py-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[9.5px]">
                     <span className="font-semibold italic">Keterangan Nilai :</span>
                     <span><strong>90–100</strong> A (Amat Baik)</span>
                     <span><strong>80–89</strong> B (Baik)</span>
@@ -953,13 +1002,14 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     signers={backSigners}
                     tanggalTerbit={certData.tanggal_terbit}
                     variant="classic"
+                    dense={hasSchoolEval}
                   />
                 </div>
               ) : (
-                <div className="flex items-start justify-between pt-4 font-sans text-[11px]">
+                <div className={`flex items-start justify-between ${hasSchoolEval ? 'pt-2' : 'pt-4'} font-sans text-[11px]`}>
                   {/* Keterangan Nilai Box (Border hitam) */}
-                  <div className="border border-slate-950 p-2.5 w-64 space-y-1 shrink-0">
-                    <div className="font-semibold mb-1 italic">Keterangan Nilai :</div>
+                  <div className="border border-slate-950 p-2 w-64 space-y-0.5 shrink-0">
+                    <div className="font-semibold mb-0.5 italic">Keterangan Nilai :</div>
                     <div className="grid grid-cols-[60px_20px_1fr] text-[10px] leading-tight">
                       <span>90 - 100</span>
                       <span className="font-bold">A</span>
@@ -984,6 +1034,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                       signers={backSigners}
                       tanggalTerbit={certData.tanggal_terbit}
                       variant="classic"
+                      dense={hasSchoolEval}
                     />
                   </div>
                 </div>
@@ -1128,45 +1179,64 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
           <div className="page-break" style={{ pageBreakAfter: 'always' }} />
 
           {/* HALAMAN 2 BELAKANG (DAFTAR NILAI) */}
-          <div className="sertifikat-print-page w-[297mm] h-[210mm] p-[10mm_15mm] box-border flex flex-col justify-between font-serif bg-white text-black">
+          <div
+            className={`sertifikat-print-page w-[297mm] h-[210mm] overflow-hidden ${
+              isComposite ? 'p-[7mm_14mm]' : isDudiSidang ? 'p-[8mm_14mm]' : 'p-[10mm_15mm]'
+            } box-border flex flex-col justify-between font-serif bg-white text-black`}
+          >
             <div>
-              <div className="text-center my-1 font-serif">
-                <h1 className="text-[14pt] font-black uppercase">DAFTAR NILAI PRAKTIK KERJA LAPANGAN</h1>
+              <div className="text-center my-0.5 font-serif">
+                <h1 className={`${hasSchoolEval ? 'text-[12pt]' : 'text-[14pt]'} font-black uppercase`}>
+                  DAFTAR NILAI PRAKTIK KERJA LAPANGAN
+                </h1>
               </div>
 
-              <div className="grid grid-cols-[50mm_5mm_1fr] text-[9.5pt] font-sans gap-y-0.5 my-2">
-                <div>Nama</div><div>:</div><div className="font-bold uppercase">{certData.siswa.nama_siswa}</div>
-                <div>Nomor Induk siswa</div><div>:</div><div>{certData.siswa.nisn || certData.siswa.nis}</div>
-                <div>Konsentrasi Keahlian</div><div>:</div><div>{certData.siswa.konsentrasi_keahlian}</div>
-                <div>Nama Perusahaan/Instansi</div><div>:</div><div className="font-bold uppercase">{certData.mitra.nama}</div>
-              </div>
+              {hasSchoolEval ? (
+                <div className="grid grid-cols-2 gap-x-6 text-[8.5pt] leading-tight font-sans my-1">
+                  <div className="grid grid-cols-[36mm_3mm_1fr] gap-y-0.5">
+                    <div>Nama</div><div>:</div><div className="font-bold uppercase truncate">{certData.siswa.nama_siswa}</div>
+                    <div>Nomor Induk Siswa</div><div>:</div><div className="truncate">{certData.siswa.nisn || certData.siswa.nis}</div>
+                  </div>
+                  <div className="grid grid-cols-[40mm_3mm_1fr] gap-y-0.5">
+                    <div>Konsentrasi Keahlian</div><div>:</div><div className="truncate">{certData.siswa.konsentrasi_keahlian}</div>
+                    <div>Perusahaan / Instansi</div><div>:</div><div className="font-bold uppercase truncate">{certData.mitra.nama}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-[50mm_5mm_1fr] text-[9.5pt] font-sans gap-y-0.5 my-2">
+                  <div>Nama</div><div>:</div><div className="font-bold uppercase">{certData.siswa.nama_siswa}</div>
+                  <div>Nomor Induk siswa</div><div>:</div><div>{certData.siswa.nisn || certData.siswa.nis}</div>
+                  <div>Konsentrasi Keahlian</div><div>:</div><div>{certData.siswa.konsentrasi_keahlian}</div>
+                  <div>Nama Perusahaan/Instansi</div><div>:</div><div className="font-bold uppercase">{certData.mitra.nama}</div>
+                </div>
+              )}
 
               {/* Tabel Penilaian */}
-              <div className="border border-black my-2">
-                <table className="w-full text-left font-sans text-[9pt] border-collapse">
+              <div className={`border border-black ${hasSchoolEval ? 'my-1' : 'my-2'}`}>
+                <table className={`w-full text-left font-sans border-collapse ${isComposite ? 'text-[8pt]' : isDudiSidang ? 'text-[8.5pt]' : 'text-[9pt]'}`}>
                   <thead>
                     <tr className="border-b border-black text-center font-bold">
-                      <th rowSpan={2} className="w-10 p-1 border-r border-black">NO.</th>
-                      <th rowSpan={2} className="p-1 border-r border-black">ASPEK PENILAIAN</th>
-                      <th colSpan={2} className="p-1 border-b border-black">NILAI</th>
+                      <th rowSpan={2} className={`w-10 ${portalCellPad} border-r border-black`}>NO.</th>
+                      <th rowSpan={2} className={`${portalCellPad} border-r border-black`}>ASPEK PENILAIAN</th>
+                      <th colSpan={2} className={`${portalCellPad} border-b border-black`}>NILAI</th>
                     </tr>
                     <tr className="border-b border-black text-center font-bold">
-                      <th className="w-20 p-1 border-r border-black">ANGKA</th>
-                      <th className="w-20 p-1">HURUF</th>
+                      <th className={`w-20 ${portalCellPad} border-r border-black`}>ANGKA</th>
+                      <th className={`w-20 ${portalCellPad}`}>HURUF</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black">
-                    <tr className="font-bold"><td className="p-1 text-center border-r border-black">A</td><td colSpan={3} className="p-1">HARD SKILL</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">1</td><td className="p-1 border-r border-black">Kompetensi Teknis</td><td className="p-1 text-center border-r border-black">{hardScores[0]}</td><td className="p-1 text-center">{getPredikatHuruf(hardScores[0])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">2</td><td className="p-1 border-r border-black">Penerapan SOP dan K3LH</td><td className="p-1 text-center border-r border-black">{hardScores[1]}</td><td className="p-1 text-center">{getPredikatHuruf(hardScores[1])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">3</td><td className="p-1 border-r border-black">Memahami Alur Bisnis</td><td className="p-1 text-center border-r border-black">{hardScores[2]}</td><td className="p-1 text-center">{getPredikatHuruf(hardScores[2])}</td></tr>
+                    <tr className="font-bold"><td className={`${portalCellPad} text-center border-r border-black`}>A</td><td colSpan={3} className={portalCellPad}>HARD SKILL</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>1</td><td className={`${portalCellPad} border-r border-black`}>Kompetensi Teknis</td><td className={`${portalCellPad} text-center border-r border-black`}>{hardScores[0]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(hardScores[0])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>2</td><td className={`${portalCellPad} border-r border-black`}>Penerapan SOP dan K3LH</td><td className={`${portalCellPad} text-center border-r border-black`}>{hardScores[1]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(hardScores[1])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>3</td><td className={`${portalCellPad} border-r border-black`}>Memahami Alur Bisnis</td><td className={`${portalCellPad} text-center border-r border-black`}>{hardScores[2]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(hardScores[2])}</td></tr>
 
-                    <tr className="font-bold"><td className="p-1 text-center border-r border-black">B</td><td colSpan={3} className="p-1">SOFT SKILL</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">1</td><td className="p-1 border-r border-black">Kedisiplinan</td><td className="p-1 text-center border-r border-black">{softScores[0]}</td><td className="p-1 text-center">{getPredikatHuruf(softScores[0])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">2</td><td className="p-1 border-r border-black">Kerajinan, Inisiatif & Kreatifitas</td><td className="p-1 text-center border-r border-black">{softScores[1]}</td><td className="p-1 text-center">{getPredikatHuruf(softScores[1])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">3</td><td className="p-1 border-r border-black">Kerjasama (Team Work)</td><td className="p-1 text-center border-r border-black">{softScores[2]}</td><td className="p-1 text-center">{getPredikatHuruf(softScores[2])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">4</td><td className="p-1 border-r border-black">Kejujuran</td><td className="p-1 text-center border-r border-black">{softScores[3]}</td><td className="p-1 text-center">{getPredikatHuruf(softScores[3])}</td></tr>
-                    <tr><td className="p-1 text-center border-r border-black">5</td><td className="p-1 border-r border-black">Tanggung Jawab</td><td className="p-1 text-center border-r border-black">{softScores[4]}</td><td className="p-1 text-center">{getPredikatHuruf(softScores[4])}</td></tr>
+                    <tr className="font-bold"><td className={`${portalCellPad} text-center border-r border-black`}>B</td><td colSpan={3} className={portalCellPad}>SOFT SKILL</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>1</td><td className={`${portalCellPad} border-r border-black`}>Kedisiplinan</td><td className={`${portalCellPad} text-center border-r border-black`}>{softScores[0]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(softScores[0])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>2</td><td className={`${portalCellPad} border-r border-black`}>Kerajinan, Inisiatif &amp; Kreatifitas</td><td className={`${portalCellPad} text-center border-r border-black`}>{softScores[1]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(softScores[1])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>3</td><td className={`${portalCellPad} border-r border-black`}>Kerjasama (Team Work)</td><td className={`${portalCellPad} text-center border-r border-black`}>{softScores[2]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(softScores[2])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>4</td><td className={`${portalCellPad} border-r border-black`}>Kejujuran</td><td className={`${portalCellPad} text-center border-r border-black`}>{softScores[3]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(softScores[3])}</td></tr>
+                    <tr><td className={`${portalCellPad} text-center border-r border-black`}>5</td><td className={`${portalCellPad} border-r border-black`}>Tanggung Jawab</td><td className={`${portalCellPad} text-center border-r border-black`}>{softScores[4]}</td><td className={`${portalCellPad} text-center`}>{getPredikatHuruf(softScores[4])}</td></tr>
 
                     {/* JUMLAH NILAI – only on DUDI_ONLY */}
                     {!hasSchoolEval && (
@@ -1181,36 +1251,45 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     {hasSchoolEval && (
                       <>
                         <tr className="font-bold">
-                          <td className="p-1 text-center border-r border-black">C</td>
-                          <td colSpan={3} className="p-1 text-[8pt]">
+                          <td className={`${portalCellPad} text-center border-r border-black`}>C</td>
+                          <td colSpan={3} className={portalCellPad}>
                             EVALUASI AKADEMIK SEKOLAH{' '}
                             <span className="font-normal italic">
-                              (DUDI {certData.weight_dudi ?? 70}% | Sidang {certData.weight_sidang ?? 30}%)
+                              (DUDI {wDudi}%{isComposite ? ` | Laporan ${wLaporan}%` : ''} | Sidang {wSidang}%)
                             </span>
                           </td>
                         </tr>
                         <tr>
-                          <td className="p-1 text-center border-r border-black">1</td>
-                          <td className="p-1 border-r border-black">Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
-                          <td className="p-1 text-center border-r border-black">{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
-                          <td className="p-1 text-center">{getPredikatHuruf(dudiAvg)}</td>
+                          <td className={`${portalCellPad} text-center border-r border-black`}>1</td>
+                          <td className={`${portalCellPad} border-r border-black`}>Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
+                          <td className={`${portalCellPad} text-center border-r border-black`}>{(Math.round(dudiAvg * 100) / 100).toFixed(2)}</td>
+                          <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(dudiAvg)}</td>
                         </tr>
-                        {/* Skema Sertifikat Hanya 2 Opsi: DUDI ONLY atau DUDI + SIDANG */}
+                        {isComposite && (
+                          <tr>
+                            <td className={`${portalCellPad} text-center border-r border-black`}>2</td>
+                            <td className={`${portalCellPad} border-r border-black`}>Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)</td>
+                            <td className={`${portalCellPad} text-center border-r border-black`}>
+                              {certData.penilaian.nilai_laporan !== null && certData.penilaian.nilai_laporan !== undefined ? certData.penilaian.nilai_laporan : '-'}
+                            </td>
+                            <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}</td>
+                          </tr>
+                        )}
                         <tr>
-                          <td className="p-1 text-center border-r border-black">2</td>
-                          <td className="p-1 border-r border-black">Sidang / Presentasi PKL</td>
-                          <td className="p-1 text-center border-r border-black">
+                          <td className={`${portalCellPad} text-center border-r border-black`}>{isComposite ? '3' : '2'}</td>
+                          <td className={`${portalCellPad} border-r border-black`}>Sidang / Presentasi PKL (Bobot {wSidang}%)</td>
+                          <td className={`${portalCellPad} text-center border-r border-black`}>
                             {certData.penilaian.nilai_sidang !== null && certData.penilaian.nilai_sidang !== undefined ? certData.penilaian.nilai_sidang : '-'}
                           </td>
-                          <td className="p-1 text-center">{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
+                          <td className={`${portalCellPad} text-center`}>{getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}</td>
                         </tr>
                       </>
                     )}
 
                     <tr className="font-bold border-t border-black">
-                      <td colSpan={2} className="p-1.5 text-center border-r border-black">NILAI AKHIR RATA-RATA</td>
-                      <td className="p-1.5 text-center border-r border-black">{avgScoreFormatted}</td>
-                      <td className="p-1.5 text-center">{finalPredikat}</td>
+                      <td colSpan={2} className={`${portalCellPad} text-center border-r border-black`}>NILAI AKHIR RATA-RATA</td>
+                      <td className={`${portalCellPad} text-center border-r border-black`}>{avgScoreFormatted}</td>
+                      <td className={`${portalCellPad} text-center`}>{finalPredikat}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1218,8 +1297,8 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
             </div>
 
             {backSigners.length >= 2 ? (
-              <div className="space-y-2 pt-2 font-sans text-[8pt]">
-                <div className="border border-black px-2 py-1 flex flex-wrap items-center gap-x-3 text-[7.5pt]">
+              <div className={`${hasSchoolEval ? 'space-y-1 pt-1' : 'space-y-2 pt-2'} font-sans text-[8pt]`}>
+                <div className="border border-black px-2 py-0.5 flex flex-wrap items-center gap-x-3 text-[7.5pt]">
                   <span className="font-semibold italic">Keterangan Nilai :</span>
                   <span><strong>90-100</strong> A (Amat Baik)</span>
                   <span><strong>80-89</strong> B (Baik)</span>
@@ -1230,10 +1309,11 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                   signers={backSigners}
                   tanggalTerbit={certData.tanggal_terbit}
                   variant="classic"
+                  dense={hasSchoolEval}
                 />
               </div>
             ) : (
-              <div className="flex items-start justify-between pt-2 font-sans text-[8.5pt]">
+              <div className={`flex items-start justify-between ${hasSchoolEval ? 'pt-1' : 'pt-2'} font-sans text-[8.5pt]`}>
                 <div className="border border-black p-1.5 w-56 shrink-0">
                   <div className="font-semibold italic mb-0.5">Keterangan Nilai :</div>
                   <div className="grid grid-cols-[45px_15px_1fr] text-[7.5pt] leading-tight">
@@ -1249,6 +1329,7 @@ export const SertifikatPklModal: React.FC<SertifikatPklModalProps> = React.memo(
                     signers={backSigners}
                     tanggalTerbit={certData.tanggal_terbit}
                     variant="classic"
+                    dense={hasSchoolEval}
                   />
                 </div>
               </div>

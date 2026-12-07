@@ -399,6 +399,8 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
   const isComposite = certData.assessment_mode === 'COMPOSITE';
   const isDudiSidang = certData.assessment_mode === 'DUDI_SIDANG';
   const hasSchoolEval = isComposite || isDudiSidang;
+  const wLaporan = certData.weight_laporan ?? 15;
+  const wSidang = certData.weight_sidang ?? (isDudiSidang ? 30 : 15);
   const finalScore = certData.penilaian.nilai_akhir_pkl ?? dudiAvg;
 
   const tglMulaiText = periodeMulai ? formatTanggalIndonesia(periodeMulai) : null;
@@ -408,15 +410,27 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
       ? `${tglMulaiText} – ${tglSelesaiText}`
       : `${certData.durasi_jp || '792'} JP`;
 
-  const paddingTopMm = isCustomBlanko ? (settings.customPaddingTop ?? 12) : 12;
+  const defaultTopMm = isComposite ? 8 : isDudiSidang ? 9.5 : 12;
+  const paddingTopMm = isCustomBlanko
+    ? Math.min(settings.customPaddingTop ?? 12, isComposite ? 9 : isDudiSidang ? 10 : 12)
+    : defaultTopMm;
+  const paddingBottomMm = hasSchoolEval ? Math.max(7, paddingTopMm - 1) : Math.max(10, paddingTopMm);
   const paddingXMm = isCustomBlanko ? (settings.customPaddingX ?? 14) : 16;
+
+  const tableTextClass = isComposite
+    ? 'text-[10px] leading-tight'
+    : isDudiSidang
+    ? 'text-[10.5px] leading-tight'
+    : 'text-[11.5px]';
+  const thPy = isComposite ? 'py-[3px]' : isDudiSidang ? 'py-1' : 'py-1.5';
+  const tdPy = isComposite ? 'py-[2px]' : isDudiSidang ? 'py-[3px]' : 'py-1';
 
   return (
     <div
       className="cert-modern-page w-[1050px] h-[742px] bg-white text-slate-900 shadow-2xl relative overflow-hidden box-border flex flex-col justify-between"
       style={{
         paddingTop: `${paddingTopMm}mm`,
-        paddingBottom: `${Math.max(10, paddingTopMm)}mm`,
+        paddingBottom: `${paddingBottomMm}mm`,
         paddingLeft: `${paddingXMm}mm`,
         paddingRight: `${paddingXMm}mm`,
       }}
@@ -449,23 +463,38 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           {/* Header Title */}
           <div className="text-center">
             <h1
-              className="text-[24px] font-bold font-serif tracking-[0.18em] leading-none"
+              className={`${
+                isComposite ? 'text-[19px]' : isDudiSidang ? 'text-[21px]' : 'text-[24px]'
+              } font-bold font-serif tracking-[0.18em] leading-none`}
               style={{ color: primary }}
             >
               DAFTAR NILAI
             </h1>
             <div
-              className="text-[13px] font-bold font-serif tracking-[0.16em] uppercase mt-1"
+              className={`${
+                isComposite ? 'text-[11px]' : isDudiSidang ? 'text-[12px]' : 'text-[13px]'
+              } font-bold font-serif tracking-[0.16em] uppercase mt-1`}
               style={{ color: gold }}
             >
               PRAKTIK KERJA LAPANGAN (PKL)
             </div>
-            <div className="h-[1px] w-full mt-2.5" style={{ backgroundColor: gold, opacity: 0.7 }} />
+            <div
+              className={`h-[1px] w-full ${hasSchoolEval ? 'mt-1.5' : 'mt-2.5'}`}
+              style={{ backgroundColor: gold, opacity: 0.7 }}
+            />
           </div>
 
           {/* 2-Column Identity Grid */}
-          <div className="grid grid-cols-2 gap-x-8 text-[11.5px] font-sans mt-3 mb-3 px-1">
-            <div className="grid grid-cols-[155px_12px_1fr] gap-y-1">
+          <div
+            className={`grid grid-cols-2 gap-x-8 font-sans px-1 ${
+              isComposite
+                ? 'text-[10px] mt-1.5 mb-1.5'
+                : isDudiSidang
+                ? 'text-[10.5px] mt-2 mb-2'
+                : 'text-[11.5px] mt-3 mb-3'
+            }`}
+          >
+            <div className={`grid grid-cols-[155px_12px_1fr] ${hasSchoolEval ? 'gap-y-0.5' : 'gap-y-1'}`}>
               <div className="text-slate-700">Nama Siswa</div>
               <div>:</div>
               <div className="font-bold uppercase text-slate-950">{certData.siswa.nama_siswa}</div>
@@ -483,7 +512,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
               </div>
             </div>
 
-            <div className="grid grid-cols-[110px_12px_1fr] gap-y-1">
+            <div className={`grid grid-cols-[110px_12px_1fr] ${hasSchoolEval ? 'gap-y-0.5' : 'gap-y-1'}`}>
               <div className="text-slate-700">Tempat PKL</div>
               <div>:</div>
               <div className="font-bold uppercase text-slate-950">{certData.mitra.nama}</div>
@@ -499,19 +528,19 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           </div>
 
           {/* Styled Score Table */}
-          <table className="w-full border-collapse font-sans text-[11.5px]" style={{ borderColor: '#94A3B8' }}>
+          <table className={`w-full border-collapse font-sans ${tableTextClass}`} style={{ borderColor: '#94A3B8' }}>
             <thead>
               <tr style={{ backgroundColor: primary, color: '#ffffff' }}>
-                <th className="w-12 py-1.5 px-2 text-center font-bold border border-slate-400/60">No</th>
-                <th className="py-1.5 px-3 text-center font-bold border border-slate-400/60">Komponen yang Dinilai</th>
-                <th className="w-36 py-1.5 px-2 text-center font-bold border border-slate-400/60">Nilai (Angka)</th>
-                <th className="w-36 py-1.5 px-2 text-center font-bold border border-slate-400/60">Predikat</th>
+                <th className={`w-12 ${thPy} px-2 text-center font-bold border border-slate-400/60`}>No</th>
+                <th className={`${thPy} px-3 text-center font-bold border border-slate-400/60`}>Komponen yang Dinilai</th>
+                <th className={`w-36 ${thPy} px-2 text-center font-bold border border-slate-400/60`}>Nilai (Angka)</th>
+                <th className={`w-36 ${thPy} px-2 text-center font-bold border border-slate-400/60`}>Predikat</th>
               </tr>
             </thead>
             <tbody>
               {/* A. HARD SKILLS */}
               <tr style={{ backgroundColor: `${secondary}16` }}>
-                <td colSpan={4} className="py-1 px-3 font-bold uppercase border border-slate-300" style={{ color: primary }}>
+                <td colSpan={4} className={`${tdPy} px-3 font-bold uppercase border border-slate-300`} style={{ color: primary }}>
                   A. HARD SKILLS
                 </td>
               </tr>
@@ -521,25 +550,25 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
                 ['3', 'Memahami alur pekerjaan', hardScores[2]],
               ].map(([no, label, val]) => (
                 <tr key={String(no)}>
-                  <td className="py-1 px-2 text-center border border-slate-300">{no}</td>
-                  <td className="py-1 px-3 border border-slate-300">{label}</td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">{val}</td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>{no}</td>
+                  <td className={`${tdPy} px-3 border border-slate-300`}>{label}</td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>{val}</td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
                     {getPredikatHuruf(Number(val))}
                   </td>
                 </tr>
               ))}
               <tr className="font-bold bg-slate-50/80">
-                <td colSpan={2} className="py-1 px-3 text-right border border-slate-300">
+                <td colSpan={2} className={`${tdPy} px-3 text-right border border-slate-300`}>
                   Rata-rata Hard skills
                 </td>
-                <td className="py-1 px-2 text-center border border-slate-300">{formatScoreClean(hardAvg)}</td>
-                <td className="py-1 px-2 text-center border border-slate-300">{getPredikatHuruf(hardAvg)}</td>
+                <td className={`${tdPy} px-2 text-center border border-slate-300`}>{formatScoreClean(hardAvg)}</td>
+                <td className={`${tdPy} px-2 text-center border border-slate-300`}>{getPredikatHuruf(hardAvg)}</td>
               </tr>
 
               {/* B. SOFT SKILLS */}
               <tr style={{ backgroundColor: `${secondary}16` }}>
-                <td colSpan={4} className="py-1 px-3 font-bold uppercase border border-slate-300" style={{ color: primary }}>
+                <td colSpan={4} className={`${tdPy} px-3 font-bold uppercase border border-slate-300`} style={{ color: primary }}>
                   B. SOFT SKILLS
                 </td>
               </tr>
@@ -551,47 +580,70 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
                 ['5', 'Tanggungjawab', softScores[4]],
               ].map(([no, label, val]) => (
                 <tr key={String(no)}>
-                  <td className="py-1 px-2 text-center border border-slate-300">{no}</td>
-                  <td className="py-1 px-3 border border-slate-300">{label}</td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">{val}</td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
+                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>{no}</td>
+                  <td className={`${tdPy} px-3 border border-slate-300`}>{label}</td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>{val}</td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
                     {getPredikatHuruf(Number(val))}
                   </td>
                 </tr>
               ))}
               <tr className="font-bold bg-slate-50/80">
-                <td colSpan={2} className="py-1 px-3 text-right border border-slate-300">
+                <td colSpan={2} className={`${tdPy} px-3 text-right border border-slate-300`}>
                   Rata-rata Soft skills
                 </td>
-                <td className="py-1 px-2 text-center border border-slate-300">{formatScoreClean(softAvg)}</td>
-                <td className="py-1 px-2 text-center border border-slate-300">{getPredikatHuruf(softAvg)}</td>
+                <td className={`${tdPy} px-2 text-center border border-slate-300`}>{formatScoreClean(softAvg)}</td>
+                <td className={`${tdPy} px-2 text-center border border-slate-300`}>{getPredikatHuruf(softAvg)}</td>
               </tr>
 
               {/* C. EVALUASI SEKOLAH (Jika mode DUDI_SIDANG / COMPOSITE) */}
-              {hasSchoolEval && certData.penilaian.nilai_sidang != null && (
+              {isComposite && (
                 <tr>
-                  <td className="py-1 px-2 text-center border border-slate-300">C</td>
-                  <td className="py-1 px-3 border border-slate-300 font-semibold">
-                    Ujian / Sidang Presentasi PKL (Bobot {certData.weight_sidang ?? 30}%)
+                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>C1</td>
+                  <td className={`${tdPy} px-3 border border-slate-300 font-semibold`}>
+                    Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)
                   </td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
-                    {certData.penilaian.nilai_sidang}
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                    {certData.penilaian.nilai_laporan != null ? certData.penilaian.nilai_laporan : '-'}
                   </td>
-                  <td className="py-1 px-2 text-center border border-slate-300 font-medium">
-                    {getPredikatHuruf(certData.penilaian.nilai_sidang)}
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                    {getPredikatHuruf(certData.penilaian.nilai_laporan ?? null)}
+                  </td>
+                </tr>
+              )}
+
+              {hasSchoolEval && (
+                <tr>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300`}>
+                    {isComposite ? 'C2' : 'C'}
+                  </td>
+                  <td className={`${tdPy} px-3 border border-slate-300 font-semibold`}>
+                    Ujian / Sidang Presentasi PKL (Bobot {wSidang}%)
+                  </td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                    {certData.penilaian.nilai_sidang != null ? certData.penilaian.nilai_sidang : '-'}
+                  </td>
+                  <td className={`${tdPy} px-2 text-center border border-slate-300 font-medium`}>
+                    {getPredikatHuruf(certData.penilaian.nilai_sidang ?? null)}
                   </td>
                 </tr>
               )}
 
               {/* NILAI AKHIR */}
               <tr className="font-bold" style={{ backgroundColor: `${secondary}1F` }}>
-                <td colSpan={2} className="py-1.5 px-3 text-right uppercase border border-slate-300" style={{ color: primary }}>
-                  NILAI AKHIR ({hasSchoolEval ? 'Gabungan DUDI & Sidang' : 'Rata-rata Hard skills dan Soft skills'})
+                <td colSpan={2} className={`${tdPy} px-3 text-right uppercase border border-slate-300`} style={{ color: primary }}>
+                  NILAI AKHIR (
+                  {isComposite
+                    ? 'Gabungan DUDI, Laporan & Sidang'
+                    : hasSchoolEval
+                    ? 'Gabungan DUDI & Sidang'
+                    : 'Rata-rata Hard skills dan Soft skills'}
+                  )
                 </td>
-                <td className="py-1.5 px-2 text-center border border-slate-300 font-extrabold">
+                <td className={`${tdPy} px-2 text-center border border-slate-300 font-extrabold`}>
                   {formatScoreClean(finalScore)}
                 </td>
-                <td className="py-1.5 px-2 text-center border border-slate-300 font-extrabold">
+                <td className={`${tdPy} px-2 text-center border border-slate-300 font-extrabold`}>
                   {getPredikatHuruf(finalScore)}
                 </td>
               </tr>
@@ -599,14 +651,18 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
           </table>
 
           {/* Predikat Legend */}
-          <div className="text-center font-sans text-[11px] text-slate-700 mt-2.5">
+          <div
+            className={`text-center font-sans text-slate-700 ${
+              isComposite ? 'mt-1.5 text-[9.5px]' : isDudiSidang ? 'mt-2 text-[10px]' : 'mt-2.5 text-[11px]'
+            }`}
+          >
             <strong style={{ color: primary }}>Keterangan Predikat:</strong>{' '}
             90 – 100 = Sangat Baik &nbsp;|&nbsp; 80 – 89 = Baik &nbsp;|&nbsp; 70 – 79 = Cukup &nbsp;|&nbsp; &lt; 70 = Kurang
           </div>
         </div>
 
         {/* Bottom Back Signatures (Mengikuti Pengaturan Preset & Manual Halaman Belakang) */}
-        <div className="w-full pt-2">
+        <div className={`w-full ${hasSchoolEval ? 'pt-1' : 'pt-2'}`}>
           <PklSignaturesBlock
             signers={resolveActiveBackPklSigners(
               settings.backSigPreset,
@@ -624,6 +680,7 @@ export const SertifikatPklModernBackSheet: React.FC<SertifikatModernRenderProps>
             )}
             tanggalTerbit={certData.tanggal_terbit}
             variant="modern"
+            dense={hasSchoolEval}
           />
         </div>
       </div>

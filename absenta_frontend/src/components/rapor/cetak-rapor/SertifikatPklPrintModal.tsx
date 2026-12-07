@@ -559,6 +559,24 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
   const avgScore = validScoreList.length > 0 ? validScoreList.reduce((a, b) => a + b, 0) / validScoreList.length : 0;
   const finalNilai = p?.nilai_akhir_pkl ?? avgScore;
   const finalPredikat = p?.predikat_pkl ? p.predikat_pkl.toUpperCase() : getPredikatLabel(finalNilai);
+  const isComposite = certData?.assessment_mode === 'COMPOSITE';
+  const isDudiSidang = certData?.assessment_mode === 'DUDI_SIDANG';
+  const hasSchoolEval = isComposite || isDudiSidang;
+  const wDudi = certData?.weight_dudi ?? 70;
+  const wLaporan = certData?.weight_laporan ?? 15;
+  const wSidang = certData?.weight_sidang ?? (isDudiSidang ? 30 : 15);
+  const backSheetPadding = isComposite
+    ? '8mm 16mm 8mm 16mm'
+    : isDudiSidang
+    ? '10mm 16mm 9mm 16mm'
+    : '12mm 18mm 10mm 18mm';
+  const backTableTextClass = isComposite
+    ? 'text-[7.8pt] leading-[1.2]'
+    : isDudiSidang
+    ? 'text-[8pt] leading-[1.25]'
+    : 'text-[8.5pt] leading-[1.3]';
+  const backCellPy = isComposite ? 'py-[0.7mm]' : isDudiSidang ? 'py-[1mm]' : 'py-[1.4mm]';
+  const backThPy = isComposite ? 'py-[1mm]' : isDudiSidang ? 'py-[1.3mm]' : 'py-[1.6mm]';
 
   const tglLahirStr = certData?.siswa.tanggal_lahir ? formatTanggalIndonesia(certData.siswa.tanggal_lahir) : '';
   const tempatLahirStr = certData?.siswa.tempat_lahir || '';
@@ -860,40 +878,61 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
         {/* ═════════════════════════════════════════════════════════════ */}
         <PrintDocumentSheet
           orientation="landscape"
-          style={{ padding: '14mm 18mm 12mm 18mm' }}
-          className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
+          style={{ padding: backSheetPadding }}
+          className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0 overflow-hidden"
         >
           <div className="w-full h-full flex flex-col justify-between text-black font-sans">
             <div>
               {/* Judul Halaman Belakang */}
-              <div className="text-center mb-[4mm]">
-                <h1 className="font-bold text-[13pt] text-black tracking-[0.5px] uppercase">
+              <div className={`text-center ${hasSchoolEval ? 'mb-[2.5mm]' : 'mb-[4mm]'}`}>
+                <h1 className={`font-bold ${isComposite ? 'text-[11.5pt]' : isDudiSidang ? 'text-[12pt]' : 'text-[13pt]'} text-black tracking-[0.5px] uppercase`}>
                   DAFTAR NILAI PRAKTIK KERJA LAPANGAN
                 </h1>
               </div>
 
-              {/* Identitas Singkat Siswa & Industri Menggunakan UniversalStudentIdentity */}
-              <div className="w-full text-[9pt] leading-tight text-black mb-[3.5mm]">
-                <UniversalStudentIdentity
-                  identityOverride={studentIdentity}
-                  mode="print"
-                  variant="print_kv"
-                  fields={['nama', 'nis', 'konsentrasi_keahlian']}
-                />
-                <table className="table-fixed border-collapse">
-                  <tbody>
-                    <tr>
-                      <td className="w-[45mm] py-0.5">Nama Perusahaan/Instansi</td>
-                      <td className="w-[4mm] py-0.5 text-center">:</td>
-                      <td className="py-0.5 font-bold uppercase">{certData?.mitra.nama}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              {/* Identitas Singkat Siswa & Industri (2 Kolom Kompak saat Evaluasi Sekolah aktif agar tidak meluber) */}
+              {hasSchoolEval ? (
+                <div className="grid grid-cols-2 gap-x-6 text-[8.5pt] leading-tight text-black mb-[2mm]">
+                  <div className="grid grid-cols-[36mm_3mm_1fr] gap-y-0.5">
+                    <div>Nama Siswa</div>
+                    <div className="text-center">:</div>
+                    <div className="font-bold uppercase truncate">{studentIdentity.nama}</div>
+                    <div>NIS / NISN</div>
+                    <div className="text-center">:</div>
+                    <div className="truncate">{studentIdentity.nis || studentIdentity.nisn || '-'}</div>
+                  </div>
+                  <div className="grid grid-cols-[40mm_3mm_1fr] gap-y-0.5">
+                    <div>Konsentrasi Keahlian</div>
+                    <div className="text-center">:</div>
+                    <div className="truncate">{studentIdentity.jurusanNama || '-'}</div>
+                    <div>Perusahaan / Instansi</div>
+                    <div className="text-center">:</div>
+                    <div className="font-bold uppercase truncate">{certData?.mitra.nama}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full text-[9pt] leading-tight text-black mb-[3mm]">
+                  <UniversalStudentIdentity
+                    identityOverride={studentIdentity}
+                    mode="print"
+                    variant="print_kv"
+                    fields={['nama', 'nis', 'konsentrasi_keahlian']}
+                  />
+                  <table className="table-fixed border-collapse">
+                    <tbody>
+                      <tr>
+                        <td className="w-[45mm] py-0.5">Nama Perusahaan/Instansi</td>
+                        <td className="w-[4mm] py-0.5 text-center">:</td>
+                        <td className="py-0.5 font-bold uppercase">{certData?.mitra.nama}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
               {/* Tabel Penilaian Kompetensi PKL */}
               <div className="w-full">
-                <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
+                <table className={`w-full table-fixed border-collapse border border-black text-black ${backTableTextClass}`}>
                   <colgroup>
                     <col className="w-[12mm]" />
                     <col className="w-[185mm]" />
@@ -902,82 +941,118 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                   </colgroup>
                   <thead>
                     <tr className="bg-[#d2d2d2] border-b border-black font-bold">
-                      <th className="py-[1.8mm] text-center border-r border-black font-bold text-black">No</th>
-                      <th className="py-[1.8mm] px-[2.5mm] text-center border-r border-black font-bold text-black">Aspek Penilaian</th>
-                      <th className="py-[1.8mm] text-center border-r border-black font-bold text-black">Nilai</th>
-                      <th className="py-[1.8mm] text-center font-bold text-black">Predikat</th>
+                      <th className={`${backThPy} text-center border-r border-black font-bold text-black`}>No</th>
+                      <th className={`${backThPy} px-[2.5mm] text-center border-r border-black font-bold text-black`}>Aspek Penilaian</th>
+                      <th className={`${backThPy} text-center border-r border-black font-bold text-black`}>Nilai</th>
+                      <th className={`${backThPy} text-center font-bold text-black`}>Predikat</th>
                     </tr>
                   </thead>
                   <tbody>
                     {/* HARD SKILL */}
                     <tr className="bg-white border-t border-b border-black font-bold">
-                      <td className="py-[1.5mm] text-center border-r border-black">A</td>
-                      <td colSpan={3} className="py-[1.5mm] px-[2.5mm] text-left">HARD SKILL</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>A</td>
+                      <td colSpan={3} className={`${backCellPy} px-[2.5mm] text-left`}>HARD SKILL</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">1</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Kompetensi Teknis</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{hardScores[0]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(hardScores[0])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>1</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Kompetensi Teknis</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{hardScores[0]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(hardScores[0])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">2</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Penerapan SOP dan K3LH</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{hardScores[1]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(hardScores[1])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>2</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Penerapan SOP dan K3LH</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{hardScores[1]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(hardScores[1])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">3</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Memahami Alur Bisnis</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{hardScores[2]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(hardScores[2])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>3</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Memahami Alur Bisnis</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{hardScores[2]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(hardScores[2])}</td>
                     </tr>
 
                     {/* SOFT SKILL */}
                     <tr className="bg-white border-t border-b border-black font-bold">
-                      <td className="py-[1.5mm] text-center border-r border-black">B</td>
-                      <td colSpan={3} className="py-[1.5mm] px-[2.5mm] text-left">SOFT SKILL</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>B</td>
+                      <td colSpan={3} className={`${backCellPy} px-[2.5mm] text-left`}>SOFT SKILL</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">1</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Kedisiplinan</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{softScores[0]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(softScores[0])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>1</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Kedisiplinan</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{softScores[0]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(softScores[0])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">2</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Kerajinan, Inisiatif & Kreatifitas</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{softScores[1]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(softScores[1])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>2</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Kerajinan, Inisiatif & Kreatifitas</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{softScores[1]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(softScores[1])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">3</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Kerjasama (Team Work)</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{softScores[2]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(softScores[2])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>3</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Kerjasama (Team Work)</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{softScores[2]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(softScores[2])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">4</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Kejujuran</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{softScores[3]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(softScores[3])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>4</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Kejujuran</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{softScores[3]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(softScores[3])}</td>
                     </tr>
                     <tr className="border-b border-black">
-                      <td className="py-[1.5mm] text-center border-r border-black">5</td>
-                      <td className="py-[1.5mm] px-[2.5mm] text-left border-r border-black">Tanggung Jawab</td>
-                      <td className="py-[1.5mm] text-center border-r border-black font-bold">{softScores[4]}</td>
-                      <td className="py-[1.5mm] text-center font-bold">{getPredikatHuruf(softScores[4])}</td>
+                      <td className={`${backCellPy} text-center border-r border-black`}>5</td>
+                      <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Tanggung Jawab</td>
+                      <td className={`${backCellPy} text-center border-r border-black font-bold`}>{softScores[4]}</td>
+                      <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(softScores[4])}</td>
                     </tr>
+
+                    {/* C. EVALUASI AKADEMIK SEKOLAH (DUDI_SIDANG / COMPOSITE) */}
+                    {hasSchoolEval && (
+                      <>
+                        <tr className="bg-white border-t border-b border-black font-bold">
+                          <td className={`${backCellPy} text-center border-r border-black`}>C</td>
+                          <td colSpan={3} className={`${backCellPy} px-[2.5mm] text-left`}>
+                            EVALUASI AKADEMIK SEKOLAH (DUDI {wDudi}%{isComposite ? ` | Laporan ${wLaporan}%` : ''} | Sidang {wSidang}%)
+                          </td>
+                        </tr>
+                        <tr className="border-b border-black">
+                          <td className={`${backCellPy} text-center border-r border-black`}>1</td>
+                          <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Nilai Rata-Rata DUDI (Hard + Soft Skill)</td>
+                          <td className={`${backCellPy} text-center border-r border-black font-bold`}>{avgScore.toFixed(2)}</td>
+                          <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(avgScore)}</td>
+                        </tr>
+                        {isComposite && (
+                          <tr className="border-b border-black">
+                            <td className={`${backCellPy} text-center border-r border-black`}>2</td>
+                            <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Laporan Praktik Kerja Lapangan (Bobot {wLaporan}%)</td>
+                            <td className={`${backCellPy} text-center border-r border-black font-bold`}>
+                              {p?.nilai_laporan != null ? p.nilai_laporan : '-'}
+                            </td>
+                            <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(p?.nilai_laporan ?? null)}</td>
+                          </tr>
+                        )}
+                        <tr className="border-b border-black">
+                          <td className={`${backCellPy} text-center border-r border-black`}>{isComposite ? '3' : '2'}</td>
+                          <td className={`${backCellPy} px-[2.5mm] text-left border-r border-black`}>Sidang / Presentasi PKL (Bobot {wSidang}%)</td>
+                          <td className={`${backCellPy} text-center border-r border-black font-bold`}>
+                            {p?.nilai_sidang != null ? p.nilai_sidang : '-'}
+                          </td>
+                          <td className={`${backCellPy} text-center font-bold`}>{getPredikatHuruf(p?.nilai_sidang ?? null)}</td>
+                        </tr>
+                      </>
+                    )}
 
                     {/* NILAI AKHIR */}
                     <tr className="bg-[#f0f0f0] border-t-2 border-black font-bold">
-                      <td colSpan={2} className="py-[2mm] px-[2.5mm] text-center border-r border-black font-bold">
+                      <td colSpan={2} className={`${backCellPy} px-[2.5mm] text-center border-r border-black font-bold`}>
                         NILAI RATA - RATA AKHIR
                       </td>
-                      <td className="py-[2mm] text-center border-r border-black font-bold text-[9pt]">
+                      <td className={`${backCellPy} text-center border-r border-black font-bold ${isComposite ? 'text-[8pt]' : 'text-[9pt]'}`}>
                         {finalNilai.toFixed(1)}
                       </td>
-                      <td className="py-[2mm] text-center font-bold text-[9pt]">
+                      <td className={`${backCellPy} text-center font-bold ${isComposite ? 'text-[8pt]' : 'text-[9pt]'}`}>
                         {finalPredikat}
                       </td>
                     </tr>
@@ -987,7 +1062,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             </div>
 
             {/* Tanda Tangan Halaman Belakang (Mengikuti Pengaturan Preset & Manual Halaman Belakang) */}
-            <div className="w-full px-[4mm] mt-[4mm]">
+            <div className={`w-full px-[4mm] ${hasSchoolEval ? 'mt-[2.5mm]' : 'mt-[4mm]'}`}>
               <PklSignaturesBlock
                 signers={resolveActiveBackPklSigners(
                   effectiveSettings.backSigPreset,
@@ -1005,6 +1080,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
                 )}
                 tanggalTerbit={certData?.tanggal_terbit || ''}
                 variant="classic"
+                dense={hasSchoolEval}
               />
             </div>
           </div>
