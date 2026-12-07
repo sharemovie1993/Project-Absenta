@@ -18,7 +18,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useWaliKelasOptions } from '@/hooks/useWaliKelasOptions';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { LegerStudent } from './LegerStudentTable';
+import type { LegerStudent } from '../../../types/cetakRapor.types';
 
 export interface RaporPklPrintModalProps {
   isOpen: boolean;

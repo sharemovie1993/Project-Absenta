@@ -21,7 +21,7 @@ import {
   formatIndoDate,
 } from '@/utils/print/rapor/raporShared';
 import { Loader2, GraduationCap, Check, Users } from 'lucide-react';
-import type { LegerStudent } from './LegerStudentTable';
+import type { LegerStudent } from '../../../types/cetakRapor.types';
 
 export interface BiodataPrintModalProps {
   isOpen: boolean;

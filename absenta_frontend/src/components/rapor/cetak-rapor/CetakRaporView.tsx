@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { GraduationCap, Layers, X, Printer, Search, BarChart3, BookOpen, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2 } from 'lucide-react';
+import { GraduationCap, Layers, X, Printer, Search, BarChart3, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2 } from 'lucide-react';
 import { SectionCard } from '../../ui/SectionCard';
 import { Button } from '../../ui/Button';
 import { SearchableSelectOption } from '../../ui/SearchableSelect';
@@ -30,8 +30,13 @@ import {
   Semester,
   TranskripNilaiData,
 } from '../../../types/cetakRapor.types';
-import { LegerStudentTable } from './LegerStudentTable';
+import { DokumenRaporActionControls } from './DokumenRaporActionControls';
 import { AcademicOrchestratorTable } from './AcademicOrchestratorTable';
+import {
+  getStoredSertifikatSettings,
+  type SertifikatPklPrintSettings,
+} from '../../hubin/PengaturanCetakSertifikatModal';
+import type { UkkStudentItem } from '../../academic/ukk/UkkSertifikatModal';
 import { CetakRaporHeaderCard } from './CetakRaporHeaderCard';
 import { useRaporPklPrint, KelasOptionItem } from './useRaporPklPrint';
 import { useRaporSummaryManager } from './useRaporSummaryManager';
@@ -243,10 +248,12 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const initialContext = initialContextRef.current;
 
   // ── State ──
-  const [viewMode, setViewMode] = useState<'orchestrator' | 'leger'>('orchestrator');
   const [activeRoleTab, setActiveRoleTab] = useState<'wali_kelas' | 'supervisi'>(initialContext.tab);
   const [selectedKelas, setSelectedKelas] = useState<string>(initialContext.kelasId);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sertifikatSettings, setSertifikatSettings] = useState<SertifikatPklPrintSettings>(() =>
+    getStoredSertifikatSettings()
+  );
   const [selectedTranskripStudent, setSelectedTranskripStudent] = useState<LegerStudent | null>(null);
   const [selectedBiodataStudent, setSelectedBiodataStudent] = useState<LegerStudent | null>(null);
   const [selectedP5Student, setSelectedP5Student] = useState<LegerStudent | null>(null);
@@ -767,6 +774,45 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     waliKelasNip: currentWalasNip,
   });
 
+  const ukkStudentsList = useMemo<UkkStudentItem[]>(() => {
+    return filteredStudents.map((s) => ({
+      id: s.id,
+      nama_siswa: s.nama_siswa,
+      nis: s.nis,
+      kelas: currentKelasObj?.nama_kelas || waliKelasNama,
+      isCompleted: true,
+    }));
+  }, [filteredStudents, currentKelasObj?.nama_kelas, waliKelasNama]);
+
+  const dokumenActionControls = (
+    <DokumenRaporActionControls
+      totalStudents={filteredStudents.length}
+      isLoading={isLoadingLeger}
+      hasLegerData={Boolean(leger?.data || filteredStudents.length > 0)}
+      isJenjangSmk={isJenjangSmk}
+      modeCetakRapor={modeCetakRapor}
+      isBatchPrinting={isBatchPrinting}
+      isBatchPklPrinting={isBatchPklPrinting}
+      isBatchSertifikatPrinting={isBatchSertifikatPrinting}
+      showLogoKananSertifikat={showLogoKananSertifikat}
+      toggleShowLogoKananSertifikat={toggleShowLogoKananSertifikat}
+      onPrintLeger={() => printLeger(selectedKelas, activeYear?.id, activeSemester?.id, currentKelasObj?.nama_kelas)}
+      onExportLeger={handleExportLeger}
+      onBatchPrintBiodata={handleBatchPrintBiodata}
+      onBatchPrintRapor={handleBatchPrintRapor}
+      onBatchPrintRaporSumatif={handleBatchPrintRaporSumatif}
+      onBatchPrintP5={handleBatchPrintP5}
+      onBatchPrintRaporPkl={handleBatchPrintRaporPkl}
+      onBatchPrintSertifikatPkl={handleBatchPrintSertifikatPkl}
+      onBatchPrintBundelLengkap={handleBatchPrintBundelLengkap}
+      onOpenCertSettings={() => setIsCertSettingsOpen(true)}
+      onOpenUkkBatch={() => {
+        setSelectedUkkStudent(filteredStudents[0] || null);
+        setIsUkkModalOpen(true);
+      }}
+    />
+  );
+
   return (
     <div className={cn("space-y-4 w-full max-w-full min-w-0 pb-10 animate-in fade-in duration-300", isModal && "p-2 sm:p-4")}>
       {/* Modal / Standalone Header jika isModal diaktifkan */}
@@ -809,46 +855,19 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           )}
 
           {/* Streamlined High-Density Action Bar (Wali Kelas Context) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 sm:p-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
-            {/* Kiri: Switcher Dokumen Rapor vs Buku Leger + Badge Total Siswa */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-              <div className="flex items-center gap-1 p-1 bg-slate-100/90 dark:bg-slate-850 rounded-xl border border-slate-200/60 dark:border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('orchestrator')}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
-                    viewMode === 'orchestrator'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  )}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Dokumen Rapor</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('leger')}
-                  className={cn(
-                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
-                    viewMode === 'leger'
-                      ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  )}
-                >
-                  <GraduationCap className="w-3.5 h-3.5" />
-                  <span>Buku Leger</span>
-                </button>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-2 sm:p-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+            {/* Kiri: Label Dokumen Rapor, Jumlah Siswa, & Cari Siswa */}
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold shrink-0">
+                <Layers className="w-3.5 h-3.5" />
+                <span>Dokumen Rapor</span>
               </div>
 
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/60 dark:border-slate-700/60 shrink-0">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/60 shrink-0">
                 {filteredStudents.length} Siswa
               </span>
-            </div>
 
-            {/* Kanan: Search Input & Rincian Mapel Button */}
-            <div className="flex items-center gap-2 flex-1 sm:justify-end min-w-0">
-              <div className="relative flex-1 sm:max-w-xs min-w-[160px]">
+              <div className="relative flex-1 min-w-[160px] sm:max-w-xs">
                 <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   id="search-siswa-walas"
@@ -869,6 +888,11 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
                   </button>
                 )}
               </div>
+            </div>
+
+            {/* Kanan: Cetak Leger, Cetak Sekaligus, & Rincian Mapel */}
+            <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap shrink-0">
+              {dokumenActionControls}
 
               <Button
                 variant="outline"
@@ -1010,128 +1034,61 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               </div>
             </div>
           ) : (
-          <div className="flex items-center justify-between gap-2 p-1.5 bg-slate-100/80 dark:bg-slate-850 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setViewMode('orchestrator')}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
-                  viewMode === 'orchestrator'
-                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                )}
-              >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold shrink-0">
                 <Layers className="w-3.5 h-3.5" />
-                <span>Dokumen</span>
-                <span className="hidden sm:inline">Rapor</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('leger')}
-                className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap',
-                  viewMode === 'leger'
-                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                )}
-              >
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>Buku Leger</span>
-              </button>
+                <span>Dokumen Rapor</span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2.5 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/60 dark:border-slate-700/60 shrink-0">
+                {filteredStudents.length} Siswa
+              </span>
             </div>
 
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2 shrink-0">
-              <span>{filteredStudents.length} Siswa</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              {dokumenActionControls}
             </div>
           </div>
           )}
         </>
       )}
 
-      {/* Main View: Academic Document Orchestrator Table vs Leger Nilai Table */}
-      {(sertifikatPklOnly || viewMode === 'orchestrator') ? (
-        <AcademicOrchestratorTable
-          students={paginatedStudents}
-          startIndex={startIndex}
-          isLoading={isLoadingLeger}
-          isJenjangSmk={isJenjangSmk}
-          sertifikatPklOnly={sertifikatPklOnly}
-          pdfLoading={pdfLoading}
-          modeCetakRapor={modeCetakRapor}
-          onPrintBiodata={(sId) => {
-            const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
-            setSelectedBiodataStudent(s);
-          }}
-          onPrintRaporSemester={(sId, tpId, semId) => {
-            const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
-            setSelectedSemesterStudent({
-              student: s,
-              tahunPelajaranId: tpId || activeYear?.id,
-              semesterId: semId || activeSemester?.id,
-            });
-          }}
-          onPrintRaporSumatif={(sId, tpId, semId) => printRaporSumatif(sId, tpId, semId)}
-          onPrintP5={(sId) => {
-            const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
-            setSelectedP5Student(s);
-          }}
-          onPrintRaporPkl={(s) => setSelectedRaporPklStudent(s)}
-          onPrintSertifikatPkl={(s) => setSelectedSertifikatPklStudent(s)}
-          onPrintSertifikatUkk={(s) => {
-            setSelectedUkkStudent(s);
-            setIsUkkModalOpen(true);
-          }}
-          onPrintSkl={(sId) => printSkl(sId)}
-          onOpenTranskrip={(s) => setSelectedTranskripStudent(s)}
-          onOpenSummaryModal={(s) => handleOpenSummaryModal(s)}
-        />
-      ) : (
-        <LegerStudentTable
-          students={paginatedStudents}
-          isLoading={isLoadingLeger}
-          isJenjangSmk={isJenjangSmk}
-          pdfLoading={pdfLoading}
-          tahunPelajaranId={activeYear?.id}
-          semesterId={activeSemester?.id}
-          tahunPelajaranNama={activeYear?.nama || academicActiveYear?.tahun}
-          semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
-          modeCetakRapor={modeCetakRapor}
-          onOpenSummaryModal={handleOpenSummaryModal}
-          onPrintRapor={(student) => {
-            setSelectedSemesterStudent({
-              student,
-              tahunPelajaranId: activeYear?.id,
-              semesterId: activeSemester?.id,
-            });
-          }}
-          onPrintP5={(student) => setSelectedP5Student(student)}
-          onPrintRaporPkl={(student) => setSelectedRaporPklStudent(student)}
-          onPrintSertifikatPkl={(student) => setSelectedSertifikatPklStudent(student)}
-          onPrintBiodata={(sId) => {
-            const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
-            setSelectedBiodataStudent(s);
-          }}
-          onPrintLeger={() => printLeger(selectedKelas, activeYear?.id, activeSemester?.id, currentKelasObj?.nama_kelas)}
-          onExportLeger={handleExportLeger}
-          onBatchPrintRapor={handleBatchPrintRapor}
-          onBatchPrintBiodata={handleBatchPrintBiodata}
-          onBatchPrintRaporSumatif={handleBatchPrintRaporSumatif}
-          onBatchPrintP5={handleBatchPrintP5}
-          onBatchPrintBundelLengkap={handleBatchPrintBundelLengkap}
-          isBatchPrinting={isBatchPrinting}
-          onBatchPrintRaporPkl={handleBatchPrintRaporPkl}
-          isBatchPklPrinting={isBatchPklPrinting}
-          onBatchPrintSertifikatPkl={handleBatchPrintSertifikatPkl}
-          isBatchSertifikatPrinting={isBatchSertifikatPrinting}
-          hasLegerData={Boolean(leger?.data || filteredStudents.length > 0)}
-          showLogoKananSertifikat={showLogoKananSertifikat}
-          toggleShowLogoKananSertifikat={toggleShowLogoKananSertifikat}
-          onOpenTranskripModal={(s) => setSelectedTranskripStudent(s)}
-          getPdfSklUrl={(sId) => raporApi.getPdfSklUrl(sId)}
-          getPdfUkkUrl={(sId) => raporApi.getPdfUkkUrl(sId)}
-        />
-      )}
+      {/* Main View: Academic Document Orchestrator Table */}
+      <AcademicOrchestratorTable
+        students={paginatedStudents}
+        startIndex={startIndex}
+        isLoading={isLoadingLeger}
+        isJenjangSmk={isJenjangSmk}
+        sertifikatPklOnly={sertifikatPklOnly}
+        pdfLoading={pdfLoading}
+        modeCetakRapor={modeCetakRapor}
+        onPrintBiodata={(sId) => {
+          const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
+          setSelectedBiodataStudent(s);
+        }}
+        onPrintRaporSemester={(sId, tpId, semId) => {
+          const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
+          setSelectedSemesterStudent({
+            student: s,
+            tahunPelajaranId: tpId || activeYear?.id,
+            semesterId: semId || activeSemester?.id,
+          });
+        }}
+        onPrintRaporSumatif={(sId, tpId, semId) => printRaporSumatif(sId, tpId, semId)}
+        onPrintP5={(sId) => {
+          const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
+          setSelectedP5Student(s);
+        }}
+        onPrintRaporPkl={(s) => setSelectedRaporPklStudent(s)}
+        onPrintSertifikatPkl={(s) => setSelectedSertifikatPklStudent(s)}
+        onPrintSertifikatUkk={(s) => {
+          setSelectedUkkStudent(s);
+          setIsUkkModalOpen(true);
+        }}
+        onPrintSkl={(sId) => printSkl(sId)}
+        onOpenTranskrip={(s) => setSelectedTranskripStudent(s)}
+        onOpenSummaryModal={(s) => handleOpenSummaryModal(s)}
+      />
 
       {/* Baris Kontrol Paginasi Standar (Default 25 item per hal) */}
       {filteredStudents.length > 0 && (
@@ -1212,6 +1169,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
             siswaId={selectedUkkStudent?.id || filteredStudents[0]?.id}
             namaSiswa={selectedUkkStudent?.nama_siswa || filteredStudents[0]?.nama_siswa}
             kelasNama={currentKelasObj?.nama_kelas || waliKelasNama}
+            studentsList={ukkStudentsList}
           />
         </Suspense>
       )}
@@ -1343,6 +1301,13 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           <PengaturanCetakSertifikatModal
             isOpen={isCertSettingsOpen}
             onClose={() => setIsCertSettingsOpen(false)}
+            currentSettings={sertifikatSettings}
+            onSave={(newSettings) => {
+              setSertifikatSettings(newSettings);
+              if (toggleShowLogoKananSertifikat && newSettings.showLogoKanan !== showLogoKananSertifikat) {
+                toggleShowLogoKananSertifikat();
+              }
+            }}
           />
         )}
       </Suspense>

@@ -13,7 +13,7 @@ import { toast } from 'react-hot-toast';
 import { getMapelCanonicalPriority, resolveCapaianKompetensi } from '@/utils/print/rapor/raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 import { Loader2, CalendarRange } from 'lucide-react';
-import type { LegerStudent, SemesterDocumentOption } from './LegerStudentTable';
+import type { LegerStudent, SemesterDocumentOption } from '../../../types/cetakRapor.types';
 import { RaporHeaderMetadata } from './RaporHeaderMetadata';
 
 /** Padding vertikal sel mapel CK1 — ikut menyusut bersama skala auto-fit (--ck1s). */

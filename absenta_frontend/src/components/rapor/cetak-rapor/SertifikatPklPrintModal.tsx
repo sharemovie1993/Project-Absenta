@@ -31,7 +31,7 @@ import { SertifikatCustomSheet } from '@/components/hubin/sertifikat-editor/Sert
 import { SertifikatTemplateEditorModal } from '@/components/hubin/sertifikat-editor/SertifikatTemplateEditorModal';
 import { createDefaultCustomLayout } from '@/components/hubin/sertifikat-editor/sertifikatLayoutSchema';
 import { Loader2, AlertCircle, SlidersHorizontal, LayoutTemplate } from 'lucide-react';
-import type { LegerStudent } from './LegerStudentTable';
+import type { LegerStudent } from '../../../types/cetakRapor.types';
 
 export interface SertifikatPklPrintModalProps {
   isOpen: boolean;

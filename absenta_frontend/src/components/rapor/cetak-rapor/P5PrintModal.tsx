@@ -13,7 +13,7 @@ import { generateP5RaporPdf, generateP5KelasBatchPdf } from '@/utils/print/rapor
 import { toast } from 'react-hot-toast';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
 import { Loader2 } from 'lucide-react';
-import type { LegerStudent } from './LegerStudentTable';
+import type { LegerStudent } from '../../../types/cetakRapor.types';
 
 export interface P5PrintModalProps {
   isOpen: boolean;
