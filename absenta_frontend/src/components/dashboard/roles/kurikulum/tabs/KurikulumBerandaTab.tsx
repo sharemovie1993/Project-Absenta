@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   Laptop,
+  Gavel,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -214,10 +215,17 @@ export const KurikulumBerandaTab: React.FC<KurikulumBerandaTabProps> = React.mem
       },
       {
         id: 'rapor',
-        label: 'Pleno Rapor',
+        label: 'Kelola Rapor',
         icon: Award,
         iconColorClass: 'text-rose-600 dark:text-rose-400',
         onClick: () => onTabSelect('rapor'),
+      },
+      {
+        id: 'pleno',
+        label: 'Sidang Pleno',
+        icon: Gavel,
+        iconColorClass: 'text-amber-600 dark:text-amber-400',
+        onClick: () => onTabSelect('pleno'),
       },
     ],
     [conflicts.length, overload.length, perangkatStats.pending, supBelum, onTabSelect]

@@ -16,6 +16,7 @@ import {
   Settings2,
   BarChart3,
   Leaf,
+  Gavel,
 } from 'lucide-react';
 import { Loader } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,11 @@ const EkologiMonitoringView = lazy(() =>
     default: m.EkologiMonitoringView,
   }))
 );
+const AcademicPlenoView = lazy(() =>
+  import('@/components/academic/pleno/AcademicPlenoView').then((m) => ({
+    default: m.AcademicPlenoView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -82,7 +88,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -327,6 +333,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         badgeColor: 'bg-blue-500 text-white',
       },
       {
+        id: 'pleno',
+        label: 'Sidang Pleno',
+        shortLabel: 'Pleno',
+        icon: Gavel,
+        badge: 'SIDANG',
+        badgeColor: 'bg-amber-600 text-white',
+      },
+      {
         id: 'aturan_absensi',
         label: 'Aturan',
         shortLabel: 'Aturan',
@@ -370,6 +384,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
       case 'sarpras': return 'Pengawasan Sarpras';
       case 'hubin': return 'Pengawasan Kemitraan';
       case 'tu': return 'Pengawasan Tata Usaha';
+      case 'pleno': return 'Sidang Pleno Kenaikan';
       case 'aturan_absensi': return 'Aturan Presensi';
       default: return 'Kepala Sekolah';
     }
@@ -640,6 +655,30 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
                 }
               >
                 <HolisticAnalyticsDualTab defaultScope="1M" />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: SIDANG PLENO KENAIKAN KELAS */}
+          {visitedTabs.has('pleno') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pleno'}
+              className={cn('w-full min-w-0', activeTab === 'pleno' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Sidang Pleno Kenaikan Kelas...</span>
+                  </div>
+                }
+              >
+                <AcademicPlenoView
+                  hideLayout={true}
+                  tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                  semesterId={academicFilter.values.semesterId || undefined}
+                />
               </Suspense>
             </div>
           )}

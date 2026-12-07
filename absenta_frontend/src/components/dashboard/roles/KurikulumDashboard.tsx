@@ -97,6 +97,9 @@ const DivisiStrukturOrganisasiView = React.lazy(() =>
 const EkologiMonitoringView = React.lazy(() =>
   import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({ default: m.EkologiMonitoringView }))
 );
+const AcademicPlenoView = React.lazy(() =>
+  import('@/components/academic/pleno/AcademicPlenoView').then((m) => ({ default: m.AcademicPlenoView }))
+);
 
 const TabFallback: React.FC<{ label?: string }> = ({ label = 'Memuat modul kurikulum...' }) => (
   <div className="py-20 flex flex-col items-center justify-center gap-3">
@@ -144,6 +147,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'sosialisasi',
     'cbt',
     'rapor',
+    'pleno',
     'ekologi',
     'titimangsa_rapor',
     'kalender',
@@ -483,6 +487,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'sosialisasi': return 'Rapat Sosialisasi Platform';
       case 'rekap': return 'Rekapitulasi KBM';
       case 'penilaian': return 'Buku Nilai & Rapor';
+      case 'rapor': return 'Rapor & Penilaian';
+      case 'pleno': return 'Sidang Pleno Kenaikan';
+      case 'ekologi': return 'Pantau Rapor Ekologi';
       case 'kalender': return 'Kalender Akademik';
       case 'kokurikuler': return 'Kokurikuler (P5)';
       case 'pengumuman': return 'Pengumuman';
@@ -934,6 +941,23 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Pengaturan Rapor..." />}>
                 <KurikulumRaporTab />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB 8A: SIDANG PLENO KENAIKAN KELAS */}
+          {visitedTabs.has('pleno') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'pleno'}
+              className={cn('w-full min-w-0', activeTab === 'pleno' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Sidang Pleno Kenaikan Kelas..." />}>
+                <AcademicPlenoView
+                  hideLayout={true}
+                  tahunPelajaranId={resolvedTahunPelajaranId}
+                  semesterId={resolvedSemesterId}
+                />
               </Suspense>
             </div>
           )}

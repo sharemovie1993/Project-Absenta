@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type ExecutivePillar = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'ekologi' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'aturan_absensi';
+export type ExecutivePillar = 'ringkasan' | 'analitik' | 'kbm' | 'kesiswaan' | 'ekologi' | 'bk' | 'sarpras' | 'hubin' | 'tu' | 'pleno' | 'aturan_absensi';
 
 interface ExecutivePillarState {
   currentPillar: ExecutivePillar;

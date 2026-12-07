@@ -39,7 +39,15 @@ const transitionFormSchema = z.object({
   })).optional()
 });
 
-export const AcademicTransitionPage: React.FC = React.memo(() => {
+export interface AcademicTransitionPageProps {
+  hideLayout?: boolean;
+  onBackToPleno?: () => void;
+}
+
+export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = React.memo(({
+  hideLayout = false,
+  onBackToPleno,
+}) => {
   const { user } = useAuthStore();
   const { isTeacher } = useCapabilities();
   const queryClient = useQueryClient();
@@ -190,8 +198,12 @@ export const AcademicTransitionPage: React.FC = React.memo(() => {
       queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
 
       redirectTimerRef.current = setTimeout(() => {
-        navigate('/academic/tahun-pelajaran');
-      }, 1000);
+        if (onBackToPleno) {
+          onBackToPleno();
+        } else {
+          navigate('/academic/tahun-pelajaran');
+        }
+      }, 1500);
     },
     onError: (err: unknown) => {
       const msg = err instanceof Error ? err.message : 'Gagal eksekusi transisi';
@@ -323,30 +335,28 @@ export const AcademicTransitionPage: React.FC = React.memo(() => {
     }
   ], [selectedTahunLamaObj, selectedTahunBaruObj, mappingKelas.length]);
 
-  return (
-    <InfraErrorBoundary>
-      <AcademicPageLayout
-        title="Kenaikan Kelas &amp; Rollover Akademik"
-        description="Proses kenaikan kelas dan kelulusan siswa massal. Digunakan sekali setahun di akhir Semester Genap sebelum tahun ajaran baru."
-        breadcrumbs={[
-          { label: 'Akademik', path: '/academic' },
-          { label: 'Kenaikan Kelas' }
-        ]}
-        stats={academicStats}
-        instruction={{
-          title: "Panduan Kenaikan Kelas",
-          description: "Proses ini memindahkan data siswa ke periode akademik baru secara massal.",
-          items: [
-            { text: "Langkah 1: Pastikan Tahun Pelajaran baru sudah dibuat di menu Setup." },
-            { text: "Langkah 2: Tentukan cakupan tingkat yang akan diproses." },
-            { text: "Langkah 3: Hubungkan setiap kelas lama ke kelas tujuan yang sesuai." },
-            { text: "Langkah 4: Anda dapat membatalkan kenaikan siswa tertentu di tahap Peninjauan." },
-            { text: "Langkah 5: Proses ini tidak dapat dibatalkan (Irreversible) setelah dieksekusi." }
-          ]
-        }}
-        hardeningModuleKey="academictransitionpage"
-      >
-        <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
+  const wizardContent = (
+    <>
+      {hideLayout && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          {academicStats.map((stat) => (
+            <div
+              key={stat.title}
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-xs flex items-center justify-between"
+            >
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{stat.title}</p>
+                <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{stat.value}</p>
+                <p className="text-[11px] text-slate-500">{stat.subtitle}</p>
+              </div>
+              <span className={`p-2 rounded-lg text-white bg-gradient-to-br ${stat.gradient}`}>
+                {stat.icon}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
           <div className="space-y-8 w-full min-w-0 max-w-full">
             {/* Wizard Steps Header */}
             <div className="flex justify-between items-center w-full min-w-0 max-w-full">
@@ -405,7 +415,7 @@ export const AcademicTransitionPage: React.FC = React.memo(() => {
                           type="button"
                           variant="toolbarOutline"
                           size="toolbar"
-                          onClick={() => navigate('/academic/pleno')}
+                          onClick={() => (onBackToPleno ? onBackToPleno() : navigate('/academic/pleno'))}
                           className="shrink-0 text-xs font-bold text-indigo-700 bg-white border-indigo-200 hover:bg-indigo-50"
                         >
                           <Eye size={12} className="mr-1.5" /> Buka Sidang Pleno
@@ -500,7 +510,9 @@ export const AcademicTransitionPage: React.FC = React.memo(() => {
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">Transisi Selesai!</h3>
                   <p className="text-xs text-slate-400 max-w-md mx-auto">
-                    Siswa dan rombel berhasil dialihkan ke tahun ajaran baru. Mengalihkan ke halaman Tahun Pelajaran...
+                    {onBackToPleno
+                      ? 'Siswa dan rombel berhasil dialihkan ke tahun ajaran baru. Kembali ke Sidang Pleno...'
+                      : 'Siswa dan rombel berhasil dialihkan ke tahun ajaran baru. Mengalihkan ke halaman Tahun Pelajaran...'}
                   </p>
                 </div>
               )}
@@ -526,6 +538,41 @@ export const AcademicTransitionPage: React.FC = React.memo(() => {
             </Suspense>
           )}
         </Modal>
+    </>
+  );
+
+  if (hideLayout) {
+    return (
+      <InfraErrorBoundary>
+        <div className="w-full min-w-0">{wizardContent}</div>
+      </InfraErrorBoundary>
+    );
+  }
+
+  return (
+    <InfraErrorBoundary>
+      <AcademicPageLayout
+        title="Kenaikan Kelas &amp; Rollover Akademik"
+        description="Proses kenaikan kelas dan kelulusan siswa massal. Digunakan sekali setahun di akhir Semester Genap sebelum tahun ajaran baru."
+        breadcrumbs={[
+          { label: 'Akademik', path: '/academic' },
+          { label: 'Kenaikan Kelas' }
+        ]}
+        stats={academicStats}
+        instruction={{
+          title: "Panduan Kenaikan Kelas",
+          description: "Proses ini memindahkan data siswa ke periode akademik baru secara massal.",
+          items: [
+            { text: "Langkah 1: Pastikan Tahun Pelajaran baru sudah dibuat di menu Setup." },
+            { text: "Langkah 2: Tentukan cakupan tingkat yang akan diproses." },
+            { text: "Langkah 3: Hubungkan setiap kelas lama ke kelas tujuan yang sesuai." },
+            { text: "Langkah 4: Anda dapat membatalkan kenaikan siswa tertentu di tahap Peninjauan." },
+            { text: "Langkah 5: Proses ini tidak dapat dibatalkan (Irreversible) setelah dieksekusi." }
+          ]
+        }}
+        hardeningModuleKey="academictransitionpage"
+      >
+        {wizardContent}
       </AcademicPageLayout>
     </InfraErrorBoundary>
   );
