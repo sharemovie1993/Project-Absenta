@@ -66,11 +66,54 @@ export interface TeacherInputProgressLeaderboardWidgetProps {
 
 const MODE_LABELS: Record<LeaderboardMode, string> = {
   combined: 'Gabungan',
-  nilai: 'Nilai',
-  backfill: 'Backfill',
+  nilai: 'Input Nilai',
+  backfill: 'Input Backfill',
 };
 
 const isBackfillTuntas = (pct: number) => pct >= 90;
+
+function sortEntriesByMode(
+  entries: LeaderboardProgressEntry[],
+  targetMode: LeaderboardMode
+): LeaderboardProgressEntry[] {
+  const filtered = entries.filter((e) => {
+    if (targetMode === 'nilai') return e.has_nilai;
+    if (targetMode === 'backfill') return e.has_backfill;
+    return e.has_nilai || e.has_backfill;
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (targetMode === 'nilai') {
+      if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
+      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
+        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
+      }
+      if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
+        return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
+      }
+      return a.nama_guru.localeCompare(b.nama_guru, 'id');
+    }
+
+    if (targetMode === 'backfill') {
+      if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
+      if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
+      const timeA = a.backfill_last_filled_at
+        ? new Date(a.backfill_last_filled_at).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const timeB = b.backfill_last_filled_at
+        ? new Date(b.backfill_last_filled_at).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      if (timeA !== timeB) return timeA - timeB;
+      return a.nama_guru.localeCompare(b.nama_guru, 'id');
+    }
+
+    if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
+    const workB = b.nilai_tuntas_rombel + b.backfill_filled;
+    const workA = a.nilai_tuntas_rombel + a.backfill_filled;
+    if (workB !== workA) return workB - workA;
+    return a.nama_guru.localeCompare(b.nama_guru, 'id');
+  });
+}
 
 export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgressLeaderboardWidgetProps> = React.memo(({
   currentGuruId,
@@ -81,7 +124,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
   onSwitchToKbm,
   className,
 }) => {
-  const [mode, setMode] = useState<LeaderboardMode>('combined');
+  const [modalMode, setModalMode] = useState<LeaderboardMode>('nilai');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<ModalStatusFilter>('all');
@@ -194,45 +237,20 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     return (entry.has_nilai || entry.has_backfill) && nilaiOk && backfillOk;
   };
 
-  const rankedList = useMemo(() => {
-    const filtered = mergedEntries.filter((e) => {
-      if (mode === 'nilai') return e.has_nilai;
-      if (mode === 'backfill') return e.has_backfill;
-      return e.has_nilai || e.has_backfill;
-    });
+  const nilaiRankedList = useMemo(
+    () => sortEntriesByMode(mergedEntries, 'nilai'),
+    [mergedEntries]
+  );
 
-    return filtered.sort((a, b) => {
-      if (mode === 'nilai') {
-        if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
-        if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
-          return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
-        }
-        if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
-          return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
-        }
-        return a.nama_guru.localeCompare(b.nama_guru);
-      }
+  const backfillRankedList = useMemo(
+    () => sortEntriesByMode(mergedEntries, 'backfill'),
+    [mergedEntries]
+  );
 
-      if (mode === 'backfill') {
-        if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
-        if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
-        const timeA = a.backfill_last_filled_at
-          ? new Date(a.backfill_last_filled_at).getTime()
-          : Number.MAX_SAFE_INTEGER;
-        const timeB = b.backfill_last_filled_at
-          ? new Date(b.backfill_last_filled_at).getTime()
-          : Number.MAX_SAFE_INTEGER;
-        if (timeA !== timeB) return timeA - timeB;
-        return a.nama_guru.localeCompare(b.nama_guru);
-      }
-
-      if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
-      const workB = b.nilai_tuntas_rombel + b.backfill_filled;
-      const workA = a.nilai_tuntas_rombel + a.backfill_filled;
-      if (workB !== workA) return workB - workA;
-      return a.nama_guru.localeCompare(b.nama_guru);
-    });
-  }, [mergedEntries, mode]);
+  const modalRankedList = useMemo(
+    () => sortEntriesByMode(mergedEntries, modalMode),
+    [mergedEntries, modalMode]
+  );
 
   const isMe = (entry: LeaderboardProgressEntry) => {
     if (currentGuruId && entry.guru_id === currentGuruId) return true;
@@ -245,43 +263,44 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     return false;
   };
 
-  const myIndex = rankedList.findIndex(isMe);
-  const myEntry = myIndex >= 0 ? rankedList[myIndex] : null;
-  const myRank = myIndex >= 0 ? myIndex + 1 : null;
+  const openModalForMode = (targetMode: LeaderboardMode) => {
+    setModalMode(targetMode);
+    setStatusFilter('all');
+    setSearchQuery('');
+    setIsModalOpen(true);
+  };
 
-  const completeCount = useMemo(
-    () => rankedList.filter((e) => isEntryComplete(e, mode)).length,
-    [rankedList, mode]
+  const modalCompleteCount = useMemo(
+    () => modalRankedList.filter((e) => isEntryComplete(e, modalMode)).length,
+    [modalRankedList, modalMode]
   );
 
-  const schoolAvgPct = useMemo(() => {
-    if (rankedList.length === 0) return 0;
-    const sum = rankedList.reduce((acc, e) => acc + getActivePct(e, mode), 0);
-    return Number((sum / rankedList.length).toFixed(1));
-  }, [rankedList, mode]);
-
-  const topFive = rankedList.slice(0, 5);
+  const modalAvgPct = useMemo(() => {
+    if (modalRankedList.length === 0) return 0;
+    const sum = modalRankedList.reduce((acc, e) => acc + getActivePct(e, modalMode), 0);
+    return Number((sum / modalRankedList.length).toFixed(1));
+  }, [modalRankedList, modalMode]);
 
   const modalFilteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return rankedList
+    return modalRankedList
       .map((entry, idx) => ({ entry, rank: idx + 1 }))
       .filter(({ entry }) => {
         if (q && !entry.nama_guru.toLowerCase().includes(q)) return false;
-        const pct = getActivePct(entry, mode);
-        const done = isEntryComplete(entry, mode);
+        const pct = getActivePct(entry, modalMode);
+        const done = isEntryComplete(entry, modalMode);
         if (statusFilter === 'complete') return done;
         if (statusFilter === 'partial') return !done && pct > 0;
         if (statusFilter === 'empty') return pct <= 0;
         return true;
       });
-  }, [rankedList, searchQuery, statusFilter, mode]);
+  }, [modalRankedList, searchQuery, statusFilter, modalMode]);
 
-  const getMetricSubtext = (entry: LeaderboardProgressEntry) => {
-    if (mode === 'nilai') {
+  const getMetricSubtext = (entry: LeaderboardProgressEntry, targetMode: LeaderboardMode) => {
+    if (targetMode === 'nilai') {
       return `${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} rombel • ${entry.nilai_siswa_terisi}/${entry.nilai_total_siswa} siswa`;
     }
-    if (mode === 'backfill') {
+    if (targetMode === 'backfill') {
       return `${entry.backfill_filled}/${entry.backfill_expected} sesi KBM`;
     }
     const parts: string[] = [];
@@ -304,9 +323,9 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     return `#${rank}`;
   };
 
-  const getStatusLabel = (entry: LeaderboardProgressEntry) => {
-    const pct = getActivePct(entry, mode);
-    if (isEntryComplete(entry, mode)) {
+  const getStatusLabel = (entry: LeaderboardProgressEntry, targetMode: LeaderboardMode) => {
+    const pct = getActivePct(entry, targetMode);
+    if (isEntryComplete(entry, targetMode)) {
       return {
         text: 'Tuntas',
         cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
@@ -330,160 +349,160 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     };
   };
 
-  return (
-    <div
-      className={cn(
-        'rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs p-3.5 sm:p-4 space-y-3',
-        className
-      )}
-    >
-      {/* 1-Row Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Trophy size={14} />
+  const renderCategoryBlock = ({
+    blockMode,
+    title,
+    icon: BlockIcon,
+    accent,
+    list,
+    onNavigateAction,
+    actionLabel,
+  }: {
+    blockMode: 'nilai' | 'backfill';
+    title: string;
+    icon: React.FC<{ size?: number; className?: string }>;
+    accent: 'indigo' | 'emerald';
+    list: LeaderboardProgressEntry[];
+    onNavigateAction?: () => void;
+    actionLabel: string;
+  }) => {
+    const blockCompleteCount = list.filter((e) => isEntryComplete(e, blockMode)).length;
+    const blockAvgPct =
+      list.length > 0
+        ? Number((list.reduce((acc, e) => acc + getActivePct(e, blockMode), 0) / list.length).toFixed(1))
+        : 0;
+    const blockMyIdx = list.findIndex(isMe);
+    const blockMyEntry = blockMyIdx >= 0 ? list[blockMyIdx] : null;
+    const blockMyRank = blockMyIdx >= 0 ? blockMyIdx + 1 : null;
+    const blockTopFive = list.slice(0, 5);
+
+    const isEmerald = accent === 'emerald';
+    const iconBoxCls = isEmerald
+      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400'
+      : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400';
+    const linkCls = isEmerald
+      ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700'
+      : 'text-indigo-600 dark:text-indigo-400 hover:text-indigo-700';
+    const stripCls = isEmerald
+      ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/60 dark:border-emerald-800/50'
+      : 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200/60 dark:border-indigo-800/50';
+    const rankPillCls = isEmerald ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white';
+    const myPctCls = isEmerald
+      ? 'text-emerald-700 dark:text-emerald-300'
+      : 'text-indigo-700 dark:text-indigo-300';
+    const ctaBtnCls = isEmerald
+      ? 'h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold gap-1 cursor-pointer'
+      : 'h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold gap-1 cursor-pointer';
+
+    return (
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs p-3.5 sm:p-4 space-y-3 flex flex-col">
+        {/* Header Blok */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className={cn('w-7 h-7 rounded-lg flex items-center justify-center shrink-0', iconBoxCls)}>
+              <BlockIcon size={14} />
+            </div>
+            <div className="min-w-0">
+              <h4 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-[13px] truncate">
+                {title}
+              </h4>
+              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                {blockCompleteCount}/{list.length} tuntas &bull; Rata-rata {blockAvgPct}%
+              </p>
+            </div>
           </div>
-          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
-            Klasemen Pendidik
-          </h3>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 shrink-0 cursor-pointer"
-        >
-          <span>Semua ({rankedList.length})</span>
-          <ChevronRight size={14} />
-        </button>
-      </div>
-
-      {/* Single Compact Mode Strip */}
-      <div className="inline-flex items-center gap-0.5 overflow-x-auto max-w-full p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
-        {(['combined', 'nilai', 'backfill'] as LeaderboardMode[]).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setMode(m)}
-            className={cn(
-              'px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0',
-              mode === m
-                ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-            )}
-          >
-            {m === 'combined' && <Layers size={11} />}
-            {m === 'nilai' && <GraduationCap size={11} />}
-            {m === 'backfill' && <CalendarCheck2 size={11} />}
-            <span>{MODE_LABELS[m]}</span>
-          </button>
-        ))}
-        {onSwitchToKbm && (
           <button
             type="button"
-            onClick={onSwitchToKbm}
-            className="px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+            onClick={() => openModalForMode(blockMode)}
+            className={cn('inline-flex items-center gap-0.5 text-xs font-semibold shrink-0 cursor-pointer', linkCls)}
           >
-            <Trophy size={11} />
-            <span>Poin KBM</span>
+            <span>Semua ({list.length})</span>
+            <ChevronRight size={14} />
           </button>
-        )}
-      </div>
+        </div>
 
-      {isLoading ? (
-        <div className="space-y-2 animate-pulse">
-          <div className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800" />
-          <div className="h-44 rounded-xl bg-slate-100 dark:bg-slate-800" />
-        </div>
-      ) : rankedList.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700/80 py-6 px-4 text-center space-y-1">
-          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-            Belum ada data klasemen {MODE_LABELS[mode].toLowerCase()} saat ini
-          </p>
-          <p className="text-[11px] text-slate-400">
-            Silakan pilih kategori lain atau periksa kembali jadwal KBM aktif semester ini.
-          </p>
-        </div>
-      ) : (
-        <>
-          {/* Slim 1-Row Personal Rank Strip */}
-          {myEntry && myRank && (
-            <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/50 px-3 py-2 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">
-                  #{myRank}
-                </span>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
-                    Posisi Saya
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {getMetricSubtext(myEntry)}
+        {isLoading ? (
+          <div className="space-y-2 animate-pulse">
+            <div className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800" />
+            <div className="h-40 rounded-xl bg-slate-100 dark:bg-slate-800" />
+          </div>
+        ) : list.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700/80 py-6 px-4 text-center space-y-1 flex-1 flex flex-col items-center justify-center">
+            <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+              Belum ada data {title.toLowerCase()} saat ini
+            </p>
+            <p className="text-[11px] text-slate-400">
+              Pastikan jadwal KBM semester aktif sudah tersedia.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Personal Rank Strip */}
+            {blockMyEntry && blockMyRank && (
+              <div className={cn('rounded-xl border px-3 py-2 flex items-center justify-between gap-2', stripCls)}>
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className={cn('px-2 py-0.5 rounded-lg text-xs font-bold shrink-0', rankPillCls)}>
+                    #{blockMyRank}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                      Posisi Saya
+                    </div>
+                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                      {getMetricSubtext(blockMyEntry, blockMode)}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-sm font-extrabold font-mono text-indigo-700 dark:text-indigo-300 tabular-nums">
-                  {getActivePct(myEntry, mode)}%
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={cn('text-sm font-extrabold font-mono tabular-nums', myPctCls)}>
+                    {getActivePct(blockMyEntry, blockMode)}%
+                  </span>
 
-                {(isEntryComplete(myEntry, mode) || !hideQuickCtas) && (
-                  <div className="flex items-center gap-1.5">
-                    {isEntryComplete(myEntry, mode) ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
-                        <CheckCircle2 size={12} />
-                        <span>Tuntas</span>
-                      </span>
-                    ) : (
-                      <>
-                        {mode !== 'backfill' && myEntry.has_nilai && myEntry.nilai_pct < 100 && onNavigateInputNilai && (
+                  {(isEntryComplete(blockMyEntry, blockMode) || !hideQuickCtas) && (
+                    <div className="flex items-center gap-1.5">
+                      {isEntryComplete(blockMyEntry, blockMode) ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                          <CheckCircle2 size={12} />
+                          <span>Tuntas</span>
+                        </span>
+                      ) : (
+                        onNavigateAction && (
                           <Button
                             type="button"
                             size="sm"
-                            onClick={onNavigateInputNilai}
-                            className="h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold gap-1 cursor-pointer"
+                            onClick={onNavigateAction}
+                            className={ctaBtnCls}
                           >
-                            <span>Input Nilai</span>
+                            <span>{actionLabel}</span>
                             <ArrowRight size={11} />
                           </Button>
-                        )}
-                        {mode !== 'nilai' && myEntry.has_backfill && !isBackfillTuntas(myEntry.backfill_pct) && onNavigateBackfill && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={onNavigateBackfill}
-                            className="h-7 px-2.5 rounded-lg border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-[11px] font-bold gap-1 cursor-pointer"
-                          >
-                            <span>Backfill</span>
-                            <ArrowRight size={11} />
-                          </Button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Unified Clean 5-Row Ranking List */}
-          {topFive.length > 0 && (
+            {/* Top 5 Rows */}
             <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
-              {topFive.map((entry, idx) => {
+              {blockTopFive.map((entry, idx) => {
                 const rank = idx + 1;
                 const me = isMe(entry);
-                const pct = getActivePct(entry, mode);
-                const done = isEntryComplete(entry, mode);
+                const pct = getActivePct(entry, blockMode);
+                const done = isEntryComplete(entry, blockMode);
                 return (
                   <div
-                    key={entry.guru_id}
-                    onClick={() => setIsModalOpen(true)}
+                    key={`${blockMode}-${entry.guru_id}`}
+                    onClick={() => openModalForMode(blockMode)}
                     className={cn(
                       'px-3 py-2 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
                       me
-                        ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                        ? isEmerald
+                          ? 'bg-emerald-50/50 dark:bg-emerald-950/30'
+                          : 'bg-indigo-50/50 dark:bg-indigo-950/30'
                         : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     )}
                   >
@@ -495,10 +514,14 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                           {entry.nama_guru}{' '}
-                          {me && <span className="text-indigo-600 dark:text-indigo-400 font-bold">(Saya)</span>}
+                          {me && (
+                            <span className={cn('font-bold', isEmerald ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400')}>
+                              (Saya)
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10px] text-slate-400 truncate">
-                          {getMetricSubtext(entry)}
+                          {getMetricSubtext(entry, blockMode)}
                         </div>
                       </div>
                     </div>
@@ -506,7 +529,11 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                     <span
                       className={cn(
                         'text-xs font-bold font-mono tabular-nums shrink-0',
-                        done ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'
+                        done
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : isEmerald
+                          ? 'text-teal-600 dark:text-teal-400'
+                          : 'text-indigo-600 dark:text-indigo-400'
                       )}
                     >
                       {pct}%
@@ -515,9 +542,75 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                 );
               })}
             </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className={cn('space-y-3', className)}>
+      {/* Header Utama Klasemen Pendidik */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Trophy size={14} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+              Klasemen Pendidik
+            </h3>
+            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+              2 Blok Kategori: Input Nilai &amp; Input Backfill KBM
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => openModalForMode('combined')}
+            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer flex items-center gap-1"
+          >
+            <Layers size={11} />
+            <span>Gabungan ({mergedEntries.length})</span>
+          </button>
+
+          {onSwitchToKbm && (
+            <button
+              type="button"
+              onClick={onSwitchToKbm}
+              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200/80 dark:border-amber-800/60 text-[11px] font-bold text-amber-700 dark:text-amber-300 transition-colors cursor-pointer flex items-center gap-1"
+            >
+              <Trophy size={11} />
+              <span>Poin KBM</span>
+            </button>
           )}
-        </>
-      )}
+        </div>
+      </div>
+
+      {/* Grid 2 Blok Kategori Berdampingan */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        {renderCategoryBlock({
+          blockMode: 'nilai',
+          title: 'Blok 1 • Input Nilai',
+          icon: GraduationCap,
+          accent: 'indigo',
+          list: nilaiRankedList,
+          onNavigateAction: onNavigateInputNilai,
+          actionLabel: 'Input Nilai',
+        })}
+
+        {renderCategoryBlock({
+          blockMode: 'backfill',
+          title: 'Blok 2 • Input Backfill KBM',
+          icon: CalendarCheck2,
+          accent: 'emerald',
+          list: backfillRankedList,
+          onNavigateAction: onNavigateBackfill,
+          actionLabel: 'Backfill',
+        })}
+      </div>
 
       {/* Full Leaderboard Modal */}
       {isModalOpen && (
@@ -538,23 +631,23 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                   </div>
                   <div>
                     <h2 className="text-base font-black text-slate-900 dark:text-white">
-                      Klasemen Ketuntasan Guru ({MODE_LABELS[mode]})
+                      Klasemen Ketuntasan Guru ({MODE_LABELS[modalMode]})
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {completeCount} dari {rankedList.length} guru tuntas • Rata-rata sekolah {schoolAvgPct}%
+                      {modalCompleteCount} dari {modalRankedList.length} guru tuntas &bull; Rata-rata sekolah {modalAvgPct}%
                     </p>
                   </div>
                 </div>
 
                 <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-[11px] font-bold self-start sm:self-auto">
-                  {(['combined', 'nilai', 'backfill'] as LeaderboardMode[]).map((m) => (
+                  {(['nilai', 'backfill', 'combined'] as LeaderboardMode[]).map((m) => (
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setMode(m)}
+                      onClick={() => setModalMode(m)}
                       className={cn(
                         'px-2.5 py-1 rounded-lg transition-all cursor-pointer',
-                        mode === m
+                        modalMode === m
                           ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs'
                           : 'text-slate-600 dark:text-slate-400'
                       )}
@@ -611,9 +704,9 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
               ) : (
                 modalFilteredList.map(({ entry, rank }) => {
                   const me = isMe(entry);
-                  const pct = getActivePct(entry, mode);
-                  const done = isEntryComplete(entry, mode);
-                  const statusInfo = getStatusLabel(entry);
+                  const pct = getActivePct(entry, modalMode);
+                  const done = isEntryComplete(entry, modalMode);
+                  const statusInfo = getStatusLabel(entry, modalMode);
 
                   return (
                     <div

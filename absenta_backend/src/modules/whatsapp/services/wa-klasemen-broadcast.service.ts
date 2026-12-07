@@ -10,7 +10,8 @@ import { NilaiMonitoringService } from '@/modules/rapor/services/sub/nilai-monit
 import { KbmManualBackfillService } from '@/modules/attendance/staging/services/kbm-manual-backfill.service';
 import { WhatsappService } from './whatsapp.service';
 
-export type KlasemenBroadcastMode = 'combined' | 'nilai' | 'backfill';
+export type KlasemenSingleMode = 'combined' | 'nilai' | 'backfill';
+export type KlasemenBroadcastMode = 'split' | KlasemenSingleMode;
 
 export interface KlasemenBroadcastConfig {
   isEnabled: boolean;
@@ -44,21 +45,32 @@ export interface KlasemenRankingEntry {
   rank: number;
 }
 
+export interface KlasemenRankSnapshotRow {
+  guru_id: string;
+  nama_guru: string;
+  rank: number;
+  pct: number;
+  nilai_pct: number;
+  backfill_pct: number;
+  is_complete: boolean;
+}
+
 export interface KlasemenBroadcastSnapshot {
   sentAt: string;
   sentDateLocal: string;
   sentSlot: string;
   mode: KlasemenBroadcastMode;
   signature: string;
-  rankings: Array<{
-    guru_id: string;
-    nama_guru: string;
-    rank: number;
-    pct: number;
-    nilai_pct: number;
-    backfill_pct: number;
-    is_complete: boolean;
-  }>;
+  rankings: KlasemenRankSnapshotRow[];
+  nilaiRankings?: KlasemenRankSnapshotRow[];
+  backfillRankings?: KlasemenRankSnapshotRow[];
+}
+
+export interface KlasemenBlockData {
+  rankedList: KlasemenRankingEntry[];
+  topList: KlasemenRankingEntry[];
+  totalCandidates: number;
+  completeCount: number;
 }
 
 export interface KlasemenComputedData {
@@ -66,11 +78,15 @@ export interface KlasemenComputedData {
   topList: KlasemenRankingEntry[];
   totalCandidates: number;
   completeCount: number;
+  nilaiBlock?: KlasemenBlockData;
+  backfillBlock?: KlasemenBlockData;
   excludedKelasCount: number;
   excludedPeriodNames: string[];
   tahunPelajaran: string;
   semester: string;
 }
+
+type MergedTeacherAcc = Omit<KlasemenRankingEntry, 'active_pct' | 'is_complete' | 'rank'>;
 
 const CONFIG_KEY = 'klasemen_wa_broadcast';
 const SNAPSHOT_KEY = 'klasemen_wa_broadcast_snapshot';
@@ -86,6 +102,7 @@ const DAY_INDEX_TO_HARI: Hari[] = [
 ];
 
 const MODE_LABELS: Record<KlasemenBroadcastMode, string> = {
+  split: '2 Blok (Input Nilai & Backfill KBM)',
   combined: 'Gabungan (Nilai & Backfill)',
   nilai: 'Progres Input Nilai',
   backfill: 'Progres Backfill KBM',
@@ -95,8 +112,10 @@ const whatsappService = new WhatsappService();
 
 function normalizeMode(raw?: string | null): KlasemenBroadcastMode {
   const val = String(raw || '').trim().toLowerCase();
-  if (val === 'nilai' || val === 'backfill') return val;
-  return 'combined';
+  if (val === 'split' || val === 'combined' || val === 'nilai' || val === 'backfill') {
+    return val;
+  }
+  return 'split';
 }
 
 function clampTopCount(raw?: number | string | null): number {
@@ -130,7 +149,7 @@ function defaultConfig(): KlasemenBroadcastConfig {
     isEnabled: false,
     groupJid: '',
     groupSubject: '',
-    mode: 'combined',
+    mode: 'split',
     topCount: 10,
     scheduleTimes: ['12:00', '16:00'],
     onlyIfChanged: true,
@@ -173,15 +192,225 @@ function formatReadableTime(timezone: string, tzLabel: string): string {
   }
 }
 
-function buildLeaderboardSignature(
-  mode: KlasemenBroadcastMode,
-  topList: KlasemenRankingEntry[],
-  completeCount: number
-): string {
+function toSnapshotRows(entries: KlasemenRankingEntry[]): KlasemenRankSnapshotRow[] {
+  return entries.map((e) => ({
+    guru_id: e.guru_id,
+    nama_guru: e.nama_guru,
+    rank: e.rank,
+    pct: e.active_pct,
+    nilai_pct: e.nilai_pct,
+    backfill_pct: e.backfill_pct,
+    is_complete: e.is_complete,
+  }));
+}
+
+function hashTopList(topList: KlasemenRankingEntry[], completeCount: number): string {
   const rowsSig = topList
     .map((e) => `${e.rank}:${e.guru_id}:${e.active_pct}:${e.is_complete ? 1 : 0}`)
     .join('|');
-  return `${mode}::${completeCount}::${rowsSig}`;
+  return `${completeCount}::${rowsSig}`;
+}
+
+function buildLeaderboardSignature(
+  mode: KlasemenBroadcastMode,
+  data: KlasemenComputedData
+): string {
+  if (mode === 'split' && data.nilaiBlock && data.backfillBlock) {
+    return (
+      `split::N[${hashTopList(data.nilaiBlock.topList, data.nilaiBlock.completeCount)}]` +
+      `::B[${hashTopList(data.backfillBlock.topList, data.backfillBlock.completeCount)}]`
+    );
+  }
+  return `${mode}::${hashTopList(data.topList, data.completeCount)}`;
+}
+
+function rankEntriesBySingleMode(
+  entries: MergedTeacherAcc[],
+  singleMode: KlasemenSingleMode,
+  topCount: number
+): KlasemenBlockData {
+  const filtered = entries.filter((e) => {
+    if (singleMode === 'nilai') return e.has_nilai;
+    if (singleMode === 'backfill') return e.has_backfill;
+    return e.has_nilai || e.has_backfill;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (singleMode === 'nilai') {
+      if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
+      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
+        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
+      }
+      if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
+        return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
+      }
+      return a.nama_guru.localeCompare(b.nama_guru, 'id');
+    }
+
+    if (singleMode === 'backfill') {
+      if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
+      if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
+      const timeA = a.backfill_last_filled_at
+        ? new Date(a.backfill_last_filled_at).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      const timeB = b.backfill_last_filled_at
+        ? new Date(b.backfill_last_filled_at).getTime()
+        : Number.MAX_SAFE_INTEGER;
+      if (timeA !== timeB) return timeA - timeB;
+      return a.nama_guru.localeCompare(b.nama_guru, 'id');
+    }
+
+    if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
+    const workB = b.nilai_tuntas_rombel + b.backfill_filled;
+    const workA = a.nilai_tuntas_rombel + a.backfill_filled;
+    if (workB !== workA) return workB - workA;
+    return a.nama_guru.localeCompare(b.nama_guru, 'id');
+  });
+
+  const rankedList: KlasemenRankingEntry[] = sorted.map((e, idx) => {
+    const active_pct =
+      singleMode === 'nilai'
+        ? e.nilai_pct
+        : singleMode === 'backfill'
+        ? e.backfill_pct
+        : e.combined_pct;
+    const is_complete =
+      singleMode === 'nilai'
+        ? e.has_nilai && e.nilai_pct >= 100
+        : singleMode === 'backfill'
+        ? e.has_backfill && e.backfill_pct >= 90
+        : (e.has_nilai || e.has_backfill) &&
+          (!e.has_nilai || e.nilai_pct >= 100) &&
+          (!e.has_backfill || e.backfill_pct >= 90);
+
+    return {
+      ...e,
+      active_pct,
+      is_complete,
+      rank: idx + 1,
+    };
+  });
+
+  return {
+    rankedList,
+    topList: rankedList.slice(0, topCount),
+    totalCandidates: rankedList.length,
+    completeCount: rankedList.filter((e) => e.is_complete).length,
+  };
+}
+
+function appendBlockSection(
+  lines: string[],
+  options: {
+    blockTitle: string;
+    blockMode: KlasemenSingleMode;
+    block: KlasemenBlockData;
+    topCount: number;
+    prevRows?: KlasemenRankSnapshotRow[];
+  }
+) {
+  const { blockTitle, blockMode, block, topCount, prevRows } = options;
+  const prevRankMap = new Map<string, { rank: number; is_complete: boolean }>();
+  const hasPrev = Boolean(prevRows && prevRows.length > 0);
+  if (prevRows) {
+    for (const r of prevRows) {
+      prevRankMap.set(r.guru_id, { rank: r.rank, is_complete: r.is_complete });
+    }
+  }
+
+  const prevLeader = hasPrev ? prevRows?.find((r) => r.rank === 1) : undefined;
+  const currentLeader = block.topList[0];
+  const isNewLeader = Boolean(
+    hasPrev && currentLeader && prevLeader && currentLeader.guru_id !== prevLeader.guru_id
+  );
+  const newlyEntered = hasPrev
+    ? block.topList.filter((e) => {
+        const prev = prevRankMap.get(e.guru_id);
+        return !prev || prev.rank > topCount;
+      })
+    : [];
+  const newlyCompleted = hasPrev
+    ? block.topList.filter((e) => {
+        if (!e.is_complete) return false;
+        const prev = prevRankMap.get(e.guru_id);
+        return !prev || !prev.is_complete;
+      })
+    : [];
+
+  lines.push('');
+  lines.push(blockTitle);
+
+  if (block.topList.length === 0) {
+    lines.push('_Belum ada data klasemen aktif untuk kategori ini._');
+    return;
+  }
+
+  if (isNewLeader && currentLeader) {
+    lines.push(
+      `👑 *Pemuncak Baru:* Selamat *${currentLeader.nama_guru}* memimpin #1 (*${currentLeader.active_pct}%*)!`
+    );
+  }
+  if (newlyEntered.length > 0) {
+    lines.push(
+      `🆕 *Masuk Top ${topCount}:* ${newlyEntered
+        .slice(0, 3)
+        .map((e) => `*${e.nama_guru}* (#${e.rank})`)
+        .join(', ')}`
+    );
+  }
+  if (newlyCompleted.length > 0) {
+    lines.push(
+      `✅ *Baru Tuntas:* ${newlyCompleted
+        .slice(0, 3)
+        .map((e) => `*${e.nama_guru}*`)
+        .join(', ')}`
+    );
+  }
+
+  lines.push(`--------------------------------------`);
+  for (const entry of block.topList) {
+    const medal =
+      entry.rank === 1
+        ? '🥇'
+        : entry.rank === 2
+        ? '🥈'
+        : entry.rank === 3
+        ? '🥉'
+        : `*#${entry.rank}*`;
+
+    let deltaBadge = '';
+    if (hasPrev) {
+      const prev = prevRankMap.get(entry.guru_id);
+      if (!prev || prev.rank > topCount) {
+        deltaBadge = ' 🆕';
+      } else if (prev.rank > entry.rank) {
+        deltaBadge = ` 🔺+${prev.rank - entry.rank}`;
+      } else if (prev.rank < entry.rank) {
+        deltaBadge = ` 🔻-${entry.rank - prev.rank}`;
+      } else {
+        deltaBadge = ' ➖';
+      }
+    }
+
+    const detailParts: string[] = [];
+    if (blockMode === 'nilai') {
+      detailParts.push(`${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kelas`);
+    } else if (blockMode === 'backfill') {
+      detailParts.push(`${entry.backfill_filled}/${entry.backfill_expected} sesi`);
+    } else {
+      if (entry.has_nilai) detailParts.push(`Nilai ${entry.nilai_pct}%`);
+      if (entry.has_backfill) detailParts.push(`Backfill ${entry.backfill_pct}%`);
+    }
+    if (entry.is_complete) detailParts.push('Tuntas ✓');
+
+    lines.push(`${medal} *${entry.nama_guru}* — *${entry.active_pct}%*${deltaBadge}`);
+    if (detailParts.length > 0) {
+      lines.push(`    _${detailParts.join(' • ')}_`);
+    }
+  }
+  lines.push(
+    `📌 _Tuntas: *${block.completeCount} dari ${block.totalCandidates}* pendidik aktif._`
+  );
 }
 
 export class WaKlasemenBroadcastService {
@@ -326,8 +555,7 @@ export class WaKlasemenBroadcastService {
     const nilaiTeachers: any[] = Array.isArray(monitoringRes?.teachers) ? monitoringRes.teachers : [];
     const backfillTeachers: any[] = Array.isArray(backfillRes?.teachers) ? backfillRes.teachers : [];
 
-    type EntryAcc = Omit<KlasemenRankingEntry, 'active_pct' | 'is_complete' | 'rank'>;
-    const map = new Map<string, EntryAcc>();
+    const map = new Map<string, MergedTeacherAcc>();
 
     for (const g of nilaiTeachers) {
       if (!g?.guru_id) continue;
@@ -390,73 +618,8 @@ export class WaKlasemenBroadcastService {
       }
     }
 
-    const mode = options.mode;
-    const filtered = Array.from(map.values()).filter((e) => {
-      if (mode === 'nilai') return e.has_nilai;
-      if (mode === 'backfill') return e.has_backfill;
-      return e.has_nilai || e.has_backfill;
-    });
-
-    filtered.sort((a, b) => {
-      if (mode === 'nilai') {
-        if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
-        if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
-          return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
-        }
-        if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
-          return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
-        }
-        return a.nama_guru.localeCompare(b.nama_guru, 'id');
-      }
-
-      if (mode === 'backfill') {
-        if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
-        if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
-        const timeA = a.backfill_last_filled_at
-          ? new Date(a.backfill_last_filled_at).getTime()
-          : Number.MAX_SAFE_INTEGER;
-        const timeB = b.backfill_last_filled_at
-          ? new Date(b.backfill_last_filled_at).getTime()
-          : Number.MAX_SAFE_INTEGER;
-        if (timeA !== timeB) return timeA - timeB;
-        return a.nama_guru.localeCompare(b.nama_guru, 'id');
-      }
-
-      if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
-      const workB = b.nilai_tuntas_rombel + b.backfill_filled;
-      const workA = a.nilai_tuntas_rombel + a.backfill_filled;
-      if (workB !== workA) return workB - workA;
-      return a.nama_guru.localeCompare(b.nama_guru, 'id');
-    });
-
-    const rankedList: KlasemenRankingEntry[] = filtered.map((e, idx) => {
-      const active_pct =
-        mode === 'nilai' ? e.nilai_pct : mode === 'backfill' ? e.backfill_pct : e.combined_pct;
-      const is_complete =
-        mode === 'nilai'
-          ? e.has_nilai && e.nilai_pct >= 100
-          : mode === 'backfill'
-          ? e.has_backfill && e.backfill_pct >= 90
-          : (e.has_nilai || e.has_backfill) &&
-            (!e.has_nilai || e.nilai_pct >= 100) &&
-            (!e.has_backfill || e.backfill_pct >= 90);
-
-      return {
-        ...e,
-        active_pct,
-        is_complete,
-        rank: idx + 1,
-      };
-    });
-
-    const topList = rankedList.slice(0, options.topCount);
-    const completeCount = rankedList.filter((e) => e.is_complete).length;
-
-    return {
-      rankedList,
-      topList,
-      totalCandidates: rankedList.length,
-      completeCount,
+    const mergedEntries = Array.from(map.values());
+    const metaFields = {
       excludedKelasCount: Number(monitoringRes?.meta?.excluded_pkl_non_kbm_kelas_count || 0),
       excludedPeriodNames: Array.isArray(monitoringRes?.meta?.excluded_period_names)
         ? monitoringRes.meta.excluded_period_names
@@ -472,6 +635,33 @@ export class WaKlasemenBroadcastService {
           '-'
       ),
     };
+
+    if (options.mode === 'split') {
+      const nilaiBlock = rankEntriesBySingleMode(mergedEntries, 'nilai', options.topCount);
+      const backfillBlock = rankEntriesBySingleMode(mergedEntries, 'backfill', options.topCount);
+      const combinedFallback = rankEntriesBySingleMode(mergedEntries, 'combined', options.topCount);
+      const topList =
+        nilaiBlock.topList.length > 0 ? nilaiBlock.topList : backfillBlock.topList;
+
+      return {
+        rankedList: combinedFallback.rankedList,
+        topList,
+        totalCandidates: mergedEntries.filter((e) => e.has_nilai || e.has_backfill).length,
+        completeCount: combinedFallback.completeCount,
+        nilaiBlock,
+        backfillBlock,
+        ...metaFields,
+      };
+    }
+
+    const singleBlock = rankEntriesBySingleMode(mergedEntries, options.mode, options.topCount);
+    return {
+      rankedList: singleBlock.rankedList,
+      topList: singleBlock.topList,
+      totalCandidates: singleBlock.totalCandidates,
+      completeCount: singleBlock.completeCount,
+      ...metaFields,
+    };
   }
 
   buildMessage(
@@ -482,44 +672,72 @@ export class WaKlasemenBroadcastService {
     timezone: string,
     tzLabel: string
   ): string {
-    const topN = data.topList.length;
-    const prevRankMap = new Map<string, { rank: number; is_complete: boolean }>();
-    const hasComparablePrev = Boolean(prevSnapshot && prevSnapshot.mode === config.mode);
+    const lines: string[] = [];
 
-    if (hasComparablePrev && prevSnapshot) {
-      for (const item of prevSnapshot.rankings) {
-        prevRankMap.set(item.guru_id, {
-          rank: item.rank,
-          is_complete: item.is_complete,
-        });
+    if (config.mode === 'split' && data.nilaiBlock && data.backfillBlock) {
+      lines.push(`🏆 *KLASEMEN PENDIDIK — TOP ${config.topCount} (2 KATEGORI)*`);
+      if (tenantName) {
+        lines.push(`🏫 *${tenantName}*`);
       }
+      lines.push(`📅 ${formatReadableTime(timezone, tzLabel)}`);
+      if (data.tahunPelajaran !== '-' || data.semester !== '-') {
+        lines.push(`🎓 Periode: ${data.tahunPelajaran} • ${data.semester}`);
+      }
+
+      if (config.customOpening) {
+        lines.push('');
+        lines.push(config.customOpening);
+      }
+
+      lines.push('');
+      lines.push(`🎉 *Apresiasi & Ucapan Selamat*`);
+      lines.push(
+        `Selamat kepada para pendidik yang menempati jajaran *Top ${config.topCount}* pada kategori *Input Nilai* dan *Input Backfill KBM*!`
+      );
+
+      appendBlockSection(lines, {
+        blockTitle: `📘 *BLOK 1 — KLASEMEN INPUT NILAI (TOP ${config.topCount})*`,
+        blockMode: 'nilai',
+        block: data.nilaiBlock,
+        topCount: config.topCount,
+        prevRows: prevSnapshot?.nilaiRankings,
+      });
+
+      appendBlockSection(lines, {
+        blockTitle: `📗 *BLOK 2 — KLASEMEN INPUT BACKFILL KBM (TOP ${config.topCount})*`,
+        blockMode: 'backfill',
+        block: data.backfillBlock,
+        topCount: config.topCount,
+        prevRows: prevSnapshot?.backfillRankings,
+      });
+
+      lines.push('');
+      lines.push(`--------------------------------------`);
+      if (config.excludePklNonKbm) {
+        if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
+          lines.push(
+            `_⚖️ Filter Keadilan Aktif: Kelas sedang PKL/Non-KBM (${data.excludedKelasCount} kelas) dikecualikan dari klasemen._`
+          );
+        } else {
+          lines.push(
+            `_⚖️ Filter Keadilan Aktif: Guru kelas PKL/Non-KBM otomatis dikecualikan._`
+          );
+        }
+      }
+      lines.push(`_Terus semangat melengkapi pengisian nilai & backfill KBM tepat waktu!_`);
+      return lines.join('\n');
     }
 
-    const prevLeader = hasComparablePrev
-      ? prevSnapshot?.rankings.find((r) => r.rank === 1)
-      : undefined;
-    const currentLeader = data.topList[0];
-    const isNewLeader = Boolean(
-      hasComparablePrev && currentLeader && prevLeader && currentLeader.guru_id !== prevLeader.guru_id
-    );
+    const singleMode: KlasemenSingleMode =
+      config.mode === 'nilai' || config.mode === 'backfill' ? config.mode : 'combined';
+    const singleBlock: KlasemenBlockData = {
+      rankedList: data.rankedList,
+      topList: data.topList,
+      totalCandidates: data.totalCandidates,
+      completeCount: data.completeCount,
+    };
 
-    const newlyEnteredTop = hasComparablePrev
-      ? data.topList.filter((e) => {
-          const prev = prevRankMap.get(e.guru_id);
-          return !prev || prev.rank > config.topCount;
-        })
-      : [];
-
-    const newlyCompleted = hasComparablePrev
-      ? data.topList.filter((e) => {
-          if (!e.is_complete) return false;
-          const prev = prevRankMap.get(e.guru_id);
-          return !prev || !prev.is_complete;
-        })
-      : [];
-
-    const lines: string[] = [];
-    lines.push(`🏆 *KLASEMEN PROGRES PENDIDIK — TOP ${topN}*`);
+    lines.push(`🏆 *KLASEMEN PROGRES PENDIDIK — TOP ${data.topList.length}*`);
     if (tenantName) {
       lines.push(`🏫 *${tenantName}*`);
     }
@@ -536,70 +754,25 @@ export class WaKlasemenBroadcastService {
 
     lines.push('');
     lines.push(`🎉 *Apresiasi & Ucapan Selamat*`);
-    if (isNewLeader && currentLeader) {
+    const currentLeader = data.topList[0];
+    if (currentLeader) {
       lines.push(
-        `👑 *Pemuncak Baru!* Selamat kepada *${currentLeader.nama_guru}* yang memimpin posisi #1 dengan capaian *${currentLeader.active_pct}%*!`
-      );
-    } else if (currentLeader) {
-      lines.push(
-        `Selamat kepada *10 Pendidik Terbaik* (dipimpin *${currentLeader.nama_guru}* — *${currentLeader.active_pct}%*) atas dedikasi & ketepatan pengisian administrasi pembelajaran.`
+        `Selamat kepada *${data.topList.length} Pendidik Terbaik* (dipimpin *${currentLeader.nama_guru}* — *${currentLeader.active_pct}%*) atas dedikasi & ketepatan pengisian administrasi pembelajaran.`
       );
     }
 
-    if (newlyEnteredTop.length > 0) {
-      const names = newlyEnteredTop.slice(0, 3).map((e) => `*${e.nama_guru}* (#${e.rank})`).join(', ');
-      lines.push(`🆕 *Pendatang Baru Top ${config.topCount}:* ${names}`);
-    }
-    if (newlyCompleted.length > 0) {
-      const names = newlyCompleted.slice(0, 3).map((e) => `*${e.nama_guru}*`).join(', ');
-      lines.push(`✅ *Baru Tuntas:* ${names}`);
-    }
+    const prevRows =
+      prevSnapshot && prevSnapshot.mode === config.mode ? prevSnapshot.rankings : undefined;
 
-    lines.push('');
-    lines.push(`--------------------------------------`);
-
-    for (const entry of data.topList) {
-      const medal =
-        entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : `*#${entry.rank}*`;
-
-      let deltaBadge = '';
-      if (hasComparablePrev) {
-        const prev = prevRankMap.get(entry.guru_id);
-        if (!prev || prev.rank > config.topCount) {
-          deltaBadge = ' 🆕';
-        } else if (prev.rank > entry.rank) {
-          deltaBadge = ` 🔺+${prev.rank - entry.rank}`;
-        } else if (prev.rank < entry.rank) {
-          deltaBadge = ` 🔻-${entry.rank - prev.rank}`;
-        } else {
-          deltaBadge = ' ➖';
-        }
-      }
-
-      const detailParts: string[] = [];
-      if (config.mode === 'combined') {
-        if (entry.has_nilai) detailParts.push(`Nilai ${entry.nilai_pct}%`);
-        if (entry.has_backfill) detailParts.push(`Backfill ${entry.backfill_pct}%`);
-      } else if (config.mode === 'nilai') {
-        detailParts.push(`${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kelas`);
-      } else {
-        detailParts.push(`${entry.backfill_filled}/${entry.backfill_expected} sesi`);
-      }
-      if (entry.is_complete) detailParts.push('Tuntas ✓');
-
-      lines.push(
-        `${medal} *${entry.nama_guru}* — *${entry.active_pct}%*${deltaBadge}`
-      );
-      if (detailParts.length > 0) {
-        lines.push(`    _${detailParts.join(' • ')}_`);
-      }
-    }
+    appendBlockSection(lines, {
+      blockTitle: `📋 *DAFTAR PERINGKAT TOP ${data.topList.length}*`,
+      blockMode: singleMode,
+      block: singleBlock,
+      topCount: config.topCount,
+      prevRows,
+    });
 
     lines.push(`--------------------------------------`);
-    lines.push(
-      `📈 Total Pendidik Tuntas: *${data.completeCount} dari ${data.totalCandidates}* pendidik aktif.`
-    );
-
     if (config.excludePklNonKbm) {
       if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
         lines.push(
@@ -611,7 +784,6 @@ export class WaKlasemenBroadcastService {
         );
       }
     }
-
     lines.push(`_Terus semangat melengkapi pengisian tepat waktu!_`);
 
     return lines.join('\n');
@@ -648,13 +820,17 @@ export class WaKlasemenBroadcastService {
       }),
     ]);
 
-    const tzLabel = TZ_LABEL[tenantTz] || 'WIB';
-    const message =
-      data.topList.length > 0
-        ? this.buildMessage(tenant?.name || '', effective, data, prevSnapshot, tenantTz, tzLabel)
-        : 'Belum ada data klasemen pendidik yang memenuhi kriteria.';
+    const hasAnyEntries =
+      effective.mode === 'split'
+        ? Boolean((data.nilaiBlock?.topList.length || 0) > 0 || (data.backfillBlock?.topList.length || 0) > 0)
+        : data.topList.length > 0;
 
-    const signature = buildLeaderboardSignature(effective.mode, data.topList, data.completeCount);
+    const tzLabel = TZ_LABEL[tenantTz] || 'WIB';
+    const message = hasAnyEntries
+      ? this.buildMessage(tenant?.name || '', effective, data, prevSnapshot, tenantTz, tzLabel)
+      : 'Belum ada data klasemen pendidik yang memenuhi kriteria.';
+
+    const signature = buildLeaderboardSignature(effective.mode, data);
     const hasChanges = !prevSnapshot || prevSnapshot.signature !== signature;
 
     return {
@@ -662,7 +838,7 @@ export class WaKlasemenBroadcastService {
       previewText: message,
       hasChanges,
       totalCandidates: data.totalCandidates,
-      topCount: data.topList.length,
+      topCount: effective.topCount,
       completeCount: data.completeCount,
       excludedKelasCount: data.excludedKelasCount,
       excludedPeriodNames: data.excludedPeriodNames,
@@ -698,7 +874,12 @@ export class WaKlasemenBroadcastService {
       }),
     ]);
 
-    if (data.topList.length === 0) {
+    const hasAnyEntries =
+      config.mode === 'split'
+        ? Boolean((data.nilaiBlock?.topList.length || 0) > 0 || (data.backfillBlock?.topList.length || 0) > 0)
+        : data.topList.length > 0;
+
+    if (!hasAnyEntries) {
       return {
         sent: false,
         skipped: true,
@@ -707,7 +888,7 @@ export class WaKlasemenBroadcastService {
       };
     }
 
-    const signature = buildLeaderboardSignature(config.mode, data.topList, data.completeCount);
+    const signature = buildLeaderboardSignature(config.mode, data);
 
     if (!options.force && config.onlyIfChanged && prevSnapshot?.signature === signature) {
       return {
@@ -737,15 +918,9 @@ export class WaKlasemenBroadcastService {
       sentSlot: options.slot || 'MANUAL',
       mode: config.mode,
       signature,
-      rankings: data.rankedList.map((e) => ({
-        guru_id: e.guru_id,
-        nama_guru: e.nama_guru,
-        rank: e.rank,
-        pct: e.active_pct,
-        nilai_pct: e.nilai_pct,
-        backfill_pct: e.backfill_pct,
-        is_complete: e.is_complete,
-      })),
+      rankings: toSnapshotRows(data.rankedList),
+      ...(data.nilaiBlock ? { nilaiRankings: toSnapshotRows(data.nilaiBlock.rankedList) } : {}),
+      ...(data.backfillBlock ? { backfillRankings: toSnapshotRows(data.backfillBlock.rankedList) } : {}),
     };
 
     await this.saveSnapshot(tenantId, snapshot);
@@ -753,7 +928,7 @@ export class WaKlasemenBroadcastService {
     return {
       sent: true,
       skipped: false,
-      message: `Ucapan & klasemen Top ${data.topList.length} berhasil dikirim ke grup ${config.groupSubject || config.groupJid}.`,
+      message: `Ucapan & klasemen (${MODE_LABELS[config.mode]}) berhasil dikirim ke grup ${config.groupSubject || config.groupJid}.`,
       sentCount: data.topList.length,
       totalCandidates: data.totalCandidates,
       previewText: messageText,

@@ -65,7 +65,7 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
     isEnabled: false,
     groupJid: '',
     groupSubject: '',
-    mode: 'combined',
+    mode: 'split',
     topCount: 10,
     scheduleTimes: ['12:00', '16:00'],
     onlyIfChanged: true,
@@ -610,6 +610,7 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
               }
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
             >
+              <option value="split">2 Blok: Input Nilai &amp; Backfill KBM (Rekomendasi)</option>
               <option value="combined">Gabungan (Nilai + Backfill)</option>
               <option value="nilai">Progres Input Nilai Saja</option>
               <option value="backfill">Progres Backfill KBM Saja</option>

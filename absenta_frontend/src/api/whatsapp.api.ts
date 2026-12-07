@@ -384,7 +384,7 @@ export const broadcastKbmTeachers = async (payload: {
 
 // ── Klasemen Pendidik Broadcast ke Grup WA ────────────────────────────────────
 
-export type KlasemenBroadcastMode = 'combined' | 'nilai' | 'backfill';
+export type KlasemenBroadcastMode = 'split' | 'combined' | 'nilai' | 'backfill';
 
 export interface KlasemenBroadcastConfig {
   isEnabled: boolean;
@@ -398,21 +398,25 @@ export interface KlasemenBroadcastConfig {
   customOpening: string;
 }
 
+export interface KlasemenRankSnapshotRow {
+  guru_id: string;
+  nama_guru: string;
+  rank: number;
+  pct: number;
+  nilai_pct: number;
+  backfill_pct: number;
+  is_complete: boolean;
+}
+
 export interface KlasemenBroadcastSnapshot {
   sentAt: string;
   sentDateLocal: string;
   sentSlot: string;
   mode: KlasemenBroadcastMode;
   signature: string;
-  rankings: Array<{
-    guru_id: string;
-    nama_guru: string;
-    rank: number;
-    pct: number;
-    nilai_pct: number;
-    backfill_pct: number;
-    is_complete: boolean;
-  }>;
+  rankings: KlasemenRankSnapshotRow[];
+  nilaiRankings?: KlasemenRankSnapshotRow[];
+  backfillRankings?: KlasemenRankSnapshotRow[];
 }
 
 export interface KlasemenBroadcastPreview {
