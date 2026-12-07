@@ -109,7 +109,7 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
   const [selectedKelasFilter, setSelectedKelasFilter] = useState<string>('all');
   const [selectedMapelFilter, setSelectedMapelFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'needs_remedial' | 'unassessed' | 'completed'>('needs_remedial');
-  const [viewMode, setViewMode] = useState<'grouped' | 'flat'>(() => (roleMode === 'walas' ? 'grouped' : 'flat'));
+  const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped');
   const [expandedMapelKeys, setExpandedMapelKeys] = useState<Set<string>>(() => new Set());
   const [collapsedKelasIds, setCollapsedKelasIds] = useState<Set<string>>(() => new Set());
   const [activeModalItem, setActiveModalItem] = useState<RadarRemedialItem | null>(null);
@@ -124,10 +124,10 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
 
-  // Selalu pastikan default filter terkunci di "Perlu Remedial" dan mode tampilan sesuai peran saat konteks rombel/role berubah
+  // Selalu pastikan default filter terkunci di "Perlu Remedial" dan default tampilan di mode Grup saat konteks rombel/role berubah
   useEffect(() => {
     setStatusFilter('needs_remedial');
-    setViewMode(roleMode === 'walas' ? 'grouped' : 'flat');
+    setViewMode('grouped');
     setSelectedMapelFilter('all');
   }, [kelasId, roleMode]);
 
