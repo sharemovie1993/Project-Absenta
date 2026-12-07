@@ -49,6 +49,7 @@ export interface WalasBerandaTabProps {
   unassessedCount?: number;
   subjectProgress?: WalasSubjectProgressSummary | null;
   isSubjectProgressLoading?: boolean;
+  dapodikMismatchCount?: number;
   kelasNama?: string;
   onSelectTab: (tabId: WaliKelasTabId) => void;
   onOpenJurnalModal?: () => void;
@@ -105,6 +106,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   unassessedCount = 0,
   subjectProgress = null,
   isSubjectProgressLoading = false,
+  dapodikMismatchCount = 0,
   kelasNama,
   onSelectTab,
   onOpenJurnalModal,
@@ -274,11 +276,14 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
     const dapodikCard: PriorityCardItem = {
       id: 'cek-dapodik',
       title: 'Validasi Data Rapor',
-      value: `${totalSiswa} Siswa`,
-      subtitle: 'Pastikan NISN, nama lengkap, dan biodata sesuai Dapodik sebelum cetak.',
+      value: dapodikMismatchCount > 0 ? `${dapodikMismatchCount} Data Berbeda` : `${totalSiswa} Siswa`,
+      subtitle:
+        dapodikMismatchCount > 0
+          ? `${dapodikMismatchCount} dari ${totalSiswa} siswa memiliki perbedaan data dengan Dapodik.`
+          : 'Pastikan NISN, nama lengkap, dan biodata sesuai Dapodik sebelum cetak.',
       icon: GitCompare,
-      tone: 'indigo',
-      ctaLabel: 'Cek Dapodik',
+      tone: dapodikMismatchCount > 0 ? 'amber' : 'indigo',
+      ctaLabel: dapodikMismatchCount > 0 ? 'Periksa Selisih' : 'Cek Dapodik',
       onClick: () => onSelectTab('cek-dapodik'),
     };
 
@@ -604,6 +609,7 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
     hasEmptyMapel,
     isInputIncomplete,
     isSubjectProgressLoading,
+    dapodikMismatchCount,
     progressPct,
     onSelectTab,
     onOpenJurnalModal,

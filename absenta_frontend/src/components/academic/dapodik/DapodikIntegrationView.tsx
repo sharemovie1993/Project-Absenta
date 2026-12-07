@@ -31,6 +31,7 @@ import {
   getDapodikStudentComparison,
   syncDapodikStudents,
   purgeDapodikStagingSnapshot,
+  DEFAULT_DAPODIK_COMPARE_OPTIONS,
   type DapodikConfig,
   type ReconciledStudent,
   type StudentReconciliationStatus,
@@ -123,18 +124,7 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
   const [diffAttributeFilter, setDiffAttributeFilter] = useState<string>('');
 
   // Matching Options State (Opsi Bidang Pencocokan)
-  const [compareOptions, setCompareOptions] = useState<CompareOptions>({
-    checkNama: true,
-    checkNis: true,
-    checkNisn: true,
-    checkNik: true,
-    checkKelas: true,
-    checkJenisKelamin: true,
-    checkTanggalLahir: true,
-    checkTempatLahir: false,
-    ignoreClassWhitespace: true,
-    onlyActiveStudents: true,
-  });
+  const [compareOptions, setCompareOptions] = useState<CompareOptions>(DEFAULT_DAPODIK_COMPARE_OPTIONS);
 
   // High-Performance Pagination State (Anti Lemot / Memory Optimization)
   const [currentPage, setCurrentPage] = useState(1);

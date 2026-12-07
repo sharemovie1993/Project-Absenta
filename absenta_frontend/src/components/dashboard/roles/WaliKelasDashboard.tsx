@@ -18,6 +18,12 @@ import {
   Radio,
 } from 'lucide-react';
 import { raporApi } from '@/api/rapor.api';
+import {
+  getDapodikStagingMeta,
+  getDapodikStudentComparison,
+  DEFAULT_DAPODIK_COMPARE_OPTIONS,
+} from '@/api/dapodik.api';
+import { isClassEquivalent } from '@/utils/dapodik/dapodikClassUtils';
 import { WalasDashboardSkeleton } from './walikelas/WalasDashboardSkeleton';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { useWalasDashboardData } from './walikelas/useWalasDashboardData';
@@ -216,6 +222,52 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
     };
   }, [subjectProgressRes]);
 
+  // Query Cek Dapodik Staging & Jumlah Siswa dengan Data Berbeda (MISMATCH) di Kelas Binaan
+  const hasActiveKelasName = Boolean(activeKelasId && activeKelasNama && activeKelasNama !== 'KELAS BINAAN');
+  const { data: dapodikStagingMetaRes } = useQuery({
+    queryKey: ['dapodik-staging-meta'],
+    queryFn: () => getDapodikStagingMeta().catch(() => ({ success: false, data: null as any })),
+    enabled: hasActiveKelasName,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: dapodikComparisonRes } = useQuery({
+    queryKey: ['dapodik-student-comparison', DEFAULT_DAPODIK_COMPARE_OPTIONS, 'STAGING'],
+    queryFn: () =>
+      getDapodikStudentComparison(DEFAULT_DAPODIK_COMPARE_OPTIONS, false, 'STAGING').catch(() => ({
+        success: false,
+        data: null as any,
+      })),
+    enabled: Boolean(
+      hasActiveKelasName &&
+      dapodikStagingMetaRes?.data?.exists &&
+      dapodikStagingMetaRes.data.totalStudents > 0
+    ),
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+  const walasDapodikMismatchCount = useMemo(() => {
+    const rawStudents = dapodikComparisonRes?.data?.students;
+    if (!Array.isArray(rawStudents) || !hasActiveKelasName) {
+      return 0;
+    }
+    return rawStudents.reduce((count, s) => {
+      const absKelas =
+        s.absentaRaw?.SiswaAkademik?.[0]?.kelas?.nama_kelas ||
+        (s.absentaRaw as any)?.Kelas?.nama_kelas;
+      const dapRombel = s.dapodikRaw?.nama_rombel || s.dapodikRaw?.rombel;
+      const sRombel = s.rombel;
+      const inClass =
+        isClassEquivalent(absKelas, activeKelasNama) ||
+        isClassEquivalent(dapRombel, activeKelasNama) ||
+        isClassEquivalent(sRombel, activeKelasNama);
+      return inClass && s.status === 'MISMATCH' ? count + 1 : count;
+    }, 0);
+  }, [dapodikComparisonRes, hasActiveKelasName, activeKelasNama]);
+
   // Tab Definitions with dynamic badges matching Kaprog's nav tabs (SSOT Kanonikal - 100% DRY)
   const navTabs = useMemo(() => {
     // 1. Data Siswa: total siswa di rombel
@@ -246,12 +298,13 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
       tidakHadirToday,
       atRiskCount,
       remedialCount: walasPerluRemedialCount,
+      dapodikMismatchCount: walasDapodikMismatchCount,
       totalJurnal,
       pendingIzin,
       totalPelanggaran,
       totalPrestasi,
     });
-  }, [walasData, walasPerluRemedialCount]);
+  }, [walasData, walasPerluRemedialCount, walasDapodikMismatchCount]);
 
   const handleClassChange = (newKelasId: string) => {
     setSelectedKelasId(newKelasId);
@@ -262,6 +315,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
       case 'ringkasan': return 'Ringkasan Rombel';
       case 'analitik': return 'Analitik Kelas Binaan';
       case 'siswa': return 'Data Siswa';
+      case 'cek-dapodik': return 'Cek Dapodik';
       case 'struktur': return 'Struktur Kelas';
       case 'presensi': return 'Rekap';
       case 'deteksi': return 'Deteksi Kerawanan';
@@ -444,6 +498,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                     unassessedCount={walasBelumDinilaiCount}
                     subjectProgress={walasSubjectProgress}
                     isSubjectProgressLoading={isSubjectProgressLoading}
+                    dapodikMismatchCount={walasDapodikMismatchCount}
                     kelasNama={activeKelasNama}
                     onSelectTab={handleTabSelect}
                     onOpenJurnalModal={() => handleTabSelect('jurnal')}

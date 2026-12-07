@@ -155,6 +155,19 @@ export interface CompareOptions {
   onlyActiveStudents?: boolean;
 }
 
+export const DEFAULT_DAPODIK_COMPARE_OPTIONS: CompareOptions = {
+  checkNama: true,
+  checkNis: true,
+  checkNisn: true,
+  checkNik: true,
+  checkKelas: true,
+  checkJenisKelamin: true,
+  checkTanggalLahir: true,
+  checkTempatLahir: false,
+  ignoreClassWhitespace: true,
+  onlyActiveStudents: true,
+};
+
 export const getDapodikStudentComparison = async (
   options?: CompareOptions,
   forceRefresh?: boolean,
