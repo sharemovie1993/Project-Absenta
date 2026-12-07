@@ -1087,26 +1087,28 @@ export class PdfRaporService {
     const mapelColumns = legerData.mapel_list || [];
     const siswaRows = legerData.students || [];
 
-    const getShortMapelName = (name: string, code?: string): string => {
-      if (code && code.trim() && code !== 'N/A' && code.length <= 14) return code.trim();
+    const getShortMapelName = (name: string): string => {
       const n = (name || '').trim().toLowerCase();
-      if (n.includes('agama') || n.includes('budi pekerti') || n.includes('pai')) return 'PAI';
-      if (n.includes('pancasila') || n.includes('ppkn') || n.includes('pkn')) return 'PKN';
-      if (n.includes('indonesia')) return 'B. INDONESIA';
+      if (n.includes('agama') || n.includes('budi pekerti') || n.includes('pai')) return 'PABP';
+      if (n.includes('pancasila') || n.includes('ppkn') || n.includes('pkn')) return n.includes('kewarganegaraan') ? 'PPKN' : 'PANCASILA';
+      if (n.includes('indonesia')) return 'B. INDO';
       if (n.includes('jasmani') || n.includes('olahraga') || n.includes('pjok')) return 'PJOK';
       if (n.includes('sejarah')) return 'SEJARAH';
-      if (n.includes('seni') || n.includes('budaya')) return 'SENI BUDAYA';
+      if (n.includes('seni')) return 'SENI BUDAYA';
       if (n.includes('sunda')) return 'B. SUNDA';
-      if (n.includes('matematika') || n === 'mtk') return 'MTK';
+      if (n.includes('matematika') || n === 'mtk') return n.includes('lanjut') ? 'MTK LANJUT' : 'MTK';
       if (n.includes('inggris')) return 'B. INGGRIS';
       if (n.includes('informatika')) return 'INFORMATIKA';
-      if (n.includes('ipas') || n.includes('projek ipas')) return 'PROJEK IPAS';
-      if (n.includes('ddpk') || n.includes('dasar-dasar program keahlian') || n.includes('dasar program keahlian')) return 'DDPK';
+      if (n.includes('ipas') || n.includes('ilmu pengetahuan alam dan sosial')) return 'IPAS';
+      if (n.includes('ddpk') || n.includes('dasar-dasar') || n.includes('dasar program keahlian')) return 'DDPK';
+      if (n.includes('koding') && n.includes('kecerdasan')) return 'KODING & AI';
       if (n.includes('koding') || n.includes('coding') || n.includes('pemrograman')) return 'KODING';
-      if (n.includes('pkk') || n.includes('kreatif')) return 'PKK';
-      if (n.includes('konsentrasi') || n.includes('kk')) return 'KONSENTRASI';
-      if (n.includes('pkl')) return 'PKL';
-      return name.length > 15 ? name.substring(0, 14).toUpperCase() : name.toUpperCase();
+      if (n.includes('pkk') || n.includes('kreatif dan kewirausahaan')) return 'PKK';
+      if (n.includes('mapel pilihan') || n.includes('mata pelajaran pilihan')) return 'MAPEL PILIHAN';
+      if (n.includes('konsentrasi')) return 'KONSENTRASI';
+      if (n.includes('praktik kerja lapangan') || n === 'pkl') return 'PKL';
+      const cleanUpper = (name || '').trim().toUpperCase();
+      return cleanUpper.length > 15 ? cleanUpper.substring(0, 14).trim() : cleanUpper;
     };
 
     const mapelColors = [
@@ -1131,7 +1133,7 @@ export class PdfRaporService {
     let mapelHeaderTh = '';
     mapelColumns.forEach((m: any, idx: number) => {
       const color = mapelColors[idx % mapelColors.length];
-      const shortCode = getShortMapelName(m.nama_mapel, m.kode_mapel);
+      const shortCode = getShortMapelName(m.nama_mapel);
       mapelHeaderTh += `
         <th style="border: 1px solid #334155; padding: 4px 1px; font-size: 7.5px; writing-mode: vertical-rl; transform: rotate(180deg); min-width: 18px; max-width: 22px; height: 68px; text-align: left; background-color: ${color.bg}; color: #ffffff; font-weight: bold; vertical-align: middle;">
           ${shortCode}

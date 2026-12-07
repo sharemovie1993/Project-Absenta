@@ -26,7 +26,16 @@ const KNOWN_SUBJECT_MAP: Record<string, string> = {
   'ilmu pengetahuan sosial': 'IPS',
   'projek ilmu pengetahuan alam dan sosial': 'IPAS',
   'projek kreatif dan kewirausahaan': 'PKK',
+  'produk kreatif dan kewirausahaan': 'PKK',
   'prakarya dan kewirausahaan': 'PKWU',
+  'projek ipas': 'IPAS',
+  'dasar-dasar program keahlian': 'DDPK',
+  'dasar program keahlian': 'DDPK',
+  'konsentrasi keahlian': 'Konsentrasi',
+  'mata pelajaran pilihan': 'Mapel Pilihan',
+  'mapel pilihan': 'Mapel Pilihan',
+  'koding dan kecerdasan artifisial': 'Koding & AI',
+  'praktik kerja lapangan': 'PKL',
   'sejarah indonesia': 'Sejarah',
   'sejarah': 'Sejarah',
   'seni budaya': 'Seni Budaya',
@@ -74,6 +83,9 @@ export function getShortSubjectName(fullSubjectName?: string): string {
     .replace(/dan Budi Pekerti/gi, '')
     .replace(/Ilmu Pengetahuan/gi, 'IP')
     .replace(/Kewirausahaan/gi, 'KWU')
-    .replace(/Keahlian/gi, 'Keahlian')
+    .replace(/Dasar-?[Dd]asar\s+(Program\s+Keahlian\s*)?/gi, 'DDPK ')
+    .replace(/Konsentrasi\s+Keahlian\s*/gi, 'KK ')
+    .replace(/Mata\s+Pelajaran\s+Pilihan\s*/gi, 'MPP ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
