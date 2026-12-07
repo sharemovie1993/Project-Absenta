@@ -314,12 +314,31 @@ export class RaporService {
       return mId;
     };
 
+    // Helper: Praktik Kerja Lapangan (PKL) memiliki lembar Rapor PKL terpisah,
+    // sehingga tidak disajikan di lembar nilai Rapor Semester (CK1/Sumatif).
+    const isPklMapel = (name?: string | null, code?: string | null): boolean => {
+      const n = (name || '').toLowerCase().trim();
+      const k = (code || '').toLowerCase().trim();
+      return (
+        /(^|[^a-z])pkl([^a-z]|$)/.test(n) ||
+        n.includes('praktik kerja lapangan') ||
+        n.includes('praktek kerja lapangan') ||
+        n.includes('praktik kerja industri') ||
+        n.includes('prakerin') ||
+        k === 'pkl' ||
+        /^pkl[\d_-]/.test(k)
+      );
+    };
+
     // 6a. Muat SELURUH mapel MURNI dari Struktur Kurikulum resmi rombel ini
     const deactivatedMapelIds = new Set<string>();
     const deactivatedNormNames = new Set<string>();
 
     if (strukturList.length > 0) {
       strukturList.forEach((sk) => {
+        if (sk.Mapel && isPklMapel(sk.Mapel.nama_mapel, sk.Mapel.kode_mapel)) {
+          return;
+        }
         if ((sk as any).is_active === false) {
           // Hormati pengaturan rapor: catat mapel yang sengaja dinonaktifkan untuk rombel ini
           deactivatedMapelIds.add(sk.mapel_id);
@@ -342,12 +361,13 @@ export class RaporService {
     }
 
     // 6a-2. Rescue mapel yang SUDAH memiliki nilai riil di NilaiSiswa tetapi tidak ada di StrukturKurikulum jurusan ini
-    // (contoh: PKK/PKL yang terikat ke jurusan lain akibat bug distinct, namun tidak dinonaktifkan eksplisit)
+    // (contoh: PKK yang terikat ke jurusan lain akibat bug distinct, namun tidak dinonaktifkan eksplisit)
     const missingGradedMapelIds = Array.from(
       new Set(
         listNilai
           .filter((n) => {
             if (!n.Mapel) return false;
+            if (isPklMapel(n.Mapel.nama_mapel, n.Mapel.kode_mapel)) return false;
             const normKey = (n.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
             if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
               return false;
@@ -380,6 +400,9 @@ export class RaporService {
 
     // 6b. Tautkan nilai siswa (listNilai) ke mapel resmi di Struktur Kurikulum (atau rescue mapel bernilai yang valid)
     listNilai.forEach((n) => {
+      if (n.Mapel && isPklMapel(n.Mapel.nama_mapel, n.Mapel.kode_mapel)) {
+        return;
+      }
       const normKey = (n.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
       if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
         return;

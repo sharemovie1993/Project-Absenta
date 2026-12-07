@@ -8,6 +8,7 @@ import {
   PrintRaporBatchOptions,
   PrintRaporOptions,
 } from './raporShared';
+import { isPklRaporMapel } from './raporKelompok';
 
 export const renderOfficialSumatifPage = (
   doc: jsPDF,
@@ -82,7 +83,9 @@ export const renderOfficialSumatifPage = (
   tableStartY += 4;
 
   // 4. Grouping Mapel A. Kelompok Umum & B. Kelompok Kejuruan
-  const listMapel = raporData.nilai_akademik || [];
+  const listMapel = (raporData.nilai_akademik || []).filter(
+    (m: any) => m.is_active !== false && !isPklRaporMapel(m.mapel_name, m.mapel_code)
+  );
   const mapelUmum: any[] = [];
   const mapelKejuruan: any[] = [];
 

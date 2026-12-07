@@ -11,7 +11,7 @@ import { raporApi } from '@/api/rapor.api';
 import { generateRaporPdf, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
 import { toast } from 'react-hot-toast';
 import { getMapelCanonicalPriority, resolveCapaianKompetensi } from '@/utils/print/rapor/raporShared';
-import { resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
+import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 import { Loader2, CalendarRange } from 'lucide-react';
 import type { LegerStudent, SemesterDocumentOption } from './LegerStudentTable';
 import { RaporHeaderMetadata } from './RaporHeaderMetadata';
@@ -324,7 +324,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     : (raporData?.tampilkan_kokurikuler !== undefined ? Boolean(raporData.tampilkan_kokurikuler) : startYear >= 2025);
 
   // Grouping Mata Pelajaran Sesuai Standar Kurikulum Merdeka & Pengaturan Rapor
-  const listNilai: any[] = (raporData?.nilai_akademik || []).filter((m: any) => m.is_active !== false);
+  const listNilai: any[] = (raporData?.nilai_akademik || []).filter(
+    (m: any) => m.is_active !== false && !isPklRaporMapel(m.mapel_name, m.mapel_code)
+  );
   const groupedMapel = new Map<string, any[]>();
 
   listNilai.forEach((m: any) => {

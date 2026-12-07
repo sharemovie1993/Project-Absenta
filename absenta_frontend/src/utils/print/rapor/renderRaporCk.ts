@@ -9,7 +9,7 @@ import {
   PrintRaporOptions,
   resolveCapaianKompetensi,
 } from './raporShared';
-import { resolveRaporKelompok } from './raporKelompok';
+import { isPklRaporMapel, resolveRaporKelompok } from './raporKelompok';
 import {
   normalizeStudentIdentity,
   normalizeTeacherIdentity,
@@ -255,7 +255,9 @@ export const renderStudentRaporPages = (
     // 1. Deduplicate by normalized mapel name (merging score if present in duplicate record)
     // Filter out inactive/hidden subjects per Pengaturan Rapor
     const dedupedMapelMap = new Map<string, any>();
-    (nilaiAkademik ?? []).filter((n: any) => n.is_active !== false).forEach((n: any) => {
+    (nilaiAkademik ?? [])
+      .filter((n: any) => n.is_active !== false && !isPklRaporMapel(n.mapel_name, n.mapel_code))
+      .forEach((n: any) => {
       const normName = (n.mapel_name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       if (!normName) return;
 

@@ -109,6 +109,20 @@ export const resolveKelompokModern = (
   return 'Mata Pelajaran Umum';
 };
 
+export const isPklRaporMapel = (mapelName?: string | null, mapelCode?: string | null): boolean => {
+  const n = (mapelName || '').toLowerCase().trim();
+  const k = (mapelCode || '').toLowerCase().trim();
+  return (
+    hasWord(n, 'pkl') ||
+    n.includes('praktik kerja lapangan') ||
+    n.includes('praktek kerja lapangan') ||
+    n.includes('praktik kerja industri') ||
+    n.includes('prakerin') ||
+    k === 'pkl' ||
+    /^pkl[\d_-]/.test(k)
+  );
+};
+
 export const resolveRaporKelompok = (
   isLegacyEra: boolean,
   rawKelompok?: string | null,

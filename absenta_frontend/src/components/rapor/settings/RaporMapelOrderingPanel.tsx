@@ -21,7 +21,7 @@ import { kurikulumApi, type StrukturKurikulum } from '@/api/kurikulum.api';
 import { useJurusanOptions } from '@/hooks/useJurusanOptions';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
-import { resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
+import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 
 export interface RaporMapelOrderingPanelProps {
   tahunPelajaranId: string;
@@ -845,6 +845,11 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
                                 ) : (
                                   <span className="text-emerald-700 dark:text-emerald-300 font-semibold bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.2 rounded">
                                     GLOBAL (Semua Jurusan)
+                                  </span>
+                                )}
+                                {isPklRaporMapel(item.Mapel?.nama_mapel, item.Mapel?.kode_mapel) && (
+                                  <span className="text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-1.5 py-0.2 rounded">
+                                    Dicetak di Rapor PKL (tidak tampil di Rapor Semester)
                                   </span>
                                 )}
                               </div>
