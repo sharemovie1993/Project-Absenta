@@ -334,115 +334,65 @@ function appendBlockSection(
     blockTitle: string;
     blockMode: KlasemenSingleMode;
     block: KlasemenBlockData;
-    topCount: number;
     prevRows?: KlasemenRankSnapshotRow[];
   }
 ) {
-  const { blockTitle, blockMode, block, topCount, prevRows } = options;
-  const prevRankMap = new Map<string, { rank: number; is_complete: boolean }>();
+  const { blockTitle, blockMode, block, prevRows } = options;
+  const prevRankMap = new Map<string, number>();
   const hasPrev = Boolean(prevRows && prevRows.length > 0);
   if (prevRows) {
     for (const r of prevRows) {
-      prevRankMap.set(r.guru_id, { rank: r.rank, is_complete: r.is_complete });
+      prevRankMap.set(r.guru_id, r.rank);
     }
   }
 
-  const prevLeader = hasPrev ? prevRows?.find((r) => r.rank === 1) : undefined;
-  const currentLeader = block.topList[0];
-  const isNewLeader = Boolean(
-    hasPrev && currentLeader && prevLeader && currentLeader.guru_id !== prevLeader.guru_id
-  );
-  const newlyEntered = hasPrev
-    ? block.topList.filter((e) => {
-        const prev = prevRankMap.get(e.guru_id);
-        return !prev || prev.rank > topCount;
-      })
-    : [];
-  const newlyCompleted = hasPrev
-    ? block.topList.filter((e) => {
-        if (!e.is_complete) return false;
-        const prev = prevRankMap.get(e.guru_id);
-        return !prev || !prev.is_complete;
-      })
-    : [];
-
   lines.push('');
-  lines.push(blockTitle);
-
   if (block.topList.length === 0) {
+    lines.push(blockTitle);
     lines.push('_Belum ada data klasemen aktif untuk kategori ini._');
     return;
   }
 
-  if (isNewLeader && currentLeader) {
-    lines.push(
-      `👑 *Pemuncak Baru:* Selamat *${formatTwoWordsName(currentLeader.nama_guru)}* memimpin #1 (*${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%)!`
-    );
-  }
-  if (newlyEntered.length > 0) {
-    lines.push(
-      `🆕 *Masuk Top ${topCount}:* ${newlyEntered
-        .slice(0, 3)
-        .map((e) => `*${formatTwoWordsName(e.nama_guru)}* (#${e.rank})`)
-        .join(', ')}`
-    );
-  }
-  if (newlyCompleted.length > 0) {
-    lines.push(
-      `✅ *Baru Tuntas:* ${newlyCompleted
-        .slice(0, 3)
-        .map((e) => `*${formatTwoWordsName(e.nama_guru)}*`)
-        .join(', ')}`
-    );
-  }
+  lines.push(`${blockTitle} _(Tuntas: ${block.completeCount}/${block.totalCandidates})_`);
 
-  lines.push(`--------------------------------------`);
   for (const entry of block.topList) {
-    const medal =
+    const prefix =
       entry.rank === 1
         ? '🥇'
         : entry.rank === 2
         ? '🥈'
         : entry.rank === 3
         ? '🥉'
-        : `*#${entry.rank}*`;
+        : `${entry.rank}.`;
 
     let deltaBadge = '';
     if (hasPrev) {
-      const prev = prevRankMap.get(entry.guru_id);
-      if (!prev || prev.rank > topCount) {
-        deltaBadge = ' 🆕';
-      } else if (prev.rank > entry.rank) {
-        deltaBadge = ` 🔺+${prev.rank - entry.rank}`;
-      } else if (prev.rank < entry.rank) {
-        deltaBadge = ` 🔻-${entry.rank - prev.rank}`;
-      } else {
-        deltaBadge = ' ➖';
+      const prevRank = prevRankMap.get(entry.guru_id);
+      if (prevRank !== undefined) {
+        if (prevRank > entry.rank) {
+          deltaBadge = ` ↑${prevRank - entry.rank}`;
+        } else if (prevRank < entry.rank) {
+          deltaBadge = ` ↓${entry.rank - prevRank}`;
+        }
       }
     }
 
     const shortName = formatTwoWordsName(entry.nama_guru) || entry.nama_guru;
-    const checkMark = entry.is_complete ? ' ✓' : '';
     let compactDetail = '';
 
     if (blockMode === 'nilai') {
-      compactDetail = `${entry.active_pct}% • ${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kls${checkMark}`;
+      compactDetail = `${entry.active_pct}% _(${entry.nilai_total_rombel} kls)_`;
     } else if (blockMode === 'backfill') {
-      compactDetail = `${entry.active_pct}% • ${entry.backfill_filled}/${entry.backfill_expected} sesi${checkMark}`;
+      compactDetail = `${entry.active_pct}% _(${entry.backfill_expected} sesi)_`;
     } else {
       const combinedParts: string[] = [];
-      if (entry.has_nilai) combinedParts.push(`N:${entry.nilai_pct}%`);
-      if (entry.has_backfill) combinedParts.push(`B:${entry.backfill_pct}%`);
-      compactDetail = `${combinedParts.join(' ')}${checkMark}`;
+      if (entry.has_nilai) combinedParts.push(`N ${entry.nilai_pct}%`);
+      if (entry.has_backfill) combinedParts.push(`B ${entry.backfill_pct}%`);
+      compactDetail = `${entry.active_pct}% _(${combinedParts.join(' · ')})_`;
     }
 
-    lines.push(
-      `${medal} *${shortName}* — *${entry.fair_score} pts* (${compactDetail})${deltaBadge}`
-    );
+    lines.push(`${prefix} *${shortName}* — ${compactDetail}${deltaBadge}`);
   }
-  lines.push(
-    `📌 _Tuntas: *${block.completeCount} dari ${block.totalCandidates}* pendidik aktif._`
-  );
 }
 
 export class WaKlasemenBroadcastService {
@@ -754,60 +704,44 @@ export class WaKlasemenBroadcastService {
     tzLabel: string
   ): string {
     const lines: string[] = [];
+    const footnote = config.excludePklNonKbm
+      ? '_Peringkat memperhitungkan bobot beban mengajar (mengecualikan kelas PKL/Non-KBM)._'
+      : '_Peringkat memperhitungkan bobot beban mengajar aktif._';
 
     if (config.mode === 'split' && data.nilaiBlock && data.backfillBlock) {
-      lines.push(`🏆 *KLASEMEN PENDIDIK — TOP ${config.topCount} (2 KATEGORI)*`);
+      lines.push(`*KLASEMEN PENDIDIK — TOP ${config.topCount}*`);
       if (tenantName) {
-        lines.push(`🏫 *${tenantName}*`);
+        lines.push(`*${tenantName}*`);
       }
-      lines.push(`📅 ${formatReadableTime(timezone, tzLabel)}`);
+      const metaParts: string[] = [];
       if (data.tahunPelajaran !== '-' || data.semester !== '-') {
-        lines.push(`🎓 Periode: ${data.tahunPelajaran} • ${data.semester}`);
+        metaParts.push(`${data.tahunPelajaran} ${data.semester}`.trim());
       }
-
-      if (config.customOpening) {
-        lines.push('');
-        lines.push(config.customOpening);
-      }
+      metaParts.push(formatReadableTime(timezone, tzLabel));
+      lines.push(metaParts.join(' · '));
 
       lines.push('');
-      lines.push(`🎉 *Apresiasi & Ucapan Selamat*`);
       lines.push(
-        `Selamat kepada para pendidik yang menempati jajaran *Top ${config.topCount}* pada kategori *Input Nilai* dan *Input Backfill KBM*!`
+        config.customOpening ||
+          `Selamat kepada para pendidik di jajaran Top ${config.topCount} Input Nilai & Backfill KBM!`
       );
 
       appendBlockSection(lines, {
-        blockTitle: `📘 *BLOK 1 — KLASEMEN INPUT NILAI (TOP ${config.topCount})*`,
+        blockTitle: `*1. INPUT NILAI*`,
         blockMode: 'nilai',
         block: data.nilaiBlock,
-        topCount: config.topCount,
         prevRows: prevSnapshot?.nilaiRankings,
       });
 
       appendBlockSection(lines, {
-        blockTitle: `📗 *BLOK 2 — KLASEMEN INPUT BACKFILL KBM (TOP ${config.topCount})*`,
+        blockTitle: `*2. BACKFILL KBM*`,
         blockMode: 'backfill',
         block: data.backfillBlock,
-        topCount: config.topCount,
         prevRows: prevSnapshot?.backfillRankings,
       });
 
       lines.push('');
-      lines.push(`--------------------------------------`);
-      if (config.excludePklNonKbm) {
-        if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
-          lines.push(
-            `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan ${data.excludedKelasCount} kelas PKL/Non-KBM._`
-          );
-        } else {
-          lines.push(
-            `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan kelas PKL/Non-KBM._`
-          );
-        }
-      } else {
-        lines.push(`_⚖️ Peringkat dihitung berdasarkan Skor Berbobot Beban (progres × volume)._`);
-      }
-      lines.push(`_Terus semangat melengkapi pengisian nilai & backfill KBM tepat waktu!_`);
+      lines.push(footnote);
       return lines.join('\n');
     }
 
@@ -820,57 +754,35 @@ export class WaKlasemenBroadcastService {
       completeCount: data.completeCount,
     };
 
-    lines.push(`🏆 *KLASEMEN PROGRES PENDIDIK — TOP ${data.topList.length}*`);
+    lines.push(`*KLASEMEN PENDIDIK — TOP ${data.topList.length}*`);
     if (tenantName) {
-      lines.push(`🏫 *${tenantName}*`);
+      lines.push(`*${tenantName}*`);
     }
-    lines.push(`📅 ${formatReadableTime(timezone, tzLabel)}`);
-    lines.push(`📊 Kategori: *${MODE_LABELS[config.mode]}*`);
+    const metaParts: string[] = [MODE_LABELS[config.mode]];
     if (data.tahunPelajaran !== '-' || data.semester !== '-') {
-      lines.push(`🎓 Periode: ${data.tahunPelajaran} • ${data.semester}`);
+      metaParts.push(`${data.tahunPelajaran} ${data.semester}`.trim());
     }
-
-    if (config.customOpening) {
-      lines.push('');
-      lines.push(config.customOpening);
-    }
+    metaParts.push(formatReadableTime(timezone, tzLabel));
+    lines.push(metaParts.join(' · '));
 
     lines.push('');
-    lines.push(`🎉 *Apresiasi & Ucapan Selamat*`);
-    const currentLeader = data.topList[0];
-    if (currentLeader) {
-      lines.push(
-        `Selamat kepada *${data.topList.length} Pendidik Terbaik* (dipimpin *${formatTwoWordsName(currentLeader.nama_guru)}* — *${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%) atas dedikasi & ketepatan pengisian administrasi pembelajaran.`
-      );
-    }
+    lines.push(
+      config.customOpening ||
+        `Selamat kepada ${data.topList.length} pendidik terbaik pada kategori ${MODE_LABELS[config.mode]}.`
+    );
 
     const prevRows =
       prevSnapshot && prevSnapshot.mode === config.mode ? prevSnapshot.rankings : undefined;
 
     appendBlockSection(lines, {
-      blockTitle: `📋 *DAFTAR PERINGKAT TOP ${data.topList.length}*`,
+      blockTitle: `*DAFTAR PERINGKAT*`,
       blockMode: singleMode,
       block: singleBlock,
-      topCount: config.topCount,
       prevRows,
     });
 
-    lines.push(`--------------------------------------`);
-    if (config.excludePklNonKbm) {
-      if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
-        lines.push(
-          `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan ${data.excludedKelasCount} kelas PKL/Non-KBM._`
-        );
-      } else {
-        lines.push(
-          `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan kelas PKL/Non-KBM._`
-        );
-      }
-    } else {
-      lines.push(`_⚖️ Peringkat dihitung berdasarkan Skor Berbobot Beban (progres × volume)._`);
-    }
-    lines.push(`_Terus semangat melengkapi pengisian tepat waktu!_`);
-
+    lines.push('');
+    lines.push(footnote);
     return lines.join('\n');
   }
 

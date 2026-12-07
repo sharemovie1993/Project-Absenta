@@ -267,13 +267,24 @@ export function formatWAJid(val: any): string {
 }
 
 /**
- * Memformat nama lengkap menjadi maksimal 2 kata pertama (konsisten dengan formatTwoWordsName
- * pada pencetakan matriks jadwal pengawasan ujian agar muat 1 baris rapi).
+ * Memformat nama lengkap menjadi maksimal 2 kata pertama tanpa gelar belakang
+ * dengan format Title Case yang rapi (serta mempertahankan inisial seperti "A.", "M.").
  */
 export function formatTwoWordsName(fullName?: string | null): string {
   if (!fullName) return '';
-  const trimmed = String(fullName).trim();
-  const words = trimmed.split(/\s+/).filter(Boolean);
-  if (words.length <= 2) return trimmed.replace(/[,;]+$/, '');
-  return `${words[0]} ${words[1]}`.replace(/[,;]+$/, '');
+  const withoutDegrees = String(fullName)
+    .replace(/,.*$/, '')
+    .replace(/[;]+$/, '')
+    .trim();
+  if (!withoutDegrees) return '';
+
+  const words = withoutDegrees.split(/\s+/).filter(Boolean).slice(0, 2);
+  return words
+    .map((word) => {
+      if (/^[A-Za-z]\.?$/.test(word)) {
+        return word.toUpperCase();
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(' ');
 }
