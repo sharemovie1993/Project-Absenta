@@ -454,4 +454,69 @@ export class AttendanceStagingController {
       return sendError(reply, err.statusCode || 400, err.message, err);
     }
   }
+
+  /**
+   * POST /attendance/staging/manual-backfill/rollback-preview
+   * Dry-run pratinjau sesi & entri presensi yang cocok untuk dihapus
+   */
+  static async previewRollbackManualBackfill(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id || req.user?.tenantId;
+      if (!tenantId) {
+        return sendError(reply, 401, 'Unauthorized: Tenant ID tidak ditemukan');
+      }
+      const data = await AttendanceStagingService.previewRollbackManualBackfill(tenantId, req.body || {});
+      return sendResponse(reply, 200, true, 'Pratinjau rollback backfill berhasil dimuat', data);
+    } catch (err: any) {
+      appLogger.error({ err: err.message }, 'Gagal memuat pratinjau rollback backfill');
+      return sendError(reply, err.statusCode || 400, err.message, err);
+    }
+  }
+
+  /**
+   * POST /attendance/staging/manual-backfill/rollback
+   * Eksekusi penghapusan massal sesi & catatan absensi hasil backfill (multi-tanggal & multi-kelas)
+   */
+  static async executeRollbackManualBackfill(req: any, reply: any) {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id || req.user?.tenantId;
+      if (!tenantId) {
+        return sendError(reply, 401, 'Unauthorized: Tenant ID tidak ditemukan');
+      }
+      const userId = req.user?.id || 'SYSTEM_MANUAL';
+
+      await AttendanceStagingService.assertGuardEnabled(tenantId);
+
+      const body = (req.body || {}) as any;
+      const result = await AttendanceStagingService.executeRollbackManualBackfill(tenantId, body);
+
+      activityLogService.logEvent({
+        event_type: 'ATTENDANCE_STAGING_MANUAL_ROLLBACK',
+        tenant_id: tenantId,
+        user_id: userId !== 'SYSTEM_MANUAL' ? userId : null,
+        entity: 'SESI_ABSENSI',
+        entity_id: 'MANUAL_BACKFILL_ROLLBACK',
+        metadata: {
+          deleted_sessions: result.deleted_sessions,
+          deleted_absen_siswa: result.deleted_absen_siswa,
+          deleted_absen_guru: result.deleted_absen_guru,
+          affected_dates: result.affected_dates,
+          only_backfill: body?.only_backfill !== false,
+          actor_role: String(req.user?.roleName || req.user?.role || '').toUpperCase(),
+          ip: req.ip || null,
+        },
+      });
+
+      return sendResponse(
+        reply,
+        200,
+        true,
+        `Rollback berhasil: ${result.deleted_sessions} sesi dan ${result.deleted_absen_siswa} catatan presensi siswa telah dihapus permanen.`,
+        result
+      );
+    } catch (err: any) {
+      appLogger.error({ err: err.message }, 'Gagal mengeksekusi rollback backfill');
+      return sendError(reply, err.statusCode || 400, err.message, err);
+    }
+  }
 }

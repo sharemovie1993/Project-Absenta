@@ -52,6 +52,50 @@ export interface AttendanceStagingItem {
   updated_at: string;
 }
 
+export type RollbackAgendaType = 'KETARUNAAN' | 'UPACARA' | 'DUHA' | 'APEL_SORE';
+
+export interface ManualBackfillRollbackPayload {
+  dates: string[];
+  kelas_ids?: string[];
+  jenis_kegiatan_list?: RollbackAgendaType[];
+  only_backfill?: boolean;
+}
+
+export interface ManualBackfillRollbackPreview {
+  total_sessions: number;
+  total_absen_siswa: number;
+  total_absen_guru: number;
+  by_date: Array<{
+    date: string;
+    sessions: number;
+    absen_siswa: number;
+    absen_guru: number;
+  }>;
+  by_type: Array<{
+    jenis_kegiatan: string;
+    sessions: number;
+    absen_siswa: number;
+  }>;
+  sample_sessions: Array<{
+    id: string;
+    tanggal_iso: string;
+    kelas_id: string;
+    kelas_nama: string;
+    jenis_kegiatan: string;
+    absen_siswa_count: number;
+    absen_guru_count: number;
+    is_backfill: boolean;
+    keterangan: string | null;
+  }>;
+}
+
+export interface ManualBackfillRollbackResult {
+  deleted_sessions: number;
+  deleted_absen_siswa: number;
+  deleted_absen_guru: number;
+  affected_dates: string[];
+}
+
 export interface AttendanceStagingGuardStatus {
   enabled: boolean;
   event_label: string;
@@ -288,6 +332,30 @@ export const attendanceStagingApi = {
     data: KbmBackfillProgressResponse;
   }> => {
     const response = await api.get('/attendance/staging/kbm-backfill-progress', { params });
+    return response.data;
+  },
+
+  previewManualBackfillRollback: async (
+    payload: ManualBackfillRollbackPayload
+  ): Promise<{
+    success: boolean;
+    message: string;
+    data: ManualBackfillRollbackPreview;
+  }> => {
+    const response = await api.post('/attendance/staging/manual-backfill/rollback-preview', payload);
+    return response.data;
+  },
+
+  executeManualBackfillRollback: async (
+    payload: ManualBackfillRollbackPayload
+  ): Promise<{
+    success: boolean;
+    message: string;
+    data: ManualBackfillRollbackResult;
+  }> => {
+    const response = await api.post('/attendance/staging/manual-backfill/rollback', payload, {
+      timeout: 120000,
+    });
     return response.data;
   },
 };

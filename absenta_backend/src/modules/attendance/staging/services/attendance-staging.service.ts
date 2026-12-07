@@ -1,10 +1,22 @@
 import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
+import { cacheService } from '@/utils/cache.service';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { formatDateInTenantTimezone, getTenantTimezone } from '@/utils/timezone.utils';
 import { SchoolPhaseService } from '@/modules/tenant/services/school-phase.service';
 import {
   AttendanceStagingParserService,
   ParsedAttendanceSheetData,
 } from './attendance-staging-parser.service';
+
+export type RollbackAgendaType = 'KETARUNAAN' | 'UPACARA' | 'DUHA' | 'APEL_SORE';
+
+export interface ManualBackfillRollbackPayload {
+  dates: string[];
+  kelas_ids?: string[];
+  jenis_kegiatan_list?: RollbackAgendaType[];
+  only_backfill?: boolean;
+}
 
 export class AttendanceStagingService {
   /**
@@ -1579,6 +1591,248 @@ export class AttendanceStagingService {
       isDirectSynced: Boolean(payload.direct_sync),
       sheets: createdSheets,
       syncResults,
+    };
+  }
+
+  private static async resolveRollbackCandidateSessions(
+    tenantId: string,
+    payload: ManualBackfillRollbackPayload
+  ) {
+    const ALLOWED_TYPES: RollbackAgendaType[] = ['KETARUNAAN', 'UPACARA', 'DUHA', 'APEL_SORE'];
+
+    const normalizedDates = Array.from(
+      new Set(
+        (Array.isArray(payload?.dates) ? payload.dates : [])
+          .map((d) => String(d || '').trim())
+          .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      )
+    ).sort();
+
+    if (normalizedDates.length === 0) {
+      const err: any = new Error('Minimal pilih 1 tanggal (format YYYY-MM-DD) untuk rollback backfill.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const rawTypes = Array.isArray(payload?.jenis_kegiatan_list)
+      ? payload.jenis_kegiatan_list.map((t) => String(t || '').trim().toUpperCase())
+      : [];
+    const filteredTypes = ALLOWED_TYPES.filter((t) => rawTypes.includes(t));
+    const requestedTypes: RollbackAgendaType[] = filteredTypes.length > 0 ? filteredTypes : ALLOWED_TYPES;
+
+    const kelasIds = Array.from(
+      new Set(
+        (Array.isArray(payload?.kelas_ids) ? payload.kelas_ids : [])
+          .map((k) => String(k || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    const onlyBackfill = payload?.only_backfill !== false;
+
+    const minDate = new Date(`${normalizedDates[0]}T00:00:00.000Z`);
+    const maxDate = new Date(`${normalizedDates[normalizedDates.length - 1]}T23:59:59.999Z`);
+    const queryStart = new Date(minDate.getTime() - 24 * 60 * 60 * 1000);
+    const queryEnd = new Date(maxDate.getTime() + 24 * 60 * 60 * 1000);
+
+    const [tenantTz, candidates] = await Promise.all([
+      getTenantTimezone(tenantId),
+      prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          tanggal: { gte: queryStart, lte: queryEnd },
+          ...(kelasIds.length > 0 ? { kelas_id: { in: kelasIds } } : {}),
+          jenis_kegiatan: { not: 'KBM' },
+        },
+        include: {
+          Kelas: { select: { id: true, nama_kelas: true } },
+          _count: { select: { AbsenSiswa: true, AbsenGuru: true } },
+          AbsenSiswa: {
+            where: {
+              OR: [
+                { catatan: { contains: 'Import Google Sheet', mode: 'insensitive' } },
+                { catatan: { contains: 'Backfill', mode: 'insensitive' } },
+              ],
+            },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      }),
+    ]);
+
+    const dateSet = new Set(normalizedDates);
+
+    const resolveSessionDateKey = (dt: Date): string => {
+      const iso = dt.toISOString();
+      if (iso.endsWith('T00:00:00.000Z')) {
+        return iso.slice(0, 10);
+      }
+      return formatDateInTenantTimezone(dt, tenantTz);
+    };
+
+    const matched: Array<{
+      id: string;
+      tanggal_iso: string;
+      kelas_id: string;
+      kelas_nama: string;
+      jenis_kegiatan: string;
+      absen_siswa_count: number;
+      absen_guru_count: number;
+      is_backfill: boolean;
+      keterangan: string | null;
+    }> = [];
+
+    for (const sesi of candidates) {
+      const jenisUpper = String(sesi.jenis_kegiatan || '').trim().toUpperCase();
+      if (!jenisUpper || jenisUpper === 'KBM') continue;
+
+      const matchedType = requestedTypes.find((t) => jenisUpper === t || jenisUpper.includes(t));
+      if (!matchedType) continue;
+
+      const dateKey = resolveSessionDateKey(new Date(sesi.tanggal));
+      if (!dateSet.has(dateKey)) continue;
+
+      const ketLower = String(sesi.keterangan || '').toLowerCase();
+      const isBackfill =
+        ketLower.includes('backfill') ||
+        ketLower.includes('staging') ||
+        (Array.isArray(sesi.AbsenSiswa) && sesi.AbsenSiswa.length > 0);
+
+      if (onlyBackfill && !isBackfill) continue;
+
+      matched.push({
+        id: sesi.id,
+        tanggal_iso: dateKey,
+        kelas_id: sesi.kelas_id,
+        kelas_nama: sesi.Kelas?.nama_kelas || '-',
+        jenis_kegiatan: jenisUpper,
+        absen_siswa_count: sesi._count?.AbsenSiswa || 0,
+        absen_guru_count: sesi._count?.AbsenGuru || 0,
+        is_backfill: isBackfill,
+        keterangan: sesi.keterangan || null,
+      });
+    }
+
+    matched.sort(
+      (a, b) =>
+        a.tanggal_iso.localeCompare(b.tanggal_iso) ||
+        a.kelas_nama.localeCompare(b.kelas_nama) ||
+        a.jenis_kegiatan.localeCompare(b.jenis_kegiatan)
+    );
+
+    return { matched, normalizedDates, requestedTypes, onlyBackfill };
+  }
+
+  /**
+   * Dry-Run Preview untuk Rollback / Hapus Backfill Multi-Tanggal & Multi-Kelas
+   */
+  static async previewRollbackManualBackfill(
+    tenantId: string,
+    payload: ManualBackfillRollbackPayload
+  ) {
+    const { matched } = await this.resolveRollbackCandidateSessions(tenantId, payload);
+
+    let totalAbsenSiswa = 0;
+    let totalAbsenGuru = 0;
+    const byDateMap = new Map<string, { date: string; sessions: number; absen_siswa: number; absen_guru: number }>();
+    const byTypeMap = new Map<string, { jenis_kegiatan: string; sessions: number; absen_siswa: number }>();
+
+    for (const s of matched) {
+      totalAbsenSiswa += s.absen_siswa_count;
+      totalAbsenGuru += s.absen_guru_count;
+
+      const dEntry = byDateMap.get(s.tanggal_iso) || {
+        date: s.tanggal_iso,
+        sessions: 0,
+        absen_siswa: 0,
+        absen_guru: 0,
+      };
+      dEntry.sessions += 1;
+      dEntry.absen_siswa += s.absen_siswa_count;
+      dEntry.absen_guru += s.absen_guru_count;
+      byDateMap.set(s.tanggal_iso, dEntry);
+
+      const tEntry = byTypeMap.get(s.jenis_kegiatan) || {
+        jenis_kegiatan: s.jenis_kegiatan,
+        sessions: 0,
+        absen_siswa: 0,
+      };
+      tEntry.sessions += 1;
+      tEntry.absen_siswa += s.absen_siswa_count;
+      byTypeMap.set(s.jenis_kegiatan, tEntry);
+    }
+
+    return {
+      total_sessions: matched.length,
+      total_absen_siswa: totalAbsenSiswa,
+      total_absen_guru: totalAbsenGuru,
+      by_date: Array.from(byDateMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+      by_type: Array.from(byTypeMap.values()),
+      sample_sessions: matched.slice(0, 50),
+    };
+  }
+
+  /**
+   * Eksekusi Rollback / Hapus Backfill Multi-Tanggal & Multi-Kelas secara atomik
+   */
+  static async executeRollbackManualBackfill(
+    tenantId: string,
+    payload: ManualBackfillRollbackPayload
+  ) {
+    const { matched } = await this.resolveRollbackCandidateSessions(tenantId, payload);
+
+    if (matched.length === 0) {
+      return {
+        deleted_sessions: 0,
+        deleted_absen_siswa: 0,
+        deleted_absen_guru: 0,
+        affected_dates: [] as string[],
+      };
+    }
+
+    const targetIds = matched.map((m) => m.id);
+    const affectedDates = Array.from(new Set(matched.map((m) => m.tanggal_iso))).sort();
+
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const delSiswa = await tx.absenSiswa.deleteMany({
+          where: { tenant_id: tenantId, sesi_id: { in: targetIds } },
+        });
+        const delGuru = await tx.absenGuru.deleteMany({
+          where: { tenant_id: tenantId, sesi_id: { in: targetIds } },
+        });
+        const delSesi = await tx.sesiAbsensi.deleteMany({
+          where: { tenant_id: tenantId, id: { in: targetIds } },
+        });
+        return {
+          deleted_sessions: delSesi.count,
+          deleted_absen_siswa: delSiswa.count,
+          deleted_absen_guru: delGuru.count,
+        };
+      },
+      { timeout: 60000 }
+    );
+
+    try {
+      await Promise.allSettled([
+        cacheInvalidationService.invalidateAttendanceCache(tenantId),
+        cacheInvalidationService.invalidateRekapCache(tenantId),
+        cacheService.deletePattern(`ketarunaan:${tenantId}:*`),
+        cacheService.deletePattern(`parent:${tenantId}:holistic:*`),
+      ]);
+    } catch (cacheErr: any) {
+      appLogger.warn({ err: cacheErr?.message }, '[AttendanceStagingService] Non-blocking rollback cache cleanup');
+    }
+
+    appLogger.info(
+      { tenantId, affectedDates, ...result },
+      'Rollback massal sesi & presensi backfill berhasil'
+    );
+
+    return {
+      ...result,
+      affected_dates: affectedDates,
     };
   }
 }

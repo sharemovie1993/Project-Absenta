@@ -34,6 +34,7 @@ import {
   type ManualBackfillException,
   type ClassStudentOption,
 } from '@/api/attendance-staging.api';
+import { AttendanceStagingRollbackPanel } from './AttendanceStagingRollbackPanel';
 
 export interface AttendanceStagingManualBackfillModalProps {
   isOpen: boolean;
@@ -116,6 +117,9 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
     }
   };
 
+  // ── MODAL MODE: 'input' (Wizard 3-Step) | 'rollback' (Hapus Sesi Backfill) ──
+  const [modalMode, setModalMode] = useState<'input' | 'rollback'>('input');
+
   // ── WIZARD STEP: 1 = Konfigurasi, 2 = Input Siswa Non-Hadir, 3 = Review Matriks ──
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
 
@@ -167,6 +171,7 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
       setHasInitializedKelas(false);
       setFocusedCellKey(null);
       setIsFocusMode(false);
+      setModalMode('input');
     }
   }, [isOpen]);
 
@@ -573,9 +578,13 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
               </h3>
               {!isFocusMode && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  {currentStep === 1 && 'Langkah 1 dari 3: Konfigurasi Tanggal, Agenda & Rombel Kelas'}
-                  {currentStep === 2 && 'Langkah 2 dari 3: Matriks Ceklis Siswa Non-Hadir'}
-                  {currentStep === 3 && 'Langkah 3 dari 3: Review Matriks Kehadiran Sebelum Eksekusi'}
+                  {modalMode === 'rollback'
+                    ? 'Hapus massal sesi & catatan kehadiran backfill multi-tanggal (khusus non-KBM)'
+                    : currentStep === 1
+                    ? 'Langkah 1 dari 3: Konfigurasi Tanggal, Agenda & Rombel Kelas'
+                    : currentStep === 2
+                    ? 'Langkah 2 dari 3: Matriks Ceklis Siswa Non-Hadir'
+                    : 'Langkah 3 dari 3: Review Matriks Kehadiran Sebelum Eksekusi'}
                 </p>
               )}
             </div>
@@ -599,10 +608,37 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
         </div>
       }
     >
-      <div className={currentStep === 2 || isFocusMode ? 'p-3 sm:p-4 space-y-2.5 flex-1' : 'p-4 sm:p-5 space-y-4'}>
-        {/* ── COMPACT OFFICIAL EVENT GUARD BAR + STEPPER HEADER (HIDDEN IN STEP 2 OR FOCUS MODE) ── */}
-        {currentStep !== 2 && !isFocusMode && (
+      <div className={(modalMode === 'input' && currentStep === 2) || isFocusMode ? 'p-3 sm:p-4 space-y-2.5 flex-1' : 'p-4 sm:p-5 space-y-4'}>
+        {/* ── COMPACT OFFICIAL EVENT GUARD BAR + MODE SWITCHER + STEPPER HEADER ── */}
+        {(modalMode === 'rollback' || (currentStep !== 2 && !isFocusMode)) && (
           <div className="space-y-2.5">
+            {/* Mode Switcher */}
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
+              <button
+                type="button"
+                onClick={() => setModalMode('input')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  modalMode === 'input'
+                    ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Input Backfill Multi-Tanggal</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalMode('rollback')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  modalMode === 'rollback'
+                    ? 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                }`}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus / Rollback Sesi Backfill</span>
+              </button>
+            </div>
             {isGuardEnabled ? (
               <div className="px-3.5 py-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -673,8 +709,9 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
               </div>
             )}
 
-            {/* ── STEPPER PROGRESS BAR ── */}
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800 select-none">
+            {/* ── STEPPER PROGRESS BAR (ONLY IN INPUT MODE) ── */}
+            {modalMode === 'input' && (
+              <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-800 select-none">
               {([
                 { step: 1, title: '1. Jadwal & Rombel', desc: `${selectedDates.length} Tanggal • ${selectedKelasIds.length} Kelas` },
                 { step: 2, title: '2. Ceklis Non-Hadir', desc: `${exceptionsList.length} Siswa Non-Hadir` },
@@ -724,13 +761,23 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
                 );
               })}
             </div>
+            )}
           </div>
+        )}
+
+        {modalMode === 'rollback' && (
+          <AttendanceStagingRollbackPanel
+            classOptions={classOptions}
+            isGuardEnabled={isGuardEnabled}
+            onSuccess={onSuccess}
+            onClose={onClose}
+          />
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
         {/* ── STEP 1: JADWAL PELAKSANAAN & SASARAN ROMBEL (CLEAN & COMPACT) ── */}
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
-        {currentStep === 1 && (
+        {modalMode === 'input' && currentStep === 1 && (
           <div className="space-y-3.5">
             {/* Multi-Tanggal Generator */}
             <div className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
@@ -940,7 +987,7 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
         {/* ── STEP 2: MATRIKS CEKLIS LANGSUNG (FOKUS PENUH KE TABEL ISIAN) ── */}
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
-        {currentStep === 2 && (
+        {modalMode === 'input' && currentStep === 2 && (
           <div className="space-y-2.5">
             {/* Single-Row Compact Control Bar: Rombel Pills + Search + Mini Legend */}
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-200/80 dark:border-slate-800">
@@ -1507,7 +1554,7 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
         {/* ── STEP 3: REVIEW MATRIKS KEHADIRAN (TRUE MATRIX PREVIEW) ── */}
         {/* ═══════════════════════════════════════════════════════════════════════════ */}
-        {currentStep === 3 && (
+        {modalMode === 'input' && currentStep === 3 && (
           <div className="space-y-4">
             {/* KPI Summary Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
@@ -1729,7 +1776,8 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
         )}
       </div>
 
-      {/* ── FOOTER ACTIONS BERDASARKAN STEP ── */}
+      {/* ── FOOTER ACTIONS BERDASARKAN STEP (ONLY IN INPUT MODE) ── */}
+      {modalMode === 'input' && (
       <div className="p-3 sm:p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/90 dark:bg-slate-900/90 sticky bottom-0 z-30 backdrop-blur-xs">
         {currentStep === 1 && (
           <>
@@ -1796,6 +1844,7 @@ export const AttendanceStagingManualBackfillModal: React.FC<AttendanceStagingMan
           </>
         )}
       </div>
+      )}
     </Modal>
   );
 });

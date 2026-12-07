@@ -20,6 +20,12 @@ export default async function attendanceStagingRoutes(fastify: any) {
   // POST /attendance/staging/manual-backfill - Buat sesi & presensi via input UI manual multi-tanggal
   fastify.post('/manual-backfill', AttendanceStagingController.createManualBackfill);
 
+  // POST /attendance/staging/manual-backfill/rollback-preview - Pratinjau sesi & absen yang akan dihapus (Dry-Run)
+  fastify.post('/manual-backfill/rollback-preview', AttendanceStagingController.previewRollbackManualBackfill);
+
+  // POST /attendance/staging/manual-backfill/rollback - Hapus massal sesi & presensi backfill multi-tanggal/multi-kelas
+  fastify.post('/manual-backfill/rollback', AttendanceStagingController.executeRollbackManualBackfill);
+
   // GET /attendance/staging/kbm-assignments - Daftar penugasan (Kelas, Mapel) guru untuk Backfill KBM
   fastify.get('/kbm-assignments', async (req: any, reply: any) => {
     try {
