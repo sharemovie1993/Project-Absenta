@@ -47,7 +47,7 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useMobileSubtabSidebar('ekologi');
+  const { isMobileSidebarOpen, setIsMobileSidebarOpen } = useMobileSubtabSidebar('ekologi');
 
   const rawSubtab = (searchParams.get('subtab') || 'overview') as EkologiSubTabId;
   const activeTab: EkologiSubTabId = VALID_SUBTABS.has(rawSubtab) ? rawSubtab : 'overview';
