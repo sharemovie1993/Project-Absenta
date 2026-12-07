@@ -450,7 +450,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
   if (!selectedCourse) {
     const renderCourseCard = (course: ClassroomCourseCard) => {
       const scheduleLabel =
-        roleMode === 'siswa' && !course.is_today && course.schedule_days && course.schedule_days.length > 0
+        !course.is_today && course.schedule_days && course.schedule_days.length > 0
           ? course.schedule_days.map((d) => HARI_SHORT_LABEL[d] || d).join(', ')
           : null;
 
@@ -462,95 +462,164 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
             setSelectedCourse({ kelas_id: course.kelas_id, mapel_id: course.mapel_id });
             setRoomTab('stream');
           }}
-          className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 p-3.5 shadow-2xs hover:shadow-xs transition-all cursor-pointer flex flex-col justify-between gap-2"
+          className="group text-left rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 overflow-hidden shadow-2xs hover:shadow-sm transition-all cursor-pointer flex items-stretch min-h-[108px] sm:min-h-[116px]"
         >
           {roleMode === 'guru' ? (
             <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold shrink-0">
+              {/* Kolom 1: Identitas Kelas (Full Height Top-to-Bottom Merged) */}
+              <div
+                className={cn(
+                  'w-24 sm:w-28 shrink-0 self-stretch flex flex-col items-center justify-center text-center px-2.5 py-3 border-r transition-colors',
+                  course.is_today
+                    ? 'bg-gradient-to-br from-emerald-50 via-teal-50/70 to-emerald-100/60 dark:from-emerald-950/60 dark:via-teal-950/40 dark:to-slate-900 border-emerald-200/70 dark:border-emerald-900/60'
+                    : 'bg-gradient-to-br from-indigo-50 via-indigo-50/70 to-slate-100/80 dark:from-indigo-950/60 dark:via-indigo-950/35 dark:to-slate-900 border-indigo-100/90 dark:border-indigo-900/60'
+                )}
+              >
+                <span
+                  className={cn(
+                    'text-[9px] font-extrabold uppercase tracking-widest mb-1',
+                    course.is_today
+                      ? 'text-emerald-600/80 dark:text-emerald-400/80'
+                      : 'text-indigo-500/80 dark:text-indigo-400/80'
+                  )}
+                >
+                  Kelas
+                </span>
+                <span
+                  className={cn(
+                    'text-sm sm:text-base font-black leading-tight break-words line-clamp-2',
+                    course.is_today
+                      ? 'text-emerald-800 dark:text-emerald-200'
+                      : 'text-indigo-800 dark:text-indigo-200'
+                  )}
+                >
                   {course.nama_kelas}
                 </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {course.ungraded_count > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 text-[10px] font-bold">
-                      {course.ungraded_count} Perlu Nilai
-                    </span>
+                <span
+                  className={cn(
+                    'mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold',
+                    course.is_today
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
                   )}
-                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors" />
-                </div>
+                >
+                  <Users className="w-2.5 h-2.5 shrink-0" />
+                  <span>{course.total_siswa}</span>
+                </span>
               </div>
 
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1">
-                {course.nama_mapel}
-              </h4>
+              {/* Kolom 2: Deskripsi Mata Pelajaran & Statistik */}
+              <div className="min-w-0 flex-1 p-3.5 flex flex-col justify-between gap-2">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug min-w-0">
+                      {course.nama_mapel}
+                    </h4>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {course.is_today && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10px] font-bold">
+                          Hari Ini
+                        </span>
+                      )}
+                      {course.ungraded_count > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 text-[10px] font-bold">
+                          {course.ungraded_count} Perlu Nilai
+                        </span>
+                      )}
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0" />
+                    </div>
+                  </div>
 
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {course.total_siswa} Siswa &bull; {course.total_meetings || 0} Pertemuan &bull; {course.total_tasks} Tugas
+                  <div className="flex items-center justify-between gap-2 min-w-0 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">
+                      {course.total_meetings || 0} Pertemuan &bull; {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
+                    </span>
+                    {(course.today_time_range || scheduleLabel) && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold shrink-0">
+                        {course.today_time_range || scheduleLabel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(course.next_deadline_title || course.last_material) && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] truncate">
+                    {course.next_deadline_title ? (
+                      <span className="font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 truncate max-w-full">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span className="truncate">Tenggat: {course.next_deadline_title}</span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-500 dark:text-slate-400 truncate block">
+                        Terbaru: {course.last_material}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           ) : (
             <>
-              <div className="flex items-start justify-between gap-2">
-                <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-1 min-w-0">
-                  {course.nama_mapel}
-                </h4>
-                <div className="flex items-center gap-1 shrink-0">
-                  {course.is_today && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10px] font-bold">
-                      Hari Ini
-                    </span>
-                  )}
-                  {course.pending_tasks > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-[10px] font-bold">
-                      {course.pending_tasks} Tugas
-                    </span>
-                  )}
-                  <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors" />
-                </div>
-              </div>
+              {/* Kolom 1: Foto Guru (Full Height Top-to-Bottom Merged) */}
+              <PersonPhoto
+                name={course.nama_guru}
+                foto={course.guru_foto}
+                variant="portrait"
+                size="md"
+                badgeLabel="Guru"
+                className="w-20 sm:w-24 h-auto self-stretch rounded-none border-0 border-r border-slate-200/80 dark:border-slate-800 shadow-none"
+                imgClassName="absolute inset-0 w-full h-full object-cover object-top"
+              />
 
-              <div className="flex items-center justify-between gap-2 min-w-0 text-[11px] text-slate-500 dark:text-slate-400">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <PersonPhoto
-                    name={course.nama_guru}
-                    foto={course.guru_foto}
-                    variant="circle"
-                    size="sm"
-                    className="w-5 h-5 text-[9px] shrink-0"
-                  />
-                  <span className="truncate font-medium text-slate-600 dark:text-slate-300">
-                    {course.nama_guru}
-                  </span>
+              {/* Kolom 2: Deskripsi Mata Pelajaran, Guru & Jadwal */}
+              <div className="min-w-0 flex-1 p-3.5 flex flex-col justify-between gap-2">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug min-w-0">
+                      {course.nama_mapel}
+                    </h4>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {course.is_today && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[10px] font-bold">
+                          Hari Ini
+                        </span>
+                      )}
+                      {course.pending_tasks > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-[10px] font-bold">
+                          {course.pending_tasks} Tugas
+                        </span>
+                      )}
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-500 transition-colors shrink-0" />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 min-w-0 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {course.nama_guru}
+                    </span>
+                    {(course.today_time_range || scheduleLabel) && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold shrink-0">
+                        {course.today_time_range || scheduleLabel}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                {(course.today_time_range || scheduleLabel) && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold shrink-0">
-                    {course.today_time_range || scheduleLabel}
-                  </span>
+
+                {course.next_deadline_title ? (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] truncate">
+                    <span className="font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 truncate max-w-full">
+                      <Clock className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Tenggat: {course.next_deadline_title}</span>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-400 truncate">
+                    {course.total_meetings ? `${course.total_meetings} Pertemuan • ` : ''}
+                    {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
+                  </div>
                 )}
               </div>
-
-              {!course.next_deadline_title && (
-                <div className="text-[11px] text-slate-400 truncate">
-                  {course.total_meetings ? `${course.total_meetings} Pertemuan • ` : ''}
-                  {course.total_tasks} Tugas &bull; {course.total_items} Kiriman
-                </div>
-              )}
             </>
-          )}
-
-          {(course.next_deadline_title || (roleMode === 'guru' && course.last_material)) && (
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] truncate">
-              {course.next_deadline_title ? (
-                <span className="font-semibold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 truncate max-w-full">
-                  <Clock className="w-3 h-3 shrink-0" />
-                  <span className="truncate">Tenggat: {course.next_deadline_title}</span>
-                </span>
-              ) : (
-                <span className="text-slate-500 dark:text-slate-400 truncate block">
-                  Terbaru: {course.last_material}
-                </span>
-              )}
-            </div>
           )}
         </button>
       );
@@ -663,7 +732,7 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
         {loadingCourses ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 animate-pulse">
             {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="h-24 rounded-2xl bg-slate-100 dark:bg-slate-800/60" />
+              <div key={i} className="h-[112px] rounded-2xl bg-slate-100 dark:bg-slate-800/60" />
             ))}
           </div>
         ) : courses.length === 0 ? (
