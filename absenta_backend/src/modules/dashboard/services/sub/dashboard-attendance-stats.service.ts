@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { prisma } from '@/utils/prisma';
 import { AbsensiMode } from '@/constants/enums';
-import { formatTenantTime, getTenantTimezone, getTenantOffsetString, getTenantDayRange } from '@/utils/timezone.utils';
+import { formatTenantTime, getTenantTimezone, getTenantOffsetString, getTenantDayRange, getTenantDayRangeUTC, formatDateInTenantTimezone } from '@/utils/timezone.utils';
 import { sesiLifecycleService, SesiLifecycleService } from '@/modules/attendance/sesi-absensi/services/sesi-lifecycle.service';
 import { applyDataScope } from '@/utils/applyDataScope';
 import { DashboardCommonHelper } from './dashboard-common.helper';
@@ -116,58 +116,91 @@ export class DashboardAttendanceStatsService {
     // Ambil semua kelas
     const kelasData = await prisma.kelas.findMany({ where: whereClause, select: { id: true, nama_kelas: true } });
 
-    // Group data absensi berdasarkan snapshot kelas untuk tanggal target
-    const grouped = await prisma.absenSiswa.groupBy({
-      by: ['kelas_id_snapshot', 'status', 'is_terlambat'],
+    // Ambil ID sesi yang bertanggal hari target (bukan created_at agar backfill tidak ikut terhitung)
+    const sesiToday = await prisma.sesiAbsensi.findMany({
       where: {
-        created_at: { gte: startOfDay, lte: endOfDay },
+        tanggal: { gte: startOfDay, lte: endOfDay },
         ...(tenantId ? { tenant_id: tenantId } : {}),
       },
-      _count: { siswa_id: true },
+      select: { id: true },
     });
+    const sesiIds = sesiToday.map(s => s.id);
 
-    const countsByKelas: Record<string, { HADIR: number; TERLAMBAT: number; IZIN: number; SAKIT: number; ALPA: number }> = {};
-    for (const g of grouped as any[]) {
-      const kid = String(g.kelas_id_snapshot || '');
-      if (!kid) continue;
-      if (!countsByKelas[kid]) countsByKelas[kid] = { HADIR: 0, TERLAMBAT: 0, IZIN: 0, SAKIT: 0, ALPA: 0 };
-      
-      const st = String(g.status || '').toUpperCase();
-      const isLate = Boolean(g.is_terlambat);
-      
-      let statusKey: 'HADIR' | 'TERLAMBAT' | 'IZIN' | 'SAKIT' | 'ALPA' | null = null;
-      
+    const absenRows = sesiIds.length > 0
+      ? await prisma.absenSiswa.findMany({
+          where: {
+            sesi_id: { in: sesiIds },
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+          },
+          select: {
+            kelas_id_snapshot: true,
+            siswa_id: true,
+            siswa_akademik_id: true,
+            status: true,
+            is_terlambat: true,
+          },
+        })
+      : [];
+
+    type KelasStatusKey = 'HADIR' | 'TERLAMBAT' | 'IZIN' | 'SAKIT' | 'ALPA';
+    const kelasStatusPriority: Record<KelasStatusKey, number> = {
+      HADIR: 5,
+      TERLAMBAT: 4,
+      SAKIT: 3,
+      IZIN: 2,
+      ALPA: 1,
+    };
+
+    // Deduplikasi per (kelas_id_snapshot, siswa unik)
+    const studentMapByKelas = new Map<string, Map<string, KelasStatusKey>>();
+    for (const row of absenRows) {
+      const kid = String(row.kelas_id_snapshot || '');
+      const studentKey = String(row.siswa_id || row.siswa_akademik_id || '');
+      if (!kid || !studentKey) continue;
+
+      const st = String(row.status || '').toUpperCase();
+      const isLate = Boolean(row.is_terlambat);
+      let statusKey: KelasStatusKey | null = null;
       if (st === 'HADIR') {
         statusKey = isLate ? 'TERLAMBAT' : 'HADIR';
-      } else if (['IZIN', 'SAKIT', 'ALPA'].includes(st)) {
-        statusKey = st as any;
+      } else if (st === 'TERLAMBAT') {
+        statusKey = 'TERLAMBAT';
+      } else if (st === 'SAKIT' || st === 'IZIN' || st === 'ALPA') {
+        statusKey = st;
+      } else if (st === 'ALPHA') {
+        statusKey = 'ALPA';
+      } else if (st === 'DISPEN') {
+        statusKey = 'IZIN';
       }
-      
-      if (statusKey) {
-        countsByKelas[kid][statusKey] += Number((g._count?.siswa_id) || 0);
+      if (!statusKey) continue;
+
+      let kelasMap = studentMapByKelas.get(kid);
+      if (!kelasMap) {
+        kelasMap = new Map<string, KelasStatusKey>();
+        studentMapByKelas.set(kid, kelasMap);
+      }
+      const prev = kelasMap.get(studentKey);
+      if (!prev || kelasStatusPriority[statusKey] > kelasStatusPriority[prev]) {
+        kelasMap.set(studentKey, statusKey);
       }
     }
 
+    const countsByKelas: Record<string, { HADIR: number; TERLAMBAT: number; IZIN: number; SAKIT: number; ALPA: number }> = {};
     const distinctPerKelas: Record<string, number> = {};
-    const distinctGrouped = await prisma.absenSiswa.groupBy({
-      by: ['kelas_id_snapshot', 'siswa_id'],
-      where: {
-        created_at: { gte: startOfDay, lte: endOfDay },
-        ...(tenantId ? { tenant_id: tenantId } : {}),
-      },
-      _count: { siswa_id: true },
-    });
-    for (const row of distinctGrouped as any[]) {
-      const kid = String(row.kelas_id_snapshot || '');
-      if (!kid) continue;
-      distinctPerKelas[kid] = (distinctPerKelas[kid] || 0) + 1;
+    for (const [kid, kelasMap] of studentMapByKelas.entries()) {
+      const tally = { HADIR: 0, TERLAMBAT: 0, IZIN: 0, SAKIT: 0, ALPA: 0 };
+      for (const statusKey of kelasMap.values()) {
+        tally[statusKey]++;
+      }
+      countsByKelas[kid] = tally;
+      distinctPerKelas[kid] = kelasMap.size;
     }
 
     const list = kelasData.map(kelas => {
       const stats = countsByKelas[kelas.id] || { HADIR: 0, TERLAMBAT: 0, IZIN: 0, SAKIT: 0, ALPA: 0 };
       const populasi = distinctPerKelas[kelas.id] || 0;
       const present = stats.HADIR + stats.TERLAMBAT;
-      const persentase_histori = populasi > 0 ? Math.round((present / populasi) * 1000) / 10 : 0;
+      const persentase_histori = populasi > 0 ? Math.min(100, Math.round((present / populasi) * 1000) / 10) : 0;
       return {
         kelas: kelas.nama_kelas,
         kelas_id: kelas.id,
@@ -312,9 +345,11 @@ export class DashboardAttendanceStatsService {
       include: {
         AbsenGuru: {
           where: {
-            created_at: {
-              gte: startOfDay,
-              lte: endOfDay
+            SesiAbsensi: {
+              tanggal: {
+                gte: startOfDay,
+                lte: endOfDay
+              }
             }
           },
           include: {
@@ -335,7 +370,7 @@ export class DashboardAttendanceStatsService {
     const list = guruData.map(guru => {
       const totalSesi = guru.SesiAbsensi.length;
       const hadir = guru.AbsenGuru.filter(absen => absen.status === 'HADIR').length;
-      const persentase = totalSesi > 0 ? Math.round((hadir / totalSesi) * 100) : 0;
+      const persentase = totalSesi > 0 ? Math.min(100, Math.round((hadir / totalSesi) * 100)) : 0;
 
       return {
         guru_id: guru.id,
@@ -379,51 +414,75 @@ export class DashboardAttendanceStatsService {
       throw new Error('Format bulan tidak valid');
     }
     
-    const startOfMonth = new Date(year, month - 1, 1);
+    const tz = await getTenantTimezone(tenantId);
     const endOfMonth = new Date(year, month, 0);
-    const endOfMonthWithTime = new Date(year, month, 0, 23, 59, 59, 999);
+    const daysInMonth = endOfMonth.getDate();
+    const monthStr = String(month).padStart(2, '0');
+    const yearMonthPrefix = `${year}-${monthStr}-`;
+    const firstDayStr = `${yearMonthPrefix}01`;
+    const lastDayStr = `${yearMonthPrefix}${String(daysInMonth).padStart(2, '0')}`;
+    const { startUTC: startOfMonth } = getTenantDayRangeUTC(firstDayStr, tz);
+    const { endUTC: endOfMonthWithTime } = getTenantDayRangeUTC(lastDayStr, tz);
 
     // Generate labels (tanggal dalam bulan)
     const labels: string[] = [];
-    const daysInMonth = endOfMonth.getDate();
-    
     for (let day = 1; day <= daysInMonth; day++) {
       labels.push(day.toString().padStart(2, '0'));
     }
 
-    // Build where clause
-    const whereClause: any = {
-      created_at: {
+    const sessionWhere: any = {
+      tanggal: {
         gte: startOfMonth,
         lte: endOfMonthWithTime
-      }
+      },
+      ...(tenantId ? { tenant_id: tenantId } : {})
     };
 
-    if (tenantId) {
-      whereClause.tenant_id = tenantId;
-    }
+    const [sesiList, gerbangList] = await Promise.all([
+      prisma.sesiAbsensi.findMany({
+        where: sessionWhere,
+        select: { id: true, tanggal: true },
+      }),
+      prisma.sesiGerbang.findMany({
+        where: sessionWhere,
+        select: { id: true, tanggal: true },
+      }),
+    ]);
+
+    const sesiDateMap = new Map(sesiList.map((s) => [s.id, s.tanggal]));
+    const gerbangDateMap = new Map(gerbangList.map((g) => [g.id, g.tanggal]));
+    const sesiIds = sesiList.map((s) => s.id);
+    const gerbangIds = gerbangList.map((g) => g.id);
 
     const [rawKbmData, rawGerbangData] = await Promise.all([
-      prisma.absenSiswa.findMany({
-        where: whereClause,
-        select: {
-          created_at: true,
-          status: true,
-          siswa_id: true,
-          siswa_akademik_id: true,
-        },
-      }),
-      prisma.absenGerbangSiswa.findMany({
-        where: {
-          ...whereClause,
-          arah: 'GERBANG_DATANG',
-        },
-        select: {
-          created_at: true,
-          status: true,
-          siswa_id: true,
-        },
-      }),
+      sesiIds.length > 0
+        ? prisma.absenSiswa.findMany({
+            where: {
+              sesi_id: { in: sesiIds },
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+            },
+            select: {
+              sesi_id: true,
+              status: true,
+              siswa_id: true,
+              siswa_akademik_id: true,
+            },
+          })
+        : Promise.resolve([]),
+      gerbangIds.length > 0
+        ? prisma.absenGerbangSiswa.findMany({
+            where: {
+              sesi_gerbang_id: { in: gerbangIds },
+              arah: 'GERBANG_DATANG',
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+            },
+            select: {
+              sesi_gerbang_id: true,
+              status: true,
+              siswa_id: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const datasets = [
@@ -435,7 +494,7 @@ export class DashboardAttendanceStatsService {
 
     const statusToDatasetLabel = (status: unknown): string | null => {
       const s = String(status || '').toUpperCase();
-      if (s === 'HADIR' || s === 'TERLAMBAT') {
+      if (s === 'HADIR' || s === 'TERLAMBAT' || s === 'TAP_MASUK') {
         return 'Hadir';
       }
       if (s === 'IZIN' || s === 'DISPEN') return 'Izin';
@@ -446,17 +505,19 @@ export class DashboardAttendanceStatsService {
 
     const statusPriority: Record<string, number> = {
       Hadir: 4,
-      Izin: 3,
-      Sakit: 2,
+      Sakit: 3,
+      Izin: 2,
       Alpha: 1,
     };
 
-    // Deduplicate per (dayIndex, studentKey) so multiple KBM sessions / gate taps count 1 student per day
+    // Deduplicate per (dayIndex, studentKey) based on SesiAbsensi.tanggal / SesiGerbang.tanggal
     const dailyStudentStatus = Array.from({ length: daysInMonth }, () => new Map<string, string>());
 
-    const recordStudentDay = (createdAt: Date, studentKey: string | null | undefined, status: unknown) => {
-      if (!studentKey) return;
-      const dayIndex = new Date(createdAt).getDate() - 1;
+    const recordStudentDay = (eventDate: Date | undefined, studentKey: string | null | undefined, status: unknown) => {
+      if (!eventDate || !studentKey) return;
+      const localDateStr = formatDateInTenantTimezone(eventDate, tz);
+      if (!localDateStr.startsWith(yearMonthPrefix)) return;
+      const dayIndex = Number(localDateStr.slice(8, 10)) - 1;
       if (dayIndex < 0 || dayIndex >= daysInMonth) return;
       const label = statusToDatasetLabel(status);
       if (!label) return;
@@ -468,10 +529,10 @@ export class DashboardAttendanceStatsService {
     };
 
     rawKbmData.forEach((row) => {
-      recordStudentDay(row.created_at, row.siswa_id || row.siswa_akademik_id, row.status);
+      recordStudentDay(sesiDateMap.get(row.sesi_id), row.siswa_id || row.siswa_akademik_id, row.status);
     });
     rawGerbangData.forEach((row) => {
-      recordStudentDay(row.created_at, row.siswa_id, row.status);
+      recordStudentDay(gerbangDateMap.get(row.sesi_gerbang_id), row.siswa_id, row.status);
     });
 
     dailyStudentStatus.forEach((dayMap, dayIndex) => {
@@ -506,39 +567,75 @@ export class DashboardAttendanceStatsService {
       throw new Error('Format bulan tidak valid');
     }
     
-    const startOfMonth = new Date(year, month - 1, 1);
+    const tz = await getTenantTimezone(tenantId);
     const endOfMonth = new Date(year, month, 0);
-    const endOfMonthWithTime = new Date(year, month, 0, 23, 59, 59, 999);
+    const daysInMonth = endOfMonth.getDate();
+    const monthStr = String(month).padStart(2, '0');
+    const yearMonthPrefix = `${year}-${monthStr}-`;
+    const firstDayStr = `${yearMonthPrefix}01`;
+    const lastDayStr = `${yearMonthPrefix}${String(daysInMonth).padStart(2, '0')}`;
+    const { startUTC: startOfMonth } = getTenantDayRangeUTC(firstDayStr, tz);
+    const { endUTC: endOfMonthWithTime } = getTenantDayRangeUTC(lastDayStr, tz);
 
     // Generate labels (tanggal dalam bulan)
     const labels: string[] = [];
-    const daysInMonth = endOfMonth.getDate();
-    
     for (let day = 1; day <= daysInMonth; day++) {
       labels.push(day.toString().padStart(2, '0'));
     }
 
-    // Build where clause
-    const whereClause: any = {
-      created_at: {
+    const sessionWhere: any = {
+      tanggal: {
         gte: startOfMonth,
         lte: endOfMonthWithTime
-      }
+      },
+      ...(tenantId ? { tenant_id: tenantId } : {})
     };
 
-    if (tenantId) {
-      whereClause.tenant_id = tenantId;
-    }
+    const [sesiList, gerbangList] = await Promise.all([
+      prisma.sesiAbsensi.findMany({
+        where: sessionWhere,
+        select: { id: true, tanggal: true },
+      }),
+      prisma.sesiGerbang.findMany({
+        where: sessionWhere,
+        select: { id: true, tanggal: true },
+      }),
+    ]);
 
-    // Fetch minimal data for aggregation
-    const rawData = await prisma.absenGuru.findMany({
-      where: whereClause,
-      select: {
-        created_at: true,
-        status: true,
-        guru_id: true,
-      }
-    });
+    const sesiDateMap = new Map(sesiList.map((s) => [s.id, s.tanggal]));
+    const gerbangDateMap = new Map(gerbangList.map((g) => [g.id, g.tanggal]));
+    const sesiIds = sesiList.map((s) => s.id);
+    const gerbangIds = gerbangList.map((g) => g.id);
+
+    const [rawKbmData, rawGerbangData] = await Promise.all([
+      sesiIds.length > 0
+        ? prisma.absenGuru.findMany({
+            where: {
+              sesi_id: { in: sesiIds },
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+            },
+            select: {
+              sesi_id: true,
+              status: true,
+              guru_id: true,
+            },
+          })
+        : Promise.resolve([]),
+      gerbangIds.length > 0
+        ? prisma.absenGerbangGuru.findMany({
+            where: {
+              sesi_gerbang_id: { in: gerbangIds },
+              arah: 'GERBANG_DATANG',
+              ...(tenantId ? { tenant_id: tenantId } : {}),
+            },
+            select: {
+              sesi_gerbang_id: true,
+              status: true,
+              guru_id: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     // Initialize datasets
     const datasets = [
@@ -552,27 +649,35 @@ export class DashboardAttendanceStatsService {
     const guruPriority: Record<string, number> = {
       HADIR: 5,
       DISPEN: 4,
-      IZIN: 3,
-      SAKIT: 2,
+      SAKIT: 3,
+      IZIN: 2,
       ALPA: 1,
     };
 
-    // Deduplicate per (dayIndex, guru_id) so multiple sessions in one day count 1 unique teacher
+    // Deduplicate per (dayIndex, guru_id) using SesiAbsensi.tanggal / SesiGerbang.tanggal
     const dailyGuruStatus = Array.from({ length: daysInMonth }, () => new Map<string, string>());
 
-    rawData.forEach((row) => {
-      const dayIndex = new Date(row.created_at).getDate() - 1;
+    const recordGuruDay = (eventDate: Date | undefined, guruId: string | null | undefined, status: unknown) => {
+      if (!eventDate || !guruId) return;
+      const localDateStr = formatDateInTenantTimezone(eventDate, tz);
+      if (!localDateStr.startsWith(yearMonthPrefix)) return;
+      const dayIndex = Number(localDateStr.slice(8, 10)) - 1;
       if (dayIndex < 0 || dayIndex >= daysInMonth) return;
-      const s = String(row.status || '').toUpperCase();
-      const label = s === 'TERLAMBAT' ? 'HADIR' : s;
+      const s = String(status || '').toUpperCase();
+      const label = s === 'TERLAMBAT' || s === 'TAP_MASUK' ? 'HADIR' : s === 'ALPHA' ? 'ALPA' : s;
       if (!datasets.some((d) => d.label === label)) return;
-      const guruKey = String(row.guru_id || '');
-      if (!guruKey) return;
       const dayMap = dailyGuruStatus[dayIndex]!;
-      const existing = dayMap.get(guruKey);
+      const existing = dayMap.get(guruId);
       if (!existing || (guruPriority[label] ?? 0) > (guruPriority[existing] ?? 0)) {
-        dayMap.set(guruKey, label);
+        dayMap.set(guruId, label);
       }
+    };
+
+    rawKbmData.forEach((row) => {
+      recordGuruDay(sesiDateMap.get(row.sesi_id), row.guru_id, row.status);
+    });
+    rawGerbangData.forEach((row) => {
+      recordGuruDay(gerbangDateMap.get(row.sesi_gerbang_id), row.guru_id, row.status);
     });
 
     dailyGuruStatus.forEach((dayMap, dayIndex) => {

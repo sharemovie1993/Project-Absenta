@@ -27,78 +27,175 @@ export class DashboardExecutiveService {
       status: 'AKTIF'
     };
     const guruWhereClause: any = {};
-    const absenWhereClause: any = {
-      created_at: {
-        gte: startOfDay,
-        lte: endOfDay
-      }
-    };
 
     // If tenantId is provided, filter by tenant; otherwise get all data (SUPERADMIN)
     if (tenantId) {
       siswaWhereClause.tenant_id = tenantId;
       guruWhereClause.tenant_id = tenantId;
-      absenWhereClause.tenant_id = tenantId;
     }
 
     if (scope) {
       // applyDataScope updates the where clause based on tenant, user, and kelas scopes
       const siswaScope = applyDataScope(siswaWhereClause, scope, 'kelas_id');
       Object.assign(siswaWhereClause, siswaScope);
-
-      // Attendance statistics should also be scoped to the classes the user manages
-      // AbsenSiswa uses kelas_id_snapshot for historical consistency
-      const absenScope = applyDataScope(absenWhereClause, scope, 'kelas_id_snapshot');
-      Object.assign(absenWhereClause, absenScope);
     }
+
+    // Filter sesi berdasarkan SesiAbsensi.tanggal / SesiGerbang.tanggal (bukan created_at)
+    // agar data backfill pertemuan semester lalu yang diinput hari ini tidak ikut terhitung.
+    const sessionDateWhere: any = {
+      tanggal: {
+        gte: startOfDay,
+        lte: endOfDay
+      }
+    };
+    if (tenantId) {
+      sessionDateWhere.tenant_id = tenantId;
+    }
+
+    const [sesiAbsensiToday, sesiGerbangToday] = await Promise.all([
+      prisma.sesiAbsensi.findMany({
+        where: sessionDateWhere,
+        select: { id: true }
+      }),
+      prisma.sesiGerbang.findMany({
+        where: sessionDateWhere,
+        select: { id: true }
+      })
+    ]);
+
+    const sesiIds = sesiAbsensiToday.map((s) => s.id);
+    const sesiGerbangIds = sesiGerbangToday.map((s) => s.id);
+
+    const absenSiswaWhere: any = {
+      sesi_id: { in: sesiIds },
+      ...(tenantId ? { tenant_id: tenantId } : {})
+    };
+    const gerbangSiswaWhere: any = {
+      sesi_gerbang_id: { in: sesiGerbangIds },
+      arah: 'GERBANG_DATANG',
+      ...(tenantId ? { tenant_id: tenantId } : {})
+    };
+
+    if (scope) {
+      Object.assign(absenSiswaWhere, applyDataScope(absenSiswaWhere, scope, 'kelas_id_snapshot'));
+      Object.assign(gerbangSiswaWhere, applyDataScope(gerbangSiswaWhere, scope, 'kelas_id_snapshot'));
+    }
+
+    const absenGuruWhere: any = {
+      sesi_id: { in: sesiIds },
+      ...(tenantId ? { tenant_id: tenantId } : {})
+    };
+    const gerbangGuruWhere: any = {
+      sesi_gerbang_id: { in: sesiGerbangIds },
+      arah: 'GERBANG_DATANG',
+      ...(tenantId ? { tenant_id: tenantId } : {})
+    };
 
     // Total & Kehadiran (Siswa, Guru, Gerbang) - Executed in Parallel via Promise.all
     const [
       totalSiswa,
       totalGuru,
-      absenSiswaHariIni,
-      absenGuruHariIni,
-      gerbangTapSiswaCount,
-      gerbangTapGuruCount
+      absenSiswaRows,
+      absenGuruRows,
+      gerbangSiswaRows,
+      gerbangGuruRows
     ] = await Promise.all([
       prisma.siswa.count({ where: siswaWhereClause }),
       prisma.guru.count({ where: guruWhereClause }),
-      prisma.absenSiswa.groupBy({
-        by: ['status', 'is_terlambat'],
-        where: absenWhereClause,
-        _count: { siswa_id: true }
-      }),
-      prisma.absenGuru.groupBy({
-        by: ['status', 'is_terlambat'],
-        where: absenWhereClause,
-        _count: { guru_id: true }
-      }),
-      prisma.absenGerbangSiswa.count({ where: absenWhereClause }),
-      prisma.absenGerbangGuru.count({ where: absenWhereClause })
+      sesiIds.length > 0
+        ? prisma.absenSiswa.findMany({
+            where: absenSiswaWhere,
+            select: { siswa_id: true, siswa_akademik_id: true, status: true }
+          })
+        : Promise.resolve([]),
+      sesiIds.length > 0
+        ? prisma.absenGuru.findMany({
+            where: absenGuruWhere,
+            select: { guru_id: true, status: true }
+          })
+        : Promise.resolve([]),
+      sesiGerbangIds.length > 0
+        ? prisma.absenGerbangSiswa.findMany({
+            where: gerbangSiswaWhere,
+            select: { siswa_id: true, status: true }
+          })
+        : Promise.resolve([]),
+      sesiGerbangIds.length > 0
+        ? prisma.absenGerbangGuru.findMany({
+            where: gerbangGuruWhere,
+            select: { guru_id: true, status: true }
+          })
+        : Promise.resolve([])
     ]);
 
-    // Hitung statistik siswa (gabungkan Sesi Absensi & Gerbang Tap)
-    const sesiSiswaHadir = absenSiswaHariIni
-      .filter(item => item.status === 'HADIR')
-      .reduce((acc, curr) => acc + (curr._count.siswa_id || 0), 0);
-    
-    const siswaHadir = Math.max(sesiSiswaHadir, gerbangTapSiswaCount);
-    
-    const siswaIzin = absenSiswaHariIni.filter(item => item.status === 'IZIN').reduce((acc, curr) => acc + (curr._count.siswa_id || 0), 0);
-    const siswaSakit = absenSiswaHariIni.filter(item => item.status === 'SAKIT').reduce((acc, curr) => acc + (curr._count.siswa_id || 0), 0);
-    const siswaAlpa = absenSiswaHariIni.filter(item => item.status === 'ALPA').reduce((acc, curr) => acc + (curr._count.siswa_id || 0), 0);
+    type CanonicalStatus = 'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA';
+    const statusPriority: Record<CanonicalStatus, number> = {
+      HADIR: 4,
+      SAKIT: 3,
+      IZIN: 2,
+      ALPA: 1
+    };
+    const normalizeStatus = (raw: unknown): CanonicalStatus | null => {
+      const s = String(raw || '').toUpperCase();
+      if (s === 'HADIR' || s === 'TERLAMBAT' || s === 'TAP_MASUK') return 'HADIR';
+      if (s === 'SAKIT') return 'SAKIT';
+      if (s === 'IZIN' || s === 'DISPEN') return 'IZIN';
+      if (s === 'ALPA' || s === 'ALPHA') return 'ALPA';
+      return null;
+    };
+    const mergeStatus = (map: Map<string, CanonicalStatus>, entityKey: string | null | undefined, rawStatus: unknown) => {
+      if (!entityKey) return;
+      const normalized = normalizeStatus(rawStatus);
+      if (!normalized) return;
+      const prev = map.get(entityKey);
+      if (!prev || statusPriority[normalized] > statusPriority[prev]) {
+        map.set(entityKey, normalized);
+      }
+    };
 
-    // Hitung statistik guru
-    const sesiGuruHadir = absenGuruHariIni
-      .filter(item => item.status === 'HADIR')
-      .reduce((acc, curr) => acc + (curr._count.guru_id || 0), 0);
+    // Deduplikasi per siswa unik (1 siswa = maksimal 1 status per hari)
+    const studentStatusMap = new Map<string, CanonicalStatus>();
+    for (const row of absenSiswaRows) {
+      mergeStatus(studentStatusMap, row.siswa_id || row.siswa_akademik_id, row.status);
+    }
+    for (const row of gerbangSiswaRows) {
+      mergeStatus(studentStatusMap, row.siswa_id, row.status);
+    }
 
-    const guruHadir = Math.max(sesiGuruHadir, gerbangTapGuruCount);
-    const guruTidakHadir = absenGuruHariIni.filter(item => item.status === 'ALPA').reduce((acc, curr) => acc + (curr._count.guru_id || 0), 0);
+    let siswaHadir = 0;
+    let siswaSakit = 0;
+    let siswaIzin = 0;
+    let siswaAlpa = 0;
+    for (const st of studentStatusMap.values()) {
+      if (st === 'HADIR') siswaHadir++;
+      else if (st === 'SAKIT') siswaSakit++;
+      else if (st === 'IZIN') siswaIzin++;
+      else if (st === 'ALPA') siswaAlpa++;
+    }
 
-    // Hitung persentase
-    const persentaseSiswa = totalSiswa > 0 ? Math.round((siswaHadir / totalSiswa) * 100) : 0;
-    const persentaseGuru = totalGuru > 0 ? Math.round((guruHadir / totalGuru) * 100) : 0;
+    // Deduplikasi per guru unik (gabungkan KBM & Gerbang Datang)
+    const guruStatusMap = new Map<string, CanonicalStatus>();
+    for (const row of absenGuruRows) {
+      mergeStatus(guruStatusMap, row.guru_id, row.status);
+    }
+    for (const row of gerbangGuruRows) {
+      mergeStatus(guruStatusMap, row.guru_id, row.status);
+    }
+
+    let guruHadir = 0;
+    let guruTidakHadir = 0;
+    for (const st of guruStatusMap.values()) {
+      if (st === 'HADIR') guruHadir++;
+      else if (st === 'ALPA') guruTidakHadir++;
+    }
+
+    const gateMasuk =
+      new Set(gerbangSiswaRows.map((r) => r.siswa_id).filter(Boolean)).size +
+      new Set(gerbangGuruRows.map((r) => r.guru_id).filter(Boolean)).size;
+
+    // Hitung persentase (cap maksimal 100%)
+    const persentaseSiswa = totalSiswa > 0 ? Math.min(100, Math.round((siswaHadir / totalSiswa) * 100)) : 0;
+    const persentaseGuru = totalGuru > 0 ? Math.min(100, Math.round((guruHadir / totalGuru) * 100)) : 0;
 
     return {
       tanggal: dateStr,
@@ -112,7 +209,7 @@ export class DashboardExecutiveService {
       guru_tidak_hadir: guruTidakHadir,
       persentase_siswa: persentaseSiswa,
       persentase_guru: persentaseGuru,
-      gate_masuk: gerbangTapSiswaCount + gerbangTapGuruCount
+      gate_masuk: gateMasuk
     };
       },
       CACHE_TTL.DASHBOARD

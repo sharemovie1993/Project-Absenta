@@ -30,8 +30,6 @@ export interface SchoolAttendanceAnalyticsProps {
   height?: number;
 }
 
-const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
-
 function unwrapChart(input?: ChartData | ChartDataResponse | null): ChartData | null {
   if (!input) return null;
   if ('labels' in input && Array.isArray(input.labels)) return input;
@@ -82,10 +80,10 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
   const distributionData = useMemo(
     () =>
       [
-        { name: 'Hadir', value: stats?.siswa_hadir || 0 },
-        { name: 'Sakit', value: stats?.siswa_sakit || 0 },
-        { name: 'Izin', value: stats?.siswa_izin || 0 },
-        { name: 'Alpa', value: stats?.siswa_alpa || 0 },
+        { name: 'Hadir', value: stats?.siswa_hadir || 0, color: '#10b981' },
+        { name: 'Sakit', value: stats?.siswa_sakit || 0, color: '#3b82f6' },
+        { name: 'Izin', value: stats?.siswa_izin || 0, color: '#f59e0b' },
+        { name: 'Alpa', value: stats?.siswa_alpa || 0, color: '#ef4444' },
       ].filter((d) => d.value > 0),
     [stats?.siswa_hadir, stats?.siswa_sakit, stats?.siswa_izin, stats?.siswa_alpa]
   );
@@ -132,8 +130,8 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
                     paddingAngle={4}
                     dataKey="value"
                   >
-                    {distributionData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    {distributionData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
                   <Tooltip contentStyle={{ borderRadius: '10px', fontSize: '10px' }} />
@@ -154,7 +152,7 @@ export const SchoolAttendanceAnalytics: React.FC<SchoolAttendanceAnalyticsProps>
                 <div className="flex items-center gap-2">
                   <div
                     className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: COLORS[idx % COLORS.length] }}
+                    style={{ backgroundColor: item.color }}
                   />
                   <span className="text-slate-600 dark:text-slate-300 font-bold uppercase">{item.name}</span>
                 </div>
