@@ -19,7 +19,9 @@ import {
   BookOpen,
   GraduationCap,
   Layers,
-  List
+  List,
+  FileSpreadsheet,
+  Printer
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { raporApi } from '@/api/rapor.api';
@@ -27,6 +29,10 @@ import { HubCard, HubBentoGrid, type HubBentoCell } from '@/components/ui/hub';
 import { RemedialQuickModal, RadarRemedialItem } from './RemedialQuickModal';
 import { TeacherMicroAnalyticsPanel } from './TeacherMicroAnalyticsPanel';
 import { useAcademicFilter } from '@/components/common/academic-filter';
+
+const RadarRemedialPrintModal = React.lazy(() =>
+  import('./RadarRemedialPrintModal').then((m) => ({ default: m.RadarRemedialPrintModal }))
+);
 
 export interface RadarKbmTask {
   kelas_id: string;
@@ -37,14 +43,14 @@ export interface RadarKbmTask {
   nama_guru?: string;
 }
 
-interface RadarStatusCounts {
+export interface RadarStatusCounts {
   total: number;
   needs_remedial: number;
   unassessed: number;
   completed: number;
 }
 
-interface RadarMapelGroup {
+export interface RadarMapelGroup {
   key: string;
   kelas_id: string;
   nama_kelas: string;
@@ -57,7 +63,7 @@ interface RadarMapelGroup {
   totalRawInMapel: number;
 }
 
-interface RadarKelasGroup {
+export interface RadarKelasGroup {
   kelas_id: string;
   nama_kelas: string;
   mapelGroups: RadarMapelGroup[];
@@ -107,6 +113,12 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
   const [expandedMapelKeys, setExpandedMapelKeys] = useState<Set<string>>(() => new Set());
   const [collapsedKelasIds, setCollapsedKelasIds] = useState<Set<string>>(() => new Set());
   const [activeModalItem, setActiveModalItem] = useState<RadarRemedialItem | null>(null);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [printModalTarget, setPrintModalTarget] = useState<{
+    kelasGroups: RadarKelasGroup[];
+    scopeLabel: string;
+    title: string;
+  } | null>(null);
 
   // Pagination State (High Density & 60 FPS Multi-Device Performance)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -472,6 +484,90 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
     toast.success(`Daftar ${group.items.length} siswa mapel ${group.nama_mapel} (${group.nama_kelas}) disalin!`);
   };
 
+  const statusFilterLabel = useMemo(() => {
+    switch (statusFilter) {
+      case 'needs_remedial':
+        return 'Harus Remedial';
+      case 'unassessed':
+        return 'Belum Ada Nilai';
+      case 'completed':
+        return 'Tuntas KKM';
+      default:
+        return 'Semua Status';
+    }
+  }, [statusFilter]);
+
+  const resolvedScopeLabel = useMemo(() => {
+    if (selectedKelasFilter !== 'all') {
+      const kName = classOptions.find((k) => k.id === selectedKelasFilter)?.nama || kelasNama || 'Kelas';
+      if (selectedMapelFilter !== 'all') {
+        const mName = mapelOptions.find((m) => m.id === selectedMapelFilter)?.nama || 'Mapel';
+        return `${kName} - ${mName}`;
+      }
+      return kName;
+    }
+    if (selectedMapelFilter !== 'all') {
+      const mName = mapelOptions.find((m) => m.id === selectedMapelFilter)?.nama || 'Mapel';
+      return kelasNama ? `${kelasNama} - ${mName}` : mName;
+    }
+    if (kelasNama) return kelasNama;
+    if (groupedByKelasMapel.length === 1) return groupedByKelasMapel[0].nama_kelas;
+    return `Semua Kelas (${groupedByKelasMapel.length})`;
+  }, [selectedKelasFilter, selectedMapelFilter, classOptions, mapelOptions, kelasNama, groupedByKelasMapel]);
+
+  const buildSingleMapelKelasGroups = useCallback((group: RadarMapelGroup): RadarKelasGroup[] => {
+    return [
+      {
+        kelas_id: group.kelas_id,
+        nama_kelas: group.nama_kelas,
+        mapelGroups: [group],
+        counts: group.counts,
+      },
+    ];
+  }, []);
+
+  const handleExportExcel = async (customGroups?: RadarKelasGroup[], customScopeLabel?: string) => {
+    const groups = customGroups || groupedByKelasMapel;
+    const totalCount = groups.reduce((sum, g) => sum + g.counts.total, 0);
+    if (totalCount === 0) {
+      toast.info('Tidak ada data siswa untuk diekspor ke Excel.');
+      return;
+    }
+
+    try {
+      setIsExportingExcel(true);
+      const { exportRadarRemedialExcel } = await import('@/utils/export/exportRadarRemedialExcel');
+      await exportRadarRemedialExcel({
+        kelasGroups: groups,
+        title: cardTitle,
+        periodLabel: activePeriodLabel,
+        scopeLabel: customScopeLabel || resolvedScopeLabel,
+        kkm,
+        statusFilterLabel,
+      });
+      toast.success(`Berhasil mengekspor ${totalCount} data siswa ke Excel (.xlsx).`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengekspor data ke Excel.');
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  const handleOpenPrintPdf = (customGroups?: RadarKelasGroup[], customScopeLabel?: string) => {
+    const groups = customGroups || groupedByKelasMapel;
+    const totalCount = groups.reduce((sum, g) => sum + g.counts.total, 0);
+    if (totalCount === 0) {
+      toast.info('Tidak ada data siswa untuk dicetak / diekspor ke PDF.');
+      return;
+    }
+
+    setPrintModalTarget({
+      kelasGroups: groups,
+      scopeLabel: customScopeLabel || resolvedScopeLabel,
+      title: cardTitle,
+    });
+  };
+
   // ─── Bento Grid 4 Sel Garis Rambut (Standar Shopee-Grade UI) ───
   const bentoCells: HubBentoCell[] = useMemo(() => [
     {
@@ -639,6 +735,30 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
                 <span>Tabel</span>
               </button>
             </div>
+
+            {/* Tombol Ekspor Excel (.xlsx) */}
+            <button
+              type="button"
+              disabled={isExportingExcel || filteredItems.length === 0}
+              onClick={() => handleExportExcel()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 dark:text-emerald-300 font-semibold transition-all cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Ekspor daftar ke Excel (.xlsx)"
+            >
+              <FileSpreadsheet size={13} />
+              <span>{isExportingExcel ? 'Mengekspor...' : 'Excel'}</span>
+            </button>
+
+            {/* Tombol Pratinjau Cetak & Unduh PDF Resmi */}
+            <button
+              type="button"
+              disabled={filteredItems.length === 0}
+              onClick={() => handleOpenPrintPdf()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 dark:text-rose-300 font-semibold transition-all cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Cetak atau Unduh PDF Resmi"
+            >
+              <Printer size={13} />
+              <span>PDF</span>
+            </button>
 
             {/* Tombol Salin Rekap WhatsApp */}
             <button
@@ -881,6 +1001,36 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
                                 <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                   {mapelGroup.counts.total}/{mapelGroup.totalRawInMapel || mapelGroup.counts.total} Siswa
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleExportExcel(
+                                      buildSingleMapelKelasGroups(mapelGroup),
+                                      `${mapelGroup.nama_kelas}_${mapelGroup.nama_mapel}`,
+                                    );
+                                  }}
+                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-300 hover:border-emerald-300 transition-colors cursor-pointer"
+                                  title="Ekspor Excel mapel ini"
+                                  aria-label={`Ekspor Excel ${mapelGroup.nama_mapel}`}
+                                >
+                                  <FileSpreadsheet size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenPrintPdf(
+                                      buildSingleMapelKelasGroups(mapelGroup),
+                                      `${mapelGroup.nama_kelas} - ${mapelGroup.nama_mapel}`,
+                                    );
+                                  }}
+                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-300 hover:border-rose-300 transition-colors cursor-pointer"
+                                  title="Cetak / Unduh PDF mapel ini"
+                                  aria-label={`Cetak PDF ${mapelGroup.nama_mapel}`}
+                                >
+                                  <Printer size={12} />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1447,6 +1597,26 @@ export const TeacherRadarRemedialSubTab: React.FC<UniversalRadarRemedialProps> =
           readOnly={isWalas}
           onSuccess={() => refetch()}
         />
+      )}
+
+      {/* ─── Modal Pratinjau Cetak & Ekspor PDF Resmi ─── */}
+      {printModalTarget && (
+        <React.Suspense fallback={null}>
+          <RadarRemedialPrintModal
+            isOpen={!!printModalTarget}
+            onClose={() => setPrintModalTarget(null)}
+            kelasGroups={printModalTarget.kelasGroups}
+            title={printModalTarget.title}
+            statusFilterLabel={statusFilterLabel}
+            periodLabel={activePeriodLabel}
+            scopeLabel={printModalTarget.scopeLabel}
+            kkm={kkm}
+            roleMode={roleMode}
+            kelasId={kelasId || (selectedKelasFilter !== 'all' ? selectedKelasFilter : undefined)}
+            tahunPelajaranId={effectiveTpId}
+            semesterId={effectiveSemId}
+          />
+        </React.Suspense>
       )}
     </div>
   );
