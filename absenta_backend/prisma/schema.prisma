@@ -6226,7 +6226,7 @@ model AcademicPlenoSession {
   finalized_at          DateTime?
   finalized_by          String?
   closing_notes         String?                  @db.Text
-  rapat_id              String?                  @unique
+  rapat_id              String?
 
   created_at            DateTime                 @default(now())
   updated_at            DateTime                 @updatedAt
@@ -6610,7 +6610,7 @@ model RapatMaster {
   TahunPelajaran     TahunPelajaran?    @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: SetNull)
   Semester           Semester?          @relation(fields: [semester_id], references: [id], onDelete: SetNull)
   PesertaRapat       RapatPeserta[]
-  PlenoSession       AcademicPlenoSession?
+  PlenoSessions      AcademicPlenoSession[]
 
   @@index([tenant_id])
   @@index([tenant_id, status])

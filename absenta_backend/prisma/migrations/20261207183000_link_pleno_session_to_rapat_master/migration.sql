@@ -1,5 +1,4 @@
 ALTER TABLE "AcademicPlenoSession" ADD COLUMN IF NOT EXISTS "rapat_id" TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS "AcademicPlenoSession_rapat_id_key" ON "AcademicPlenoSession"("rapat_id");
 CREATE INDEX IF NOT EXISTS "AcademicPlenoSession_rapat_id_idx" ON "AcademicPlenoSession"("rapat_id");
 DO $$ BEGIN
   ALTER TABLE "AcademicPlenoSession"

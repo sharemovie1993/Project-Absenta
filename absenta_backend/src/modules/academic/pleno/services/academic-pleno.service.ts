@@ -162,12 +162,12 @@ export class AcademicPlenoService {
     if (data.rapat_id) {
       const existingRapat = await prisma.rapatMaster.findFirst({
         where: { id: data.rapat_id, tenant_id },
-        select: { id: true, PlenoSession: { select: { id: true } } },
+        select: { id: true, PlenoSessions: { select: { id: true }, take: 1 } },
       });
       if (!existingRapat) {
         throw new Error('Data Master Rapat tidak ditemukan');
       }
-      if (existingRapat.PlenoSession) {
+      if (existingRapat.PlenoSessions.length > 0) {
         throw new Error('Rapat tersebut sudah terhubung ke sesi Sidang Pleno lain');
       }
       linkedRapatId = existingRapat.id;
@@ -496,10 +496,10 @@ export class AcademicPlenoService {
     if (payload.rapat_id) {
       const existingRapat = await prisma.rapatMaster.findFirst({
         where: { id: payload.rapat_id, tenant_id },
-        select: { id: true, PlenoSession: { select: { id: true } } },
+        select: { id: true, PlenoSessions: { select: { id: true }, take: 1 } },
       });
       if (!existingRapat) throw new Error('Data Master Rapat tidak ditemukan');
-      if (existingRapat.PlenoSession) {
+      if (existingRapat.PlenoSessions.length > 0) {
         throw new Error('Rapat tersebut sudah terhubung ke sesi Sidang Pleno lain');
       }
       targetRapatId = existingRapat.id;
