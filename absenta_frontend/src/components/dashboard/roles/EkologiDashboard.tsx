@@ -49,8 +49,11 @@ export const EkologiDashboard: React.FC<EkologiDashboardProps> = React.memo(() =
   const [isExporting, setIsExporting] = useState(false);
   const { isMobileSidebarOpen, setIsMobileSidebarOpen } = useMobileSubtabSidebar('ekologi');
 
-  const rawSubtab = (searchParams.get('subtab') || 'overview') as EkologiSubTabId;
-  const activeTab: EkologiSubTabId = VALID_SUBTABS.has(rawSubtab) ? rawSubtab : 'overview';
+  const rawParam = searchParams.get('subtab') || 'overview';
+  const normalizedSubtab = (
+    rawParam === 'zona' || rawParam === 'sampah' || rawParam === 'tanaman' ? 'transaksi' : rawParam
+  ) as EkologiSubTabId;
+  const activeTab: EkologiSubTabId = VALID_SUBTABS.has(normalizedSubtab) ? normalizedSubtab : 'overview';
 
   const filter = useAcademicFilter({
     enableTp: true,

@@ -1,4 +1,4 @@
-export type EkologiSubTabId = 'overview' | 'zona' | 'sampah' | 'tanaman' | 'kader_aksi' | 'rekap' | 'kepanitiaan';
+export type EkologiSubTabId = 'overview' | 'transaksi' | 'kader_aksi' | 'rekap' | 'kepanitiaan';
 
 export type EkologiRoleMode =
   | 'koordinator'
@@ -24,12 +24,12 @@ export interface EkologiPermissions {
 }
 
 export const EKOLOGI_ROLE_VISIBLE_TABS: Record<EkologiRoleMode, EkologiSubTabId[]> = {
-  koordinator: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
-  kesiswaan: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
+  koordinator: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan'],
+  kesiswaan: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan'],
   walas: ['overview', 'kader_aksi', 'rekap'],
-  kaprog: ['overview', 'zona', 'kader_aksi', 'rekap'],
-  kepsek: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
-  sarpras: ['overview', 'zona', 'sampah', 'tanaman'],
+  kaprog: ['overview', 'transaksi', 'kader_aksi', 'rekap'],
+  kepsek: ['overview', 'transaksi', 'kader_aksi', 'rekap', 'kepanitiaan'],
+  sarpras: ['overview', 'transaksi'],
   kurikulum: ['overview', 'rekap'],
 };
 

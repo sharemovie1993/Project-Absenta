@@ -452,7 +452,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
                 className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
               >
                 <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Zona Ekologi...</div>}>
-                  <EkologiMonitoringView hideLayout roleMode="sarpras" defaultSubTab="zona" />
+                  <EkologiMonitoringView hideLayout roleMode="sarpras" defaultSubTab="transaksi" />
                 </Suspense>
               </div>
             )}

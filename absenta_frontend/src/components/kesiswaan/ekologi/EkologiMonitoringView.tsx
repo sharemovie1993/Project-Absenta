@@ -5,12 +5,10 @@ import {
   BarChart3,
   Eye,
   FileSpreadsheet,
+  Layers,
   Leaf,
-  MapPin,
   Network,
   Printer,
-  Recycle,
-  Sprout,
   Users,
   X,
 } from 'lucide-react';
@@ -31,14 +29,8 @@ import {
 const EkologiOverviewSection = React.lazy(() =>
   import('./EkologiOverviewSection').then((m) => ({ default: m.EkologiOverviewSection }))
 );
-const EkologiZonaInspeksiSection = React.lazy(() =>
-  import('./EkologiZonaInspeksiSection').then((m) => ({ default: m.EkologiZonaInspeksiSection }))
-);
-const EkologiBankSampahSection = React.lazy(() =>
-  import('./EkologiBankSampahSection').then((m) => ({ default: m.EkologiBankSampahSection }))
-);
-const EkologiTanamanSection = React.lazy(() =>
-  import('./EkologiTanamanSection').then((m) => ({ default: m.EkologiTanamanSection }))
+const EkologiUnifiedTransaksiSection = React.lazy(() =>
+  import('./EkologiUnifiedTransaksiSection').then((m) => ({ default: m.EkologiUnifiedTransaksiSection }))
 );
 const EkologiKaderAksiSection = React.lazy(() =>
   import('./EkologiKaderAksiSection').then((m) => ({ default: m.EkologiKaderAksiSection }))
@@ -285,9 +277,7 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
   const allSubTabs: Array<{ id: EkologiSubTabId; label: string; icon: React.FC<{ className?: string }> }> = useMemo(
     () => [
       { id: 'overview', label: 'Overview & PRLH', icon: BarChart3 },
-      { id: 'zona', label: 'Zona & Inspeksi', icon: MapPin },
-      { id: 'sampah', label: 'Bank Sampah 3R', icon: Recycle },
-      { id: 'tanaman', label: 'Pohon & Kebun Asuh', icon: Sprout },
+      { id: 'transaksi', label: 'Transaksi Ekologi', icon: Layers },
       { id: 'kader_aksi', label: 'Kader & Verifikasi Aksi', icon: Users },
       {
         id: 'rekap',
@@ -440,10 +430,10 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
         </div>
       )}
 
-      {visitedSubTabs.has('zona') && (
-        <div className={cn('w-full', activeSubTab === 'zona' ? 'block animate-in fade-in duration-100' : 'hidden')}>
+      {visitedSubTabs.has('transaksi') && (
+        <div className={cn('w-full', activeSubTab === 'transaksi' ? 'block animate-in fade-in duration-100' : 'hidden')}>
           <Suspense fallback={<SectionFallback />}>
-            <EkologiZonaInspeksiSection
+            <EkologiUnifiedTransaksiSection
               tahunPelajaranId={effectiveTpId}
               semesterId={effectiveSemesterId}
               kelasId={effectiveKelasId}
@@ -452,37 +442,9 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               isReadOnlyKelas={isReadOnlyKelas}
               canInputInspeksi={perms.canInputInspeksi}
               canManageMasterZona={perms.canManageMasterZona}
-            />
-          </Suspense>
-        </div>
-      )}
-
-      {visitedSubTabs.has('sampah') && (
-        <div className={cn('w-full', activeSubTab === 'sampah' ? 'block animate-in fade-in duration-100' : 'hidden')}>
-          <Suspense fallback={<SectionFallback />}>
-            <EkologiBankSampahSection
-              tahunPelajaranId={effectiveTpId}
-              semesterId={effectiveSemesterId}
-              kelasId={effectiveKelasId}
-              jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={resolvedKelasOptions}
-              isReadOnlyKelas={isReadOnlyKelas}
               canManageSampah={perms.canManageSampah}
-            />
-          </Suspense>
-        </div>
-      )}
-
-      {visitedSubTabs.has('tanaman') && (
-        <div className={cn('w-full', activeSubTab === 'tanaman' ? 'block animate-in fade-in duration-100' : 'hidden')}>
-          <Suspense fallback={<SectionFallback />}>
-            <EkologiTanamanSection
-              tahunPelajaranId={effectiveTpId}
-              kelasId={effectiveKelasId}
-              jurusanId={effectiveKelasId ? undefined : jurusanId}
-              kelasOptions={resolvedKelasOptions}
-              isReadOnlyKelas={isReadOnlyKelas}
               canManageTanaman={perms.canManageTanaman}
+              canCreateAksi={perms.canManageConfig}
             />
           </Suspense>
         </div>

@@ -190,7 +190,7 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
             <div className="py-8 text-center text-xs text-slate-400">
               {canInputInspeksi ? (
                 <>
-                  Belum ada data inspeksi zona pada semester ini. Buka tab <strong>Zona &amp; Inspeksi</strong> untuk mulai menilai.
+                  Belum ada data inspeksi zona pada semester ini. Buka tab <strong>Transaksi Ekologi</strong> untuk mulai menilai.
                 </>
               ) : (
                 <>
