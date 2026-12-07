@@ -514,24 +514,46 @@ export class StrukturKurikulumService {
 
   static async updateOrdering(
     tenantId: string,
-    items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean }>
+    items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean; jurusan_id?: string | null }>
   ) {
     if (!items || items.length === 0) {
       return { count: 0 };
     }
 
-    const updates = items.map(item =>
-      prisma.strukturKurikulum.updateMany({
-        where: { id: item.id, tenant_id: tenantId },
-        data: {
-          urutan: item.urutan,
-          ...(item.kelompok !== undefined ? { kelompok: item.kelompok } : {}),
-          ...(item.is_active !== undefined ? { is_active: item.is_active } : {}),
-        }
-      })
-    );
+    await prisma.$transaction(async (tx) => {
+      for (const item of items) {
+        await tx.strukturKurikulum.updateMany({
+          where: { id: item.id, tenant_id: tenantId },
+          data: {
+            urutan: item.urutan,
+            ...(item.kelompok !== undefined ? { kelompok: item.kelompok } : {}),
+            ...(item.is_active !== undefined ? { is_active: item.is_active } : {}),
+            ...(item.jurusan_id !== undefined ? { jurusan_id: item.jurusan_id } : {}),
+          }
+        });
 
-    await prisma.$transaction(updates);
+        // Jika mapel diubah menjadi GLOBAL (jurusan_id = null), hapus duplikat per-jurusan yang redundan
+        if (item.jurusan_id === null) {
+          const updatedRow = await tx.strukturKurikulum.findFirst({
+            where: { id: item.id, tenant_id: tenantId },
+            select: { id: true, tahun_pelajaran_id: true, tingkat: true, mapel_id: true },
+          });
+          if (updatedRow) {
+            await tx.strukturKurikulum.deleteMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: updatedRow.tahun_pelajaran_id,
+                tingkat: updatedRow.tingkat,
+                mapel_id: updatedRow.mapel_id,
+                id: { not: updatedRow.id },
+                jurusan_id: { not: null },
+              },
+            });
+          }
+        }
+      }
+    });
+
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
     await cacheInvalidationService.invalidateRaporCache(tenantId);
     return { success: true, count: items.length };
@@ -644,8 +666,59 @@ export class StrukturKurikulumService {
     }
 
     const hasWord = (text: string, word: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
+    const hasJurusanSuffix = (text: string) =>
+      /\b(akl|ak|kul|pht|htl|tav|tkj|tjkt|tkr|toi|tp|tm|tsm|te|to|pplg|rpl)\b/i.test(text);
+    const isGenericSharedCrossJurusan = (namaMapel: string, kodeMapel: string) => {
+      const n = (namaMapel || '').toLowerCase().trim();
+      const k = (kodeMapel || '').toLowerCase().trim();
+      const isPkkGeneric =
+        hasWord(n, 'pkk') ||
+        hasWord(k, 'pkk') ||
+        /^pkk(?![a-z])/.test(k) ||
+        /^pkk\d/.test(k) ||
+        n.includes('kewirausahaan') ||
+        n.includes('kreatif');
+      const isPklGeneric =
+        hasWord(n, 'pkl') ||
+        hasWord(k, 'pkl') ||
+        /^pkl(?![a-z])/.test(k) ||
+        n.includes('praktik kerja');
+      return (isPkkGeneric || isPklGeneric) && !hasJurusanSuffix(`${n} ${k}`);
+    };
 
-    const updates = records.map(rec => {
+    // Konsolidasi mapel lintas-jurusan generik (PKK / PKL tanpa sufiks jurusan) menjadi 1 baris GLOBAL (jurusan_id = null)
+    const sharedGroups = new Map<string, typeof records>();
+    records.forEach((rec) => {
+      const nama = rec.Mapel?.nama_mapel || '';
+      const kode = rec.Mapel?.kode_mapel || '';
+      if (isGenericSharedCrossJurusan(nama, kode)) {
+        const key = `${rec.tingkat}_${rec.mapel_id}`;
+        if (!sharedGroups.has(key)) sharedGroups.set(key, []);
+        sharedGroups.get(key)!.push(rec);
+      }
+    });
+
+    const consolidateToGlobalIds = new Set<string>();
+    const duplicateIdsToDelete = new Set<string>();
+    sharedGroups.forEach((group) => {
+      const canonical =
+        group.find((r) => r.jurusan_id === null) ||
+        group.find((r) => r.is_active !== false) ||
+        group[0];
+      if (!canonical) return;
+      if (canonical.jurusan_id !== null) {
+        consolidateToGlobalIds.add(canonical.id);
+      }
+      group.forEach((r) => {
+        if (r.id !== canonical.id) {
+          duplicateIdsToDelete.add(r.id);
+        }
+      });
+    });
+
+    const updatePayloads = records
+      .filter((rec) => !duplicateIdsToDelete.has(rec.id))
+      .map(rec => {
       const mapelName = rec.Mapel?.nama_mapel || '';
       const n = mapelName.toLowerCase().trim();
       const kode = (rec.Mapel?.kode_mapel || '').toLowerCase().trim();
@@ -773,20 +846,43 @@ export class StrukturKurikulumService {
         }
       }
 
-      return prisma.strukturKurikulum.update({
-        where: { id: rec.id },
-        data: {
-          urutan: priority,
-          kelompok: targetKelompok,
-        },
-      });
+      return {
+        id: rec.id,
+        urutan: priority,
+        kelompok: targetKelompok,
+        ...(consolidateToGlobalIds.has(rec.id) ? { jurusan_id: null } : {}),
+      };
     });
 
-    await prisma.$transaction(updates);
+    await prisma.$transaction(async (tx) => {
+      if (duplicateIdsToDelete.size > 0) {
+        await tx.strukturKurikulum.deleteMany({
+          where: { tenant_id: tenantId, id: { in: Array.from(duplicateIdsToDelete) } },
+        });
+      }
+      for (const u of updatePayloads) {
+        await tx.strukturKurikulum.update({
+          where: { id: u.id },
+          data: {
+            urutan: u.urutan,
+            kelompok: u.kelompok,
+            ...(u.jurusan_id !== undefined ? { jurusan_id: u.jurusan_id } : {}),
+          },
+        });
+      }
+    });
+
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
     await cacheInvalidationService.invalidateRaporCache(tenantId);
     const eraLabel = isLegacy ? 'Preset 2 Kelompok (2024/2025 ke belakang)' : 'Preset 4 Kelompok (2025/2026 ke atas)';
-    return { success: true, count: updates.length, message: `Berhasil menerapkan urutan standar ${eraLabel} untuk ${updates.length} mapel` };
+    const globalNote = consolidateToGlobalIds.size > 0
+      ? ` (${consolidateToGlobalIds.size} mapel lintas-jurusan dikonsolidasikan ke GLOBAL)`
+      : '';
+    return {
+      success: true,
+      count: updatePayloads.length,
+      message: `Berhasil menerapkan urutan standar ${eraLabel} untuk ${updatePayloads.length} mapel${globalNote}`,
+    };
   }
 }
 

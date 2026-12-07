@@ -34,7 +34,7 @@ export function useStrukturKurikulumOptions(params: UseStrukturKurikulumOptionsP
     return rawList.filter((s) => {
       if (tahunPelajaranId && s.tahun_pelajaran_id !== tahunPelajaranId) return false;
       if (tingkat !== undefined && Number(s.tingkat) !== Number(tingkat)) return false;
-      if (jurusanId && s.jurusan_id !== jurusanId) return false;
+      if (jurusanId && s.jurusan_id && s.jurusan_id !== jurusanId) return false;
       return true;
     });
   }, [rawList, tahunPelajaranId, tingkat, jurusanId]);

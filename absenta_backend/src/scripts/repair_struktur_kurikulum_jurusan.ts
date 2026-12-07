@@ -20,11 +20,13 @@ function parseArgs(): CliOptions {
 }
 
 const hasWord = (text: string, word: string) => new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(text);
+const hasJurusanSuffix = (text: string) =>
+  /\b(akl|ak|kul|pht|htl|tav|tkj|tjkt|tkr|toi|tp|tm|tsm|te|to|pplg|rpl)\b/i.test(text);
 
 function isSharedCrossJurusanCandidate(namaMapel: string, kodeMapel: string): boolean {
   const n = (namaMapel || '').toLowerCase();
   const k = (kodeMapel || '').toLowerCase();
-  return (
+  const matches =
     hasWord(n, 'pkk') ||
     hasWord(k, 'pkk') ||
     /^pkk(?![a-z])/.test(k) ||
@@ -33,8 +35,8 @@ function isSharedCrossJurusanCandidate(namaMapel: string, kodeMapel: string): bo
     hasWord(n, 'pkl') ||
     hasWord(k, 'pkl') ||
     /^pkl(?![a-z])/.test(k) ||
-    n.includes('praktik kerja')
-  );
+    n.includes('praktik kerja');
+  return matches && !hasJurusanSuffix(`${n} ${k}`);
 }
 
 function isPilihanCandidate(namaMapel: string, kodeMapel: string): boolean {
@@ -64,6 +66,8 @@ async function run() {
   });
 
   let totalInserted = 0;
+  let totalConsolidated = 0;
+  let totalDeletedDuplicates = 0;
   let totalNormalized = 0;
 
   for (const tenant of tenants) {
@@ -156,7 +160,8 @@ async function run() {
           is_active: boolean;
         }> = [];
 
-        const toUpdate: Array<{ id: string; kelompok: string; urutan: number; desc: string }> = [];
+        const toUpdate: Array<{ id: string; kelompok: string; urutan: number; jurusan_id?: null; desc: string }> = [];
+        const toDeleteIds: string[] = [];
 
         // A. Normalisasi klasifikasi (MPP -> Pilihan, PKK -> Kejuruan)
         for (const r of currentRows) {
@@ -183,23 +188,48 @@ async function run() {
           }
         }
 
-        // B. Lengkapi jurusan yang hilang untuk mapel lintas-jurusan (mis. PKK / PKL) atau mapel yang sudah punya NilaiSiswa
+        // B. Konsolidasikan mapel lintas-jurusan generik (PKK / PKL) menjadi 1 baris GLOBAL (jurusan_id = null),
+        // dan lengkapi jurusan yang hilang untuk mapel non-generik yang sudah punya NilaiSiswa
         for (const [mapelId, rows] of byMapel.entries()) {
+          const template = rows[0];
+          const nama = template.Mapel?.nama_mapel || '';
+          const kode = template.Mapel?.kode_mapel || '';
+
+          if (isSharedCrossJurusanCandidate(nama, kode)) {
+            const canonical =
+              rows.find((r) => r.jurusan_id === null) ||
+              rows.find((r) => r.is_active !== false) ||
+              rows[0];
+            if (canonical && (canonical.jurusan_id !== null || rows.length > 1)) {
+              const isPkl = hasWord(nama.toLowerCase(), 'pkl') || hasWord(kode.toLowerCase(), 'pkl') || nama.toLowerCase().includes('praktik kerja');
+              const existingUpd = toUpdate.find((u) => u.id === canonical.id);
+              if (existingUpd) {
+                existingUpd.jurusan_id = null;
+                existingUpd.desc += ' + GLOBAL';
+              } else {
+                toUpdate.push({
+                  id: canonical.id,
+                  kelompok: canonical.kelompok || (isLegacy ? 'Kelompok Kejuruan' : 'Mata Pelajaran Kejuruan'),
+                  urutan: canonical.urutan ?? (isPkl ? 180 : 170),
+                  jurusan_id: null,
+                  desc: `${nama} (${canonical.Jurusan?.kode || 'GLOBAL'}) -> GLOBAL (Semua Jurusan)`,
+                });
+              }
+              rows.forEach((r) => {
+                if (r.id !== canonical.id) toDeleteIds.push(r.id);
+              });
+            }
+            continue;
+          }
+
           const hasGlobal = rows.some((r) => r.jurusan_id === null);
           if (hasGlobal) continue;
 
           const existingJurusanIds = new Set(rows.map((r) => r.jurusan_id).filter((id): id is string => Boolean(id)));
           if (existingJurusanIds.size === 0 || existingJurusanIds.size >= jurusans.length) continue;
 
-          const template = rows[0];
-          const nama = template.Mapel?.nama_mapel || '';
-          const kode = template.Mapel?.kode_mapel || '';
-          const isCrossJurusan =
-            isSharedCrossJurusanCandidate(nama, kode) ||
-            (refCountByMapel.get(mapelId)?.size || 0) >= jurusans.length;
-
+          const isCrossJurusan = (refCountByMapel.get(mapelId)?.size || 0) >= jurusans.length;
           const gradedJurusans = gradedJurusanByMapel.get(mapelId) || new Set<string>();
-
           const targetJurusanIds = isCrossJurusan
             ? jurusans.map((j) => j.id)
             : Array.from(gradedJurusans);
@@ -221,34 +251,48 @@ async function run() {
           }
         }
 
-        if (toInsert.length > 0 || toUpdate.length > 0) {
+        if (toInsert.length > 0 || toUpdate.length > 0 || toDeleteIds.length > 0) {
+          const consolidatedCount = toUpdate.filter((u) => u.jurusan_id === null).length;
           summaryRows.push({
             tp: tp.tahun,
             tingkat,
             before: currentRows.length,
             insert: toInsert.length,
+            toGlobal: consolidatedCount,
+            delDup: toDeleteIds.length,
             normalize: toUpdate.length,
-            after: currentRows.length + toInsert.length,
+            after: currentRows.length + toInsert.length - toDeleteIds.length,
           });
 
           if (opts.apply) {
             await prisma.$transaction(async (tx) => {
+              if (toDeleteIds.length > 0) {
+                await tx.strukturKurikulum.deleteMany({
+                  where: { tenant_id: tenant.id, id: { in: toDeleteIds } },
+                });
+              }
               if (toInsert.length > 0) {
                 await tx.strukturKurikulum.createMany({ data: toInsert });
               }
               for (const u of toUpdate) {
                 await tx.strukturKurikulum.update({
                   where: { id: u.id },
-                  data: { kelompok: u.kelompok, urutan: u.urutan },
+                  data: {
+                    kelompok: u.kelompok,
+                    urutan: u.urutan,
+                    ...(u.jurusan_id !== undefined ? { jurusan_id: u.jurusan_id } : {}),
+                  },
                 });
               }
             });
           }
 
           totalInserted += toInsert.length;
+          totalConsolidated += consolidatedCount;
+          totalDeletedDuplicates += toDeleteIds.length;
           totalNormalized += toUpdate.length;
           for (const u of toUpdate) {
-            console.log(`  [NORMALIZE] ${tp.tahun} Kls ${tingkat}: ${u.desc}`);
+            console.log(`  [UPDATE] ${tp.tahun} Kls ${tingkat}: ${u.desc}`);
           }
         }
       }
@@ -260,8 +304,8 @@ async function run() {
     }
   }
 
-  console.log(`\nRingkasan: ${totalInserted} baris jurusan hilang ${opts.apply ? 'ditambahkan' : 'akan ditambahkan'}, ${totalNormalized} baris klasifikasi ${opts.apply ? 'dinormalisasi' : 'akan dinormalisasi'}.`);
-  if (!opts.apply && (totalInserted > 0 || totalNormalized > 0)) {
+  console.log(`\nRingkasan: ${totalConsolidated} mapel dijadikan GLOBAL, ${totalDeletedDuplicates} duplikat per-jurusan dihapus, ${totalInserted} baris jurusan ditambahkan, ${totalNormalized} baris diperbarui (${opts.apply ? 'APPLIED' : 'DRY-RUN'}).`);
+  if (!opts.apply && (totalInserted > 0 || totalNormalized > 0 || totalDeletedDuplicates > 0)) {
     console.log('Jalankan ulang dengan flag --apply untuk menerapkan perubahan ke database.\n');
   }
 }

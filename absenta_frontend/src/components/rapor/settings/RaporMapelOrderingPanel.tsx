@@ -14,6 +14,7 @@ import {
   EyeOff,
   History,
   CheckCircle,
+  Globe,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { kurikulumApi, type StrukturKurikulum } from '@/api/kurikulum.api';
@@ -227,13 +228,16 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
 
   // 2. Mutations
   const saveMutation = useMutation({
-    mutationFn: (items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean }>) =>
+    mutationFn: (items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean; jurusan_id?: string | null }>) =>
       kurikulumApi.updateStrukturOrdering(items),
     onSuccess: (res: any) => {
       toast.success(res?.message || 'Urutan dan kelompok rapor berhasil disimpan!');
       setIsDirty(false);
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-ordering'] });
+      queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-options-list'] });
+      queryClient.invalidateQueries({ queryKey: ['leger'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-detail-semester'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-monitoring'] });
       if (onSaved) onSaved();
     },
@@ -252,6 +256,10 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
     onSuccess: (res: any) => {
       toast.success(res?.message || 'Berhasil menerapkan urutan standar Kemendikbud!');
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-ordering'] });
+      queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-options-list'] });
+      queryClient.invalidateQueries({ queryKey: ['leger'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-detail-semester'] });
       refetch();
     },
     onError: (err: any) => {
@@ -380,6 +388,44 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
     setIsDirty(true);
   }, []);
 
+  const handleMakeGlobalRow = useCallback(
+    (targetRow: StrukturKurikulum, immediate = false) => {
+      const updatedTarget: StrukturKurikulum = {
+        ...targetRow,
+        jurusan_id: null,
+        Jurusan: undefined,
+      };
+      if (immediate) {
+        saveMutation.mutate([
+          {
+            id: targetRow.id,
+            urutan: targetRow.urutan ?? 100,
+            kelompok: targetRow.kelompok,
+            is_active: targetRow.is_active !== false,
+            jurusan_id: null,
+          },
+        ]);
+        return;
+      }
+
+      setLocalRows((prev) => {
+        const filtered = prev
+          .filter(
+            (r) =>
+              r.id === targetRow.id ||
+              !(r.mapel_id === targetRow.mapel_id && r.tingkat === targetRow.tingkat)
+          )
+          .map((r) => (r.id === targetRow.id ? updatedTarget : r));
+        setIsDirty(true);
+        return recalculateSequenceNumbers(filtered);
+      });
+      toast.success(
+        `${targetRow.Mapel?.nama_mapel || 'Mapel'} diubah ke GLOBAL (Semua Jurusan). Klik Simpan untuk menerapkan.`
+      );
+    },
+    [recalculateSequenceNumbers, saveMutation]
+  );
+
   const handleSaveAll = useCallback(() => {
     const defaultGroup = currentPreset === 'legacy' ? 'Kelompok Umum' : 'Mata Pelajaran Umum';
     const payload = localRows.map((r, idx) => ({
@@ -387,6 +433,7 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
       urutan: r.urutan ?? (idx + 1),
       kelompok: r.kelompok || defaultGroup,
       is_active: r.is_active !== false,
+      jurusan_id: r.jurusan_id ?? null,
     }));
     saveMutation.mutate(payload);
   }, [localRows, currentPreset, saveMutation]);
@@ -624,13 +671,29 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
             <p className="font-bold">
               Perhatian: Ada mata pelajaran lintas-jurusan yang belum aktif untuk semua jurusan di Kelas {selectedTingkat}
             </p>
-            <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
-              {partialCoverageWarnings.map((w) => (
-                <li key={w.mapelId}>
-                  <span className="font-semibold">{w.nama}</span> ({w.kode}) hanya terdaftar di{' '}
-                  <span className="font-bold">{w.count}/{w.total}</span> jurusan ({w.jurusans.join(', ')}). Jurusan lain tidak akan menampilkan mapel ini bila belum ditambahkan di Struktur Kurikulum.
-                </li>
-              ))}
+            <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              {partialCoverageWarnings.map((w) => {
+                const targetRow = localRows.find((r) => r.mapel_id === w.mapelId);
+                return (
+                  <li key={w.mapelId} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      <span className="font-semibold">{w.nama}</span> ({w.kode}) hanya terdaftar di{' '}
+                      <span className="font-bold">{w.count}/{w.total}</span> jurusan ({w.jurusans.join(', ')}). Jurusan lain tidak akan menampilkan mapel ini bila belum dijadikan GLOBAL.
+                    </span>
+                    {targetRow && (
+                      <button
+                        type="button"
+                        onClick={() => handleMakeGlobalRow(targetRow, true)}
+                        disabled={saveMutation.isPending}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] transition disabled:opacity-50"
+                      >
+                        <Globe className="w-3 h-3" />
+                        Jadikan GLOBAL Sekarang
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </div>
@@ -788,8 +851,20 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
                             </div>
                           </div>
 
-                          {/* Right: Quick Group Selector, Visibility, and Move Arrows */}
+                          {/* Right: Quick Group Selector, Global Toggle, Visibility, and Move Arrows */}
                           <div className="flex items-center gap-2 shrink-0">
+                            {(item.jurusan_id || item.Jurusan) && (
+                              <button
+                                type="button"
+                                onClick={() => handleMakeGlobalRow(item, false)}
+                                className="inline-flex items-center gap-1 text-[11px] py-1 px-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+                                title="Jadikan GLOBAL agar tampil di semua jurusan"
+                              >
+                                <Globe className="w-3 h-3" />
+                                <span className="hidden md:inline">Jadikan Global</span>
+                              </button>
+                            )}
+
                             {/* Pindah Kelompok Dropdown */}
                             <select
                               value={sec.key}

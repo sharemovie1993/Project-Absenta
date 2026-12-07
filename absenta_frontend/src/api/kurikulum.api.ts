@@ -29,7 +29,7 @@ export interface StrukturKurikulum {
   mapel_id: string;
   tahun_pelajaran_id: string;
   tingkat: number;
-  jurusan_id?: string;
+  jurusan_id?: string | null;
   jp_per_minggu: number;
   kelompok?: string;
   urutan?: number;
@@ -97,7 +97,7 @@ export const kurikulumApi = {
     const response = await api.post('/kurikulum/struktur/clone', data);
     return response.data;
   },
-  updateStrukturOrdering: async (items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean }>) => {
+  updateStrukturOrdering: async (items: Array<{ id: string; urutan: number; kelompok?: string; is_active?: boolean; jurusan_id?: string | null }>) => {
     const response = await api.put('/kurikulum/struktur/order', { items });
     return response.data;
   },
