@@ -8,6 +8,7 @@ export type KesiswaanTabId =
   | 'dhuha'
   | 'ketarunaan'
   | 'kaih'
+  | 'ekologi'
   | 'kegiatan'
   | 'tatib'
   | 'rekap'

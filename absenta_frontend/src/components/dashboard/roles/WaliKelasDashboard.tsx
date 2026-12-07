@@ -36,6 +36,9 @@ import { WalasPrestasiTab } from './walikelas/tabs/WalasPrestasiTab';
 const KaihMonitoringView = React.lazy(() =>
   import('@/components/kesiswaan/kaih/KaihMonitoringView').then((m) => ({ default: m.KaihMonitoringView }))
 );
+const EkologiMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({ default: m.EkologiMonitoringView }))
+);
 import { WalasCetakRaporTab } from './walikelas/tabs/WalasCetakRaporTab';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -77,7 +80,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const subtabParam = searchParams.get('subtab') as WaliKelasTabId | null;
 
   const validTabs: WaliKelasTabId[] = [
-    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'rapor'
+    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'ekologi', 'rapor'
   ];
 
   // Mobile Filter Collapsible State
@@ -598,6 +601,21 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                 >
                   <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
                     <KaihMonitoringView
+                      isEmbedded
+                      lockedKelasId={activeKelasId}
+                      lockedKelasName={activeKelasNama}
+                    />
+                  </React.Suspense>
+                </div>
+              )}
+
+              {visitedTabs.has('ekologi') && (
+                <div
+                  key="tab-ekologi"
+                  className={cn('w-full', activeTab === 'ekologi' ? 'block animate-in fade-in duration-100' : 'hidden')}
+                >
+                  <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                    <EkologiMonitoringView
                       isEmbedded
                       lockedKelasId={activeKelasId}
                       lockedKelasName={activeKelasNama}

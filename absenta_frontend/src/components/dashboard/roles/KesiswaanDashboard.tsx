@@ -43,6 +43,9 @@ import { KesiswaanKetarunaanTab } from './kesiswaan/tabs/KesiswaanKetarunaanTab'
 const KaihMonitoringView = React.lazy(() =>
   import('@/components/kesiswaan/kaih/KaihMonitoringView').then((m) => ({ default: m.KaihMonitoringView }))
 );
+const EkologiMonitoringView = React.lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({ default: m.EkologiMonitoringView }))
+);
 import { KesiswaanTatibTab } from './kesiswaan/tabs/KesiswaanTatibTab';
 import { KesiswaanRekapTab } from './kesiswaan/tabs/KesiswaanRekapTab';
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
@@ -75,6 +78,7 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
     'prestasi',
     'dhuha',
     'kaih',
+    'ekologi',
     'ketarunaan',
     'kegiatan',
     'tatib',
@@ -446,6 +450,19 @@ export const KesiswaanDashboard: React.FC<KesiswaanDashboardProps> = ({ user }) 
             >
               <React.Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Monitoring 7 KAIH...</div>}>
                 <KaihMonitoringView isEmbedded />
+              </React.Suspense>
+            </div>
+          )}
+
+          {/* TAB 5C: EKOLOGI & ADIWIYATA */}
+          {visitedTabs.has('ekologi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ekologi'}
+              className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
+            >
+              <React.Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Ekologi &amp; Adiwiyata...</div>}>
+                <EkologiMonitoringView isEmbedded />
               </React.Suspense>
             </div>
           )}

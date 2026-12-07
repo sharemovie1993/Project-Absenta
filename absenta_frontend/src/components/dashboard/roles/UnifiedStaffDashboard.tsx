@@ -56,7 +56,8 @@ import {
   Wrench,
   Compass,
   Medal,
-  Moon
+  Moon,
+  Leaf
 } from 'lucide-react';
 
 // Components
@@ -116,6 +117,8 @@ const EkskulDashboard = React.lazy(() => import('./EkskulDashboard').then(m => (
 const KetarunaanDashboard = React.lazy(() => import('./KetarunaanDashboard').then(m => ({ default: m.KetarunaanDashboard })));
 // Dhuha Dashboard — clean role-patterned architecture
 const DhuhaDashboard = React.lazy(() => import('./DhuhaDashboard').then(m => ({ default: m.DhuhaDashboard })));
+// Ekologi & Adiwiyata Dashboard — clean role-patterned architecture
+const EkologiDashboard = React.lazy(() => import('./EkologiDashboard').then(m => ({ default: m.EkologiDashboard })));
 // Pembimbing PKL Dashboard — clean role-patterned architecture
 const PembimbingPklDashboard = React.lazy(() => import('./PembimbingPklDashboard').then(m => ({ default: m.PembimbingPklDashboard })));
 // Satpam / Gerbang Dashboard — clean role-patterned architecture
@@ -175,6 +178,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isPembinaEskul,
     isKetarunaan,
     isPembinaDhuha,
+    isEkologi,
     isKoperasi,
     isKoperasiHead,
     isKoperasiFinance,
@@ -1168,6 +1172,15 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
+    // 4.10d Ekologi & Adiwiyata (Koordinator Ekologi, Pembina Ekologi, Kesiswaan & Admin)
+    if ((isEkologi || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
+      list.push({
+        id: 'ekologi',
+        label: 'Dashboard Ekologi',
+        icon: Leaf,
+      });
+    }
+
     // 4.11 Pembimbing PKL: Murni hanya untuk guru yang terdaftar di plotting PKL
     if (isPembimbingPkl && !isKepsek) {
       list.push({ 
@@ -1256,6 +1269,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isPembinaEskul,
     isKetarunaan,
     isPembinaDhuha,
+    isEkologi,
     isSosialisasiActive,
     isMyAttendanceDone,
   ]);
@@ -2254,6 +2268,31 @@ export const UnifiedStaffDashboard: React.FC = () => {
                 </div>
               }>
                 <DhuhaDashboard user={user} />
+              </Suspense>
+            </div>
+          </EcosystemProvider>
+        )}
+
+        {/* 🌿 TAB EKOLOGI: DASHBOARD EKOLOGI & ADIWIYATA (GPBLHS) */}
+        {visitedTabs.has('ekologi') && (
+          <EcosystemProvider ecosystem='ekologi' as={React.Fragment}>
+            <div 
+              key="tab-ekologi"
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ekologi'}
+              className={cn("w-full min-w-0", activeTab === 'ekologi' ? "block" : "hidden")}
+            >
+              <Suspense fallback={
+                <div className="w-full space-y-4 py-4">
+                  <div className="h-16 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[1, 2, 3, 4].map(i => (
+                      <div key={i} className="h-24 bg-slate-100 dark:bg-slate-800 rounded-2xl animate-pulse" />
+                    ))}
+                  </div>
+                </div>
+              }>
+                <EkologiDashboard user={user} />
               </Suspense>
             </div>
           </EcosystemProvider>

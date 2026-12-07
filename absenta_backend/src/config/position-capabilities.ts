@@ -1261,6 +1261,38 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'attendance.events.view.list',
     'attendance.events.create',
     'attendance.events.delete',
-  ]
+  ],
+
+  // Koordinator Ekologi & Adiwiyata (GPBLHS — dinaungi di bawah Kesiswaan)
+  [STRUKTUR_CODES.KOORDINATOR_EKOLOGI]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.kesiswaan',
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.students.view.history',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'attendance.sessions.view.list',
+    'attendance.reports.view',
+    'attendance.recap.view.daily',
+    'attendance.recap.view.monthly',
+    'attendance.student.view.stats',
+    'attendance.events.view.list',
+    'attendance.events.create',
+  ],
+
+  // Pembina Ekologi / Tim Adiwiyata
+  [STRUKTUR_CODES.PEMBINA_EKOLOGI]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.kesiswaan',
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'attendance.sessions.view.list',
+    'attendance.reports.view',
+    'attendance.student.view.stats',
+    'attendance.events.view.list',
+  ],
 };
 

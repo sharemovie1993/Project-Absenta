@@ -46,6 +46,9 @@ export function resolveEcosystemFromUrl(
     if (currentTab === 'kepegawaian' || currentTab === 'tu') return 'tu';
     if (currentTab === 'kurikulum') return 'kurikulum';
     if (currentTab === 'kesiswaan') return 'kesiswaan';
+    if (currentTab === 'ekologi') return 'ekologi';
+    if (currentTab === 'dhuha') return 'dhuha';
+    if (currentTab === 'ketarunaan') return 'ketarunaan';
     if (currentTab === 'hubin') return 'hubin';
     if (currentTab === 'bkk') return 'bkk';
     if (currentTab === 'bk' || currentTab === 'bpbk') return 'bpbk';

@@ -15,7 +15,7 @@ import { RaporMapelOrderingPanel } from './RaporMapelOrderingPanel';
 import { useJenjang } from '@/hooks/useJenjang';
 import { cn } from '@/lib/utils';
 
-type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
+type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
 const ROMAN_TINGKAT: Record<number, string> = {
   1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI',
@@ -509,6 +509,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                             >
                               <option value="KETARUNAAN">Ketarunaan (Realtime)</option>
                               <option value="KAIH">7 KAIH (Realtime)</option>
+                              <option value="EKOLOGI">Ekologi &amp; Adiwiyata (Realtime)</option>
                               <option value="MANUAL">Input Manual Wali Kelas</option>
                               <option value="P5">Projek P5 (Realtime)</option>
                               <option value="NONAKTIF">Nonaktif (Sembunyikan)</option>

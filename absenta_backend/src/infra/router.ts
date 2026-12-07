@@ -697,6 +697,9 @@ export async function registerRoutes(fastify: any, prisma: any) {
       const { kaihRoutes } = await import('../modules/kesiswaan/kaih/routes/kaih.routes');
       await fastify.register(kaihRoutes, { prefix: '/kesiswaan/kaih' });
 
+      const { ekologiRoutes } = await import('../modules/kesiswaan/ekologi/routes/ekologi.routes');
+      await fastify.register(ekologiRoutes, { prefix: '/kesiswaan/ekologi' });
+
       const { unifiedKegiatanRoutes } = await import('../modules/attendance/unified-kegiatan/routes/unified-kegiatan.routes');
       await fastify.register(unifiedKegiatanRoutes, { prefix: '/attendance/unified-kegiatan' });
 

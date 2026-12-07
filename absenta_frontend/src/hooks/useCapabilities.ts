@@ -171,6 +171,12 @@ export function useCapabilities() {
       userPositions.includes('PEMBINA_DHUHA') ||
       userPositions.includes('ROHIS');
 
+    const isEkologi =
+      userPositions.includes('KOORDINATOR_EKOLOGI') ||
+      userPositions.includes('PEMBINA_EKOLOGI') ||
+      userPositions.includes('ADIWIYATA') ||
+      userPositions.includes('EKOLOGI');
+
     const isKaprog =
       userPositions.includes('KAPROG');
 
@@ -270,6 +276,7 @@ export function useCapabilities() {
       isPembinaEskul,
       isKetarunaan,
       isPembinaDhuha,
+      isEkologi,
       isKaprog,
       kaprogJurusan: user?.kaprog_jurusan || null,
       kaprogUnitIds: user?.unit_ids || [],

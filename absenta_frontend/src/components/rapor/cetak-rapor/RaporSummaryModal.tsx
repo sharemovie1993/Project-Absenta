@@ -22,6 +22,7 @@ interface RaporSummaryModalProps {
 const KOKURIKULER_SOURCE_LABELS: Partial<Record<KokurikulerSourceType, string>> = {
   KETARUNAAN: 'Ketarunaan (Realtime)',
   KAIH: '7 KAIH (Realtime)',
+  EKOLOGI: 'Ekologi & Adiwiyata (Realtime)',
   P5: 'Projek P5 (Realtime)',
 };
 

@@ -13,6 +13,7 @@ import {
   GitCompare,
   Flag,
   Sparkles,
+  Leaf,
   type LucideIcon,
 } from 'lucide-react';
 import type { WaliKelasTabId } from './types';
@@ -77,6 +78,7 @@ export const WALAS_SUBTABS_BASE: WalasTabDefinition[] = [
   { id: 'disiplin', label: 'Disiplin', shortLabel: 'Disiplin', category: 'pembinaan', icon: ShieldAlert, targetPath: '/dashboard?tab=binaan&subtab=disiplin', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
   { id: 'prestasi', label: 'Prestasi', shortLabel: 'Prestasi', category: 'pembinaan', icon: Award, targetPath: '/dashboard?tab=binaan&subtab=prestasi', color: 'bg-yellow-50 dark:bg-yellow-950/70 text-yellow-600 dark:text-yellow-400' },
   { id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', category: 'pembinaan', icon: Sparkles, targetPath: '/dashboard?tab=binaan&subtab=kaih', color: 'bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400' },
+  { id: 'ekologi', label: 'Ekologi & Adiwiyata', shortLabel: 'Ekologi', category: 'pembinaan', icon: Leaf, targetPath: '/dashboard?tab=binaan&subtab=ekologi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
 
   // 📊 KATEGORI 3: JURNAL & PELAPORAN
   { id: 'jurnal', label: 'Jurnal', shortLabel: 'Jurnal', category: 'pelaporan', icon: BookOpen, targetPath: '/dashboard?tab=binaan&subtab=jurnal', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },

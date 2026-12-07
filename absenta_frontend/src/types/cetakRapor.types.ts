@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
+export type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
 export const SummaryFormSchema = z.object({
   sakit: z

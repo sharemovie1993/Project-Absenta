@@ -202,6 +202,14 @@ model Tenant {
   RaporSetting             RaporSetting[]
   HubinSetting             HubinSetting[]
   CbtEvent                 CbtEvent[]
+  EkologiConfig            EkologiConfig[]
+  EkologiZona              EkologiZona[]
+  EkologiKader             EkologiKader[]
+  EkologiInspeksiZona      EkologiInspeksiZona[]
+  EkologiBankSampahLog     EkologiBankSampahLog[]
+  EkologiTanaman           EkologiTanaman[]
+  EkologiAksiLog           EkologiAksiLog[]
+  EkologiRekapSemester     EkologiRekapSemester[]
 }
 
 enum BackupStatus {
@@ -882,6 +890,11 @@ model Kelas {
   KetarunaanNilaiSiswa      KetarunaanNilaiSiswa[]
   KaihJurnalHarian          KaihJurnalHarian[]
   KaihRekapSemester         KaihRekapSemester[]
+  EkologiZona               EkologiZona[]
+  EkologiKader              EkologiKader[]
+  EkologiBankSampahLog      EkologiBankSampahLog[]
+  EkologiAksiLog            EkologiAksiLog[]
+  EkologiRekapSemester      EkologiRekapSemester[]
 
   @@index([tenant_id])
 }
@@ -1044,6 +1057,9 @@ model TahunPelajaran {
   RaporSetting           RaporSetting[]
   HubinSetting           HubinSetting[]
   CbtEvent               CbtEvent[]
+  EkologiConfig          EkologiConfig[]
+  EkologiKader           EkologiKader[]
+  EkologiRekapSemester   EkologiRekapSemester[]
 
   @@unique([tenant_id, tahun])
   @@index([tenant_id])
@@ -1089,6 +1105,8 @@ model Semester {
   KaihJurnalHarian       KaihJurnalHarian[]
   KaihRekapSemester      KaihRekapSemester[]
   RaporSetting           RaporSetting[]
+  EkologiConfig          EkologiConfig[]
+  EkologiRekapSemester   EkologiRekapSemester[]
 
   @@index([tenant_id])
 }
@@ -1229,6 +1247,11 @@ model Siswa {
   KetarunaanNilaiSiswa KetarunaanNilaiSiswa[]
   KaihJurnalHarian     KaihJurnalHarian[]
   KaihRekapSemester    KaihRekapSemester[]
+  EkologiKader         EkologiKader[]
+  EkologiBankSampahLog EkologiBankSampahLog[]
+  EkologiTanaman       EkologiTanaman[]
+  EkologiAksiLog       EkologiAksiLog[]
+  EkologiRekapSemester EkologiRekapSemester[]
 
   @@unique([tenant_id, nis])
   @@index([tenant_id])
@@ -6796,5 +6819,245 @@ model ClassroomReadReceipt {
   @@index([tenant_id, item_id], name: "idx_classroom_read_item")
   @@index([tenant_id, siswa_id])
   @@map("classroom_read_receipt")
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MODUL EKOLOGI & ADIWIYATA (GPBLHS + GAPURA PANCA WALUYA)
+// ══════════════════════════════════════════════════════════════════════════════
+
+enum EkologiAspekPrlh {
+  KEBERSIHAN_SANITASI
+  PENGELOLAAN_SAMPAH
+  PENANAMAN_TANAMAN
+  KONSERVASI_AIR
+  KONSERVASI_ENERGI
+  INOVASI_AKSI
+}
+
+enum EkologiAksiStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum EkologiJenisSampah {
+  ORGANIK
+  PLASTIK
+  KERTAS
+  LOGAM_KACA
+  LIMBAH_BENGKEL_B3
+  LAINNYA
+}
+
+model EkologiConfig {
+  id                  String   @id @default(uuid())
+  tenant_id           String
+  tahun_pelajaran_id  String
+  semester_id         String?
+  is_enabled          Boolean  @default(true)
+  bobot_aksi          Int      @default(35)
+  bobot_zona          Int      @default(25)
+  bobot_sampah        Int      @default(20)
+  bobot_tanaman       Int      @default(20)
+  target_aksi_sem     Int      @default(12)
+  target_sampah_kg    Float    @default(5)
+  sk_tim_nomor        String?  @db.VarChar(120)
+  koordinator_guru_id String?
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id])
+  Semester       Semester?      @relation(fields: [semester_id], references: [id])
+
+  @@unique([tenant_id, tahun_pelajaran_id, semester_id], name: "unique_ekologi_config_period")
+  @@index([tenant_id])
+  @@map("ekologi_configs")
+}
+
+model EkologiZona {
+  id            String   @id @default(uuid())
+  tenant_id     String
+  nama_zona     String   @db.VarChar(120)
+  kategori_zona String   @default("KELAS")
+  kelas_id      String?
+  jurusan_id    String?
+  pic_guru_id   String?
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  Tenant   Tenant                @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Kelas    Kelas?                @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+  Inspeksi EkologiInspeksiZona[]
+  Tanaman  EkologiTanaman[]
+
+  @@index([tenant_id, is_active])
+  @@index([tenant_id, kelas_id])
+  @@map("ekologi_zonas")
+}
+
+model EkologiKader {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  siswa_id           String
+  kelas_id           String?
+  divisi             String   @default("UMUM")
+  jabatan            String   @default("ANGGOTA")
+  is_active          Boolean  @default(true)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa          Siswa          @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas          Kelas?         @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id])
+
+  @@unique([tenant_id, tahun_pelajaran_id, siswa_id], name: "unique_ekologi_kader_tp")
+  @@index([tenant_id, tahun_pelajaran_id, kelas_id])
+  @@map("ekologi_kaders")
+}
+
+model EkologiInspeksiZona {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  semester_id        String
+  zona_id            String
+  kelas_id           String?
+  tanggal            DateTime @db.Date
+  skor_kebersihan    Int      @default(0)
+  skor_sanitasi      Int      @default(0)
+  skor_air           Int      @default(0)
+  skor_energi        Int      @default(0)
+  skor_total         Int      @default(0)
+  catatan            String?  @db.Text
+  foto_bukti_url     String?  @db.Text
+  inspector_user_id  String
+  created_at         DateTime @default(now())
+
+  Tenant Tenant      @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Zona   EkologiZona @relation(fields: [zona_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, zona_id, tanggal], name: "unique_ekologi_inspeksi_harian")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, kelas_id, tanggal])
+  @@map("ekologi_inspeksi_zonas")
+}
+
+model EkologiBankSampahLog {
+  id                 String             @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  semester_id        String
+  tanggal            DateTime           @db.Date
+  siswa_id           String?
+  kelas_id           String
+  jenis_sampah       EkologiJenisSampah
+  metode_3r          String             @default("RECYCLE")
+  berat_kg           Float              @default(0)
+  poin_ekologi       Int                @default(0)
+  nilai_estimasi_rp  Int                @default(0)
+  keterangan         String?            @db.VarChar(255)
+  recorded_by_id     String
+  created_at         DateTime           @default(now())
+
+  Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa  Siswa? @relation(fields: [siswa_id], references: [id], onDelete: SetNull)
+  Kelas  Kelas  @relation(fields: [kelas_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, kelas_id, tanggal])
+  @@index([tenant_id, siswa_id])
+  @@map("ekologi_bank_sampah_logs")
+}
+
+model EkologiTanaman {
+  id                 String    @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  zona_id            String?
+  kelas_id           String?
+  siswa_id           String?
+  nama_tanaman       String    @db.VarChar(120)
+  jenis_tanaman      String    @default("POHON_PELINDUNG")
+  jumlah             Int       @default(1)
+  tanggal_tanam      DateTime  @db.Date
+  kondisi_terakhir   String    @default("SEHAT")
+  last_checked_at    DateTime?
+  foto_terakhir_url  String?   @db.Text
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  Tenant Tenant       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Zona   EkologiZona? @relation(fields: [zona_id], references: [id], onDelete: SetNull)
+  Siswa  Siswa?       @relation(fields: [siswa_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, tahun_pelajaran_id])
+  @@index([tenant_id, kelas_id])
+  @@map("ekologi_tanamans")
+}
+
+model EkologiAksiLog {
+  id                 String            @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  semester_id        String
+  siswa_id           String
+  kelas_id           String
+  tanggal            DateTime          @db.Date
+  aspek_prlh         EkologiAspekPrlh
+  judul_aksi         String            @db.VarChar(160)
+  deskripsi          String?           @db.Text
+  foto_sebelum_url   String?           @db.Text
+  foto_sesudah_url   String?           @db.Text
+  status             EkologiAksiStatus @default(PENDING)
+  poin               Int               @default(10)
+  catatan_verifikasi String?           @db.VarChar(255)
+  verified_by_id     String?
+  verified_at        DateTime?
+  created_at         DateTime          @default(now())
+  updated_at         DateTime          @updatedAt
+
+  Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa  Siswa  @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas  Kelas  @relation(fields: [kelas_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, status])
+  @@index([tenant_id, kelas_id, tanggal])
+  @@index([tenant_id, siswa_id])
+  @@map("ekologi_aksi_logs")
+}
+
+model EkologiRekapSemester {
+  id                  String    @id @default(uuid())
+  tenant_id           String
+  siswa_id            String
+  kelas_id            String?
+  tahun_pelajaran_id  String
+  semester_id         String
+  total_aksi_verified Int       @default(0)
+  total_sampah_kg     Float     @default(0)
+  rata_skor_zona      Float     @default(0)
+  skor_tanaman        Float     @default(0)
+  skor_akhir          Float     @default(0)
+  predikat            String    @default("B")
+  deskripsi_rapor     String?   @db.Text
+  is_locked           Boolean   @default(false)
+  locked_at           DateTime?
+  locked_by           String?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa          Siswa          @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Kelas          Kelas?         @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id])
+  Semester       Semester       @relation(fields: [semester_id], references: [id])
+
+  @@unique([tenant_id, siswa_id, tahun_pelajaran_id, semester_id], name: "unique_ekologi_rekap_semester")
+  @@index([tenant_id, kelas_id, tahun_pelajaran_id, semester_id])
+  @@map("ekologi_rekap_semesters")
 }
 

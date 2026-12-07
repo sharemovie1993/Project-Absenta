@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
   ShoppingBag,
   GraduationCap,
+  Leaf,
 } from 'lucide-react';
 import { renderApiValue } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -40,6 +41,7 @@ import { calculateProfileCompleteness, type SectionEditType } from '@/components
 import { useGerbangAttendanceData } from '@/hooks/attendance/useGerbangAttendanceData';
 import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi.api';
 import { kaihApi } from '@/api/kaih.api';
+import { ekologiApi } from '@/api/kesiswaan/ekologi.api';
 import { p5Api } from '@/api/p5.api';
 import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
 import { sendStudentAppTelemetryPing } from '@/services/appTelemetryService';
@@ -66,6 +68,9 @@ import { SiswaJadwalTab } from './siswa/tabs/SiswaJadwalTab';
 import { SiswaEkskulTab } from './siswa/tabs/SiswaEkskulTab';
 const SiswaKaihTab = lazy(() =>
   import('./siswa/tabs/SiswaKaihTab').then((m) => ({ default: m.SiswaKaihTab }))
+);
+const SiswaEkologiTab = lazy(() =>
+  import('./siswa/tabs/SiswaEkologiTab').then((m) => ({ default: m.SiswaEkologiTab }))
 );
 const ClassroomHubView = lazy(() =>
   import('@/components/classroom/ClassroomHubView').then((m) => ({ default: m.ClassroomHubView }))
@@ -116,7 +121,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -397,6 +402,14 @@ export const SiswaDashboard: React.FC = () => {
     retry: false,
   });
 
+  const { data: ekologiConfig } = useQuery({
+    queryKey: ['ekologi-program-config'],
+    queryFn: () => ekologiApi.getConfig(),
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+
   const { data: p5StudentData } = useQuery({
     queryKey: ['p5-student-dashboard'],
     queryFn: () => p5Api.getStudentDashboard(),
@@ -433,6 +446,9 @@ export const SiswaDashboard: React.FC = () => {
     if (kaihConfig?.effectively_open) {
       tabs.push({ id: 'kaih', label: '7 Kebiasaan (KAIH)', shortLabel: '7 KAIH', icon: Sparkles, category: 'akademik' });
     }
+    if (ekologiConfig?.is_enabled !== false) {
+      tabs.push({ id: 'ekologi', label: 'Ekologi & Adiwiyata', shortLabel: 'Ekologi', icon: Leaf, category: 'akademik' });
+    }
     if (hasActiveP5) {
       tabs.push({
         id: 'p5',
@@ -462,7 +478,7 @@ export const SiswaDashboard: React.FC = () => {
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
-  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open, hasActiveP5, p5StudentData?.projects?.length]);
+  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open, ekologiConfig?.is_enabled, hasActiveP5, p5StudentData?.projects?.length]);
 
   const activeTabMeta = useMemo(() => {
     return navTabs.find((t) => t.id === activeTab) || navTabs[0];
@@ -480,6 +496,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'jadwal': return 'Jadwal Pelajaran';
       case 'ekskul': return 'Ekstrakurikuler Saya';
       case 'kaih': return '7 Kebiasaan Anak Indonesia Hebat';
+      case 'ekologi': return 'Ekologi & Adiwiyata (GPBLHS)';
       case 'p5': return 'Projek P5 (Profil Pelajar Pancasila)';
       case 'kehadiran': return 'Riwayat Presensi';
       case 'pkl': return 'Praktik Kerja (PKL)';
@@ -851,6 +868,18 @@ export const SiswaDashboard: React.FC = () => {
             >
               <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Jurnal 7 Kebiasaan...</div>}>
                 <SiswaKaihTab />
+              </Suspense>
+            </div>
+          )}
+
+          {visitedTabs.has('ekologi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ekologi'}
+              className={cn('w-full min-w-0', activeTab === 'ekologi' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Portal Ekologi &amp; Adiwiyata...</div>}>
+                <SiswaEkologiTab />
               </Suspense>
             </div>
           )}

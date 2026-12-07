@@ -98,6 +98,7 @@ export type EcosystemType =
   | 'kesiswaan' 
   | 'ketarunaan'
   | 'dhuha'
+  | 'ekologi'
   | 'hubin' 
   | 'bpbk' 
   | 'bkk' 
@@ -134,6 +135,7 @@ export function getEcosystemLabel(ecosystem: EcosystemType): string {
     case 'kesiswaan': return 'Kesiswaan';
     case 'ketarunaan': return 'Kesiswaan • Ketarunaan';
     case 'dhuha': return 'Kesiswaan • Pembiasaan Dhuha';
+    case 'ekologi': return 'Kesiswaan • Ekologi & Adiwiyata';
     case 'ekskul': return 'Kesiswaan • Ekskul';
     case 'satpam': return 'Kesiswaan • Keamanan';
     case 'piket': return 'Kesiswaan • Piket';
@@ -176,6 +178,7 @@ export function getEcosystemTokens(ecosystem: EcosystemType): EcosystemColorToke
   switch (ecosystem) {
     case 'kurikulum':
     case 'dhuha':
+    case 'ekologi':
       return {
         primaryColor: 'emerald-600',
         primaryButtonClass: 'bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold border-none shadow-xs transition-all active:scale-95',
@@ -491,6 +494,7 @@ export function getRoleEcosystemStyles(ecosystem: EcosystemType): RoleEcosystemS
       };
     case 'kurikulum':
     case 'dhuha':
+    case 'ekologi':
       return {
         pillBg: 'bg-emerald-100 dark:bg-emerald-900/60',
         iconColor: 'text-emerald-700 dark:text-emerald-300',
@@ -677,6 +681,7 @@ export function getEcosystemTheme(
     // 🟩 WAKA KURIKULUM (Akademik, KBM, Penjadwalan & CBT)
     case 'kurikulum':
     case 'dhuha':
+    case 'ekologi':
       return {
         isLayer2: true,
         navBarClass: 'bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-700 text-white border-t-2 border-emerald-300 shadow-2xl shadow-emerald-950/40',

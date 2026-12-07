@@ -36,6 +36,8 @@ export const STRUKTUR_CODES = {
   KETUA_PEMBINA_TARUNA: 'KETUA_PEMBINA_TARUNA',     // Ketua Pembina Taruna (Tim Ketarunaan - Leadership)
   PEMBINA_TARUNA: 'PEMBINA_TARUNA',                 // Anggota / Staf Panitia Pembina Ketarunaan
   KOORDINATOR_DHUHA: 'KOORDINATOR_DHUHA',           // Koordinator Pembiasaan Dhuha & Rohis
+  KOORDINATOR_EKOLOGI: 'KOORDINATOR_EKOLOGI',       // Koordinator Program Ekologi & Sekolah Adiwiyata
+  PEMBINA_EKOLOGI: 'PEMBINA_EKOLOGI',               // Anggota Tim Adiwiyata / Pengawas Zona & Bank Sampah
 } as const;
 
 export type StrukturKode = keyof typeof STRUKTUR_CODES;
@@ -256,6 +258,22 @@ export const DEFAULT_STRUKTUR_ORGANISASI: StrukturOrganisasiDef[] = [
     scope_type: 'global',
     deskripsi: 'Koordinator utama kegiatan Pembiasaan Sholat Dhuha & Rohis',
     order: 51
+  },
+  {
+    kode: STRUKTUR_CODES.KOORDINATOR_EKOLOGI,
+    nama: 'Koordinator Ekologi & Adiwiyata',
+    scope: 'student',
+    scope_type: 'global',
+    deskripsi: 'Koordinator utama program Ekologi, GPBLHS, & Sekolah Adiwiyata',
+    order: 52
+  },
+  {
+    kode: STRUKTUR_CODES.PEMBINA_EKOLOGI,
+    nama: 'Pembina Ekologi / Tim Adiwiyata',
+    scope: 'student',
+    scope_type: 'global',
+    deskripsi: 'Anggota tim pelaksana, pengawas zona kebersihan, & pembina kader Adiwiyata',
+    order: 53
   }
 ];
 

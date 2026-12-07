@@ -625,7 +625,7 @@ export class RaporService {
     const kokurikulerSource = (
       (normalizedTingkat && perTingkatConfig?.[normalizedTingkat]) ||
       'MANUAL'
-    ) as 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
+    ) as 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
     const effectiveTampilkanKokurikuler =
       (raporSettings?.tampilkan_kokurikuler ?? true) && kokurikulerSource !== 'NONAKTIF';
@@ -694,6 +694,37 @@ export class RaporService {
               : rawDesc;
         } else if (predikatLabel) {
           effectiveCatatanKokurikuler = `Predikat: ${predikatLabel} — Aktif mengisi Jurnal 7 Kebiasaan Anak Indonesia Hebat sebanyak ${kaihRekap.total_hari_isi} hari pada semester ini.`;
+        }
+      }
+    } else if (kokurikulerSource === 'EKOLOGI') {
+      // Realtime menarik predikat & narasi Ekologi & Adiwiyata siswa pada periode akademik ini
+      const ekologiRekap = await prisma.ekologiRekapSemester.findFirst({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: filter.siswa_id,
+          tahun_pelajaran_id: filter.tahun_pelajaran_id,
+          semester_id: filter.semester_id,
+        },
+        select: { deskripsi_rapor: true, predikat: true, total_aksi_verified: true, skor_akhir: true },
+      });
+      if (ekologiRekap && (ekologiRekap.deskripsi_rapor?.trim() || ekologiRekap.total_aksi_verified > 0)) {
+        const predikatCode = String(ekologiRekap.predikat || '').trim().toUpperCase();
+        const predikatLabelMap: Record<string, string> = {
+          A: 'Sangat Baik (A)',
+          B: 'Baik (B)',
+          C: 'Cukup (C)',
+          D: 'Perlu Bimbingan (D)',
+        };
+        const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
+        const rawDesc = (ekologiRekap.deskripsi_rapor || '').trim();
+        if (rawDesc) {
+          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
+          effectiveCatatanKokurikuler =
+            predikatLabel && !alreadyHasPredikat
+              ? `Predikat: ${predikatLabel} — ${rawDesc}`
+              : rawDesc;
+        } else if (predikatLabel) {
+          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel} — Menunjukkan kepedulian ekologis dan penerapan Perilaku Ramah Lingkungan Hidup (PRLH) dengan ${ekologiRekap.total_aksi_verified} aksi terverifikasi.`;
         }
       }
     } else if (kokurikulerSource === 'P5') {
@@ -2327,7 +2358,7 @@ export class RaporService {
       tampilkan_kop?: boolean;
       tampilkan_qr?: boolean;
       tampilkan_kokurikuler?: boolean;
-      kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
+      kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
     }

@@ -589,7 +589,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
       .trim()
       .toUpperCase();
 
-    const validSources: KokurikulerSourceType[] = ['KETARUNAAN', 'KAIH', 'MANUAL', 'P5', 'NONAKTIF'];
+    const validSources: KokurikulerSourceType[] = ['KETARUNAAN', 'KAIH', 'EKOLOGI', 'MANUAL', 'P5', 'NONAKTIF'];
     return validSources.includes(rawSource as KokurikulerSourceType)
       ? (rawSource as KokurikulerSourceType)
       : 'MANUAL';
