@@ -365,7 +365,7 @@ export class SemesterTransitionService {
           : 'Tidak ada sesi presensi yang tertinggal terbuka.',
       count: openSesiCount,
       autoFixable: openSesiCount > 0,
-      actionPath: '/attendance/sessions',
+      actionPath: '/attendance/ops?tab=sesi',
     });
 
     // 3. Sesi Ujian CBT Aktif / Dijeda
@@ -459,7 +459,7 @@ export class SemesterTransitionService {
           : 'Belum ada slot Jadwal KBM di periode tujuan.',
       count: targetJadwalCount > 0 ? targetJadwalCount : sourceJadwalCount,
       autoFixable: mode === 'IN_YEAR' && targetJadwalCount === 0 && sourceJadwalCount > 0,
-      actionPath: '/academic/jadwal',
+      actionPath: '/kurikulum/jadwal',
     });
 
     const passCount = checks.filter((c) => c.status === 'PASS').length;
@@ -804,6 +804,78 @@ export class SemesterTransitionService {
     }
     await cacheInvalidationService.invalidateAcademicCache(tenantId);
     return txResult;
+  }
+
+  /**
+   * Menutup seluruh sesi presensi menggantung (BERLANGSUNG) pada semester aktif saat ini
+   * secara aman tanpa injeksi ALPA retroaktif.
+   */
+  async closeOpenSessions(tenantId: string): Promise<{ closedCount: number }> {
+    const [activeYear, activeSemester] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      }),
+      prisma.semester.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun_pelajaran_id: true },
+      }),
+    ]);
+
+    const effectiveTpId = activeYear?.id || activeSemester?.tahun_pelajaran_id;
+    const effectiveSemId = activeSemester?.id;
+
+    if (!effectiveTpId || !effectiveSemId) {
+      throw new Error('Tahun pelajaran atau semester aktif tidak ditemukan.');
+    }
+
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const closedCount = await prisma.$transaction(async (tx) => {
+      // 1. Tutup sesi dengan waktu_selesai terisi yang sudah lewat atau tanggal lampau (pertahankan waktu_selesai asli)
+      const withEnd = await tx.sesiAbsensi.updateMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: 'BERLANGSUNG',
+          waktu_selesai: { not: null },
+          OR: [
+            { waktu_selesai: { lt: now } },
+            { tanggal: { lt: startOfToday } },
+          ],
+        },
+        data: {
+          status: 'SELESAI',
+          is_auto_closed: true,
+          updated_at: now,
+        },
+      });
+
+      // 2. Tutup sesi dengan waktu_selesai NULL (sesi manual/kegiatan menggantung) sekaligus isi waktu_selesai
+      const withoutEnd = await tx.sesiAbsensi.updateMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: 'BERLANGSUNG',
+          waktu_selesai: null,
+        },
+        data: {
+          status: 'SELESAI',
+          is_auto_closed: true,
+          waktu_selesai: now,
+          updated_at: now,
+        },
+      });
+
+      return withEnd.count + withoutEnd.count;
+    });
+
+    await cacheInvalidationService.invalidateAcademicCache(tenantId);
+    return { closedCount };
   }
 }
 

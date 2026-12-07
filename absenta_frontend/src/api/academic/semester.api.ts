@@ -195,3 +195,15 @@ export const executeSemesterTransition = async (
     { data: payload }
   );
 };
+
+export const closeTransitionOpenSessions = async (): Promise<{
+  success: boolean;
+  message: string;
+  data: { closedCount: number };
+}> => {
+  return requestWithFallback<{
+    success: boolean;
+    message: string;
+    data: { closedCount: number };
+  }>('post', '/academic/semester/transition/close-open-sessions');
+};

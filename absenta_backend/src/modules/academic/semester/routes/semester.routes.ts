@@ -43,6 +43,16 @@ export default async function semesterRoutes(fastify: any) {
     }
   );
 
+  fastify.post(
+    '/transition/close-open-sessions',
+    {
+      preHandler: [requireCapability('academic.semesters.update'), determineDataScope()]
+    },
+    async (request: any, reply: any) => {
+      return semesterController.closeTransitionOpenSessions(request, reply);
+    }
+  );
+
   fastify.get(
     '/tahun-pelajaran/:tahunPelajaranId',
     {

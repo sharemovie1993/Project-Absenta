@@ -292,6 +292,25 @@ export class SemesterController {
       });
     }
   }
+
+  async closeTransitionOpenSessions(req: any, reply: any): Promise<void> {
+    try {
+      const user = req.user as any;
+      const result = await semesterTransitionService.closeOpenSessions(user.tenantId);
+
+      reply.status(200).send({
+        success: true,
+        message: `${result.closedCount} sesi presensi menggantung berhasil ditutup.`,
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error');
+      reply.status(400).send({
+        success: false,
+        message: error?.message || 'Gagal menutup sesi presensi menggantung',
+      });
+    }
+  }
 }
 
 export const semesterController = new SemesterController();

@@ -11,26 +11,58 @@ import { systemConfigService } from '../modules/system-config/services/system-co
  */
 export async function runAttendanceAutoCloseCycle(): Promise<void> {
   const now = new Date();
+  const eightHoursAgo = new Date(now.getTime() - 8 * 60 * 60 * 1000);
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   appLogger.info({ job: 'attendanceAutoClose' }, 'Memulai siklus auto-close sesi...');
 
-  // 1. Cari SesiAbsensi yang masih BERLANGSUNG dan sudah melewati waktu_selesai
+  // 1. Cari SesiAbsensi yang masih BERLANGSUNG:
+  //    - sudah melewati waktu_selesai, ATAU
+  //    - waktu_selesai NULL (sesi manual/kegiatan) namun sudah lebih dari 8 jam sejak waktu_mulai / 24 jam sejak tanggal sesi
   const hangingSessions = await prisma.sesiAbsensi.findMany({
     where: {
       status: 'BERLANGSUNG',
-      waktu_selesai: { lt: now }
+      OR: [
+        { waktu_selesai: { lt: now } },
+        { waktu_selesai: null, waktu_mulai: { lt: eightHoursAgo } },
+        { waktu_selesai: null, tanggal: { lt: twentyFourHoursAgo } },
+      ],
     },
     include: {
       Kelas: { select: { id: true, nama_kelas: true } },
-      Tenant: { select: { id: true } }
-    }
+      Tenant: { select: { id: true } },
+    },
+    orderBy: { tanggal: 'asc' },
+    take: 250,
   });
 
-  appLogger.info({ job: 'attendanceAutoClose', count: hangingSessions.length }, `Ditemukan ${hangingSessions.length} sesi absensi menggantung`);
+  appLogger.info(
+    { job: 'attendanceAutoClose', count: hangingSessions.length },
+    `Ditemukan ${hangingSessions.length} sesi absensi menggantung`
+  );
 
   for (const session of hangingSessions) {
     try {
-      await finalizeSessionAndNotify(session.id, session.tenant_id);
-      appLogger.info({ job: 'attendanceAutoClose', sessionId: session.id }, `Sesi ${session.id} berhasil ditutup otomatis`);
+      const referenceTime = session.waktu_selesai || session.waktu_mulai || session.tanggal;
+      if (referenceTime < twentyFourHoursAgo) {
+        // Sesi sudah tertinggal > 24 jam: tutup status secara aman tanpa injeksi ALPA retroaktif
+        // agar rekap presensi / rapor yang sudah terverifikasi tidak berubah mendadak
+        await prisma.sesiAbsensi.update({
+          where: { id: session.id },
+          data: {
+            status: 'SELESAI',
+            is_auto_closed: true,
+            waktu_selesai: session.waktu_selesai || now,
+            updated_at: now,
+          },
+        });
+        appLogger.info(
+          { job: 'attendanceAutoClose', sessionId: session.id },
+          `Sesi lampau (>24j) ${session.id} ditutup aman tanpa injeksi ALPA retroaktif`
+        );
+      } else {
+        await finalizeSessionAndNotify(session.id, session.tenant_id);
+        appLogger.info({ job: 'attendanceAutoClose', sessionId: session.id }, `Sesi ${session.id} berhasil ditutup otomatis`);
+      }
     } catch (err) {
       appLogger.error({ job: 'attendanceAutoClose', sessionId: session.id, error: err }, `Gagal menutup sesi ${session.id}`);
     }
@@ -60,27 +92,33 @@ export async function runAttendanceAutoCloseCycle(): Promise<void> {
  * Finalisasi sesi dan isi absen ALPA untuk siswa dan guru yang tidak hadir (Hanya yang berstatus AKTIF)
  */
 async function finalizeSessionAndNotify(sessionId: string, tenantId: string) {
-  return await prisma.$transaction(async (tx) => {
-    const session = await tx.sesiAbsensi.findUnique({
-      where: { id: sessionId },
-      include: {
-        Kelas: true,
-        Guru: {
-          select: {
-            id: true,
-            User: { select: { status: true } }
+  const closedSession = await prisma.$transaction(
+    async (tx) => {
+      const session = await tx.sesiAbsensi.findUnique({
+        where: { id: sessionId },
+        include: {
+          Kelas: true,
+          Guru: {
+            select: {
+              id: true,
+              User: { select: { status: true } }
+            }
           }
         }
-      }
-    });
+      });
 
-    if (!session || session.status === 'SELESAI') return;
+      if (!session || session.status === 'SELESAI') return null;
 
-    // 1. Update status sesi
-    await tx.sesiAbsensi.update({
-      where: { id: sessionId },
-      data: { status: 'SELESAI', is_auto_closed: true, updated_at: new Date() }
-    });
+      // 1. Update status sesi (pastikan waktu_selesai tidak dibiarkan NULL)
+      await tx.sesiAbsensi.update({
+        where: { id: sessionId },
+        data: {
+          status: 'SELESAI',
+          is_auto_closed: true,
+          waktu_selesai: session.waktu_selesai || new Date(),
+          updated_at: new Date(),
+        },
+      });
 
     // 2. Query HANYA siswa yang AKTIF di rombel kelas, tahun ajaran, dan semester terkait
     const saWhere: any = {
@@ -197,7 +235,10 @@ async function finalizeSessionAndNotify(sessionId: string, tenantId: string) {
          };
        });
 
-      await tx.absenSiswa.createMany({ data: autoAttendanceData });
+      await tx.absenSiswa.createMany({
+        data: autoAttendanceData,
+        skipDuplicates: true,
+      });
     }
 
     // 5. Update AbsenGuru jika belum hadir — HANYA JIKA GURU BERSTATUS AKTIF!
@@ -214,20 +255,33 @@ async function finalizeSessionAndNotify(sessionId: string, tenantId: string) {
       }
     }
 
-    // 6. Emit Event untuk notifikasi
-    await emitDomainEvent({
-      event_type: 'attendance.session.auto_closed',
-      tenant_id: tenantId,
-      source_service: 'attendance',
-      payload: { sessionId, tenantId }
-    });
-  });
+    return session;
+    },
+    { timeout: 15000 }
+  );
+
+  // 6. Emit Event di luar transaksi agar kegagalan event-bus tidak membatalkan penutupan sesi
+  if (closedSession) {
+    try {
+      await emitDomainEvent({
+        event_type: 'attendance.session.auto_closed',
+        tenant_id: tenantId,
+        source_service: 'attendance',
+        payload: { sessionId, tenantId },
+      });
+    } catch (eventErr) {
+      appLogger.warn(
+        { job: 'attendanceAutoClose', sessionId, error: eventErr },
+        'Gagal mengirim domain event auto-close sesi (sesi sudah tersimpan SELESAI)'
+      );
+    }
+  }
 }
 
 export default defineCronJob({
   name: 'attendanceAutoClose',
   schedule: '*/15 * * * *', // Setiap 15 menit
-  lockTtlSeconds: 60,
+  lockTtlSeconds: 180,
   async run() {
     await runAttendanceAutoCloseCycle();
   },

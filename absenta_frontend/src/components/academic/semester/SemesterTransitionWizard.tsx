@@ -28,6 +28,7 @@ import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import {
   getSemesterTransitionPrecheck,
   executeSemesterTransition,
+  closeTransitionOpenSessions,
   type SemesterTransitionPrecheckResult,
   type ExecuteSemesterTransitionResult,
   type TransitionCheckItem,
@@ -81,6 +82,7 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
   const [ackWarnings, setAckWarnings] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [closingOpenSessions, setClosingOpenSessions] = useState(false);
   const [executionResult, setExecutionResult] = useState<ExecuteSemesterTransitionResult | null>(null);
 
   const loadPrecheck = useCallback(async (targetTpId?: string, preserveToggles = false) => {
@@ -127,6 +129,19 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
     },
     [navigate, onClose]
   );
+
+  const handleCloseOpenSessions = useCallback(async () => {
+    try {
+      setClosingOpenSessions(true);
+      const res = await closeTransitionOpenSessions();
+      toast.success(res.message || `${res.data?.closedCount ?? 0} sesi presensi lampau berhasil ditutup.`);
+      await loadPrecheck(selectedTargetYearId || undefined, false);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal menutup sesi presensi lampau.');
+    } finally {
+      setClosingOpenSessions(false);
+    }
+  }, [loadPrecheck, selectedTargetYearId]);
 
   const handleExecute = useCallback(async () => {
     if (!precheck) return;
@@ -482,16 +497,32 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
                     </div>
                   </div>
 
-                  {item.actionPath && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenActionPath(item)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0 cursor-pointer"
-                    >
-                      <span>Periksa</span>
-                      <ExternalLink size={11} />
-                    </button>
-                  )}
+                  {(item.key === 'open_sesi_absensi' && item.status !== 'PASS') || item.actionPath ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.key === 'open_sesi_absensi' && item.status !== 'PASS' && (
+                        <button
+                          type="button"
+                          disabled={closingOpenSessions}
+                          onClick={handleCloseOpenSessions}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                          title="Tutup otomatis semua sesi presensi lampau yang masih BERLANGSUNG"
+                        >
+                          <RefreshCw size={11} className={cn(closingOpenSessions && 'animate-spin')} />
+                          <span>{closingOpenSessions ? 'Menutup...' : 'Tutup Sesi Lampau'}</span>
+                        </button>
+                      )}
+                      {item.actionPath && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenActionPath(item)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          <span>Periksa</span>
+                          <ExternalLink size={11} />
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
