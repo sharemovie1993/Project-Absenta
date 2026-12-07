@@ -41,17 +41,20 @@ interface LeaderboardProgressEntry {
   foto: string | null;
   has_nilai: boolean;
   nilai_pct: number;
+  nilai_fair_score: number;
   nilai_tuntas_rombel: number;
   nilai_total_rombel: number;
   nilai_siswa_terisi: number;
   nilai_total_siswa: number;
   has_backfill: boolean;
   backfill_pct: number;
+  backfill_fair_score: number;
   backfill_filled: number;
   backfill_expected: number;
   backfill_missing: number;
   backfill_last_filled_at: string | null;
   combined_pct: number;
+  combined_fair_score: number;
 }
 
 export interface TeacherInputProgressLeaderboardWidgetProps {
@@ -72,6 +75,14 @@ const MODE_LABELS: Record<LeaderboardMode, string> = {
 
 const isBackfillTuntas = (pct: number) => pct >= 90;
 
+function computePositiveMedian(values: number[]): number {
+  const positives = values.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (positives.length === 0) return 0;
+  const mid = Math.floor(positives.length / 2);
+  if (positives.length % 2 === 1) return positives[mid];
+  return (positives[mid - 1] + positives[mid]) / 2;
+}
+
 function sortEntriesByMode(
   entries: LeaderboardProgressEntry[],
   targetMode: LeaderboardMode
@@ -84,17 +95,21 @@ function sortEntriesByMode(
 
   return [...filtered].sort((a, b) => {
     if (targetMode === 'nilai') {
+      if (b.nilai_fair_score !== a.nilai_fair_score) return b.nilai_fair_score - a.nilai_fair_score;
       if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
-      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
-        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
-      }
       if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
         return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
+      }
+      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
+        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
       }
       return a.nama_guru.localeCompare(b.nama_guru, 'id');
     }
 
     if (targetMode === 'backfill') {
+      if (b.backfill_fair_score !== a.backfill_fair_score) {
+        return b.backfill_fair_score - a.backfill_fair_score;
+      }
       if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
       if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
       const timeA = a.backfill_last_filled_at
@@ -107,9 +122,12 @@ function sortEntriesByMode(
       return a.nama_guru.localeCompare(b.nama_guru, 'id');
     }
 
+    if (b.combined_fair_score !== a.combined_fair_score) {
+      return b.combined_fair_score - a.combined_fair_score;
+    }
     if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
-    const workB = b.nilai_tuntas_rombel + b.backfill_filled;
-    const workA = a.nilai_tuntas_rombel + a.backfill_filled;
+    const workB = b.nilai_siswa_terisi + b.backfill_filled;
+    const workA = a.nilai_siswa_terisi + a.backfill_filled;
     if (workB !== workA) return workB - workA;
     return a.nama_guru.localeCompare(b.nama_guru, 'id');
   });
@@ -165,17 +183,20 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
         foto: g.foto || null,
         has_nilai: g.total_tugas > 0,
         nilai_pct: Number(g.percentage || 0),
+        nilai_fair_score: 0,
         nilai_tuntas_rombel: g.tuntas_tugas || 0,
         nilai_total_rombel: g.total_tugas || 0,
         nilai_siswa_terisi: g.siswa_terisi || 0,
         nilai_total_siswa: g.total_siswa || 0,
         has_backfill: false,
         backfill_pct: 0,
+        backfill_fair_score: 0,
         backfill_filled: 0,
         backfill_expected: 0,
         backfill_missing: 0,
         backfill_last_filled_at: null,
         combined_pct: Number(g.percentage || 0),
+        combined_fair_score: 0,
       });
     });
 
@@ -205,28 +226,82 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
           foto: b.foto || null,
           has_nilai: false,
           nilai_pct: 0,
+          nilai_fair_score: 0,
           nilai_tuntas_rombel: 0,
           nilai_total_rombel: 0,
           nilai_siswa_terisi: 0,
           nilai_total_siswa: 0,
           has_backfill: hasBackfill,
           backfill_pct: backfillPct,
+          backfill_fair_score: 0,
           backfill_filled: b.filled_sessions || 0,
           backfill_expected: b.expected_sessions || 0,
           backfill_missing: b.missing_sessions || 0,
           backfill_last_filled_at: b.last_filled_at || null,
           combined_pct: backfillPct,
+          combined_fair_score: 0,
         });
       }
     });
 
-    return Array.from(map.values());
+    const entries = Array.from(map.values());
+
+    // Confidence-Adjusted / Weighted Effort Score (Skor Adil Berbobot Beban)
+    const nilaiPriorM = Math.max(
+      36,
+      Math.round(
+        computePositiveMedian(
+          entries
+            .filter((e) => e.has_nilai && e.nilai_total_siswa > 0)
+            .map((e) => e.nilai_total_siswa)
+        )
+      )
+    );
+    const backfillPriorM = Math.max(
+      12,
+      Math.round(
+        computePositiveMedian(
+          entries
+            .filter((e) => e.has_backfill && e.backfill_expected > 0)
+            .map((e) => e.backfill_expected)
+        )
+      )
+    );
+
+    entries.forEach((entry) => {
+      entry.nilai_fair_score =
+        entry.has_nilai && entry.nilai_total_siswa > 0
+          ? Number(
+              ((entry.nilai_siswa_terisi / (entry.nilai_total_siswa + nilaiPriorM)) * 100).toFixed(1)
+            )
+          : 0;
+      entry.backfill_fair_score =
+        entry.has_backfill && entry.backfill_expected > 0
+          ? Number(
+              ((entry.backfill_filled / (entry.backfill_expected + backfillPriorM)) * 100).toFixed(1)
+            )
+          : 0;
+      entry.combined_fair_score =
+        entry.has_nilai && entry.has_backfill
+          ? Number(((entry.nilai_fair_score + entry.backfill_fair_score) / 2).toFixed(1))
+          : entry.has_nilai
+          ? entry.nilai_fair_score
+          : entry.backfill_fair_score;
+    });
+
+    return entries;
   }, [nilaiTeachers, backfillTeachers]);
 
   const getActivePct = (entry: LeaderboardProgressEntry, activeMode: LeaderboardMode) => {
     if (activeMode === 'nilai') return entry.nilai_pct;
     if (activeMode === 'backfill') return entry.backfill_pct;
     return entry.combined_pct;
+  };
+
+  const getActiveFairScore = (entry: LeaderboardProgressEntry, activeMode: LeaderboardMode) => {
+    if (activeMode === 'nilai') return entry.nilai_fair_score;
+    if (activeMode === 'backfill') return entry.backfill_fair_score;
+    return entry.combined_fair_score;
   };
 
   const isEntryComplete = (entry: LeaderboardProgressEntry, activeMode: LeaderboardMode) => {
@@ -456,9 +531,14 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className={cn('text-sm font-extrabold font-mono tabular-nums', myPctCls)}>
-                    {getActivePct(blockMyEntry, blockMode)}%
-                  </span>
+                  <div className="text-right leading-tight">
+                    <div className={cn('text-xs sm:text-sm font-extrabold font-mono tabular-nums', myPctCls)}>
+                      {getActiveFairScore(blockMyEntry, blockMode)} pts
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                      {getActivePct(blockMyEntry, blockMode)}% tuntas
+                    </div>
+                  </div>
 
                   {(isEntryComplete(blockMyEntry, blockMode) || !hideQuickCtas) && (
                     <div className="flex items-center gap-1.5">
@@ -492,6 +572,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                 const rank = idx + 1;
                 const me = isMe(entry);
                 const pct = getActivePct(entry, blockMode);
+                const fairScore = getActiveFairScore(entry, blockMode);
                 const done = isEntryComplete(entry, blockMode);
                 return (
                   <div
@@ -526,18 +607,23 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                       </div>
                     </div>
 
-                    <span
-                      className={cn(
-                        'text-xs font-bold font-mono tabular-nums shrink-0',
-                        done
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : isEmerald
-                          ? 'text-teal-600 dark:text-teal-400'
-                          : 'text-indigo-600 dark:text-indigo-400'
-                      )}
-                    >
-                      {pct}%
-                    </span>
+                    <div className="text-right shrink-0 leading-tight">
+                      <div
+                        className={cn(
+                          'text-xs font-bold font-mono tabular-nums',
+                          done
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : isEmerald
+                            ? 'text-teal-600 dark:text-teal-400'
+                            : 'text-indigo-600 dark:text-indigo-400'
+                        )}
+                      >
+                        {fairScore} pts
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-medium tabular-nums">
+                        {pct}%
+                      </div>
+                    </div>
                   </div>
                 );
               })}
@@ -560,8 +646,11 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
             <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
               Klasemen Pendidik
             </h3>
-            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
-              2 Blok Kategori: Input Nilai &amp; Input Backfill KBM
+            <p
+              className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate"
+              title="Peringkat dihitung berdasarkan Skor Adil Berbobot Beban = Terisi / (Total Beban + Median Sekolah) × 100 agar seimbang antara guru beban ringan dan beban berat."
+            >
+              2 Blok Kategori &bull; Peringkat Skor Adil Berbobot Beban (progres &times; volume)
             </p>
           </div>
         </div>
@@ -705,6 +794,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                 modalFilteredList.map(({ entry, rank }) => {
                   const me = isMe(entry);
                   const pct = getActivePct(entry, modalMode);
+                  const fairScore = getActiveFairScore(entry, modalMode);
                   const done = isEntryComplete(entry, modalMode);
                   const statusInfo = getStatusLabel(entry, modalMode);
 
@@ -755,21 +845,26 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 sm:w-44 shrink-0">
+                      <div className="flex items-center gap-2.5 sm:w-52 shrink-0">
                         <div className="flex-1 bg-slate-200/80 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
                           <div
                             className={cn('h-full rounded-full', getProgressColor(pct, done))}
                             style={{ width: `${Math.min(100, pct)}%` }}
                           />
                         </div>
-                        <span
-                          className={cn(
-                            'text-xs font-black font-mono w-12 text-right',
-                            done ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'
-                          )}
-                        >
-                          {pct}%
-                        </span>
+                        <div className="text-right w-20 shrink-0 leading-tight">
+                          <div
+                            className={cn(
+                              'text-xs font-black font-mono tabular-nums',
+                              done ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'
+                            )}
+                          >
+                            {fairScore} pts
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                            {pct}%
+                          </div>
+                        </div>
                       </div>
                     </div>
                   );

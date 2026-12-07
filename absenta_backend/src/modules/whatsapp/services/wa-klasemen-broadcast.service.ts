@@ -30,17 +30,21 @@ export interface KlasemenRankingEntry {
   nama_guru: string;
   has_nilai: boolean;
   nilai_pct: number;
+  nilai_fair_score: number;
   nilai_tuntas_rombel: number;
   nilai_total_rombel: number;
   nilai_siswa_terisi: number;
   nilai_total_siswa: number;
   has_backfill: boolean;
   backfill_pct: number;
+  backfill_fair_score: number;
   backfill_filled: number;
   backfill_expected: number;
   backfill_last_filled_at: string | null;
   combined_pct: number;
+  combined_fair_score: number;
   active_pct: number;
+  fair_score: number;
   is_complete: boolean;
   rank: number;
 }
@@ -50,6 +54,7 @@ export interface KlasemenRankSnapshotRow {
   nama_guru: string;
   rank: number;
   pct: number;
+  fair_score?: number;
   nilai_pct: number;
   backfill_pct: number;
   is_complete: boolean;
@@ -86,7 +91,15 @@ export interface KlasemenComputedData {
   semester: string;
 }
 
-type MergedTeacherAcc = Omit<KlasemenRankingEntry, 'active_pct' | 'is_complete' | 'rank'>;
+type MergedTeacherAcc = Omit<KlasemenRankingEntry, 'active_pct' | 'fair_score' | 'is_complete' | 'rank'>;
+
+function computePositiveMedian(values: number[]): number {
+  const positives = values.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (positives.length === 0) return 0;
+  const mid = Math.floor(positives.length / 2);
+  if (positives.length % 2 === 1) return positives[mid];
+  return (positives[mid - 1] + positives[mid]) / 2;
+}
 
 const CONFIG_KEY = 'klasemen_wa_broadcast';
 const SNAPSHOT_KEY = 'klasemen_wa_broadcast_snapshot';
@@ -198,6 +211,7 @@ function toSnapshotRows(entries: KlasemenRankingEntry[]): KlasemenRankSnapshotRo
     nama_guru: e.nama_guru,
     rank: e.rank,
     pct: e.active_pct,
+    fair_score: e.fair_score,
     nilai_pct: e.nilai_pct,
     backfill_pct: e.backfill_pct,
     is_complete: e.is_complete,
@@ -206,7 +220,7 @@ function toSnapshotRows(entries: KlasemenRankingEntry[]): KlasemenRankSnapshotRo
 
 function hashTopList(topList: KlasemenRankingEntry[], completeCount: number): string {
   const rowsSig = topList
-    .map((e) => `${e.rank}:${e.guru_id}:${e.active_pct}:${e.is_complete ? 1 : 0}`)
+    .map((e) => `${e.rank}:${e.guru_id}:${e.fair_score}:${e.active_pct}:${e.is_complete ? 1 : 0}`)
     .join('|');
   return `${completeCount}::${rowsSig}`;
 }
@@ -237,17 +251,21 @@ function rankEntriesBySingleMode(
 
   const sorted = [...filtered].sort((a, b) => {
     if (singleMode === 'nilai') {
+      if (b.nilai_fair_score !== a.nilai_fair_score) return b.nilai_fair_score - a.nilai_fair_score;
       if (b.nilai_pct !== a.nilai_pct) return b.nilai_pct - a.nilai_pct;
-      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
-        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
-      }
       if (b.nilai_siswa_terisi !== a.nilai_siswa_terisi) {
         return b.nilai_siswa_terisi - a.nilai_siswa_terisi;
+      }
+      if (b.nilai_tuntas_rombel !== a.nilai_tuntas_rombel) {
+        return b.nilai_tuntas_rombel - a.nilai_tuntas_rombel;
       }
       return a.nama_guru.localeCompare(b.nama_guru, 'id');
     }
 
     if (singleMode === 'backfill') {
+      if (b.backfill_fair_score !== a.backfill_fair_score) {
+        return b.backfill_fair_score - a.backfill_fair_score;
+      }
       if (b.backfill_pct !== a.backfill_pct) return b.backfill_pct - a.backfill_pct;
       if (b.backfill_filled !== a.backfill_filled) return b.backfill_filled - a.backfill_filled;
       const timeA = a.backfill_last_filled_at
@@ -260,9 +278,12 @@ function rankEntriesBySingleMode(
       return a.nama_guru.localeCompare(b.nama_guru, 'id');
     }
 
+    if (b.combined_fair_score !== a.combined_fair_score) {
+      return b.combined_fair_score - a.combined_fair_score;
+    }
     if (b.combined_pct !== a.combined_pct) return b.combined_pct - a.combined_pct;
-    const workB = b.nilai_tuntas_rombel + b.backfill_filled;
-    const workA = a.nilai_tuntas_rombel + a.backfill_filled;
+    const workB = b.nilai_siswa_terisi + b.backfill_filled;
+    const workA = a.nilai_siswa_terisi + a.backfill_filled;
     if (workB !== workA) return workB - workA;
     return a.nama_guru.localeCompare(b.nama_guru, 'id');
   });
@@ -274,6 +295,12 @@ function rankEntriesBySingleMode(
         : singleMode === 'backfill'
         ? e.backfill_pct
         : e.combined_pct;
+    const fair_score =
+      singleMode === 'nilai'
+        ? e.nilai_fair_score
+        : singleMode === 'backfill'
+        ? e.backfill_fair_score
+        : e.combined_fair_score;
     const is_complete =
       singleMode === 'nilai'
         ? e.has_nilai && e.nilai_pct >= 100
@@ -286,6 +313,7 @@ function rankEntriesBySingleMode(
     return {
       ...e,
       active_pct,
+      fair_score,
       is_complete,
       rank: idx + 1,
     };
@@ -347,7 +375,7 @@ function appendBlockSection(
 
   if (isNewLeader && currentLeader) {
     lines.push(
-      `👑 *Pemuncak Baru:* Selamat *${currentLeader.nama_guru}* memimpin #1 (*${currentLeader.active_pct}%*)!`
+      `👑 *Pemuncak Baru:* Selamat *${currentLeader.nama_guru}* memimpin #1 (*${currentLeader.fair_score} pts* • ${currentLeader.active_pct}%)!`
     );
   }
   if (newlyEntered.length > 0) {
@@ -395,6 +423,7 @@ function appendBlockSection(
     const detailParts: string[] = [];
     if (blockMode === 'nilai') {
       detailParts.push(`${entry.nilai_tuntas_rombel}/${entry.nilai_total_rombel} kelas`);
+      detailParts.push(`${entry.nilai_siswa_terisi}/${entry.nilai_total_siswa} siswa`);
     } else if (blockMode === 'backfill') {
       detailParts.push(`${entry.backfill_filled}/${entry.backfill_expected} sesi`);
     } else {
@@ -403,7 +432,9 @@ function appendBlockSection(
     }
     if (entry.is_complete) detailParts.push('Tuntas ✓');
 
-    lines.push(`${medal} *${entry.nama_guru}* — *${entry.active_pct}%*${deltaBadge}`);
+    lines.push(
+      `${medal} *${entry.nama_guru}* — *${entry.fair_score} pts* (${entry.active_pct}%)${deltaBadge}`
+    );
     if (detailParts.length > 0) {
       lines.push(`    _${detailParts.join(' • ')}_`);
     }
@@ -564,16 +595,19 @@ export class WaKlasemenBroadcastService {
         nama_guru: g.nama_guru || 'Guru',
         has_nilai: Number(g.total_tugas || 0) > 0,
         nilai_pct: Number(g.percentage || 0),
+        nilai_fair_score: 0,
         nilai_tuntas_rombel: Number(g.tuntas_tugas || 0),
         nilai_total_rombel: Number(g.total_tugas || 0),
         nilai_siswa_terisi: Number(g.siswa_terisi || 0),
         nilai_total_siswa: Number(g.total_siswa || 0),
         has_backfill: false,
         backfill_pct: 0,
+        backfill_fair_score: 0,
         backfill_filled: 0,
         backfill_expected: 0,
         backfill_last_filled_at: null,
         combined_pct: Number(g.percentage || 0),
+        combined_fair_score: 0,
       });
     }
 
@@ -604,21 +638,67 @@ export class WaKlasemenBroadcastService {
           nama_guru: b.nama_guru || 'Guru',
           has_nilai: false,
           nilai_pct: 0,
+          nilai_fair_score: 0,
           nilai_tuntas_rombel: 0,
           nilai_total_rombel: 0,
           nilai_siswa_terisi: 0,
           nilai_total_siswa: 0,
           has_backfill: true,
           backfill_pct: backfillPct,
+          backfill_fair_score: 0,
           backfill_filled: Number(b.filled_sessions || 0),
           backfill_expected: expected,
           backfill_last_filled_at: b.last_filled_at || null,
           combined_pct: backfillPct,
+          combined_fair_score: 0,
         });
       }
     }
 
     const mergedEntries = Array.from(map.values());
+
+    // Confidence-Adjusted / Weighted Effort Score (Skor Adil Berbobot Beban)
+    const nilaiPriorM = Math.max(
+      36,
+      Math.round(
+        computePositiveMedian(
+          mergedEntries
+            .filter((e) => e.has_nilai && e.nilai_total_siswa > 0)
+            .map((e) => e.nilai_total_siswa)
+        )
+      )
+    );
+    const backfillPriorM = Math.max(
+      12,
+      Math.round(
+        computePositiveMedian(
+          mergedEntries
+            .filter((e) => e.has_backfill && e.backfill_expected > 0)
+            .map((e) => e.backfill_expected)
+        )
+      )
+    );
+
+    for (const entry of mergedEntries) {
+      entry.nilai_fair_score =
+        entry.has_nilai && entry.nilai_total_siswa > 0
+          ? Number(
+              ((entry.nilai_siswa_terisi / (entry.nilai_total_siswa + nilaiPriorM)) * 100).toFixed(1)
+            )
+          : 0;
+      entry.backfill_fair_score =
+        entry.has_backfill && entry.backfill_expected > 0
+          ? Number(
+              ((entry.backfill_filled / (entry.backfill_expected + backfillPriorM)) * 100).toFixed(1)
+            )
+          : 0;
+      entry.combined_fair_score =
+        entry.has_nilai && entry.has_backfill
+          ? Number(((entry.nilai_fair_score + entry.backfill_fair_score) / 2).toFixed(1))
+          : entry.has_nilai
+          ? entry.nilai_fair_score
+          : entry.backfill_fair_score;
+    }
     const metaFields = {
       excludedKelasCount: Number(monitoringRes?.meta?.excluded_pkl_non_kbm_kelas_count || 0),
       excludedPeriodNames: Array.isArray(monitoringRes?.meta?.excluded_period_names)
@@ -716,13 +796,15 @@ export class WaKlasemenBroadcastService {
       if (config.excludePklNonKbm) {
         if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
           lines.push(
-            `_⚖️ Filter Keadilan Aktif: Kelas sedang PKL/Non-KBM (${data.excludedKelasCount} kelas) dikecualikan dari klasemen._`
+            `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan ${data.excludedKelasCount} kelas PKL/Non-KBM._`
           );
         } else {
           lines.push(
-            `_⚖️ Filter Keadilan Aktif: Guru kelas PKL/Non-KBM otomatis dikecualikan._`
+            `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan kelas PKL/Non-KBM._`
           );
         }
+      } else {
+        lines.push(`_⚖️ Peringkat dihitung berdasarkan Skor Berbobot Beban (progres × volume)._`);
       }
       lines.push(`_Terus semangat melengkapi pengisian nilai & backfill KBM tepat waktu!_`);
       return lines.join('\n');
@@ -776,13 +858,15 @@ export class WaKlasemenBroadcastService {
     if (config.excludePklNonKbm) {
       if (data.excludedKelasCount > 0 || data.excludedPeriodNames.length > 0) {
         lines.push(
-          `_⚖️ Filter Keadilan Aktif: Kelas sedang PKL/Non-KBM (${data.excludedKelasCount} kelas) dikecualikan dari klasemen._`
+          `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan ${data.excludedKelasCount} kelas PKL/Non-KBM._`
         );
       } else {
         lines.push(
-          `_⚖️ Filter Keadilan Aktif: Guru kelas PKL/Non-KBM otomatis dikecualikan._`
+          `_⚖️ Peringkat memakai Skor Berbobot Beban (progres × volume) & mengecualikan kelas PKL/Non-KBM._`
         );
       }
+    } else {
+      lines.push(`_⚖️ Peringkat dihitung berdasarkan Skor Berbobot Beban (progres × volume)._`);
     }
     lines.push(`_Terus semangat melengkapi pengisian tepat waktu!_`);
 
