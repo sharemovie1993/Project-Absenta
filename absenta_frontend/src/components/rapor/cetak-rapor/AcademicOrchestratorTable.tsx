@@ -11,9 +11,15 @@ import {
   FileSpreadsheet,
   Edit3,
   CheckCircle2,
+  Building2,
+  AlertTriangle,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
-import type { LegerStudent, SemesterDocumentOption } from '../../../types/cetakRapor.types';
+import type {
+  LegerStudent,
+  PklSertifikatReadiness,
+  SemesterDocumentOption,
+} from '../../../types/cetakRapor.types';
 import { SmartSemesterDropdown } from './SmartSemesterDropdown';
 import { toast } from 'sonner';
 import { cn } from '../../../lib/utils';
@@ -62,6 +68,149 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
   const showCatatanWalas = !sertifikatPklOnly && Boolean(onOpenSummaryModal);
   const isMobile = useIsMobile();
 
+  /**
+   * Merender badge status penempatan PKL yang konsisten untuk tampilan Desktop & Mobile.
+   */
+  const renderPklStatusBadge = (statusPkl?: string | null) => {
+    const normalized = String(statusPkl || '').toUpperCase();
+    if (normalized === 'SELESAI') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[9.5px] font-bold">
+          SELESAI
+        </span>
+      );
+    }
+    if (normalized === 'AKTIF') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[9.5px] font-bold">
+          AKTIF
+        </span>
+      );
+    }
+    if (normalized === 'BATAL') {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[9.5px] font-bold">
+          BATAL
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-[9.5px] font-semibold">
+        Belum Ada
+      </span>
+    );
+  };
+
+  /**
+   * Merender chip rangkuman kesiapan komponen nilai & PIC PKL (SSoT Hubin).
+   */
+  const renderPklScoreReadinessChips = (r?: PklSertifikatReadiness | null) => {
+    const dudiFilled = r?.dudi_filled ?? 0;
+    const dudiChipClass =
+      dudiFilled === 8
+        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+        : dudiFilled > 0
+        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
+        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+
+    const hasPicBoth = Boolean(r?.has_pimpinan && r?.has_instruktur);
+    const picLabel = hasPicBoth
+      ? '✓ PIC'
+      : !r?.has_pimpinan && !r?.has_instruktur
+      ? 'PIC 0/2'
+      : !r?.has_pimpinan
+      ? 'Pimpinan Kosong'
+      : 'Instruktur Kosong';
+    const picChipClass = hasPicBoth
+      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+      : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+
+    const nilaiAkhir = r?.nilai_akhir_pkl;
+    const nilaiChipClass =
+      nilaiAkhir == null
+        ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+        : r?.is_nilai_tuntas
+        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+        : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300';
+
+    return (
+      <div className="flex flex-wrap items-center gap-1">
+        <span className={cn('px-1.5 py-0.5 rounded-md border text-[10px] font-bold', dudiChipClass)}>
+          DUDI {dudiFilled}/8
+        </span>
+        <span className={cn('px-1.5 py-0.5 rounded-md border text-[10px] font-bold', picChipClass)}>
+          {picLabel}
+        </span>
+        {r?.sidang_required && (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded-md border text-[10px] font-bold',
+              r.sidang_filled === 4
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                : r.sidang_filled > 0
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
+                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            )}
+          >
+            Sidang {r.sidang_filled}/4
+          </span>
+        )}
+        {r?.laporan_required && (
+          <span
+            className={cn(
+              'px-1.5 py-0.5 rounded-md border text-[10px] font-bold',
+              r.has_laporan
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+            )}
+          >
+            {r.has_laporan ? '✓ Laporan' : '✕ Laporan'}
+          </span>
+        )}
+        <span className={cn('px-1.5 py-0.5 rounded-md border text-[10px] font-bold', nilaiChipClass)}>
+          {nilaiAkhir != null ? `Nilai ${nilaiAkhir} (${r?.predikat_pkl || '-'})` : 'Nilai: -'}
+        </span>
+      </div>
+    );
+  };
+
+  /**
+   * Merender daftar alasan atau status siap cetak sertifikat PKL.
+   */
+  const renderPklReasonBlock = (
+    isEligible: boolean,
+    r?: PklSertifikatReadiness | null,
+    fallbackReason?: string
+  ) => {
+    if (isEligible) {
+      return (
+        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[10.5px] font-bold">
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          <span>Siap Cetak (Semua syarat terpenuhi)</span>
+        </div>
+      );
+    }
+
+    const items =
+      r?.missing_items && r.missing_items.length > 0
+        ? r.missing_items
+        : [fallbackReason || 'Belum memenuhi syarat'];
+
+    return (
+      <div className="flex flex-wrap gap-1">
+        {items.map((item, idx) => (
+          <span
+            key={idx}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[10px] font-semibold"
+          >
+            <AlertTriangle className="w-2.5 h-2.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{item}</span>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center p-12 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
@@ -99,12 +248,13 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
         <div className="space-y-2.5">
           {students.map((student, index) => {
             const elig = student.dokumen_eligibility;
-            const isPklRaporEligible = elig ? elig.rapor_pkl?.eligible ?? true : true;
-            const isPklSertifikatEligible = elig ? elig.sertifikat_pkl?.eligible ?? true : true;
-            const isUkkEligible = elig ? elig.sertifikat_ukk?.eligible ?? true : true;
-            const isSklEligible = elig ? elig.skl?.eligible ?? true : true;
-            const isTranskripEligible = elig ? elig.transkrip?.eligible ?? true : true;
+            const isPklRaporEligible = Boolean(elig?.rapor_pkl?.eligible);
+            const isPklSertifikatEligible = Boolean(elig?.sertifikat_pkl?.eligible);
+            const isUkkEligible = Boolean(elig?.sertifikat_ukk?.eligible);
+            const isSklEligible = Boolean(elig?.skl?.eligible);
+            const isTranskripEligible = Boolean(elig?.transkrip?.eligible);
             const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
+            const readiness = student.pkl_readiness;
 
             return (
             <div
@@ -153,6 +303,25 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                 </div>
                 )}
               </div>
+
+              {/* Ringkasan Kesiapan Sertifikat PKL (Khusus Dashboard Hubin Sertifikat PKL) */}
+              {sertifikatPklOnly && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <div className="flex items-center gap-1 min-w-0 font-semibold text-slate-700 dark:text-slate-200">
+                      <Building2 className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="truncate">{readiness?.mitra_nama || 'Belum Ditempatkan'}</span>
+                    </div>
+                    <div className="shrink-0">{renderPklStatusBadge(readiness?.status_pkl)}</div>
+                  </div>
+                  {renderPklScoreReadinessChips(readiness)}
+                  {renderPklReasonBlock(
+                    isPklSertifikatEligible,
+                    readiness,
+                    elig?.sertifikat_pkl?.reason
+                  )}
+                </div>
+              )}
 
               {/* Baris Bawah: Tombol Cepat Dokumen Lain (Horizontal Scroll Chip Bar) */}
               <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 overflow-x-auto no-scrollbar">
@@ -338,6 +507,13 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
               {showCatatanWalas && (
                 <th className="py-2.5 px-1.5 text-center whitespace-nowrap">Catatan Walas</th>
               )}
+              {sertifikatPklOnly && (
+                <>
+                  <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Mitra DUDI &amp; Status</th>
+                  <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Kesiapan Nilai PKL</th>
+                  <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Alasan / Status Kesiapan</th>
+                </>
+              )}
               {!sertifikatPklOnly && (
                 <>
                   <th className="py-2.5 px-1.5 text-center whitespace-nowrap">1. Biodata</th>
@@ -359,12 +535,13 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {students.map((student, index) => {
               const elig = student.dokumen_eligibility;
-              const isPklRaporEligible = elig ? elig.rapor_pkl?.eligible ?? true : true;
-              const isPklSertifikatEligible = elig ? elig.sertifikat_pkl?.eligible ?? true : true;
-              const isUkkEligible = elig ? elig.sertifikat_ukk?.eligible ?? true : true;
-              const isSklEligible = elig ? elig.skl?.eligible ?? true : true;
-              const isTranskripEligible = elig ? elig.transkrip?.eligible ?? true : true;
+              const isPklRaporEligible = Boolean(elig?.rapor_pkl?.eligible);
+              const isPklSertifikatEligible = Boolean(elig?.sertifikat_pkl?.eligible);
+              const isUkkEligible = Boolean(elig?.sertifikat_ukk?.eligible);
+              const isSklEligible = Boolean(elig?.skl?.eligible);
+              const isTranskripEligible = Boolean(elig?.transkrip?.eligible);
               const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
+              const readiness = student.pkl_readiness;
 
               return (
                 <tr
@@ -430,6 +607,35 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                         <span>Catatan</span>
                       </Button>
                     </td>
+                  )}
+
+                  {/* Kolom Rangkuman Kesiapan Sertifikat PKL (Khusus Dashboard Hubin Sertifikat PKL) */}
+                  {sertifikatPklOnly && (
+                    <>
+                      <td className="py-2 px-2.5 align-middle min-w-[175px] max-w-[230px]">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-800 dark:text-slate-100">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate" title={readiness?.mitra_nama || 'Belum Ditempatkan'}>
+                              {readiness?.mitra_nama || 'Belum Ditempatkan'}
+                            </span>
+                          </div>
+                          <div>{renderPklStatusBadge(readiness?.status_pkl)}</div>
+                        </div>
+                      </td>
+
+                      <td className="py-2 px-2.5 align-middle min-w-[215px]">
+                        {renderPklScoreReadinessChips(readiness)}
+                      </td>
+
+                      <td className="py-2 px-2.5 align-middle min-w-[220px] max-w-[300px]">
+                        {renderPklReasonBlock(
+                          isPklSertifikatEligible,
+                          readiness,
+                          elig?.sertifikat_pkl?.reason
+                        )}
+                      </td>
+                    </>
                   )}
 
                   {/* 3. Cover & Biodata */}

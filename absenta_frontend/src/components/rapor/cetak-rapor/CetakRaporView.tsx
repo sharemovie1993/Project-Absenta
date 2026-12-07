@@ -724,6 +724,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           catatan_kokurikuler: found?.catatan_kokurikuler ?? '',
           referensi_absensi_harian: found?.referensi_absensi_harian || { sakit: 0, izin: 0, alpa: 0 },
           dokumen_eligibility: (found as any)?.dokumen_eligibility,
+          pkl_readiness: (found as any)?.pkl_readiness ?? null,
           riwayat_semester: (found as any)?.riwayat_semester || [],
         };
       })
@@ -737,6 +738,11 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
 
   // ── Client-side Pagination Derived Data ──
   const totalStudents = filteredStudents.length;
+  const eligibleSertifikatCount = useMemo(
+    () => filteredStudents.filter((s) => Boolean(s.dokumen_eligibility?.sertifikat_pkl?.eligible)).length,
+    [filteredStudents]
+  );
+  const notReadySertifikatCount = totalStudents - eligibleSertifikatCount;
   const totalPages = Math.max(1, Math.ceil(totalStudents / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
@@ -818,6 +824,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     setPdfLoading,
     waliKelasNama: currentWalasNama,
     waliKelasNip: currentWalasNip,
+    students: filteredStudents,
   });
 
   const ukkStudentsList = useMemo<UkkStudentItem[]>(() => {
@@ -1046,11 +1053,11 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
                   type="button"
                   size="sm"
                   onClick={handleBatchPrintSertifikatPkl}
-                  disabled={isBatchSertifikatPrinting || filteredStudents.length === 0}
-                  className="h-8 px-3 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 text-white shadow-xs cursor-pointer gap-1.5"
+                  disabled={isBatchSertifikatPrinting || eligibleSertifikatCount === 0}
+                  className="h-8 px-3 text-xs font-bold rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white shadow-xs cursor-pointer gap-1.5"
                 >
                   {isBatchSertifikatPrinting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />}
-                  <span>Cetak Massal Sertifikat PKL (1 Kelas)</span>
+                  <span>Cetak Massal Sertifikat PKL ({eligibleSertifikatCount}/{filteredStudents.length} Siap)</span>
                 </Button>
                 <Button
                   type="button"
@@ -1075,8 +1082,18 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
                   Logo Kanan Kop: {showLogoKananSertifikat ? 'Aktif' : 'Nonaktif'}
                 </button>
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-2 shrink-0">
-                <span>{filteredStudents.length} Siswa</span>
+              <div className="flex items-center gap-1.5 flex-wrap px-1 shrink-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                  {eligibleSertifikatCount} Siap Cetak
+                </span>
+                {notReadySertifikatCount > 0 && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+                    {notReadySertifikatCount} Belum Siap
+                  </span>
+                )}
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-bold px-1.5">
+                  {filteredStudents.length} Siswa
+                </span>
               </div>
             </div>
           ) : (

@@ -47,6 +47,32 @@ export interface DokumenEligibility {
   transkrip?: DokumenEligibilityItem;
 }
 
+export type HubinAssessmentMode = 'DUDI_ONLY' | 'DUDI_SIDANG' | 'COMPOSITE';
+
+export interface PklSertifikatReadiness {
+  eligible: boolean;
+  reason: string;
+  assessment_mode: HubinAssessmentMode;
+  has_placement: boolean;
+  status_pkl: string | null;
+  mitra_nama: string | null;
+  dudi_filled: number;
+  dudi_total: 8;
+  dudi_complete: boolean;
+  has_pimpinan: boolean;
+  has_instruktur: boolean;
+  sidang_required: boolean;
+  sidang_filled: number;
+  sidang_total: 4;
+  sidang_complete: boolean;
+  laporan_required: boolean;
+  has_laporan: boolean;
+  nilai_akhir_pkl: number | null;
+  predikat_pkl: string | null;
+  is_nilai_tuntas: boolean;
+  missing_items: string[];
+}
+
 export interface SemesterDocumentOption {
   semesterNumber: number;
   semesterNama: string;
@@ -77,6 +103,7 @@ export interface LegerStudent {
   catatan_kokurikuler?: string;
   referensi_absensi_harian?: { sakit: number; izin: number; alpa: number };
   dokumen_eligibility?: DokumenEligibility;
+  pkl_readiness?: PklSertifikatReadiness | null;
   riwayat_semester?: SemesterDocumentOption[];
 }
 
@@ -125,6 +152,7 @@ export interface RawLegerEntry {
   catatan_kokurikuler?: string;
   referensi_absensi_harian?: { sakit: number; izin: number; alpa: number };
   dokumen_eligibility?: DokumenEligibility;
+  pkl_readiness?: PklSertifikatReadiness | null;
   riwayat_semester?: SemesterDocumentOption[];
 }
 

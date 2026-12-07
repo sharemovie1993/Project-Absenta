@@ -231,6 +231,13 @@ export class HubinPenilaianController {
     try {
       const { id } = request.params;
       const data = await this.hubinService.getSertifikatPklData(request.tenantId!, id);
+      if (!data?.sertifikat_eligibility?.eligible) {
+        return reply.status(403).send({
+          success: false,
+          message: `Sertifikat PKL belum memenuhi syarat: ${data?.sertifikat_eligibility?.reason || 'Data penilaian belum lengkap'}`,
+          eligibility: data?.sertifikat_eligibility,
+        });
+      }
       return reply.status(200).send({ success: true, data });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });

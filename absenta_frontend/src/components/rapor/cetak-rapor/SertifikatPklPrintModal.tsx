@@ -128,16 +128,30 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     })[0];
   }, [penempatanRes, siswaId, selectedStudent]);
 
+  // Filter siswa layak cetak sertifikat saja agar navigasi Next/Prev & Batch tidak pernah bypass
+  const eligibleStudents = useMemo(
+    () => students.filter((s) => Boolean(s.dokumen_eligibility?.sertifikat_pkl?.eligible)),
+    [students]
+  );
+  const isCurrentEligible = Boolean(selectedStudent?.dokumen_eligibility?.sertifikat_pkl?.eligible);
+
   // 3. Fetch Detail Data Sertifikat PKL Resmi (Single Source of Truth dari Pengaturan Hubin & Akademik)
   const placementId = placement?.id;
-  const { data: certDetailRes, isLoading: isLoadingCertDetail } = useQuery({
+  const {
+    data: certDetailRes,
+    isLoading: isLoadingCertDetail,
+    isError: isErrorCertDetail,
+    error: certDetailError,
+  } = useQuery({
     queryKey: ['hubin-sertifikat-data', placementId],
     queryFn: () => hubinApi.getSertifikatPklData(placementId!),
-    enabled: isOpen && Boolean(placementId),
+    enabled: isOpen && Boolean(placementId) && isCurrentEligible,
+    retry: false,
     staleTime: 60 * 1000,
   });
 
   const certDetail = certDetailRes?.data || certDetailRes || null;
+  const isLockedOrBlocked = !isCurrentEligible || isErrorCertDetail || (!isLoadingPenempatan && !placement);
 
   // Resolusi Kaprog & Waka Hubin otomatis dari Struktur Organisasi sesuai Jurusan siswa
   const resolvedJurusanId =
@@ -163,24 +177,24 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     [docSigners.kaprog, docSigners.wakaHubin]
   );
 
-  // Index siswa untuk navigasi batch
+  // Index siswa layak untuk navigasi batch (strict: hanya siswa eligible)
   const currentIndex = useMemo(() => {
-    if (!selectedStudent || students.length === 0) return 0;
-    const idx = students.findIndex((s) => s.id === selectedStudent.id);
+    if (!selectedStudent || eligibleStudents.length === 0) return 0;
+    const idx = eligibleStudents.findIndex((s) => s.id === selectedStudent.id);
     return idx >= 0 ? idx : 0;
-  }, [students, selectedStudent]);
+  }, [eligibleStudents, selectedStudent]);
 
   const handlePrevBatch = useCallback(() => {
-    if (currentIndex > 0 && onSelectStudent) {
-      onSelectStudent(students[currentIndex - 1]);
+    if (currentIndex > 0 && onSelectStudent && eligibleStudents[currentIndex - 1]) {
+      onSelectStudent(eligibleStudents[currentIndex - 1]);
     }
-  }, [currentIndex, students, onSelectStudent]);
+  }, [currentIndex, eligibleStudents, onSelectStudent]);
 
   const handleNextBatch = useCallback(() => {
-    if (currentIndex < students.length - 1 && onSelectStudent) {
-      onSelectStudent(students[currentIndex + 1]);
+    if (currentIndex < eligibleStudents.length - 1 && onSelectStudent && eligibleStudents[currentIndex + 1]) {
+      onSelectStudent(eligibleStudents[currentIndex + 1]);
     }
-  }, [currentIndex, students, onSelectStudent]);
+  }, [currentIndex, eligibleStudents, onSelectStudent]);
 
   // SSoT Universal Academic Identity Siswa
   const studentIdentity = useMemo(() => {
@@ -356,7 +370,12 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
 
   // Handler Download PDF Resmi True WYSIWYG
   const handleDownloadPdf = useCallback(async () => {
-    if (!certData || isExportingPdf) return;
+    if (isLockedOrBlocked || !certData || isExportingPdf) {
+      if (isLockedOrBlocked) {
+        toast.error('Sertifikat PKL terkunci: siswa belum memenuhi syarat kelayakan cetak.');
+      }
+      return;
+    }
     setIsExportingPdf(true);
     try {
       if (isModernOrCustom && modernContainerRef.current) {
@@ -380,73 +399,89 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     } finally {
       setIsExportingPdf(false);
     }
-  }, [certData, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
+  }, [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
-    if (!students.length || isBatchExporting) return;
+    if (!eligibleStudents.length || isBatchExporting) {
+      if (!eligibleStudents.length) {
+        toast.error('Belum ada siswa yang memenuhi syarat cetak Sertifikat PKL.');
+      }
+      return;
+    }
     setIsBatchExporting(true);
-    setBatchProgressText(`Memuat sertifikat (${students.length})...`);
+    setBatchProgressText(`Memuat sertifikat (${eligibleStudents.length})...`);
     try {
       const res = await hubinApi.getPenempatan({
         kelas_id: selectedKelas || undefined,
         limit: 200,
       } as any);
-      const rawList = ((res as any)?.data?.data || (res as any)?.data || []) as any[];
+      const rawList = ((res as any)?.list || (res as any)?.data?.list || (res as any)?.data?.data || (res as any)?.data || []) as any[];
       const placementBySiswaId = new Map<string, any>();
       const placementByNis = new Map<string, any>();
-      rawList.forEach((p: any) => {
-        const sid = p?.siswa_id || p?.Siswa?.id;
-        const pNis = p?.Siswa?.nis || p?.nis;
-        if (sid) placementBySiswaId.set(sid, p);
-        if (pNis) placementByNis.set(String(pNis), p);
-      });
+      [...(Array.isArray(rawList) ? rawList : [])]
+        .filter((p: any) => String(p?.status || '').toUpperCase() === 'SELESAI' && Number(p?.nilai_akhir_pkl ?? 0) >= 70)
+        .forEach((p: any) => {
+          const sid = p?.siswa_id || p?.Siswa?.id;
+          const pNis = p?.Siswa?.nis || p?.nis;
+          if (sid && !placementBySiswaId.has(sid)) placementBySiswaId.set(sid, p);
+          if (pNis && !placementByNis.has(String(pNis))) placementByNis.set(String(pNis), p);
+        });
 
-      const items: SertifikatPklPrintData[] = students.map((st) => {
-        const pl = placementBySiswaId.get(st.id) || (st.nis ? placementByNis.get(String(st.nis)) : undefined);
-        const idNorm = normalizeStudentIdentity({ ...st, ...(pl?.Siswa || {}) });
-        return {
-          ...(certData || {}),
-          nomor_sertifikat: pl?.nomor_sertifikat || certData?.nomor_sertifikat || '-',
-          tanggal_terbit: pl?.tanggal_selesai || certData?.tanggal_terbit || new Date().toISOString().slice(0, 10),
-          siswa: {
-            ...(certData?.siswa || {}),
-            id: idNorm.id,
-            nama_siswa: idNorm.nama,
-            nis: idNorm.nis,
-            nisn: idNorm.nisn,
-            nama_kelas: idNorm.namaKelas,
-            jurusan: idNorm.jurusanNama,
-            program_keahlian: idNorm.programKeahlian,
-            foto: idNorm.fotoUrl || null,
-          },
-          pkl: {
-            ...(certData?.pkl || {}),
-            mitra_nama: pl?.Mitra?.nama || pl?.mitra_nama || certData?.pkl?.mitra_nama || 'DUDI MITRA',
-            mitra_alamat: pl?.alamat_dudi || pl?.Mitra?.alamat || certData?.pkl?.mitra_alamat || '',
-            tanggal_mulai: pl?.tanggal_mulai || certData?.pkl?.tanggal_mulai,
-            tanggal_selesai: pl?.tanggal_selesai || certData?.pkl?.tanggal_selesai,
-            pic_nama: pl?.instruktur_nama || pl?.Mitra?.pic_nama || certData?.pkl?.pic_nama || '-',
-          },
-          pembimbing: {
-            nama: pl?.Pembimbing?.nama_guru || certData?.pembimbing?.nama || null,
-            nip: pl?.Pembimbing?.nip || certData?.pembimbing?.nip || null,
-          },
-          penilaian: {
-            hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? 0,
-            hard_sop_k3lh: pl?.hard_sop_k3lh ?? 0,
-            hard_alur_bisnis: pl?.hard_alur_bisnis ?? 0,
-            soft_kedisiplinan: pl?.soft_kedisiplinan ?? 0,
-            soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? 0,
-            soft_kerjasama: pl?.soft_kerjasama ?? 0,
-            soft_kejujuran: pl?.soft_kejujuran ?? 0,
-            soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? 0,
-            nilai_akhir_pkl: pl?.nilai_akhir_pkl ?? null,
-            predikat_pkl: pl?.predikat_pkl || null,
-            nilai_laporan: pl?.nilai_laporan ?? null,
-            nilai_sidang: pl?.nilai_sidang ?? null,
-          },
-        } as SertifikatPklPrintData;
-      });
+      const items: SertifikatPklPrintData[] = eligibleStudents
+        .map((st): SertifikatPklPrintData | null => {
+          const pl = placementBySiswaId.get(st.id) || (st.nis ? placementByNis.get(String(st.nis)) : undefined);
+          if (!pl) return null;
+          const idNorm = normalizeStudentIdentity({ ...st, ...(pl?.Siswa || {}) });
+          return {
+            ...(certData || {}),
+            nomor_sertifikat: pl?.nomor_sertifikat || certData?.nomor_sertifikat || '-',
+            tanggal_terbit: certData?.tanggal_terbit || formatTanggalIndonesia(new Date()),
+            siswa: {
+              ...(certData?.siswa || {}),
+              id: idNorm.id,
+              nama_siswa: idNorm.nama,
+              nis: idNorm.nis,
+              nisn: idNorm.nisn,
+              tempat_lahir: idNorm.tempatLahir,
+              tanggal_lahir: idNorm.tanggalLahir,
+              nama_kelas: idNorm.namaKelas,
+              konsentrasi_keahlian: idNorm.jurusanNama,
+              program_keahlian: idNorm.programKeahlian,
+              foto: idNorm.fotoUrl || null,
+            },
+            mitra: {
+              nama: pl?.Mitra?.nama || pl?.mitra_nama || 'DU/DI Mitra',
+              alamat: pl?.alamat_dudi || pl?.Mitra?.alamat || '',
+              penanggung_jawab_nama: pl?.penanggung_jawab_nama || pl?.Mitra?.pic_nama || '',
+              penanggung_jawab_jabatan: pl?.penanggung_jawab_jabatan || pl?.Mitra?.pic_jabatan || 'Pimpinan Perusahaan',
+              instruktur_nama: pl?.instruktur_nama || pl?.Mitra?.pic_nama || '',
+            },
+            pembimbing: {
+              nama: pl?.Pembimbing?.nama_guru || null,
+              nip: pl?.Pembimbing?.nip || null,
+            },
+            penilaian: {
+              hard_kompetensi_teknis: pl?.hard_kompetensi_teknis ?? 0,
+              hard_sop_k3lh: pl?.hard_sop_k3lh ?? 0,
+              hard_alur_bisnis: pl?.hard_alur_bisnis ?? 0,
+              soft_kedisiplinan: pl?.soft_kedisiplinan ?? 0,
+              soft_kerajinan_inisiatif: pl?.soft_kerajinan_inisiatif ?? 0,
+              soft_kerjasama: pl?.soft_kerjasama ?? 0,
+              soft_kejujuran: pl?.soft_kejujuran ?? 0,
+              soft_tanggung_jawab: pl?.soft_tanggung_jawab ?? 0,
+              nilai_akhir_pkl: pl?.nilai_akhir_pkl ?? null,
+              predikat_pkl: pl?.predikat_pkl || null,
+              nilai_laporan: pl?.nilai_json?.nilai_laporan ?? pl?.nilai_laporan ?? null,
+              nilai_sidang: pl?.nilai_json?.nilai_sidang ?? pl?.nilai_sidang ?? null,
+            },
+          } as SertifikatPklPrintData;
+        })
+        .filter((x): x is SertifikatPklPrintData => Boolean(x));
+
+      if (items.length === 0) {
+        toast.error('Tidak ada data penempatan PKL SELESAI yang siap cetak di kelas ini.');
+        return;
+      }
 
       const kelasNama = certData?.siswa?.nama_kelas || 'Sekelas';
       const { blobUrl, filename } = await generateSertifikatBatchPdf(
@@ -465,23 +500,23 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       link.click();
       document.body.removeChild(link);
       window.open(blobUrl, '_blank');
-      toast.success(`PDF Sertifikat PKL Sekelas (${items.length} siswa) siap dicetak!`);
+      toast.success(`PDF Sertifikat PKL Sekelas (${items.length} siswa layak) siap dicetak!`);
     } catch (err: any) {
       toast.error(err?.message || 'Gagal menyusun PDF Sertifikat PKL sekelas.');
     } finally {
       setIsBatchExporting(false);
       setBatchProgressText('');
     }
-  }, [students, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting]);
+  }, [eligibleStudents, selectedKelas, certData, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isBatchExporting]);
 
   if (!isOpen || !selectedStudent) return null;
 
-  // Nilai & Predikat Rata-rata
+  // Nilai & Predikat Rata-rata (tanpa angka dummy fallback)
   const p = certData?.penilaian;
-  const hardScores = [p?.hard_kompetensi_teknis ?? 88, p?.hard_sop_k3lh ?? 89, p?.hard_alur_bisnis ?? 87];
-  const softScores = [p?.soft_kedisiplinan ?? 83, p?.soft_kerajinan_inisiatif ?? 84, p?.soft_kerjasama ?? 86, p?.soft_kejujuran ?? 88, p?.soft_tanggung_jawab ?? 85];
-  const allScores = [...hardScores, ...softScores];
-  const avgScore = allScores.reduce((a, b) => a + b, 0) / allScores.length;
+  const hardScores = [p?.hard_kompetensi_teknis ?? 0, p?.hard_sop_k3lh ?? 0, p?.hard_alur_bisnis ?? 0];
+  const softScores = [p?.soft_kedisiplinan ?? 0, p?.soft_kerajinan_inisiatif ?? 0, p?.soft_kerjasama ?? 0, p?.soft_kejujuran ?? 0, p?.soft_tanggung_jawab ?? 0];
+  const validScoreList = [...hardScores, ...softScores].filter((v) => typeof v === 'number' && !Number.isNaN(v) && v > 0);
+  const avgScore = validScoreList.length > 0 ? validScoreList.reduce((a, b) => a + b, 0) / validScoreList.length : 0;
   const finalNilai = p?.nilai_akhir_pkl ?? avgScore;
   const finalPredikat = p?.predikat_pkl ? p.predikat_pkl.toUpperCase() : getPredikatLabel(finalNilai);
 
@@ -545,16 +580,16 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           </Button>
         </div>
       }
-      batchTotal={students.length}
+      batchTotal={eligibleStudents.length}
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
-      onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={() => window.print()}
-      onDownloadPdf={handleDownloadPdf}
+      onNextBatch={currentIndex < eligibleStudents.length - 1 ? handleNextBatch : undefined}
+      onPrint={isLockedOrBlocked ? undefined : () => window.print()}
+      onDownloadPdf={isLockedOrBlocked ? undefined : handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
-      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      onDownloadBatchPdf={eligibleStudents.length > 1 ? handleDownloadBatchPdf : undefined}
       isBatchDownloading={isBatchExporting}
-      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
+      batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${eligibleStudents.length})`}
       size="5xl"
     >
       <div className="flex flex-col gap-10 items-center w-full py-4 print:py-0 print:gap-0">
@@ -565,12 +600,28 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
           </div>
         )}
 
-        {!isLoadingPenempatan && !placement && (
-          <div className="flex items-center gap-2 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl text-xs font-medium text-amber-700 dark:text-amber-300 w-full max-w-[297mm]">
-            <AlertCircle size={16} className="shrink-0" />
-            <span>Siswa belum memiliki data penempatan PKL resmi di modul Hubin. Menampilkan estimasi sertifikat standar.</span>
+        {!isLoadingPenempatan && isLockedOrBlocked ? (
+          <div className="w-full max-w-2xl p-5 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-2xl space-y-3 text-rose-800 dark:text-rose-200">
+            <div className="flex items-center gap-2.5 font-bold text-sm">
+              <AlertCircle size={18} className="shrink-0 text-rose-600 dark:text-rose-400" />
+              <span>Sertifikat PKL Belum Memenuhi Syarat Cetak</span>
+            </div>
+            <p className="text-xs leading-relaxed">
+              {(certDetailError as any)?.response?.data?.message ||
+                selectedStudent?.dokumen_eligibility?.sertifikat_pkl?.reason ||
+                'Siswa belum menyelesaikan seluruh syarat penilaian dan status PKL.'}
+            </p>
+            {selectedStudent?.pkl_readiness?.missing_items &&
+              selectedStudent.pkl_readiness.missing_items.length > 0 && (
+                <ul className="list-disc pl-5 space-y-1 text-xs font-medium">
+                  {selectedStudent.pkl_readiness.missing_items.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              )}
           </div>
-        )}
+        ) : (
+        <>
 
         {isCustomLayout && certData ? (
           <div ref={modernContainerRef} className="flex flex-col gap-10 items-center w-full print:gap-0">
@@ -913,6 +964,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
             </div>
           </div>
         </PrintDocumentSheet>
+        </>
+        )}
         </>
         )}
       </div>

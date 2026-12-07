@@ -82,6 +82,7 @@ export interface PlacementRecord {
   penanggung_jawab_jabatan?: string;
   catatan_pkl?: string;
   deskripsi_tp?: string;
+  status?: string;
   sakit_pkl?: number;
   izin_pkl?: number;
   alpa_pkl?: number;
@@ -121,6 +122,7 @@ export interface UseRaporPklPrintProps {
   setPdfLoading: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   waliKelasNama?: string;
   waliKelasNip?: string;
+  students?: LegerStudent[];
 }
 
 /**
@@ -139,18 +141,20 @@ function buildCertPrintData(
   const rawMitra = certDetail?.Mitra || placement.Mitra || {};
   const rawSekolah = certDetail?.sekolah || sekolah || {};
 
-  const hardTeknis = certDetail?.hard_kompetensi_teknis ?? placement.hard_kompetensi_teknis ?? 88;
-  const hardK3lh = certDetail?.hard_sop_k3lh ?? placement.hard_sop_k3lh ?? 89;
-  const hardBisnis = certDetail?.hard_alur_bisnis ?? placement.hard_alur_bisnis ?? 87;
+  const hardTeknis = certDetail?.hard_kompetensi_teknis ?? placement.hard_kompetensi_teknis ?? 0;
+  const hardK3lh = certDetail?.hard_sop_k3lh ?? placement.hard_sop_k3lh ?? 0;
+  const hardBisnis = certDetail?.hard_alur_bisnis ?? placement.hard_alur_bisnis ?? 0;
 
-  const softDisiplin = certDetail?.soft_kedisiplinan ?? placement.soft_kedisiplinan ?? 83;
-  const softInisiatif = certDetail?.soft_kerajinan_inisiatif ?? placement.soft_kerajinan_inisiatif ?? 84;
-  const softKerjasama = certDetail?.soft_kerjasama ?? placement.soft_kerjasama ?? 86;
-  const softJujur = certDetail?.soft_kejujuran ?? placement.soft_kejujuran ?? 88;
-  const softTanggungJawab = certDetail?.soft_tanggung_jawab ?? placement.soft_tanggung_jawab ?? 85;
+  const softDisiplin = certDetail?.soft_kedisiplinan ?? placement.soft_kedisiplinan ?? 0;
+  const softInisiatif = certDetail?.soft_kerajinan_inisiatif ?? placement.soft_kerajinan_inisiatif ?? 0;
+  const softKerjasama = certDetail?.soft_kerjasama ?? placement.soft_kerjasama ?? 0;
+  const softJujur = certDetail?.soft_kejujuran ?? placement.soft_kejujuran ?? 0;
+  const softTanggungJawab = certDetail?.soft_tanggung_jawab ?? placement.soft_tanggung_jawab ?? 0;
 
-  const scores = [hardTeknis, hardK3lh, hardBisnis, softDisiplin, softInisiatif, softKerjasama, softJujur, softTanggungJawab];
-  const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+  const validScores = [hardTeknis, hardK3lh, hardBisnis, softDisiplin, softInisiatif, softKerjasama, softJujur, softTanggungJawab].filter(
+    (v) => typeof v === 'number' && !Number.isNaN(v) && v > 0
+  );
+  const avg = validScores.length > 0 ? validScores.reduce((a, b) => a + b, 0) / validScores.length : 0;
 
   const printSettings = getStoredSertifikatSettings();
   const refSertifikat = certDetail?.referensi_sertifikat;
@@ -231,8 +235,8 @@ function buildCertPrintData(
       soft_kerjasama: softKerjasama,
       soft_kejujuran: softJujur,
       soft_tanggung_jawab: softTanggungJawab,
-      nilai_akhir_pkl: certDetail?.nilai_akhir_pkl ?? placement.nilai_akhir_pkl ?? Math.round(avg * 100) / 100,
-      predikat_pkl: certDetail?.predikat_pkl || placement.predikat_pkl || 'BAIK',
+      nilai_akhir_pkl: certDetail?.nilai_akhir_pkl ?? placement.nilai_akhir_pkl ?? (validScores.length > 0 ? Math.round(avg * 100) / 100 : null),
+      predikat_pkl: certDetail?.predikat_pkl || placement.predikat_pkl || '-',
       nilai_laporan: certDetail?.nilai_laporan ?? null,
       nilai_sidang: certDetail?.nilai_sidang ?? null,
     },
@@ -248,6 +252,7 @@ export function useRaporPklPrint({
   setPdfLoading,
   waliKelasNama: propWaliKelasNama,
   waliKelasNip: propWaliKelasNip,
+  students = [],
 }: UseRaporPklPrintProps) {
   const { rawList: allWaliKelas } = useWaliKelasOptions({ onlyActive: true, tahunPelajaranId: activeYear?.id });
   const [isBatchPklPrinting, setIsBatchPklPrinting] = useState(false);
@@ -655,6 +660,12 @@ export function useRaporPklPrint({
   // ── 3. Cetak Sertifikat PKL Single (Langsung ke PDF Viewer / Tab Baru) ──
   const handlePrintSertifikatPkl = useCallback(
     async (student: LegerStudent) => {
+      if (!student.dokumen_eligibility?.sertifikat_pkl?.eligible) {
+        toast.warning(
+          `Sertifikat PKL terkunci: ${student.dokumen_eligibility?.sertifikat_pkl?.reason || 'Belum memenuhi syarat'}`
+        );
+        return;
+      }
       const key = `cert_${student.id}`;
       const { startRender, updateProgress, finishRender, failRender } = useRaporRenderStore.getState();
       setPdfLoading((prev) => ({ ...prev, [key]: true }));
@@ -768,6 +779,19 @@ export function useRaporPklPrint({
       toast.error('Pilih rombel / kelas terlebih dahulu');
       return;
     }
+
+    const hasRosterContext = students.length > 0;
+    const eligibleStudentIds = new Set(
+      students
+        .filter((s) => Boolean(s.dokumen_eligibility?.sertifikat_pkl?.eligible))
+        .map((s) => s.id)
+    );
+
+    if (hasRosterContext && eligibleStudentIds.size === 0) {
+      toast.warning('Belum ada siswa di kelas ini yang memenuhi syarat cetak Sertifikat PKL.');
+      return;
+    }
+
     const { startRender, updateProgress, finishRender, failRender } = useRaporRenderStore.getState();
     setIsBatchSertifikatPrinting(true);
     startRender('Kompilasi Sertifikat PKL Sekelas', 1, 'Menghubungkan ke pangkalan data Hubin...');
@@ -790,12 +814,44 @@ export function useRaporPklPrint({
         return;
       }
 
-      updateProgress({
-        stage: 'processing',
-        stageText: `Mengumpulkan profil mitra & data sertifikat ${placementList.length} siswa...`,
-        progressPercent: 30,
-        total: placementList.length,
+      // Deduplikasi placement per siswa: prioritaskan SELESAI, memiliki nilai & paling mutakhir
+      const studentPlacementMap = new Map<string, PlacementRecord>();
+      const sortedPlacements = [...placementList]
+        .filter((p) => String(p.status || '').toUpperCase() !== 'BATAL')
+        .sort((a, b) => {
+          const aDone = String(a.status || '').toUpperCase() === 'SELESAI' ? 1 : 0;
+          const bDone = String(b.status || '').toUpperCase() === 'SELESAI' ? 1 : 0;
+          if (bDone !== aDone) return bDone - aDone;
+          const aHasScore = a.nilai_akhir_pkl != null ? 1 : 0;
+          const bHasScore = b.nilai_akhir_pkl != null ? 1 : 0;
+          if (bHasScore !== aHasScore) return bHasScore - aHasScore;
+          return new Date((b as any).updated_at || 0).getTime() - new Date((a as any).updated_at || 0).getTime();
+        });
+      sortedPlacements.forEach((p) => {
+        const sId = p.siswa_id || p.Siswa?.id;
+        if (sId && !studentPlacementMap.has(sId)) {
+          studentPlacementMap.set(sId, p);
+        }
       });
+      const uniquePlacements = Array.from(studentPlacementMap.values());
+
+      // Filter ketat hanya siswa yang benar-benar layak (no bypass)
+      const eligiblePlacements = uniquePlacements.filter((p) => {
+        const sId = p.siswa_id || p.Siswa?.id;
+        if (hasRosterContext && (!sId || !eligibleStudentIds.has(sId))) {
+          return false;
+        }
+        const statusOk = String(p.status || '').toUpperCase() === 'SELESAI';
+        const scoreOk = p.nilai_akhir_pkl != null && Number(p.nilai_akhir_pkl) >= 70;
+        return statusOk && scoreOk;
+      });
+
+      if (eligiblePlacements.length === 0) {
+        const warningMsg = 'Belum ada siswa di kelas ini yang memenuhi syarat ketat cetak Sertifikat PKL.';
+        failRender(warningMsg);
+        toast.warning(warningMsg);
+        return;
+      }
 
       const [sekolahRes, tenantRes] = await Promise.allSettled([
         sekolahApi.getProfile(),
@@ -820,28 +876,22 @@ export function useRaporPklPrint({
         logoSekolahUrl ? resolveCoverImageBase64(logoSekolahUrl) : Promise.resolve(null),
       ]);
 
-      // Deduplikasi placement per siswa: prioritaskan yang memiliki nilai & paling mutakhir
-      const studentPlacementMap = new Map<string, PlacementRecord>();
-      const sortedPlacements = [...placementList].sort((a, b) => {
-        const aHasScore = (a as any).nilai_akhir_pkl != null ? 1 : 0;
-        const bHasScore = (b as any).nilai_akhir_pkl != null ? 1 : 0;
-        if (bHasScore !== aHasScore) return bHasScore - aHasScore;
-        return new Date((b as any).updated_at || 0).getTime() - new Date((a as any).updated_at || 0).getTime();
+      updateProgress({
+        stage: 'processing',
+        stageText: `Memverifikasi & mengumpulkan data sertifikat ${eligiblePlacements.length} siswa layak...`,
+        progressPercent: 30,
+        total: eligiblePlacements.length,
       });
-      sortedPlacements.forEach((p) => {
-        const sId = p.siswa_id || p.Siswa?.id;
-        if (sId && !studentPlacementMap.has(sId)) {
-          studentPlacementMap.set(sId, p);
-        }
-      });
-      const uniquePlacements = Array.from(studentPlacementMap.values());
 
-      // Fetch detailed cert data in parallel
-      const certPromises = uniquePlacements.map(async (placement) => {
+      // Fetch detailed cert data in parallel (fail-closed jika backend menolak 403)
+      const certPromises = eligiblePlacements.map(async (placement) => {
         try {
           if (!placement.id) return null;
           const certRes = await hubinApi.getSertifikatPklData(placement.id);
           const certDetail = certRes?.data || certRes;
+          if (!certDetail || certDetail?.sertifikat_eligibility?.eligible === false) {
+            return null;
+          }
           return buildCertPrintData(
             placement,
             certDetail,
@@ -852,23 +902,17 @@ export function useRaporPklPrint({
             activeSemester
           );
         } catch {
-          return buildCertPrintData(
-            placement,
-            null,
-            sekolah,
-            tenantInfo,
-            currentKelasObj,
-            activeYear,
-            activeSemester
-          );
+          return null;
         }
       });
 
       const certItemsRaw = await Promise.all(certPromises);
       const certItems = certItemsRaw.filter((c): c is SertifikatPklPrintData => Boolean(c));
+      const totalBaseline = hasRosterContext ? students.length : uniquePlacements.length;
+      const skippedCount = Math.max(0, totalBaseline - certItems.length);
 
       if (certItems.length === 0) {
-        const warningMsg = 'Gagal memuat data sertifikat siswa.';
+        const warningMsg = 'Tidak ada data sertifikat siswa yang lolos verifikasi kelayakan.';
         failRender(warningMsg);
         toast.warning(warningMsg);
         return;
@@ -905,7 +949,11 @@ export function useRaporPklPrint({
       );
 
       finishRender(blobUrl, filename, `Kompilasi Sertifikat PKL Sekelas (${certItems.length} Siswa) berhasil dibuat!`);
-      toast.success(`Pratinjau Sertifikat PKL Sekelas (${certItems.length} Siswa, 2 Halaman per Siswa) dibuka di tab baru`);
+      toast.success(
+        skippedCount > 0
+          ? `${certItems.length} Sertifikat PKL dicetak (${skippedCount} siswa dilewati karena belum memenuhi syarat).`
+          : `Pratinjau Sertifikat PKL Sekelas (${certItems.length} Siswa, 2 Halaman per Siswa) dibuka di tab baru`
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       failRender(msg);
@@ -913,7 +961,7 @@ export function useRaporPklPrint({
     } finally {
       setIsBatchSertifikatPrinting(false);
     }
-  }, [selectedKelas, classList, activeYear, activeSemester, showLogoKananSertifikat]);
+  }, [selectedKelas, classList, activeYear, activeSemester, showLogoKananSertifikat, students, user]);
 
   // Legacy helper
   const handleOpenSertifikatPkl = useCallback(

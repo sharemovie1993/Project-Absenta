@@ -9,6 +9,10 @@ import { cacheService } from '@/utils/cache.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
 import { HubinCommonHelper, ACTIVE_PKL_STUDENT_FILTER } from './hubin-common.helper';
+import {
+  evaluateSertifikatPklEligibility,
+  type HubinAssessmentMode,
+} from '../../utils/sertifikat-pkl-eligibility';
 
 export class HubinPenilaianService extends HubinCommonHelper {
   async updatePenilaian(tenantId: string, id: string, nilai: any, requesterId?: string, org?: any) {
@@ -790,13 +794,19 @@ export class HubinPenilaianService extends HubinCommonHelper {
       }
 
       // 4. Update SiswaPkl record (including nilai_json)
-      // Status SELESAI hanya diberikan jika seluruh 8 aspek nilai DUDI + Nama Pimpinan + Nama Instruktur terisi lengkap
-      // (dan jika mode penilaian memakai Sidang, seluruh 4 aspek nilai Sidang juga sudah lengkap)
+      // Status SELESAI hanya diberikan jika seluruh 8 aspek nilai DUDI + Nama Pimpinan + Nama Instruktur terisi lengkap,
+      // komponen Sidang/Laporan sesuai mode penilaian lengkap, serta nilai akhir tuntas (>= 70, predikat != Kurang)
+      const isLaporanValid =
+        assessmentMode !== 'COMPOSITE' ||
+        (nilaiLaporan !== null && !isNaN(Number(nilaiLaporan)) && Number(nilaiLaporan) > 0);
       const isEligibleForSelesai =
         isDudiFullyComplete &&
         (assessmentMode === 'DUDI_ONLY' || isSidangAll4Filled) &&
+        isLaporanValid &&
         nilaiAkhir !== null &&
-        predikat !== null;
+        nilaiAkhir >= 70 &&
+        predikat !== null &&
+        predikat !== 'Kurang';
 
       operations.push(
         prisma.siswaPkl.update({
@@ -2027,24 +2037,19 @@ export class HubinPenilaianService extends HubinCommonHelper {
       certPenandatanganNipConfig = await prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_PENANDATANGAN_NIP' } });
     }
 
-    const officialNomor = hubinCertRow?.nomor_surat_sertifikat || certNomorConfig?.value || '425.1/0630/SMKN1PLD-KCD Wil.IV';
-
-    // Auto-generate / assign nomor sertifikat jika belum ada (gunakan nomor resmi dari TU)
-    if (!pkl.nomor_sertifikat) {
-      pkl.nomor_sertifikat = officialNomor;
-      await prisma.siswaPkl.update({
-        where: { id: pkl.id },
-        data: { nomor_sertifikat: officialNomor },
-      });
-    }
-
-    const sekolah = await prisma.sekolah.findFirst({
-      where: { tenant_id: tenantId },
-    });
-
-    // --- Fetch assessment mode, bobot & tenant certificate template config ---
-    const [assessmentModeCfg, assessmentModeTpCfg, weightDudiCfg, weightLaporanCfg, weightSidangCfg,
-           weightDudiTpCfg, weightLaporanTpCfg, weightSidangTpCfg, certTemplateCfg] = await Promise.all([
+    const [
+      assessmentModeCfg,
+      assessmentModeTpCfg,
+      weightDudiCfg,
+      weightLaporanCfg,
+      weightSidangCfg,
+      weightDudiTpCfg,
+      weightLaporanTpCfg,
+      weightSidangTpCfg,
+      certTemplateCfg,
+      sekolah,
+      activeReplacementCount,
+    ] = await Promise.all([
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_ASSESSMENT_MODE' } }),
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_ASSESSMENT_MODE_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_WEIGHT_DUDI' } }),
@@ -2054,14 +2059,52 @@ export class HubinPenilaianService extends HubinCommonHelper {
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_LAPORAN_${tpId}` } }) : null,
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `HUBIN_PKL_WEIGHT_SIDANG_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'HUBIN_PKL_CERT_TEMPLATE_CONFIG' } }),
+      prisma.sekolah.findFirst({ where: { tenant_id: tenantId } }),
+      String(pkl.catatan_pkl || '').includes('Mutasi:')
+        ? prisma.siswaPkl.count({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: pkl.siswa_id,
+              id: { not: pkl.id },
+              status: 'AKTIF',
+              NOT: { catatan_pkl: { contains: 'Mutasi:' } },
+            },
+          })
+        : Promise.resolve(0),
     ]);
+
+    const rawAssessmentMode = String(
+      hubinCertRow?.assessment_mode || assessmentModeTpCfg?.value || assessmentModeCfg?.value || 'DUDI_ONLY'
+    ).toUpperCase();
+    const assessmentMode: HubinAssessmentMode =
+      rawAssessmentMode === 'COMPOSITE'
+        ? 'COMPOSITE'
+        : rawAssessmentMode === 'DUDI_SIDANG'
+        ? 'DUDI_SIDANG'
+        : 'DUDI_ONLY';
+
+    const sertifikatEligibility = evaluateSertifikatPklEligibility(pkl, {
+      isSmk: true,
+      assessmentMode,
+      hasActiveReplacement: activeReplacementCount > 0,
+    });
+
+    const officialNomor = hubinCertRow?.nomor_surat_sertifikat || certNomorConfig?.value || '425.1/0630/SMKN1PLD-KCD Wil.IV';
+
+    // Auto-generate / assign nomor sertifikat HANYA jika kelayakan sertifikat terpenuhi penuh
+    if (sertifikatEligibility.eligible && !pkl.nomor_sertifikat) {
+      pkl.nomor_sertifikat = officialNomor;
+      await prisma.siswaPkl.update({
+        where: { id: pkl.id },
+        data: { nomor_sertifikat: officialNomor },
+      });
+    }
 
     let parsedTemplateConfig: Record<string, any> | null = null;
     if (certTemplateCfg?.value) {
       try { parsedTemplateConfig = JSON.parse(certTemplateCfg.value); } catch { parsedTemplateConfig = null; }
     }
 
-    const assessmentMode = (hubinCertRow?.assessment_mode || assessmentModeTpCfg?.value || assessmentModeCfg?.value || 'DUDI_ONLY') as 'DUDI_ONLY' | 'DUDI_SIDANG' | 'COMPOSITE';
     const weightDudi = Number(hubinCertRow?.weight_dudi ?? weightDudiTpCfg?.value ?? weightDudiCfg?.value ?? 70);
     const weightLaporan = Number(hubinCertRow?.weight_laporan ?? weightLaporanTpCfg?.value ?? weightLaporanCfg?.value ?? 15);
     const weightSidang = Number(hubinCertRow?.weight_sidang ?? weightSidangTpCfg?.value ?? weightSidangCfg?.value ?? 15);
@@ -2074,6 +2117,7 @@ export class HubinPenilaianService extends HubinCommonHelper {
     return {
       ...pkl,
       sekolah,
+      sertifikat_eligibility: sertifikatEligibility,
       // Adaptive penilaian config for halaman 2 sertifikat
       assessment_mode: assessmentMode,
       weight_dudi: weightDudi,

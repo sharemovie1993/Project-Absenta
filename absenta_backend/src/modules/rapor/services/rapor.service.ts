@@ -4,6 +4,11 @@ import { cacheInvalidationService } from '../../../utils/cache-invalidation.serv
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { CACHE_KEYS, CACHE_TTL } from '../../../constants/cache-keys';
 import { nilaiMatrixService } from './sub/nilai-matrix.service';
+import {
+  evaluateSertifikatPklEligibility,
+  selectBestPklRecord,
+  type HubinAssessmentMode,
+} from '../../hubin/utils/sertifikat-pkl-eligibility';
 
 export class RaporService {
   static async upsertRapor(
@@ -1085,12 +1090,20 @@ export class RaporService {
     });
 
     // Resolusi Validasi Kelayakan Dokumen Resmi (Eligibility Guard)
-    const [pklList, ukkList, sklList] = await Promise.all([
+    const [pklList, ukkList, sklList, hubinSettingRow, tpModeCfg, globalModeCfg] = await Promise.all([
       prisma.siswaPkl.findMany({
         where: {
           tenant_id: tenantId,
           siswa_id: { in: safeStudentIds },
           status: { not: 'BATAL' },
+        },
+        include: {
+          Mitra: {
+            select: {
+              nama: true,
+              pic_nama: true,
+            },
+          },
         },
       }).catch(() => []),
       prisma.sertifikatUkk.findMany({
@@ -1105,23 +1118,52 @@ export class RaporService {
           siswa_id: { in: safeStudentIds },
         },
       }).catch(() => []),
+      prisma.hubinSetting.findUnique({
+        where: {
+          tenant_id_tahun_pelajaran_id: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: params.tahun_pelajaran_id,
+          },
+        },
+        select: { assessment_mode: true },
+      }).catch(() => null),
+      prisma.config.findFirst({
+        where: {
+          tenant_id: tenantId,
+          key: `HUBIN_PKL_ASSESSMENT_MODE_${params.tahun_pelajaran_id}`,
+        },
+        select: { value: true },
+      }).catch(() => null),
+      prisma.config.findFirst({
+        where: {
+          tenant_id: tenantId,
+          key: 'HUBIN_PKL_ASSESSMENT_MODE',
+        },
+        select: { value: true },
+      }).catch(() => null),
     ]);
 
-    // Sort pklList agar penempatan yang memiliki nilai & paling mutakhir selalu menang
-    const pklMap = new Map<string, any>();
-    const sortedPklList = [...pklList].sort((a, b) => {
-      const aScore = a.nilai_akhir_pkl != null ? 1 : 0;
-      const bScore = b.nilai_akhir_pkl != null ? 1 : 0;
-      if (bScore !== aScore) return bScore - aScore;
-      const aDone = a.status === 'SELESAI' ? 1 : 0;
-      const bDone = b.status === 'SELESAI' ? 1 : 0;
-      if (bDone !== aDone) return bDone - aDone;
-      return new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime();
+    const rawPklMode = String(
+      hubinSettingRow?.assessment_mode || tpModeCfg?.value || globalModeCfg?.value || 'DUDI_ONLY'
+    ).toUpperCase();
+    const pklAssessmentMode: HubinAssessmentMode =
+      rawPklMode === 'COMPOSITE'
+        ? 'COMPOSITE'
+        : rawPklMode === 'DUDI_SIDANG'
+        ? 'DUDI_SIDANG'
+        : 'DUDI_ONLY';
+
+    // Kelompokkan record PKL per siswa dan pilih record terbaik (anti-overwrite record Mutasi lama)
+    const pklRecordsByStudent = new Map<string, any[]>();
+    pklList.forEach((p) => {
+      const existing = pklRecordsByStudent.get(p.siswa_id) || [];
+      existing.push(p);
+      pklRecordsByStudent.set(p.siswa_id, existing);
     });
-    sortedPklList.forEach((p) => {
-      if (!pklMap.has(p.siswa_id)) {
-        pklMap.set(p.siswa_id, p);
-      }
+
+    const pklSelectionMap = new Map<string, { primary: any | null; hasActiveReplacement: boolean }>();
+    pklRecordsByStudent.forEach((records, sId) => {
+      pklSelectionMap.set(sId, selectBestPklRecord(records));
     });
 
     const ukkMap = new Map<string, any>();
@@ -1504,7 +1546,11 @@ export class RaporService {
       }
 
       // Evaluasi Kelayakan Dokumen Resmi per Siswa (Industrial Eligibility Guard)
-      const pklRecord = pklMap.get(siswa.id);
+      const pklSelection = pklSelectionMap.get(siswa.id) || {
+        primary: null,
+        hasActiveReplacement: false,
+      };
+      const pklRecord = pklSelection.primary;
       const ukkRecord = ukkMap.get(siswa.id);
       const sklRecord = sklMap.get(siswa.id);
 
@@ -1528,17 +1574,14 @@ export class RaporService {
         }
       }
 
-      // 2. Sertifikat PKL
-      let pklSertifikatEligible = false;
-      let pklSertifikatReason = '';
-      if (!pklRecord) {
-        pklSertifikatReason = 'Belum memiliki data penempatan PKL di Hubin';
-      } else if (!pklRecord.nilai_akhir_pkl || pklRecord.nilai_akhir_pkl <= 0 || !pklRecord.predikat_pkl) {
-        pklSertifikatReason = 'Nilai akhir & predikat PKL belum lengkap / belum tervalidasi';
-      } else {
-        // Siswa yang nilai akhir dan predikat PKL-nya telah tervalidasi sah berhak mencetak sertifikat
-        pklSertifikatEligible = true;
-      }
+      // 2. Sertifikat PKL (SSoT Strict Guard)
+      const pklReadiness = evaluateSertifikatPklEligibility(pklRecord, {
+        isSmk: isJenjangSmk || isSmk,
+        assessmentMode: pklAssessmentMode,
+        hasActiveReplacement: pklSelection.hasActiveReplacement,
+      });
+      const pklSertifikatEligible = pklReadiness.eligible;
+      const pklSertifikatReason = pklReadiness.reason;
 
       // 3. Sertifikat UKK
       let ukkEligible = false;
@@ -1747,6 +1790,7 @@ export class RaporService {
         catatan_kokurikuler: kokurikulerMap.get(siswa.id) || '',
         referensi_absensi_harian: refPresensi,
         dokumen_eligibility: dokumenEligibility,
+        pkl_readiness: pklReadiness,
         riwayat_semester: riwayatSemester,
         rank: 0,
       };
