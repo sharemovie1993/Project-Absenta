@@ -53,6 +53,8 @@ import { BebanMengajarWidget } from '../widgets/BebanMengajarWidget';
 import { TeacherLeaderboardWidget } from '../widgets/TeacherLeaderboardWidget';
 import { TeacherInputProgressLeaderboardWidget } from '../widgets/TeacherInputProgressLeaderboardWidget';
 import { useTenant } from '../../../../hooks/useTenant';
+import { useSchoolPhase } from '@/hooks/useSchoolPhase';
+import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { useTahunPelajaranOptions, useSemesterOptions } from '@/components/common';
 import { toLocalDate, formatLocalTimeFromISO } from '../../../../utils/attendance/time';
 import { useMyPengawasCbt } from '@/hooks/useMyPengawasCbt';
@@ -178,6 +180,26 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
   const [showIzinModal, setShowIzinModal] = useState(false);
   const [isScanSosialisasiOpen, setIsScanSosialisasiOpen] = useState(false);
   const [isLeaderboardModalOpen, setIsLeaderboardModalOpen] = useState(false);
+  const [manualLeaderboardView, setManualLeaderboardView] = useState<'nilai_backfill' | 'kbm' | null>(null);
+  const { phase: schoolPhase } = useSchoolPhase();
+  const { data: backfillGuardRes } = useQuery({
+    queryKey: ['attendance-staging-guard-status'],
+    queryFn: () => attendanceStagingApi.getGuardStatus().catch(() => null),
+    staleTime: 2 * 60 * 1000,
+  });
+
+  const isInputOrBackfillPhase = useMemo(() => {
+    const phaseCode = schoolPhase?.primary_phase || 'NORMAL_KBM';
+    const isBackfillGuardActive = Boolean((backfillGuardRes as any)?.data?.enabled);
+    return (
+      isBackfillGuardActive ||
+      Boolean(schoolPhase?.is_kbm_suspended) ||
+      ['PASCA_ASAS', 'CLASSMEETING', 'LIBUR_RESMI', 'UJIAN_SEKOLAH', 'UKK', 'NON_KBM'].includes(phaseCode)
+    );
+  }, [schoolPhase?.primary_phase, schoolPhase?.is_kbm_suspended, backfillGuardRes]);
+
+  const activeLeaderboardView =
+    manualLeaderboardView ?? (isInputOrBackfillPhase ? 'nilai_backfill' : 'kbm');
   const [teacherCbtMode, setTeacherCbtMode] = useState<'bank' | 'sesi'>(() => {
     const m = searchParams.get('mode');
     if (m === 'sesi' || searchParams.has('sesi_id')) return 'sesi';
@@ -1061,23 +1083,85 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                     }}
                   />
 
-                  {/* Klasemen Ketuntasan Input Nilai Rapor & Backfill KBM Guru */}
-                  <TeacherInputProgressLeaderboardWidget
-                    currentGuruId={effectiveGuruId || guruId}
-                    currentUserName={guruNama || user?.full_name || (user as any)?.name}
-                    onNavigateInputNilai={() => handleSubTabChange('nilai')}
-                    onNavigateBackfill={() => handleSubTabChange('rekap')}
-                  />
+                  {/* Klasemen Dinamis (Otomatis prioritas Nilai & Backfill saat fase akhir semester/backfill, atau Kinerja KBM saat KBM normal) */}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                      <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-[11px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setManualLeaderboardView('nilai_backfill')}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
+                            activeLeaderboardView === 'nilai_backfill'
+                              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          )}
+                        >
+                          <GraduationCap size={12} />
+                          <span>Ketuntasan Nilai &amp; Backfill</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setManualLeaderboardView('kbm')}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
+                            activeLeaderboardView === 'kbm'
+                              ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          )}
+                        >
+                          <Trophy size={12} />
+                          <span>Poin Kinerja KBM</span>
+                        </button>
+                      </div>
 
-                  {/* Klasemen & Poin Kinerja Guru (Ditempatkan di Area Analisis Kinerja Bawah) */}
-                  <TeacherLeaderboardWidget
-                    leaderboard={leaderboardList}
-                    isLoading={loadingLeaderboard}
-                    currentUserId={user?.id}
-                    currentGuruId={guruId}
-                    currentUserName={guruNama || user?.full_name || (user as any)?.name}
-                    onOpenLeaderboard={() => setIsLeaderboardModalOpen(true)}
-                  />
+                      <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1 px-2 py-0.5 rounded-full border',
+                            isInputOrBackfillPhase
+                              ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200/80 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300'
+                              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200/80 dark:border-amber-800/60 text-amber-700 dark:text-amber-300'
+                          )}
+                        >
+                          <Sparkles size={10} />
+                          <span>
+                            {isInputOrBackfillPhase
+                              ? 'Prioritas Fase: Input Nilai & Backfill'
+                              : 'Prioritas Fase: KBM Harian'}
+                          </span>
+                        </span>
+                        {manualLeaderboardView !== null && (
+                          <button
+                            type="button"
+                            onClick={() => setManualLeaderboardView(null)}
+                            className="underline hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            title="Kembalikan ke prioritas otomatis sesuai fase sekolah"
+                          >
+                            Auto
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {activeLeaderboardView === 'nilai_backfill' ? (
+                      <TeacherInputProgressLeaderboardWidget
+                        currentGuruId={effectiveGuruId || guruId}
+                        currentUserName={guruNama || user?.full_name || (user as any)?.name}
+                        onNavigateInputNilai={() => handleSubTabChange('nilai')}
+                        onNavigateBackfill={() => handleSubTabChange('rekap')}
+                      />
+                    ) : (
+                      <TeacherLeaderboardWidget
+                        leaderboard={leaderboardList}
+                        isLoading={loadingLeaderboard}
+                        currentUserId={user?.id}
+                        currentGuruId={guruId}
+                        currentUserName={guruNama || user?.full_name || (user as any)?.name}
+                        onOpenLeaderboard={() => setIsLeaderboardModalOpen(true)}
+                      />
+                    )}
+                  </div>
 
                   <BebanMengajarWidget
                     currentJp={teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0}
