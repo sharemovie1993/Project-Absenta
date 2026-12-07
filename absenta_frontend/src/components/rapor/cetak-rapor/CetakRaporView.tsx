@@ -68,6 +68,9 @@ const P5PrintModal = lazy(() =>
 const RaporSemesterPrintModal = lazy(() =>
   import('./RaporSemesterPrintModal').then((m) => ({ default: m.RaporSemesterPrintModal }))
 );
+const LegerPrintModal = lazy(() =>
+  import('./LegerPrintModal').then((m) => ({ default: m.LegerPrintModal }))
+);
 const RaporPklPrintModal = lazy(() =>
   import('./RaporPklPrintModal').then((m) => ({ default: m.RaporPklPrintModal }))
 );
@@ -598,6 +601,17 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     jurusanId: currentKelasObj?.jurusan_id || currentKelasObj?.jurusan?.id || propJurusanId,
   });
 
+  // ── Leger Universal Document Print Modal State ──
+  const [isLegerPrintModalOpen, setIsLegerPrintModalOpen] = useState(false);
+
+  const handleOpenLegerPrintModal = useCallback(() => {
+    if (!selectedKelas || !activeYear?.id || !activeSemester?.id) {
+      toast.error('Pilih kelas, tahun pelajaran, dan semester terlebih dahulu');
+      return;
+    }
+    setIsLegerPrintModalOpen(true);
+  }, [selectedKelas, activeYear?.id, activeSemester?.id]);
+
   // ── Leger query ──
   const { data: leger, isLoading: isLoadingLeger } = useQuery({
     queryKey: ['leger', selectedKelas, activeYear?.id, activeSemester?.id],
@@ -828,7 +842,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
       isBatchSertifikatPrinting={isBatchSertifikatPrinting}
       showLogoKananSertifikat={showLogoKananSertifikat}
       toggleShowLogoKananSertifikat={toggleShowLogoKananSertifikat}
-      onPrintLeger={() => printLeger(selectedKelas, activeYear?.id, activeSemester?.id, currentKelasObj?.nama_kelas)}
+      onPrintLeger={handleOpenLegerPrintModal}
       onExportLeger={handleExportLeger}
       onBatchPrintBiodata={handleBatchPrintBiodata}
       onBatchPrintRapor={handleBatchPrintRapor}
@@ -1001,7 +1015,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               totalStudents={filteredStudents.length}
               isBatchPrinting={isBatchPrinting}
               onBatchPrintRapor={handleBatchPrintRapor}
-              onPrintLeger={() => printLeger(selectedKelas, activeYear?.id, activeSemester?.id, currentKelasObj?.nama_kelas)}
+              onPrintLeger={handleOpenLegerPrintModal}
               onExportLeger={handleExportLeger}
               isJenjangSmk={isJenjangSmk}
               onBatchPrintRaporPkl={handleBatchPrintRaporPkl}
@@ -1295,6 +1309,25 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
           isJenjangSmk={isJenjangSmk}
         />
+      </Suspense>
+
+      {/* Buku Leger Nilai Landscape Print Modal (Universal Document Printing) */}
+      <Suspense fallback={null}>
+        {isLegerPrintModalOpen && (
+          <LegerPrintModal
+            isOpen={isLegerPrintModalOpen}
+            onClose={() => setIsLegerPrintModalOpen(false)}
+            kelasId={selectedKelas}
+            kelasNama={currentKelasObj?.nama_kelas || waliKelasNama}
+            tahunPelajaranId={activeYear?.id}
+            semesterId={activeSemester?.id}
+            tahunPelajaranNama={activeYear?.nama || academicActiveYear?.tahun}
+            semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
+            waliKelasNama={currentWalasNama}
+            waliKelasNip={currentWalasNip}
+            initialLegerData={(leger as any)?.data || leger || null}
+          />
+        )}
       </Suspense>
 
       {/* Rapor PKL 2 Halaman Print Modal (Universal Document Printing) */}
