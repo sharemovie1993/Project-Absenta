@@ -52,11 +52,11 @@ export class RekapService {
   }
 
   async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, _scope?: DataScope) {
-    return kelasRekapService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId, _scope);
+    return kelasRekapService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId);
   }
 
-  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, scope?: DataScope) {
-    return kelasRekapService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId, scope);
+  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, _scope?: DataScope) {
+    return kelasRekapService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId);
   }
 
   async getRekapBulananSekolah(tenantId: string, bulan: string, jurusanId?: string) {
