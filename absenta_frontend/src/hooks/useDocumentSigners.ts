@@ -23,6 +23,7 @@ export interface UseDocumentSignersParams {
   jurusanId?: string;
   titimangsaCity?: string;
   titimangsaDate?: string;
+  skipFetch?: boolean;
   customSigners?: {
     kepsek?: Partial<SignerPerson>;
     walas?: Partial<SignerPerson>;
@@ -158,6 +159,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
     jurusanId,
     titimangsaCity,
     titimangsaDate,
+    skipFetch = false,
     customSigners,
   } = params;
 
@@ -168,6 +170,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
       getStrukturTree(
         tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined
       ).catch(() => null),
+    enabled: !skipFetch,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -179,6 +182,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
         tahun_pelajaran_id: tahunPelajaranId,
         semester_id: semesterId,
       }).catch(() => null),
+    enabled: !skipFetch,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -186,6 +190,7 @@ export const useDocumentSigners = (params: UseDocumentSignersParams = {}): Docum
   const { data: sekolahRes, isLoading: isLoadingSekolah } = useQuery({
     queryKey: ['sekolah-profile-signers'],
     queryFn: () => sekolahApi.getProfile().catch(() => null),
+    enabled: !skipFetch,
     staleTime: 10 * 60 * 1000,
   });
 

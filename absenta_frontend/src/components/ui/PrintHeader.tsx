@@ -89,8 +89,10 @@ export interface UsePrintHeaderDataResult {
 // ============================================================================
 
 export function usePrintHeaderData(
-  override?: Partial<PrintHeaderTenantInfo>
+  override?: Partial<PrintHeaderTenantInfo>,
+  options?: { skipFetch?: boolean }
 ): UsePrintHeaderDataResult {
+  const skipFetch = Boolean(options?.skipFetch);
   const authTenant = useAuthStore((s) => s.user?.tenant);
   const authTenantId = useAuthStore((s) => s.user?.tenant_id);
 
@@ -110,6 +112,7 @@ export function usePrintHeaderData(
         return null;
       }
     },
+    enabled: !skipFetch,
     staleTime: 10 * 60 * 1000,
   });
 
@@ -129,6 +132,7 @@ export function usePrintHeaderData(
         return null;
       }
     },
+    enabled: !skipFetch,
     staleTime: 10 * 60 * 1000,
   });
 

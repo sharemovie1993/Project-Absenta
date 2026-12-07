@@ -34,6 +34,8 @@ export default async function raporRoutes(fastify: any) {
   fastify.get('/settings/summary', { preHandler: [requireCapability(settingsReadCaps), determineDataScope()] }, RaporController.getSettingsSummary);
   fastify.get('/settings', { preHandler: [requireCapability(settingsReadCaps), determineDataScope()] }, RaporController.getSettings);
   fastify.put('/settings', { preHandler: [requireCapability(['academic.manage.academic', 'dashboard.view.kepsek', 'core.sekolah.update.profile']), determineDataScope()] }, RaporController.updateSettings);
+  fastify.get('/parent-publish', { preHandler: [requireCapability(academicStaffCaps), determineDataScope()] }, RaporController.getParentPublishStatus);
+  fastify.put('/parent-publish', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporController.updateParentPublishStatus);
 
   // ── Rapor Staging Hub (Google Sheet Integrator) ──
   fastify.post('/staging/scan-folder', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.scanFolder);

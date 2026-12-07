@@ -299,9 +299,63 @@ export const registerParentFcmToken = async (orangTuaId: string, fcmToken: strin
   return data;
 };
 
+export interface ParentRaporSemesterOption {
+  id: string;
+  nama_semester: string;
+  is_active: boolean;
+  kelas_id: string | null;
+  publish_status: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED';
+  published_at: string | null;
+}
+
+export interface ParentRaporYearOption {
+  id: string;
+  tahun: string;
+  is_active: boolean;
+  semesters: ParentRaporSemesterOption[];
+}
+
+export interface ParentRaporPeriodsResponse {
+  active_tahun_pelajaran_id: string | null;
+  active_semester_id: string | null;
+  years: ParentRaporYearOption[];
+}
+
+export interface ParentRaporDetailResponse {
+  published: boolean;
+  status: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED';
+  message?: string;
+  published_at?: string | null;
+  published_by_name?: string | null;
+  allow_pdf_download?: boolean;
+  siswa?: any;
+  nilai_akademik?: any[];
+  ekskul?: Array<{ nama_ekskul: string; predikat: string; keterangan: string }>;
+  absensi?: { sakit?: number; izin?: number; alpa?: number };
+  catatan_wali?: string;
+  keputusan_transisi?: string;
+  catatan_kokurikuler?: string;
+  tampilkan_kokurikuler?: boolean;
+  wali_kelas_nama?: string;
+  wali_kelas_nip?: string;
+  semester?: { id: string; nama_semester: string; is_active?: boolean; is_genap?: boolean };
+  tahun_pelajaran?: { id: string; tahun: string };
+  is_genap?: boolean;
+  rapor_settings?: any;
+  sekolah?: any;
+  tenant_info?: any;
+}
+
 // 8. Rapor Online & P5
+export const getStudentRaporPeriods = async (siswaId: string) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentRaporPeriodsResponse>>(
+    `/parent-app/siswa/${siswaId}/rapor-periods`
+  );
+  return data.data;
+};
+
 export const getStudentRapor = async (siswaId: string, tahunPelajaranId: string, semesterId: string) => {
-  const { data } = await parentAxiosInstance.get<ApiResponse<any>>(`/parent-app/siswa/${siswaId}/rapor`, {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentRaporDetailResponse>>(`/parent-app/siswa/${siswaId}/rapor`, {
     params: { tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }
   });
   return data.data;

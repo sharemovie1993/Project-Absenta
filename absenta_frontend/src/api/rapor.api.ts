@@ -182,6 +182,23 @@ export const raporApi = {
     const response = await api.get('/rapor/detail', { params });
     return response.data;
   },
+  getParentPublishStatus: async (params: { kelas_id: string; tahun_pelajaran_id: string; semester_id: string }) => {
+    const response = await api.get('/rapor/parent-publish', { params });
+    return response.data;
+  },
+  updateParentPublishStatus: async (data: {
+    kelas_id: string;
+    tahun_pelajaran_id: string;
+    semester_id: string;
+    is_published?: boolean;
+    toggle_hold_siswa_id?: string;
+    hold?: boolean;
+    hold_reason?: string | null;
+    allow_pdf_download?: boolean;
+  }) => {
+    const response = await api.put('/rapor/parent-publish', data);
+    return response.data;
+  },
   getLeger: async (params: { kelas_id: string; tahun_pelajaran_id: string; semester_id: string }) => {
     const response = await api.get('/rapor/leger', { params });
     return response.data;

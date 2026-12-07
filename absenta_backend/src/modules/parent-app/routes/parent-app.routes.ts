@@ -80,6 +80,13 @@ export async function parentAppRoutes(fastify: any) {
     handler: parentAppController.reportAbsence.bind(parentAppController)
   });
 
+  // Report Card Periods & Publish Status (Rapor Online)
+  fastify.get('/siswa/:id/rapor-periods', {
+    config: { skipAuth: true },
+    preHandler: [parentAuthGuard, determineDataScope()],
+    handler: parentAppController.getRaporPeriods.bind(parentAppController)
+  });
+
   // Report Card View (Rapor Online)
   fastify.get('/siswa/:id/rapor', {
     config: { skipAuth: true },

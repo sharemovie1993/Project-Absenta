@@ -8,7 +8,7 @@ import {
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
 import { raporApi } from '@/api/rapor.api';
-import { generateRaporPdf, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
+import { generateRaporPdf, generateRaporPdfFromData, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
 import { toast } from 'react-hot-toast';
 import { getMapelCanonicalPriority, resolveCapaianKompetensi } from '@/utils/print/rapor/raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
@@ -81,6 +81,12 @@ export interface RaporSemesterPrintModalProps {
   tahunPelajaranNama?: string;
   semesterNama?: string;
   isJenjangSmk?: boolean;
+  externalRaporData?: any;
+  externalSettingsData?: any;
+  externalSekolah?: any;
+  externalTenantInfo?: any;
+  watermarkText?: string;
+  allowDownloadPdf?: boolean;
 }
 
 export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = React.memo(({
@@ -94,6 +100,12 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   tahunPelajaranNama = '',
   semesterNama = '',
   isJenjangSmk = true,
+  externalRaporData,
+  externalSettingsData,
+  externalSekolah,
+  externalTenantInfo,
+  watermarkText,
+  allowDownloadPdf = true,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
@@ -111,8 +123,12 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     }
   }, [isOpen, initialTahunPelajaranId, initialSemesterId]);
 
-  // Data Sekolah & Tenant Header
-  const { tenantInfo, rawSekolah } = usePrintHeaderData();
+  const hasExternalData = Boolean(externalRaporData);
+
+  // Data Sekolah & Tenant Header (skip staf fetch bila memakai payload external/parent)
+  const { tenantInfo, rawSekolah } = usePrintHeaderData(externalTenantInfo, {
+    skipFetch: hasExternalData,
+  });
 
   const siswaId = selectedStudent?.id;
 
@@ -125,7 +141,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
         tahun_pelajaran_id: activeTpId,
         semester_id: activeSemId,
       }),
-    enabled: isOpen && Boolean(siswaId && activeTpId && activeSemId),
+    enabled: !hasExternalData && isOpen && Boolean(siswaId && activeTpId && activeSemId),
     staleTime: 60 * 1000,
   });
 
@@ -137,17 +153,20 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
         tahun_pelajaran_id: activeTpId,
         semester_id: activeSemId,
       }),
-    enabled: isOpen && Boolean(activeTpId && activeSemId),
+    enabled: !hasExternalData && isOpen && Boolean(activeTpId && activeSemId),
     staleTime: 5 * 60 * 1000,
   });
 
   const raporData = useMemo(() => {
-    return (raporRes as any)?.data || raporRes || null;
-  }, [raporRes]);
+    return externalRaporData || (raporRes as any)?.data || raporRes || null;
+  }, [externalRaporData, raporRes]);
 
   const settingsData = useMemo(() => {
-    return (settingsRes as any)?.data || settingsRes || null;
-  }, [settingsRes]);
+    return externalSettingsData || externalRaporData?.rapor_settings || (settingsRes as any)?.data || settingsRes || null;
+  }, [externalSettingsData, externalRaporData, settingsRes]);
+
+  const effectiveSekolah = externalSekolah || rawSekolah;
+  const effectiveTenantInfo = externalTenantInfo || tenantInfo;
 
   // Riwayat semester yang tersedia untuk siswa ini (Semester 1 - 6)
   const semesterOptions: SemesterDocumentOption[] = useMemo(() => {
@@ -205,13 +224,23 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     if (!siswaId || !activeTpId || !activeSemId || isExportingPdf) return;
     setIsExportingPdf(true);
     try {
-      const { blobUrl, filename } = await generateRaporPdf({
-        siswaId,
-        tahunPelajaranId: activeTpId,
-        semesterId: activeSemId,
-        tahunPelajaranNama: effectiveTahunPelajaranNama,
-        semesterNama: effectiveSemesterNama,
-      });
+      const { blobUrl, filename } = hasExternalData
+        ? generateRaporPdfFromData({
+            data: raporData,
+            sekolah: effectiveSekolah,
+            tenantInfo: effectiveTenantInfo,
+            raporSettings: settingsData,
+            tahunPelajaranNama: effectiveTahunPelajaranNama,
+            semesterNama: effectiveSemesterNama,
+            watermarkText,
+          })
+        : await generateRaporPdf({
+            siswaId,
+            tahunPelajaranId: activeTpId,
+            semesterId: activeSemId,
+            tahunPelajaranNama: effectiveTahunPelajaranNama,
+            semesterNama: effectiveSemesterNama,
+          });
       const link = document.createElement('a');
       link.href = blobUrl;
       link.download = filename;
@@ -224,7 +253,20 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     } finally {
       setIsExportingPdf(false);
     }
-  }, [siswaId, activeTpId, activeSemId, effectiveTahunPelajaranNama, effectiveSemesterNama, isExportingPdf]);
+  }, [
+    siswaId,
+    activeTpId,
+    activeSemId,
+    hasExternalData,
+    raporData,
+    effectiveSekolah,
+    effectiveTenantInfo,
+    settingsData,
+    effectiveTahunPelajaranNama,
+    effectiveSemesterNama,
+    watermarkText,
+    isExportingPdf,
+  ]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || !activeTpId || !activeSemId || isBatchExporting) return;
@@ -272,8 +314,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   const namaSiswa = (normalizedStudent.nama || '-').toUpperCase();
   const nis = normalizedStudent.nis || '-';
   const nisn = normalizedStudent.nisn || '-';
-  const namaSekolah = (rawSekolah?.nama || tenantInfo?.name || 'SEKOLAH').toUpperCase();
-  const alamatSekolah = rawSekolah?.alamat || tenantInfo?.address || '-';
+  const namaSekolah = (effectiveSekolah?.nama || effectiveTenantInfo?.name || 'SEKOLAH').toUpperCase();
+  const alamatSekolah = effectiveSekolah?.alamat || effectiveTenantInfo?.address || '-';
 
   const resolveNonDash = (...values: Array<string | undefined | null>): string => {
     for (const v of values) {
@@ -287,13 +329,13 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   const bidangKeahlian = resolveNonDash(
     normalizedStudent.bidangKeahlian,
     (rawSiswa as any)?.bidang_keahlian,
-    tenantInfo?.bidang_keahlian,
+    effectiveTenantInfo?.bidang_keahlian,
     'Teknologi Manufaktur dan Rekayasa'
   );
   const programKeahlian = resolveNonDash(
     normalizedStudent.programKeahlian,
     (rawSiswa as any)?.program_keahlian,
-    tenantInfo?.program_keahlian,
+    effectiveTenantInfo?.program_keahlian,
     'Teknik Elektronika'
   );
   const konsentrasiKeahlian = resolveNonDash(
@@ -368,7 +410,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   const textTinggal = tingkatNum >= 12 ? 'Tidak Lulus' : `Tinggal di kelas ${curKelas}`;
 
   // Pejabat & Tanggal Cetak
-  const kota = settingsData?.tempat_terbit || (rawSekolah as any)?.kota || tenantInfo?.city || 'Purwakarta';
+  const kota = settingsData?.tempat_terbit || (effectiveSekolah as any)?.kota || effectiveTenantInfo?.city || 'Purwakarta';
   let effectiveDateVal = isGenap ? settingsData?.tanggal_rapor_genap : settingsData?.tanggal_rapor_ganjil;
   if (!effectiveDateVal) effectiveDateVal = settingsData?.tanggal_rapor;
   if (!effectiveDateVal) effectiveDateVal = isGenap ? `${startYear + 1}-06-24` : `${startYear}-12-22`;
@@ -382,8 +424,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  const kepalaSekolahNama = settingsData?.kepsek_nama || (rawSekolah as any)?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
-  const kepalaSekolahNip = settingsData?.kepsek_nip || (rawSekolah as any)?.nip_kepala_sekolah || tenantInfo?.nip_kepala_sekolah || '197111022008011001';
+  const kepalaSekolahNama = settingsData?.kepsek_nama || (effectiveSekolah as any)?.kepala_sekolah || effectiveTenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
+  const kepalaSekolahNip = settingsData?.kepsek_nip || (effectiveSekolah as any)?.nip_kepala_sekolah || effectiveTenantInfo?.nip_kepala_sekolah || '197111022008011001';
   const waliKelasNama = raporData?.wali_kelas_nama || (siswa as any)?.walas_nama || 'Wali Kelas';
   const rawWalasNip = raporData?.wali_kelas_nip || (siswa as any)?.walas_nip;
   const waliKelasNip = rawWalasNip && rawWalasNip !== '-' ? (rawWalasNip.startsWith('NIP.') ? rawWalasNip : `NIP. ${rawWalasNip}`) : 'NIP. -';
@@ -404,7 +446,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
       onPrint={() => window.print()}
-      onDownloadPdf={handleDownloadPdf}
+      onDownloadPdf={allowDownloadPdf ? handleDownloadPdf : undefined}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
       isBatchDownloading={isBatchExporting}
@@ -467,8 +509,18 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
         <PrintDocumentSheet
           orientation="portrait"
           style={{ padding: '14mm 15mm 14mm 15mm', height: '297mm', maxHeight: '297mm', overflow: 'hidden' }}
-          className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
+          className="relative bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
         >
+          {watermarkText && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden z-20"
+            >
+              <span className="-rotate-30 text-2xl font-black tracking-[0.22em] uppercase text-slate-500/15 text-center px-6">
+                {watermarkText}
+              </span>
+            </div>
+          )}
           <div className="w-full h-full flex flex-col justify-between text-black font-sans">
             <Ck1AutoFit fitKey={ck1FitKey}>
               {/* Header Metadata Reusable Subkomponen (Page 1) */}
@@ -579,8 +631,18 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
         <PrintDocumentSheet
           orientation="portrait"
           style={{ padding: '14mm 15mm 14mm 15mm' }}
-          className="bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
+          className="relative bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
         >
+          {watermarkText && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden z-20"
+            >
+              <span className="-rotate-30 text-2xl font-black tracking-[0.22em] uppercase text-slate-500/15 text-center px-6">
+                {watermarkText}
+              </span>
+            </div>
+          )}
           <div className="w-full h-full flex flex-col justify-between text-black font-sans">
             <div>
               {/* Header Metadata Reusable Subkomponen (Page 2) */}
@@ -710,6 +772,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
             <div className="mt-[4mm] pt-[2mm] w-full">
               <UniversalDocumentSignatures
                 layout="triangle_rapor"
+                skipFetch={hasExternalData}
                 tahunPelajaranId={activeTpId}
                 semesterId={activeSemId}
                 kelasId={(siswa as any)?.kelas_id}

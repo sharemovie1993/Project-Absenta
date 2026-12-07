@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   Building2,
   AlertTriangle,
+  Globe,
+  ShieldAlert,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import type {
@@ -43,6 +45,12 @@ export interface AcademicOrchestratorTableProps {
   onPrintSkl?: (studentId: string) => void;
   onOpenTranskrip?: (student: LegerStudent) => void;
   onOpenSummaryModal?: (student: LegerStudent) => void;
+  parentPublishState?: {
+    is_published: boolean;
+    held_student_ids: string[];
+  } | null;
+  isTogglingParentPublish?: boolean;
+  onToggleStudentParentHold?: (student: LegerStudent) => void;
 }
 
 export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps> = React.memo(({
@@ -63,9 +71,13 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
   onPrintSkl,
   onOpenTranskrip,
   onOpenSummaryModal,
+  parentPublishState,
+  isTogglingParentPublish = false,
+  onToggleStudentParentHold,
 }) => {
   const showSumatif = modeCetakRapor === 'SUMATIF_AND_CP' || modeCetakRapor === 'SUMATIF_ONLY';
   const showCatatanWalas = !sertifikatPklOnly && Boolean(onOpenSummaryModal);
+  const showParentPublishCol = !sertifikatPklOnly && Boolean(onToggleStudentParentHold);
   const isMobile = useIsMobile();
 
   /**
@@ -255,6 +267,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
             const isTranskripEligible = Boolean(elig?.transkrip?.eligible);
             const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
             const readiness = student.pkl_readiness;
+            const isClassPublished = Boolean(parentPublishState?.is_published);
+            const isStudentHeld = Boolean(parentPublishState?.held_student_ids?.includes(student.id));
 
             return (
             <div
@@ -490,6 +504,40 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                     <span>Catatan</span>
                   </Button>
                 )}
+
+                {/* Portal Ortu Per Siswa (Rilis / Ditahan) */}
+                {showParentPublishCol && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isTogglingParentPublish}
+                    onClick={() => onToggleStudentParentHold?.(student)}
+                    className={cn(
+                      'h-7 px-2 text-[10.5px] font-semibold shrink-0 rounded-lg cursor-pointer',
+                      !isClassPublished
+                        ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400'
+                        : isStudentHeld
+                        ? 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
+                        : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                    )}
+                    title={
+                      !isClassPublished
+                        ? 'Aktifkan toggle "Portal Ortu" di atas untuk merilis rapor kelas ini'
+                        : isStudentHeld
+                        ? 'Rapor siswa ini ditahan untuk konsultasi wali kelas. Klik untuk merilis ke orang tua.'
+                        : 'Rapor tampil di Portal Orang Tua. Klik untuk menahan (Hold) siswa ini.'
+                    }
+                  >
+                    {!isClassPublished ? (
+                      <Lock className="w-3 h-3 mr-1 text-slate-400" />
+                    ) : isStudentHeld ? (
+                      <ShieldAlert className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400" />
+                    ) : (
+                      <Globe className="w-3 h-3 mr-1 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    <span>{!isClassPublished ? 'Terkunci' : isStudentHeld ? 'Ditahan' : 'Rilis Ortu'}</span>
+                  </Button>
+                )}
               </div>
             </div>
           );
@@ -506,6 +554,9 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
               <th className="py-2.5 px-3 min-w-[150px]">Siswa</th>
               {showCatatanWalas && (
                 <th className="py-2.5 px-1.5 text-center whitespace-nowrap">Catatan Walas</th>
+              )}
+              {showParentPublishCol && (
+                <th className="py-2.5 px-1.5 text-center whitespace-nowrap">Portal Ortu</th>
               )}
               {sertifikatPklOnly && (
                 <>
@@ -542,6 +593,8 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
               const isTranskripEligible = Boolean(elig?.transkrip?.eligible);
               const hasCatatanWali = Boolean(student.catatan_wali && student.catatan_wali.trim().length > 0);
               const readiness = student.pkl_readiness;
+              const isClassPublished = Boolean(parentPublishState?.is_published);
+              const isStudentHeld = Boolean(parentPublishState?.held_student_ids?.includes(student.id));
 
               return (
                 <tr
@@ -605,6 +658,42 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                           <Edit3 className="w-3 h-3 mr-1 text-indigo-500" />
                         )}
                         <span>Catatan</span>
+                      </Button>
+                    </td>
+                  )}
+
+                  {/* Portal Orang Tua (Rilis / Tahan per Siswa) */}
+                  {showParentPublishCol && (
+                    <td className="py-2 px-1.5 text-center whitespace-nowrap">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isTogglingParentPublish}
+                        onClick={() => onToggleStudentParentHold?.(student)}
+                        className={cn(
+                          'h-7 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap cursor-pointer rounded-lg',
+                          !isClassPublished
+                            ? 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400'
+                            : isStudentHeld
+                            ? 'border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100/80'
+                            : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/70'
+                        )}
+                        title={
+                          !isClassPublished
+                            ? 'Aktifkan toggle "Portal Ortu" di atas untuk merilis rapor kelas ini'
+                            : isStudentHeld
+                            ? 'Rapor siswa ini ditahan untuk konsultasi wali kelas. Klik untuk merilis ke orang tua.'
+                            : 'Rapor tampil di Portal Orang Tua. Klik untuk menahan (Hold) siswa ini.'
+                        }
+                      >
+                        {!isClassPublished ? (
+                          <Lock className="w-3 h-3 mr-1 text-slate-400" />
+                        ) : isStudentHeld ? (
+                          <ShieldAlert className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400" />
+                        ) : (
+                          <Globe className="w-3 h-3 mr-1 text-emerald-600 dark:text-emerald-400" />
+                        )}
+                        <span>{!isClassPublished ? 'Terkunci' : isStudentHeld ? 'Ditahan' : 'Rilis'}</span>
                       </Button>
                     </td>
                   )}

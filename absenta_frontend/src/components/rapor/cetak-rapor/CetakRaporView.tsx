@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { GraduationCap, Layers, X, Printer, Search, BarChart3, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2 } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { GraduationCap, Layers, X, Printer, Search, BarChart3, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2, Globe, Lock } from 'lucide-react';
 import { SectionCard } from '../../ui/SectionCard';
 import { Button } from '../../ui/Button';
 import { SearchableSelectOption } from '../../ui/SearchableSelect';
@@ -163,6 +163,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const isCurrentRoute = location.pathname.toLowerCase().replace(/\/$/, '') === '/rapor/cetak';
   const { isHomeroomTeacher, isKurikulum, isKepalaSekolah, isAdmin, isKaprog, isHubin, walikelasKelas, walikelasKelasIds } = useCapabilities();
   const canSupervise = isAdmin || isKurikulum || isKepalaSekolah || isKaprog || isHubin;
+  const queryClient = useQueryClient();
 
   // ── User Auth & Wali Kelas Operational Context ──
   const { user } = useAuthStore();
@@ -837,6 +838,160 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     }));
   }, [filteredStudents, currentKelasObj?.nama_kelas, waliKelasNama]);
 
+  // ── Kontrol Publikasi Rapor ke Portal Orang Tua (Mode Terkendali) ──
+  const [isUpdatingParentPublish, setIsUpdatingParentPublish] = useState(false);
+
+  const { data: parentPublishRes } = useQuery({
+    queryKey: ['rapor-parent-publish', selectedKelas, activeYear?.id, activeSemester?.id],
+    queryFn: () =>
+      raporApi.getParentPublishStatus({
+        kelas_id: selectedKelas,
+        tahun_pelajaran_id: activeYear!.id,
+        semester_id: activeSemester!.id,
+      }),
+    enabled: !sertifikatPklOnly && Boolean(selectedKelas && activeYear?.id && activeSemester?.id),
+    staleTime: 30 * 1000,
+  });
+
+  const parentPublishData = useMemo(() => {
+    const raw = (parentPublishRes as any)?.data ?? parentPublishRes;
+    return raw && typeof raw === 'object'
+      ? {
+          is_published: Boolean(raw.is_published),
+          published_at: raw.published_at || null,
+          published_by_name: raw.published_by_name || null,
+          held_student_ids: Array.isArray(raw.held_student_ids) ? (raw.held_student_ids as string[]) : [],
+          hold_reasons: (raw.hold_reasons && typeof raw.hold_reasons === 'object' ? raw.hold_reasons : {}) as Record<string, string>,
+          allow_pdf_download: raw.allow_pdf_download !== false,
+        }
+      : {
+          is_published: false,
+          published_at: null,
+          published_by_name: null,
+          held_student_ids: [] as string[],
+          hold_reasons: {} as Record<string, string>,
+          allow_pdf_download: true,
+        };
+  }, [parentPublishRes]);
+
+  const handleToggleClassParentPublish = useCallback(async () => {
+    if (!selectedKelas || !activeYear?.id || !activeSemester?.id || isUpdatingParentPublish) return;
+    const nextState = !parentPublishData.is_published;
+    if (
+      nextState &&
+      !window.confirm(
+        `Publikasikan e-Rapor kelas ${currentKelasObj?.nama_kelas || waliKelasNama} ke Portal Orang Tua untuk semester ini?\n\nPastikan seluruh nilai dan catatan sudah final. Anda tetap dapat menahan (Hold) per siswa apabila diperlukan konsultasi khusus.`
+      )
+    ) {
+      return;
+    }
+
+    setIsUpdatingParentPublish(true);
+    try {
+      await raporApi.updateParentPublishStatus({
+        kelas_id: selectedKelas,
+        tahun_pelajaran_id: activeYear.id,
+        semester_id: activeSemester.id,
+        is_published: nextState,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['rapor-parent-publish', selectedKelas, activeYear.id, activeSemester.id],
+      });
+      toast.success(
+        nextState
+          ? 'Rapor kelas ini resmi dipublikasikan ke Portal Orang Tua.'
+          : 'Publikasi Portal Orang Tua dikunci kembali.'
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || 'Gagal mengubah status publikasi Portal Orang Tua.');
+    } finally {
+      setIsUpdatingParentPublish(false);
+    }
+  }, [selectedKelas, activeYear?.id, activeSemester?.id, isUpdatingParentPublish, parentPublishData.is_published, currentKelasObj?.nama_kelas, waliKelasNama, queryClient]);
+
+  const handleToggleStudentParentHold = useCallback(
+    async (student: LegerStudent) => {
+      if (!selectedKelas || !activeYear?.id || !activeSemester?.id || isUpdatingParentPublish) return;
+      if (!parentPublishData.is_published) {
+        toast.info('Aktifkan toggle "Publikasi ke Orang Tua" terlebih dahulu sebelum mengatur rilis/tahan per siswa.');
+        return;
+      }
+      const isCurrentlyHeld = parentPublishData.held_student_ids.includes(student.id);
+      setIsUpdatingParentPublish(true);
+      try {
+        await raporApi.updateParentPublishStatus({
+          kelas_id: selectedKelas,
+          tahun_pelajaran_id: activeYear.id,
+          semester_id: activeSemester.id,
+          toggle_hold_siswa_id: student.id,
+          hold: !isCurrentlyHeld,
+        });
+        await queryClient.invalidateQueries({
+          queryKey: ['rapor-parent-publish', selectedKelas, activeYear.id, activeSemester.id],
+        });
+        toast.success(
+          !isCurrentlyHeld
+            ? `Rapor ${student.nama_siswa} ditahan (Hold) untuk konsultasi wali kelas.`
+            : `Rapor ${student.nama_siswa} kembali dirilis ke Portal Orang Tua.`
+        );
+      } catch (err: any) {
+        toast.error(err?.response?.data?.message || err?.message || 'Gagal mengubah status rilis siswa.');
+      } finally {
+        setIsUpdatingParentPublish(false);
+      }
+    },
+    [selectedKelas, activeYear?.id, activeSemester?.id, isUpdatingParentPublish, parentPublishData.is_published, parentPublishData.held_student_ids, queryClient]
+  );
+
+  const parentPublishToggleControl = !sertifikatPklOnly && !readOnly && Boolean(selectedKelas && activeYear?.id && activeSemester?.id) ? (
+    <button
+      type="button"
+      onClick={handleToggleClassParentPublish}
+      disabled={isUpdatingParentPublish}
+      className={cn(
+        'h-9 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer shrink-0 disabled:opacity-60',
+        parentPublishData.is_published
+          ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80'
+          : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/80 text-amber-800 dark:text-amber-300 hover:bg-amber-100/70'
+      )}
+      title={
+        parentPublishData.is_published
+          ? 'Rapor kelas ini sudah tampil di Portal Orang Tua (klik untuk mengunci kembali)'
+          : 'Rapor masih terkunci bagi orang tua (klik untuk mempublikasikan ke Portal Orang Tua)'
+      }
+    >
+      {isUpdatingParentPublish ? (
+        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+      ) : parentPublishData.is_published ? (
+        <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+      ) : (
+        <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+      )}
+      <span className="whitespace-nowrap">
+        {parentPublishData.is_published ? 'Portal Ortu: Terbit' : 'Portal Ortu: Terkunci'}
+      </span>
+      {parentPublishData.is_published && parentPublishData.held_student_ids.length > 0 && (
+        <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 text-[10px] font-extrabold">
+          {parentPublishData.held_student_ids.length} Ditahan
+        </span>
+      )}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'relative inline-flex h-4 w-7 items-center rounded-full transition-colors ml-0.5',
+          parentPublishData.is_published ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+        )}
+      >
+        <span
+          className={cn(
+            'inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform',
+            parentPublishData.is_published ? 'translate-x-3.5' : 'translate-x-0.5'
+          )}
+        />
+      </span>
+    </button>
+  ) : null;
+
   const dokumenActionControls = (
     <DokumenRaporActionControls
       totalStudents={filteredStudents.length}
@@ -943,8 +1098,9 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               </div>
             </div>
 
-            {/* Kanan: Cetak Leger, Cetak Sekaligus, & Rincian Mapel */}
+            {/* Kanan: Toggle Portal Ortu, Cetak Leger, Cetak Sekaligus, & Rincian Mapel */}
             <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap shrink-0">
+              {parentPublishToggleControl}
               {dokumenActionControls}
 
               <Button
@@ -1109,6 +1265,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {parentPublishToggleControl}
               {dokumenActionControls}
             </div>
           </div>
@@ -1125,6 +1282,9 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         sertifikatPklOnly={sertifikatPklOnly}
         pdfLoading={pdfLoading}
         modeCetakRapor={modeCetakRapor}
+        parentPublishState={sertifikatPklOnly ? undefined : parentPublishData}
+        isTogglingParentPublish={isUpdatingParentPublish}
+        onToggleStudentParentHold={!sertifikatPklOnly && !readOnly ? handleToggleStudentParentHold : undefined}
         onPrintBiodata={(sId) => {
           const s = filteredStudents.find((x) => x.id === sId) || ({ id: sId } as any);
           setSelectedBiodataStudent(s);

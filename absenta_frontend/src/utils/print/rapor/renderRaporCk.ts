@@ -758,6 +758,86 @@ export const renderStudentRaporPages = (
 };
 
 /**
+ * Generate Rapor Semester PDF langsung dari payload data yang sudah tersedia
+ * (digunakan Portal Orang Tua / preview read-only agar tidak memanggil endpoint staf).
+ */
+export const generateRaporPdfFromData = (options: {
+  data: any;
+  sekolah?: any;
+  tenantInfo?: any;
+  raporSettings?: any;
+  tahunPelajaranNama?: string;
+  semesterNama?: string;
+  watermarkText?: string;
+}): { blobUrl: string; filename: string } => {
+  const {
+    data,
+    sekolah = null,
+    tenantInfo = null,
+    raporSettings,
+    tahunPelajaranNama = '',
+    semesterNama = '',
+    watermarkText,
+  } = options;
+
+  const effectiveSettings = raporSettings || data?.rapor_settings;
+  const resolvedSemesterNama =
+    (semesterNama || '').trim() ||
+    (data?.semester?.nama_semester || '').trim() ||
+    (data?.is_genap ? 'Genap' : '') ||
+    '';
+
+  const resolvedTahunPelajaranNama =
+    (tahunPelajaranNama || '').trim() ||
+    (data?.tahun_pelajaran?.tahun || '').trim() ||
+    '';
+
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
+  renderStudentRaporPages(
+    doc,
+    data,
+    sekolah,
+    tenantInfo,
+    resolvedTahunPelajaranNama,
+    resolvedSemesterNama,
+    true,
+    effectiveSettings,
+    'Helvetica'
+  );
+
+  if (watermarkText && watermarkText.trim()) {
+    const totalPages = doc.getNumberOfPages();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    for (let i = 1; i <= totalPages; i++) {
+      doc.setPage(i);
+      doc.setFont('Helvetica', 'bold');
+      doc.setFontSize(22);
+      doc.setTextColor(215, 220, 226);
+      doc.text(watermarkText.trim(), pageWidth / 2, pageHeight / 2 + 12, {
+        align: 'center',
+        angle: 35,
+      });
+      doc.setFont('Helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(120, 130, 145);
+      doc.text(
+        `${watermarkText.trim()} • Dokumen resmi mengacu pada rapor cetak bertanda tangan sekolah`,
+        pageWidth / 2,
+        pageHeight - 5,
+        { align: 'center' }
+      );
+      doc.setTextColor(0, 0, 0);
+    }
+  }
+
+  const siswa = data?.siswa || {};
+  const filename = `RAPOR_${(siswa.nama_siswa || 'Siswa').replace(/\s+/g, '_')}_${resolvedSemesterNama || 'Semester'}.pdf`;
+  const blobUrl = URL.createObjectURL(doc.output('blob'));
+  return { blobUrl, filename };
+};
+
+/**
  * Generate Rapor Semester PDF (client-side via jsPDF).
  */
 export const generateRaporPdf = async (options: PrintRaporOptions): Promise<{ blobUrl: string; filename: string }> => {

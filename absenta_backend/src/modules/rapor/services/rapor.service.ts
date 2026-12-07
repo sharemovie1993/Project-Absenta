@@ -10,6 +10,26 @@ import {
   type HubinAssessmentMode,
 } from '../../hubin/utils/sertifikat-pkl-eligibility';
 
+export interface ParentRaporPublishConfig {
+  is_published: boolean;
+  published_at: string | null;
+  published_by_id: string | null;
+  published_by_name: string | null;
+  held_student_ids: string[];
+  hold_reasons: Record<string, string>;
+  allow_pdf_download: boolean;
+}
+
+const DEFAULT_PARENT_RAPOR_PUBLISH_CONFIG: ParentRaporPublishConfig = {
+  is_published: false,
+  published_at: null,
+  published_by_id: null,
+  published_by_name: null,
+  held_student_ids: [],
+  hold_reasons: {},
+  allow_pdf_download: true,
+};
+
 export class RaporService {
   static async upsertRapor(
     tenantId: string,
@@ -2654,5 +2674,190 @@ export class RaporService {
         },
       });
     }
+  }
+
+  static getParentPublishKey(kelasId: string, tahunPelajaranId: string, semesterId: string): string {
+    return `RAPOR_PARENT_PUBLISH_${kelasId}_${tahunPelajaranId}_${semesterId}`;
+  }
+
+  static parseParentPublishConfig(rawValue?: string | null): ParentRaporPublishConfig {
+    if (!rawValue) return { ...DEFAULT_PARENT_RAPOR_PUBLISH_CONFIG, held_student_ids: [], hold_reasons: {} };
+    try {
+      const parsed = JSON.parse(rawValue);
+      return {
+        is_published: Boolean(parsed?.is_published),
+        published_at: typeof parsed?.published_at === 'string' ? parsed.published_at : null,
+        published_by_id: typeof parsed?.published_by_id === 'string' ? parsed.published_by_id : null,
+        published_by_name: typeof parsed?.published_by_name === 'string' ? parsed.published_by_name : null,
+        held_student_ids: Array.isArray(parsed?.held_student_ids)
+          ? Array.from(new Set(parsed.held_student_ids.map((id: any) => String(id))))
+          : [],
+        hold_reasons:
+          parsed?.hold_reasons && typeof parsed.hold_reasons === 'object' && !Array.isArray(parsed.hold_reasons)
+            ? Object.fromEntries(
+                Object.entries(parsed.hold_reasons).map(([k, v]) => [String(k), String(v ?? '')])
+              )
+            : {},
+        allow_pdf_download: parsed?.allow_pdf_download !== false,
+      };
+    } catch {
+      return { ...DEFAULT_PARENT_RAPOR_PUBLISH_CONFIG, held_student_ids: [], hold_reasons: {} };
+    }
+  }
+
+  static async getParentPublishConfig(
+    tenantId: string,
+    params: { kelas_id: string; tahun_pelajaran_id: string; semester_id: string }
+  ): Promise<ParentRaporPublishConfig> {
+    const key = this.getParentPublishKey(params.kelas_id, params.tahun_pelajaran_id, params.semester_id);
+    const cfg = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key },
+      select: { value: true },
+    });
+    return this.parseParentPublishConfig(cfg?.value);
+  }
+
+  static async updateParentPublishConfig(
+    tenantId: string,
+    params: {
+      kelas_id: string;
+      tahun_pelajaran_id: string;
+      semester_id: string;
+      is_published?: boolean;
+      toggle_hold_siswa_id?: string;
+      hold?: boolean;
+      hold_reason?: string | null;
+      allow_pdf_download?: boolean;
+    },
+    actor: { userId?: string | null; userName?: string | null }
+  ): Promise<ParentRaporPublishConfig> {
+    const key = this.getParentPublishKey(params.kelas_id, params.tahun_pelajaran_id, params.semester_id);
+    const current = await this.getParentPublishConfig(tenantId, params);
+
+    const nextConfig: ParentRaporPublishConfig = {
+      ...current,
+      held_student_ids: [...current.held_student_ids],
+      hold_reasons: { ...current.hold_reasons },
+    };
+
+    if (typeof params.is_published === 'boolean') {
+      nextConfig.is_published = params.is_published;
+      nextConfig.published_at = params.is_published ? new Date().toISOString() : null;
+      nextConfig.published_by_id = params.is_published ? (actor.userId ?? null) : null;
+      nextConfig.published_by_name = params.is_published ? (actor.userName ?? null) : null;
+    }
+
+    if (params.toggle_hold_siswa_id) {
+      const targetSiswaId = String(params.toggle_hold_siswa_id);
+      const isCurrentlyHeld = nextConfig.held_student_ids.includes(targetSiswaId);
+      const shouldHold = typeof params.hold === 'boolean' ? params.hold : !isCurrentlyHeld;
+
+      if (shouldHold) {
+        if (!isCurrentlyHeld) {
+          nextConfig.held_student_ids.push(targetSiswaId);
+        }
+        if (params.hold_reason && params.hold_reason.trim()) {
+          nextConfig.hold_reasons[targetSiswaId] = params.hold_reason.trim();
+        }
+      } else {
+        nextConfig.held_student_ids = nextConfig.held_student_ids.filter((id) => id !== targetSiswaId);
+        delete nextConfig.hold_reasons[targetSiswaId];
+      }
+    }
+
+    if (typeof params.allow_pdf_download === 'boolean') {
+      nextConfig.allow_pdf_download = params.allow_pdf_download;
+    }
+
+    await this.updateConfig(tenantId, key, JSON.stringify(nextConfig));
+
+    try {
+      activityLogService.logEvent({
+        event_type: 'ACADEMIC_RAPOR_PARENT_PUBLISH_UPDATED',
+        tenant_id: tenantId,
+        user_id: actor.userId ?? null,
+        entity: 'RaporParentPublish',
+        entity_id: key,
+        metadata: {
+          kelas_id: params.kelas_id,
+          tahun_pelajaran_id: params.tahun_pelajaran_id,
+          semester_id: params.semester_id,
+          is_published: nextConfig.is_published,
+          allow_pdf_download: nextConfig.allow_pdf_download,
+          held_count: nextConfig.held_student_ids.length,
+          toggled_siswa_id: params.toggle_hold_siswa_id ?? null,
+        },
+      });
+    } catch (logErr) {
+      console.error('[updateParentPublishConfig] Failed to log activity:', logErr);
+    }
+
+    return nextConfig;
+  }
+
+  static async resolveStudentParentPublishStatus(
+    tenantId: string,
+    params: { siswa_id: string; tahun_pelajaran_id: string; semester_id: string }
+  ): Promise<{
+    status: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED';
+    kelas_id: string | null;
+    config: ParentRaporPublishConfig;
+    hold_reason: string | null;
+  }> {
+    const [saSnapshot, raporSummary, siswa] = await Promise.all([
+      prisma.siswaAkademik.findFirst({
+        where: {
+          siswa_id: params.siswa_id,
+          tahun_pelajaran_id: params.tahun_pelajaran_id,
+          semester_id: params.semester_id,
+          siswa: { tenant_id: tenantId },
+        },
+        select: { kelas_id: true },
+      }),
+      prisma.raporSiswa.findFirst({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: params.siswa_id,
+          tahun_pelajaran_id: params.tahun_pelajaran_id,
+          semester_id: params.semester_id,
+        },
+        select: { kelas_id: true },
+      }),
+      prisma.siswa.findFirst({
+        where: { id: params.siswa_id, tenant_id: tenantId },
+        select: { kelas_id: true },
+      }),
+    ]);
+
+    const kelasId = saSnapshot?.kelas_id || raporSummary?.kelas_id || siswa?.kelas_id || null;
+    if (!kelasId) {
+      return {
+        status: 'UNPUBLISHED',
+        kelas_id: null,
+        config: { ...DEFAULT_PARENT_RAPOR_PUBLISH_CONFIG, held_student_ids: [], hold_reasons: {} },
+        hold_reason: null,
+      };
+    }
+
+    const config = await this.getParentPublishConfig(tenantId, {
+      kelas_id: kelasId,
+      tahun_pelajaran_id: params.tahun_pelajaran_id,
+      semester_id: params.semester_id,
+    });
+
+    if (!config.is_published) {
+      return { status: 'UNPUBLISHED', kelas_id: kelasId, config, hold_reason: null };
+    }
+
+    if (config.held_student_ids.includes(params.siswa_id)) {
+      return {
+        status: 'HELD',
+        kelas_id: kelasId,
+        config,
+        hold_reason: config.hold_reasons[params.siswa_id] || null,
+      };
+    }
+
+    return { status: 'PUBLISHED', kelas_id: kelasId, config, hold_reason: null };
   }
 }

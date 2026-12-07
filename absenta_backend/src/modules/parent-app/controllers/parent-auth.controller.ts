@@ -515,6 +515,135 @@ export class ParentAppController {
     }
   }
 
+  // GET /siswa/:id/rapor-periods
+  async getRaporPeriods(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      const { id: siswaId } = request.params;
+
+      const isLinked = parent.OrangTuaSiswa?.some(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!isLinked) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const tenantId = parent.tenant_id;
+      const [yearsRaw, siswa, siswaAkademikRows, raporRows, publishConfigs] = await Promise.all([
+        prisma.tahunPelajaran.findMany({
+          where: { tenant_id: tenantId },
+          include: {
+            Semester: {
+              orderBy: { created_at: 'asc' },
+            },
+          },
+          orderBy: { tahun: 'desc' },
+        }),
+        prisma.siswa.findFirst({
+          where: { id: siswaId, tenant_id: tenantId },
+          select: { kelas_id: true },
+        }),
+        prisma.siswaAkademik.findMany({
+          where: { siswa_id: siswaId, siswa: { tenant_id: tenantId } },
+          select: { tahun_pelajaran_id: true, semester_id: true, kelas_id: true },
+        }),
+        prisma.raporSiswa.findMany({
+          where: { siswa_id: siswaId, tenant_id: tenantId },
+          select: { tahun_pelajaran_id: true, semester_id: true, kelas_id: true },
+        }),
+        prisma.config.findMany({
+          where: {
+            tenant_id: tenantId,
+            key: { startsWith: 'RAPOR_PARENT_PUBLISH_' },
+          },
+          select: { key: true, value: true },
+        }),
+      ]);
+
+      const saKelasMap = new Map<string, string>();
+      siswaAkademikRows.forEach((sa) => {
+        if (sa.kelas_id) {
+          saKelasMap.set(`${sa.tahun_pelajaran_id}_${sa.semester_id}`, sa.kelas_id);
+        }
+      });
+
+      const raporKelasMap = new Map<string, string>();
+      raporRows.forEach((r) => {
+        if (r.kelas_id) {
+          raporKelasMap.set(`${r.tahun_pelajaran_id}_${r.semester_id}`, r.kelas_id);
+        }
+      });
+
+      const configMap = new Map<string, string>();
+      publishConfigs.forEach((c) => {
+        configMap.set(c.key, c.value);
+      });
+
+      let activeTpId: string | null = null;
+      let activeSemId: string | null = null;
+
+      const years = yearsRaw.map((tp) => {
+        if (tp.is_active && !activeTpId) {
+          activeTpId = tp.id;
+        }
+        const semesters = (tp.Semester || []).map((sem) => {
+          if (tp.is_active && sem.is_active && !activeSemId) {
+            activeSemId = sem.id;
+          }
+          const periodKey = `${tp.id}_${sem.id}`;
+          const kelasId = saKelasMap.get(periodKey) || raporKelasMap.get(periodKey) || siswa?.kelas_id || null;
+          let publishStatus: 'PUBLISHED' | 'HELD' | 'UNPUBLISHED' = 'UNPUBLISHED';
+          let publishedAt: string | null = null;
+
+          if (kelasId) {
+            const cfgKey = RaporService.getParentPublishKey(kelasId, tp.id, sem.id);
+            const parsed = RaporService.parseParentPublishConfig(configMap.get(cfgKey));
+            if (parsed.is_published) {
+              publishStatus = parsed.held_student_ids.includes(siswaId) ? 'HELD' : 'PUBLISHED';
+              publishedAt = parsed.published_at;
+            }
+          }
+
+          return {
+            id: sem.id,
+            nama_semester: sem.nama_semester,
+            is_active: sem.is_active,
+            kelas_id: kelasId,
+            publish_status: publishStatus,
+            published_at: publishedAt,
+          };
+        });
+
+        return {
+          id: tp.id,
+          tahun: tp.tahun,
+          is_active: tp.is_active,
+          semesters,
+        };
+      });
+
+      if (!activeTpId && years.length > 0) {
+        activeTpId = years[0].id;
+      }
+      if (!activeSemId && activeTpId) {
+        const targetTp = years.find((y) => y.id === activeTpId);
+        activeSemId = targetTp?.semesters.find((s) => s.is_active)?.id || targetTp?.semesters[0]?.id || null;
+      }
+
+      return reply.send({
+        success: true,
+        data: {
+          active_tahun_pelajaran_id: activeTpId,
+          active_semester_id: activeSemId,
+          years,
+        },
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
   // GET /siswa/:id/rapor
   async getRapor(request: any, reply: any) {
     try {
@@ -537,15 +666,80 @@ export class ParentAppController {
         return reply.status(403).send({ success: false, message: 'Access denied for this student' });
       }
 
-      const result = await RaporService.getRaporDetail(parent.tenant_id, {
-        siswa_id: siswaId,
-        tahun_pelajaran_id,
-        semester_id,
+      const gate = await RaporService.resolveStudentParentPublishStatus(parent.tenant_id, {
+        siswa_id: String(siswaId),
+        tahun_pelajaran_id: String(tahun_pelajaran_id),
+        semester_id: String(semester_id),
       });
+
+      if (gate.status === 'UNPUBLISHED') {
+        return reply.send({
+          success: true,
+          data: {
+            published: false,
+            status: 'UNPUBLISHED',
+            message:
+              'e-Rapor untuk periode ini belum dipublikasikan oleh Wali Kelas. Nilai akan tampil otomatis setelah proses verifikasi sekolah selesai.',
+            published_at: null,
+          },
+        });
+      }
+
+      if (gate.status === 'HELD') {
+        return reply.send({
+          success: true,
+          data: {
+            published: false,
+            status: 'HELD',
+            message:
+              gate.hold_reason ||
+              'Hasil belajar anak Anda memerlukan konsultasi langsung terlebih dahulu. Mohon hubungi atau temui Wali Kelas.',
+            published_at: gate.config.published_at,
+          },
+        });
+      }
+
+      const [result, sekolah, tenantInfo] = await Promise.all([
+        RaporService.getRaporDetail(parent.tenant_id, {
+          siswa_id: String(siswaId),
+          tahun_pelajaran_id: String(tahun_pelajaran_id),
+          semester_id: String(semester_id),
+        }),
+        prisma.sekolah.findFirst({
+          where: { tenant_id: parent.tenant_id },
+        }),
+        prisma.tenant.findUnique({
+          where: { id: parent.tenant_id },
+          select: {
+            id: true,
+            name: true,
+            subdomain: true,
+            custom_domain: true,
+            logo_url: true,
+          },
+        }),
+      ]);
+
+      const enrichedAkademik = Array.isArray((result as any)?.nilai_akademik)
+        ? (result as any).nilai_akademik.map((m: any) => ({
+            ...m,
+            has_nilai: Array.isArray(m.nilai_components) && m.nilai_components.length > 0,
+          }))
+        : [];
 
       return reply.send({
         success: true,
-        data: result,
+        data: {
+          ...result,
+          nilai_akademik: enrichedAkademik,
+          published: true,
+          status: 'PUBLISHED',
+          published_at: gate.config.published_at,
+          published_by_name: gate.config.published_by_name,
+          allow_pdf_download: gate.config.allow_pdf_download,
+          sekolah,
+          tenant_info: tenantInfo,
+        },
       });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });
