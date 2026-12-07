@@ -58,6 +58,24 @@ const STATUS_BADGE: Record<string, string> = {
   A: 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold',
 };
 
+const NON_KBM_ACTIVITY_OPTIONS = [
+  { value: 'NON_KBM', label: 'Semua Non-KBM' },
+  { value: 'KETARUNAAN', label: 'Ketarunaan' },
+  { value: 'UPACARA', label: 'Upacara' },
+  { value: 'DUHA', label: 'Dhuha' },
+  { value: 'APEL_SORE', label: 'Apel Sore' },
+] as const;
+
+const ACTIVITY_LABEL_MAP: Record<string, string> = {
+  ALL: 'Semua Sesi',
+  KBM: 'KBM',
+  NON_KBM: 'Non-KBM',
+  KETARUNAAN: 'Ketarunaan',
+  UPACARA: 'Upacara',
+  DUHA: 'Dhuha',
+  APEL_SORE: 'Apel Sore',
+};
+
 export interface UniversalRekapKolektifViewProps {
   // Universal Scoping Props (Role-Ready)
   jurusanId?: string;
@@ -79,12 +97,18 @@ export interface UniversalRekapKolektifViewProps {
   semesterId?: string;
   initialBulan?: string;
 
+  // Activity Filter Scope (ALL | NON_KBM | KBM)
+  jenisKegiatanScope?: 'ALL' | 'NON_KBM' | 'KBM';
+  initialJenisKegiatan?: string;
+  hideActivityFilter?: boolean;
+
   // Display & Mode Options
   isModal?: boolean;
   hideLayout?: boolean;
   hideHeaderStats?: boolean;
   hideScopeBanner?: boolean;
   readOnly?: boolean;
+  extraActions?: React.ReactNode;
 
   // Callbacks
   onClose?: () => void;
@@ -101,11 +125,15 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   tahunPelajaranId: propTahunPelajaranId,
   semesterId: propSemesterId,
   initialBulan,
+  jenisKegiatanScope = 'ALL',
+  initialJenisKegiatan,
+  hideActivityFilter = false,
   isModal = false,
   hideLayout = false,
   hideHeaderStats = false,
   hideScopeBanner = false,
   readOnly = false,
+  extraActions,
   onClose,
   onStudentTrackingClick,
 }) => {
@@ -129,6 +157,11 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   const effectiveKelasNama = propKelasNama || walikelasKelas?.nama_kelas || '';
 
   const isMobile = useIsMobile(768);
+  const [selectedJenisKegiatan, setSelectedJenisKegiatan] = useState<string>(
+    () =>
+      initialJenisKegiatan ||
+      (jenisKegiatanScope === 'NON_KBM' ? 'NON_KBM' : jenisKegiatanScope === 'KBM' ? 'KBM' : 'ALL')
+  );
   const [viewMode, setViewMode] = useState<ViewMode>('MATRIX');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(25);
@@ -161,12 +194,33 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     suggestedStage,
     handleJumpCohortStage,
     handleTpChange: handleTahunPelajaranChange,
+    setKelasId,
+    setTahunPelajaranId,
+    setSemesterId,
     selectedKelasLabel,
     selectedSemesterNama,
     activeTpYear,
     kelasOptions,
     tpOptions: tahunOptions,
   } = academicFilter;
+
+  useEffect(() => {
+    if (propKelasId && propKelasId !== kelasId) {
+      setKelasId(propKelasId);
+    }
+  }, [propKelasId, setKelasId]);
+
+  useEffect(() => {
+    if (propTahunPelajaranId && propTahunPelajaranId !== tahunPelajaranId) {
+      setTahunPelajaranId(propTahunPelajaranId);
+    }
+  }, [propTahunPelajaranId, setTahunPelajaranId]);
+
+  useEffect(() => {
+    if (propSemesterId && propSemesterId !== semesterId) {
+      setSemesterId(propSemesterId);
+    }
+  }, [propSemesterId, setSemesterId]);
 
   // Query Profil Sekolah & Kop Surat untuk Cetak PDF
   const kopQuery = useQuery({
@@ -190,14 +244,17 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   const tenantInfo = kopQuery.data?.tenantInfo || null;
   const strukturList = kopQuery.data?.strukturList || [];
 
+  const jenisKegiatanParam = selectedJenisKegiatan !== 'ALL' ? selectedJenisKegiatan : undefined;
+
   // Fetch Hasil Rekapitulasi Bulanan (Mode Matriks Per Hari)
   const monthlyRekapQuery = useQuery({
-    queryKey: ['rekap-bulanan-kelas-data', kelasId, bulan, tahunPelajaranId],
+    queryKey: ['rekap-bulanan-kelas-data', kelasId, bulan, tahunPelajaranId, selectedJenisKegiatan],
     queryFn: async () => {
       if (!kelasId) return { rows: [], waliKelasName: '', waliKelasNip: '' };
       const res = await getRekapBulananKelas(kelasId, {
         bulan,
         tahun_pelajaran_id: tahunPelajaranId || undefined,
+        jenis_kegiatan: jenisKegiatanParam,
       });
       return {
         rows: Array.isArray(res?.data) ? (res.data as RekapBulananKelasRow[]) : [],
@@ -212,12 +269,13 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
   // Fetch Hasil Rekapitulasi Akumulasi 1 Semester Penuh (Mode Akumulasi / Summary)
   const effectiveSemesterId = semesterId || propSemesterId || undefined;
   const semesterRekapQuery = useQuery({
-    queryKey: ['rekap-semester-kelas-data', kelasId, effectiveSemesterId || 'ACTIVE', tahunPelajaranId],
+    queryKey: ['rekap-semester-kelas-data', kelasId, effectiveSemesterId || 'ACTIVE', tahunPelajaranId, selectedJenisKegiatan],
     queryFn: async () => {
       if (!kelasId) return { rows: [], waliKelasName: '', waliKelasNip: '', namaSemester: '' };
       const res = await getRekapSemesterKelas(kelasId, {
         semester_id: effectiveSemesterId,
         tahun_pelajaran_id: tahunPelajaranId || undefined,
+        jenis_kegiatan: jenisKegiatanParam,
       });
       return {
         rows: Array.isArray(res?.data) ? (res.data as RekapBulananKelasRow[]) : [],
@@ -266,10 +324,10 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     return filteredRows.slice(start, start + limit);
   }, [filteredRows, page, limit]);
 
-  // Reset page ke 1 saat kelas, bulan, semester, tampilan, atau pencarian berubah
+  // Reset page ke 1 saat kelas, bulan, semester, tampilan, jenis kegiatan, atau pencarian berubah
   useEffect(() => {
     setPage(1);
-  }, [kelasId, bulan, semesterId, viewMode, searchQuery]);
+  }, [kelasId, bulan, semesterId, viewMode, selectedJenisKegiatan, searchQuery]);
 
   // Statistik Ringkas Kehadiran Kelas Terpilih
   const stats = useMemo(() => {
@@ -304,13 +362,21 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     try {
       const namaKelas = selectedKelasLabel;
       const periodeTitle = viewMode === 'SUMMARY' ? `Akumulasi 1 Semester (${namaSemester})` : bulan;
-      const title = `Hasil Rekapitulasi Presensi - ${namaKelas} (${periodeTitle})${searchQuery ? ` - Filter '${searchQuery}'` : ''}`;
+      const activitySuffix =
+        selectedJenisKegiatan !== 'ALL'
+          ? ` [${ACTIVITY_LABEL_MAP[selectedJenisKegiatan] || selectedJenisKegiatan}]`
+          : '';
+      const title = `Hasil Rekapitulasi Presensi${activitySuffix} - ${namaKelas} (${periodeTitle})${searchQuery ? ` - Filter '${searchQuery}'` : ''}`;
       const cleanKelas = namaKelas.replace(/[^a-zA-Z0-9]/g, '_');
       const cleanSem = namaSemester.replace(/[^a-zA-Z0-9]/g, '_');
+      const cleanActivity =
+        selectedJenisKegiatan !== 'ALL'
+          ? `_${(ACTIVITY_LABEL_MAP[selectedJenisKegiatan] || selectedJenisKegiatan).replace(/[^a-zA-Z0-9]/g, '_')}`
+          : '';
       const filename =
         viewMode === 'SUMMARY'
-          ? `Rekap_Semester_${cleanKelas}_${cleanSem}`
-          : `Rekap_Kolektif_${cleanKelas}_${bulan}`;
+          ? `Rekap_Semester${cleanActivity}_${cleanKelas}_${cleanSem}`
+          : `Rekap_Kolektif${cleanActivity}_${cleanKelas}_${bulan}`;
       const excelCols = [
         { header: 'No', accessor: (_: unknown, i?: number) => (i ?? 0) + 1, width: 6 },
         { header: 'Nama Siswa', accessor: (r: RekapBulananKelasRow) => r.nama_siswa, width: 28 },
@@ -327,7 +393,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     } catch {
       toast.error('Gagal mengekspor data ke Excel');
     }
-  }, [filteredRows, rows, selectedKelasLabel, viewMode, namaSemester, bulan, searchQuery]);
+  }, [filteredRows, rows, selectedKelasLabel, viewMode, namaSemester, bulan, searchQuery, selectedJenisKegiatan]);
 
   // Selected Tahun Label untuk Header Dokumen
   const selectedTahunLabel = useMemo(() => {
@@ -436,6 +502,39 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
             />
           </div>
         )
+      )}
+
+      {((jenisKegiatanScope === 'NON_KBM' && !hideActivityFilter) || extraActions) && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs">
+          {jenisKegiatanScope === 'NON_KBM' && !hideActivityFilter ? (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                Jenis Kegiatan:
+              </span>
+              {NON_KBM_ACTIVITY_OPTIONS.map((opt) => {
+                const isActive = selectedJenisKegiatan === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setSelectedJenisKegiatan(opt.value)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                      isActive
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div />
+          )}
+          {extraActions && <div className="flex items-center gap-2 shrink-0">{extraActions}</div>}
+        </div>
       )}
 
       {/* Toolbar Filter Terstandar (Engine Terpusat AcademicFilterToolbar) */}
@@ -1018,5 +1117,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     </AcademicPageLayout>
   );
 });
+
+RekapKolektifView.displayName = 'RekapKolektifView';
 
 export default RekapKolektifView;

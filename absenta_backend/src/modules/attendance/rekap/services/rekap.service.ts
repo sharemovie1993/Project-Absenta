@@ -51,12 +51,12 @@ export class RekapService {
     return kelasRekapService.getRekapHarianKelas(kelasId, tanggal, tenantId, tahunPelajaranId);
   }
 
-  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, _scope?: DataScope) {
-    return kelasRekapService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId);
+  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, _scope?: DataScope, jenisKegiatan?: string) {
+    return kelasRekapService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId, _scope, jenisKegiatan);
   }
 
-  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, _scope?: DataScope) {
-    return kelasRekapService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId);
+  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, _scope?: DataScope, jenisKegiatan?: string) {
+    return kelasRekapService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId, _scope, jenisKegiatan);
   }
 
   async getRekapBulananSekolah(tenantId: string, bulan: string, jurusanId?: string) {

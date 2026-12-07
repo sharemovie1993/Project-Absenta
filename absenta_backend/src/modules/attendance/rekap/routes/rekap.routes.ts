@@ -361,6 +361,10 @@ export async function rekapRoutes(fastify: any) {
             description: 'Month in YYYY-MM format',
           },
           tahun_pelajaran_id: { type: 'string', description: 'Optional Tahun Pelajaran filter' },
+          jenis_kegiatan: {
+            type: 'string',
+            description: 'Optional activity filter: ALL | KBM | NON_KBM | KETARUNAAN | UPACARA | DUHA | APEL_SORE',
+          },
         },
         required: ['bulan'],
       },
@@ -419,6 +423,10 @@ export async function rekapRoutes(fastify: any) {
         properties: {
           semester_id: { type: 'string', description: 'Optional Semester ID filter' },
           tahun_pelajaran_id: { type: 'string', description: 'Optional Tahun Pelajaran filter' },
+          jenis_kegiatan: {
+            type: 'string',
+            description: 'Optional activity filter: ALL | KBM | NON_KBM | KETARUNAAN | UPACARA | DUHA | APEL_SORE',
+          },
         },
       },
       response: {

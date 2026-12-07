@@ -198,6 +198,73 @@ export class KelasRekapCalculator {
     return null;
   }
 
+  private buildJenisKegiatanFilter(jenisKegiatan?: string): {
+    sesiFilter: Record<string, any> | null;
+    sessionOnly: boolean;
+  } {
+    const raw = String(jenisKegiatan || '').trim().toUpperCase();
+    if (!raw || raw === 'ALL') {
+      return { sesiFilter: null, sessionOnly: false };
+    }
+    if (raw === 'NON_KBM') {
+      return { sessionOnly: true, sesiFilter: { jenis_kegiatan: { not: 'KBM' } } };
+    }
+    if (raw === 'KBM') {
+      return { sessionOnly: true, sesiFilter: { jenis_kegiatan: 'KBM' } };
+    }
+    if (raw === 'KETARUNAAN') {
+      return {
+        sessionOnly: true,
+        sesiFilter: {
+          OR: [
+            { jenis_kegiatan: { contains: 'KETARUNAAN', mode: 'insensitive' } },
+            { JadwalKegiatan: { nama: { contains: 'KETARUNAAN', mode: 'insensitive' } } },
+          ],
+        },
+      };
+    }
+    if (raw === 'UPACARA') {
+      return {
+        sessionOnly: true,
+        sesiFilter: {
+          OR: [
+            { jenis_kegiatan: { contains: 'UPACARA', mode: 'insensitive' } },
+            { JadwalKegiatan: { nama: { contains: 'UPACARA', mode: 'insensitive' } } },
+          ],
+        },
+      };
+    }
+    if (raw === 'DUHA' || raw === 'DHUHA') {
+      return {
+        sessionOnly: true,
+        sesiFilter: {
+          OR: [
+            { jenis_kegiatan: { contains: 'DUHA', mode: 'insensitive' } },
+            { jenis_kegiatan: { contains: 'DHUHA', mode: 'insensitive' } },
+            { JadwalKegiatan: { nama: { contains: 'DUHA', mode: 'insensitive' } } },
+          ],
+        },
+      };
+    }
+    if (raw === 'APEL_SORE') {
+      return {
+        sessionOnly: true,
+        sesiFilter: {
+          OR: [
+            { jenis_kegiatan: { contains: 'APEL_SORE', mode: 'insensitive' } },
+            { jenis_kegiatan: { contains: 'APEL SORE', mode: 'insensitive' } },
+            { jenis_kegiatan: { contains: 'APEL PULANG', mode: 'insensitive' } },
+            { JadwalKegiatan: { nama: { contains: 'PULANG', mode: 'insensitive' } } },
+          ],
+        },
+      };
+    }
+    return {
+      sessionOnly: true,
+      sesiFilter: { jenis_kegiatan: { contains: raw, mode: 'insensitive' } },
+    };
+  }
+
   private async aggregateHybridClassStats(params: {
     kelasId: string;
     tenantId: string;
@@ -208,6 +275,7 @@ export class KelasRekapCalculator {
     tahunPelajaranId?: string;
     sesiWhere: any;
     includeDailyMap?: boolean;
+    sessionOnly?: boolean;
   }) {
     const {
       kelasId,
@@ -219,6 +287,7 @@ export class KelasRekapCalculator {
       tahunPelajaranId,
       sesiWhere,
       includeDailyMap = true,
+      sessionOnly = false,
     } = params;
 
     const studentIds = students.map((s) => s.id);
@@ -255,13 +324,13 @@ export class KelasRekapCalculator {
     if (tahunPelajaranId) whereGerbang.tahun_pelajaran_id_snapshot = tahunPelajaranId;
 
     const [absenGerbang, absenSiswa, absenPkl] = await Promise.all([
-      isGerbangEnabled
+      !sessionOnly && isGerbangEnabled
         ? prisma.absenGerbangSiswa.findMany({
             where: whereGerbang,
             select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true },
           })
         : Promise.resolve([]),
-      tenant?.absensi_mode !== AbsensiMode.SIMPLE
+      sessionOnly || tenant?.absensi_mode !== AbsensiMode.SIMPLE
         ? prisma.absenSiswa.findMany({
             where: {
               tenant_id: tenantId,
@@ -277,18 +346,20 @@ export class KelasRekapCalculator {
             },
           })
         : Promise.resolve([]),
-      prisma.absensiPkl.findMany({
-        where: {
-          tenant_id: tenantId,
-          SiswaPkl: { siswa_id: { in: studentIds } },
-          tanggal: { gte: startDate, lte: endDate },
-        },
-        select: {
-          status: true,
-          tanggal: true,
-          SiswaPkl: { select: { siswa_id: true } },
-        },
-      }),
+      !sessionOnly
+        ? prisma.absensiPkl.findMany({
+            where: {
+              tenant_id: tenantId,
+              SiswaPkl: { siswa_id: { in: studentIds } },
+              tanggal: { gte: startDate, lte: endDate },
+            },
+            select: {
+              status: true,
+              tanggal: true,
+              SiswaPkl: { select: { siswa_id: true } },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const dailyRecords = new Map<
@@ -448,10 +519,17 @@ export class KelasRekapCalculator {
     };
   }
 
-  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, scope?: DataScope): Promise<RekapKelasBulananData> {
+  async getRekapBulananKelas(
+    kelasId: string,
+    bulan: string,
+    tenantId: string,
+    tahunPelajaranId?: string,
+    scope?: DataScope,
+    jenisKegiatan?: string
+  ): Promise<RekapKelasBulananData> {
     this.assertKelasScopeAccess(kelasId, scope);
 
-    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_BULANAN(tenantId, kelasId, bulan, tahunPelajaranId);
+    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_BULANAN(tenantId, kelasId, bulan, tahunPelajaranId, jenisKegiatan);
     const cached = await cacheService.get<RekapKelasBulananData>(cacheKey);
     if (cached) return cached;
 
@@ -486,7 +564,11 @@ export class KelasRekapCalculator {
       return emptyResult;
     }
 
-    const sesiWhere: any = { tanggal: { gte: startOfMonth, lte: endOfMonth } };
+    const { sesiFilter, sessionOnly } = this.buildJenisKegiatanFilter(jenisKegiatan);
+    const sesiWhere: any = {
+      tanggal: { gte: startOfMonth, lte: endOfMonth },
+      ...(sesiFilter || {}),
+    };
     if (tahunPelajaranId) sesiWhere.tahun_pelajaran_id = tahunPelajaranId;
 
     const aggregated = await this.aggregateHybridClassStats({
@@ -499,6 +581,7 @@ export class KelasRekapCalculator {
       tahunPelajaranId,
       sesiWhere,
       includeDailyMap: true,
+      sessionOnly,
     });
 
     const result: RekapKelasBulananData = {
@@ -516,7 +599,8 @@ export class KelasRekapCalculator {
     tenantId: string,
     semesterId?: string,
     tahunPelajaranId?: string,
-    scope?: DataScope
+    scope?: DataScope,
+    jenisKegiatan?: string
   ) {
     this.assertKelasScopeAccess(kelasId, scope);
 
@@ -547,7 +631,7 @@ export class KelasRekapCalculator {
         ? await prisma.tahunPelajaran.findFirst({ where: { id: effectiveTpId, tenant_id: tenantId } })
         : null);
 
-    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_SEMESTER(tenantId, kelasId, semObj?.id, effectiveTpId);
+    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_KELAS_SEMESTER(tenantId, kelasId, semObj?.id, effectiveTpId, jenisKegiatan);
     const cached = await cacheService.get<any>(cacheKey);
     if (cached) return cached;
 
@@ -589,9 +673,11 @@ export class KelasRekapCalculator {
       return emptyResult;
     }
 
+    const { sesiFilter, sessionOnly } = this.buildJenisKegiatanFilter(jenisKegiatan);
     const sesiWhere: any = {
       ...(semObj?.id ? { semester_id: semObj.id } : { tanggal: { gte: startOfSemester, lte: endOfSemester } }),
       ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+      ...(sesiFilter || {}),
     };
 
     const aggregated = await this.aggregateHybridClassStats({
@@ -604,6 +690,7 @@ export class KelasRekapCalculator {
       tahunPelajaranId: effectiveTpId,
       sesiWhere,
       includeDailyMap: false,
+      sessionOnly,
     });
 
     const result = {

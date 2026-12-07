@@ -734,6 +734,9 @@ export const KetarunaanDashboard: React.FC<KetarunaanDashboardProps> = React.mem
                         sesiId={sesiId}
                         tahunPelajaranId={selectedTpId}
                         semesterId={selectedSemId}
+                        kelasId={academicFilter.values.kelasId}
+                        kelasNama={academicFilter.selectedKelasLabel}
+                        kelasList={academicFilter.options.kelasOptions}
                       />
                     </Suspense>
                   </div>

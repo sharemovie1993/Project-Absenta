@@ -1,4 +1,5 @@
 import { rekapImplService } from './rekap-impl.service';
+import { DataScope } from '../../../../types/fastify';
 
 export class KelasRekapService {
   private static instance: KelasRekapService;
@@ -14,12 +15,12 @@ export class KelasRekapService {
     return rekapImplService.getRekapHarianKelas(kelasId, tanggal, tenantId, tahunPelajaranId);
   }
 
-  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string) {
-    return rekapImplService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId);
+  async getRekapBulananKelas(kelasId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, scope?: DataScope, jenisKegiatan?: string) {
+    return rekapImplService.getRekapBulananKelas(kelasId, bulan, tenantId, tahunPelajaranId, scope, jenisKegiatan);
   }
 
-  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string) {
-    return rekapImplService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId);
+  async getRekapSemesterKelas(kelasId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, scope?: DataScope, jenisKegiatan?: string) {
+    return rekapImplService.getRekapSemesterKelas(kelasId, tenantId, semesterId, tahunPelajaranId, scope, jenisKegiatan);
   }
 
   async getRekapBulananSekolah(tenantId: string, bulan: string, jurusanId?: string) {

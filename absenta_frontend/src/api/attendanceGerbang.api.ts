@@ -303,7 +303,7 @@ export async function getRekapBulananKelasMe(
 
 export async function getRekapBulananKelas(
   kelas_id: string,
-  params: { bulan: string; tahun_pelajaran_id?: string }
+  params: { bulan: string; tahun_pelajaran_id?: string; jenis_kegiatan?: string }
 ): Promise<{ success: boolean; message: string; wali_kelas?: { nama_guru: string; nip?: string | null } | null; data: Array<{ siswa_id: string; nama_siswa: string; nis?: string | null; HADIR: number; IZIN: number; SAKIT: number; ALPA: number; TERLAMBAT: number; total_poin?: number; dailyMap?: Record<string, string> }> }> {
   return requestWithFallback<{ success: boolean; message: string; wali_kelas?: { nama_guru: string; nip?: string | null } | null; data: Array<{ siswa_id: string; nama_siswa: string; nis?: string | null; HADIR: number; IZIN: number; SAKIT: number; ALPA: number; TERLAMBAT: number; total_poin?: number; dailyMap?: Record<string, string> }> }>('get', `/attendance/rekap/kelas/${kelas_id}/bulanan`, { 
     params,
@@ -313,7 +313,7 @@ export async function getRekapBulananKelas(
 
 export async function getRekapSemesterKelas(
   kelas_id: string,
-  params?: { semester_id?: string; tahun_pelajaran_id?: string }
+  params?: { semester_id?: string; tahun_pelajaran_id?: string; jenis_kegiatan?: string }
 ): Promise<{
   success: boolean;
   semester_id?: string;

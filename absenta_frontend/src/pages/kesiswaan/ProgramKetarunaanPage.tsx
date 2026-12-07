@@ -389,6 +389,9 @@ const ProgramKetarunaanPage: React.FC<ProgramKetarunaanPageProps> = ({ hideLayou
                 sesiId={sesiId}
                 tahunPelajaranId={selectedTpId}
                 semesterId={selectedSemId}
+                kelasId={academicFilter.values.kelasId}
+                kelasNama={academicFilter.selectedKelasLabel}
+                kelasList={academicFilter.options.kelasOptions}
               />
             </Suspense>
           </div>
