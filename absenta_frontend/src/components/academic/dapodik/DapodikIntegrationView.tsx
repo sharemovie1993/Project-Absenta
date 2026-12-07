@@ -213,22 +213,23 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
     const toastId = toast.loading('Sedang menghubungi Web Service Dapodik port 5774...');
     try {
       const res = await getDapodikStudentComparison(compareOptions, true, 'LIVE');
-      // Perbarui cache TanStack Query untuk mode LIVE & STAGING (karena tarikan fresh otomatis tersimpan ke Staging)
-      queryClient.setQueryData(['dapodik-student-comparison', compareOptions, 'LIVE'], res);
-      queryClient.setQueryData(['dapodik-student-comparison', compareOptions, 'STAGING'], res);
-      if (sourceMode !== 'LIVE') {
-        setSourceMode('LIVE');
-      }
       queryClient.invalidateQueries({ queryKey: ['dapodik-config'] });
 
       if (res.data.summary.totalDapodik > 0) {
+        // Perbarui cache TanStack Query untuk mode LIVE & STAGING hanya jika penarikan mengembalikan data siswa valid (> 0)
+        queryClient.setQueryData(['dapodik-student-comparison', compareOptions, 'LIVE'], res);
+        queryClient.setQueryData(['dapodik-student-comparison', compareOptions, 'STAGING'], res);
+        queryClient.invalidateQueries({ queryKey: ['dapodik-staging-meta'] });
+        if (sourceMode !== 'LIVE') {
+          setSourceMode('LIVE');
+        }
         toast.success(
           `Berhasil menarik ${res.data.summary.totalDapodik} data siswa dari Dapodik & disimpan ke Staging Platform!`,
           { id: toastId }
         );
       } else {
         toast.warning(
-          'Web Service Dapodik merespons 0 data siswa. Periksa NPSN, semester aktif, atau status data di aplikasi Dapodik.',
+          'Web Service Dapodik merespons 0 data siswa. Data Staging sebelumnya tetap dipertahankan; periksa NPSN, semester aktif, atau status data di aplikasi Dapodik.',
           { id: toastId }
         );
       }
@@ -1036,18 +1037,20 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                 </Button>
               )}
 
-              {/* Tarik Data Baru dari Dapodik Port 5774 */}
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={handleFetchFreshDapodik}
-                disabled={isFetchingFresh || isLoadingComparison}
-                className="h-7 px-2.5 text-[11px] font-semibold gap-1.5 shadow-xs"
-                title="Kueri data fresh dari komputer operator Dapodik"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isFetchingFresh ? 'animate-spin' : ''}`} />
-                {isFetchingFresh ? 'Mengambil...' : 'Tarik Data Baru'}
-              </Button>
+              {/* Tarik Data Baru dari Dapodik Port 5774 (Admin / Kurikulum Only — Walas hanya membaca data Staging) */}
+              {!isWalasMode && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleFetchFreshDapodik}
+                  disabled={isFetchingFresh || isLoadingComparison}
+                  className="h-7 px-2.5 text-[11px] font-semibold gap-1.5 shadow-xs"
+                  title="Kueri data fresh dari komputer operator Dapodik"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isFetchingFresh ? 'animate-spin' : ''}`} />
+                  {isFetchingFresh ? 'Mengambil...' : 'Tarik Data Baru'}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1060,14 +1063,16 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
                   <span className="text-amber-800 dark:text-amber-300">{cacheInfo.fallbackReason}</span>
                 </div>
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setIsConnectionModalOpen(true)}
-                className="h-6 px-2 text-[11px] shrink-0 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100/70"
-              >
-                Cek Koneksi &amp; IP
-              </Button>
+              {!isWalasMode && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsConnectionModalOpen(true)}
+                  className="h-6 px-2 text-[11px] shrink-0 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 hover:bg-amber-100/70"
+                >
+                  Cek Koneksi &amp; IP
+                </Button>
+              )}
             </div>
           )}
 

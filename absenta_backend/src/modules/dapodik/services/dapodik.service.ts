@@ -774,11 +774,7 @@ export class DapodikService {
     let effectiveSourceMode: 'LIVE' | 'STAGING' = sourceMode;
     let fallbackReason: string | undefined;
 
-    // Jika diminta forceRefresh, bersihkan in-memory cache seketika agar tidak memakai memori lama
-    if (forceRefresh) {
-      DapodikService.clearCache(tenantId);
-    }
-
+    // Saat forceRefresh=true, bypass pembacaan existingCache namun JANGAN hapus in-memory cache lama sebelum penarikan Live baru sukses (> 0 baris)
     const existingCache = !forceRefresh ? DapodikService.studentCache.get(tenantId) : undefined;
     const hasValidCache = Boolean(
       existingCache &&
@@ -812,8 +808,7 @@ export class DapodikService {
           cachedAtDate = live.fetchedAt;
           effectiveSourceMode = 'STAGING';
           isFromCache = false;
-          // Timpa snapshot di staging storage dengan data fresh yang baru ditarik
-          await DapodikService.saveStagingSnapshot(tenantId, live.rows, cleanNpsn, cleanHost);
+          // fetchLiveDapodikRows sudah menyimpan snapshot ke Staging hanya jika rows.length > 0
         } catch (err: any) {
           if (forceRefresh) {
             throw new Error(`Gagal menarik data baru dari Web Service Dapodik: ${err.message || 'Koneksi bermasalah'}`);
@@ -838,8 +833,7 @@ export class DapodikService {
           dapodikRows = live.rows;
           cachedAtDate = live.fetchedAt;
           effectiveSourceMode = 'LIVE';
-          // Otomatis update snapshot persistent di Staging agar selaras dengan data Live terbaru
-          await DapodikService.saveStagingSnapshot(tenantId, live.rows, cleanNpsn, cleanHost);
+          // fetchLiveDapodikRows sudah otomatis memperbarui snapshot Staging hanya jika rows.length > 0
         } catch (err: any) {
           // Jika user eksplisit klik "Tarik Data Baru" (forceRefresh=true), langsung tampilkan error asli (jangan menyembunyikan kegagalan di balik fallback staging)
           if (!forceRefresh) {
