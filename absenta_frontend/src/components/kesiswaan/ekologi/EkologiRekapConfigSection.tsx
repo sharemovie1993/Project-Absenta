@@ -103,6 +103,8 @@ export const EkologiRekapConfigSection: React.FC<EkologiRekapConfigSectionProps>
     queryClient.invalidateQueries({ queryKey: ['ekologi-config'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-program-config'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-my-portal'] });
+    queryClient.invalidateQueries({ queryKey: ['rapor-data'] });
   };
 
   const autoGenerateMut = useMutation({

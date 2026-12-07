@@ -93,6 +93,7 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
     queryClient.invalidateQueries({ queryKey: ['ekologi-zonas'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-inspeksi'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-rekap'] });
   };
 
   const autoGenMut = useMutation({

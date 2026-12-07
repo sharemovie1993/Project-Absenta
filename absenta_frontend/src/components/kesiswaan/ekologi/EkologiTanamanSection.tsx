@@ -53,6 +53,8 @@ export const EkologiTanamanSection: React.FC<EkologiTanamanSectionProps> = ({
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['ekologi-tanaman'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-rekap'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-my-portal'] });
   };
 
   const createMut = useMutation({

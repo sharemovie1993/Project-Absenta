@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { 
   GitBranch, 
   Leaf,
@@ -11,8 +11,11 @@ import { useAuthStore } from '@/store/authStore';
 import { useGuruMe } from '@/hooks/useGuruMe';
 import { BaganStrukturOrganisasi } from './struktur/BaganStrukturOrganisasi';
 import { JadwalPiketPintar } from './struktur/JadwalPiketPintar';
-import { BaganKaderEkologiKelas } from './struktur/BaganKaderEkologiKelas';
 import type { WalasDashboardData } from '../types';
+
+const BaganKaderEkologiKelas = React.lazy(() =>
+  import('./struktur/BaganKaderEkologiKelas').then((m) => ({ default: m.BaganKaderEkologiKelas }))
+);
 
 export interface WalasStrukturTabProps {
   kelasId?: string;
@@ -136,15 +139,17 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
             isLoadingStudents={isLoadingStudents}
           />
         ) : (
-          <BaganKaderEkologiKelas
-            kelasId={effectiveKelasId}
-            kelasNama={effectiveKelasNama}
-            waliKelasNama={waliKelasNama}
-            tahunPelajaranId={data?.academicContext?.selectedTahunPelajaranId}
-            tahunPelajaran={tahunPelajaran}
-            studentsList={studentsList}
-            isLoadingStudents={isLoadingStudents}
-          />
+          <Suspense fallback={<div className="py-10 text-center text-xs text-slate-400">Memuat bagan kader ekologi...</div>}>
+            <BaganKaderEkologiKelas
+              kelasId={effectiveKelasId}
+              kelasNama={effectiveKelasNama}
+              waliKelasNama={waliKelasNama}
+              tahunPelajaranId={data?.academicContext?.selectedTahunPelajaranId}
+              tahunPelajaran={tahunPelajaran}
+              studentsList={studentsList}
+              isLoadingStudents={isLoadingStudents}
+            />
+          </Suspense>
         )}
       </div>
     </div>

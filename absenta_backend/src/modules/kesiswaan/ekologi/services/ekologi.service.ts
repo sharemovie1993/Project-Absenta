@@ -212,6 +212,62 @@ class EkologiService {
     return Array.from(map.values()).sort((a, b) => a.nama_siswa.localeCompare(b.nama_siswa));
   }
 
+  private async countStudentsForPeriod(
+    tenantId: string,
+    tahunPelajaranId: string,
+    semesterId: string,
+    kelasWhere: Record<string, any>
+  ): Promise<number> {
+    const EXIT_STATUSES = ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'];
+    const akademikCount = await prisma.siswaAkademik.count({
+      where: {
+        tahun_pelajaran_id: tahunPelajaranId,
+        semester_id: semesterId,
+        status: { not: 'PINDAH' },
+        ...kelasWhere,
+        siswa: { tenant_id: tenantId, status: { notIn: EXIT_STATUSES } },
+      },
+    });
+    if (akademikCount > 0) return akademikCount;
+
+    return prisma.siswa.count({
+      where: { tenant_id: tenantId, status: 'AKTIF', ...kelasWhere },
+    });
+  }
+
+  private async resolveSiswaKelasForPeriod(
+    tenantId: string,
+    siswaId: string,
+    tahunPelajaranId: string,
+    semesterId?: string
+  ): Promise<string | null> {
+    const sa = await prisma.siswaAkademik.findFirst({
+      where: {
+        siswa_id: siswaId,
+        tahun_pelajaran_id: tahunPelajaranId,
+        ...(semesterId ? { semester_id: semesterId } : {}),
+        siswa: { tenant_id: tenantId },
+      },
+      select: { kelas_id: true },
+    });
+    if (sa?.kelas_id) return sa.kelas_id;
+
+    const siswa = await prisma.siswa.findFirst({
+      where: { id: siswaId, tenant_id: tenantId },
+      select: { kelas_id: true },
+    });
+    return siswa?.kelas_id || null;
+  }
+
+  private async safeInvalidateEkologiCache(
+    tenantId: string,
+    options?: { kelasId?: string; includeRapor?: boolean }
+  ) {
+    try {
+      await cacheInvalidationService.invalidateEkologiCache(tenantId, options);
+    } catch {}
+  }
+
   // ── 1. CONFIG ────────────────────────────────────────────────────────────────
   async getConfig(tenantId: string, tpId?: string, semId?: string) {
     const period = await this.resolveActivePeriod(tenantId, tpId, semId);
@@ -271,18 +327,19 @@ class EkologiService {
       koordinator_guru_id: payload.koordinator_guru_id ?? null,
     };
 
-    if (existing) {
-      return prisma.ekologiConfig.update({ where: { id: existing.id }, data });
-    }
+    const result = existing
+      ? await prisma.ekologiConfig.update({ where: { id: existing.id }, data })
+      : await prisma.ekologiConfig.create({
+          data: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: period.tahun_pelajaran_id,
+            semester_id: targetSemId,
+            ...data,
+          },
+        });
 
-    return prisma.ekologiConfig.create({
-      data: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: period.tahun_pelajaran_id,
-        semester_id: targetSemId,
-        ...data,
-      },
-    });
+    await this.safeInvalidateEkologiCache(tenantId, { includeRapor: true });
+    return result;
   }
 
   // Helper scope filter by kelas_id or jurusan_id
@@ -326,9 +383,7 @@ class EkologiService {
       zonas,
       kelasList,
     ] = await Promise.all([
-      prisma.siswa.count({
-        where: { tenant_id: tenantId, status: 'AKTIF', ...kelasFilter },
-      }),
+      this.countStudentsForPeriod(tenantId, period.tahun_pelajaran_id, period.semester_id, kelasFilter),
       prisma.ekologiKader.count({
         where: { tenant_id: tenantId, tahun_pelajaran_id: period.tahun_pelajaran_id, is_active: true, ...kelasFilter },
       }),
@@ -528,7 +583,7 @@ class EkologiService {
   }
 
   async createZona(tenantId: string, payload: any) {
-    return prisma.ekologiZona.create({
+    const created = await prisma.ekologiZona.create({
       data: {
         tenant_id: tenantId,
         nama_zona: payload.nama_zona,
@@ -540,6 +595,8 @@ class EkologiService {
       },
       include: { Kelas: { select: { id: true, nama_kelas: true, tingkat: true } } },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: payload.kelas_id || undefined });
+    return created;
   }
 
   async autoGenerateZonasFromKelas(
@@ -725,6 +782,7 @@ class EkologiService {
 
     if (toCreate.length > 0) {
       await prisma.ekologiZona.createMany({ data: toCreate });
+      await this.safeInvalidateEkologiCache(tenantId);
     }
 
     return {
@@ -738,18 +796,22 @@ class EkologiService {
   async updateZona(tenantId: string, id: string, payload: any) {
     const found = await prisma.ekologiZona.findFirst({ where: { id, tenant_id: tenantId } });
     if (!found) throw new EkologiServiceError('Zona ekologi tidak ditemukan.', 'ZONA_NOT_FOUND', 404);
-    return prisma.ekologiZona.update({ where: { id }, data: payload });
+    const updated = await prisma.ekologiZona.update({ where: { id }, data: payload });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
+    return updated;
   }
 
   async deleteZona(tenantId: string, id: string) {
     const found = await prisma.ekologiZona.findFirst({ where: { id, tenant_id: tenantId } });
     if (!found) throw new EkologiServiceError('Zona ekologi tidak ditemukan.', 'ZONA_NOT_FOUND', 404);
-    return prisma.ekologiZona.update({ where: { id }, data: { is_active: false } });
+    const updated = await prisma.ekologiZona.update({ where: { id }, data: { is_active: false } });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
+    return updated;
   }
 
   // ── 4. KADER ADIWIYATA ──────────────────────────────────────────────────────
-  async listKaders(tenantId: string, filters: { tahun_pelajaran_id?: string; kelas_id?: string; jurusan_id?: string }) {
-    const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id);
+  async listKaders(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) {
+    const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
     const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     const [kaders, totalSiswaAktif] = await Promise.all([
       prisma.ekologiKader.findMany({
@@ -765,9 +827,7 @@ class EkologiService {
         },
         orderBy: [{ created_at: 'desc' }],
       }),
-      prisma.siswa.count({
-        where: { tenant_id: tenantId, status: 'AKTIF', ...scope.kelasWhere },
-      }),
+      this.countStudentsForPeriod(tenantId, period.tahun_pelajaran_id, period.semester_id, scope.kelasWhere),
     ]);
 
     return {
@@ -786,7 +846,12 @@ class EkologiService {
     });
     if (!siswa) throw new EkologiServiceError('Siswa tidak ditemukan.', 'SISWA_NOT_FOUND', 404);
 
-    return prisma.ekologiKader.upsert({
+    const resolvedKelasId =
+      payload.kelas_id ||
+      (await this.resolveSiswaKelasForPeriod(tenantId, siswa.id, period.tahun_pelajaran_id, period.semester_id)) ||
+      null;
+
+    const saved = await prisma.ekologiKader.upsert({
       where: {
         unique_ekologi_kader_tp: {
           tenant_id: tenantId,
@@ -795,7 +860,7 @@ class EkologiService {
         },
       },
       update: {
-        kelas_id: payload.kelas_id || siswa.kelas_id || null,
+        kelas_id: resolvedKelasId,
         divisi: payload.divisi || 'UMUM',
         jabatan: payload.jabatan || 'ANGGOTA',
         is_active: true,
@@ -804,7 +869,7 @@ class EkologiService {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
         siswa_id: payload.siswa_id,
-        kelas_id: payload.kelas_id || siswa.kelas_id || null,
+        kelas_id: resolvedKelasId,
         divisi: payload.divisi || 'UMUM',
         jabatan: payload.jabatan || 'ANGGOTA',
         is_active: true,
@@ -814,12 +879,15 @@ class EkologiService {
         Kelas: { select: { id: true, nama_kelas: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: resolvedKelasId || undefined });
+    return saved;
   }
 
   async removeKader(tenantId: string, id: string) {
     const found = await prisma.ekologiKader.findFirst({ where: { id, tenant_id: tenantId } });
     if (!found) throw new EkologiServiceError('Kader tidak ditemukan.', 'KADER_NOT_FOUND', 404);
     await prisma.ekologiKader.delete({ where: { id } });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
     return { deleted: true };
   }
 
@@ -862,7 +930,7 @@ class EkologiService {
     const skorTotal = payload.skor_kebersihan + payload.skor_sanitasi + payload.skor_air + payload.skor_energi;
     const resolvedKelasId = payload.kelas_id ?? zona.kelas_id ?? null;
 
-    return prisma.ekologiInspeksiZona.upsert({
+    const saved = await prisma.ekologiInspeksiZona.upsert({
       where: {
         unique_ekologi_inspeksi_harian: {
           tenant_id: tenantId,
@@ -903,6 +971,8 @@ class EkologiService {
         Zona: { select: { id: true, nama_zona: true, kategori_zona: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: resolvedKelasId || undefined });
+    return saved;
   }
 
   // ── 6. BANK SAMPAH 3R ───────────────────────────────────────────────────────
@@ -929,7 +999,7 @@ class EkologiService {
   async createBankSampah(tenantId: string, userId: string, payload: any) {
     const period = await this.resolveActivePeriod(tenantId, payload.tahun_pelajaran_id, payload.semester_id);
     const poin = payload.poin_ekologi !== undefined ? payload.poin_ekologi : Math.max(1, Math.round(payload.berat_kg * 10));
-    return prisma.ekologiBankSampahLog.create({
+    const created = await prisma.ekologiBankSampahLog.create({
       data: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
@@ -950,12 +1020,15 @@ class EkologiService {
         Kelas: { select: { id: true, nama_kelas: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: payload.kelas_id || undefined });
+    return created;
   }
 
   async deleteBankSampah(tenantId: string, id: string) {
     const found = await prisma.ekologiBankSampahLog.findFirst({ where: { id, tenant_id: tenantId } });
     if (!found) throw new EkologiServiceError('Log bank sampah tidak ditemukan.', 'BANK_SAMPAH_NOT_FOUND', 404);
     await prisma.ekologiBankSampahLog.delete({ where: { id } });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
     return { deleted: true };
   }
 
@@ -992,7 +1065,7 @@ class EkologiService {
       kelasId = kelasId || s.effectiveKelasId;
     }
 
-    return prisma.ekologiTanaman.create({
+    const created = await prisma.ekologiTanaman.create({
       data: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
@@ -1012,6 +1085,8 @@ class EkologiService {
         Siswa: { select: { id: true, nama_siswa: true, nis: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: kelasId || undefined });
+    return created;
   }
 
   async updateTanaman(tenantId: string, user: any, id: string, payload: any) {
@@ -1027,7 +1102,7 @@ class EkologiService {
       }
     }
 
-    return prisma.ekologiTanaman.update({
+    const updated = await prisma.ekologiTanaman.update({
       where: { id },
       data: {
         ...(payload.nama_tanaman !== undefined ? { nama_tanaman: payload.nama_tanaman } : {}),
@@ -1042,12 +1117,15 @@ class EkologiService {
         Siswa: { select: { id: true, nama_siswa: true, nis: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
+    return updated;
   }
 
   async deleteTanaman(tenantId: string, id: string) {
     const found = await prisma.ekologiTanaman.findFirst({ where: { id, tenant_id: tenantId } });
     if (!found) throw new EkologiServiceError('Data tanaman tidak ditemukan.', 'TANAMAN_NOT_FOUND', 404);
     await prisma.ekologiTanaman.delete({ where: { id } });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId: found.kelas_id || undefined });
     return { deleted: true };
   }
 
@@ -1098,8 +1176,9 @@ class EkologiService {
       siswaId = s.id;
       kelasId = kelasId || s.effectiveKelasId || undefined;
     } else if (!kelasId) {
-      const s = await prisma.siswa.findFirst({ where: { id: siswaId, tenant_id: tenantId }, select: { kelas_id: true } });
-      kelasId = s?.kelas_id || undefined;
+      kelasId =
+        (await this.resolveSiswaKelasForPeriod(tenantId, siswaId, period.tahun_pelajaran_id, period.semester_id)) ||
+        undefined;
     }
 
     if (!siswaId || !kelasId) {
@@ -1107,7 +1186,7 @@ class EkologiService {
     }
 
     const isStaffAutoVerify = role !== 'SISWA' && role !== 'ORANG_TUA';
-    return prisma.ekologiAksiLog.create({
+    const created = await prisma.ekologiAksiLog.create({
       data: {
         tenant_id: tenantId,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
@@ -1130,6 +1209,8 @@ class EkologiService {
         Kelas: { select: { id: true, nama_kelas: true } },
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, { kelasId });
+    return created;
   }
 
   async verifyAksiBatch(tenantId: string, verifierUserId: string, payload: { ids: string[]; status: 'VERIFIED' | 'REJECTED'; catatan_verifikasi?: string | null; poin?: number }) {
@@ -1151,6 +1232,7 @@ class EkologiService {
       },
     });
 
+    await this.safeInvalidateEkologiCache(tenantId);
     return { updated_count: updated.count, status: payload.status };
   }
 
@@ -1467,6 +1549,13 @@ class EkologiService {
       }
     }
 
+    if (generated > 0) {
+      await this.safeInvalidateEkologiCache(tenantId, {
+        kelasId: params.kelas_id,
+        includeRapor: true,
+      });
+    }
+
     return { generated, skipped_locked: skippedLocked };
   }
 
@@ -1485,7 +1574,12 @@ class EkologiService {
       throw new EkologiServiceError('Rekap Ekologi semester ini sudah dikunci untuk pencetakan rapor.', 'EKOLOGI_REKAP_LOCKED', 409);
     }
 
-    return prisma.ekologiRekapSemester.upsert({
+    const resolvedKelasId =
+      payload.kelas_id ||
+      existing?.kelas_id ||
+      (await this.resolveSiswaKelasForPeriod(tenantId, payload.siswa_id, period.tahun_pelajaran_id, period.semester_id));
+
+    const saved = await prisma.ekologiRekapSemester.upsert({
       where: {
         unique_ekologi_rekap_semester: {
           tenant_id: tenantId,
@@ -1501,13 +1595,18 @@ class EkologiService {
       create: {
         tenant_id: tenantId,
         siswa_id: payload.siswa_id,
-        kelas_id: payload.kelas_id || null,
+        kelas_id: resolvedKelasId || null,
         tahun_pelajaran_id: period.tahun_pelajaran_id,
         semester_id: period.semester_id,
         predikat: payload.predikat || 'B',
         deskripsi_rapor: payload.deskripsi_rapor || '',
       },
     });
+    await this.safeInvalidateEkologiCache(tenantId, {
+      kelasId: resolvedKelasId || undefined,
+      includeRapor: true,
+    });
+    return saved;
   }
 
   async toggleLockRekap(
@@ -1551,25 +1650,44 @@ class EkologiService {
       },
     });
 
+    await this.safeInvalidateEkologiCache(tenantId, {
+      kelasId: params.kelas_id,
+      includeRapor: true,
+    });
+
     return { updated: res.count, is_locked: params.is_locked };
   }
 
   // ── 11. PORTFOLIO & EDS ADIWIYATA ───────────────────────────────────────────
   async getPortfolioReport(tenantId: string, filters: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; jurusan_id?: string }) {
+    const period = await this.resolveActivePeriod(tenantId, filters.tahun_pelajaran_id, filters.semester_id);
     const scope = await this.resolveKelasScopeFilter(tenantId, filters.kelas_id, filters.jurusan_id);
     const [config, overview, kadersData, tpRow, semRow, verifiedSamples] = await Promise.all([
-      this.getConfig(tenantId, filters.tahun_pelajaran_id, filters.semester_id),
-      this.getOverview(tenantId, filters),
-      this.listKaders(tenantId, { tahun_pelajaran_id: filters.tahun_pelajaran_id, kelas_id: filters.kelas_id, jurusan_id: filters.jurusan_id }),
-      filters.tahun_pelajaran_id
-        ? prisma.tahunPelajaran.findFirst({ where: { id: filters.tahun_pelajaran_id, tenant_id: tenantId }, select: { tahun: true } })
-        : prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { tahun: true } }),
-      filters.semester_id
-        ? prisma.semester.findFirst({ where: { id: filters.semester_id, tenant_id: tenantId }, select: { nama_semester: true } })
-        : prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { nama_semester: true } }),
+      this.getConfig(tenantId, period.tahun_pelajaran_id, period.semester_id),
+      this.getOverview(tenantId, {
+        ...filters,
+        tahun_pelajaran_id: period.tahun_pelajaran_id,
+        semester_id: period.semester_id,
+      }),
+      this.listKaders(tenantId, {
+        tahun_pelajaran_id: period.tahun_pelajaran_id,
+        semester_id: period.semester_id,
+        kelas_id: filters.kelas_id,
+        jurusan_id: filters.jurusan_id,
+      }),
+      prisma.tahunPelajaran.findFirst({
+        where: { id: period.tahun_pelajaran_id, tenant_id: tenantId },
+        select: { tahun: true },
+      }),
+      prisma.semester.findFirst({
+        where: { id: period.semester_id, tenant_id: tenantId },
+        select: { nama_semester: true },
+      }),
       prisma.ekologiAksiLog.findMany({
         where: {
           tenant_id: tenantId,
+          tahun_pelajaran_id: period.tahun_pelajaran_id,
+          semester_id: period.semester_id,
           status: 'VERIFIED',
           ...scope.kelasWhere,
         },
@@ -1798,6 +1916,7 @@ class EkologiService {
 
     try {
       await cacheInvalidationService.invalidateStrukturTree(tenantId, [guru.user_id]);
+      await cacheInvalidationService.invalidateEkologiCache(tenantId);
     } catch {}
 
     return {
@@ -1823,6 +1942,7 @@ class EkologiService {
       if (existing.user_id) {
         await cacheInvalidationService.invalidateStrukturTree(tenantId, [existing.user_id]);
       }
+      await cacheInvalidationService.invalidateEkologiCache(tenantId);
     } catch {}
 
     return { deleted: true, message: 'Anggota dikeluarkan dari Tim Kepanitiaan Ekologi.' };

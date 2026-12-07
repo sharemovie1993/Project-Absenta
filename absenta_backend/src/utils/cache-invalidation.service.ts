@@ -212,6 +212,22 @@ export class CacheInvalidationService {
   }
 
   /**
+   * 🌿 Invalidate cache modul Ekologi & Adiwiyata (+ opsional Rapor Kokurikuler)
+   */
+  async invalidateEkologiCache(
+    tenantId: string,
+    options?: { kelasId?: string; includeRapor?: boolean }
+  ) {
+    await cacheService.deletePattern(`kesiswaan:ekologi:${tenantId}:*`);
+    await cacheService.deletePattern(`kesiswaan:${tenantId}:*`);
+    if (options?.includeRapor) {
+      await this.invalidateRaporCache(tenantId, options.kelasId);
+    } else {
+      await this.invalidateDashboardCache(tenantId);
+    }
+  }
+
+  /**
    * 🏆 Invalidate cache prestasi & penghargaan siswa
    */
   async invalidatePrestasiCache(tenantId: string, siswaId?: string) {

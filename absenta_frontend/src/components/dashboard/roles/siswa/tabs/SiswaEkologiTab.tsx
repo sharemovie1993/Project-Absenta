@@ -58,6 +58,8 @@ export const SiswaEkologiTab: React.FC = () => {
       setFotoSebelumUrl('');
       setFotoSesudahUrl('');
       queryClient.invalidateQueries({ queryKey: ['ekologi-my-portal'] });
+      queryClient.invalidateQueries({ queryKey: ['ekologi-aksi'] });
+      queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || 'Gagal mengirim laporan aksi ekologi.');

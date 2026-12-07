@@ -70,6 +70,8 @@ export const EkologiBankSampahSection: React.FC<EkologiBankSampahSectionProps> =
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['ekologi-bank-sampah'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-rekap'] });
+    queryClient.invalidateQueries({ queryKey: ['ekologi-my-portal'] });
   };
 
   const createMut = useMutation({

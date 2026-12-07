@@ -6894,6 +6894,7 @@ model EkologiZona {
 
   @@index([tenant_id, is_active])
   @@index([tenant_id, kelas_id])
+  @@index([tenant_id, jurusan_id, is_active], map: "idx_ekologi_zona_tenant_jurusan_active")
   @@map("ekologi_zonas")
 }
 
@@ -6916,6 +6917,7 @@ model EkologiKader {
 
   @@unique([tenant_id, tahun_pelajaran_id, siswa_id], name: "unique_ekologi_kader_tp")
   @@index([tenant_id, tahun_pelajaran_id, kelas_id])
+  @@index([tenant_id, tahun_pelajaran_id, is_active, kelas_id], map: "idx_ekologi_kader_period_active_kelas")
   @@map("ekologi_kaders")
 }
 
@@ -6943,6 +6945,7 @@ model EkologiInspeksiZona {
   @@unique([tenant_id, zona_id, tanggal], name: "unique_ekologi_inspeksi_harian")
   @@index([tenant_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, kelas_id, tanggal])
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, kelas_id, tanggal], map: "idx_ekologi_inspeksi_period_kelas_tgl")
   @@map("ekologi_inspeksi_zonas")
 }
 
@@ -6970,6 +6973,8 @@ model EkologiBankSampahLog {
   @@index([tenant_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, kelas_id, tanggal])
   @@index([tenant_id, siswa_id])
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, kelas_id, tanggal], map: "idx_ekologi_sampah_period_kelas_tgl")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, siswa_id], map: "idx_ekologi_sampah_period_siswa")
   @@map("ekologi_bank_sampah_logs")
 }
 
@@ -6996,6 +7001,8 @@ model EkologiTanaman {
 
   @@index([tenant_id, tahun_pelajaran_id])
   @@index([tenant_id, kelas_id])
+  @@index([tenant_id, tahun_pelajaran_id, kelas_id], map: "idx_ekologi_tanaman_tp_kelas")
+  @@index([tenant_id, tahun_pelajaran_id, siswa_id], map: "idx_ekologi_tanaman_tp_siswa")
   @@map("ekologi_tanamans")
 }
 
@@ -7027,6 +7034,8 @@ model EkologiAksiLog {
   @@index([tenant_id, tahun_pelajaran_id, semester_id, status])
   @@index([tenant_id, kelas_id, tanggal])
   @@index([tenant_id, siswa_id])
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, kelas_id, tanggal], map: "idx_ekologi_aksi_period_kelas_tgl")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, siswa_id, status], map: "idx_ekologi_aksi_period_siswa_status")
   @@map("ekologi_aksi_logs")
 }
 

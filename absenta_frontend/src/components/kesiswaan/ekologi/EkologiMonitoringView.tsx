@@ -20,7 +20,6 @@ import { Badge } from '@/components/ui/Badge';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { cn } from '@/lib/utils';
 import { ekologiApi, type EkologiRekapRow } from '@/api/kesiswaan/ekologi.api';
-import { EkologiOverviewSection } from './EkologiOverviewSection';
 import {
   EKOLOGI_ROLE_VISIBLE_TABS,
   resolveEkologiPermissions,
@@ -28,7 +27,10 @@ import {
   type EkologiSubTabId,
 } from './ekologiRoles';
 
-// Lazy-load heavy sub-tabs & print modal (Zero Initial Network Chunk Leak)
+// Lazy-load ALL heavy sub-tabs & print modal (Zero Initial Network Chunk Leak)
+const EkologiOverviewSection = React.lazy(() =>
+  import('./EkologiOverviewSection').then((m) => ({ default: m.EkologiOverviewSection }))
+);
 const EkologiZonaInspeksiSection = React.lazy(() =>
   import('./EkologiZonaInspeksiSection').then((m) => ({ default: m.EkologiZonaInspeksiSection }))
 );
@@ -424,11 +426,13 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
       {/* Keep-Alive Sub-Tab Content Panes (Lazy-Mount + Zero DOM Destruction + Zero Initial Leak) */}
       {visitedSubTabs.has('overview') && (
         <div className={cn('w-full', activeSubTab === 'overview' ? 'block animate-in fade-in duration-100' : 'hidden')}>
-          <EkologiOverviewSection
-            overview={overview}
-            isLoading={loadingOverview}
-            onJumpToAksi={visibleSubTabIds.includes('kader_aksi') ? () => handleSelectSubTab('kader_aksi') : undefined}
-          />
+          <Suspense fallback={<SectionFallback />}>
+            <EkologiOverviewSection
+              overview={overview}
+              isLoading={loadingOverview}
+              onJumpToAksi={visibleSubTabIds.includes('kader_aksi') ? () => handleSelectSubTab('kader_aksi') : undefined}
+            />
+          </Suspense>
         </div>
       )}
 
