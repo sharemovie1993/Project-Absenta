@@ -1121,7 +1121,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
               aria-hidden={activeTab !== 'titimangsa_rapor'}
               className={cn('w-full min-w-0', activeTab === 'titimangsa_rapor' ? 'block' : 'hidden')}
             >
-              <Suspense fallback={<TabFallback label="Memuat Titimangsa Rapor..." />}>
+              <Suspense fallback={<TabFallback label="Memuat Setting Rapor..." />}>
                 <KurikulumTitimangsaRaporTab />
               </Suspense>
             </div>
