@@ -1,7 +1,10 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { AttendanceStagingService } from './attendance-staging.service';
-import { resolveKbmOperationalFilterRange } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import {
+  resolveExcludedPklNonKbmKelas,
+  resolveKbmOperationalFilterRange,
+} from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
@@ -910,7 +913,7 @@ export class KbmManualBackfillService {
 
       const endInclusive = new Date(`${endDateStr}T23:59:59.999Z`);
 
-      const [jadwals, sessions, holidays, opRangeFilter] = await Promise.all([
+      const [jadwals, sessions, holidays, opRangeFilter, excludedPklNonKbm] = await Promise.all([
         prisma.jadwalKBM.findMany({
           where: jadwalWhere,
           select: {
@@ -950,6 +953,9 @@ export class KbmManualBackfillService {
           select: { tanggal_mulai: true, tanggal_selesai: true },
         }),
         resolveKbmOperationalFilterRange(tenantId, startDateStr, endDateStr),
+        isLeaderboard
+          ? resolveExcludedPklNonKbmKelas(tenantId, todayLocal)
+          : Promise.resolve({ excludeAll: false, excludedKelasIds: new Set<string>(), activePeriodNames: [] as string[] }),
       ]);
 
       // Pre-compute daftar tanggal non-libur dalam rentang sekali saja (O(D))
@@ -1010,6 +1016,12 @@ export class KbmManualBackfillService {
       for (const j of jadwals) {
         const effGuruId = j.guru_pelaksana_id || j.guru_id;
         if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
+        if (
+          isLeaderboard &&
+          (excludedPklNonKbm.excludeAll || excludedPklNonKbm.excludedKelasIds.has(j.kelas_id))
+        ) {
+          continue;
+        }
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
         let acc = assignmentMap.get(aKey);
         if (!acc) {
@@ -1093,6 +1105,9 @@ export class KbmManualBackfillService {
         }
 
         const missingSessions = Math.max(0, expectedSessions - filledSessions);
+        if (isLeaderboard && expectedSessions <= 0) {
+          continue;
+        }
         const progressPct =
           expectedSessions > 0 ? Math.min(100, Math.round((filledSessions / expectedSessions) * 1000) / 10) : 100;
 
@@ -1148,7 +1163,9 @@ export class KbmManualBackfillService {
       let totalBackfill = 0;
       let totalAssignments = 0;
 
-      const teachers = Array.from(teacherMap.values()).map((t) => {
+      const teachers = Array.from(teacherMap.values())
+        .filter((t) => (!isLeaderboard || t.expected_sessions > 0))
+        .map((t) => {
         const progressPct =
           t.expected_sessions > 0
             ? Math.min(100, Math.round((t.filled_sessions / t.expected_sessions) * 1000) / 10)
@@ -1226,7 +1243,7 @@ export class KbmManualBackfillService {
     };
 
     if (isLeaderboard) {
-      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:${startDateStr}:${endDateStr}`;
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v2:${startDateStr}:${endDateStr}`;
       return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
     }
 

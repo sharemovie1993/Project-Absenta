@@ -143,6 +143,30 @@ export async function whatsappRoutes(fastify: any) {
     handler: whatsappController.saveKbmNotificationConfig.bind(whatsappController),
   });
 
+  // GET /whatsapp/klasemen-broadcast - Pengaturan broadcast otomatis Klasemen Pendidik ke grup WA
+  fastify.get('/klasemen-broadcast', {
+    preHandler: [requireCapability('whatsapp.manage.config'), determineDataScope()],
+    handler: whatsappController.getKlasemenBroadcastConfig.bind(whatsappController),
+  });
+
+  // POST /whatsapp/klasemen-broadcast - Simpan pengaturan broadcast Klasemen Pendidik
+  fastify.post('/klasemen-broadcast', {
+    preHandler: [requireCapability('whatsapp.manage.config'), determineDataScope()],
+    handler: whatsappController.saveKlasemenBroadcastConfig.bind(whatsappController),
+  });
+
+  // GET /whatsapp/klasemen-broadcast/preview - Pratinjau pesan ucapan Top 10 Klasemen
+  fastify.get('/klasemen-broadcast/preview', {
+    preHandler: [requireCapability('whatsapp.manage.config'), determineDataScope()],
+    handler: whatsappController.previewKlasemenBroadcast.bind(whatsappController),
+  });
+
+  // POST /whatsapp/klasemen-broadcast/send-now - Kirim klasemen Top 10 ke grup WA sekarang
+  fastify.post('/klasemen-broadcast/send-now', {
+    preHandler: [requireCapability('whatsapp.manage.config'), determineDataScope()],
+    handler: whatsappController.sendKlasemenBroadcastNow.bind(whatsappController),
+  });
+
   // GET /whatsapp/document-targets - Status WA & daftar grup untuk modal kirim dokumen Universal Printing
   fastify.get('/document-targets', {
     preHandler: [requireStaffDocumentSender, determineDataScope()],

@@ -87,8 +87,8 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
   const [statusFilter, setStatusFilter] = useState<ModalStatusFilter>('all');
 
   const { data: monitoringRes, isLoading: loadingNilai } = useQuery({
-    queryKey: ['rapor-monitoring-guru-leaderboard'],
-    queryFn: () => raporApi.getMonitoringProgressGuru().catch(() => null),
+    queryKey: ['rapor-monitoring-guru-leaderboard', 'excl-nonkbm'],
+    queryFn: () => raporApi.getMonitoringProgressGuru({ exclude_non_kbm: true }).catch(() => null),
     staleTime: 2 * 60 * 1000,
   });
 
@@ -139,7 +139,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     backfillTeachers.forEach((b) => {
       if (!b.guru_id) return;
       const existing = map.get(b.guru_id);
-      const hasBackfill = (b.expected_sessions ?? 0) > 0 || (b.total_assignments ?? 0) > 0;
+      const hasBackfill = (b.expected_sessions ?? 0) > 0;
       const backfillPct = Number(b.progress_pct || 0);
       if (existing) {
         existing.has_backfill = hasBackfill;

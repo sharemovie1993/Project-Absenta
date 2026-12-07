@@ -78,7 +78,7 @@ export const raporApi = {
     const response = await api.get('/rapor/nilai/progress', { params });
     return response.data;
   },
-  getMonitoringProgressGuru: async (params?: { tahun_pelajaran_id?: string; semester_id?: string }) => {
+  getMonitoringProgressGuru: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }) => {
     const response = await api.get('/rapor/nilai/monitoring/guru', { params });
     return response.data;
   },

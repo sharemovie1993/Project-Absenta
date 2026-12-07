@@ -169,6 +169,92 @@ export class WhatsappController {
   }
 
   /**
+   * GET /whatsapp/klasemen-broadcast
+   */
+  async getKlasemenBroadcastConfig(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const { waKlasemenBroadcastService } = await import('../services/wa-klasemen-broadcast.service');
+      const [config, snapshot] = await Promise.all([
+        waKlasemenBroadcastService.getConfig(tenantId),
+        waKlasemenBroadcastService.getSnapshot(tenantId),
+      ]);
+      return reply.send({ success: true, data: { config, snapshot } });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * POST /whatsapp/klasemen-broadcast
+   */
+  async saveKlasemenBroadcastConfig(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const { waKlasemenBroadcastService } = await import('../services/wa-klasemen-broadcast.service');
+      const config = await waKlasemenBroadcastService.saveConfig(tenantId, request.body || {});
+      return reply.send({
+        success: true,
+        message: 'Pengaturan broadcast klasemen pendidik berhasil disimpan.',
+        data: { config },
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * GET /whatsapp/klasemen-broadcast/preview
+   */
+  async previewKlasemenBroadcast(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const q = (request.query || {}) as any;
+      const { waKlasemenBroadcastService } = await import('../services/wa-klasemen-broadcast.service');
+      const data = await waKlasemenBroadcastService.previewBroadcast(tenantId, {
+        ...(q.mode ? { mode: q.mode } : {}),
+        ...(q.topCount ? { topCount: Number(q.topCount) } : {}),
+        ...(q.excludePklNonKbm !== undefined
+          ? { excludePklNonKbm: String(q.excludePklNonKbm).toLowerCase() === 'true' }
+          : {}),
+      });
+      return reply.send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * POST /whatsapp/klasemen-broadcast/send-now
+   */
+  async sendKlasemenBroadcastNow(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const { waKlasemenBroadcastService } = await import('../services/wa-klasemen-broadcast.service');
+      const force = (request.body as any)?.force !== false;
+      const data = await waKlasemenBroadcastService.sendBroadcastNow(tenantId, {
+        force,
+        slot: 'MANUAL',
+      });
+      return reply.send({ success: true, message: data.message, data });
+    } catch (error: any) {
+      return reply.status(400).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
    * GET /whatsapp/document-targets
    * Mengambil status koneksi WA Sekolah/Gateway DAN sesi WA User yang Login beserta daftar grup WA.
    */

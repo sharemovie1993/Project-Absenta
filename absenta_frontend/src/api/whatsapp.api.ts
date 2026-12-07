@@ -382,5 +382,102 @@ export const broadcastKbmTeachers = async (payload: {
   };
 };
 
+// ── Klasemen Pendidik Broadcast ke Grup WA ────────────────────────────────────
+
+export type KlasemenBroadcastMode = 'combined' | 'nilai' | 'backfill';
+
+export interface KlasemenBroadcastConfig {
+  isEnabled: boolean;
+  groupJid: string;
+  groupSubject: string;
+  mode: KlasemenBroadcastMode;
+  topCount: number;
+  scheduleTimes: string[];
+  onlyIfChanged: boolean;
+  excludePklNonKbm: boolean;
+  customOpening: string;
+}
+
+export interface KlasemenBroadcastSnapshot {
+  sentAt: string;
+  sentDateLocal: string;
+  sentSlot: string;
+  mode: KlasemenBroadcastMode;
+  signature: string;
+  rankings: Array<{
+    guru_id: string;
+    nama_guru: string;
+    rank: number;
+    pct: number;
+    nilai_pct: number;
+    backfill_pct: number;
+    is_complete: boolean;
+  }>;
+}
+
+export interface KlasemenBroadcastPreview {
+  config: KlasemenBroadcastConfig;
+  previewText: string;
+  hasChanges: boolean;
+  totalCandidates: number;
+  topCount: number;
+  completeCount: number;
+  excludedKelasCount: number;
+  excludedPeriodNames: string[];
+  lastSentAt: string | null;
+}
+
+export const getKlasemenBroadcastConfig = async () => {
+  const response = await axiosInstance.get('/whatsapp/klasemen-broadcast');
+  return response.data as {
+    success: boolean;
+    data: {
+      config: KlasemenBroadcastConfig;
+      snapshot: KlasemenBroadcastSnapshot | null;
+    };
+  };
+};
+
+export const saveKlasemenBroadcastConfig = async (
+  payload: Partial<KlasemenBroadcastConfig>,
+) => {
+  const response = await axiosInstance.post('/whatsapp/klasemen-broadcast', payload);
+  return response.data as {
+    success: boolean;
+    message: string;
+    data: { config: KlasemenBroadcastConfig };
+  };
+};
+
+export const previewKlasemenBroadcast = async (params?: {
+  mode?: KlasemenBroadcastMode;
+  topCount?: number;
+  excludePklNonKbm?: boolean;
+}) => {
+  const response = await axiosInstance.get('/whatsapp/klasemen-broadcast/preview', { params });
+  return response.data as {
+    success: boolean;
+    data: KlasemenBroadcastPreview;
+  };
+};
+
+export const sendKlasemenBroadcastNow = async (force = true) => {
+  const response = await axiosInstance.post('/whatsapp/klasemen-broadcast/send-now', { force });
+  return response.data as {
+    success: boolean;
+    message: string;
+    data: {
+      sent: boolean;
+      skipped: boolean;
+      reason?: string;
+      message: string;
+      sentCount?: number;
+      totalCandidates?: number;
+      previewText?: string;
+    };
+  };
+};
+
+
 
 

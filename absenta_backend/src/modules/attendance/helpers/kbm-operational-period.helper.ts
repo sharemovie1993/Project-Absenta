@@ -28,6 +28,76 @@ export interface KbmSuspensionCheckResult {
   reason?: string;
 }
 
+export interface ExcludedPklNonKbmResult {
+  excludeAll: boolean;
+  excludedKelasIds: Set<string>;
+  activePeriodNames: string[];
+}
+
+/**
+ * Mengambil daftar kelas_id yang sedang berada pada periode PKL atau NON_KBM aktif
+ * pada tanggal target (tidak termasuk CbtEvent asesmen agar pemeringkatan input nilai ujian tetap berjalan).
+ */
+export async function resolveExcludedPklNonKbmKelas(
+  tenantId: string,
+  targetDateStr: string
+): Promise<ExcludedPklNonKbmResult> {
+  const empty: ExcludedPklNonKbmResult = {
+    excludeAll: false,
+    excludedKelasIds: new Set<string>(),
+    activePeriodNames: [],
+  };
+  if (!tenantId || !targetDateStr) return empty;
+
+  const cleanDate = targetDateStr.slice(0, 10);
+  const dateUtc = new Date(`${cleanDate}T00:00:00.000Z`);
+  if (isNaN(dateUtc.getTime())) return empty;
+
+  try {
+    const activeRules: any[] = await (prisma as any).periodeOperasionalKbm.findMany({
+      where: {
+        tenant_id: tenantId,
+        aktif: true,
+        tipe: { in: ['PKL', 'NON_KBM'] },
+        tanggal_mulai: { lte: dateUtc },
+        tanggal_selesai: { gte: dateUtc },
+      },
+      select: {
+        nama: true,
+        tipe: true,
+        target_semua_kelas: true,
+        target_kelas_ids: true,
+      },
+    });
+
+    if (!activeRules || activeRules.length === 0) return empty;
+
+    let excludeAll = false;
+    const excludedKelasIds = new Set<string>();
+    const nameSet = new Set<string>();
+
+    for (const rule of activeRules) {
+      const label = `${rule.nama} (${String(rule.tipe || '').toUpperCase()})`;
+      nameSet.add(label);
+      if (rule.target_semua_kelas) {
+        excludeAll = true;
+      } else if (Array.isArray(rule.target_kelas_ids)) {
+        for (const kId of rule.target_kelas_ids) {
+          if (kId) excludedKelasIds.add(String(kId));
+        }
+      }
+    }
+
+    return {
+      excludeAll,
+      excludedKelasIds,
+      activePeriodNames: Array.from(nameSet),
+    };
+  } catch {
+    return empty;
+  }
+}
+
 /**
  * Ekstrak seluruh tanggal ujian ('YYYY-MM-DD') dari CbtEvent (`days_config` atau `matrix_draft.days`).
  */

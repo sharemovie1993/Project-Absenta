@@ -3,10 +3,18 @@ import {
   getWaParticipatingGroups,
   getKbmNotificationConfig,
   saveKbmNotificationConfig,
+  getKlasemenBroadcastConfig,
+  saveKlasemenBroadcastConfig,
+  previewKlasemenBroadcast,
+  sendKlasemenBroadcastNow,
   type WaGroupInfo,
   type KbmNotificationConfig,
+  type KlasemenBroadcastConfig,
+  type KlasemenBroadcastSnapshot,
+  type KlasemenBroadcastPreview,
+  type KlasemenBroadcastMode,
 } from '@/api/whatsapp.api';
-import { Button, Loader, Alert, AlertTitle, AlertDescription } from '@/components/ui';
+import { Button, Loader, Alert, AlertTitle, AlertDescription, Switch } from '@/components/ui';
 import {
   Users,
   RefreshCw,
@@ -21,6 +29,12 @@ import {
   Sparkles,
   Settings2,
   BellRing,
+  Trophy,
+  Send,
+  Eye,
+  Clock,
+  Scale,
+  Save,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -46,12 +60,39 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
   const [savingKbmConfig, setSavingKbmConfig] = useState(false);
   const [showTemplateConfig, setShowTemplateConfig] = useState(false);
 
+  // Klasemen Pendidik Broadcast Config state
+  const [klasemenConfig, setKlasemenConfig] = useState<KlasemenBroadcastConfig>({
+    isEnabled: false,
+    groupJid: '',
+    groupSubject: '',
+    mode: 'combined',
+    topCount: 10,
+    scheduleTimes: ['12:00', '16:00'],
+    onlyIfChanged: true,
+    excludePklNonKbm: true,
+    customOpening: '',
+  });
+  const [scheduleInput, setScheduleInput] = useState('12:00, 16:00');
+  const [klasemenSnapshot, setKlasemenSnapshot] = useState<KlasemenBroadcastSnapshot | null>(null);
+  const [savingKlasemen, setSavingKlasemen] = useState(false);
+  const [loadingPreviewKlasemen, setLoadingPreviewKlasemen] = useState(false);
+  const [sendingKlasemen, setSendingKlasemen] = useState(false);
+  const [klasemenPreview, setKlasemenPreview] = useState<KlasemenBroadcastPreview | null>(null);
+
   const fetchKbmConfig = useCallback(async () => {
     try {
       setLoadingKbmConfig(true);
-      const res = await getKbmNotificationConfig();
-      if (res.success && res.data) {
-        setKbmConfig(res.data);
+      const [kbmRes, klasemenRes] = await Promise.all([
+        getKbmNotificationConfig(),
+        getKlasemenBroadcastConfig().catch(() => null),
+      ]);
+      if (kbmRes.success && kbmRes.data) {
+        setKbmConfig(kbmRes.data);
+      }
+      if (klasemenRes?.success && klasemenRes.data?.config) {
+        setKlasemenConfig(klasemenRes.data.config);
+        setScheduleInput((klasemenRes.data.config.scheduleTimes || ['12:00', '16:00']).join(', '));
+        setKlasemenSnapshot(klasemenRes.data.snapshot || null);
       }
     } catch (_) {
       // ignore
@@ -163,6 +204,123 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
     }
   };
 
+  const parseScheduleTimesInput = (raw: string): string[] => {
+    return raw
+      .split(/[,\s;]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s))
+      .map((s) => {
+        const [h, m] = s.split(':');
+        return `${h.padStart(2, '0')}:${m}`;
+      });
+  };
+
+  const handleSetKlasemenGroup = async (group: WaGroupInfo) => {
+    try {
+      setSavingKlasemen(true);
+      const res = await saveKlasemenBroadcastConfig({
+        ...klasemenConfig,
+        isEnabled: true,
+        groupJid: group.id,
+        groupSubject: group.subject,
+      });
+      if (res?.data?.config) {
+        setKlasemenConfig(res.data.config);
+        setScheduleInput(res.data.config.scheduleTimes.join(', '));
+      }
+      toast.success(`Grup "${group.subject}" dipilih sebagai target Broadcast Klasemen Pendidik!`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan grup tujuan Klasemen.');
+    } finally {
+      setSavingKlasemen(false);
+    }
+  };
+
+  const handleRemoveKlasemenGroup = async () => {
+    try {
+      setSavingKlasemen(true);
+      const res = await saveKlasemenBroadcastConfig({
+        ...klasemenConfig,
+        isEnabled: false,
+        groupJid: '',
+        groupSubject: '',
+      });
+      if (res?.data?.config) setKlasemenConfig(res.data.config);
+      toast.success('Target grup Broadcast Klasemen Pendidik dilepas.');
+    } catch (err: any) {
+      toast.error('Gagal melepas grup Klasemen.');
+    } finally {
+      setSavingKlasemen(false);
+    }
+  };
+
+  const handleSaveKlasemenSettings = async (override?: Partial<KlasemenBroadcastConfig>) => {
+    try {
+      setSavingKlasemen(true);
+      const times = parseScheduleTimesInput(scheduleInput);
+      const payload: Partial<KlasemenBroadcastConfig> = {
+        ...klasemenConfig,
+        ...(times.length > 0 ? { scheduleTimes: times } : {}),
+        ...(override || {}),
+      };
+      const res = await saveKlasemenBroadcastConfig(payload);
+      if (res?.data?.config) {
+        setKlasemenConfig(res.data.config);
+        setScheduleInput(res.data.config.scheduleTimes.join(', '));
+      }
+      toast.success('Pengaturan Broadcast Klasemen Pendidik berhasil disimpan.');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menyimpan pengaturan Klasemen.');
+    } finally {
+      setSavingKlasemen(false);
+    }
+  };
+
+  const handlePreviewKlasemen = async () => {
+    if (klasemenPreview) {
+      setKlasemenPreview(null);
+      return;
+    }
+    try {
+      setLoadingPreviewKlasemen(true);
+      const res = await previewKlasemenBroadcast({
+        mode: klasemenConfig.mode,
+        topCount: klasemenConfig.topCount,
+        excludePklNonKbm: klasemenConfig.excludePklNonKbm,
+      });
+      if (res?.success && res.data) {
+        setKlasemenPreview(res.data);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal memuat pratinjau pesan klasemen.');
+    } finally {
+      setLoadingPreviewKlasemen(false);
+    }
+  };
+
+  const handleSendKlasemenNow = async () => {
+    if (!klasemenConfig.groupJid) {
+      toast.info('Pilih grup WhatsApp tujuan Klasemen terlebih dahulu di daftar grup di bawah.');
+      return;
+    }
+    try {
+      setSendingKlasemen(true);
+      await handleSaveKlasemenSettings();
+      const res = await sendKlasemenBroadcastNow(true);
+      if (res?.data?.sent) {
+        toast.success(res.message || 'Ucapan Top Klasemen berhasil dikirim ke grup WA!');
+        const refreshed = await getKlasemenBroadcastConfig().catch(() => null);
+        if (refreshed?.data?.snapshot) setKlasemenSnapshot(refreshed.data.snapshot);
+      } else {
+        toast.info(res?.message || 'Tidak ada data untuk dikirim.');
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengirim pesan klasemen ke grup WA.');
+    } finally {
+      setSendingKlasemen(false);
+    }
+  };
+
   const filteredGroups = useMemo(() => {
     if (!searchTerm.trim()) return groups;
     const term = searchTerm.toLowerCase();
@@ -222,7 +380,7 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
             {kbmConfig.groupJid && (
               <Button
                 type="button"
-                variant={kbmConfig.isEnabled ? 'default' : 'outline'}
+                variant={kbmConfig.isEnabled ? 'primary' : 'outline'}
                 size="sm"
                 onClick={() => handleToggleKbmEnabled(!kbmConfig.isEnabled)}
                 disabled={savingKbmConfig}
@@ -344,6 +502,248 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
         )}
       </div>
 
+      {/* ── CARD BROADCAST KLASEMEN PENDIDIK (TOP 10 + SMART DIFF + FAIRNESS FILTER) ── */}
+      <div className="p-5 rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/80 via-white to-indigo-50/40 dark:from-amber-950/20 dark:via-slate-900 dark:to-indigo-950/20 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+              <Trophy className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-bold text-sm text-slate-900 dark:text-white">
+                  Broadcast Klasemen Pendidik ke Grup WA
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                  Top {klasemenConfig.topCount} &bull; Hybrid Smart Diff
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                Kirim ucapan selamat &amp; 10 besar klasemen ke grup WA secara terjadwal dengan indikator naik/turun posisi (mengecualikan kelas sedang PKL / Non-KBM).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handlePreviewKlasemen}
+              disabled={loadingPreviewKlasemen}
+              className="h-9 px-3 rounded-xl font-medium text-xs gap-1.5 border-slate-300 dark:border-slate-700"
+            >
+              <Eye className="w-3.5 h-3.5 text-slate-500" />
+              <span>{loadingPreviewKlasemen ? 'Memuat...' : klasemenPreview ? 'Tutup Pratinjau' : 'Pratinjau Pesan'}</span>
+            </Button>
+
+            {klasemenConfig.groupJid && (
+              <Button
+                type="button"
+                variant={klasemenConfig.isEnabled ? 'primary' : 'outline'}
+                size="sm"
+                onClick={() => handleSaveKlasemenSettings({ isEnabled: !klasemenConfig.isEnabled })}
+                disabled={savingKlasemen}
+                className={`h-9 px-3.5 rounded-xl font-bold text-xs gap-1.5 transition-all ${
+                  klasemenConfig.isEnabled
+                    ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                    : 'text-slate-600 border-slate-300'
+                }`}
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                <span>{klasemenConfig.isEnabled ? 'Jadwal Aktif' : 'Jadwal Mati'}</span>
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Selected Klasemen Group Indicator */}
+        <div className="p-3.5 rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-500/5 dark:bg-amber-500/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5">
+            <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">Grup Tujuan Klasemen: </span>
+              {klasemenConfig.groupJid ? (
+                <span className="font-bold text-amber-800 dark:text-amber-300">
+                  {klasemenConfig.groupSubject || klasemenConfig.groupJid}
+                </span>
+              ) : (
+                <span className="font-semibold text-amber-700 dark:text-amber-400 italic">
+                  Belum dipilih (Klik tombol &quot;Pilih Klasemen&quot; pada salah satu grup di bawah)
+                </span>
+              )}
+              {klasemenSnapshot?.sentAt && (
+                <span className="ml-2 text-[10.5px] text-slate-500 dark:text-slate-400">
+                  &bull; Kiriman terakhir: {new Date(klasemenSnapshot.sentAt).toLocaleString('id-ID')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {klasemenConfig.groupJid && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleRemoveKlasemenGroup}
+              disabled={savingKlasemen}
+              className="h-7 px-2 text-[11px] text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg shrink-0"
+            >
+              Lepas Target
+            </Button>
+          )}
+        </div>
+
+        {/* Settings Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="space-y-1">
+            <label className="font-bold text-slate-700 dark:text-slate-300 block">
+              Kategori Klasemen
+            </label>
+            <select
+              value={klasemenConfig.mode}
+              onChange={(e) =>
+                setKlasemenConfig((prev) => ({
+                  ...prev,
+                  mode: e.target.value as KlasemenBroadcastMode,
+                }))
+              }
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            >
+              <option value="combined">Gabungan (Nilai + Backfill)</option>
+              <option value="nilai">Progres Input Nilai Saja</option>
+              <option value="backfill">Progres Backfill KBM Saja</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-bold text-slate-700 dark:text-slate-300 block">
+              Jumlah Peringkat Ditampilkan
+            </label>
+            <select
+              value={klasemenConfig.topCount}
+              onChange={(e) =>
+                setKlasemenConfig((prev) => ({
+                  ...prev,
+                  topCount: Number(e.target.value),
+                }))
+              }
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            >
+              <option value={5}>Top 5 Pendidik</option>
+              <option value={10}>Top 10 Pendidik (Rekomendasi)</option>
+              <option value={15}>Top 15 Pendidik</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5 text-amber-600" />
+              <span>Jam Kirim Otomatis (HH:mm)</span>
+            </label>
+            <input
+              type="text"
+              value={scheduleInput}
+              onChange={(e) => setScheduleInput(e.target.value)}
+              placeholder="12:00, 16:00"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            />
+          </div>
+        </div>
+
+        {/* Fairness & Smart Diff Toggles */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={klasemenConfig.excludePklNonKbm}
+              onChange={(e) =>
+                setKlasemenConfig((prev) => ({ ...prev, excludePklNonKbm: e.target.checked }))
+              }
+              className="mt-0.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <div>
+              <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
+                <Scale className="w-3.5 h-3.5 text-indigo-600" />
+                Kecualikan Kelas Sedang PKL / Non-KBM (Adil)
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Jadwal &amp; guru mapel yang seluruh kelasnya sedang PKL atau periode Non-KBM tidak dimasukkan ke klasemen.
+              </span>
+            </div>
+          </label>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/70 dark:bg-slate-900/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={klasemenConfig.onlyIfChanged}
+              onChange={(e) =>
+                setKlasemenConfig((prev) => ({ ...prev, onlyIfChanged: e.target.checked }))
+              }
+              className="mt-0.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+            />
+            <div>
+              <span className="font-bold text-slate-800 dark:text-slate-200 block">
+                Smart Diff Anti-Spam (Hanya Kirim Jika Ada Perubahan)
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mt-0.5">
+                Jika peringkat &amp; persentase sama persis dengan kiriman sebelumnya, jadwal otomatis dilewati agar grup tetap bersih.
+              </span>
+            </div>
+          </label>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            Jadwal aktif: <span className="font-mono font-bold text-slate-700 dark:text-slate-300">{(klasemenConfig.scheduleTimes || []).join(', ')}</span> (hanya pada hari sekolah efektif)
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleSaveKlasemenSettings()}
+              disabled={savingKlasemen}
+              className="h-9 px-3.5 rounded-xl font-bold text-xs gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingKlasemen ? 'Menyimpan...' : 'Simpan Pengaturan'}</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSendKlasemenNow}
+              disabled={sendingKlasemen || !klasemenConfig.groupJid}
+              className="h-9 px-4 rounded-xl font-bold text-xs gap-1.5 bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{sendingKlasemen ? 'Mengirim...' : 'Kirim Sekarang'}</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* Preview Box */}
+        {klasemenPreview && (
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 space-y-2 animate-in fade-in duration-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-slate-700 dark:text-slate-200">
+                Pratinjau Pesan WhatsApp ({klasemenPreview.topCount} dari {klasemenPreview.totalCandidates} pendidik kandidat)
+              </span>
+              {klasemenPreview.excludedKelasCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60">
+                  {klasemenPreview.excludedKelasCount} Kelas PKL/Non-KBM Dikecualikan
+                </span>
+              )}
+            </div>
+            <pre className="whitespace-pre-wrap text-[11px] font-sans leading-relaxed text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 p-3 rounded-lg border border-slate-200/80 dark:border-slate-800 max-h-80 overflow-y-auto">
+              {klasemenPreview.previewText}
+            </pre>
+          </div>
+        )}
+      </div>
+
       {/* Top Header Card for Groups */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-blue-50/40 dark:bg-blue-950/20">
         <div className="flex items-center gap-3">
@@ -401,7 +801,7 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
       {/* Group List Grid */}
       {loading ? (
         <div className="flex justify-center items-center py-16">
-          <Loader size="md" />
+          <Loader size="default" />
           <span className="ml-3 text-xs font-semibold text-slate-500">Mendeteksi grup WhatsApp...</span>
         </div>
       ) : filteredGroups.length === 0 ? (
@@ -420,12 +820,13 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredGroups.map((group) => {
             const isSelectedKbmGroup = kbmConfig.groupJid === group.id;
+            const isSelectedKlasemenGroup = klasemenConfig.groupJid === group.id;
 
             return (
               <div
                 key={group.id}
                 className={`p-4 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
-                  isSelectedKbmGroup
+                  isSelectedKbmGroup || isSelectedKlasemenGroup
                     ? 'border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/20 shadow-md ring-2 ring-emerald-500/30'
                     : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/60 shadow-sm hover:shadow-md'
                 }`}
@@ -437,19 +838,26 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
                         className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 border ${
                           isSelectedKbmGroup
                             ? 'bg-emerald-500 text-white border-emerald-600'
+                            : isSelectedKlasemenGroup
+                            ? 'bg-amber-500 text-white border-amber-600'
                             : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400'
                         }`}
                       >
                         {group.subject.charAt(0).toUpperCase()}
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-1">
                             {group.subject}
                           </h4>
                           {isSelectedKbmGroup && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-white shrink-0">
                               <CheckCircle2 className="w-3 h-3" /> Target KBM
+                            </span>
+                          )}
+                          {isSelectedKlasemenGroup && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white shrink-0">
+                              <Trophy className="w-3 h-3" /> Target Klasemen
                             </span>
                           )}
                         </div>
@@ -514,7 +922,7 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
                         disabled={savingKbmConfig}
                         className="h-7 px-2.5 text-[11px] font-bold text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg"
                       >
-                        Lepas
+                        Lepas KBM
                       </Button>
                     ) : (
                       <Button
@@ -525,7 +933,31 @@ const WhatsappGroupsTab: React.FC<WhatsappGroupsTabProps> = ({ localStatus }) =>
                         className="h-7 px-2.5 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg gap-1 shadow-sm"
                       >
                         <Camera className="w-3 h-3" />
-                        <span>Pilih untuk KBM</span>
+                        <span>Pilih KBM</span>
+                      </Button>
+                    )}
+
+                    {isSelectedKlasemenGroup ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRemoveKlasemenGroup}
+                        disabled={savingKlasemen}
+                        className="h-7 px-2.5 text-[11px] font-bold text-red-600 border-red-200 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg"
+                      >
+                        Lepas Klasemen
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleSetKlasemenGroup(group)}
+                        disabled={savingKlasemen}
+                        className="h-7 px-2.5 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg gap-1 shadow-sm"
+                      >
+                        <Trophy className="w-3 h-3" />
+                        <span>Pilih Klasemen</span>
                       </Button>
                     )}
                   </div>

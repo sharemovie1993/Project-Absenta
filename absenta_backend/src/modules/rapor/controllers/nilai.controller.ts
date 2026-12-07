@@ -322,11 +322,15 @@ export class NilaiController {
   static async getSchoolWideTeacherProgress(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const { tahun_pelajaran_id, semester_id } = req.query;
+      const { tahun_pelajaran_id, semester_id, exclude_non_kbm } = req.query;
 
       const result = await NilaiService.getSchoolWideTeacherProgress(
         tenant_id,
-        { tahun_pelajaran_id, semester_id }
+        {
+          tahun_pelajaran_id,
+          semester_id,
+          exclude_non_kbm: String(exclude_non_kbm || '').toLowerCase() === 'true',
+        }
       );
 
       return sendResponse(reply, 200, true, 'Monitoring progres nilai guru se-sekolah berhasil dimuat', result);

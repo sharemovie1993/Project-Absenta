@@ -3,6 +3,8 @@ import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
+import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
+import { resolveExcludedPklNonKbmKelas } from '@/modules/attendance/helpers/kbm-operational-period.helper';
 
 export class NilaiMonitoringService {
   /**
@@ -10,9 +12,10 @@ export class NilaiMonitoringService {
    */
   static async getSchoolWideTeacherProgress(
     tenantId: string,
-    params: { tahun_pelajaran_id?: string; semester_id?: string }
+    params: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }
   ) {
-    const cacheKey = `rapor:${tenantId}:progress:school:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}`;
+    const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm' : '';
+    const cacheKey = `rapor:${tenantId}:progress:school:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
 
     return await cacheService.getOrSet(
       cacheKey,
@@ -56,7 +59,18 @@ export class NilaiMonitoringService {
     });
 
 
-    // 2. Ambil seluruh Jadwal KBM pada TP & Semester ini
+    // 2. Ambil seluruh Jadwal KBM pada TP & Semester ini (+ filter eksklusi PKL/Non-KBM bila diminta)
+    let excludedPklNonKbm = {
+      excludeAll: false,
+      excludedKelasIds: new Set<string>(),
+      activePeriodNames: [] as string[],
+    };
+    if (params.exclude_non_kbm) {
+      const tenantTz = await getTenantTimezone(tenantId);
+      const todayLocal = getTenantNowParts(tenantTz).dateStr;
+      excludedPklNonKbm = await resolveExcludedPklNonKbmKelas(tenantId, todayLocal);
+    }
+
     const schedules = await prisma.jadwalKBM.findMany({
       where: {
         tenant_id: tenantId,
@@ -72,9 +86,17 @@ export class NilaiMonitoringService {
     // 3. Petakan task unik per guru (guru_id -> Set key kelas_id + mapel_id)
     const teacherTaskMap = new Map<string, Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>>();
     const allClassIds = new Set<string>();
+    const excludedClassIdsHit = new Set<string>();
 
     schedules.forEach((s) => {
       if (s.guru_id && s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
+        if (
+          params.exclude_non_kbm &&
+          (excludedPklNonKbm.excludeAll || excludedPklNonKbm.excludedKelasIds.has(s.kelas_id))
+        ) {
+          excludedClassIdsHit.add(s.kelas_id);
+          return;
+        }
         allClassIds.add(s.kelas_id);
         if (!teacherTaskMap.has(s.guru_id)) {
           teacherTaskMap.set(s.guru_id, new Map());
@@ -278,6 +300,8 @@ export class NilaiMonitoringService {
             total_siswa: schoolTotalSiswa,
             siswa_terisi: schoolFilledSiswa,
             percentage: schoolPercentage,
+            excluded_pkl_non_kbm_kelas_count: excludedClassIdsHit.size,
+            excluded_period_names: excludedPklNonKbm.activePeriodNames,
           },
           teachers: teacherProgressList,
         };
