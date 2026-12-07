@@ -664,10 +664,75 @@ export class SesiQueryService {
 
     // Saring jadwal KBM yang sedang ditangguhkan oleh Periode Operasional KBM (PKL, KBM Blok Kelompok Mapel, Non-KBM)
     const rawSchedulesFetched = kbmOpFilter.filterActiveSchedules(rawSchedulesFetchedAll);
+
+    const hasScopedRules = (kbmOpFilter.rules || []).some((r) => !r.target_semua_kelas);
+    const teacherKelasIds = new Set<string>();
+    const allowedKelasSet =
+      parsedAllowedKelasIds && parsedAllowedKelasIds.length > 0
+        ? new Set(parsedAllowedKelasIds.map((id) => String(id)))
+        : null;
+
+    if (!kelas_id && schedTargetGuruId && hasScopedRules) {
+      for (const s of rawSchedulesFetchedAll as any[]) {
+        if (s?.kelas_id) teacherKelasIds.add(String(s.kelas_id));
+      }
+
+      const [allTeacherSchedules, teacherRecord] = await Promise.all([
+        (prisma as any).jadwalKBM.findMany({
+          where: {
+            tenant_id: tenantId,
+            ...(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : {}),
+            ...(effectiveSemesterId ? { semester_id: effectiveSemesterId } : {}),
+            OR: [
+              { guru_pelaksana_id: schedTargetGuruId },
+              { guru_pelaksana_id: null, UnitPengajaran: { is: { guru_id: schedTargetGuruId } } },
+              { guru_pelaksana_id: null, unit_pengajaran_id: null, guru_id: schedTargetGuruId },
+            ],
+          },
+          select: { kelas_id: true },
+          distinct: ['kelas_id'],
+        }),
+        prisma.guru.findFirst({
+          where: { id: schedTargetGuruId, tenant_id: tenantId },
+          select: { user_id: true },
+        }),
+      ]);
+
+      for (const s of allTeacherSchedules as any[]) {
+        if (s?.kelas_id) teacherKelasIds.add(String(s.kelas_id));
+      }
+
+      if (teacherRecord?.user_id) {
+        const waliAssignments = await prisma.organizationalAssignment.findMany({
+          where: {
+            tenant_id: tenantId,
+            user_id: teacherRecord.user_id,
+            is_active: true,
+            kelas_id: { not: null },
+            Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALI'] } },
+            ...(effectiveTpId
+              ? { OR: [{ tahun_pelajaran_id: effectiveTpId }, { tahun_pelajaran_id: null }] }
+              : {}),
+          },
+          select: { kelas_id: true },
+        });
+        for (const a of waliAssignments as any[]) {
+          if (a?.kelas_id) teacherKelasIds.add(String(a.kelas_id));
+        }
+      }
+    }
+
     const activeOperationalPeriods = (kbmOpFilter.rules || [])
       .filter((r) => {
+        if (r.target_semua_kelas) return true;
         if (kelas_id) {
-          return r.target_semua_kelas || r.target_kelas_ids.includes(String(kelas_id));
+          return r.target_kelas_ids.includes(String(kelas_id));
+        }
+        if (schedTargetGuruId) {
+          return r.target_kelas_ids.some((kId) => teacherKelasIds.has(String(kId)));
+        }
+        if (allowedKelasSet) {
+          return r.target_kelas_ids.some((kId) => allowedKelasSet.has(String(kId)));
         }
         return true;
       })

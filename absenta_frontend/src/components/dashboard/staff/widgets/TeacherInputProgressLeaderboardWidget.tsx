@@ -8,7 +8,6 @@ import {
   GraduationCap,
   Layers,
   Search,
-  Sparkles,
   Trophy,
 } from 'lucide-react';
 import { raporApi } from '@/api/rapor.api';
@@ -61,13 +60,14 @@ export interface TeacherInputProgressLeaderboardWidgetProps {
   onNavigateInputNilai?: () => void;
   onNavigateBackfill?: () => void;
   hideQuickCtas?: boolean;
+  onSwitchToKbm?: () => void;
   className?: string;
 }
 
 const MODE_LABELS: Record<LeaderboardMode, string> = {
   combined: 'Gabungan',
-  nilai: 'Input Nilai',
-  backfill: 'Backfill KBM',
+  nilai: 'Nilai',
+  backfill: 'Backfill',
 };
 
 const isBackfillTuntas = (pct: number) => pct >= 90;
@@ -78,6 +78,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
   onNavigateInputNilai,
   onNavigateBackfill,
   hideQuickCtas = false,
+  onSwitchToKbm,
   className,
 }) => {
   const [mode, setMode] = useState<LeaderboardMode>('combined');
@@ -259,8 +260,7 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
     return Number((sum / rankedList.length).toFixed(1));
   }, [rankedList, mode]);
 
-  const topThree = rankedList.slice(0, 3);
-  const runnersUp = rankedList.slice(3, 5);
+  const topFive = rankedList.slice(0, 5);
 
   const modalFilteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -337,221 +337,137 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-white to-indigo-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/20 border border-indigo-200/60 dark:border-indigo-900/40 shadow-sm p-4 sm:p-5 space-y-3.5',
+        'rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs p-3.5 sm:p-4 space-y-3',
         className
       )}
     >
-      {/* Ambient Glow */}
-      <div className="absolute -top-12 -right-12 w-36 h-36 bg-indigo-400/10 dark:bg-indigo-400/5 rounded-full blur-2xl pointer-events-none" />
-
-      {/* Header + Segmented Mode Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Trophy size={16} />
+      {/* 1-Row Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <Trophy size={14} />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm sm:text-base leading-tight">
-                Klasemen Ketuntasan Nilai &amp; Backfill
-              </h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                {completeCount}/{rankedList.length} Guru Tuntas
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              Apresiasi progres input nilai rapor &amp; kelengkapan rekap KBM 1 semester
-            </p>
-          </div>
+          <h3 className="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm truncate">
+            Klasemen Pendidik
+          </h3>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-          {/* 3 Tab Mode */}
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
-            {(['combined', 'nilai', 'backfill'] as LeaderboardMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMode(m)}
-                className={cn(
-                  'px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1',
-                  mode === m
-                    ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                )}
-              >
-                {m === 'combined' && <Layers size={11} />}
-                {m === 'nilai' && <GraduationCap size={11} />}
-                {m === 'backfill' && <CalendarCheck2 size={11} />}
-                <span>{MODE_LABELS[m]}</span>
-              </button>
-            ))}
-          </div>
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="inline-flex items-center gap-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 shrink-0 cursor-pointer"
+        >
+          <span>Semua ({rankedList.length})</span>
+          <ChevronRight size={14} />
+        </button>
+      </div>
 
+      {/* Single Compact Mode Strip */}
+      <div className="inline-flex items-center gap-0.5 overflow-x-auto max-w-full p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold">
+        {(['combined', 'nilai', 'backfill'] as LeaderboardMode[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => setMode(m)}
+            className={cn(
+              'px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0',
+              mode === m
+                ? 'bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+            )}
+          >
+            {m === 'combined' && <Layers size={11} />}
+            {m === 'nilai' && <GraduationCap size={11} />}
+            {m === 'backfill' && <CalendarCheck2 size={11} />}
+            <span>{MODE_LABELS[m]}</span>
+          </button>
+        ))}
+        {onSwitchToKbm && (
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors shrink-0 group py-1 px-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/30 cursor-pointer"
+            onClick={onSwitchToKbm}
+            className="px-2.5 py-1 rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
           >
-            <span>Lihat Semua ({rankedList.length})</span>
-            <ChevronRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+            <Trophy size={11} />
+            <span>Poin KBM</span>
           </button>
-        </div>
+        )}
       </div>
 
       {isLoading ? (
-        <div className="space-y-2.5 animate-pulse">
-          <div className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />
-            <div className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />
-            <div className="h-16 rounded-xl bg-slate-100 dark:bg-slate-800" />
-          </div>
+        <div className="space-y-2 animate-pulse">
+          <div className="h-11 rounded-xl bg-slate-100 dark:bg-slate-800" />
+          <div className="h-44 rounded-xl bg-slate-100 dark:bg-slate-800" />
         </div>
       ) : (
         <>
-          {/* Personal Position Card */}
+          {/* Slim 1-Row Personal Rank Strip */}
           {myEntry && myRank && (
-            <div className="rounded-xl bg-gradient-to-r from-indigo-500/10 via-sky-500/5 to-transparent border border-indigo-200/70 dark:border-indigo-800/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-indigo-600 to-sky-400 text-white font-black text-base flex items-center justify-center shadow-sm shrink-0">
-                  {getRankBadge(myRank)}
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                      Posisi Saya:
-                    </span>
-                    <span className="text-xs font-black text-slate-800 dark:text-white">
-                      #{myRank} dari {rankedList.length} Pendidik
-                    </span>
-                    <span className="text-xs font-black font-mono text-indigo-600 dark:text-indigo-400">
-                      ({getActivePct(myEntry, mode)}%)
-                    </span>
-                  </div>
-                  <div className="w-full max-w-sm bg-slate-200/80 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className={cn(
-                        'h-full rounded-full transition-all duration-500',
-                        getProgressColor(getActivePct(myEntry, mode), isEntryComplete(myEntry, mode))
-                      )}
-                      style={{ width: `${Math.min(100, getActivePct(myEntry, mode))}%` }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {getMetricSubtext(myEntry)}
-                  </p>
-                </div>
-              </div>
-
-              {(isEntryComplete(myEntry, mode) || !hideQuickCtas) && (
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  {isEntryComplete(myEntry, mode) ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                      <CheckCircle2 size={13} />
-                      <span>Tuntas!</span>
-                    </span>
-                  ) : (
-                    <>
-                      {mode !== 'backfill' && myEntry.has_nilai && myEntry.nilai_pct < 100 && onNavigateInputNilai && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={onNavigateInputNilai}
-                          className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold gap-1 cursor-pointer"
-                        >
-                          <span>Lanjut Input Nilai</span>
-                          <ArrowRight size={12} />
-                        </Button>
-                      )}
-                      {mode !== 'nilai' && myEntry.has_backfill && !isBackfillTuntas(myEntry.backfill_pct) && onNavigateBackfill && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={onNavigateBackfill}
-                          className="h-8 px-3 rounded-xl border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-xs font-bold gap-1 cursor-pointer"
-                        >
-                          <span>Lengkapi Backfill</span>
-                          <ArrowRight size={12} />
-                        </Button>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Top 3 Podium */}
-          {topThree.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                <span className="flex items-center gap-1">
-                  <Sparkles size={11} className="text-indigo-500" />
-                  <span>3 Guru Paling Tuntas ({MODE_LABELS[mode]})</span>
+            <div className="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-800/50 px-3 py-2 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-bold shrink-0">
+                  #{myRank}
                 </span>
-                <span className="text-[10px] lowercase font-normal">rata-rata sekolah {schoolAvgPct}%</span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-800 dark:text-white truncate">
+                    Posisi Saya
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {getMetricSubtext(myEntry)}
+                  </div>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {topThree.map((entry, idx) => {
-                  const me = isMe(entry);
-                  const pct = getActivePct(entry, mode);
-                  const done = isEntryComplete(entry, mode);
-                  return (
-                    <div
-                      key={entry.guru_id}
-                      onClick={() => setIsModalOpen(true)}
-                      className={cn(
-                        'p-2.5 rounded-xl border transition-all cursor-pointer space-y-2',
-                        me
-                          ? 'bg-indigo-50/80 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700 shadow-2xs'
-                          : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800 hover:border-indigo-200 dark:hover:border-indigo-800/60'
-                      )}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-6 h-6 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold text-xs shrink-0">
-                          {getRankBadge(idx + 1)}
-                        </div>
-                        <PersonPhoto name={entry.nama_guru} foto={entry.foto} variant="circle" size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate leading-tight">
-                            {entry.nama_guru}{' '}
-                            {me && <span className="text-indigo-600 dark:text-indigo-400 font-extrabold">(Saya)</span>}
-                          </p>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                            {getMetricSubtext(entry)}
-                          </p>
-                        </div>
-                        <span
-                          className={cn(
-                            'text-xs font-black font-mono shrink-0',
-                            done ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'
-                          )}
-                        >
-                          {pct}%
-                        </span>
-                      </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-sm font-extrabold font-mono text-indigo-700 dark:text-indigo-300 tabular-nums">
+                  {getActivePct(myEntry, mode)}%
+                </span>
 
-                      <div className="w-full bg-slate-200/70 dark:bg-slate-700 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={cn('h-full rounded-full transition-all', getProgressColor(pct, done))}
-                          style={{ width: `${Math.min(100, pct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                {(isEntryComplete(myEntry, mode) || !hideQuickCtas) && (
+                  <div className="flex items-center gap-1.5">
+                    {isEntryComplete(myEntry, mode) ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                        <CheckCircle2 size={12} />
+                        <span>Tuntas</span>
+                      </span>
+                    ) : (
+                      <>
+                        {mode !== 'backfill' && myEntry.has_nilai && myEntry.nilai_pct < 100 && onNavigateInputNilai && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={onNavigateInputNilai}
+                            className="h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold gap-1 cursor-pointer"
+                          >
+                            <span>Input Nilai</span>
+                            <ArrowRight size={11} />
+                          </Button>
+                        )}
+                        {mode !== 'nilai' && myEntry.has_backfill && !isBackfillTuntas(myEntry.backfill_pct) && onNavigateBackfill && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={onNavigateBackfill}
+                            className="h-7 px-2.5 rounded-lg border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100 text-[11px] font-bold gap-1 cursor-pointer"
+                          >
+                            <span>Backfill</span>
+                            <ArrowRight size={11} />
+                          </Button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* Compact Preview #4 - #5 */}
-          {runnersUp.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {runnersUp.map((entry, idx) => {
-                const rank = idx + 4;
+          {/* Unified Clean 5-Row Ranking List */}
+          {topFive.length > 0 && (
+            <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden">
+              {topFive.map((entry, idx) => {
+                const rank = idx + 1;
                 const me = isMe(entry);
                 const pct = getActivePct(entry, mode);
                 const done = isEntryComplete(entry, mode);
@@ -560,32 +476,36 @@ export const TeacherInputProgressLeaderboardWidget: React.FC<TeacherInputProgres
                     key={entry.guru_id}
                     onClick={() => setIsModalOpen(true)}
                     className={cn(
-                      'flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs cursor-pointer transition-colors',
+                      'px-3 py-2 flex items-center justify-between gap-2.5 cursor-pointer transition-colors',
                       me
-                        ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800'
-                        : 'bg-slate-50/50 dark:bg-slate-800/30 border-slate-100 dark:border-slate-800 hover:border-slate-200'
+                        ? 'bg-indigo-50/50 dark:bg-indigo-950/30'
+                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[11px] font-black text-slate-400 w-5 shrink-0">#{rank}</span>
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 truncate">
-                        {entry.nama_guru}
-                        {me && <span className="text-indigo-600 dark:text-indigo-400 font-bold"> (Saya)</span>}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 text-center text-xs font-bold text-slate-400 shrink-0">
+                        {getRankBadge(rank)}
                       </span>
+                      <PersonPhoto name={entry.nama_guru} foto={entry.foto} variant="circle" size="sm" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
+                          {entry.nama_guru}{' '}
+                          {me && <span className="text-indigo-600 dark:text-indigo-400 font-bold">(Saya)</span>}
+                        </div>
+                        <div className="text-[10px] text-slate-400 truncate">
+                          {getMetricSubtext(entry)}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-[10px] text-slate-400 hidden md:inline">
-                        {getMetricSubtext(entry)}
-                      </span>
-                      <span
-                        className={cn(
-                          'font-black font-mono text-[11px]',
-                          done ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'
-                        )}
-                      >
-                        {pct}%
-                      </span>
-                    </div>
+
+                    <span
+                      className={cn(
+                        'text-xs font-bold font-mono tabular-nums shrink-0',
+                        done ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400'
+                      )}
+                    >
+                      {pct}%
+                    </span>
                   </div>
                 );
               })}

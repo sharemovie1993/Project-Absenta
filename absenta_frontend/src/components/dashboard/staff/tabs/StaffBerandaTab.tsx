@@ -1101,76 +1101,38 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                     }}
                   />
 
-                  {/* Zona 3: Segmented Secondary Analytics Panel (1-Tab Active = Beban/Presensi atau Klasemen) */}
+                  {/* Zona 3: Segmented Secondary Analytics Panel (1-Tab Active = Klasemen atau Beban/Presensi) */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
-                        <button
-                          type="button"
-                          onClick={() => setOverviewAnalyticsTab('klasemen')}
-                          className={cn(
-                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            overviewAnalyticsTab === 'klasemen'
-                              ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
-                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                          )}
-                        >
-                          <Trophy size={13} className="shrink-0" />
-                          <span>Klasemen</span>
-                          {myLeaderboardRank?.rank && (
-                            <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
-                              #{myLeaderboardRank.rank}
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setOverviewAnalyticsTab('beban')}
-                          className={cn(
-                            'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-                            overviewAnalyticsTab === 'beban'
-                              ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                          )}
-                        >
-                          <Award size={13} className="shrink-0" />
-                          <span>Beban &amp; Presensi</span>
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                            {teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0} JP
-                          </span>
-                        </button>
-                      </div>
-
-                      {overviewAnalyticsTab === 'klasemen' && (
-                        <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-[11px] font-bold">
-                          <button
-                            type="button"
-                            onClick={() => setManualLeaderboardView('nilai_backfill')}
-                            className={cn(
-                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
-                              activeLeaderboardView === 'nilai_backfill'
-                                ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                            )}
-                          >
-                            <GraduationCap size={12} />
-                            <span>Nilai &amp; Backfill</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setManualLeaderboardView('kbm')}
-                            className={cn(
-                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition-all cursor-pointer',
-                              activeLeaderboardView === 'kbm'
-                                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-2xs'
-                                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                            )}
-                          >
-                            <Trophy size={12} />
-                            <span>Poin KBM</span>
-                          </button>
-                        </div>
-                      )}
+                    <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
+                      <button
+                        type="button"
+                        onClick={() => setOverviewAnalyticsTab('klasemen')}
+                        className={cn(
+                          'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                          overviewAnalyticsTab === 'klasemen'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        )}
+                      >
+                        <Trophy size={13} className="shrink-0" />
+                        <span>Klasemen</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOverviewAnalyticsTab('beban')}
+                        className={cn(
+                          'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                          overviewAnalyticsTab === 'beban'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        )}
+                      >
+                        <Award size={13} className="shrink-0" />
+                        <span>Beban &amp; Presensi</span>
+                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          {teacherBeban?.total_calculated_jp ?? teacherBeban?.current_jp ?? 0} JP
+                        </span>
+                      </button>
                     </div>
 
                     {overviewAnalyticsTab === 'beban' ? (
@@ -1195,6 +1157,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                         onNavigateInputNilai={() => handleSubTabChange('nilai')}
                         onNavigateBackfill={() => handleSubTabChange('rekap')}
                         hideQuickCtas={true}
+                        onSwitchToKbm={() => setManualLeaderboardView('kbm')}
                       />
                     ) : (
                       <TeacherLeaderboardWidget
@@ -1204,6 +1167,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                         currentGuruId={guruId}
                         currentUserName={guruNama || user?.full_name || (user as any)?.name}
                         onOpenLeaderboard={() => setIsLeaderboardModalOpen(true)}
+                        onSwitchToNilaiBackfill={() => setManualLeaderboardView('nilai_backfill')}
                       />
                     )}
                   </div>
