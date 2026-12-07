@@ -194,7 +194,7 @@ export const SemesterPage: React.FC = () => {
         isOpen={wizardOpen}
         onClose={handleCloseWizard}
         title="Wizard Transisi Semester"
-        size="xl"
+        size="3xl"
       >
         {wizardOpen && (
           <Suspense fallback={<div className="p-8 text-center text-gray-500">Memuat form...</div>}>

@@ -24,6 +24,26 @@ export default async function semesterRoutes(fastify: any) {
   );
 
   fastify.get(
+    '/transition/precheck',
+    {
+      preHandler: [requireCapability('academic.semesters.view.list'), determineDataScope()]
+    },
+    async (request: any, reply: any) => {
+      return semesterController.getTransitionPrecheck(request, reply);
+    }
+  );
+
+  fastify.post(
+    '/transition/execute',
+    {
+      preHandler: [requireCapability('academic.semesters.update'), determineDataScope()]
+    },
+    async (request: any, reply: any) => {
+      return semesterController.executeTransition(request, reply);
+    }
+  );
+
+  fastify.get(
     '/tahun-pelajaran/:tahunPelajaranId',
     {
       preHandler: [requireCapability('academic.semesters.view.list'), determineDataScope()]

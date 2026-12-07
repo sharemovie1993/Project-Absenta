@@ -1,6 +1,11 @@
 import { appLogger } from '@/utils/app-logger';
 import { semesterService, CreateSemesterInput, UpdateSemesterInput } from '../services/semester.service';
-import { createSemesterSchema, updateSemesterSchema } from '../services/semester.schema';
+import { semesterTransitionService } from '../services/semester-transition.service';
+import {
+  createSemesterSchema,
+  updateSemesterSchema,
+  executeSemesterTransitionSchema,
+} from '../services/semester.schema';
 
 export class SemesterController {
   async getAllSemester(req: any, reply: any): Promise<void> {
@@ -229,6 +234,59 @@ export class SemesterController {
       reply.status(400).send({
         success: false,
         message: error.message || 'Failed to deactivate semester',
+      });
+    }
+  }
+
+  async getTransitionPrecheck(req: any, reply: any): Promise<void> {
+    try {
+      const user = req.user as any;
+      const targetTahunPelajaranId = req.query?.target_tahun_pelajaran_id as string | undefined;
+
+      const result = await semesterTransitionService.getPrecheck(
+        user.tenantId,
+        targetTahunPelajaranId
+      );
+
+      reply.status(200).send({
+        success: true,
+        message: 'Pre-check transisi semester berhasil dimuat.',
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error');
+      reply.status(500).send({
+        success: false,
+        message: error.message || 'Gagal menjalankan pre-check transisi semester',
+      });
+    }
+  }
+
+  async executeTransition(req: any, reply: any): Promise<void> {
+    try {
+      const user = req.user as any;
+      const parsedBody = executeSemesterTransitionSchema.parse(req.body || {});
+
+      const result = await semesterTransitionService.executeTransition(
+        user.tenantId,
+        parsedBody
+      );
+
+      reply.status(200).send({
+        success: true,
+        message: 'Transisi semester berhasil dijalankan.',
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error');
+      const msg = String(error?.message || 'Gagal mengeksekusi transisi semester');
+      const isClientError =
+        error?.name === 'ZodError' ||
+        msg.includes('diblokir') ||
+        msg.includes('peringatan');
+      reply.status(isClientError ? 400 : 500).send({
+        success: false,
+        message: msg,
       });
     }
   }

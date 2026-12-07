@@ -100,3 +100,98 @@ export const getActiveSemester = async (): Promise<SingleSemesterResponse> => {
 export const getSemestersByTahunPelajaran = async (tahun_pelajaran_id: string): Promise<PaginatedSemesterResponse> => {
   return requestWithFallback<PaginatedSemesterResponse>('get', `/academic/semester/tahun-pelajaran/${tahun_pelajaran_id}`);
 };
+
+export type TransitionCheckStatus = 'PASS' | 'WARNING' | 'BLOCKER';
+export type TransitionMode = 'IN_YEAR' | 'CROSS_YEAR';
+
+export interface TransitionCheckItem {
+  key: string;
+  title: string;
+  status: TransitionCheckStatus;
+  summary: string;
+  count?: number;
+  autoFixable?: boolean;
+  actionPath?: string;
+}
+
+export interface SemesterTransitionPrecheckResult {
+  mode: TransitionMode;
+  source: {
+    tahunPelajaran: { id: string; tahun: string } | null;
+    semester: { id: string; nama_semester: string } | null;
+  };
+  target: {
+    tahunPelajaran: { id: string; tahun: string; is_active: boolean } | null;
+    semester: { id: string; nama_semester: string; is_active: boolean } | null;
+    semesterName: 'Ganjil' | 'Genap';
+    semesterExists: boolean;
+    yearAlreadyActive: boolean;
+  };
+  availableTargetYears: Array<{ id: string; tahun: string; is_active: boolean }>;
+  metrics: {
+    openSesiCount: number;
+    activeCbtCount: number;
+    scheduledMapelCount: number;
+    gradedMapelCount: number;
+    nilaiCount: number;
+    raporCatatanCount: number;
+    sourceActiveStudents: number;
+    targetStudentsCount: number;
+    pendingUpgradeStudents: number;
+    sourceJadwalCount: number;
+    targetJadwalCount: number;
+    finalizedPlenoCount: number;
+  };
+  counts: {
+    pass: number;
+    warning: number;
+    blocker: number;
+    total: number;
+  };
+  canProceed: boolean;
+  defaults: {
+    copySiswaAkademik: boolean;
+    copyJadwalKbm: boolean;
+    closeOpenSesi: boolean;
+  };
+  checks: TransitionCheckItem[];
+}
+
+export interface ExecuteSemesterTransitionPayload {
+  target_tahun_pelajaran_id?: string;
+  copy_siswa_akademik?: boolean;
+  copy_jadwal_kbm?: boolean;
+  close_open_sesi?: boolean;
+  allow_warnings?: boolean;
+}
+
+export interface ExecuteSemesterTransitionResult {
+  mode: TransitionMode;
+  activatedYear: { id: string; tahun: string };
+  activatedSemester: { id: string; nama_semester: string };
+  createdNewSemester: boolean;
+  carriedOverStudents: number;
+  upgradedStudents: number;
+  clonedJadwalCount: number;
+  closedSesiCount: number;
+}
+
+export const getSemesterTransitionPrecheck = async (
+  target_tahun_pelajaran_id?: string
+): Promise<{ success: boolean; message: string; data: SemesterTransitionPrecheckResult }> => {
+  return requestWithFallback<{ success: boolean; message: string; data: SemesterTransitionPrecheckResult }>(
+    'get',
+    '/academic/semester/transition/precheck',
+    target_tahun_pelajaran_id ? { params: { target_tahun_pelajaran_id } } : undefined
+  );
+};
+
+export const executeSemesterTransition = async (
+  payload: ExecuteSemesterTransitionPayload
+): Promise<{ success: boolean; message: string; data: ExecuteSemesterTransitionResult }> => {
+  return requestWithFallback<{ success: boolean; message: string; data: ExecuteSemesterTransitionResult }>(
+    'post',
+    '/academic/semester/transition/execute',
+    { data: payload }
+  );
+};
