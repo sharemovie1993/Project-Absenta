@@ -1033,6 +1033,25 @@ export class RaporStagingService {
     };
   }
 
+  private static resolveAkademikStatusFromSheet(
+    rawDecision: string | null | undefined,
+    isPastAcademicYear: boolean,
+    isGenapSemester: boolean,
+    kelasTingkat: number
+  ): 'AKTIF' | 'NAIK' | 'TINGGAL' | 'LULUS' | 'PINDAH' {
+    const clean = (rawDecision || '').trim().toLowerCase();
+    if (clean) {
+      if (/tidak\s*(naik|lulus)|tinggal/i.test(clean)) return 'TINGGAL';
+      if (/pindah|keluar|mutasi|drop\s*out|\bdo\b/i.test(clean)) return 'PINDAH';
+      if (/\blulus\b/i.test(clean)) return 'LULUS';
+      if (/\bnaik\b/i.test(clean)) return 'NAIK';
+    }
+    if (isPastAcademicYear && isGenapSemester) {
+      return kelasTingkat >= 12 ? 'LULUS' : 'NAIK';
+    }
+    return 'AKTIF';
+  }
+
   /**
    * ── SINKRONISASI CERDAS KE MODUL RESMI E-RAPOR (POSTGRESQL BULK UPSERT) ──
    * Memindahkan data dari staging ke tabel produksi `NilaiSiswa` dan `RaporSiswa`
@@ -1079,12 +1098,28 @@ export class RaporStagingService {
       );
     }
 
-    // Resolve Otoritas Sumber Nilai Rapor
-    const [tpSumberCfg, globalSumberCfg] = await Promise.all([
+    // Resolve Otoritas Sumber Nilai Rapor & Tahun Pelajaran Aktif (untuk deteksi status historis SiswaAkademik)
+    const [tpSumberCfg, globalSumberCfg, activeTp] = await Promise.all([
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' } }),
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      }),
     ]);
     const startYear = parseInt(sheet.tahun_pelajaran_nama.split('/')[0].trim(), 10) || 2024;
+    const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
+    const isPastAcademicYear = Boolean(
+      resolvedTp && !resolvedTp.is_active && (activeStartYear === 0 || startYear < activeStartYear)
+    );
+    const cleanSem = (semester?.nama_semester || sheet.semester || '').trim().toLowerCase();
+    const isGenapSemester =
+      cleanSem.includes('genap') ||
+      cleanSem === '2' ||
+      cleanSem.includes('semester 2') ||
+      cleanSem.includes('semester ii') ||
+      cleanSem === 'ii';
+
     const defaultMode = startYear <= 2023 ? 'MURNI_CP_MANUAL' : 'FORMULA_SUMATIF';
     const activeSumberNilai: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL' =
       options?.sumberNilaiRapor ||
@@ -1094,6 +1129,7 @@ export class RaporStagingService {
 
     // 2. Resolve Target Kelas (Mendukung customKelasId dari modal pre-sync atau pencocokan multi-kriteria jurusan)
     let kelasId = options?.customKelasId || null;
+    let resolvedKelasTingkat: number | null = null;
     if (!kelasId) {
       const candidateClasses = await prisma.kelas.findMany({
         where: {
@@ -1107,7 +1143,9 @@ export class RaporStagingService {
       const konsentrasiHint = (sheet.metadata_json as any)?.konsentrasiKeahlian || sheet.jurusan_nama;
       const programHint = (sheet.metadata_json as any)?.programKeahlian;
       const matched = RaporStagingService.resolveKelasWithJurusan(candidateClasses, konsentrasiHint, programHint);
-      kelasId = matched?.id || sheet.kelas_id || candidateClasses[0]?.id || null;
+      const selectedKelas = matched || candidateClasses[0] || null;
+      kelasId = selectedKelas?.id || sheet.kelas_id || null;
+      resolvedKelasTingkat = typeof selectedKelas?.tingkat === 'number' ? selectedKelas.tingkat : null;
     }
 
     if (!kelasId) {
@@ -1115,6 +1153,22 @@ export class RaporStagingService {
         `Kelas '${sheet.nama_kelas}' belum terdaftar di platform. Silakan buat kelas tersebut terlebih dahulu di menu Data Master Kelas.`
       );
     }
+
+    if (resolvedKelasTingkat === null) {
+      const kRec = await prisma.kelas.findFirst({
+        where: { id: kelasId, tenant_id: tenantId },
+        select: { tingkat: true },
+      });
+      resolvedKelasTingkat =
+        typeof kRec?.tingkat === 'number'
+          ? kRec.tingkat
+          : /^XII\b/i.test(sheet.nama_kelas.trim())
+          ? 12
+          : /^XI\b/i.test(sheet.nama_kelas.trim())
+          ? 11
+          : 10;
+    }
+    const kelasTingkat = resolvedKelasTingkat;
 
     // 3. Gabungkan data per siswa terlebih dahulu sebelum query DB (Targeted Siswa Lookup)
     const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
@@ -1339,7 +1393,7 @@ export class RaporStagingService {
 
         // 6b. Kumpulkan payload unik SiswaAkademik, RaporSiswa, & NilaiSiswa di memori
         const resolvedItems: Array<{ siswaId: string; item: { sumatif?: any; cp?: any } }> = [];
-        const uniqueSiswaIds = new Set<string>();
+        const siswaAkademikStatusMap = new Map<string, 'AKTIF' | 'NAIK' | 'TINGGAL' | 'LULUS' | 'PINDAH'>();
 
         for (const item of mergedStudents.values()) {
           const siswaId =
@@ -1353,15 +1407,23 @@ export class RaporStagingService {
             continue;
           }
 
-          uniqueSiswaIds.add(siswaId);
+          siswaAkademikStatusMap.set(
+            siswaId,
+            RaporStagingService.resolveAkademikStatusFromSheet(
+              item.cp?.keputusanTransisi,
+              isPastAcademicYear,
+              isGenapSemester,
+              kelasTingkat
+            )
+          );
           resolvedItems.push({ siswaId, item });
         }
 
-        // 6c. 1x Bulk Upsert SiswaAkademik + RETURNING id, siswa_id
+        // 6c. 1x Bulk Upsert SiswaAkademik + RETURNING id, siswa_id (Anti-Overwrite Status Final)
         const siswaAkademikIdMap = new Map<string, string>();
-        if (kelasId && uniqueSiswaIds.size > 0) {
-          const saValues = Array.from(uniqueSiswaIds).map((sid) =>
-            Prisma.sql`(${randomUUID()}, ${sid}, ${kelasId}, ${tpId}, ${semId}, 'AKTIF'::"AkademikStatus", NOW(), NOW())`
+        if (kelasId && siswaAkademikStatusMap.size > 0) {
+          const saValues = Array.from(siswaAkademikStatusMap.entries()).map(([sid, status]) =>
+            Prisma.sql`(${randomUUID()}, ${sid}, ${kelasId}, ${tpId}, ${semId}, CAST(${status} AS "AkademikStatus"), NOW(), NOW())`
           );
           const saRows = await tx.$queryRaw<Array<{ id: string; siswa_id: string }>>(Prisma.sql`
             INSERT INTO "SiswaAkademik" ("id", "siswa_id", "kelas_id", "tahun_pelajaran_id", "semester_id", "status", "created_at", "updated_at")
@@ -1369,7 +1431,11 @@ export class RaporStagingService {
             ON CONFLICT ("siswa_id", "tahun_pelajaran_id", "semester_id")
             DO UPDATE SET
               "kelas_id" = EXCLUDED."kelas_id",
-              "status" = 'AKTIF'::"AkademikStatus",
+              "status" = CASE
+                WHEN EXCLUDED."status" <> 'AKTIF'::"AkademikStatus" THEN EXCLUDED."status"
+                WHEN "SiswaAkademik"."status" <> 'AKTIF'::"AkademikStatus" THEN "SiswaAkademik"."status"
+                ELSE EXCLUDED."status"
+              END,
               "updated_at" = NOW()
             RETURNING "id", "siswa_id"
           `);

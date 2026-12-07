@@ -577,7 +577,11 @@ export class GoogleSheetRaporParserService {
       izin: headerRow.findIndex((c) => /^izin$/i.test(c.trim())),
       alpa: headerRow.findIndex((c) => /^(alpa|tanpa\s*keterangan)$/i.test(c.trim())),
       catatanWali: headerRow.findIndex((c) => /^catatan\s*wali(\s*kelas)?$/i.test(c.trim())),
-      keputusan: headerRow.findIndex((c) => /^(naik\s*or\s*tinggal|keputusan(\s*transisi)?)$/i.test(c.trim())),
+      keputusan: headerRow.findIndex((c) =>
+        /^(naik\s*(or|\/|atau)?\s*tinggal|lulus\s*(or|\/|atau)?\s*tidak(\s*lulus)?|keputusan(\s*(transisi|kenaikan|kelulusan))?|status\s*(kenaikan|kelulusan)|kenaikan\s*(\/|dan)?\s*kelulusan)$/i.test(
+          c.trim()
+        )
+      ),
       tempatPkl: headerRow.findIndex((c) => /^tempat\s*pkl$/i.test(c.trim())),
       alamatPkl: headerRow.findIndex((c) => /^alamat\s*pkl$/i.test(c.trim())),
       nilaiPkl: headerRow.findIndex((c) => /^nilai\s*pkl$/i.test(c.trim())),
