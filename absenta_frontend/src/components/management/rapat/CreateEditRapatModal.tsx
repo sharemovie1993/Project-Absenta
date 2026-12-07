@@ -16,6 +16,8 @@ export interface CreateEditRapatModalProps {
   onSubmit: (payload: CreateRapatPayload) => Promise<void>;
   initialData?: RapatMasterItem | null;
   isLoading?: boolean;
+  defaultTahunPelajaranId?: string;
+  defaultSemesterId?: string;
 }
 
 export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
@@ -24,6 +26,8 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
   onSubmit,
   initialData,
   isLoading,
+  defaultTahunPelajaranId,
+  defaultSemesterId,
 }) => {
   const isEditing = Boolean(initialData);
 
@@ -128,6 +132,8 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
       agenda: agendaList,
       notulen_hasil: notulenHasil.trim() || undefined,
       status,
+      tahun_pelajaran_id: initialData?.tahun_pelajaran_id ?? (defaultTahunPelajaranId || undefined),
+      semester_id: initialData?.semester_id ?? (defaultSemesterId || undefined),
       autoPopulatePeserta: isEditing ? false : autoPopulatePeserta,
     };
 

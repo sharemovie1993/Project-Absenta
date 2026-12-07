@@ -54,6 +54,10 @@ export interface RapatPesertaItem {
 export interface RapatMasterItem {
   id: string;
   tenant_id: string;
+  tahun_pelajaran_id?: string | null;
+  semester_id?: string | null;
+  TahunPelajaran?: { id: string; tahun: string } | null;
+  Semester?: { id: string; nama_semester: string } | null;
   nomor_surat?: string;
   judul_rapat: string;
   kategori_rapat: KategoriRapat;
@@ -92,6 +96,8 @@ export interface RapatFilterParams {
   search?: string;
   tanggalMulai?: string;
   tanggalAkhir?: string;
+  tahun_pelajaran_id?: string;
+  semester_id?: string;
   page?: number;
   limit?: number;
 }
@@ -112,6 +118,8 @@ export interface CreateRapatPayload {
   agenda?: string[];
   notulen_hasil?: string;
   status?: StatusRapat;
+  tahun_pelajaran_id?: string | null;
+  semester_id?: string | null;
   autoPopulatePeserta?: boolean;
 }
 

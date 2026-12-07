@@ -1060,6 +1060,7 @@ model TahunPelajaran {
   EkologiConfig          EkologiConfig[]
   EkologiKader           EkologiKader[]
   EkologiRekapSemester   EkologiRekapSemester[]
+  RapatMaster            RapatMaster[]
 
   @@unique([tenant_id, tahun])
   @@index([tenant_id])
@@ -1107,6 +1108,7 @@ model Semester {
   RaporSetting           RaporSetting[]
   EkologiConfig          EkologiConfig[]
   EkologiRekapSemester   EkologiRekapSemester[]
+  RapatMaster            RapatMaster[]
 
   @@index([tenant_id])
 }
@@ -6578,6 +6580,8 @@ model PublicSchoolArticle {
 model RapatMaster {
   id                 String             @id @default(uuid())
   tenant_id          String
+  tahun_pelajaran_id String?
+  semester_id        String?
   nomor_surat        String?            @db.VarChar(100)
   judul_rapat        String             @db.VarChar(255)
   kategori_rapat     KategoriRapat      @default(DEWAN_GURU)
@@ -6600,11 +6604,14 @@ model RapatMaster {
   updated_at         DateTime           @updatedAt
 
   Tenant             Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran     TahunPelajaran?    @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: SetNull)
+  Semester           Semester?          @relation(fields: [semester_id], references: [id], onDelete: SetNull)
   PesertaRapat       RapatPeserta[]
 
   @@index([tenant_id])
   @@index([tenant_id, status])
   @@index([tenant_id, tanggal_rapat])
+  @@index([tenant_id, tahun_pelajaran_id, semester_id], map: "idx_rapat_tenant_tp_sem")
   @@map("rapat_master")
 }
 

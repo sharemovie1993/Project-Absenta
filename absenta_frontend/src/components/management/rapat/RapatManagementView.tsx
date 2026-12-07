@@ -6,25 +6,20 @@ import {
   MapPin,
   Users,
   Search,
-  Filter,
   Plus,
   QrCode,
   FileText,
-  Printer,
   CheckCircle2,
-  AlertCircle,
   Play,
   Check,
   RotateCcw,
   Trash2,
   Edit,
-  ExternalLink,
-  ChevronRight,
-  TrendingUp,
   X,
   UserCheck,
 } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 import {
@@ -44,8 +39,13 @@ import { RapatBeritaAcaraPrintModal } from './RapatBeritaAcaraPrintModal';
 export const RapatManagementView: React.FC = () => {
   const queryClient = useQueryClient();
 
-  // Filters State
-  const [searchTerm, setSearchTerm] = useState('');
+  // Filters State (Unified Academic Filter Engine + Status/Kategori)
+  const filter = useAcademicFilter({
+    enableTp: true,
+    enableSemester: true,
+    enableSearch: true,
+    searchDebounceMs: 350,
+  });
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [kategoriFilter, setKategoriFilter] = useState<string>('ALL');
 
@@ -59,15 +59,19 @@ export const RapatManagementView: React.FC = () => {
   // Query: Daftar Seluruh Rapat
   const { data: rapatData, isLoading, refetch } = useQuery({
     queryKey: rapatQueryKeys.list({
+      tahun_pelajaran_id: filter.values.tahunPelajaranId || undefined,
+      semester_id: filter.values.semesterId || undefined,
       status: statusFilter,
       kategori: kategoriFilter,
-      search: searchTerm,
+      search: filter.debouncedSearchQuery || undefined,
     }),
     queryFn: () =>
       rapatApi.listRapat({
+        tahun_pelajaran_id: filter.values.tahunPelajaranId || undefined,
+        semester_id: filter.values.semesterId || undefined,
         status: statusFilter,
         kategori: kategoriFilter,
-        search: searchTerm,
+        search: filter.debouncedSearchQuery || undefined,
       }),
     refetchInterval: 15000,
   });
@@ -290,47 +294,41 @@ export const RapatManagementView: React.FC = () => {
         </div>
       </div>
 
-      {/* ── FILTER TOOLBAR ── */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            placeholder="Cari judul, ruangan, atau pimpinan rapat..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 text-xs h-9 bg-slate-50 border-slate-200"
-          />
-        </div>
+      {/* ── FILTER TOOLBAR (UNIFIED ACADEMIC FILTER ENGINE) ── */}
+      <AcademicFilterToolbar
+        {...filter.toolbarProps}
+        searchPlaceholder="Cari judul, ruangan, atau pimpinan rapat..."
+        actionsRight={
+          <div className="flex items-center gap-2.5 w-full md:w-auto flex-wrap">
+            <select
+              value={kategoriFilter}
+              onChange={(e) => setKategoriFilter(e.target.value)}
+              className="text-xs border border-slate-200 rounded-xl px-2.5 py-2 bg-slate-50 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 h-10"
+            >
+              <option value="ALL">Semua Kategori</option>
+              <option value="DEWAN_GURU">Dewan Guru (Dinas)</option>
+              <option value="SOSIALISASI">Sosialisasi Platform</option>
+              <option value="KURIKULUM">Kurikulum & KBM</option>
+              <option value="KOMITE_ORANG_TUA">Komite / Wali Murid</option>
+              <option value="PLENO_KENAIKAN_KELULUSAN">Pleno Kelulusan</option>
+              <option value="JURUSAN_KAPROG">Program Keahlian / PKL</option>
+              <option value="KOORDINASI_BK">Koordinasi BK</option>
+            </select>
 
-        <div className="flex items-center gap-2.5 w-full md:w-auto">
-          <select
-            value={kategoriFilter}
-            onChange={(e) => setKategoriFilter(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="ALL">Semua Kategori</option>
-            <option value="DEWAN_GURU">Dewan Guru (Dinas)</option>
-            <option value="SOSIALISASI">Sosialisasi Platform</option>
-            <option value="KURIKULUM">Kurikulum & KBM</option>
-            <option value="KOMITE_ORANG_TUA">Komite / Wali Murid</option>
-            <option value="PLENO_KENAIKAN_KELULUSAN">Pleno Kelulusan</option>
-            <option value="JURUSAN_KAPROG">Program Keahlian / PKL</option>
-            <option value="KOORDINASI_BK">Koordinasi BK</option>
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2.5 py-2 bg-slate-50 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value="ALL">Semua Status</option>
-            <option value="BERLANGSUNG">🔴 Sedang Berlangsung</option>
-            <option value="DIJADWALKAN">📅 Terjadwal</option>
-            <option value="SELESAI">✅ Selesai</option>
-            <option value="DIBATALKAN">❌ Dibatalkan</option>
-          </select>
-        </div>
-      </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="text-xs border border-slate-200 rounded-xl px-2.5 py-2 bg-slate-50 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 h-10"
+            >
+              <option value="ALL">Semua Status</option>
+              <option value="BERLANGSUNG">🔴 Sedang Berlangsung</option>
+              <option value="DIJADWALKAN">📅 Terjadwal</option>
+              <option value="SELESAI">✅ Selesai</option>
+              <option value="DIBATALKAN">❌ Dibatalkan</option>
+            </select>
+          </div>
+        }
+      />
 
       {/* ── DAFTAR KARTU RAPAT ── */}
       {isLoading ? (
@@ -407,6 +405,13 @@ export const RapatManagementView: React.FC = () => {
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                         {r.target_peserta.replace(/_/g, ' ')}
                       </span>
+
+                      {r.TahunPelajaran?.tahun && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                          TP {r.TahunPelajaran.tahun}
+                          {r.Semester?.nama_semester ? ` • ${r.Semester.nama_semester}` : ''}
+                        </span>
+                      )}
                     </div>
 
                     {r.nomor_surat && (
@@ -594,6 +599,8 @@ export const RapatManagementView: React.FC = () => {
           }}
           initialData={editingRapat}
           isLoading={saveRapatMutation.isPending}
+          defaultTahunPelajaranId={filter.values.tahunPelajaranId}
+          defaultSemesterId={filter.values.semesterId}
         />
       )}
 

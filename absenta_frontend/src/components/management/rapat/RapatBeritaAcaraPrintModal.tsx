@@ -59,6 +59,15 @@ export const RapatBeritaAcaraPrintModal: React.FC<RapatBeritaAcaraPrintModalProp
   const belumHadirCount = Math.max(0, totalPeserta - hadirCount - izinCount - sakitCount);
   const persentaseHadir = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
 
+  const periodeLabel = React.useMemo(() => {
+    if (rapat?.TahunPelajaran?.tahun) {
+      return `Tahun Pelajaran ${rapat.TahunPelajaran.tahun}${
+        rapat.Semester?.nama_semester ? ` • Semester ${rapat.Semester.nama_semester}` : ''
+      }`;
+    }
+    return 'Tahun Ajaran Aktif';
+  }, [rapat?.TahunPelajaran?.tahun, rapat?.Semester?.nama_semester]);
+
   const handlePrintBrowser = () => {
     window.print();
   };
@@ -119,9 +128,12 @@ export const RapatBeritaAcaraPrintModal: React.FC<RapatBeritaAcaraPrintModalProp
             {rapat.judul_rapat}
           </p>
           {rapat.nomor_surat ? (
-            <p className="text-xs font-mono text-slate-600">Nomor: {rapat.nomor_surat}</p>
+            <>
+              <p className="text-xs font-mono text-slate-600">Nomor: {rapat.nomor_surat}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{periodeLabel}</p>
+            </>
           ) : (
-            <p className="text-xs text-slate-600">Tahun Ajaran Aktif</p>
+            <p className="text-xs text-slate-600">{periodeLabel}</p>
           )}
         </div>
 

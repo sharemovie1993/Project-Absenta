@@ -8,6 +8,10 @@ export interface RapatFilterParams {
   search?: string;
   tanggalMulai?: string;
   tanggalAkhir?: string;
+  tahun_pelajaran_id?: string;
+  semester_id?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
   page?: number;
   limit?: number;
 }
@@ -28,10 +32,66 @@ export interface CreateRapatDto {
   agenda?: string[] | any;
   notulen_hasil?: string;
   status?: any; // StatusRapat enum
+  tahun_pelajaran_id?: string | null;
+  semester_id?: string | null;
   autoPopulatePeserta?: boolean;
 }
 
 export class RapatService {
+  /**
+   * Menyelesaikan konteks akademik (Tahun Pelajaran & Semester), dengan fallback ke periode aktif tenant.
+   */
+  static async resolveAcademicContext(
+    tenantId: string,
+    tahunPelajaranId?: string | null,
+    semesterId?: string | null
+  ): Promise<{ tahun_pelajaran_id: string | null; semester_id: string | null }> {
+    let resolvedTpId =
+      tahunPelajaranId && tahunPelajaranId !== 'ALL' ? String(tahunPelajaranId).trim() : null;
+    let resolvedSemId =
+      semesterId && semesterId !== 'ALL' ? String(semesterId).trim() : null;
+
+    if (resolvedSemId && !resolvedTpId) {
+      const sem = await prisma.semester.findFirst({
+        where: { id: resolvedSemId, tenant_id: tenantId },
+        select: { id: true, tahun_pelajaran_id: true },
+      });
+      if (sem) {
+        resolvedTpId = sem.tahun_pelajaran_id;
+      }
+    }
+
+    if (!resolvedTpId) {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+      resolvedTpId = activeTp?.id || null;
+    }
+
+    if (!resolvedSemId && resolvedTpId) {
+      const activeSem = await prisma.semester.findFirst({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: resolvedTpId, is_active: true },
+        select: { id: true },
+      });
+      if (activeSem) {
+        resolvedSemId = activeSem.id;
+      } else {
+        const fallbackSem = await prisma.semester.findFirst({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: resolvedTpId },
+          orderBy: { created_at: 'desc' },
+          select: { id: true },
+        });
+        resolvedSemId = fallbackSem?.id || null;
+      }
+    }
+
+    return {
+      tahun_pelajaran_id: resolvedTpId,
+      semester_id: resolvedSemId,
+    };
+  }
+
   /**
    * Mengambil daftar seluruh rapat di tenant dengan filter, statistik kehadiran, dan pagination
    */
@@ -43,6 +103,7 @@ export class RapatService {
     const where: any = {
       tenant_id: tenantId,
     };
+    const andConditions: any[] = [];
 
     if (params.status && params.status !== 'ALL') {
       where.status = params.status;
@@ -58,12 +119,45 @@ export class RapatService {
 
     if (params.search && params.search.trim() !== '') {
       const q = params.search.trim();
-      where.OR = [
-        { judul_rapat: { contains: q, mode: 'insensitive' } },
-        { tempat: { contains: q, mode: 'insensitive' } },
-        { pimpinan_rapat: { contains: q, mode: 'insensitive' } },
-        { nomor_surat: { contains: q, mode: 'insensitive' } },
-      ];
+      andConditions.push({
+        OR: [
+          { judul_rapat: { contains: q, mode: 'insensitive' } },
+          { tempat: { contains: q, mode: 'insensitive' } },
+          { pimpinan_rapat: { contains: q, mode: 'insensitive' } },
+          { nomor_surat: { contains: q, mode: 'insensitive' } },
+        ],
+      });
+    }
+
+    const rawTpId = params.tahun_pelajaran_id || params.tahunPelajaranId;
+    const rawSemId = params.semester_id || params.semesterId;
+    const tpId = rawTpId && rawTpId !== 'ALL' ? String(rawTpId).trim() : '';
+    const semId = rawSemId && rawSemId !== 'ALL' ? String(rawSemId).trim() : '';
+
+    if (tpId) {
+      const activeCtx = await this.resolveAcademicContext(tenantId);
+      if (semId) {
+        if (tpId === activeCtx.tahun_pelajaran_id && semId === activeCtx.semester_id) {
+          andConditions.push({
+            OR: [
+              { tahun_pelajaran_id: tpId, semester_id: semId },
+              { tahun_pelajaran_id: null, semester_id: null },
+            ],
+          });
+        } else {
+          andConditions.push({ tahun_pelajaran_id: tpId, semester_id: semId });
+        }
+      } else if (tpId === activeCtx.tahun_pelajaran_id) {
+        andConditions.push({
+          OR: [{ tahun_pelajaran_id: tpId }, { tahun_pelajaran_id: null }],
+        });
+      } else {
+        andConditions.push({ tahun_pelajaran_id: tpId });
+      }
+    }
+
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     if (params.tanggalMulai || params.tanggalAkhir) {
@@ -83,6 +177,8 @@ export class RapatService {
       prisma.rapatMaster.findMany({
         where,
         include: {
+          TahunPelajaran: { select: { id: true, tahun: true } },
+          Semester: { select: { id: true, nama_semester: true } },
           PesertaRapat: {
             select: {
               id: true,
@@ -136,6 +232,8 @@ export class RapatService {
     const rapat = await prisma.rapatMaster.findFirst({
       where: { id: rapatId, tenant_id: tenantId },
       include: {
+        TahunPelajaran: { select: { id: true, tahun: true } },
+        Semester: { select: { id: true, nama_semester: true } },
         PesertaRapat: {
           orderBy: [
             { is_hadir: 'desc' },
@@ -176,10 +274,17 @@ export class RapatService {
     const qrToken = `RAPAT-${Date.now()}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 
     const parsedDate = new Date(payload.tanggal_rapat);
+    const { tahun_pelajaran_id, semester_id } = await this.resolveAcademicContext(
+      tenantId,
+      payload.tahun_pelajaran_id,
+      payload.semester_id
+    );
 
     const rapat = await prisma.rapatMaster.create({
       data: {
         tenant_id: tenantId,
+        tahun_pelajaran_id,
+        semester_id,
         nomor_surat: payload.nomor_surat,
         judul_rapat: payload.judul_rapat,
         kategori_rapat: payload.kategori_rapat || 'DEWAN_GURU',
@@ -202,7 +307,7 @@ export class RapatService {
 
     // Otomatis populasi daftar peserta awal jika diminta
     if (payload.autoPopulatePeserta !== false) {
-      await this.populateInitialAttendees(tenantId, rapat.id, rapat.target_peserta);
+      await this.populateInitialAttendees(tenantId, rapat.id, rapat.target_peserta, tahun_pelajaran_id);
     }
 
     return this.getRapatDetail(tenantId, rapat.id);
@@ -211,7 +316,12 @@ export class RapatService {
   /**
    * Mengisi daftar peserta rapat secara otomatis sesuai target_peserta
    */
-  static async populateInitialAttendees(tenantId: string, rapatId: string, targetPeserta: string) {
+  static async populateInitialAttendees(
+    tenantId: string,
+    rapatId: string,
+    targetPeserta: string,
+    tahunPelajaranId?: string | null
+  ) {
     if (targetPeserta === 'SEMUA_GURU' || targetPeserta === 'GURU_DAN_STAF' || targetPeserta === 'GURU_MAPEL') {
       const gurus = await prisma.guru.findMany({
         where: { tenant_id: tenantId },
@@ -318,10 +428,14 @@ export class RapatService {
         });
       }
     } else if (targetPeserta === 'WALI_KELAS') {
-      const activeTp = await prisma.tahunPelajaran.findFirst({
-        where: { tenant_id: tenantId, is_active: true },
-        select: { id: true },
-      });
+      const targetTpId =
+        tahunPelajaranId ||
+        (
+          await prisma.tahunPelajaran.findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+            select: { id: true },
+          })
+        )?.id;
 
       const assignments = await prisma.organizationalAssignment.findMany({
         where: {
@@ -329,7 +443,7 @@ export class RapatService {
           is_active: true,
           kelas_id: { not: null },
           Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALI'] } },
-          ...(activeTp ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+          ...(targetTpId ? { OR: [{ tahun_pelajaran_id: targetTpId }, { tahun_pelajaran_id: null }] } : {}),
         },
         include: {
           Kelas: { select: { nama_kelas: true } },
@@ -419,6 +533,8 @@ export class RapatService {
     if (payload.agenda !== undefined) dataToUpdate.agenda = payload.agenda ? JSON.parse(JSON.stringify(payload.agenda)) : null;
     if (payload.notulen_hasil !== undefined) dataToUpdate.notulen_hasil = payload.notulen_hasil;
     if (payload.status !== undefined) dataToUpdate.status = payload.status;
+    if (payload.tahun_pelajaran_id !== undefined) dataToUpdate.tahun_pelajaran_id = payload.tahun_pelajaran_id || null;
+    if (payload.semester_id !== undefined) dataToUpdate.semester_id = payload.semester_id || null;
 
     await prisma.rapatMaster.update({
       where: { id: rapatId },
@@ -784,6 +900,8 @@ export class RapatService {
         ],
       },
       include: {
+        TahunPelajaran: { select: { id: true, tahun: true } },
+        Semester: { select: { id: true, nama_semester: true } },
         PesertaRapat: { select: pesertaSelect },
       },
     });
@@ -902,6 +1020,10 @@ export class RapatService {
     return {
       id: selectedRapat.id,
       tenant_id: selectedRapat.tenant_id,
+      tahun_pelajaran_id: selectedRapat.tahun_pelajaran_id,
+      semester_id: selectedRapat.semester_id,
+      TahunPelajaran: selectedRapat.TahunPelajaran || null,
+      Semester: selectedRapat.Semester || null,
       judul_rapat: selectedRapat.judul_rapat,
       kategori_rapat: selectedRapat.kategori_rapat,
       target_peserta: selectedRapat.target_peserta,
