@@ -89,6 +89,120 @@ const HARI_FULL_LABEL: Record<string, string> = {
   MINGGU: 'Minggu',
 };
 
+interface ClassroomClassColumnProps {
+  namaKelas: string;
+  totalSiswa: number;
+  logoUrl?: string | null;
+  warna?: string | null;
+  singkatan?: string | null;
+  isToday?: boolean;
+}
+
+const ClassroomClassColumn: React.FC<ClassroomClassColumnProps> = React.memo(({
+  namaKelas,
+  totalSiswa,
+  logoUrl,
+  warna,
+  singkatan,
+  isToday,
+}) => {
+  const [imgError, setImgError] = useState(false);
+
+  const resolvedLogo = useMemo(
+    () => (logoUrl ? resolveMediaUrl(logoUrl) : ''),
+    [logoUrl]
+  );
+
+  useEffect(() => {
+    setImgError(false);
+  }, [resolvedLogo]);
+
+  const safeHex = useMemo(() => {
+    const raw = String(warna || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+    const m3 = raw.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+    if (m3) return `#${m3[1]}${m3[1]}${m3[2]}${m3[2]}${m3[3]}${m3[3]}`;
+    return null;
+  }, [warna]);
+
+  if (resolvedLogo && !imgError) {
+    return (
+      <div
+        className="w-24 sm:w-28 shrink-0 self-stretch relative overflow-hidden flex flex-col items-center justify-center border-r border-slate-200/80 dark:border-slate-800 bg-gradient-to-br from-slate-50 to-slate-100/90 dark:from-slate-800/80 dark:to-slate-900"
+        style={
+          safeHex
+            ? { background: `linear-gradient(135deg, ${safeHex}18 0%, ${safeHex}08 100%)` }
+            : undefined
+        }
+      >
+        <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/85 text-[9px] font-bold text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70 shadow-2xs">
+          <Users className="w-2.5 h-2.5 shrink-0" />
+          <span>{totalSiswa}</span>
+        </span>
+        <div className="pb-6 pt-3 px-2.5 flex items-center justify-center w-full h-full">
+          <img
+            src={resolvedLogo}
+            alt={singkatan || namaKelas}
+            onError={() => setImgError(true)}
+            className="w-14 h-14 sm:w-16 sm:h-16 object-contain drop-shadow-xs transition-transform duration-200 group-hover:scale-105"
+          />
+        </div>
+        <span
+          className="absolute inset-x-0 bottom-0 py-1 px-1.5 text-[10px] sm:text-[11px] font-black tracking-tight text-center truncate bg-slate-900/80 text-white backdrop-blur-2xs"
+          title={namaKelas}
+        >
+          {namaKelas}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cn(
+        'w-24 sm:w-28 shrink-0 self-stretch flex flex-col items-center justify-center text-center px-2.5 py-3 border-r transition-colors',
+        isToday
+          ? 'bg-gradient-to-br from-emerald-50 via-teal-50/70 to-emerald-100/60 dark:from-emerald-950/60 dark:via-teal-950/40 dark:to-slate-900 border-emerald-200/70 dark:border-emerald-900/60'
+          : 'bg-gradient-to-br from-indigo-50 via-indigo-50/70 to-slate-100/80 dark:from-indigo-950/60 dark:via-indigo-950/35 dark:to-slate-900 border-indigo-100/90 dark:border-indigo-900/60'
+      )}
+    >
+      <span
+        className={cn(
+          'text-[9px] font-extrabold uppercase tracking-widest mb-1',
+          isToday
+            ? 'text-emerald-600/80 dark:text-emerald-400/80'
+            : 'text-indigo-500/80 dark:text-indigo-400/80'
+        )}
+      >
+        Kelas
+      </span>
+      <span
+        className={cn(
+          'text-sm sm:text-base font-black leading-tight break-words line-clamp-2',
+          isToday
+            ? 'text-emerald-800 dark:text-emerald-200'
+            : 'text-indigo-800 dark:text-indigo-200'
+        )}
+      >
+        {namaKelas}
+      </span>
+      <span
+        className={cn(
+          'mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold',
+          isToday
+            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+        )}
+      >
+        <Users className="w-2.5 h-2.5 shrink-0" />
+        <span>{totalSiswa}</span>
+      </span>
+    </div>
+  );
+});
+
+ClassroomClassColumn.displayName = 'ClassroomClassColumn';
+
 export interface ClassroomHubViewProps {
   guruId?: string;
   tahunPelajaranId?: string;
@@ -466,47 +580,15 @@ export const ClassroomHubView: React.FC<ClassroomHubViewProps> = React.memo(({
         >
           {roleMode === 'guru' ? (
             <>
-              {/* Kolom 1: Identitas Kelas (Full Height Top-to-Bottom Merged) */}
-              <div
-                className={cn(
-                  'w-24 sm:w-28 shrink-0 self-stretch flex flex-col items-center justify-center text-center px-2.5 py-3 border-r transition-colors',
-                  course.is_today
-                    ? 'bg-gradient-to-br from-emerald-50 via-teal-50/70 to-emerald-100/60 dark:from-emerald-950/60 dark:via-teal-950/40 dark:to-slate-900 border-emerald-200/70 dark:border-emerald-900/60'
-                    : 'bg-gradient-to-br from-indigo-50 via-indigo-50/70 to-slate-100/80 dark:from-indigo-950/60 dark:via-indigo-950/35 dark:to-slate-900 border-indigo-100/90 dark:border-indigo-900/60'
-                )}
-              >
-                <span
-                  className={cn(
-                    'text-[9px] font-extrabold uppercase tracking-widest mb-1',
-                    course.is_today
-                      ? 'text-emerald-600/80 dark:text-emerald-400/80'
-                      : 'text-indigo-500/80 dark:text-indigo-400/80'
-                  )}
-                >
-                  Kelas
-                </span>
-                <span
-                  className={cn(
-                    'text-sm sm:text-base font-black leading-tight break-words line-clamp-2',
-                    course.is_today
-                      ? 'text-emerald-800 dark:text-emerald-200'
-                      : 'text-indigo-800 dark:text-indigo-200'
-                  )}
-                >
-                  {course.nama_kelas}
-                </span>
-                <span
-                  className={cn(
-                    'mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold',
-                    course.is_today
-                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-                  )}
-                >
-                  <Users className="w-2.5 h-2.5 shrink-0" />
-                  <span>{course.total_siswa}</span>
-                </span>
-              </div>
+              {/* Kolom 1: Identitas Kelas + Logo Jurusan (Full Height Top-to-Bottom Merged) */}
+              <ClassroomClassColumn
+                namaKelas={course.nama_kelas}
+                totalSiswa={course.total_siswa}
+                logoUrl={course.jurusan_logo_url}
+                warna={course.jurusan_warna}
+                singkatan={course.jurusan_singkatan}
+                isToday={course.is_today}
+              />
 
               {/* Kolom 2: Deskripsi Mata Pelajaran & Statistik */}
               <div className="min-w-0 flex-1 p-3.5 flex flex-col justify-between gap-2">

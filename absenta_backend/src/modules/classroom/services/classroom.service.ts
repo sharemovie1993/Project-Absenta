@@ -196,6 +196,10 @@ export class ClassroomService {
         SELECT DISTINCT ON (jk.mapel_id)
           jk.kelas_id,
           k.nama_kelas,
+          j.nama AS jurusan_nama,
+          j.singkatan AS jurusan_singkatan,
+          j.warna AS jurusan_warna,
+          j.logo_url AS jurusan_logo_url,
           jk.mapel_id,
           m.nama_mapel,
           m.kode_mapel,
@@ -204,6 +208,7 @@ export class ClassroomService {
           g.foto AS guru_foto
         FROM "JadwalKBM" jk
         INNER JOIN "Kelas" k ON k.id = jk.kelas_id
+        LEFT JOIN "Jurusan" j ON j.id = k.jurusan_id
         INNER JOIN "Mapel" m ON m.id = jk.mapel_id
         LEFT JOIN "Guru" g ON g.id = jk.guru_id
         WHERE jk.tenant_id = ${tenantId}
@@ -337,6 +342,10 @@ export class ClassroomService {
           return {
             kelas_id: String(r.kelas_id),
             nama_kelas: String(r.nama_kelas),
+            jurusan_nama: r.jurusan_nama ? String(r.jurusan_nama) : null,
+            jurusan_singkatan: r.jurusan_singkatan ? String(r.jurusan_singkatan) : null,
+            jurusan_warna: r.jurusan_warna ? String(r.jurusan_warna) : null,
+            jurusan_logo_url: r.jurusan_logo_url ? String(r.jurusan_logo_url) : null,
             mapel_id: mId,
             nama_mapel: String(r.nama_mapel),
             kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
@@ -378,11 +387,16 @@ export class ClassroomService {
           jk.kelas_id,
           k.nama_kelas,
           k.tingkat,
+          j.nama AS jurusan_nama,
+          j.singkatan AS jurusan_singkatan,
+          j.warna AS jurusan_warna,
+          j.logo_url AS jurusan_logo_url,
           jk.mapel_id,
           m.nama_mapel,
           m.kode_mapel
         FROM "JadwalKBM" jk
         INNER JOIN "Kelas" k ON k.id = jk.kelas_id
+        LEFT JOIN "Jurusan" j ON j.id = k.jurusan_id
         INNER JOIN "Mapel" m ON m.id = jk.mapel_id
         WHERE jk.tenant_id = ${tenantId}
           AND jk.guru_id = ${guru.id}
@@ -447,6 +461,10 @@ export class ClassroomService {
           kelas_id: kId,
           nama_kelas: String(r.nama_kelas),
           tingkat: r.tingkat != null ? Number(r.tingkat) : null,
+          jurusan_nama: r.jurusan_nama ? String(r.jurusan_nama) : null,
+          jurusan_singkatan: r.jurusan_singkatan ? String(r.jurusan_singkatan) : null,
+          jurusan_warna: r.jurusan_warna ? String(r.jurusan_warna) : null,
+          jurusan_logo_url: r.jurusan_logo_url ? String(r.jurusan_logo_url) : null,
           mapel_id: mId,
           nama_mapel: String(r.nama_mapel),
           kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,

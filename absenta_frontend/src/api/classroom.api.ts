@@ -73,6 +73,10 @@ export interface ClassroomCourseCard {
   kelas_id: string;
   nama_kelas: string;
   tingkat?: number | null;
+  jurusan_nama?: string | null;
+  jurusan_singkatan?: string | null;
+  jurusan_warna?: string | null;
+  jurusan_logo_url?: string | null;
   mapel_id: string;
   nama_mapel: string;
   kode_mapel: string | null;
