@@ -117,14 +117,19 @@ class EkologiController {
 
   async autoGenerateZonas(request: any, reply: any) {
     try {
-      const data = await ekologiService.autoGenerateZonasFromKelas(getTenantId(request));
+      const body = (request.body || {}) as {
+        include_bengkel?: boolean;
+        include_sarpras?: boolean;
+        include_umum_defaults?: boolean;
+      };
+      const data = await ekologiService.autoGenerateZonasFromKelas(getTenantId(request), body);
       return reply.send({
         success: true,
         data,
-        message: `${data.created} zona kelas baru berhasil dibuat otomatis.`,
+        message: `${data.created} zona ekologi baru dibuat (Kelas: ${data.breakdown.kelas}, Bengkel: ${data.breakdown.bengkel}, Sarpras: ${data.breakdown.sarpras}, Standar Adiwiyata: ${data.breakdown.standar_adiwiyata}).`,
       });
     } catch (err) {
-      return sendError(reply, err, 'Gagal membuat zona kelas otomatis.');
+      return sendError(reply, err, 'Gagal membuat zona ekologi otomatis.');
     }
   }
 

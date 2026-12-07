@@ -491,7 +491,7 @@ class EkologiService {
           }
         : {};
 
-    return prisma.ekologiZona.findMany({
+    const rows = await prisma.ekologiZona.findMany({
       where: {
         tenant_id: tenantId,
         is_active: true,
@@ -503,6 +503,27 @@ class EkologiService {
       },
       orderBy: [{ kategori_zona: 'asc' }, { nama_zona: 'asc' }],
     });
+
+    const picGuruIds = Array.from(new Set(rows.map((r) => r.pic_guru_id).filter((x): x is string => Boolean(x))));
+    const jurusanIds = Array.from(new Set(rows.map((r) => r.jurusan_id).filter((x): x is string => Boolean(x))));
+
+    const [gurus, jurusans] = await Promise.all([
+      picGuruIds.length > 0
+        ? prisma.guru.findMany({ where: { id: { in: picGuruIds }, tenant_id: tenantId }, select: { id: true, nama_guru: true } })
+        : Promise.resolve([]),
+      jurusanIds.length > 0
+        ? prisma.jurusan.findMany({ where: { id: { in: jurusanIds }, tenant_id: tenantId }, select: { id: true, nama: true, singkatan: true } })
+        : Promise.resolve([]),
+    ]);
+
+    const guruNameMap = new Map(gurus.map((g) => [g.id, g.nama_guru]));
+    const jurusanNameMap = new Map(jurusans.map((j) => [j.id, j.singkatan || j.nama]));
+
+    return rows.map((r) => ({
+      ...r,
+      pic_guru_nama: r.pic_guru_id ? guruNameMap.get(r.pic_guru_id) || null : null,
+      jurusan_nama: r.jurusan_id ? jurusanNameMap.get(r.jurusan_id) || null : null,
+    }));
   }
 
   async createZona(tenantId: string, payload: any) {
@@ -520,36 +541,197 @@ class EkologiService {
     });
   }
 
-  async autoGenerateZonasFromKelas(tenantId: string) {
-    const [activeKelas, existingZonas] = await Promise.all([
+  async autoGenerateZonasFromKelas(
+    tenantId: string,
+    options?: { include_bengkel?: boolean; include_sarpras?: boolean; include_umum_defaults?: boolean }
+  ) {
+    const includeBengkel = options?.include_bengkel ?? true;
+    const includeSarpras = options?.include_sarpras ?? true;
+    const includeUmumDefaults = options?.include_umum_defaults ?? true;
+
+    const [activeKelas, jurusans, sarprasLocations, existingZonas, roleAssignments] = await Promise.all([
       prisma.kelas.findMany({
         where: { tenant_id: tenantId, is_active: true },
         select: { id: true, nama_kelas: true, jurusan_id: true },
         orderBy: { nama_kelas: 'asc' },
       }),
+      prisma.jurusan.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama: true, singkatan: true, kode: true },
+        orderBy: { nama: 'asc' },
+      }),
+      prisma.sarprasLocation.findMany({
+        where: { tenant_id: tenantId, deleted_at: null, kelas_id: null },
+        select: { id: true, nama: true, unit_id: true },
+        orderBy: { nama: 'asc' },
+      }),
       prisma.ekologiZona.findMany({
-        where: { tenant_id: tenantId, kelas_id: { not: null }, is_active: true },
-        select: { kelas_id: true },
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, nama_zona: true, kategori_zona: true, kelas_id: true, jurusan_id: true },
+      }),
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          Position: { code: { in: ['WALI_KELAS', 'KAPROG', 'KABENG'] } },
+        },
+        select: {
+          kelas_id: true,
+          unit_id: true,
+          user_id: true,
+          Position: { select: { code: true } },
+        },
       }),
     ]);
 
-    const existingKelasIds = new Set(existingZonas.map((z) => z.kelas_id).filter(Boolean));
-    const missing = activeKelas.filter((k) => !existingKelasIds.has(k.id));
+    const assignmentUserIds = Array.from(new Set(roleAssignments.map((a) => a.user_id).filter(Boolean)));
+    const guruRows =
+      assignmentUserIds.length > 0
+        ? await prisma.guru.findMany({
+            where: { tenant_id: tenantId, user_id: { in: assignmentUserIds } },
+            select: { id: true, user_id: true },
+          })
+        : [];
+    const guruIdByUserId = new Map(guruRows.map((g) => [g.user_id, g.id]));
 
-    if (missing.length > 0) {
-      await prisma.ekologiZona.createMany({
-        data: missing.map((k) => ({
-          tenant_id: tenantId,
-          nama_zona: `Ruang & Taman ${k.nama_kelas}`,
-          kategori_zona: 'KELAS',
-          kelas_id: k.id,
-          jurusan_id: k.jurusan_id,
-          is_active: true,
-        })),
-      });
+    const walasGuruByKelas = new Map<string, string>();
+    const kabengGuruByJurusan = new Map<string, string>();
+    const kaprogGuruByJurusan = new Map<string, string>();
+
+    for (const a of roleAssignments) {
+      const guruId = guruIdByUserId.get(a.user_id);
+      if (!guruId) continue;
+      const code = a.Position?.code;
+      if (code === 'WALI_KELAS' && a.kelas_id && !walasGuruByKelas.has(a.kelas_id)) {
+        walasGuruByKelas.set(a.kelas_id, guruId);
+      } else if (code === 'KABENG' && a.unit_id && !kabengGuruByJurusan.has(a.unit_id)) {
+        kabengGuruByJurusan.set(a.unit_id, guruId);
+      } else if (code === 'KAPROG' && a.unit_id && !kaprogGuruByJurusan.has(a.unit_id)) {
+        kaprogGuruByJurusan.set(a.unit_id, guruId);
+      }
     }
 
-    return { created: missing.length, total_active_kelas: activeKelas.length };
+    const existingKelasIds = new Set(existingZonas.map((z) => z.kelas_id).filter((x): x is string => Boolean(x)));
+    const existingBengkelJurusanIds = new Set(
+      existingZonas
+        .filter((z) => z.kategori_zona === 'BENGKEL' && z.jurusan_id)
+        .map((z) => z.jurusan_id as string)
+    );
+    const existingNamesLower = new Set(existingZonas.map((z) => z.nama_zona.trim().toLowerCase()));
+
+    const toCreate: Array<{
+      tenant_id: string;
+      nama_zona: string;
+      kategori_zona: string;
+      kelas_id: string | null;
+      jurusan_id: string | null;
+      pic_guru_id: string | null;
+      is_active: boolean;
+    }> = [];
+
+    const breakdown = { kelas: 0, bengkel: 0, sarpras: 0, standar_adiwiyata: 0 };
+
+    // 1. Zona Kelas Aktif (+ Auto PIC Wali Kelas)
+    for (const k of activeKelas) {
+      if (existingKelasIds.has(k.id)) continue;
+      const namaZona = `Ruang & Taman ${k.nama_kelas}`;
+      if (existingNamesLower.has(namaZona.toLowerCase())) continue;
+      existingNamesLower.add(namaZona.toLowerCase());
+      existingKelasIds.add(k.id);
+      toCreate.push({
+        tenant_id: tenantId,
+        nama_zona: namaZona,
+        kategori_zona: 'KELAS',
+        kelas_id: k.id,
+        jurusan_id: k.jurusan_id || null,
+        pic_guru_id: walasGuruByKelas.get(k.id) || null,
+        is_active: true,
+      });
+      breakdown.kelas += 1;
+    }
+
+    // 2. Zona Bengkel / Lab Jurusan (+ Auto PIC Kabeng / Kaprog)
+    if (includeBengkel) {
+      for (const j of jurusans) {
+        if (existingBengkelJurusanIds.has(j.id)) continue;
+        const namaZona = `Bengkel / Lab ${j.singkatan || j.kode || j.nama}`.slice(0, 120);
+        if (existingNamesLower.has(namaZona.toLowerCase())) continue;
+        existingNamesLower.add(namaZona.toLowerCase());
+        existingBengkelJurusanIds.add(j.id);
+        toCreate.push({
+          tenant_id: tenantId,
+          nama_zona: namaZona,
+          kategori_zona: 'BENGKEL',
+          kelas_id: null,
+          jurusan_id: j.id,
+          pic_guru_id: kabengGuruByJurusan.get(j.id) || kaprogGuruByJurusan.get(j.id) || null,
+          is_active: true,
+        });
+        breakdown.bengkel += 1;
+      }
+    }
+
+    // 3. Zona Lokasi Fisik Sarpras Non-Kelas
+    if (includeSarpras) {
+      for (const loc of sarprasLocations) {
+        const cleanNama = loc.nama.trim().slice(0, 120);
+        if (!cleanNama || existingNamesLower.has(cleanNama.toLowerCase())) continue;
+        let kategori = 'UMUM';
+        if (/wc|toilet|mandi|sanitasi|wastafel|mushola|masjid|wudhu/i.test(cleanNama)) {
+          kategori = 'SANITASI';
+        } else if (/taman|kebun|greenhouse|lapangan|halaman|parkir/i.test(cleanNama)) {
+          kategori = 'TAMAN';
+        } else if (/bengkel|lab|workshop|studio|praktik|rps/i.test(cleanNama)) {
+          kategori = 'BENGKEL';
+        }
+        existingNamesLower.add(cleanNama.toLowerCase());
+        toCreate.push({
+          tenant_id: tenantId,
+          nama_zona: cleanNama,
+          kategori_zona: kategori,
+          kelas_id: null,
+          jurusan_id: loc.unit_id || null,
+          pic_guru_id: loc.unit_id ? (kabengGuruByJurusan.get(loc.unit_id) || kaprogGuruByJurusan.get(loc.unit_id) || null) : null,
+          is_active: true,
+        });
+        breakdown.sarpras += 1;
+      }
+    }
+
+    // 4. Zona Standar Inti Adiwiyata (GPBLHS)
+    if (includeUmumDefaults) {
+      const defaults: Array<{ nama: string; kategori: string }> = [
+        { nama: 'Taman Depan & Ruang Terbuka Hijau Sekolah', kategori: 'TAMAN' },
+        { nama: 'Area Sanitasi, WC Siswa & Tempat Cuci Tangan', kategori: 'SANITASI' },
+        { nama: 'Bank Sampah 3R & Rumah Kompos Sekolah', kategori: 'UMUM' },
+        { nama: 'Kantin Sehat & Area Bebas Plastik', kategori: 'UMUM' },
+      ];
+      for (const d of defaults) {
+        if (existingNamesLower.has(d.nama.toLowerCase())) continue;
+        existingNamesLower.add(d.nama.toLowerCase());
+        toCreate.push({
+          tenant_id: tenantId,
+          nama_zona: d.nama,
+          kategori_zona: d.kategori,
+          kelas_id: null,
+          jurusan_id: null,
+          pic_guru_id: null,
+          is_active: true,
+        });
+        breakdown.standar_adiwiyata += 1;
+      }
+    }
+
+    if (toCreate.length > 0) {
+      await prisma.ekologiZona.createMany({ data: toCreate });
+    }
+
+    return {
+      created: toCreate.length,
+      breakdown,
+      total_active_kelas: activeKelas.length,
+      total_active_zonas: existingZonas.length + toCreate.length,
+    };
   }
 
   async updateZona(tenantId: string, id: string, payload: any) {

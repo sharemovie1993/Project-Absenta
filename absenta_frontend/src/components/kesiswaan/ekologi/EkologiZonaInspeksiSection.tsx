@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { guruApi, jurusanApi } from '@/api/academic.api';
 import { ekologiApi } from '@/api/kesiswaan/ekologi.api';
 
 interface EkologiZonaInspeksiSectionProps {
@@ -33,6 +34,9 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
   const [newZonaNama, setNewZonaNama] = useState('');
   const [newZonaKategori, setNewZonaKategori] = useState<'KELAS' | 'TAMAN' | 'BENGKEL' | 'SANITASI' | 'UMUM'>('KELAS');
   const [newZonaKelasId, setNewZonaKelasId] = useState(kelasId || '');
+  const [newZonaJurusanId, setNewZonaJurusanId] = useState(jurusanId || '');
+  const [newZonaPicGuruId, setNewZonaPicGuruId] = useState('');
+  const [zonaKategoriFilter, setZonaKategoriFilter] = useState<string>('ALL');
 
   const [inspeksiZonaId, setInspeksiZonaId] = useState('');
   const [inspeksiTanggal, setInspeksiTanggal] = useState(() => new Date().toISOString().slice(0, 10));
@@ -68,6 +72,23 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
       }),
   });
 
+  const { data: guruRes } = useQuery({
+    queryKey: ['guru-list-ekologi-zona'],
+    queryFn: () => guruApi.getAll({ limit: 500 }),
+    enabled: canManageMasterZona && !isReadOnlyKelas,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const { data: jurusanRes } = useQuery({
+    queryKey: ['jurusan-list-ekologi-zona'],
+    queryFn: () => jurusanApi.getAll({ limit: 100 }),
+    enabled: canManageMasterZona && !isReadOnlyKelas,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const gurus = guruRes?.data || [];
+  const jurusans = jurusanRes?.data || [];
+
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['ekologi-zonas'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-inspeksi'] });
@@ -75,9 +96,14 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
   };
 
   const autoGenMut = useMutation({
-    mutationFn: () => ekologiApi.autoGenerateZonas(),
+    mutationFn: () =>
+      ekologiApi.autoGenerateZonas({
+        include_bengkel: true,
+        include_sarpras: true,
+        include_umum_defaults: true,
+      }),
     onSuccess: (res) => {
-      toast.success(res.message || 'Zona rombel berhasil dibuat otomatis');
+      toast.success(res.message || 'Zona ekologi berhasil dibuat otomatis');
       invalidateAll();
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal generate zona otomatis'),
@@ -89,13 +115,26 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
         nama_zona: newZonaNama.trim(),
         kategori_zona: newZonaKategori,
         kelas_id: newZonaKelasId || kelasId || null,
+        jurusan_id: newZonaJurusanId || jurusanId || null,
+        pic_guru_id: newZonaPicGuruId || null,
       }),
     onSuccess: () => {
       toast.success('Zona ekologi ditambahkan');
       setNewZonaNama('');
+      setNewZonaPicGuruId('');
       invalidateAll();
     },
     onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal menambah zona'),
+  });
+
+  const updatePicMut = useMutation({
+    mutationFn: ({ id, picGuruId }: { id: string; picGuruId: string | null }) =>
+      ekologiApi.updateZona(id, { pic_guru_id: picGuruId }),
+    onSuccess: () => {
+      toast.success('PIC Guru zona diperbarui');
+      invalidateAll();
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.message || 'Gagal memperbarui PIC zona'),
   });
 
   const deleteZonaMut = useMutation({
@@ -223,10 +262,12 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
           {/* Master Zona & Auto Generate */}
           {canManageMasterZona && (
             <div className={`${canInputInspeksi ? 'pt-3 border-t border-slate-100 dark:border-slate-800' : ''} space-y-2.5`}>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">Master Zona Rawat</span>
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    Master Zona Rawat ({zonas.length})
+                  </span>
                 </div>
                 {!isReadOnlyKelas && (
                   <Button
@@ -236,9 +277,10 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
                     disabled={autoGenMut.isPending}
                     onClick={() => autoGenMut.mutate()}
                     className="h-7 px-2.5 text-[11px] font-bold rounded-lg border-emerald-300 text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                    title="Tarik otomatis Kelas, Bengkel Jurusan, Lokasi Sarpras & Zona Inti Adiwiyata"
                   >
                     <Sparkles className="w-3 h-3 mr-1" />
-                    Auto-Zona Rombel
+                    {autoGenMut.isPending ? 'Membuat...' : 'Auto-Generate Zona Lengkap'}
                   </Button>
                 )}
               </div>
@@ -248,12 +290,12 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
                   value={newZonaNama}
                   onChange={(e) => setNewZonaNama(e.target.value)}
                   placeholder="Nama zona baru (cth. Taman Depan)"
-                  className="sm:col-span-5 h-8 text-xs rounded-lg"
+                  className="sm:col-span-6 h-8 text-xs rounded-lg"
                 />
                 <select
                   value={newZonaKategori}
                   onChange={(e) => setNewZonaKategori(e.target.value as any)}
-                  className="sm:col-span-3 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold"
+                  className="sm:col-span-6 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold"
                 >
                   <option value="KELAS">KELAS</option>
                   <option value="TAMAN">TAMAN</option>
@@ -262,51 +304,131 @@ export const EkologiZonaInspeksiSection: React.FC<EkologiZonaInspeksiSectionProp
                   <option value="UMUM">UMUM</option>
                 </select>
                 {!isReadOnlyKelas && (
-                  <select
-                    value={newZonaKelasId}
-                    onChange={(e) => setNewZonaKelasId(e.target.value)}
-                    className="sm:col-span-2 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
-                  >
-                    <option value="">Umum</option>
-                    {kelasOptions.map((k) => (
-                      <option key={k.value} value={k.value}>
-                        {k.label}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    <select
+                      value={newZonaKelasId}
+                      onChange={(e) => setNewZonaKelasId(e.target.value)}
+                      className="sm:col-span-4 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                    >
+                      <option value="">Semua/Non-Kelas</option>
+                      {kelasOptions.map((k) => (
+                        <option key={k.value} value={k.value}>
+                          {k.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newZonaJurusanId}
+                      onChange={(e) => setNewZonaJurusanId(e.target.value)}
+                      className="sm:col-span-4 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                    >
+                      <option value="">Semua Jurusan</option>
+                      {jurusans.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.singkatan || j.nama}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={newZonaPicGuruId}
+                      onChange={(e) => setNewZonaPicGuruId(e.target.value)}
+                      className="sm:col-span-4 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                    >
+                      <option value="">-- PIC Guru (Opsional) --</option>
+                      {gurus.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.nama_guru}
+                        </option>
+                      ))}
+                    </select>
+                  </>
                 )}
                 <Button
                   type="button"
                   size="sm"
                   disabled={!newZonaNama.trim() || createZonaMut.isPending}
                   onClick={() => createZonaMut.mutate()}
-                  className={`${isReadOnlyKelas ? 'sm:col-span-4' : 'sm:col-span-2'} h-8 rounded-lg bg-slate-800 text-white text-xs font-bold cursor-pointer`}
+                  className="sm:col-span-12 h-8 rounded-lg bg-slate-800 text-white text-xs font-bold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 mr-1" />
-                  Tambah
+                  Tambah Zona Manual
                 </Button>
               </div>
 
+              {/* Filter Kategori Zona */}
               {!loadingZonas && zonas.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1">
-                  {zonas.map((z) => (
-                    <span
-                      key={z.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                    >
-                      <span>{z.nama_zona}</span>
-                      {!isReadOnlyKelas && (
-                        <button
-                          type="button"
-                          onClick={() => deleteZonaMut.mutate(z.id)}
-                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          title="Nonaktifkan zona"
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap gap-1">
+                    {['ALL', 'KELAS', 'BENGKEL', 'TAMAN', 'SANITASI', 'UMUM'].map((kat) => (
+                      <button
+                        key={kat}
+                        type="button"
+                        onClick={() => setZonaKategoriFilter(kat)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold cursor-pointer transition-colors ${
+                          zonaKategoriFilter === kat
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                        }`}
+                      >
+                        {kat === 'ALL' ? `Semua (${zonas.length})` : `${kat} (${zonas.filter((z) => z.kategori_zona === kat).length})`}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                    {zonas
+                      .filter((z) => zonaKategoriFilter === 'ALL' || z.kategori_zona === zonaKategoriFilter)
+                      .map((z) => (
+                        <div
+                          key={z.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 text-[11px]"
                         >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="px-1.5 py-0.2 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[9.5px] font-extrabold">
+                                {z.kategori_zona}
+                              </span>
+                              <span className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                                {z.nama_zona}
+                              </span>
+                              {(z.Kelas?.nama_kelas || z.jurusan_nama) && (
+                                <span className="text-[10px] text-slate-500">
+                                  ({z.Kelas?.nama_kelas || z.jurusan_nama})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {!isReadOnlyKelas && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <select
+                                value={z.pic_guru_id || ''}
+                                onChange={(e) =>
+                                  updatePicMut.mutate({ id: z.id, picGuruId: e.target.value || null })
+                                }
+                                className="h-6 max-w-[140px] px-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px]"
+                                title="Tetapkan PIC Guru Zona"
+                              >
+                                <option value="">PIC: Belum dipilih</option>
+                                {gurus.map((g) => (
+                                  <option key={g.id} value={g.id}>
+                                    {g.nama_guru}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => deleteZonaMut.mutate(z.id)}
+                                className="text-slate-400 hover:text-rose-600 p-1 cursor-pointer"
+                                title="Nonaktifkan zona"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                  </div>
                 </div>
               )}
             </div>

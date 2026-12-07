@@ -91,6 +91,8 @@ export interface EkologiZonaItem {
   kelas_id?: string | null;
   jurusan_id?: string | null;
   pic_guru_id?: string | null;
+  pic_guru_nama?: string | null;
+  jurusan_nama?: string | null;
   is_active: boolean;
   Kelas?: { id: string; nama_kelas: string; tingkat?: number } | null;
   _count?: { Inspeksi: number; Tanaman: number };
@@ -212,13 +214,38 @@ export const ekologiApi = {
     return res.data.data;
   },
 
-  createZona: async (payload: { nama_zona: string; kategori_zona: string; kelas_id?: string | null }) => {
+  createZona: async (payload: {
+    nama_zona: string;
+    kategori_zona: string;
+    kelas_id?: string | null;
+    jurusan_id?: string | null;
+    pic_guru_id?: string | null;
+  }) => {
     const res = await apiClient.post('/kesiswaan/ekologi/zonas', payload);
     return res.data;
   },
 
-  autoGenerateZonas: async () => {
-    const res = await apiClient.post('/kesiswaan/ekologi/zonas/auto-generate', {});
+  updateZona: async (
+    id: string,
+    payload: {
+      nama_zona?: string;
+      kategori_zona?: string;
+      kelas_id?: string | null;
+      jurusan_id?: string | null;
+      pic_guru_id?: string | null;
+      is_active?: boolean;
+    }
+  ) => {
+    const res = await apiClient.patch(`/kesiswaan/ekologi/zonas/${id}`, payload);
+    return res.data;
+  },
+
+  autoGenerateZonas: async (payload?: {
+    include_bengkel?: boolean;
+    include_sarpras?: boolean;
+    include_umum_defaults?: boolean;
+  }) => {
+    const res = await apiClient.post('/kesiswaan/ekologi/zonas/auto-generate', payload || {});
     return res.data;
   },
 
