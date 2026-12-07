@@ -1176,7 +1176,9 @@ export const AcademicPlenoView: React.FC<UniversalAcademicPlenoViewProps> = Reac
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            {/* Left Column: Rombel Selector Cards */}
+            <div className="lg:col-span-4 space-y-4">
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
               <h2 className="text-sm font-bold text-slate-900 mb-3 flex items-center justify-between">
                 <span>Daftar Rombongan Belajar ({visibleRombels.length})</span>
                 <span className="text-xs text-slate-400 font-normal">Pilih untuk sidang</span>
