@@ -131,7 +131,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   }, [subtabParam, currentPillar, setPillar]);
 
   useEffect(() => {
-    if (activeTab === 'kesiswaan' || activeTab === 'ketarunaan') {
+    if (activeTab === 'kesiswaan' || activeTab === 'ketarunaan' || activeTab === 'ekologi') {
       setExpandedGroups((prev) => (prev.has('kesiswaan') ? prev : new Set(prev).add('kesiswaan')));
     }
   }, [activeTab]);
@@ -340,15 +340,15 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
             badge: 'TARUNA',
             badgeColor: 'bg-sky-600 text-white',
           },
+          {
+            id: 'ekologi',
+            label: 'Ekologi & Adiwiyata',
+            shortLabel: 'Ekologi',
+            icon: Leaf,
+            badge: 'GPBLHS',
+            badgeColor: 'bg-emerald-600 text-white',
+          },
         ],
-      },
-      {
-        id: 'ekologi',
-        label: 'Ekologi & Adiwiyata',
-        shortLabel: 'Ekologi',
-        icon: Leaf,
-        badge: 'GPBLHS',
-        badgeColor: 'bg-emerald-600 text-white',
       },
       {
         id: 'bk',
