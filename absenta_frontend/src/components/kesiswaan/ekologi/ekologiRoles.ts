@@ -20,13 +20,14 @@ export interface EkologiPermissions {
   canEditRekap: boolean;
   canLockRekap: boolean;
   canManageKepanitiaan: boolean;
+  canPrintPortfolio: boolean;
 }
 
 export const EKOLOGI_ROLE_VISIBLE_TABS: Record<EkologiRoleMode, EkologiSubTabId[]> = {
   koordinator: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
   kesiswaan: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
-  walas: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
-  kaprog: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap'],
+  walas: ['overview', 'kader_aksi', 'rekap'],
+  kaprog: ['overview', 'zona', 'kader_aksi', 'rekap'],
   kepsek: ['overview', 'zona', 'sampah', 'tanaman', 'kader_aksi', 'rekap', 'kepanitiaan'],
   sarpras: ['overview', 'zona', 'sampah', 'tanaman'],
   kurikulum: ['overview', 'rekap'],
@@ -48,6 +49,7 @@ export function resolveEkologiPermissions(
       canEditRekap: false,
       canLockRekap: false,
       canManageKepanitiaan: false,
+      canPrintPortfolio: roleMode === 'kepsek',
     };
   }
 
@@ -66,5 +68,6 @@ export function resolveEkologiPermissions(
     canEditRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan' || roleMode === 'walas',
     canLockRekap: roleMode === 'koordinator' || roleMode === 'kesiswaan',
     canManageKepanitiaan: roleMode === 'koordinator' || roleMode === 'kesiswaan',
+    canPrintPortfolio: roleMode === 'koordinator' || roleMode === 'kesiswaan',
   };
 }

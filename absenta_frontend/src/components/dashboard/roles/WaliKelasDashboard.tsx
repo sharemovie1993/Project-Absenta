@@ -621,7 +621,9 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                       hideLayout
                       roleMode="walas"
                       kelasId={activeKelasId}
-                      kelasName={activeKelasNama}
+                      kelasNama={activeKelasNama}
+                      tahunPelajaranId={academicFilter.values.tahunPelajaranId || undefined}
+                      semesterId={academicFilter.values.semesterId || undefined}
                     />
                   </React.Suspense>
                 </div>

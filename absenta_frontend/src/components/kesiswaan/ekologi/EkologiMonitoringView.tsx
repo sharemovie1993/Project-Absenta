@@ -367,14 +367,16 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               <FileSpreadsheet className="w-3 h-3 mr-1" />
               Excel
             </Button>
-            <Button
-              size="sm"
-              onClick={() => setIsPrintOpen(true)}
-              className="h-7 px-2.5 text-[11px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-            >
-              <Printer className="w-3 h-3 mr-1" />
-              Portofolio PDF
-            </Button>
+            {perms.canPrintPortfolio && (
+              <Button
+                size="sm"
+                onClick={() => setIsPrintOpen(true)}
+                className="h-7 px-2.5 text-[11px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+              >
+                <Printer className="w-3 h-3 mr-1" />
+                Portofolio PDF
+              </Button>
+            )}
             {isModal && onClose && (
               <Button size="sm" variant="ghost" onClick={onClose} className="h-7 px-2 text-[11px]">
                 <X className="w-3.5 h-3.5 mr-0.5" /> Tutup
@@ -431,6 +433,8 @@ export const EkologiMonitoringView: React.FC<UniversalEkologiViewProps> = React.
               overview={overview}
               isLoading={loadingOverview}
               onJumpToAksi={visibleSubTabIds.includes('kader_aksi') ? () => handleSelectSubTab('kader_aksi') : undefined}
+              canInputInspeksi={perms.canInputInspeksi}
+              isSingleClassScope={isReadOnlyKelas}
             />
           </Suspense>
         </div>

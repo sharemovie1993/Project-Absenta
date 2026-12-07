@@ -8,12 +8,16 @@ interface EkologiOverviewSectionProps {
   overview?: EkologiOverviewResponse;
   isLoading: boolean;
   onJumpToAksi?: () => void;
+  canInputInspeksi?: boolean;
+  isSingleClassScope?: boolean;
 }
 
 export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
   overview,
   isLoading,
   onJumpToAksi,
+  canInputInspeksi = true,
+  isSingleClassScope = false,
 }) => {
   if (isLoading && !overview) {
     return (
@@ -174,7 +178,9 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-500" />
               <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
-                Peringkat Green Class (Kebersihan &amp; Energi)
+                {isSingleClassScope
+                  ? 'Skor Kebersihan & Energi Kelas (Green Class)'
+                  : 'Peringkat Green Class (Kebersihan & Energi)'}
               </h4>
             </div>
             <span className="text-[11px] font-semibold text-slate-500">{kpi.total_inspeksi} inspeksi</span>
@@ -182,7 +188,15 @@ export const EkologiOverviewSection: React.FC<EkologiOverviewSectionProps> = ({
 
           {(overview?.leaderboard_green_class || []).length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400">
-              Belum ada data inspeksi zona pada semester ini. Buka tab <strong>Zona &amp; Inspeksi</strong> untuk mulai menilai.
+              {canInputInspeksi ? (
+                <>
+                  Belum ada data inspeksi zona pada semester ini. Buka tab <strong>Zona &amp; Inspeksi</strong> untuk mulai menilai.
+                </>
+              ) : (
+                <>
+                  Belum ada data inspeksi zona pada semester ini. Penilaian dilakukan secara berkala oleh <strong>Tim Ekologi &amp; Sarpras</strong>.
+                </>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
