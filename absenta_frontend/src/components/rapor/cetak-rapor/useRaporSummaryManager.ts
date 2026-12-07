@@ -8,6 +8,7 @@ import {
   SummaryFormSchema,
   AcademicYear,
   Semester,
+  KokurikulerSourceType,
 } from '../../../types/cetakRapor.types';
 
 interface UseRaporSummaryManagerProps {
@@ -15,6 +16,7 @@ interface UseRaporSummaryManagerProps {
   activeYear: AcademicYear | null;
   activeSemester: Semester | null;
   isGenap?: boolean;
+  kokurikulerSource?: KokurikulerSourceType;
 }
 
 export function useRaporSummaryManager({
@@ -22,6 +24,7 @@ export function useRaporSummaryManager({
   activeYear,
   activeSemester,
   isGenap = false,
+  kokurikulerSource = 'MANUAL',
 }: UseRaporSummaryManagerProps) {
   const queryClient = useQueryClient();
 
@@ -105,10 +108,10 @@ export function useRaporSummaryManager({
         alpa: validation.data.alpa,
         catatan_wali: validation.data.catatan_wali,
         keputusan_transisi: isGenap ? (validation.data.keputusan_transisi || 'NAIK') : '',
-        catatan_kokurikuler: validation.data.catatan_kokurikuler,
+        catatan_kokurikuler: kokurikulerSource === 'MANUAL' ? validation.data.catatan_kokurikuler : undefined,
       });
     },
-    [selectedStudent, activeYear, activeSemester, summaryForm, selectedKelas, summaryMutation, isGenap]
+    [selectedStudent, activeYear, activeSemester, summaryForm, selectedKelas, summaryMutation, isGenap, kokurikulerSource]
   );
 
   return {

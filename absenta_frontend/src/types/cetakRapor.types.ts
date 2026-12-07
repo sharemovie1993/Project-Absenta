@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'MANUAL' | 'P5' | 'NONAKTIF';
+
 export const SummaryFormSchema = z.object({
   sakit: z
     .number({ invalid_type_error: 'Sakit harus angka' })

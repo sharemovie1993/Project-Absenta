@@ -29,6 +29,7 @@ import {
   AcademicYear,
   Semester,
   TranskripNilaiData,
+  KokurikulerSourceType,
 } from '../../../types/cetakRapor.types';
 import { DokumenRaporActionControls } from './DokumenRaporActionControls';
 import { AcademicOrchestratorTable } from './AcademicOrchestratorTable';
@@ -561,6 +562,36 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     return (typedClassList ?? []).find((k) => k.id === selectedKelas);
   }, [typedClassList, selectedKelas]);
 
+  const kokurikulerSource = useMemo<KokurikulerSourceType>(() => {
+    if (!tampilkanKokurikuler) return 'NONAKTIF';
+
+    const romanToDigit: Record<string, string> = {
+      I: '1', II: '2', III: '3', IV: '4', V: '5', VI: '6',
+      VII: '7', VIII: '8', IX: '9', X: '10', XI: '11', XII: '12', XIII: '13',
+    };
+    const kelasNameStr = (currentKelasObj?.nama_kelas || waliKelasNama || '').trim();
+    const parsedFromName = kelasNameStr.match(/^(XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I|\d{1,2})\b/i)?.[1] || '';
+    const rawTingkat = String(
+      currentKelasObj?.tingkat ?? (walikelasKelas as any)?.tingkat ?? parsedFromName
+    )
+      .trim()
+      .toUpperCase();
+    const normalizedTingkat = romanToDigit[rawTingkat] || rawTingkat;
+    const perTingkatConfig = (settingsRes?.data?.kokurikuler_per_tingkat || null) as Record<string, string> | null;
+    const rawSource = String(
+      (normalizedTingkat && perTingkatConfig?.[normalizedTingkat]) ||
+        (rawTingkat && perTingkatConfig?.[rawTingkat]) ||
+        'MANUAL'
+    )
+      .trim()
+      .toUpperCase();
+
+    const validSources: KokurikulerSourceType[] = ['KETARUNAAN', 'KAIH', 'MANUAL', 'P5', 'NONAKTIF'];
+    return validSources.includes(rawSource as KokurikulerSourceType)
+      ? (rawSource as KokurikulerSourceType)
+      : 'MANUAL';
+  }, [tampilkanKokurikuler, currentKelasObj, walikelasKelas, waliKelasNama, settingsRes]);
+
   const { totalJp: kurikulumTotalJp, rawList: kurikulumStrukturList } = useStrukturKurikulumOptions({
     tahunPelajaranId: activeYear?.id,
     tingkat: currentKelasObj?.tingkat,
@@ -723,6 +754,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     activeYear,
     activeSemester,
     isGenap,
+    kokurikulerSource,
   });
 
   // ── Rekap Absensi custom hook untuk modal summary ──
@@ -1186,7 +1218,8 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           onFormChange={handleSummaryFormChange}
           onSubmit={handleSummarySubmit}
           isSaving={isSavingSummary}
-          tampilkanKokurikuler={tampilkanKokurikuler}
+          tampilkanKokurikuler={tampilkanKokurikuler && kokurikulerSource !== 'NONAKTIF'}
+          kokurikulerSource={kokurikulerSource}
           isGenap={isGenap}
         />
       </Suspense>

@@ -1,8 +1,8 @@
 import React from 'react';
-import { Sparkles, Loader2, AlertCircle, X, Download, CheckCircle2, XCircle } from 'lucide-react';
+import { Sparkles, Loader2, AlertCircle, X, Download, CheckCircle2, XCircle, Lock } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { toast } from 'sonner';
-import { LegerStudent, SummaryFormData } from '../../../types/cetakRapor.types';
+import { LegerStudent, SummaryFormData, KokurikulerSourceType } from '../../../types/cetakRapor.types';
 
 interface RaporSummaryModalProps {
   isOpen: boolean;
@@ -15,8 +15,15 @@ interface RaporSummaryModalProps {
   onSubmit: (e: React.FormEvent) => void;
   isSaving: boolean;
   tampilkanKokurikuler?: boolean;
+  kokurikulerSource?: KokurikulerSourceType;
   isGenap?: boolean;
 }
+
+const KOKURIKULER_SOURCE_LABELS: Partial<Record<KokurikulerSourceType, string>> = {
+  KETARUNAAN: 'Ketarunaan (Realtime)',
+  KAIH: '7 KAIH (Realtime)',
+  P5: 'Projek P5 (Realtime)',
+};
 
 const ABSENSI_FIELDS: Array<{ field: 'sakit' | 'izin' | 'alpa'; label: string; badgeColor: string }> = [
   { field: 'sakit', label: 'Sakit', badgeColor: 'text-amber-600 dark:text-amber-400' },
@@ -35,9 +42,14 @@ export const RaporSummaryModal: React.FC<RaporSummaryModalProps> = React.memo(({
   onSubmit,
   isSaving,
   tampilkanKokurikuler = false,
+  kokurikulerSource = 'MANUAL',
   isGenap = false,
 }) => {
   if (!isOpen || !selectedStudent) return null;
+
+  const showKokurikulerSection = tampilkanKokurikuler && kokurikulerSource !== 'NONAKTIF';
+  const isKokurikulerManual = kokurikulerSource === 'MANUAL';
+  const kokurikulerSourceLabel = KOKURIKULER_SOURCE_LABELS[kokurikulerSource] || 'Modul Otomatis';
 
   const rawRef = selectedStudent.referensi_absensi_harian || { sakit: 0, izin: 0, alpa: 0 };
   const statRef = (rekapSiswaData as { data?: { statistik?: Record<string, number> }; statistik?: Record<string, number> })?.data?.statistik
@@ -167,7 +179,7 @@ export const RaporSummaryModal: React.FC<RaporSummaryModalProps> = React.memo(({
             </div>
 
             {/* Kokurikuler & Pembiasaan Pagi (Karakter) */}
-            {tampilkanKokurikuler && (
+            {showKokurikulerSection && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -176,34 +188,61 @@ export const RaporSummaryModal: React.FC<RaporSummaryModalProps> = React.memo(({
                   >
                     Catatan Kokurikuler
                   </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onFormChange(
-                        'catatan_kokurikuler',
-                        'Peserta didik secara konsisten mengikuti Pembiasaan Pagi dengan disiplin (Mandiri), aktif menjaga ketertiban dan bekerja sama dengan teman (Gotong Royong), serta menunjukkan sikap hormat, sopan, dan peduli terhadap lingkungan sekolah.'
-                      )
-                    }
-                    className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
-                    title="Gunakan narasi bawaan"
-                  >
-                    <Sparkles size={11} className="text-amber-500" />
-                    <span>Gunakan Narasi Bawaan</span>
-                  </button>
+                  {isKokurikulerManual ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFormChange(
+                          'catatan_kokurikuler',
+                          'Peserta didik secara konsisten mengikuti Pembiasaan Pagi dengan disiplin (Mandiri), aktif menjaga ketertiban dan bekerja sama dengan teman (Gotong Royong), serta menunjukkan sikap hormat, sopan, dan peduli terhadap lingkungan sekolah.'
+                        )
+                      }
+                      className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      title="Gunakan narasi bawaan"
+                    >
+                      <Sparkles size={11} className="text-amber-500" />
+                      <span>Gunakan Narasi Bawaan</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 text-[10.5px] font-bold text-amber-700 dark:text-amber-300">
+                      <Lock size={11} />
+                      <span>Otomatis · {kokurikulerSourceLabel}</span>
+                    </span>
+                  )}
                 </div>
                 <textarea
                   id="input-summary-kokurikuler"
                   rows={3}
                   maxLength={1000}
-                  placeholder="Tulis evaluasi pembiasaan karakter atau projek kokurikuler..."
-                  value={summaryForm.catatan_kokurikuler ?? ''}
-                  onChange={(e) => onFormChange('catatan_kokurikuler', e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-white p-3 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none resize-none transition-all"
+                  disabled={!isKokurikulerManual}
+                  readOnly={!isKokurikulerManual}
+                  placeholder={
+                    isKokurikulerManual
+                      ? 'Tulis evaluasi pembiasaan karakter atau projek kokurikuler...'
+                      : `Diisi otomatis secara realtime dari modul ${kokurikulerSourceLabel} (input manual dinonaktifkan).`
+                  }
+                  value={isKokurikulerManual ? (summaryForm.catatan_kokurikuler ?? '') : ''}
+                  onChange={(e) => {
+                    if (isKokurikulerManual) {
+                      onFormChange('catatan_kokurikuler', e.target.value);
+                    }
+                  }}
+                  className={
+                    isKokurikulerManual
+                      ? 'w-full bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-white p-3 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none resize-none transition-all'
+                      : 'w-full bg-slate-100 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60 rounded-xl text-xs font-medium text-slate-400 dark:text-slate-500 p-3 outline-none resize-none cursor-not-allowed'
+                  }
                 />
-                <div className="flex items-center justify-end text-[10px] text-slate-400 font-mono">
-                  {(summaryForm.catatan_kokurikuler || '').length}/1000
-                </div>
-                {formErrors.catatan_kokurikuler && (
+                {isKokurikulerManual ? (
+                  <div className="flex items-center justify-end text-[10px] text-slate-400 font-mono">
+                    {(summaryForm.catatan_kokurikuler || '').length}/1000
+                  </div>
+                ) : (
+                  <p className="text-[10.5px] text-amber-700 dark:text-amber-400 font-medium leading-relaxed">
+                    Pengaturan Rapor mengarahkan kokurikuler tingkat ini ke {kokurikulerSourceLabel}. Input manual hanya aktif bila Pengaturan Rapor diatur ke &quot;Input Manual Wali Kelas&quot;.
+                  </p>
+                )}
+                {isKokurikulerManual && formErrors.catatan_kokurikuler && (
                   <p className="text-[10px] text-rose-500 font-semibold flex items-center gap-1">
                     <AlertCircle size={10} /> {formErrors.catatan_kokurikuler}
                   </p>
