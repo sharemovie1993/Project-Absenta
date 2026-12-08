@@ -435,10 +435,55 @@ export class RaporStagingService {
   /**
    * Helper pencocokan cerdas mata pelajaran berdasarkan nama spreadsheet, data master sekolah, dan rombel kejuruan
    */
+  /**
+   * Menerjemahkan teks Konsentrasi/Program Keahlian dari Sheet Setting (mis. "Teknik Audio Video")
+   * menjadi kode jurusan kanonik (mis. "TAV"). Dipakai untuk menyelesaikan rombel ambigu seperti "X TE 3"
+   * yang pada periode tertentu bisa jatuh ke TAV atau TOI.
+   */
+  static resolveJurusanCodeFromHints(...hints: Array<string | null | undefined>): string {
+    const keywordMap: Array<{ code: string; regex: RegExp }> = [
+      { code: 'TAV', regex: /audio|video|\btav\b/i },
+      { code: 'TOI', regex: /otomasi|instrumentasi|\btoi\b|\btitl\b/i },
+      { code: 'TJKT', regex: /jaringan|telekomunikasi|\btkj\b|\btjkt\b/i },
+      { code: 'RPL', regex: /perangkat\s*lunak|\brpl\b|\bpplg\b/i },
+      { code: 'TKR', regex: /kendaraan\s*ringan|\btkr\b|\btkro\b/i },
+      { code: 'TSM', regex: /sepeda\s*motor|\btsm\b|\btbsm\b/i },
+      { code: 'TP', regex: /pemesinan|teknik\s*mesin|\btp\b|\btm\b/i },
+      { code: 'AKL', regex: /akuntansi|\bakl\b|\bak\b/i },
+      { code: 'PHT', regex: /perhotelan|hotel|\bpht\b|\bhtl\b/i },
+      { code: 'KUL', regex: /kuliner|tata\s*boga|\bkul\b|\bkln\b/i },
+      { code: 'DKV', regex: /desain\s*komunikasi|multimedia|\bdkv\b/i },
+      { code: 'MPLB', regex: /manajemen\s*perkantoran|otomatisasi\s*tata|\bmplb\b|\botkp\b/i },
+      { code: 'BDP', regex: /bisnis\s*daring|pemasaran|\bbdp\b/i },
+    ];
+    for (const hint of hints) {
+      const text = (hint || '').trim();
+      if (!text) continue;
+      for (const { code, regex } of keywordMap) {
+        if (regex.test(text)) return code;
+      }
+    }
+    return '';
+  }
+
+  /** Hint jurusan dari Sheet Setting (metadata) lebih utama daripada tebakan nama kelas. */
+  static getSheetJurusanCode(sheet: {
+    metadata_json?: any;
+    jurusan_nama?: string | null;
+  }): string {
+    const meta = (sheet.metadata_json || {}) as { konsentrasiKeahlian?: string; programKeahlian?: string };
+    return RaporStagingService.resolveJurusanCodeFromHints(
+      meta.konsentrasiKeahlian,
+      meta.programKeahlian,
+      sheet.jurusan_nama
+    );
+  }
+
   static resolveMapelForClass(
     rawName: string,
     mapelList: Array<{ id: string; nama_mapel: string; kode_mapel?: string | null }>,
-    namaKelas: string
+    namaKelas: string,
+    jurusanHint?: string | null
   ): { id: string; nama_mapel: string; kode_mapel?: string | null } | null {
     const clean = rawName.trim().replace(/\s+/g, ' ').toLowerCase();
 
@@ -456,7 +501,10 @@ export class RaporStagingService {
     const classJurusanMatch = (namaKelas || '').match(
       /\b(TJKT|PPLG|TKRO|TBSM|MPLB|OTKP|TITL|AKL|PHT|HTL|KUL|KLN|TBG|TAV|TKJ|TKR|TOI|TSM|TPM|RPL|DKV|BDP|ULW|UPW|AK|PH|TP|TM|TE|TO|MM|PM)\b/i
     );
-    const detectedJurusan = classJurusanMatch ? classJurusanMatch[1].toUpperCase() : '';
+    const classJurusan = classJurusanMatch ? classJurusanMatch[1].toUpperCase() : '';
+    // Prioritas: kode jurusan hasil validasi Sheet Setting > tebakan dari nama kelas
+    const hintedJurusan = (jurusanHint || '').trim().toUpperCase();
+    const detectedJurusan = hintedJurusan || classJurusan;
     const altJurusans = RaporStagingService.getJurusanAliases(detectedJurusan);
 
     // 2. Pencocokan Cerdas & Kontekstual per Mapel
@@ -991,7 +1039,12 @@ export class RaporStagingService {
     const suggestedMapping: Record<string, string> = {};
 
     for (const sub of detectedSubjects) {
-      const matched = RaporStagingService.resolveMapelForClass(sub, mapelList, sheet.nama_kelas);
+      const matched = RaporStagingService.resolveMapelForClass(
+        sub,
+        mapelList,
+        sheet.nama_kelas,
+        RaporStagingService.getSheetJurusanCode(sheet)
+      );
       if (matched) {
         matchedSubjects.push({ raw: sub, matchedName: matched.nama_mapel, matchedId: matched.id });
         suggestedMapping[sub] = matched.id;
@@ -1349,7 +1402,12 @@ export class RaporStagingService {
           if (!customVal) unmappedSubjects.add(subjectName);
         }
       } else {
-        const autoMatch = RaporStagingService.resolveMapelForClass(subjectName, mapelList, sheet.nama_kelas);
+        const autoMatch = RaporStagingService.resolveMapelForClass(
+          subjectName,
+          mapelList,
+          sheet.nama_kelas,
+          RaporStagingService.getSheetJurusanCode(sheet)
+        );
         const resolvedId = autoMatch?.id || resolveMapelIdFallback(subjectName);
         resolvedMapelCache.set(subjectName, resolvedId);
         if (!resolvedId) unmappedSubjects.add(subjectName);
@@ -1839,7 +1897,12 @@ export class RaporStagingService {
       const suggestedMapping: Record<string, string> = {};
 
       for (const sub of detectedSubjects) {
-        const matched = RaporStagingService.resolveMapelForClass(sub, mapelList, sheet.nama_kelas);
+        const matched = RaporStagingService.resolveMapelForClass(
+          sub,
+          mapelList,
+          sheet.nama_kelas,
+          RaporStagingService.getSheetJurusanCode(sheet)
+        );
         if (matched) {
           matchedSubjects.push({ raw: sub, matchedName: matched.nama_mapel, matchedId: matched.id });
           suggestedMapping[sub] = matched.id;
