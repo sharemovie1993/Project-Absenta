@@ -10,41 +10,32 @@ import {
   HolisticAnalyticsRepository,
   type HolisticThreePillarsRaw,
 } from '@/modules/dashboard/services/holistic/holistic-analytics.repository';
+import {
+  INSIGHT_BLOCK_KEYS,
+  INSIGHT_CONFIG_KEY,
+  INSIGHT_MIN,
+  INSIGHT_CACHE_TTL,
+  defaultInsightToggles,
+  parseInsightToggles,
+  loadInsightToggles,
+  invalidateInsightCache,
+  insightCacheKey,
+  pct,
+  wholePct,
+  type InsightBlockKey,
+  type InsightBlockToggles,
+  type InsightEnvelope,
+} from './insight/insight-common';
 
-/**
- * "Sekolah dalam Angka" — insight PUBLIK berbasis data agregat.
- *
- * ATURAN KERAS (jangan dilonggarkan tanpa persetujuan sekolah):
- *  1. WHITELIST: setiap field dipetakan satu per satu. Dilarang menyalin objek hasil holistik utuh.
- *  2. Tidak ada identitas: tanpa nama siswa/guru/kelas, tanpa EWS, skor risiko, BK, pelanggaran, mapel rawan.
- *  3. AMBANG MINIMUM: blok yang sampelnya kecil tidak ditampilkan (cegah re-identifikasi).
- *  4. OPT-IN: seluruh blok default MATI; sekolah menyalakan per blok lewat CMS.
- *  5. Tanpa angka karangan: bila data kosong, blok bernilai null (bukan nilai default).
- */
-
-export const INSIGHT_BLOCK_KEYS = [
-  'attendance',
-  'academic',
-  'achievements',
-  'vocational',
-  'ketarunaan',
-] as const;
-
-export type InsightBlockKey = (typeof INSIGHT_BLOCK_KEYS)[number];
-export type InsightBlockToggles = Record<InsightBlockKey, boolean>;
-
-export const INSIGHT_CONFIG_KEY = 'web_insight_blocks';
-
-/** Ambang minimum sampel agar blok boleh tampil. */
-export const INSIGHT_MIN = {
-  attendanceRecords: 200,
-  academicEntries: 50,
-  vocationalPkl: 10,
-  vocationalTracer: 10,
-  ketarunaanStudents: 10,
-} as const;
-
-const INSIGHT_CACHE_TTL = 60 * 60; // 1 jam: halaman publik tidak boleh membebani DB produksi
+export {
+  INSIGHT_BLOCK_KEYS,
+  INSIGHT_CONFIG_KEY,
+  INSIGHT_MIN,
+  defaultInsightToggles,
+  parseInsightToggles,
+  type InsightBlockKey,
+  type InsightBlockToggles,
+};
 
 export interface PublicInsightAttendance {
   kbm_pct: number | null;
@@ -95,41 +86,6 @@ export interface PublicSchoolInsight {
   achievements: PublicInsightAchievements | null;
   vocational: PublicInsightVocational | null;
   ketarunaan: PublicInsightKetarunaan | null;
-}
-
-function pct(part: number, total: number): number {
-  if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;
-  return Math.round((part / total) * 100);
-}
-
-/** Bulatkan agar angka publik tidak menyiratkan presisi palsu. */
-function wholePct(v: number | null | undefined): number | null {
-  if (v === null || v === undefined || !Number.isFinite(v)) return null;
-  return Math.round(v);
-}
-
-export function defaultInsightToggles(): InsightBlockToggles {
-  return {
-    attendance: false,
-    academic: false,
-    achievements: false,
-    vocational: false,
-    ketarunaan: false,
-  };
-}
-
-export function parseInsightToggles(raw?: string | null): InsightBlockToggles {
-  const base = defaultInsightToggles();
-  if (!raw) return base;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    for (const key of INSIGHT_BLOCK_KEYS) {
-      base[key] = parsed?.[key] === true; // hanya `true` eksplisit yang menyalakan
-    }
-  } catch {
-    // Config rusak -> tetap semua mati (aman secara default)
-  }
-  return base;
 }
 
 export function buildAttendanceBlock(input: {
@@ -254,11 +210,7 @@ export function buildKetarunaanBlock(input: {
 
 export class PublicPortalInsightService {
   async getToggles(tenantId: string): Promise<InsightBlockToggles> {
-    const row = await prisma.config.findFirst({
-      where: { tenant_id: tenantId, key: INSIGHT_CONFIG_KEY },
-      select: { value: true },
-    });
-    return parseInsightToggles(row?.value);
+    return loadInsightToggles(tenantId);
   }
 
   async saveToggles(
@@ -290,12 +242,28 @@ export class PublicPortalInsightService {
         },
       });
     }
-    await cacheService.delete(this.cacheKey(tenantId)).catch(() => undefined);
+    await invalidateInsightCache(tenantId);
     return next;
   }
 
   private cacheKey(tenantId: string): string {
-    return `pub:insight:v1:${tenantId}`;
+    return insightCacheKey('overview', tenantId);
+  }
+
+  async getKetarunaanStats(tenantId: string): Promise<InsightEnvelope<PublicInsightKetarunaan>> {
+    const toggles = await this.getToggles(tenantId);
+    const asOf = new Date().toISOString();
+    if (!toggles.ketarunaan) {
+      return { enabled: false, as_of: asOf, stats: null };
+    }
+    return cacheService.getOrSet(
+      insightCacheKey('ketarunaan', tenantId),
+      async () => {
+        const stats = await this.fetchKetarunaan(tenantId);
+        return { enabled: true, as_of: new Date().toISOString(), stats };
+      },
+      INSIGHT_CACHE_TTL
+    );
   }
 
   async getInsight(tenantId: string): Promise<PublicSchoolInsight> {

@@ -8,7 +8,13 @@ import {
 } from '../../../api/public-portal.api';
 import { cn } from '../../../lib/utils';
 
-const BLOCKS: Array<{ key: PublicInsightBlockKey; title: string; desc: string; shows: string }> = [
+const BLOCKS: Array<{
+  key: PublicInsightBlockKey;
+  title: string;
+  desc: string;
+  shows: string;
+  pagePath?: string;
+}> = [
   {
     key: 'attendance',
     title: 'Kehadiran Siswa',
@@ -38,6 +44,28 @@ const BLOCKS: Array<{ key: PublicInsightBlockKey; title: string; desc: string; s
     title: 'Ringkasan Ketarunaan',
     desc: 'Jumlah taruna, rata-rata nilai, sebaran predikat, dan rata-rata 4 pilar.',
     shows: 'Tampil jika minimal 10 siswa dinilai; tanpa nama taruna.',
+    pagePath: '/program/ketarunaan',
+  },
+  {
+    key: 'kaih',
+    title: 'Program KAIH (7 Kebiasaan)',
+    desc: 'Halaman statistik 7 Kebiasaan Anak Indonesia Hebat, tren mingguan & predikat.',
+    shows: 'Tampil jika minimal 10 siswa berpartisipasi; tanpa identitas siswa.',
+    pagePath: '/program/kaih',
+  },
+  {
+    key: 'ekologi',
+    title: 'Program Ekologi & Adiwiyata',
+    desc: 'Halaman statistik zona aktif, skor inspeksi, bank sampah (kg), tanaman & aksi PRLH.',
+    shows: 'Seluruh angka agregat tanpa nama kelas/siswa.',
+    pagePath: '/program/ekologi',
+  },
+  {
+    key: 'eskul',
+    title: 'Ekstrakurikuler (Global & Per Ekskul)',
+    desc: 'Halaman statistik global ekskul sekaligus halaman statistik spesifik untuk masing-masing ekskul.',
+    shows: 'Jumlah anggota, pertemuan, program kerja & predikat tanpa daftar nama anggota.',
+    pagePath: '/program/eskul',
   },
 ];
 
@@ -47,6 +75,9 @@ const EMPTY: PublicInsightToggles = {
   achievements: false,
   vocational: false,
   ketarunaan: false,
+  kaih: false,
+  ekologi: false,
+  eskul: false,
 };
 
 interface WebSekolahInsightSettingsProps {
@@ -145,7 +176,19 @@ export const WebSekolahInsightSettings: React.FC<WebSekolahInsightSettingsProps>
               )}
             >
               <div className="min-w-0">
-                <p className="text-sm font-bold text-slate-900">{b.title}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-slate-900">{b.title}</p>
+                  {b.pagePath && (
+                    <a
+                      href={`/portal/${tenantSlug}${b.pagePath}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                    >
+                      Buka Halaman <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
                 <p className="text-xs text-slate-600 mt-0.5">{b.desc}</p>
                 <p className="text-[11px] text-slate-500 mt-1">{b.shows}</p>
               </div>

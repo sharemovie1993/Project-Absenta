@@ -56,6 +56,11 @@ const RABCalculatorPage = lazy(() => import('./pages/billing/RABCalculatorPage')
 const SIPLaHAuditVerifyPage = lazy(() => import('./pages/public/SIPLaHAuditVerifyPage'));
 const PublicPortalPage = lazy(() => import('./pages/public/portal/PublicPortalPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
+const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
+const PublicKetarunaanPage = lazy(() => import('./pages/public/portal/programs/PublicKetarunaanPage'));
+const PublicEkologiPage = lazy(() => import('./pages/public/portal/programs/PublicEkologiPage'));
+const PublicEskulGlobalPage = lazy(() => import('./pages/public/portal/programs/PublicEskulGlobalPage'));
+const PublicEskulDetailPage = lazy(() => import('./pages/public/portal/programs/PublicEskulDetailPage'));
 const CbtPublicMatrixPage = lazy(() => import('./pages/public/CbtPublicMatrixPage'));
 const AttendanceOpsPage = lazy(() => import('./pages/attendance/ops/AttendanceOpsPage'));
 const MonitoringKbmPage = lazy(() => import('./pages/attendance/monitoring/MonitoringKbmPage'));
@@ -555,9 +560,19 @@ function App() {
                 <Route path="/portal" element={<PublicPortalPage />} />
                 <Route path="/portal/:tenantSlug" element={<PublicPortalPage />} />
                 <Route path="/portal/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
+                <Route path="/portal/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
+                <Route path="/portal/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
+                <Route path="/portal/:tenantSlug/program/ekologi" element={<PublicEkologiPage />} />
+                <Route path="/portal/:tenantSlug/program/eskul" element={<PublicEskulGlobalPage />} />
+                <Route path="/portal/:tenantSlug/program/eskul/:eskulSlug" element={<PublicEskulDetailPage />} />
                 <Route path="/p" element={<PublicPortalPage />} />
                 <Route path="/p/:tenantSlug" element={<PublicPortalPage />} />
                 <Route path="/p/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
+                <Route path="/p/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
+                <Route path="/p/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />
+                <Route path="/p/:tenantSlug/program/ekologi" element={<PublicEkologiPage />} />
+                <Route path="/p/:tenantSlug/program/eskul" element={<PublicEskulGlobalPage />} />
+                <Route path="/p/:tenantSlug/program/eskul/:eskulSlug" element={<PublicEskulDetailPage />} />
 
                 {/* Public CBT Matrix Kesiapan Bank Soal (Shareable to WhatsApp) */}
                 <Route path="/cbt/public-matrix" element={<CbtPublicMatrixPage />} />

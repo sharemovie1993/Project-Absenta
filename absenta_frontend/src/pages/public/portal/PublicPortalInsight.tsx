@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import {
   BarChart3,
   GraduationCap,
@@ -7,6 +8,10 @@ import {
   Briefcase,
   Medal,
   Info,
+  Sparkles,
+  Leaf,
+  Users,
+  ArrowRight,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -27,6 +32,7 @@ import type { PublicSchoolInsight } from '../../../api/public-portal.api';
 interface PublicPortalInsightProps {
   insight: PublicSchoolInsight | null;
   schoolName: string;
+  tenantSlug?: string;
   themeColor?: string;
 }
 
@@ -68,15 +74,70 @@ const Legend: React.FC<{ items: Array<{ name: string; value: string; color: stri
 export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
   insight,
   schoolName,
+  tenantSlug,
   themeColor = '#2563EB',
 }) => {
+  const programPages = useMemo(() => {
+    if (!insight || !tenantSlug) return [];
+    const list: Array<{
+      key: string;
+      to: string;
+      title: string;
+      desc: string;
+      icon: React.ComponentType<{ className?: string }>;
+      iconBg: string;
+    }> = [];
+    if (insight.enabled?.kaih) {
+      list.push({
+        key: 'kaih',
+        to: `/portal/${tenantSlug}/program/kaih`,
+        title: 'Statistik Program KAIH',
+        desc: '7 Kebiasaan Anak Indonesia Hebat, tren mingguan & predikat.',
+        icon: Sparkles,
+        iconBg: 'bg-indigo-50 text-indigo-600',
+      });
+    }
+    if (insight.enabled?.ketarunaan) {
+      list.push({
+        key: 'ketarunaan',
+        to: `/portal/${tenantSlug}/program/ketarunaan`,
+        title: 'Ringkasan Ketarunaan',
+        desc: 'Sebaran predikat & rata-rata 4 pilar pembinaan taruna.',
+        icon: Medal,
+        iconBg: 'bg-rose-50 text-rose-600',
+      });
+    }
+    if (insight.enabled?.ekologi) {
+      list.push({
+        key: 'ekologi',
+        to: `/portal/${tenantSlug}/program/ekologi`,
+        title: 'Ekologi & Adiwiyata',
+        desc: 'Inspeksi zona, bank sampah (kg), tanaman & aksi PRLH.',
+        icon: Leaf,
+        iconBg: 'bg-emerald-50 text-emerald-600',
+      });
+    }
+    if (insight.enabled?.eskul) {
+      list.push({
+        key: 'eskul',
+        to: `/portal/${tenantSlug}/program/eskul`,
+        title: 'Statistik Ekstrakurikuler',
+        desc: 'Angka global & halaman statistik spesifik per ekstrakurikuler.',
+        icon: Users,
+        iconBg: 'bg-sky-50 text-sky-600',
+      });
+    }
+    return list;
+  }, [insight, tenantSlug]);
+
   const hasAnyBlock = Boolean(
     insight &&
       (insight.attendance ||
         insight.academic ||
         insight.achievements ||
         insight.vocational ||
-        insight.ketarunaan)
+        insight.ketarunaan ||
+        programPages.length > 0)
   );
 
   const academicDonut = useMemo(() => {
@@ -397,6 +458,39 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
             </div>
           )}
         </div>
+
+        {programPages.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
+              Halaman Statistik Program Sekolah
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {programPages?.map((p) => {
+                const Icon = p.icon;
+                return (
+                  <Link
+                    key={p.key}
+                    to={p.to}
+                    className="bg-slate-50 hover:bg-white rounded-2xl border border-slate-200/90 hover:border-blue-400 hover:shadow-sm p-4 transition-all flex flex-col justify-between gap-3 group"
+                  >
+                    <div className="space-y-2">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${p.iconBg}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <p className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors">
+                        {p.title}
+                      </p>
+                      <p className="text-xs text-slate-500 leading-relaxed">{p.desc}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600">
+                      Buka Halaman <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <p className="flex items-start gap-2 text-[11px] text-slate-500">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />

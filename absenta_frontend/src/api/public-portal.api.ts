@@ -446,8 +446,106 @@ export interface PublicTicketTrackResult {
 }
 
 // ── Sekolah dalam Angka (insight publik, agregat tanpa identitas) ──
-export type PublicInsightBlockKey = 'attendance' | 'academic' | 'achievements' | 'vocational' | 'ketarunaan';
+export type PublicInsightBlockKey =
+  | 'attendance'
+  | 'academic'
+  | 'achievements'
+  | 'vocational'
+  | 'ketarunaan'
+  | 'kaih'
+  | 'ekologi'
+  | 'eskul';
 export type PublicInsightToggles = Record<PublicInsightBlockKey, boolean>;
+
+export interface PublicInsightEnvelope<T> {
+  enabled: boolean;
+  as_of: string;
+  stats: T | null;
+}
+
+export interface PublicKaihStats {
+  period_label: string;
+  total_entries: number;
+  participating_students: number;
+  verified_pct: number;
+  avg_skor_harian: number;
+  habits: Array<{ key: string; label: string; pct: number }>;
+  predikat_pct: { A: number; B: number; C: number; D: number } | null;
+  weekly_trend: Array<{ week: string; entries: number; avg_skor: number }>;
+}
+
+export interface PublicEkologiStats {
+  period_label: string;
+  zona_aktif: number;
+  kader_aktif: number;
+  total_inspeksi: number;
+  avg_skor_inspeksi: number | null;
+  inspeksi_aspek: {
+    kebersihan: number;
+    sanitasi: number;
+    air: number;
+    energi: number;
+  } | null;
+  bank_sampah: {
+    total_kg: number;
+    total_transaksi: number;
+    by_jenis: Array<{ jenis: string; label: string; kg: number }>;
+  };
+  tanaman: {
+    total_pohon: number;
+    sehat_count: number;
+  };
+  aksi_verified: {
+    total: number;
+    by_aspek: Array<{ aspek: string; label: string; count: number }>;
+  };
+  predikat_pct: { A: number; B: number; C: number; D: number } | null;
+}
+
+export interface PublicEskulItemSummary {
+  id: string;
+  slug: string;
+  nama: string;
+  jurusan_nama: string | null;
+  anggota_count: number;
+  pertemuan_count: number;
+  avg_hadir: number | null;
+  proker_total: number;
+  proker_terlaksana: number;
+}
+
+export interface PublicEskulGlobalStats {
+  period_label: string;
+  total_eskul_aktif: number;
+  total_keanggotaan: number;
+  total_pertemuan: number;
+  proker_total: number;
+  proker_terlaksana: number;
+  proker_terlaksana_pct: number | null;
+  predikat_pct: { A: number; B: number; C: number; D: number } | null;
+  items: PublicEskulItemSummary[];
+}
+
+export interface PublicEskulDetailStats {
+  id: string;
+  slug: string;
+  nama: string;
+  jurusan_nama: string | null;
+  period_label: string;
+  jadwal: Array<{ hari: string[]; waktu_mulai: string; waktu_selesai: string | null }>;
+  anggota_count: number;
+  pertemuan_count: number;
+  avg_hadir: number | null;
+  proker_by_status: {
+    terlaksana: number;
+    berjalan: number;
+    rencana: number;
+    total: number;
+  };
+  proker_by_kategori: Array<{ kategori: string; label: string; count: number }>;
+  predikat_pct: { A: number; B: number; C: number; D: number } | null;
+  pertemuan_trend: Array<{ tanggal: string; jumlah_hadir: number }>;
+}
 
 export interface PublicInsightAttendance {
   kbm_pct: number | null;
@@ -501,6 +599,36 @@ export const publicPortalApi = {
     standardApiCall<{ success: boolean; data: PublicSchoolInsight }>(
       () => axiosInstance.get(`/public/portal/${slug}/insight`),
       'publicPortalApi.getInsight'
+    ),
+
+  getInsightKetarunaan: (slug: string) =>
+    standardApiCall<{ success: boolean; data: PublicInsightEnvelope<PublicInsightKetarunaan> }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight/ketarunaan`),
+      'publicPortalApi.getInsightKetarunaan'
+    ),
+
+  getInsightKaih: (slug: string) =>
+    standardApiCall<{ success: boolean; data: PublicInsightEnvelope<PublicKaihStats> }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight/kaih`),
+      'publicPortalApi.getInsightKaih'
+    ),
+
+  getInsightEkologi: (slug: string) =>
+    standardApiCall<{ success: boolean; data: PublicInsightEnvelope<PublicEkologiStats> }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight/ekologi`),
+      'publicPortalApi.getInsightEkologi'
+    ),
+
+  getInsightEskulGlobal: (slug: string) =>
+    standardApiCall<{ success: boolean; data: PublicInsightEnvelope<PublicEskulGlobalStats> }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight/eskul`),
+      'publicPortalApi.getInsightEskulGlobal'
+    ),
+
+  getInsightEskulDetail: (slug: string, eskulSlug: string) =>
+    standardApiCall<{ success: boolean; data: PublicInsightEnvelope<PublicEskulDetailStats> }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight/eskul/${encodeURIComponent(eskulSlug)}`),
+      'publicPortalApi.getInsightEskulDetail'
     ),
 
   getInsightToggles: () =>

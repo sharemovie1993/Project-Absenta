@@ -281,8 +281,78 @@ export class PublicPortalController {
       const { publicPortalInsightService } = await import('../services/public-portal-insight.service');
       const data = await publicPortalInsightService.getInsight(tenant.id);
       return reply.send({ success: true, data });
-    } catch (error: any) {
+    } catch {
       return reply.status(500).send({ success: false, message: 'Gagal memuat Sekolah dalam Angka' });
+    }
+  }
+
+  public async getInsightKetarunaan(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    try {
+      const { publicPortalInsightService } = await import('../services/public-portal-insight.service');
+      const data = await publicPortalInsightService.getKetarunaanStats(tenant.id);
+      return reply.send({ success: true, data });
+    } catch {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat statistik Ketarunaan' });
+    }
+  }
+
+  public async getInsightKaih(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    try {
+      const { publicKaihInsightService } = await import('../services/insight/insight-kaih.service');
+      const data = await publicKaihInsightService.getStats(tenant.id);
+      return reply.send({ success: true, data });
+    } catch {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat statistik KAIH' });
+    }
+  }
+
+  public async getInsightEkologi(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    try {
+      const { publicEkologiInsightService } = await import('../services/insight/insight-ekologi.service');
+      const data = await publicEkologiInsightService.getStats(tenant.id);
+      return reply.send({ success: true, data });
+    } catch {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat statistik Ekologi' });
+    }
+  }
+
+  public async getInsightEskulGlobal(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    try {
+      const { publicEskulInsightService } = await import('../services/insight/insight-eskul.service');
+      const data = await publicEskulInsightService.getGlobalStats(tenant.id);
+      return reply.send({ success: true, data });
+    } catch {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat statistik Ekskul' });
+    }
+  }
+
+  public async getInsightEskulDetail(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    const eskulSlug = String(request.params?.eskulSlug || '').trim();
+    if (!eskulSlug) {
+      return reply.status(400).send({ success: false, message: 'Pengenal ekstrakurikuler diperlukan' });
+    }
+
+    try {
+      const { publicEskulInsightService } = await import('../services/insight/insight-eskul.service');
+      const data = await publicEskulInsightService.getDetailStats(tenant.id, eskulSlug);
+      return reply.send({ success: true, data });
+    } catch {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat statistik detail Ekskul' });
     }
   }
 

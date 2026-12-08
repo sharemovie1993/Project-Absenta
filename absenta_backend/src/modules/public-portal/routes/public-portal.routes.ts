@@ -13,6 +13,11 @@ export async function publicPortalRoutes(fastify: any) {
   // ── Routes dengan parameter explicit :tenantSlug ──
   fastify.get('/:tenantSlug/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
   fastify.get('/:tenantSlug/insight', { config: publicConfig }, publicPortalController.getInsight.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight/ketarunaan', { config: publicConfig }, publicPortalController.getInsightKetarunaan.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight/kaih', { config: publicConfig }, publicPortalController.getInsightKaih.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight/ekologi', { config: publicConfig }, publicPortalController.getInsightEkologi.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight/eskul', { config: publicConfig }, publicPortalController.getInsightEskulGlobal.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight/eskul/:eskulSlug', { config: publicConfig }, publicPortalController.getInsightEskulDetail.bind(publicPortalController));
   fastify.get('/:tenantSlug/live-pulse', { config: publicConfig }, publicPortalController.getLivePulse.bind(publicPortalController));
   fastify.get('/:tenantSlug/calendar-ekskul', { config: publicConfig }, publicPortalController.getCalendarAndEkskul.bind(publicPortalController));
   fastify.get('/:tenantSlug/curriculum-p5', { config: publicConfig }, publicPortalController.getCurriculumAndP5.bind(publicPortalController));
@@ -35,6 +40,11 @@ export async function publicPortalRoutes(fastify: any) {
   // ── Routes berbasis Host / Domain Header (Resolusi Otomatis Subdomain / Custom Domain) ──
   fastify.get('/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
   fastify.get('/insight', { config: publicConfig }, publicPortalController.getInsight.bind(publicPortalController));
+  fastify.get('/insight/ketarunaan', { config: publicConfig }, publicPortalController.getInsightKetarunaan.bind(publicPortalController));
+  fastify.get('/insight/kaih', { config: publicConfig }, publicPortalController.getInsightKaih.bind(publicPortalController));
+  fastify.get('/insight/ekologi', { config: publicConfig }, publicPortalController.getInsightEkologi.bind(publicPortalController));
+  fastify.get('/insight/eskul', { config: publicConfig }, publicPortalController.getInsightEskulGlobal.bind(publicPortalController));
+  fastify.get('/insight/eskul/:eskulSlug', { config: publicConfig }, publicPortalController.getInsightEskulDetail.bind(publicPortalController));
   fastify.get('/live-pulse', { config: publicConfig }, publicPortalController.getLivePulse.bind(publicPortalController));
   fastify.get('/calendar-ekskul', { config: publicConfig }, publicPortalController.getCalendarAndEkskul.bind(publicPortalController));
   fastify.get('/curriculum-p5', { config: publicConfig }, publicPortalController.getCurriculumAndP5.bind(publicPortalController));

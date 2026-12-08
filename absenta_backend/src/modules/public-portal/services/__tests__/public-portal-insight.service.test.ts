@@ -7,10 +7,21 @@ import {
   parseInsightToggles,
   INSIGHT_MIN,
 } from '../public-portal-insight.service';
+import { buildKaihStats } from '../insight/insight-kaih.service';
+import { buildEkologiStats } from '../insight/insight-ekologi.service';
+import {
+  buildEskulGlobalStats,
+  buildEskulDetailStats,
+  toEskulSlug,
+} from '../insight/insight-eskul.service';
 import type { HolisticThreePillarsRaw } from '@/modules/dashboard/services/holistic/holistic-analytics.repository';
 
 const FORBIDDEN_KEYS = [
-  'nama',
+  'nama_siswa',
+  'nama_guru',
+  'nama_kelas',
+  'siswa_id',
+  'guru_id',
   'ews',
   'risk',
   'risiko',
@@ -20,7 +31,6 @@ const FORBIDDEN_KEYS = [
   'bk_',
   'pelanggaran',
   'recent_prestasi',
-  'nama_siswa',
   'kelas_nama',
   'mapel_nama',
 ];
@@ -186,5 +196,126 @@ describe('PublicPortalInsight — privasi, ambang minimum & opt-in', () => {
         pilar_avg: { samapta: 1, pbb: 1, disiplin: 1, mental: 1 },
       })
     ).toBeNull();
+  });
+
+  it('KAIH: menyembunyikan data di bawah ambang dan mengagregasi 7 kebiasaan + predikat', () => {
+    expect(
+      buildKaihStats({
+        period_label: '2026/2027 · Ganjil',
+        total_entries: 5,
+        participating_students: 5,
+        verified_entries: 2,
+        avg_skor_harian: 5.5,
+        habit_counts: { bangun_pagi: 5 },
+        rekap_total: 0,
+        predikat_counts: {},
+        weekly_trend: [],
+      })
+    ).toBeNull();
+
+    const kaih = buildKaihStats({
+      period_label: '2026/2027 · Ganjil',
+      total_entries: 100,
+      participating_students: 40,
+      verified_entries: 80,
+      avg_skor_harian: 5.84,
+      habit_counts: {
+        bangun_pagi: 90,
+        beribadah: 95,
+        berolahraga: 70,
+        makan_sehat: 85,
+        gemar_belajar: 80,
+        bermasyarakat: 60,
+        tidur_cepat: 75,
+      },
+      rekap_total: 40,
+      predikat_counts: { A: 15, B: 20, C: 4, D: 1 },
+      weekly_trend: [
+        { week: '2026-11-02', entries: 45, avg_skor: 5.71 },
+        { week: '2026-11-09', entries: 4, avg_skor: 6.0 }, // di bawah ambang 10 -> dibuang
+      ],
+    });
+    expect(kaih).not.toBeNull();
+    expect(kaih!.habits).toHaveLength(7);
+    expect(kaih!.weekly_trend).toHaveLength(1);
+    expect(kaih!.predikat_pct!.A + kaih!.predikat_pct!.B + kaih!.predikat_pct!.C + kaih!.predikat_pct!.D).toBe(100);
+    expectNoSensitiveKeys(kaih);
+  });
+
+  it('Ekologi: menyembunyikan predikat di bawah ambang dan menghitung sampah + aksi PRLH', () => {
+    const eko = buildEkologiStats({
+      period_label: '2026/2027 · Ganjil',
+      zona_aktif: 14,
+      kader_aktif: 28,
+      total_inspeksi: 42,
+      avg_skor_total: 84.33,
+      avg_kebersihan: 21.5,
+      avg_sanitasi: 20.8,
+      avg_air: 21.0,
+      avg_energi: 21.03,
+      sampah_total_kg: 124.56,
+      sampah_total_tx: 35,
+      sampah_by_jenis: [
+        { jenis: 'PLASTIK', kg: 54.12 },
+        { jenis: 'ORGANIK', kg: 70.44 },
+      ],
+      tanaman_total: 120,
+      tanaman_sehat: 112,
+      aksi_total: 65,
+      aksi_by_aspek: [{ aspek: 'PENGELOLAAN_SAMPAH', count: 30 }],
+      rekap_total: 6, // di bawah ambang 10 -> predikat_pct = null
+      predikat_counts: { A: 6 },
+    });
+    expect(eko).not.toBeNull();
+    expect(eko!.predikat_pct).toBeNull();
+    expect(eko!.bank_sampah.total_kg).toBe(124.6);
+    expect(eko!.bank_sampah.by_jenis[0].jenis).toBe('ORGANIK');
+    expectNoSensitiveKeys(eko);
+  });
+
+  it('Ekskul Global & Detail: slug bersih, ambang rata-rata hadir >=3 pertemuan, tanpa identitas', () => {
+    expect(toEskulSlug('Pramuka & Paskibra (Inti)')).toBe('pramuka-paskibra-inti');
+
+    const globalStats = buildEskulGlobalStats({
+      period_label: '2026/2027 · Ganjil',
+      items: [
+        {
+          id: 'e1',
+          slug: 'pramuka',
+          nama: 'Pramuka',
+          jurusan_nama: null,
+          anggota_count: 85,
+          pertemuan_count: 10,
+          avg_hadir: 72.4,
+          proker_total: 6,
+          proker_terlaksana: 4,
+        },
+      ],
+      predikat_counts: { A: 50, B: 30, C: 5, D: 0 },
+      predikat_total: 85,
+    });
+    expect(globalStats).not.toBeNull();
+    expect(globalStats!.proker_terlaksana_pct).toBe(67);
+    expect(globalStats!.predikat_pct!.A + globalStats!.predikat_pct!.B + globalStats!.predikat_pct!.C + globalStats!.predikat_pct!.D).toBe(100);
+
+    const detail = buildEskulDetailStats({
+      id: 'e1',
+      nama: 'Pramuka',
+      jurusan_nama: null,
+      period_label: '2026/2027 · Ganjil',
+      jadwal: [{ hari: ['JUMAT'], waktu_mulai: '14:00', waktu_selesai: '16:00' }],
+      anggota_count: 85,
+      pertemuan: [
+        { tanggal: new Date('2026-11-01'), jumlah_hadir: 70 },
+        { tanggal: new Date('2026-11-08'), jumlah_hadir: 75 },
+      ], // < 3 pertemuan -> avg_hadir harus null
+      proker_counts_by_status: { TERLAKSANA: 4, BERJALAN: 1, RENCANA: 1 },
+      proker_counts_by_kategori: { LATIHAN_RUTIN: 4, LOMBA: 2 },
+      predikat_counts: { A: 5, B: 3 },
+      predikat_total: 8, // < 10 -> predikat_pct = null
+    });
+    expect(detail.avg_hadir).toBeNull();
+    expect(detail.predikat_pct).toBeNull();
+    expect(detail.proker_by_status.total).toBe(6);
   });
 });

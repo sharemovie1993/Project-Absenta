@@ -182,7 +182,10 @@ export const PublicPortalPage: React.FC = () => {
         insight.academic ||
         insight.achievements ||
         insight.vocational ||
-        insight.ketarunaan)
+        insight.ketarunaan ||
+        insight.enabled?.kaih ||
+        insight.enabled?.ekologi ||
+        insight.enabled?.eskul)
   );
 
   const handleNavigate = (sectionId: string) => {
@@ -286,6 +289,7 @@ export const PublicPortalPage: React.FC = () => {
           <PublicPortalInsight
             insight={insight}
             schoolName={profile.nama}
+            tenantSlug={resolvedSlug}
             themeColor={profile.web_config?.theme_color}
           />
         </Suspense>
