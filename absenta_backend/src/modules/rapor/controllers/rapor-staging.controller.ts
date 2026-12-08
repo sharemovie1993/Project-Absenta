@@ -313,6 +313,32 @@ export class RaporStagingController {
   }
 
   /**
+   * POST /api/rapor/staging/pre-sync-batch
+   * Mengevaluasi kesiapan slot & pemetaan mapel massal sebelum Bulk Sync dijalankan
+   */
+  static async checkPreSyncBatch(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const schema = z.object({
+        ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging'),
+      });
+      const parsed = schema.parse(req.body || {});
+      const report = await RaporStagingService.checkPreSyncBatchReadiness(tenant_id, parsed.ids);
+      return sendResponse(reply, 200, true, 'Pemeriksaan kesiapan slot bulk pre-sync berhasil', report);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'RaporStagingController.checkPreSyncBatch error');
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+          errors: error.errors,
+        });
+      }
+      return sendError(reply, 500, error.message || 'Gagal memeriksa kesiapan bulk pre-sync', error);
+    }
+  }
+
+  /**
    * POST /api/rapor/staging/sync-batch
    * Menyinkronkan banyak lembar staging ke modul produksi e-Rapor sekaligus (Bulk Sync)
    */
@@ -323,12 +349,14 @@ export class RaporStagingController {
         ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging untuk disinkronkan'),
         autoProvisionStudents: z.boolean().optional(),
         sumberNilaiRapor: z.enum(['FORMULA_SUMATIF', 'MURNI_CP_MANUAL']).optional(),
+        customMapelMappings: z.record(z.string(), z.record(z.string(), z.string())).optional(),
       });
       const parsed = syncBatchSchema.parse(req.body || {});
 
       const result = await RaporStagingService.syncStagingBatchToRapor(tenant_id, parsed.ids, {
         autoProvisionStudents: parsed.autoProvisionStudents,
         sumberNilaiRapor: parsed.sumberNilaiRapor,
+        customMapelMappings: parsed.customMapelMappings,
       });
 
       return sendResponse(

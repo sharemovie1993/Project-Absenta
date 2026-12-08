@@ -530,6 +530,10 @@ export const raporApi = {
     const response = await api.get(`/rapor/staging/${id}/pre-sync`, { timeout: 60000 });
     return response.data;
   },
+  checkBulkPreSyncReadiness: async (ids: string[]) => {
+    const response = await api.post('/rapor/staging/pre-sync-batch', { ids }, { timeout: 120000 });
+    return response.data;
+  },
   syncStagingToRapor: async (
     id: string,
     options?: {
@@ -547,6 +551,7 @@ export const raporApi = {
     options?: {
       autoProvisionStudents?: boolean;
       sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+      customMapelMappings?: Record<string, Record<string, string>>;
     }
   ) => {
     const response = await api.post('/rapor/staging/sync-batch', { ids, ...(options || {}) }, { timeout: 300000 });
@@ -673,6 +678,59 @@ export interface RaporPreSyncReport {
   canSync: boolean;
   sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   readinessStatus: 'BLOCKED_ACADEMIC' | 'NEED_STUDENT_PROVISION' | 'READY_TO_SYNC';
+}
+
+export interface RaporBulkPreSyncSheetItem {
+  stagingId: string;
+  namaKelas: string;
+  tahunPelajaranNama: string;
+  semester: string;
+  academicSlots: {
+    tahunPelajaran: PreSyncAcademicSlot;
+    semester: PreSyncAcademicSlot;
+    kelas: PreSyncAcademicSlot;
+  };
+  studentSummary: {
+    totalInSheet: number;
+    matchedCount: number;
+    unmatchedCount: number;
+  };
+  subjectSlots: {
+    totalInSheet: number;
+    matchedCount: number;
+    unmatchedCount: number;
+    matched: PreSyncSubjectItem[];
+    unmatched: string[];
+  };
+  suggestedMapping: Record<string, string>;
+  canSync: boolean;
+  blockingReasons: string[];
+}
+
+export interface RaporBulkPreSyncReport {
+  totalSheets: number;
+  readySheetsCount: number;
+  blockedSheetsCount: number;
+  totalUnmappedSubjects: number;
+  totalUnmatchedStudents: number;
+  allTenantSubjects: MasterMapelOption[];
+  sheets: RaporBulkPreSyncSheetItem[];
+}
+
+export interface RaporBulkSyncResponseData {
+  success: boolean;
+  syncedCount: number;
+  failedCount: number;
+  totalNilaiSynced: number;
+  totalRaporSynced: number;
+  autoProvisionedCount: number;
+  totalUnmappedSubjects?: number;
+  unmappedBySheet?: Array<{
+    id: string;
+    namaKelas: string;
+    unmappedSubjects: string[];
+  }>;
+  durationMs?: number;
 }
 
 export interface RaporStagingItem {

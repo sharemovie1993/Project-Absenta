@@ -391,6 +391,47 @@ export class RaporStagingService {
     return sheet;
   }
 
+  private static getJurusanAliases(detectedJurusan: string): string[] {
+    if (!detectedJurusan) return [];
+    const upper = detectedJurusan.toUpperCase().trim();
+    const aliasGroups: Record<string, string[]> = {
+      AK: ['AK', 'AKL'],
+      AKL: ['AKL', 'AK'],
+      PHT: ['PHT', 'PH', 'HTL'],
+      PH: ['PH', 'PHT', 'HTL'],
+      HTL: ['HTL', 'PHT', 'PH'],
+      KUL: ['KUL', 'KLN', 'TBG', 'BG'],
+      KLN: ['KLN', 'KUL', 'TBG'],
+      TBG: ['TBG', 'KUL', 'KLN'],
+      TKJ: ['TKJ', 'TJKT'],
+      TJKT: ['TJKT', 'TKJ'],
+      RPL: ['RPL', 'PPLG'],
+      PPLG: ['PPLG', 'RPL'],
+      TM: ['TM', 'TP', 'TPM'],
+      TP: ['TP', 'TM', 'TPM'],
+      TPM: ['TPM', 'TP', 'TM'],
+      TAV: ['TAV', 'TE'],
+      TOI: ['TOI', 'TE', 'TITL'],
+      TITL: ['TITL', 'TOI', 'TE'],
+      TE: ['TE', 'TOI', 'TAV'],
+      TKR: ['TKR', 'TKRO', 'TO'],
+      TKRO: ['TKRO', 'TKR', 'TO'],
+      TSM: ['TSM', 'TBSM', 'TO'],
+      TBSM: ['TBSM', 'TSM', 'TO'],
+      TO: ['TO', 'TSM', 'TKR', 'TKRO', 'TBSM'],
+      DKV: ['DKV', 'MM'],
+      MM: ['MM', 'DKV'],
+      MPLB: ['MPLB', 'OTKP', 'MP'],
+      OTKP: ['OTKP', 'MPLB', 'MP'],
+      BDP: ['BDP', 'PM', 'BR'],
+      PM: ['PM', 'BDP', 'BR'],
+      ULW: ['ULW', 'UPW'],
+      UPW: ['UPW', 'ULW'],
+    };
+    const aliases = aliasGroups[upper] || [upper];
+    return Array.from(new Set([upper, ...aliases]));
+  }
+
   /**
    * Helper pencocokan cerdas mata pelajaran berdasarkan nama spreadsheet, data master sekolah, dan rombel kejuruan
    */
@@ -399,7 +440,7 @@ export class RaporStagingService {
     mapelList: Array<{ id: string; nama_mapel: string; kode_mapel?: string | null }>,
     namaKelas: string
   ): { id: string; nama_mapel: string; kode_mapel?: string | null } | null {
-    const clean = rawName.trim().toLowerCase();
+    const clean = rawName.trim().replace(/\s+/g, ' ').toLowerCase();
 
     // 1. Direct match (nama_mapel atau kode_mapel)
     for (const m of mapelList) {
@@ -411,13 +452,12 @@ export class RaporStagingService {
       }
     }
 
-    // Ekstraksi jurusan dari nama kelas (misal: "X AKL 1" -> "AKL", "X TM 3" -> "TM", "XI TKJ 2" -> "TKJ")
+    // Ekstraksi jurusan dari nama kelas (urutan token terpanjang lebih dulu agar tidak terpotong)
     const classJurusanMatch = (namaKelas || '').match(
-      /\b(AKL|AK|KUL|PHT|HTL|TAV|TKJ|TJKT|TKR|TOI|TP|TM|TSM|TE|TO|PPLG|RPL)\b/i
+      /\b(TJKT|PPLG|TKRO|TBSM|MPLB|OTKP|TITL|AKL|PHT|HTL|KUL|KLN|TBG|TAV|TKJ|TKR|TOI|TSM|TPM|RPL|DKV|BDP|ULW|UPW|AK|PH|TP|TM|TE|TO|MM|PM)\b/i
     );
-    let detectedJurusan = classJurusanMatch ? classJurusanMatch[1].toUpperCase() : '';
-    if (detectedJurusan === 'TJKT') detectedJurusan = 'TKJ';
-    if (detectedJurusan === 'PPLG') detectedJurusan = 'RPL';
+    const detectedJurusan = classJurusanMatch ? classJurusanMatch[1].toUpperCase() : '';
+    const altJurusans = RaporStagingService.getJurusanAliases(detectedJurusan);
 
     // 2. Pencocokan Cerdas & Kontekstual per Mapel
     // A. PAI / Agama / Budi Pekerti
@@ -453,23 +493,29 @@ export class RaporStagingService {
     }
 
     // D. KK / Konsentrasi Keahlian (Contextual by Jurusan)
-    if (clean === 'kk' || clean.includes('kons. keahlian') || clean.includes('konsentrasi keahlian')) {
-      if (detectedJurusan) {
-        const altJurusans =
-          detectedJurusan === 'TM' ? ['TP', 'TM'] :
-          detectedJurusan === 'TP' ? ['TP', 'TM'] :
-          detectedJurusan === 'AKL' ? ['AKL', 'AK'] :
-          detectedJurusan === 'PHT' ? ['PHT', 'HTL'] :
-          detectedJurusan === 'TE' ? ['TOI', 'TAV'] :
-          detectedJurusan === 'TO' ? ['TSM', 'TKR'] :
-          [detectedJurusan];
-
+    if (
+      clean === 'kk' ||
+      /^kk([.\s_-]|$)/.test(clean) ||
+      /kons\.?\s*keahlian/.test(clean) ||
+      clean.includes('konsentrasi keahlian') ||
+      clean === 'konsentrasi'
+    ) {
+      if (altJurusans.length > 0) {
         for (const j of altJurusans) {
-          const kkWordRegex = new RegExp(`(^|[^A-Z])KK\\s*${j}([^A-Z]|$)`);
+          const kkWordRegex = new RegExp(`(^|[^A-Z0-9])KK[\\s._-]*${j}([^A-Z0-9]|$)`);
+          const konsWordRegex = new RegExp(`KONS(?:\\.|ENTRASI)?\\s*KEAHLIAN[\\s._-]*${j}([^A-Z0-9]|$)`);
           const found = mapelList.find((m) => {
-            const nm = m.nama_mapel.toUpperCase();
-            const kd = (m.kode_mapel || '').toUpperCase();
-            return nm === `KK ${j}` || kd === `KK${j}` || kkWordRegex.test(nm);
+            const nm = m.nama_mapel.toUpperCase().trim();
+            const kd = (m.kode_mapel || '').toUpperCase().trim();
+            return (
+              nm === `KK ${j}` ||
+              kd === `KK${j}` ||
+              kd === `KK-${j}` ||
+              kd === `KK_${j}` ||
+              kkWordRegex.test(nm) ||
+              kkWordRegex.test(kd) ||
+              konsWordRegex.test(nm)
+            );
           });
           if (found) return found;
         }
@@ -478,24 +524,19 @@ export class RaporStagingService {
 
     // E. Mapel Pilihan / MPP (Contextual by Jurusan)
     if (clean.includes('pilihan') || clean.startsWith('mpp')) {
-      if (detectedJurusan) {
-        const altJurusans =
-          detectedJurusan === 'TM' ? ['TP', 'TM'] :
-          detectedJurusan === 'TP' ? ['TP', 'TM'] :
-          detectedJurusan === 'AKL' ? ['AK', 'AKL'] :
-          detectedJurusan === 'PHT' ? ['HTL', 'PHT'] :
-          detectedJurusan === 'TE' ? ['TOI', 'TAV'] :
-          detectedJurusan === 'TO' ? ['TSM', 'TKR'] :
-          [detectedJurusan];
-
+      if (altJurusans.length > 0) {
         for (const j of altJurusans) {
+          const mppRegex = new RegExp(`(^|[^A-Z0-9])(MPP|PILIHAN)[\\s._-]*${j}([^A-Z0-9]|$)`);
           const found = mapelList.find((m) => {
-            const nm = m.nama_mapel.toUpperCase();
-            const kd = (m.kode_mapel || '').toUpperCase();
+            const nm = m.nama_mapel.toUpperCase().trim();
+            const kd = (m.kode_mapel || '').toUpperCase().trim();
             return (
-              nm.includes(`MPP ${j}`) ||
-              kd.includes(`MPP${j}`) ||
-              nm.includes(`PILIHAN ${j}`)
+              nm === `MPP ${j}` ||
+              kd === `MPP${j}` ||
+              kd === `MPP-${j}` ||
+              kd === `MPP_${j}` ||
+              mppRegex.test(nm) ||
+              mppRegex.test(kd)
             );
           });
           if (found) return found;
@@ -509,25 +550,19 @@ export class RaporStagingService {
       clean.includes('dasar program keahlian') ||
       clean.includes('dasar-dasar program keahlian')
     ) {
-      if (detectedJurusan) {
-        const altJurusans =
-          detectedJurusan === 'TM' ? ['TM', 'TP'] :
-          detectedJurusan === 'TP' ? ['TP', 'TM'] :
-          detectedJurusan === 'AKL' ? ['AKL', 'AK'] :
-          detectedJurusan === 'PHT' ? ['PHT', 'HTL'] :
-          detectedJurusan === 'TE' ? ['TOI', 'TAV', 'TE'] :
-          detectedJurusan === 'TO' ? ['TSM', 'TKR', 'TO'] :
-          [detectedJurusan];
-
+      if (altJurusans.length > 0) {
         for (const j of altJurusans) {
+          const ddpkRegex = new RegExp(`(^|[^A-Z0-9])DDPK[\\s._-]*${j}([^A-Z0-9]|$)`);
           const found = mapelList.find((m) => {
-            const nm = m.nama_mapel.toUpperCase();
-            const kd = (m.kode_mapel || '').toUpperCase();
+            const nm = m.nama_mapel.toUpperCase().trim();
+            const kd = (m.kode_mapel || '').toUpperCase().trim();
             return (
               nm === `DDPK ${j}` ||
               kd === `DDPK${j}` ||
-              nm.includes(`DDPK ${j}`) ||
-              kd.includes(`DDPK${j}`)
+              kd === `DDPK-${j}` ||
+              kd === `DDPK_${j}` ||
+              ddpkRegex.test(nm) ||
+              ddpkRegex.test(kd)
             );
           });
           if (found) return found;
@@ -818,6 +853,45 @@ export class RaporStagingService {
     return null;
   }
 
+  private static extractActiveSubjectsFromSheet(sheet: any): string[] {
+    const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
+    const cpStudents = (sheet.cp_sheet_data as any[]) || [];
+    const activeSubjectsSet = new Set<string>();
+
+    for (const s of sumatifStudents) {
+      if (s.scores && typeof s.scores === 'object') {
+        for (const [subName, sc] of Object.entries(s.scores as Record<string, any>)) {
+          if (
+            sc &&
+            (sc.rata_rata !== null ||
+              sc.nilai_akhir !== null ||
+              sc.sumatif_1 !== null ||
+              sc.sumatif_2 !== null ||
+              sc.sumatif_3 !== null ||
+              sc.sumatif_4 !== null)
+          ) {
+            activeSubjectsSet.add(subName);
+          }
+        }
+      }
+    }
+
+    for (const c of cpStudents) {
+      const grades = c.mapelGrades || c.scores || {};
+      if (grades && typeof grades === 'object') {
+        for (const [subName, g] of Object.entries(grades as Record<string, any>)) {
+          if (g && (g.nilai_rapor !== null || (g.capaian_kompetensi && g.capaian_kompetensi.trim() !== ''))) {
+            activeSubjectsSet.add(subName);
+          }
+        }
+      }
+    }
+
+    return activeSubjectsSet.size > 0
+      ? Array.from(activeSubjectsSet)
+      : ((sheet.sync_logs as any)?.detectedSubjects || []);
+  }
+
   /**
    * ── PRE-SYNC CHECK: PEMERIKSAAN KESIAPAN SLOT ──
    * Memvalidasi ketersediaan slot Tahun Pelajaran, Semester, Kelas, Siswa, dan Mapel
@@ -911,42 +985,7 @@ export class RaporStagingService {
       orderBy: { nama_mapel: 'asc' },
     });
     // Kumpulkan hanya mata pelajaran yang nyata memiliki nilai / CP pada data siswa di sheet ini
-    const activeSubjectsSet = new Set<string>();
-
-    for (const s of sumatifStudents) {
-      if (s.scores && typeof s.scores === 'object') {
-        for (const [subName, sc] of Object.entries(s.scores as Record<string, any>)) {
-          if (
-            sc &&
-            (sc.rata_rata !== null ||
-              sc.nilai_akhir !== null ||
-              sc.sumatif_1 !== null ||
-              sc.sumatif_2 !== null ||
-              sc.sumatif_3 !== null ||
-              sc.sumatif_4 !== null)
-          ) {
-            activeSubjectsSet.add(subName);
-          }
-        }
-      }
-    }
-
-    for (const c of cpStudents) {
-      const grades = c.mapelGrades || c.scores || {};
-      if (grades && typeof grades === 'object') {
-        for (const [subName, g] of Object.entries(grades as Record<string, any>)) {
-          if (g && (g.nilai_rapor !== null || (g.capaian_kompetensi && g.capaian_kompetensi.trim() !== ''))) {
-            activeSubjectsSet.add(subName);
-          }
-        }
-      }
-    }
-
-    // Patokan mapel: Utamakan mata pelajaran yang nyata muncul & memiliki nilai pada siswa
-    const detectedSubjects: string[] =
-      activeSubjectsSet.size > 0
-        ? Array.from(activeSubjectsSet)
-        : ((sheet.sync_logs as any)?.detectedSubjects || []);
+    const detectedSubjects: string[] = RaporStagingService.extractActiveSubjectsFromSheet(sheet);
     const matchedSubjects: Array<{ raw: string; matchedName: string; matchedId: string }> = [];
     const unmatchedSubjects: string[] = [];
     const suggestedMapping: Record<string, string> = {};
@@ -1473,6 +1512,7 @@ export class RaporStagingService {
             s4: number | null;
             avg: number | null;
             sumAkhir: number | null;
+            cpRapor: number | null;
             cpText: string;
           }
         >();
@@ -1528,33 +1568,47 @@ export class RaporStagingService {
 
             if (!hasScore) continue;
 
+            const rowKey = `${siswaId}::${mapelId}`;
+            const existing = nilaiRowsMap.get(rowKey);
+
+            // Merge non-destruktif bila 2 alias kolom (mis. 'KONS. KEAHLIAN' & 'KK') memetakan ke mapel_id yang sama
+            const mergedS1 = s1 ?? existing?.s1 ?? null;
+            const mergedS2 = s2 ?? existing?.s2 ?? null;
+            const mergedS3 = s3 ?? existing?.s3 ?? null;
+            const mergedS4 = s4 ?? existing?.s4 ?? null;
+            const mergedAvg = avg ?? existing?.avg ?? null;
+            const mergedSumAkhir = sumAkhir ?? existing?.sumAkhir ?? null;
+            const mergedCpRapor = cpRapor ?? existing?.cpRapor ?? null;
+            const mergedCpText = cpText.trim() !== '' ? cpText : (existing?.cpText || '');
+
             let nilaiFinal: number;
             if (activeSumberNilai === 'MURNI_CP_MANUAL') {
-              nilaiFinal = cpRapor ?? avg ?? sumAkhir ?? s1 ?? 0;
+              nilaiFinal = mergedCpRapor ?? mergedAvg ?? mergedSumAkhir ?? mergedS1 ?? 0;
             } else {
-              const validSumatifs = [s1, s2, s3, s4].filter((v): v is number => v !== null);
+              const validSumatifs = [mergedS1, mergedS2, mergedS3, mergedS4].filter((v): v is number => v !== null);
               const sumatifComputed =
-                sumAkhir ??
-                avg ??
+                mergedSumAkhir ??
+                mergedAvg ??
                 (validSumatifs.length > 0
                   ? Math.round(validSumatifs.reduce((a, b) => a + b, 0) / validSumatifs.length)
                   : null);
-              nilaiFinal = sumatifComputed ?? cpRapor ?? 0;
+              nilaiFinal = sumatifComputed ?? mergedCpRapor ?? 0;
             }
 
-            nilaiRowsMap.set(`${siswaId}::${mapelId}`, {
-              id: randomUUID(),
+            nilaiRowsMap.set(rowKey, {
+              id: existing?.id || randomUUID(),
               siswaId,
               siswaAkademikId: saId,
               mapelId,
               nilaiFinal,
-              s1,
-              s2,
-              s3,
-              s4,
-              avg,
-              sumAkhir,
-              cpText,
+              s1: mergedS1,
+              s2: mergedS2,
+              s3: mergedS3,
+              s4: mergedS4,
+              avg: mergedAvg,
+              sumAkhir: mergedSumAkhir,
+              cpRapor: mergedCpRapor,
+              cpText: mergedCpText,
             });
           }
         }
@@ -1653,12 +1707,210 @@ export class RaporStagingService {
 
     return {
       success: true,
+      namaKelas: sheet.nama_kelas,
       totalNilaiSynced,
       totalRaporSynced,
       autoProvisionedCount,
       unmappedStudents,
       unmappedSubjects: Array.from(unmappedSubjects),
       durationMs: elapsedMs,
+    };
+  }
+
+  /**
+   * ── BULK PRE-SYNC CHECK: AUDIT PEMETAAN MAPEL & KESIAPAN SLOT MULTI-ROMBEL ──
+   * Mengevaluasi seluruh sheet terpilih sekaligus (batch query DB 1x) sebelum Bulk Sync dijalankan,
+   * agar guru/admin dapat mendeteksi dan memetakan mapel yang belum cocok lebih awal.
+   */
+  static async checkPreSyncBatchReadiness(tenantId: string, stagingIds: string[]) {
+    const uniqueIds = Array.from(new Set(stagingIds.map((id) => id.trim()).filter(Boolean)));
+    const rawSheets = await prisma.raporStagingSheet.findMany({
+      where: { tenant_id: tenantId, id: { in: uniqueIds } },
+    });
+    const sheetMap = new Map(rawSheets.map((s) => [s.id, s]));
+    const orderedSheets = uniqueIds.map((id) => sheetMap.get(id)).filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    const [mapelList, siswaList, allClasses] = await Promise.all([
+      prisma.mapel.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama_mapel: true, kode_mapel: true },
+        orderBy: { nama_mapel: 'asc' },
+      }),
+      prisma.siswa.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama_siswa: true, nis: true, nisn: true },
+      }),
+      prisma.kelas.findMany({
+        where: { tenant_id: tenantId },
+        include: {
+          Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+        },
+      }),
+    ]);
+
+    const siswaByNis = new Set(siswaList.map((s) => s.nis?.trim()).filter(Boolean));
+    const siswaByNisn = new Set(siswaList.map((s) => s.nisn?.trim()).filter(Boolean));
+    const siswaByNama = new Set(siswaList.map((s) => s.nama_siswa?.trim().toLowerCase()).filter(Boolean));
+
+    const tpCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveTahunPelajaran>>>();
+    const semCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveSemester>>>();
+
+    const sheets: Array<{
+      stagingId: string;
+      namaKelas: string;
+      tahunPelajaranNama: string;
+      semester: string;
+      academicSlots: {
+        tahunPelajaran: { raw: string; isReady: boolean; matchedName: string | null; id: string | null };
+        semester: { raw: string; isReady: boolean; matchedName: string | null; id: string | null; reason: string | null };
+        kelas: { raw: string; isReady: boolean; matchedName: string | null; id: string | null };
+      };
+      studentSummary: {
+        totalInSheet: number;
+        matchedCount: number;
+        unmatchedCount: number;
+      };
+      subjectSlots: {
+        totalInSheet: number;
+        matchedCount: number;
+        unmatchedCount: number;
+        matched: Array<{ raw: string; matchedName: string; matchedId: string }>;
+        unmatched: string[];
+      };
+      suggestedMapping: Record<string, string>;
+      canSync: boolean;
+      blockingReasons: string[];
+    }> = [];
+
+    for (const sheet of orderedSheets) {
+      const tpKey = (sheet.tahun_pelajaran_nama || '').trim().toLowerCase();
+      if (!tpCache.has(tpKey)) {
+        tpCache.set(tpKey, await RaporStagingService.resolveTahunPelajaran(tenantId, sheet.tahun_pelajaran_nama));
+      }
+      const tp = tpCache.get(tpKey) || null;
+
+      const semKey = `${tp?.id || 'NONE'}::${(sheet.semester || '').trim().toLowerCase()}`;
+      if (!semCache.has(semKey)) {
+        semCache.set(semKey, await RaporStagingService.resolveSemester(tenantId, tp?.id, sheet.semester));
+      }
+      const sem = semCache.get(semKey) || null;
+
+      const kelasRawLower = (sheet.nama_kelas || '').trim().toLowerCase();
+      const candidateClasses = allClasses.filter((c) => c.nama_kelas.trim().toLowerCase() === kelasRawLower);
+      const konsentrasiHint = (sheet.metadata_json as any)?.konsentrasiKeahlian || sheet.jurusan_nama;
+      const programHint = (sheet.metadata_json as any)?.programKeahlian;
+      const matchedKelas = RaporStagingService.resolveKelasWithJurusan(
+        candidateClasses,
+        konsentrasiHint,
+        programHint
+      );
+
+      // Evaluasi ringkas siswa
+      const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
+      const cpStudents = (sheet.cp_sheet_data as any[]) || [];
+      const mergedStudents = new Map<string, { nis: string; nama: string; nisn: string }>();
+
+      for (const s of sumatifStudents) {
+        const key = (s.nis || s.nama || '').trim().toLowerCase();
+        if (key) mergedStudents.set(key, { nis: (s.nis || '').trim(), nama: (s.nama || '').trim(), nisn: (s.nisn || '').trim() });
+      }
+      for (const c of cpStudents) {
+        const key = (c.nis || c.nama || '').trim().toLowerCase();
+        if (key && !mergedStudents.has(key)) {
+          mergedStudents.set(key, { nis: (c.nis || '').trim(), nama: (c.nama || '').trim(), nisn: (c.nisn || '').trim() });
+        }
+      }
+
+      let matchedStudentCount = 0;
+      let unmatchedStudentCount = 0;
+      for (const [, item] of mergedStudents) {
+        const isMatched =
+          (item.nis && siswaByNis.has(item.nis)) ||
+          (item.nisn && siswaByNisn.has(item.nisn)) ||
+          siswaByNama.has(item.nama.toLowerCase());
+        if (isMatched) matchedStudentCount++;
+        else unmatchedStudentCount++;
+      }
+
+      // Evaluasi mata pelajaran aktif
+      const detectedSubjects = RaporStagingService.extractActiveSubjectsFromSheet(sheet);
+      const matchedSubjects: Array<{ raw: string; matchedName: string; matchedId: string }> = [];
+      const unmatchedSubjects: string[] = [];
+      const suggestedMapping: Record<string, string> = {};
+
+      for (const sub of detectedSubjects) {
+        const matched = RaporStagingService.resolveMapelForClass(sub, mapelList, sheet.nama_kelas);
+        if (matched) {
+          matchedSubjects.push({ raw: sub, matchedName: matched.nama_mapel, matchedId: matched.id });
+          suggestedMapping[sub] = matched.id;
+        } else {
+          unmatchedSubjects.push(sub);
+        }
+      }
+
+      const semIsReady = Boolean(sem && tp && sem.tahun_pelajaran_id === tp.id);
+      const canSync = Boolean(tp && semIsReady && matchedKelas);
+      const blockingReasons: string[] = [];
+      if (!tp) blockingReasons.push(`Tahun Pelajaran '${sheet.tahun_pelajaran_nama}' belum ada di master`);
+      if (!semIsReady) blockingReasons.push(`Semester '${sheet.semester}' belum terdaftar pada ${tp?.tahun || sheet.tahun_pelajaran_nama}`);
+      if (!matchedKelas) blockingReasons.push(`Kelas '${sheet.nama_kelas}' belum terdaftar di master`);
+
+      sheets.push({
+        stagingId: sheet.id,
+        namaKelas: sheet.nama_kelas,
+        tahunPelajaranNama: sheet.tahun_pelajaran_nama,
+        semester: sheet.semester,
+        academicSlots: {
+          tahunPelajaran: { raw: sheet.tahun_pelajaran_nama, isReady: !!tp, matchedName: tp?.tahun || null, id: tp?.id || null },
+          semester: {
+            raw: sheet.semester,
+            isReady: semIsReady,
+            matchedName: sem?.nama_semester || null,
+            id: sem?.id || null,
+            reason: !tp
+              ? `Tahun Pelajaran '${sheet.tahun_pelajaran_nama}' belum terdaftar`
+              : !semIsReady
+              ? `Slot Semester '${sheet.semester}' belum terdaftar pada Tahun Pelajaran ${tp.tahun}`
+              : null,
+          },
+          kelas: {
+            raw: sheet.nama_kelas,
+            isReady: !!matchedKelas,
+            matchedName: matchedKelas?.nama_kelas || null,
+            id: matchedKelas?.id || null,
+          },
+        },
+        studentSummary: {
+          totalInSheet: mergedStudents.size,
+          matchedCount: matchedStudentCount,
+          unmatchedCount: unmatchedStudentCount,
+        },
+        subjectSlots: {
+          totalInSheet: detectedSubjects.length,
+          matchedCount: matchedSubjects.length,
+          unmatchedCount: unmatchedSubjects.length,
+          matched: matchedSubjects,
+          unmatched: unmatchedSubjects,
+        },
+        suggestedMapping,
+        canSync,
+        blockingReasons,
+      });
+    }
+
+    const readySheetsCount = sheets.filter((s) => s.canSync).length;
+    const blockedSheetsCount = sheets.length - readySheetsCount;
+    const totalUnmappedSubjects = sheets.reduce((sum, s) => sum + s.subjectSlots.unmatchedCount, 0);
+    const totalUnmatchedStudents = sheets.reduce((sum, s) => sum + s.studentSummary.unmatchedCount, 0);
+
+    return {
+      totalSheets: sheets.length,
+      readySheetsCount,
+      blockedSheetsCount,
+      totalUnmappedSubjects,
+      totalUnmatchedStudents,
+      allTenantSubjects: mapelList,
+      sheets,
     };
   }
 
@@ -1673,6 +1925,7 @@ export class RaporStagingService {
     options?: {
       autoProvisionStudents?: boolean;
       sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+      customMapelMappings?: Record<string, Record<string, string>>;
     }
   ) {
     const startTime = Date.now();
@@ -1680,9 +1933,11 @@ export class RaporStagingService {
 
     const results: Array<{
       id: string;
+      namaKelas: string;
       totalNilaiSynced: number;
       totalRaporSynced: number;
       autoProvisionedCount: number;
+      unmappedSubjects: string[];
     }> = [];
     const errors: Array<{ id: string; error: string }> = [];
 
@@ -1695,13 +1950,16 @@ export class RaporStagingService {
             const res = await RaporStagingService.syncStagingToRapor(tenantId, id, {
               autoProvisionStudents: options?.autoProvisionStudents,
               sumberNilaiRapor: options?.sumberNilaiRapor,
+              customMapelMapping: options?.customMapelMappings?.[id] || undefined,
               skipCacheInvalidation: true,
             });
             results.push({
               id,
+              namaKelas: res.namaKelas,
               totalNilaiSynced: res.totalNilaiSynced,
               totalRaporSynced: res.totalRaporSynced,
               autoProvisionedCount: res.autoProvisionedCount,
+              unmappedSubjects: res.unmappedSubjects || [],
             });
           } catch (err: any) {
             appLogger.error({ err, stagingId: id, tenantId }, 'Gagal menyinkronkan salah satu sheet pada syncBatch');
@@ -1725,6 +1983,10 @@ export class RaporStagingService {
     const totalNilaiSynced = results.reduce((sum, r) => sum + r.totalNilaiSynced, 0);
     const totalRaporSynced = results.reduce((sum, r) => sum + r.totalRaporSynced, 0);
     const autoProvisionedCount = results.reduce((sum, r) => sum + r.autoProvisionedCount, 0);
+    const unmappedBySheet = results
+      .filter((r) => r.unmappedSubjects.length > 0)
+      .map((r) => ({ id: r.id, namaKelas: r.namaKelas, unmappedSubjects: r.unmappedSubjects }));
+    const totalUnmappedSubjects = unmappedBySheet.reduce((sum, s) => sum + s.unmappedSubjects.length, 0);
 
     return {
       success: errors.length === 0,
@@ -1733,6 +1995,8 @@ export class RaporStagingService {
       totalNilaiSynced,
       totalRaporSynced,
       autoProvisionedCount,
+      totalUnmappedSubjects,
+      unmappedBySheet,
       results,
       errors,
       durationMs: Date.now() - startTime,

@@ -33,7 +33,14 @@ import { Loader } from '@/components/ui/Loader';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/utils/date.utils';
-import { raporApi, RaporStagingItem, RaporStagingDetail, RaporPreSyncReport } from '@/api/rapor.api';
+import {
+  raporApi,
+  RaporStagingItem,
+  RaporStagingDetail,
+  RaporPreSyncReport,
+  RaporBulkPreSyncReport,
+  RaporBulkSyncResponseData,
+} from '@/api/rapor.api';
 import { useConfirm } from '@/providers/ConfirmProvider';
 
 // ── Lazy Loading Komponen Berat (Pilar 11 / Hardening Guard) ──
@@ -58,6 +65,12 @@ const RaporStagingPreSyncModal = lazy(() =>
 const RaporStagingBackfillMasterModal = lazy(() =>
   import('@/components/rapor/staging/RaporStagingBackfillMasterModal').then((m) => ({
     default: m.RaporStagingBackfillMasterModal,
+  }))
+);
+
+const RaporStagingBulkPreSyncModal = lazy(() =>
+  import('@/components/rapor/staging/RaporStagingBulkPreSyncModal').then((m) => ({
+    default: m.RaporStagingBulkPreSyncModal,
   }))
 );
 
@@ -122,6 +135,7 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
   const [isBackfillMasterModalOpen, setIsBackfillMasterModalOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [preSyncTargetId, setPreSyncTargetId] = useState<string | null>(null);
+  const [bulkPreSyncIds, setBulkPreSyncIds] = useState<string[] | null>(null);
 
   // ── Query: Daftar Staging Sheets dengan Caching Berstandar Industri (Pilar 31) ──
   const { data: sheets = [], isLoading } = useQuery<RaporStagingItem[]>({
@@ -156,6 +170,18 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
     },
     enabled: !!preSyncTargetId,
     staleTime: 2 * 60 * 1000,
+  });
+
+  // ── Query: Laporan Audit Mapel & Kesiapan Bulk Pre-Sync ──
+  const { data: bulkPreSyncReport, isLoading: isLoadingBulkPreSync } = useQuery<RaporBulkPreSyncReport>({
+    queryKey: ['rapor-staging-bulk-pre-sync', bulkPreSyncIds],
+    queryFn: async () => {
+      if (!bulkPreSyncIds || bulkPreSyncIds.length === 0) throw new Error('Target bulk pre-sync kosong');
+      const res = await raporApi.checkBulkPreSyncReadiness(bulkPreSyncIds);
+      return res?.data as RaporBulkPreSyncReport;
+    },
+    enabled: !!bulkPreSyncIds && bulkPreSyncIds.length > 0,
+    staleTime: 60 * 1000,
   });
 
   // ── Mutation: Fetch & Stage Sheets ──
@@ -314,8 +340,15 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
 
   // ── Mutation: Bulk Sync Staged Sheets ke e-Rapor ──
   const bulkSyncMutation = useMutation({
-    mutationFn: async (ids: string[]) => {
-      return await raporApi.bulkSyncStagedSheets(ids);
+    mutationFn: async (payload: {
+      ids: string[];
+      autoProvisionStudents?: boolean;
+      customMapelMappings?: Record<string, Record<string, string>>;
+    }) => {
+      return await raporApi.bulkSyncStagedSheets(payload.ids, {
+        autoProvisionStudents: payload.autoProvisionStudents,
+        customMapelMappings: payload.customMapelMappings,
+      });
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['rapor-staging-sheets'] });
@@ -337,13 +370,32 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       queryClient.invalidateQueries({ queryKey: ['waliKelasList'] });
       queryClient.invalidateQueries({ queryKey: ['wali-kelas-options-list'] });
       setSelectedIds(new Set());
+      setBulkPreSyncIds(null);
 
-      const { syncedCount = 0, failedCount = 0, totalNilaiSynced = 0, totalRaporSynced = 0, durationMs } = res?.data || {};
-      const secs = typeof durationMs === 'number' ? ` (${(durationMs / 1000).toFixed(1)}d)` : '';
+      const data = (res?.data || {}) as Partial<RaporBulkSyncResponseData>;
+      const syncedCount = data.syncedCount ?? 0;
+      const failedCount = data.failedCount ?? 0;
+      const totalNilaiSynced = data.totalNilaiSynced ?? 0;
+      const totalRaporSynced = data.totalRaporSynced ?? 0;
+      const totalUnmappedSubjects = data.totalUnmappedSubjects ?? 0;
+      const unmappedBySheet = data.unmappedBySheet || [];
+      const secs = typeof data.durationMs === 'number' ? ` (${(data.durationMs / 1000).toFixed(1)}d)` : '';
+
       let msg = `Bulk Sync selesai! ${syncedCount} rombel (${totalNilaiSynced} nilai & ${totalRaporSynced} rapor) tersinkron${secs}.`;
-      if (failedCount > 0) {
-        msg += ` ${failedCount} rombel gagal — periksa pre-sync slot rombel tersebut.`;
-        toast(msg, { icon: '⚠️', duration: 7000 });
+      if (failedCount > 0 || totalUnmappedSubjects > 0) {
+        if (failedCount > 0) {
+          msg += ` ${failedCount} rombel gagal — periksa pre-sync slot rombel tersebut.`;
+        }
+        if (totalUnmappedSubjects > 0) {
+          const sample = unmappedBySheet
+            .slice(0, 2)
+            .map((s) => `${s.namaKelas}: ${s.unmappedSubjects.join(', ')}`)
+            .join('; ');
+          msg += ` ${totalUnmappedSubjects} mapel belum terpetakan dilewati (${sample}${
+            unmappedBySheet.length > 2 ? ', ...' : ''
+          }).`;
+        }
+        toast(msg, { icon: '⚠️', duration: 9000 });
       } else {
         toast.success(msg, { duration: 6000 });
       }
@@ -403,21 +455,25 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
     }
   }, [selectedIds, confirm, bulkDeleteMutation]);
 
-  const handleBulkSync = useCallback(async () => {
+  const handleBulkSync = useCallback(() => {
     if (selectedIds.size === 0) return;
-    const count = selectedIds.size;
-    const confirmed = await confirm({
-      title: 'Sinkronkan Massal Rombel Terpilih?',
-      message: `Jalankan Bulk Upsert ke e-Rapor untuk ${count} rombel terpilih sekarang? Pastikan slot Tahun Pelajaran, Semester, dan Kelas sudah siap (gunakan Pre-Sync jika perlu pemetaan manual).`,
-      confirmText: `Sinkronkan ${count} Rombel`,
-      cancelText: 'Batal',
-      variant: 'info',
-    });
+    setBulkPreSyncIds(Array.from(selectedIds));
+  }, [selectedIds]);
 
-    if (confirmed) {
-      bulkSyncMutation.mutate(Array.from(selectedIds));
-    }
-  }, [selectedIds, confirm, bulkSyncMutation]);
+  const handleCloseBulkPreSync = useCallback(() => {
+    setBulkPreSyncIds(null);
+  }, []);
+
+  const handleConfirmBulkSync = useCallback(
+    (payload: {
+      ids: string[];
+      autoProvisionStudents: boolean;
+      customMapelMappings: Record<string, Record<string, string>>;
+    }) => {
+      bulkSyncMutation.mutate(payload);
+    },
+    [bulkSyncMutation]
+  );
 
   // ── Event Handlers dengan useCallback (Pilar 3) ──
   const handleOpenFetchModal = useCallback(() => {
@@ -1333,6 +1389,20 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
           <RaporStagingBackfillMasterModal
             isOpen={isBackfillMasterModalOpen}
             onClose={handleCloseBackfillMasterModal}
+          />
+        )}
+      </Suspense>
+
+      {/* ── MODAL 5: PEMERIKSAAN PEMETAAN MAPEL & BULK PRE-SYNC ── */}
+      <Suspense fallback={<div className="p-4 text-center"><Loader /></div>}>
+        {bulkPreSyncIds && bulkPreSyncIds.length > 0 && (
+          <RaporStagingBulkPreSyncModal
+            isOpen={!!bulkPreSyncIds && bulkPreSyncIds.length > 0}
+            onClose={handleCloseBulkPreSync}
+            report={bulkPreSyncReport || null}
+            isLoading={isLoadingBulkPreSync}
+            isSyncing={bulkSyncMutation.isPending}
+            onConfirmBulkSync={handleConfirmBulkSync}
           />
         )}
       </Suspense>
