@@ -747,7 +747,11 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                     </div>
                   }
                 >
-                  <ComplianceTrendsView stats={stats} />
+                  <ComplianceTrendsView
+                    stats={stats}
+                    teachers={processedTeachers}
+                    students={processedStudents}
+                  />
                 </Suspense>
               </div>
             </div>
