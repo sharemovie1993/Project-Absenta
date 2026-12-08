@@ -19,6 +19,7 @@ import {
   FolderOpen,
   Network,
   FileSearch,
+  BarChart3,
 } from 'lucide-react';
 import { PublicSchoolProfile } from '../../../api/public-portal.api';
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
@@ -32,6 +33,8 @@ interface PublicPortalNavbarProps {
   onOpenTicketTrackerModal: () => void;
   activeSection: string;
   onNavigate: (sectionId: string) => void;
+  /** Tampilkan menu "Sekolah dalam Angka" hanya bila sekolah menyalakan blok insight. */
+  hasInsight?: boolean;
 }
 
 export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
@@ -43,6 +46,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
   onOpenTicketTrackerModal,
   activeSection,
   onNavigate,
+  hasInsight = false,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -55,6 +59,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
     { id: 'program', label: isSmk ? 'Kompetensi Keahlian' : 'Program Akademik', icon: Award },
     { id: 'kurikulum', label: 'Kurikulum & P5', icon: Sparkles },
     { id: 'kalender', label: 'Kalender & Ekskul', icon: Calendar },
+    ...(hasInsight ? [{ id: 'angka', label: 'Sekolah dalam Angka', icon: BarChart3 }] : []),
     ...(isSmk ? [{ id: 'bkk', label: 'BKK, Alumni & TEFA', icon: Briefcase }] : []),
     { id: 'ppid', label: 'Jadwal & PPID', icon: FolderOpen },
     { id: 'ekosistem', label: 'Ekosistem & Koperasi', icon: Network },

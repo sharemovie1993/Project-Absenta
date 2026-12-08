@@ -12,6 +12,7 @@ export async function publicPortalRoutes(fastify: any) {
 
   // ── Routes dengan parameter explicit :tenantSlug ──
   fastify.get('/:tenantSlug/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
+  fastify.get('/:tenantSlug/insight', { config: publicConfig }, publicPortalController.getInsight.bind(publicPortalController));
   fastify.get('/:tenantSlug/live-pulse', { config: publicConfig }, publicPortalController.getLivePulse.bind(publicPortalController));
   fastify.get('/:tenantSlug/calendar-ekskul', { config: publicConfig }, publicPortalController.getCalendarAndEkskul.bind(publicPortalController));
   fastify.get('/:tenantSlug/curriculum-p5', { config: publicConfig }, publicPortalController.getCurriculumAndP5.bind(publicPortalController));
@@ -33,6 +34,7 @@ export async function publicPortalRoutes(fastify: any) {
 
   // ── Routes berbasis Host / Domain Header (Resolusi Otomatis Subdomain / Custom Domain) ──
   fastify.get('/profile', { config: publicConfig }, publicPortalController.getProfile.bind(publicPortalController));
+  fastify.get('/insight', { config: publicConfig }, publicPortalController.getInsight.bind(publicPortalController));
   fastify.get('/live-pulse', { config: publicConfig }, publicPortalController.getLivePulse.bind(publicPortalController));
   fastify.get('/calendar-ekskul', { config: publicConfig }, publicPortalController.getCalendarAndEkskul.bind(publicPortalController));
   fastify.get('/curriculum-p5', { config: publicConfig }, publicPortalController.getCurriculumAndP5.bind(publicPortalController));
@@ -54,6 +56,8 @@ export async function publicPortalRoutes(fastify: any) {
 
   // ── CMS Management Endpoints (Admin / Humas) ──
   fastify.post('/manage/config', publicPortalController.saveConfig.bind(publicPortalController));
+  fastify.get('/manage/insight', publicPortalController.getInsightToggles.bind(publicPortalController));
+  fastify.post('/manage/insight', publicPortalController.saveInsightToggles.bind(publicPortalController));
   fastify.post('/manage/articles', publicPortalController.createArticle.bind(publicPortalController));
   fastify.put('/manage/articles/:id', publicPortalController.updateArticle.bind(publicPortalController));
   fastify.delete('/manage/articles/:id', publicPortalController.deleteArticle.bind(publicPortalController));

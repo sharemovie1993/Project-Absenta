@@ -445,7 +445,76 @@ export interface PublicTicketTrackResult {
   catatan_tindak_lanjut: string;
 }
 
+// ── Sekolah dalam Angka (insight publik, agregat tanpa identitas) ──
+export type PublicInsightBlockKey = 'attendance' | 'academic' | 'achievements' | 'vocational' | 'ketarunaan';
+export type PublicInsightToggles = Record<PublicInsightBlockKey, boolean>;
+
+export interface PublicInsightAttendance {
+  kbm_pct: number | null;
+  non_kbm_pct: number | null;
+  trend: Array<{ bucket: string; kbm_pct: number | null; non_kbm_pct: number | null }>;
+}
+
+export interface PublicInsightAcademic {
+  period_label: string | null;
+  avg_score: number | null;
+  pass_rate_pct: number | null;
+  distribution_pct: { unggul: number; baik: number; tuntas: number; belum_tuntas: number };
+}
+
+export interface PublicInsightVocational {
+  pkl: { total: number; selesai: number; aktif: number; mitra: number } | null;
+  ukk: { certified: number; kompeten_pct: number | null } | null;
+  tracer: {
+    alumni_total: number;
+    responded: number;
+    absorption_pct: number | null;
+    bekerja_pct: number;
+    kuliah_pct: number;
+    wirausaha_pct: number;
+    lainnya_pct: number;
+  } | null;
+}
+
+export interface PublicInsightKetarunaan {
+  period_label: string | null;
+  mode_pelatihan: string | null;
+  total_taruna: number;
+  avg_nilai_akhir: number | null;
+  predikat_pct: { A: number; B: number; C: number; D: number };
+  pilar_avg: { samapta: number; pbb: number; disiplin: number; mental: number };
+}
+
+export interface PublicSchoolInsight {
+  as_of: string;
+  period: { label: string; start: string; end: string };
+  enabled: PublicInsightToggles;
+  attendance: PublicInsightAttendance | null;
+  academic: PublicInsightAcademic | null;
+  achievements: { total_prestasi: number } | null;
+  vocational: PublicInsightVocational | null;
+  ketarunaan: PublicInsightKetarunaan | null;
+}
+
 export const publicPortalApi = {
+  getInsight: (slug: string) =>
+    standardApiCall<{ success: boolean; data: PublicSchoolInsight }>(
+      () => axiosInstance.get(`/public/portal/${slug}/insight`),
+      'publicPortalApi.getInsight'
+    ),
+
+  getInsightToggles: () =>
+    standardApiCall<{ success: boolean; data: PublicInsightToggles }>(
+      () => axiosInstance.get('/public/portal/manage/insight'),
+      'publicPortalApi.getInsightToggles'
+    ),
+
+  saveInsightToggles: (data: Partial<PublicInsightToggles>) =>
+    standardApiCall<{ success: boolean; message: string; data: PublicInsightToggles }>(
+      () => axiosInstance.post('/public/portal/manage/insight', data),
+      'publicPortalApi.saveInsightToggles'
+    ),
+
   getProfile: (slug: string) =>
     standardApiCall<{ success: boolean; data: PublicSchoolProfile }>(
       () => axiosInstance.get(`/public/portal/${slug}/profile`),

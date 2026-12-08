@@ -273,6 +273,43 @@ export class PublicPortalController {
     );
   }
 
+  public async getInsight(request: any, reply: any) {
+    const tenant = await this.getResolvedTenant(request, reply);
+    if (!tenant) return;
+
+    try {
+      const { publicPortalInsightService } = await import('../services/public-portal-insight.service');
+      const data = await publicPortalInsightService.getInsight(tenant.id);
+      return reply.send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: 'Gagal memuat Sekolah dalam Angka' });
+    }
+  }
+
+  public async getInsightToggles(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const { publicPortalInsightService } = await import('../services/public-portal-insight.service');
+    const data = await publicPortalInsightService.getToggles(tenantId);
+    return reply.send({ success: true, data });
+  }
+
+  public async saveInsightToggles(request: any, reply: any) {
+    const tenantId = this.resolveCmsTenantId(request);
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant ID tidak teridentifikasi' });
+    }
+    const { publicPortalInsightService } = await import('../services/public-portal-insight.service');
+    const data = await publicPortalInsightService.saveToggles(tenantId, request.body || {});
+    return reply.send({
+      success: true,
+      message: 'Pengaturan Sekolah dalam Angka berhasil disimpan',
+      data,
+    });
+  }
+
   public async saveConfig(request: any, reply: any) {
     const tenantId = this.resolveCmsTenantId(request);
     if (!tenantId) {

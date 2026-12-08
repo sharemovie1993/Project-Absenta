@@ -15,16 +15,18 @@ import {
   Eye,
   Loader2,
   Sparkles,
+  BarChart3,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useAuthStore } from '../../store/authStore';
 import { publicPortalApi, PublicArticleSummary, PublicSchoolProfile } from '../../api/public-portal.api';
+import { WebSekolahInsightSettings } from '../../components/management/web-sekolah/WebSekolahInsightSettings';
 
 export const WebSekolahCmsPage: React.FC = () => {
   const { user } = useAuthStore();
   const tenantSlug = user?.tenant?.subdomain || 'smkn1pld';
 
-  const [activeTab, setActiveTab] = useState<'THEME' | 'SPEECH' | 'PPDB_SOCIAL' | 'ARTICLES'>('THEME');
+  const [activeTab, setActiveTab] = useState<'THEME' | 'SPEECH' | 'PPDB_SOCIAL' | 'ARTICLES' | 'INSIGHT'>('THEME');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -265,6 +267,7 @@ export const WebSekolahCmsPage: React.FC = () => {
           { id: 'SPEECH', label: 'Sambutan, Visi & Misi', icon: UserCheck },
           { id: 'PPDB_SOCIAL', label: 'PPDB & Media Sosial', icon: Share2 },
           { id: 'ARTICLES', label: `Warta & Berita (${articles.length})`, icon: Newspaper },
+          { id: 'INSIGHT', label: 'Sekolah dalam Angka', icon: BarChart3 },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -284,6 +287,9 @@ export const WebSekolahCmsPage: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Tab Content 5: Sekolah dalam Angka (saklar transparansi publik) */}
+      {activeTab === 'INSIGHT' && <WebSekolahInsightSettings tenantSlug={tenantSlug} />}
 
       {/* Tab Content 1: Branding & Theme */}
       {activeTab === 'THEME' && (

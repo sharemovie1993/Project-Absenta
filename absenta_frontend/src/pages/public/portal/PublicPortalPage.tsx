@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2, AlertCircle } from 'lucide-react';
 import {
@@ -16,6 +16,7 @@ import {
   PublicScheduleOverview,
   PublicPpidDocument,
   PublicWave4Ecosystem,
+  PublicSchoolInsight,
 } from '../../../api/public-portal.api';
 
 import { PublicPortalNavbar } from './PublicPortalNavbar';
@@ -23,11 +24,6 @@ import { PublicPortalHero } from './PublicPortalHero';
 import { PublicPortalLivePulse } from './PublicPortalLivePulse';
 import { PublicPortalHeadmaster } from './PublicPortalHeadmaster';
 import { PublicPortalPrograms } from './PublicPortalPrograms';
-import { PublicPortalCurriculumP5 } from './PublicPortalCurriculumP5';
-import { PublicPortalCalendarEkskul } from './PublicPortalCalendarEkskul';
-import { PublicPortalHubinBkk } from './PublicPortalHubinBkk';
-import { PublicPortalSchedulePpid } from './PublicPortalSchedulePpid';
-import { PublicPortalEcosystemWave4 } from './PublicPortalEcosystemWave4';
 import { PublicPortalArticles } from './PublicPortalArticles';
 import { PublicPortalStaff } from './PublicPortalStaff';
 import { PublicPortalFacilities } from './PublicPortalFacilities';
@@ -37,6 +33,38 @@ import { PublicPortalGraduationModal } from './PublicPortalGraduationModal';
 import { PublicPortalGuestBookModal } from './PublicPortalGuestBookModal';
 import { PublicPortalAspirasiModal } from './PublicPortalAspirasiModal';
 import { PublicPortalTicketTrackerModal } from './PublicPortalTicketTrackerModal';
+
+// Section berat dimuat lazy agar halaman awal cepat (Core Web Vitals).
+const PublicPortalCurriculumP5 = lazy(() =>
+  import('./PublicPortalCurriculumP5').then((m) => ({ default: m.PublicPortalCurriculumP5 }))
+);
+const PublicPortalCalendarEkskul = lazy(() =>
+  import('./PublicPortalCalendarEkskul').then((m) => ({ default: m.PublicPortalCalendarEkskul }))
+);
+const PublicPortalHubinBkk = lazy(() =>
+  import('./PublicPortalHubinBkk').then((m) => ({ default: m.PublicPortalHubinBkk }))
+);
+const PublicPortalSchedulePpid = lazy(() =>
+  import('./PublicPortalSchedulePpid').then((m) => ({ default: m.PublicPortalSchedulePpid }))
+);
+const PublicPortalEcosystemWave4 = lazy(() =>
+  import('./PublicPortalEcosystemWave4').then((m) => ({ default: m.PublicPortalEcosystemWave4 }))
+);
+const PublicPortalInsight = lazy(() =>
+  import('./PublicPortalInsight').then((m) => ({ default: m.PublicPortalInsight }))
+);
+
+/** Request pendukung tidak boleh menjatuhkan seluruh portal: gagal -> pakai nilai cadangan. */
+async function safeFetch<T>(
+  request: Promise<{ success: boolean; data: T }>,
+  fallback: T
+): Promise<{ success: boolean; data: T }> {
+  try {
+    return await request;
+  } catch {
+    return { success: false, data: fallback };
+  }
+}
 
 export const PublicPortalPage: React.FC = () => {
   const { tenantSlug } = useParams<{ tenantSlug: string }>();
@@ -72,6 +100,7 @@ export const PublicPortalPage: React.FC = () => {
   const [hubin, setHubin] = useState<PublicHubinData>({ mitra: [], lowongan: [], tefa_projects: [] });
   const [facilities, setFacilities] = useState<PublicFacility[]>([]);
   const [articles, setArticles] = useState<PublicArticleSummary[]>([]);
+  const [insight, setInsight] = useState<PublicSchoolInsight | null>(null);
 
   // Navigation & Modal State
   const [activeSection, setActiveSection] = useState('beranda');
@@ -88,18 +117,18 @@ export const PublicPortalPage: React.FC = () => {
 
     Promise.all([
       publicPortalApi.getProfile(resolvedSlug),
-      publicPortalApi.getLivePulse(resolvedSlug).catch(() => ({ success: false, data: null as any })),
-      publicPortalApi.getCalendarAndEkskul(resolvedSlug).catch(() => ({ success: false, data: null as any })),
-      publicPortalApi.getCurriculumAndP5(resolvedSlug).catch(() => ({ success: false, data: null as any })),
-      publicPortalApi.getClassSchedule(resolvedSlug).catch(() => ({ success: false, data: null as any })),
-      publicPortalApi.getPublicDocuments(resolvedSlug).catch(() => ({ success: false, data: [] as any })),
-      publicPortalApi.getEcosystem(resolvedSlug).catch(() => ({ success: false, data: null as any })),
-      publicPortalApi.getPrograms(resolvedSlug),
-      publicPortalApi.getStaff(resolvedSlug),
-      publicPortalApi.getAchievements(resolvedSlug, 6),
-      publicPortalApi.getHubin(resolvedSlug),
-      publicPortalApi.getFacilities(resolvedSlug),
-      publicPortalApi.getArticles(resolvedSlug, { limit: 6 }),
+      safeFetch(publicPortalApi.getLivePulse(resolvedSlug), null as PublicLivePulse | null),
+      safeFetch(publicPortalApi.getCalendarAndEkskul(resolvedSlug), null as PublicCalendarAndEkskul | null),
+      safeFetch(publicPortalApi.getCurriculumAndP5(resolvedSlug), null as PublicCurriculumAndP5 | null),
+      safeFetch(publicPortalApi.getClassSchedule(resolvedSlug), null as PublicScheduleOverview | null),
+      safeFetch(publicPortalApi.getPublicDocuments(resolvedSlug), [] as PublicPpidDocument[]),
+      safeFetch(publicPortalApi.getEcosystem(resolvedSlug), null as PublicWave4Ecosystem | null),
+      safeFetch(publicPortalApi.getPrograms(resolvedSlug), [] as PublicProgram[]),
+      safeFetch(publicPortalApi.getStaff(resolvedSlug), [] as PublicStaffMember[]),
+      safeFetch(publicPortalApi.getAchievements(resolvedSlug, 6), [] as PublicAchievement[]),
+      safeFetch(publicPortalApi.getHubin(resolvedSlug), { mitra: [], lowongan: [], tefa_projects: [] } as PublicHubinData),
+      safeFetch(publicPortalApi.getFacilities(resolvedSlug), [] as PublicFacility[]),
+      safeFetch(publicPortalApi.getArticles(resolvedSlug, { limit: 6 }), [] as PublicArticleSummary[]),
     ])
       .then(([profRes, pulseRes, calRes, curRes, schRes, docRes, ecoRes, progRes, staffRes, achRes, hubinRes, facRes, artRes]) => {
         if (profRes.success && profRes.data) {
@@ -129,6 +158,32 @@ export const PublicPortalPage: React.FC = () => {
         setLoading(false);
       });
   }, [resolvedSlug]);
+
+  // "Sekolah dalam Angka" dimuat terpisah: tidak menahan render halaman & gagal diam-diam.
+  useEffect(() => {
+    if (!resolvedSlug) return;
+    let cancelled = false;
+    publicPortalApi
+      .getInsight(resolvedSlug)
+      .then((res) => {
+        if (!cancelled && res.success && res.data) setInsight(res.data);
+      })
+      .catch(() => {
+        if (!cancelled) setInsight(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedSlug]);
+
+  const hasInsight = Boolean(
+    insight &&
+      (insight.attendance ||
+        insight.academic ||
+        insight.achievements ||
+        insight.vocational ||
+        insight.ketarunaan)
+  );
 
   const handleNavigate = (sectionId: string) => {
     setActiveSection(sectionId);
@@ -194,6 +249,7 @@ export const PublicPortalPage: React.FC = () => {
         onOpenTicketTrackerModal={() => setTicketTrackerModalOpen(true)}
         activeSection={activeSection}
         onNavigate={handleNavigate}
+        hasInsight={hasInsight}
       />
 
       {/* 2. Hero Section */}
@@ -215,29 +271,50 @@ export const PublicPortalPage: React.FC = () => {
       {programs.length > 0 && <PublicPortalPrograms programs={programs} profile={profile} />}
 
       {/* 6. Etalase Projek P5 & Struktur Kurikulum KOSP */}
-      <PublicPortalCurriculumP5 data={curriculumP5} />
+      <Suspense fallback={null}>
+        <PublicPortalCurriculumP5 data={curriculumP5} />
+      </Suspense>
 
       {/* 7. Kalender Akademik & Ekstrakurikuler */}
-      <PublicPortalCalendarEkskul data={calendarEkskul} schoolName={profile.nama} />
+      <Suspense fallback={null}>
+        <PublicPortalCalendarEkskul data={calendarEkskul} schoolName={profile.nama} />
+      </Suspense>
+
+      {/* 7b. Sekolah dalam Angka (agregat opt-in dari CMS, tanpa data pribadi) */}
+      {hasInsight && (
+        <Suspense fallback={null}>
+          <PublicPortalInsight
+            insight={insight}
+            schoolName={profile.nama}
+            themeColor={profile.web_config?.theme_color}
+          />
+        </Suspense>
+      )}
 
       {/* 8. Hubin, BKK, Tracer Study BMW, Sebaran PKL & TEFA (Khusus SMK) */}
       {profile.jenjang === 'SMK' && (
-        <PublicPortalHubinBkk
-          hubin={hubin}
-          tefaWhatsapp={profile.web_config?.tefa_whatsapp}
-          schoolName={profile.nama}
-        />
+        <Suspense fallback={null}>
+          <PublicPortalHubinBkk
+            hubin={hubin}
+            tefaWhatsapp={profile.web_config?.tefa_whatsapp}
+            schoolName={profile.nama}
+          />
+        </Suspense>
       )}
 
       {/* 9. Portal Cek Jadwal Pelajaran Kelas & Pusat Unduhan Dokumen PPID */}
-      <PublicPortalSchedulePpid
-        initialSchedule={classSchedule}
-        ppidDocs={ppidDocs}
-        tenantSlug={resolvedSlug}
-      />
+      <Suspense fallback={null}>
+        <PublicPortalSchedulePpid
+          initialSchedule={classSchedule}
+          ppidDocs={ppidDocs}
+          tenantSlug={resolvedSlug}
+        />
+      </Suspense>
 
       {/* 10. Ekosistem Gelombang 4: Struktur Organisasi, Denah Spasial, E-Library OER & Koperasi Sekolah */}
-      <PublicPortalEcosystemWave4 data={ecosystemWave4} schoolName={profile.nama} />
+      <Suspense fallback={null}>
+        <PublicPortalEcosystemWave4 data={ecosystemWave4} schoolName={profile.nama} />
+      </Suspense>
 
       {/* 11. Articles & News */}
       <PublicPortalArticles
