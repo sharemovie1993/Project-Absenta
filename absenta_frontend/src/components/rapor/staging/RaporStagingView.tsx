@@ -41,6 +41,7 @@ import {
   RaporPreSyncReport,
   RaporBulkPreSyncReport,
   RaporBulkSyncResponseData,
+  RaporStagingRollbackReport,
 } from '@/api/rapor.api';
 import { useConfirm } from '@/providers/ConfirmProvider';
 
@@ -72,6 +73,12 @@ const RaporStagingBackfillMasterModal = lazy(() =>
 const RaporStagingBulkPreSyncModal = lazy(() =>
   import('@/components/rapor/staging/RaporStagingBulkPreSyncModal').then((m) => ({
     default: m.RaporStagingBulkPreSyncModal,
+  }))
+);
+
+const RaporStagingRollbackModal = lazy(() =>
+  import('@/components/rapor/staging/RaporStagingRollbackModal').then((m) => ({
+    default: m.RaporStagingRollbackModal,
   }))
 );
 
@@ -137,6 +144,9 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [preSyncTargetId, setPreSyncTargetId] = useState<string | null>(null);
   const [bulkPreSyncIds, setBulkPreSyncIds] = useState<string[] | null>(null);
+  const [rollbackTargetIds, setRollbackTargetIds] = useState<string[] | null>(null);
+  const [rollbackPreview, setRollbackPreview] = useState<RaporStagingRollbackReport | null>(null);
+  const [isLoadingRollbackPreview, setIsLoadingRollbackPreview] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
 
   // ── Query: Daftar Staging Sheets dengan Caching Berstandar Industri (Pilar 31) ──
@@ -519,118 +529,83 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
     }
   }, [selectedIds, confirm, queryClient]);
 
-  const handleRollbackSync = useCallback(async () => {
-    if (selectedIds.size === 0 || isRollingBack) return;
-    const ids = Array.from(selectedIds);
-    try {
-      setIsRollingBack(true);
-      const previewRes = await raporApi.rollbackStagedSheets(ids, false, true);
-      const data = previewRes?.data as {
-        rolledBackSheetsCount: number;
-        skippedSheetsCount: number;
-        totalNilai: number;
-        totalRapor: number;
-        totalSiswaAkademik: number;
-        totalOrphanStudents: number;
-        orphanStudents: Array<{ id: string; nama: string; nis: string; status: string }>;
-        sheets: Array<{
-          stagingId: string;
-          namaKelas: string;
-          tahunPelajaran: string;
-          semester: string;
-          status: string;
-          reason?: string;
-          nilaiCount: number;
-          raporCount: number;
-          siswaAkademikCount: number;
-        }>;
-      };
+  const handleCloseRollbackModal = useCallback(() => {
+    if (isRollingBack) return;
+    setRollbackTargetIds(null);
+    setRollbackPreview(null);
+  }, [isRollingBack]);
 
-      if (!data || data.rolledBackSheetsCount === 0) {
-        const skipped = (data?.sheets || []).filter((s) => s.status === 'SKIPPED');
-        toast.error(
-          skipped.length > 0
-            ? `Tidak ada rombel yang dapat di-rollback (${skipped[0]?.reason || '-'})`
-            : 'Tidak ada data sinkronisasi pada rombel terpilih.'
-        );
+  const handleRollbackSync = useCallback(async () => {
+    if (selectedIds.size === 0 || isRollingBack || isLoadingRollbackPreview) return;
+    const ids = Array.from(selectedIds);
+    setRollbackTargetIds(ids);
+    setRollbackPreview(null);
+    setIsLoadingRollbackPreview(true);
+    try {
+      const previewRes = await raporApi.rollbackStagedSheets(ids, false, true);
+      const data = previewRes?.data as RaporStagingRollbackReport | undefined;
+      if (!data) {
+        toast.error('Gagal memuat pratinjau rollback sinkronisasi.');
+        setRollbackTargetIds(null);
         return;
       }
-
-      const validSheets = (data.sheets || []).filter((s) => s.status === 'OK');
-      const sheetLines = validSheets
-        .slice(0, 8)
-        ?.map(
-          (s) =>
-            `• ${s.namaKelas} (${s.tahunPelajaran} ${s.semester}): ${s.nilaiCount} nilai, ${s.raporCount} rapor, ${s.siswaAkademikCount} histori`
-        )
-        .join('\n');
-      const extraSheetsNote =
-        validSheets.length > 8 ? `\n...dan ${validSheets.length - 8} rombel lainnya.` : '';
-
-      const orphanLines =
-        (data.orphanStudents || []).length > 0
-          ? `\n\nSiswa Auto-Create Yatim yang akan ikut dibersihkan (${data.totalOrphanStudents} siswa — non-aktif & tidak punya riwayat di tahun lain):\n` +
-            (data.orphanStudents || [])
-              .slice(0, 10)
-              ?.map((o) => `• ${o.nama} (NIS: ${o.nis}) [${o.status}]`)
-              .join('\n') +
-            (data.totalOrphanStudents > 10
-              ? `\n...dan ${data.totalOrphanStudents - 10} siswa yatim lainnya.`
-              : '')
-          : '\n\nTidak ada siswa auto-create yatim yang perlu dihapus (siswa aktif & alumni tahun lain tetap aman).';
-
-      const confirmed = await confirm({
-        title: `Rollback Hasil Sync ${data.rolledBackSheetsCount} Rombel?`,
-        message:
-          `Tindakan ini akan mengembalikan status rombel terpilih menjadi Siap Sinkron (READY) (lembar Google Sheet di penampung TIDAK dihapus) serta membersihkan data produksi khusus periode rombel tersebut:\n\n` +
-          `• Nilai Rapor (NilaiSiswa): ${data.totalNilai}\n` +
-          `• Catatan Rapor (RaporSiswa): ${data.totalRapor}\n` +
-          `• Histori Rombel (SiswaAkademik): ${data.totalSiswaAkademik}\n` +
-          `• Siswa Auto-Create Yatim: ${data.totalOrphanStudents}\n\n` +
-          `Rincian Rombel:\n${sheetLines}${extraSheetsNote}${orphanLines}\n\n` +
-          `Catatan: Siswa AKTIF tahun berjalan atau siswa yang punya riwayat di tahun pelajaran lain TIDAK akan dihapus.`,
-        confirmText: 'Ya, Rollback Sekarang',
-        cancelText: 'Batal',
-        variant: 'danger',
-      });
-
-      if (!confirmed) return;
-
-      const execRes = await raporApi.rollbackStagedSheets(ids, true, true);
-      const execData = execRes?.data as {
-        rolledBackSheetsCount?: number;
-        totalNilai?: number;
-        deletedOrphanStudentsCount?: number;
-      };
-
-      queryClient.invalidateQueries({ queryKey: ['rapor-staging-sheets'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-staging-detail'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-staging-bulk-pre-sync'] });
-      queryClient.invalidateQueries({ queryKey: ['leger'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['grades'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
-      queryClient.invalidateQueries({ queryKey: ['tahun-pelajaran'] });
-      queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['siswa-options-list'] });
-      setSelectedIds(new Set());
-
-      toast.success(
-        execRes?.message ||
-          `Rollback berhasil: ${execData?.rolledBackSheetsCount || 0} rombel kembali ke Siap Sinkron (${execData?.totalNilai || 0} nilai & ${execData?.deletedOrphanStudentsCount || 0} siswa yatim dibersihkan).`,
-        { duration: 6000 }
-      );
+      setRollbackPreview(data);
     } catch (err: unknown) {
       toast.error(
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
           (err as Error)?.message ||
-          'Gagal melakukan rollback sinkronisasi'
+          'Gagal memeriksa pratinjau rollback sinkronisasi'
       );
+      setRollbackTargetIds(null);
     } finally {
-      setIsRollingBack(false);
+      setIsLoadingRollbackPreview(false);
     }
-  }, [selectedIds, isRollingBack, confirm, queryClient]);
+  }, [selectedIds, isRollingBack, isLoadingRollbackPreview]);
+
+  const handleConfirmRollback = useCallback(
+    async (deleteOrphanStudents: boolean) => {
+      if (!rollbackTargetIds || rollbackTargetIds.length === 0 || isRollingBack) return;
+      try {
+        setIsRollingBack(true);
+        const execRes = await raporApi.rollbackStagedSheets(
+          rollbackTargetIds,
+          true,
+          deleteOrphanStudents
+        );
+        const execData = execRes?.data as RaporStagingRollbackReport | undefined;
+
+        queryClient.invalidateQueries({ queryKey: ['rapor-staging-sheets'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-staging-detail'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-staging-bulk-pre-sync'] });
+        queryClient.invalidateQueries({ queryKey: ['leger'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+        queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+        queryClient.invalidateQueries({ queryKey: ['grades'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
+        queryClient.invalidateQueries({ queryKey: ['tahun-pelajaran'] });
+        queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+        queryClient.invalidateQueries({ queryKey: ['siswa-options-list'] });
+        setSelectedIds(new Set());
+        setRollbackTargetIds(null);
+        setRollbackPreview(null);
+
+        toast.success(
+          execRes?.message ||
+            `Rollback berhasil: ${execData?.rolledBackSheetsCount || 0} rombel kembali ke Siap Sinkron (${execData?.totalNilai || 0} nilai & ${execData?.deletedOrphanStudentsCount || 0} siswa yatim dibersihkan).`,
+          { duration: 6000 }
+        );
+      } catch (err: unknown) {
+        toast.error(
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+            (err as Error)?.message ||
+            'Gagal melakukan rollback sinkronisasi'
+        );
+      } finally {
+        setIsRollingBack(false);
+      }
+    },
+    [rollbackTargetIds, isRollingBack, queryClient]
+  );
 
   const handleConfirmBulkSync = useCallback(
     (payload: {
@@ -1621,6 +1596,20 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
             isLoading={isLoadingBulkPreSync}
             isSyncing={bulkSyncMutation.isPending}
             onConfirmBulkSync={handleConfirmBulkSync}
+          />
+        )}
+      </Suspense>
+
+      {/* ── MODAL 6: PRATINJAU ROLLBACK HASIL SYNC STAGING ── */}
+      <Suspense fallback={<div className="p-4 text-center"><Loader /></div>}>
+        {rollbackTargetIds && rollbackTargetIds.length > 0 && (
+          <RaporStagingRollbackModal
+            isOpen={!!rollbackTargetIds && rollbackTargetIds.length > 0}
+            onClose={handleCloseRollbackModal}
+            report={rollbackPreview}
+            isLoading={isLoadingRollbackPreview}
+            isExecuting={isRollingBack}
+            onConfirm={handleConfirmRollback}
           />
         )}
       </Suspense>

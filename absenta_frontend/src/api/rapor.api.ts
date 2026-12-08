@@ -761,6 +761,29 @@ export interface RaporBulkSyncResponseData {
   durationMs?: number;
 }
 
+export interface RaporStagingRollbackReport {
+  apply: boolean;
+  rolledBackSheetsCount: number;
+  skippedSheetsCount: number;
+  totalNilai: number;
+  totalRapor: number;
+  totalSiswaAkademik: number;
+  totalOrphanStudents: number;
+  deletedOrphanStudentsCount: number;
+  orphanStudents: Array<{ id: string; nama: string; nis: string; status: string }>;
+  sheets: Array<{
+    stagingId: string;
+    namaKelas: string;
+    tahunPelajaran: string;
+    semester: string;
+    status: 'OK' | 'SKIPPED';
+    reason?: string;
+    nilaiCount: number;
+    raporCount: number;
+    siswaAkademikCount: number;
+  }>;
+}
+
 export interface RaporStagingItem {
   id: string;
   file_title: string;
