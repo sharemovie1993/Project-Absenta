@@ -515,10 +515,10 @@ export const RaporStagingPreSyncModal: React.FC<RaporStagingPreSyncModalProps> =
                         </span>
                         <span className="text-[11px] text-amber-800 dark:text-amber-300 block leading-tight mt-0.5">
                           {report.provisionTargetStatus === 'LULUS'
-                            ? 'Siswa didaftarkan ke Master sebagai LULUS (Alumni, tidak masuk siswa aktif) dan tetap terikat pada riwayat rombel periode ini.'
+                            ? 'Siswa didaftarkan ke Master sebagai LULUS (Alumni, tidak masuk siswa aktif) beserta akun login (username NIS/NISN, password awal NISN/NIS) agar alumni tetap bisa mengakses rapor & tracer study.'
                             : report.provisionTargetStatus === 'TIDAK_AKTIF'
-                            ? 'Siswa didaftarkan ke Master sebagai TIDAK_AKTIF (arsip historis, tidak masuk siswa aktif) dan tetap terikat pada riwayat rombel periode ini.'
-                            : 'Siswa akan didaftarkan ke Master Siswa sebagai AKTIF dengan NIS & Nama dari spreadsheet serta otomatis diikatkan ke rombel ini.'}
+                            ? 'Siswa didaftarkan ke Master sebagai TIDAK_AKTIF (arsip historis, tidak masuk siswa aktif) beserta akun login (username NIS/NISN, password awal NISN/NIS).'
+                            : 'Siswa akan didaftarkan ke Master Siswa sebagai AKTIF dengan NIS & Nama dari spreadsheet beserta akun login (username NIS/NISN, password awal NISN/NIS).'}
                         </span>
                       </div>
                     </label>

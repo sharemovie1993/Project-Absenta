@@ -530,10 +530,10 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
                         </span>
                         <span className="text-[11px] text-amber-800 dark:text-amber-300 block leading-relaxed mt-0.5">
                           {stats.provisionStatuses.length === 1 && stats.provisionStatuses[0] === 'LULUS'
-                            ? 'Siswa TP lampau yang sudah lulus otomatis dibuat berstatus LULUS (Alumni, tidak masuk siswa aktif) dan tetap terikat ke riwayat rombel & leger periode tersebut.'
+                            ? 'Siswa TP lampau yang sudah lulus otomatis dibuat berstatus LULUS (Alumni, tidak masuk siswa aktif) beserta akun login (username NIS/NISN, password awal NISN/NIS) agar alumni tetap bisa login & melihat riwayat rapor/tracer study.'
                             : stats.provisionStatuses.length === 1 && stats.provisionStatuses[0] === 'TIDAK_AKTIF'
-                            ? 'Siswa TP lampau yang belum ada di master aktif otomatis dibuat berstatus TIDAK_AKTIF (arsip historis, tidak masuk siswa aktif) agar leger tetap utuh.'
-                            : 'Siswa yang belum ditemukan di master akan dibuat otomatis sesuai konteks tahun pelajaran masing-masing rombel (AKTIF / LULUS / TIDAK_AKTIF).'}
+                            ? 'Siswa TP lampau yang belum ada di master aktif otomatis dibuat berstatus TIDAK_AKTIF (arsip historis, tidak masuk siswa aktif) beserta akun login (username NIS/NISN, password awal NISN/NIS).'
+                            : 'Siswa yang belum ditemukan di master akan dibuat otomatis sesuai konteks tahun pelajaran masing-masing rombel (AKTIF / LULUS / TIDAK_AKTIF) beserta akun login (username NIS/NISN, password awal NISN/NIS).'}
                         </span>
                       </div>
                     </label>

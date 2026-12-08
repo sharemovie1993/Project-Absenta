@@ -132,7 +132,7 @@ export const RaporStagingRollbackModal: React.FC<RaporStagingRollbackModalProps>
                         Ikut bersihkan {report.totalOrphanStudents} siswa auto-create yatim (non-aktif &amp; 0 relasi di luar batch ini)
                       </span>
                       <span className="text-[11px] text-violet-800 dark:text-violet-300 block mt-0.5">
-                        Siswa di bawah tercatat tanpa akun &amp; tidak memiliki nilai/absensi di periode lain.
+                        Siswa di bawah tercatat belum pernah login &amp; tidak memiliki nilai/absensi di periode lain.
                       </span>
                     </div>
                   </label>

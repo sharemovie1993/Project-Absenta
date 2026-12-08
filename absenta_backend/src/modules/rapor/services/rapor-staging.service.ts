@@ -985,19 +985,27 @@ export class RaporStagingService {
       programHint
     );
 
-    // 4. Kumpulkan Seluruh Siswa di Lembar Staging
+    // 4. Kumpulkan Seluruh Siswa di Lembar Staging (abaikan baris placeholder & sanitasi error rumus)
     const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
     const cpStudents = (sheet.cp_sheet_data as any[]) || [];
     const mergedStudents = new Map<string, { nis: string; nama: string; nisn: string }>();
 
     for (const s of sumatifStudents) {
-      const key = (s.nis || s.nama || '').trim().toLowerCase();
-      if (key) mergedStudents.set(key, { nis: (s.nis || '').trim(), nama: (s.nama || '').trim(), nisn: (s.nisn || '').trim() });
+      const nama = (s.nama || '').trim();
+      if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+      const nis = RaporStagingService.sanitizeIdentifier(s.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(s.nisn);
+      const key = (nis || nama).toLowerCase();
+      if (key) mergedStudents.set(key, { nis, nama, nisn });
     }
     for (const c of cpStudents) {
-      const key = (c.nis || c.nama || '').trim().toLowerCase();
+      const nama = (c.nama || '').trim();
+      if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+      const nis = RaporStagingService.sanitizeIdentifier(c.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(c.nisn);
+      const key = (nis || nama).toLowerCase();
       if (key && !mergedStudents.has(key)) {
-        mergedStudents.set(key, { nis: (c.nis || '').trim(), nama: (c.nama || '').trim(), nisn: (c.nisn || '').trim() });
+        mergedStudents.set(key, { nis, nama, nisn });
       }
     }
 
@@ -1158,25 +1166,76 @@ export class RaporStagingService {
   }
 
   /**
+   * Membersihkan NIS/NISN dari error rumus spreadsheet (#N/A, #REF!, dll) atau teks placeholder ('-', 'KOSONG').
+   */
+  private static sanitizeIdentifier(val?: string | null): string {
+    const v = (val || '').trim();
+    if (!v) return '';
+    if (/^#[A-Z0-9/!?]+$/i.test(v)) return '';
+    const upper = v.toUpperCase();
+    if (
+      upper === '-' ||
+      upper === '--' ||
+      upper === '---' ||
+      upper === 'N/A' ||
+      upper === 'NA' ||
+      upper === 'NULL' ||
+      upper === 'NONE' ||
+      upper === 'KOSONG' ||
+      upper === 'KOSONGKAN' ||
+      upper === 'DIKOSONGKAN' ||
+      upper === '0'
+    ) {
+      return '';
+    }
+    return v;
+  }
+
+  /**
+   * Mendeteksi baris siswa placeholder/dummy dari template Google Sheet (mis. 'KOSONGKAN', '-', '#N/A').
+   */
+  private static isPlaceholderStudentName(nama?: string | null): boolean {
+    const v = (nama || '').trim().toUpperCase();
+    if (!v) return true;
+    if (/^#[A-Z0-9/!?]+$/.test(v)) return true;
+    return (
+      v === '-' ||
+      v === '--' ||
+      v === '---' ||
+      v === 'KOSONG' ||
+      v === 'KOSONGKAN' ||
+      v === 'DIKOSONGKAN' ||
+      v === 'N/A' ||
+      v === 'NA' ||
+      v === 'NULL' ||
+      v === 'NONE' ||
+      v === 'EMPTY' ||
+      v === 'TIDAK ADA' ||
+      v === 'NIHIL' ||
+      v === 'BELUM ADA'
+    );
+  }
+
+  /**
    * Pencocokan siswa ketat berbasis NIS -> NISN -> Nama (anti salah cocok nama kembar beda angkatan).
    * Fallback nama hanya diizinkan bila tidak ada konflik NIS/NISN antara sheet dan data master,
    * serta hanya terdapat tepat 1 kandidat yang kompatibel.
    */
   private static buildStudentMatcher<
-    T extends { id: string; nama_siswa: string; nis: string | null; nisn: string | null; status?: string | null },
+    T extends { id: string; nama_siswa: string; nis: string | null; nisn: string | null; status?: string | null; user_id?: string | null },
   >(siswaList: T[]) {
     const byNis = new Map<string, T>();
     const byNisn = new Map<string, T>();
     const byNamaList = new Map<string, T[]>();
 
     const isRealNis = (val?: string | null) => {
-      const v = (val || '').trim();
+      const v = RaporStagingService.sanitizeIdentifier(val);
       return Boolean(v && !v.toUpperCase().startsWith('AUTO-'));
     };
 
     const register = (s: T) => {
-      const nis = (s.nis || '').trim();
-      const nisn = (s.nisn || '').trim();
+      const nis = RaporStagingService.sanitizeIdentifier(s.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(s.nisn);
       const nama = (s.nama_siswa || '').trim().toLowerCase();
       if (isRealNis(nis) && !byNis.has(nis)) byNis.set(nis, s);
       if (nisn && !byNisn.has(nisn)) byNisn.set(nisn, s);
@@ -1196,8 +1255,8 @@ export class RaporStagingService {
       nisn?: string | null;
       nama?: string | null;
     }): { student: T; matchedBy: 'NIS' | 'NISN' | 'NAMA' } | null => {
-      const sheetNis = (item.nis || '').trim();
-      const sheetNisn = (item.nisn || '').trim();
+      const sheetNis = RaporStagingService.sanitizeIdentifier(item.nis);
+      const sheetNisn = RaporStagingService.sanitizeIdentifier(item.nisn);
       const sheetNama = (item.nama || '').trim().toLowerCase();
 
       // 1. Cocokkan ketat via NIS
@@ -1216,8 +1275,8 @@ export class RaporStagingService {
       if (sheetNama) {
         const candidates = byNamaList.get(sheetNama) || [];
         const compatible = candidates.filter((cand) => {
-          const candNis = (cand.nis || '').trim();
-          const candNisn = (cand.nisn || '').trim();
+          const candNis = RaporStagingService.sanitizeIdentifier(cand.nis);
+          const candNisn = RaporStagingService.sanitizeIdentifier(cand.nisn);
           // Tolak jika keduanya punya NIS asli namun berbeda (nama kembar beda angkatan!)
           if (isRealNis(sheetNis) && isRealNis(candNis) && candNis !== sheetNis) return false;
           // Tolak jika keduanya punya NISN namun berbeda
@@ -1417,27 +1476,35 @@ export class RaporStagingService {
     const mergedStudents = new Map<string, { sumatif?: any; cp?: any; nis: string; nama: string; nisn: string }>();
 
     for (const s of sumatifStudents) {
-      const key = (s.nis || s.nama || '').trim().toLowerCase();
+      const nama = (s.nama || '').trim();
+      if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+      const nis = RaporStagingService.sanitizeIdentifier(s.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(s.nisn);
+      const key = (nis || nama).toLowerCase();
       if (!key) continue;
       mergedStudents.set(key, {
         sumatif: s,
-        nis: (s.nis || '').trim(),
-        nama: (s.nama || '').trim(),
-        nisn: (s.nisn || '').trim(),
+        nis,
+        nama,
+        nisn,
       });
     }
 
     for (const c of cpStudents) {
-      const key = (c.nis || c.nama || '').trim().toLowerCase();
+      const nama = (c.nama || '').trim();
+      if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+      const nis = RaporStagingService.sanitizeIdentifier(c.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(c.nisn);
+      const key = (nis || nama).toLowerCase();
       if (!key) continue;
       if (mergedStudents.has(key)) {
         mergedStudents.get(key)!.cp = c;
       } else {
         mergedStudents.set(key, {
           cp: c,
-          nis: (c.nis || '').trim(),
-          nama: (c.nama || '').trim(),
-          nisn: (c.nisn || '').trim(),
+          nis,
+          nama,
+          nisn,
         });
       }
     }
@@ -1466,8 +1533,10 @@ export class RaporStagingService {
     // 4. Fetch Siswa tertarget & Master Mapel sekolah secara paralel
     const [siswaList, mapelList] = await Promise.all([
       siswaMatchConditions.length > 0
-        ? prisma.$queryRaw<Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null }>>(Prisma.sql`
-            SELECT "id", "nama_siswa", "nis", "nisn"
+        ? prisma.$queryRaw<
+            Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null; user_id: string | null; status: string }>
+          >(Prisma.sql`
+            SELECT "id", "nama_siswa", "nis", "nisn", "user_id", "status"
             FROM "Siswa"
             WHERE "tenant_id" = ${tenantId}
               AND (${Prisma.join(siswaMatchConditions, ' OR ')})
@@ -1557,6 +1626,8 @@ export class RaporStagingService {
     let totalNilaiSynced = 0;
     let totalRaporSynced = 0;
     let autoProvisionedCount = 0;
+    let autoProvisionedUsersCount = 0;
+    let autoProvisionedSiswaIds: string[] = [];
     const unmappedStudents: string[] = [];
 
     const toFiniteFloat = (v: unknown): number | null => {
@@ -1571,70 +1642,305 @@ export class RaporStagingService {
 
     const startTime = Date.now();
 
+    // 5b. Siapkan payload Auto-Provision Siswa + Akun Login User di luar transaksi (hashing Bcrypt & cek email unik)
+    const toProvision: Array<{
+      id: string;
+      tenant_id: string;
+      nis: string;
+      nisn: string | null;
+      nama_siswa: string;
+      jenis_kelamin: string;
+      status: string;
+      kelas_id: string | null;
+      _plannedUserId: string | null;
+    }> = [];
+
+    const matchedWithoutUser: Array<{
+      siswaId: string;
+      namaSiswa: string;
+      nis: string;
+      nisn: string;
+      plannedUserId: string | null;
+    }> = [];
+
+    const allPlannedUsers: Array<{
+      id: string;
+      tenant_id: string;
+      email: string;
+      password: string;
+      full_name: string;
+      role_id: string;
+      status: string;
+    }> = [];
+    const plannedExistingUserLinks: Array<{ siswaId: string; userId: string }> = [];
+
+    if (options?.autoProvisionStudents) {
+      const seenProvisionNis = new Set<string>();
+      const seenMatchedNoUserIds = new Set<string>();
+      let provIdx = 0;
+
+      for (const item of mergedStudents.values()) {
+        const matchedEntry = studentMatcher.match(item);
+        if (!matchedEntry && item.nama) {
+          const cleanSheetNis = RaporStagingService.sanitizeIdentifier(item.nis);
+          const autoNis = cleanSheetNis || `AUTO-${Date.now()}-${provIdx++}-${Math.floor(Math.random() * 1000)}`;
+          if (seenProvisionNis.has(autoNis)) continue;
+          seenProvisionNis.add(autoNis);
+
+          const provisionedStatus = RaporStagingService.resolveProvisionedSiswaStatus({
+            isPastAcademicYear,
+            startYear,
+            activeStartYear,
+            kelasTingkat,
+            tingkatMax,
+            rawDecision: item.cp?.keputusanTransisi,
+          });
+
+          const rawGender = String(item.sumatif?.jenis_kelamin || item.cp?.jenis_kelamin || '').trim().toUpperCase();
+          const jenisKelamin = rawGender.startsWith('P') ? 'P' : 'L';
+
+          toProvision.push({
+            id: randomUUID(),
+            tenant_id: tenantId,
+            nis: autoNis,
+            nisn: RaporStagingService.sanitizeIdentifier(item.nisn) || null,
+            nama_siswa: item.nama,
+            jenis_kelamin: jenisKelamin,
+            status: provisionedStatus,
+            kelas_id: provisionedStatus === 'AKTIF' ? kelasId : null,
+            _plannedUserId: null,
+          });
+        } else if (
+          matchedEntry &&
+          !matchedEntry.student.user_id &&
+          !seenMatchedNoUserIds.has(matchedEntry.student.id)
+        ) {
+          seenMatchedNoUserIds.add(matchedEntry.student.id);
+          matchedWithoutUser.push({
+            siswaId: matchedEntry.student.id,
+            namaSiswa: matchedEntry.student.nama_siswa,
+            nis: RaporStagingService.sanitizeIdentifier(matchedEntry.student.nis),
+            nisn: RaporStagingService.sanitizeIdentifier(matchedEntry.student.nisn),
+            plannedUserId: null,
+          });
+        }
+      }
+
+      if (toProvision.length > 0 || matchedWithoutUser.length > 0) {
+        let siswaRole = await prisma.role.findFirst({
+          where: { tenant_id: tenantId, name: 'SISWA' },
+          select: { id: true },
+        });
+        if (!siswaRole) {
+          siswaRole = await prisma.role.findFirst({
+            where: { name: 'SISWA' },
+            select: { id: true },
+          });
+        }
+
+        if (siswaRole) {
+          const cleanAlnum = (val?: string | null) => {
+            const sanitized = RaporStagingService.sanitizeIdentifier(val);
+            if (!sanitized || sanitized.toUpperCase().startsWith('AUTO-')) return '';
+            return sanitized.replace(/[^a-z0-9]+/gi, '');
+          };
+
+          const accountEntries = [
+            ...toProvision.map((p) => ({
+              kind: 'NEW' as const,
+              siswaId: p.id,
+              nama: p.nama_siswa,
+              nisClean: cleanAlnum(p.nis),
+              nisnClean: cleanAlnum(p.nisn),
+              refNew: p,
+              refExisting: null as (typeof matchedWithoutUser)[number] | null,
+            })),
+            ...matchedWithoutUser.map((m) => ({
+              kind: 'EXISTING' as const,
+              siswaId: m.siswaId,
+              nama: m.namaSiswa,
+              nisClean: cleanAlnum(m.nis),
+              nisnClean: cleanAlnum(m.nisn),
+              refNew: null as (typeof toProvision)[number] | null,
+              refExisting: m,
+            })),
+          ];
+
+          const candidateEmails = Array.from(
+            new Set(
+              accountEntries.flatMap((entry) => {
+                const primaryLocal = (entry.nisnClean || entry.nisClean || `siswa.${entry.siswaId.slice(0, 8)}`).toLowerCase();
+                return [
+                  `${primaryLocal}@absenta.id`,
+                  `siswa.${entry.siswaId.slice(0, 8).toLowerCase()}@absenta.id`,
+                ];
+              })
+            )
+          );
+
+          const existingUsers =
+            candidateEmails.length > 0
+              ? await prisma.user.findMany({
+                  where: { tenant_id: tenantId, email: { in: candidateEmails } },
+                  select: { email: true },
+                })
+              : [];
+          const usedEmails = new Set(existingUsers.map((u) => u.email.toLowerCase()));
+
+          const fallbackDefaultPw =
+            process.env.DEFAULT_SISWA_PASSWORD && process.env.DEFAULT_SISWA_PASSWORD.trim().length >= 6
+              ? process.env.DEFAULT_SISWA_PASSWORD.trim()
+              : 'Siswa123!';
+
+          const resolvedPlans: Array<{
+            entry: (typeof accountEntries)[number];
+            userId: string;
+            email: string;
+            rawPassword: string;
+          }> = [];
+          const uniquePasswords = new Set<string>();
+
+          for (const entry of accountEntries) {
+            const primaryLocal = (entry.nisnClean || entry.nisClean || `siswa.${entry.siswaId.slice(0, 8)}`).toLowerCase();
+            let chosenEmail = `${primaryLocal}@absenta.id`;
+            if (usedEmails.has(chosenEmail)) {
+              chosenEmail = `siswa.${entry.siswaId.slice(0, 8).toLowerCase()}@absenta.id`;
+            }
+            if (usedEmails.has(chosenEmail)) {
+              chosenEmail = `siswa.${entry.siswaId.slice(0, 8).toLowerCase()}.${Math.floor(Math.random() * 900 + 100)}@absenta.id`;
+            }
+            usedEmails.add(chosenEmail);
+
+            const rawPassword =
+              entry.nisnClean.length >= 4
+                ? entry.nisnClean
+                : entry.nisClean.length >= 4
+                ? entry.nisClean
+                : fallbackDefaultPw;
+            uniquePasswords.add(rawPassword);
+
+            const userId = randomUUID();
+            resolvedPlans.push({ entry, userId, email: chosenEmail, rawPassword });
+          }
+
+          const hashCache = new Map<string, string>();
+          const pwList = Array.from(uniquePasswords);
+          const HASH_CHUNK = 10;
+          for (let i = 0; i < pwList.length; i += HASH_CHUNK) {
+            const chunk = pwList.slice(i, i + HASH_CHUNK);
+            const hashedChunk = await Promise.all(chunk.map((pw) => bcrypt.hash(pw, 10)));
+            chunk.forEach((pw, idx) => hashCache.set(pw, hashedChunk[idx]));
+          }
+
+          for (const plan of resolvedPlans) {
+            const hashedPassword = hashCache.get(plan.rawPassword)!;
+            allPlannedUsers.push({
+              id: plan.userId,
+              tenant_id: tenantId,
+              email: plan.email,
+              password: hashedPassword,
+              full_name: plan.entry.nama,
+              role_id: siswaRole.id,
+              status: 'ACTIVE',
+            });
+            if (plan.entry.kind === 'NEW' && plan.entry.refNew) {
+              plan.entry.refNew._plannedUserId = plan.userId;
+            } else if (plan.entry.kind === 'EXISTING' && plan.entry.refExisting) {
+              plan.entry.refExisting.plannedUserId = plan.userId;
+              plannedExistingUserLinks.push({ siswaId: plan.entry.siswaId, userId: plan.userId });
+            }
+          }
+        }
+      }
+    }
+
     // 6. Jalankan Bulk Write di dalam 1 Transaksi Atomik ACID
     await prisma.$transaction(
       async (tx) => {
-        // 6a. Bulk Auto-Provisioning siswa baru bila opsi aktif (sadar konteks historis: LULUS / TIDAK_AKTIF / AKTIF)
+        // 6a. Bulk Auto-Provisioning User & Siswa baru (sadar konteks historis: LULUS / TIDAK_AKTIF / AKTIF)
         if (options?.autoProvisionStudents) {
-          const toProvision: Array<{
-            id: string;
-            tenant_id: string;
-            nis: string;
-            nisn: string | null;
-            nama_siswa: string;
-            jenis_kelamin: string;
-            status: string;
-            kelas_id: string | null;
-            _itemRef: { nis: string; nama: string; nisn: string };
-          }> = [];
-          const seenProvisionNis = new Set<string>();
-
-          let provIdx = 0;
-          for (const item of mergedStudents.values()) {
-            const existingId = studentMatcher.match(item)?.student.id || null;
-            if (!existingId && item.nama) {
-              const autoNis = item.nis || `AUTO-${Date.now()}-${provIdx++}-${Math.floor(Math.random() * 1000)}`;
-              if (seenProvisionNis.has(autoNis)) continue;
-              seenProvisionNis.add(autoNis);
-
-              const provisionedStatus = RaporStagingService.resolveProvisionedSiswaStatus({
-                isPastAcademicYear,
-                startYear,
-                activeStartYear,
-                kelasTingkat,
-                tingkatMax,
-                rawDecision: item.cp?.keputusanTransisi,
-              });
-
-              const rawGender = String(item.sumatif?.jenis_kelamin || item.cp?.jenis_kelamin || '').trim().toUpperCase();
-              const jenisKelamin = rawGender.startsWith('P') ? 'P' : 'L';
-
-              toProvision.push({
-                id: randomUUID(),
-                tenant_id: tenantId,
-                nis: autoNis,
-                nisn: item.nisn || null,
-                nama_siswa: item.nama,
-                jenis_kelamin: jenisKelamin,
-                status: provisionedStatus,
-                kelas_id: provisionedStatus === 'AKTIF' ? kelasId : null,
-                _itemRef: item,
-              });
-            }
+          let createdUserIdSet = new Set<string>();
+          if (allPlannedUsers.length > 0) {
+            await tx.user.createMany({
+              data: allPlannedUsers,
+              skipDuplicates: true,
+            });
+            const insertedUsers = await tx.user.findMany({
+              where: { tenant_id: tenantId, id: { in: allPlannedUsers.map((u) => u.id) } },
+              select: { id: true },
+            });
+            createdUserIdSet = new Set(insertedUsers.map((u) => u.id));
           }
 
           if (toProvision.length > 0) {
+            const plannedNewRows = toProvision.map(({ _plannedUserId, ...row }) => ({
+              ...row,
+              user_id: _plannedUserId && createdUserIdSet.has(_plannedUserId) ? _plannedUserId : null,
+            }));
             await tx.siswa.createMany({
-              data: toProvision.map(({ _itemRef: _r, ...row }) => row),
+              data: plannedNewRows,
               skipDuplicates: true,
             });
+
             const createdRows = await tx.siswa.findMany({
-              where: { id: { in: toProvision.map((r) => r.id) } },
-              select: { id: true, nama_siswa: true, nis: true, nisn: true },
+              where: { id: { in: plannedNewRows.map((r) => r.id) } },
+              select: { id: true, nama_siswa: true, nis: true, nisn: true, user_id: true, status: true },
             });
             autoProvisionedCount = createdRows.length;
+            autoProvisionedSiswaIds = createdRows.map((r) => r.id);
+
+            const usedNewUserIds = new Set<string>();
             for (const created of createdRows) {
+              if (created.user_id) usedNewUserIds.add(created.user_id);
               studentMatcher.register(created);
+            }
+            autoProvisionedUsersCount += usedNewUserIds.size;
+
+            const danglingNewUserIds = plannedNewRows
+              .map((r) => r.user_id)
+              .filter((uid): uid is string => Boolean(uid))
+              .filter((uid) => !usedNewUserIds.has(uid));
+            if (danglingNewUserIds.length > 0) {
+              await tx.user.deleteMany({
+                where: { tenant_id: tenantId, id: { in: danglingNewUserIds } },
+              });
+            }
+
+            if (createdRows.length < plannedNewRows.length) {
+              const createdIdSet = new Set(createdRows.map((r) => r.id));
+              const skippedRealNis = plannedNewRows
+                .filter((r) => !createdIdSet.has(r.id) && !r.nis.toUpperCase().startsWith('AUTO-'))
+                .map((r) => r.nis);
+              if (skippedRealNis.length > 0) {
+                const existingSkipped = await tx.siswa.findMany({
+                  where: { tenant_id: tenantId, nis: { in: skippedRealNis } },
+                  select: { id: true, nama_siswa: true, nis: true, nisn: true, user_id: true, status: true },
+                });
+                for (const ex of existingSkipped) {
+                  studentMatcher.register(ex);
+                }
+              }
+            }
+          }
+
+          if (plannedExistingUserLinks.length > 0) {
+            const danglingExistingUserIds: string[] = [];
+            for (const link of plannedExistingUserLinks) {
+              if (!createdUserIdSet.has(link.userId)) continue;
+              const upd = await tx.siswa.updateMany({
+                where: { id: link.siswaId, tenant_id: tenantId, user_id: null },
+                data: { user_id: link.userId },
+              });
+              if (upd.count === 1) {
+                autoProvisionedUsersCount++;
+              } else {
+                danglingExistingUserIds.push(link.userId);
+              }
+            }
+            if (danglingExistingUserIds.length > 0) {
+              await tx.user.deleteMany({
+                where: { tenant_id: tenantId, id: { in: danglingExistingUserIds } },
+              });
             }
           }
         }
@@ -1887,6 +2193,8 @@ export class RaporStagingService {
               totalNilaiSynced,
               totalRaporSynced,
               autoProvisionedCount,
+              autoProvisionedUsersCount,
+              autoProvisionedSiswaIds: autoProvisionedSiswaIds.slice(0, 200),
               unmappedStudents,
               unmappedSubjects: Array.from(unmappedSubjects),
               sumberNilaiRapor: activeSumberNilai,
@@ -1902,7 +2210,16 @@ export class RaporStagingService {
 
     const elapsedMs = Date.now() - startTime;
     appLogger.info(
-      { stagingId, tenantId, totalNilaiSynced, totalRaporSynced, elapsedMs, writeMode: 'BULK_UPSERT' },
+      {
+        stagingId,
+        tenantId,
+        totalNilaiSynced,
+        totalRaporSynced,
+        autoProvisionedCount,
+        autoProvisionedUsersCount,
+        elapsedMs,
+        writeMode: 'BULK_UPSERT',
+      },
       'Sinkronisasi Staging ke e-Rapor selesai secara atomik (Bulk ACID)'
     );
 
@@ -1921,6 +2238,7 @@ export class RaporStagingService {
       totalNilaiSynced,
       totalRaporSynced,
       autoProvisionedCount,
+      autoProvisionedUsersCount,
       unmappedStudents,
       unmappedSubjects: Array.from(unmappedSubjects),
       durationMs: elapsedMs,
@@ -2033,19 +2351,27 @@ export class RaporStagingService {
         programHint
       );
 
-      // Evaluasi ringkas siswa
+      // Evaluasi ringkas siswa (abaikan baris placeholder & sanitasi error rumus)
       const sumatifStudents = (sheet.sumatif_sheet_data as any[]) || [];
       const cpStudents = (sheet.cp_sheet_data as any[]) || [];
       const mergedStudents = new Map<string, { nis: string; nama: string; nisn: string }>();
 
       for (const s of sumatifStudents) {
-        const key = (s.nis || s.nama || '').trim().toLowerCase();
-        if (key) mergedStudents.set(key, { nis: (s.nis || '').trim(), nama: (s.nama || '').trim(), nisn: (s.nisn || '').trim() });
+        const nama = (s.nama || '').trim();
+        if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+        const nis = RaporStagingService.sanitizeIdentifier(s.nis);
+        const nisn = RaporStagingService.sanitizeIdentifier(s.nisn);
+        const key = (nis || nama).toLowerCase();
+        if (key) mergedStudents.set(key, { nis, nama, nisn });
       }
       for (const c of cpStudents) {
-        const key = (c.nis || c.nama || '').trim().toLowerCase();
+        const nama = (c.nama || '').trim();
+        if (RaporStagingService.isPlaceholderStudentName(nama)) continue;
+        const nis = RaporStagingService.sanitizeIdentifier(c.nis);
+        const nisn = RaporStagingService.sanitizeIdentifier(c.nisn);
+        const key = (nis || nama).toLowerCase();
         if (key && !mergedStudents.has(key)) {
-          mergedStudents.set(key, { nis: (c.nis || '').trim(), nama: (c.nama || '').trim(), nisn: (c.nisn || '').trim() });
+          mergedStudents.set(key, { nis, nama, nisn });
         }
       }
 
@@ -2181,8 +2507,9 @@ export class RaporStagingService {
 
   /**
    * ── SINKRONISASI MASSAL MULTI-ROMBEL KE E-RAPOR ──
-   * Menjalankan sinkronisasi banyak lembar staging secara terkontrol (concurrency = 2),
-   * mengisolasi kegagalan per kelas, dan menjalankan cache invalidation tunggal di akhir.
+   * Menjalankan sinkronisasi banyak lembar staging secara terkontrol (concurrency = 2):
+   * mengurutkan Ganjil -> Genap dan mencegah kelas yang sama pada TP yang sama berjalan paralel
+   * agar auto-provision siswa & akun login bebas race condition, lalu menginvalidasi cache 1x di akhir.
    */
   static async syncStagingBatchToRapor(
     tenantId: string,
@@ -2196,22 +2523,74 @@ export class RaporStagingService {
     const startTime = Date.now();
     const uniqueIds = Array.from(new Set(stagingIds.map((id) => id.trim()).filter(Boolean)));
 
+    const sheetMetas =
+      uniqueIds.length > 0
+        ? await prisma.raporStagingSheet.findMany({
+            where: { tenant_id: tenantId, id: { in: uniqueIds } },
+            select: { id: true, nama_kelas: true, tahun_pelajaran_nama: true, semester: true },
+          })
+        : [];
+    const metaMap = new Map(sheetMetas.map((m) => [m.id, m]));
+
+    const isGenapText = (sem?: string | null) => {
+      const s = (sem || '').trim().toLowerCase();
+      return s.includes('genap') || s === '2' || s.includes('semester 2') || s.includes('semester ii') || s === 'ii';
+    };
+
+    // Urutkan Ganjil sebelum Genap, lalu berdasarkan TP dan nama kelas
+    const orderedIds = [...uniqueIds].sort((a, b) => {
+      const ma = metaMap.get(a);
+      const mb = metaMap.get(b);
+      const semOrderA = isGenapText(ma?.semester) ? 1 : 0;
+      const semOrderB = isGenapText(mb?.semester) ? 1 : 0;
+      if (semOrderA !== semOrderB) return semOrderA - semOrderB;
+      const tpCmp = (ma?.tahun_pelajaran_nama || '').localeCompare(mb?.tahun_pelajaran_nama || '');
+      if (tpCmp !== 0) return tpCmp;
+      return (ma?.nama_kelas || '').localeCompare(mb?.nama_kelas || '');
+    });
+
+    // Susun antrean ronde paralel maks 2 tanpa menjalankan kelas + TP yang sama di ronde yang sama
+    const CONCURRENCY = 2;
+    const rounds: string[][] = [];
+    const pending = [...orderedIds];
+    while (pending.length > 0) {
+      const round: string[] = [];
+      const roundClassKeys = new Set<string>();
+      for (let i = 0; i < pending.length && round.length < CONCURRENCY; ) {
+        const sid = pending[i];
+        const meta = metaMap.get(sid);
+        const classKey = meta
+          ? `${meta.tahun_pelajaran_nama.trim().toLowerCase()}::${meta.nama_kelas.trim().toLowerCase()}`
+          : sid;
+        if (!roundClassKeys.has(classKey)) {
+          round.push(sid);
+          roundClassKeys.add(classKey);
+          pending.splice(i, 1);
+        } else {
+          i++;
+        }
+      }
+      if (round.length === 0 && pending.length > 0) {
+        round.push(pending.shift()!);
+      }
+      rounds.push(round);
+    }
+
     const results: Array<{
       id: string;
       namaKelas: string;
       totalNilaiSynced: number;
       totalRaporSynced: number;
       autoProvisionedCount: number;
+      autoProvisionedUsersCount: number;
       unmappedSubjects: string[];
       unmappedStudents: string[];
     }> = [];
     const errors: Array<{ id: string; error: string }> = [];
 
-    const CONCURRENCY = 2;
-    for (let i = 0; i < uniqueIds.length; i += CONCURRENCY) {
-      const chunk = uniqueIds.slice(i, i + CONCURRENCY);
+    for (const round of rounds) {
       await Promise.all(
-        chunk.map(async (id) => {
+        round.map(async (id) => {
           try {
             const res = await RaporStagingService.syncStagingToRapor(tenantId, id, {
               autoProvisionStudents: options?.autoProvisionStudents,
@@ -2225,6 +2604,7 @@ export class RaporStagingService {
               totalNilaiSynced: res.totalNilaiSynced,
               totalRaporSynced: res.totalRaporSynced,
               autoProvisionedCount: res.autoProvisionedCount,
+              autoProvisionedUsersCount: res.autoProvisionedUsersCount,
               unmappedSubjects: res.unmappedSubjects || [],
               unmappedStudents: res.unmappedStudents || [],
             });
@@ -2250,6 +2630,7 @@ export class RaporStagingService {
     const totalNilaiSynced = results.reduce((sum, r) => sum + r.totalNilaiSynced, 0);
     const totalRaporSynced = results.reduce((sum, r) => sum + r.totalRaporSynced, 0);
     const autoProvisionedCount = results.reduce((sum, r) => sum + r.autoProvisionedCount, 0);
+    const autoProvisionedUsersCount = results.reduce((sum, r) => sum + r.autoProvisionedUsersCount, 0);
     const unmappedBySheet = results
       .filter((r) => r.unmappedSubjects.length > 0)
       .map((r) => ({ id: r.id, namaKelas: r.namaKelas, unmappedSubjects: r.unmappedSubjects }));
@@ -2266,6 +2647,7 @@ export class RaporStagingService {
       totalNilaiSynced,
       totalRaporSynced,
       autoProvisionedCount,
+      autoProvisionedUsersCount,
       totalUnmappedSubjects,
       unmappedBySheet,
       totalUnmappedStudents,
@@ -2612,12 +2994,12 @@ export class RaporStagingService {
     const allRaporIds = Array.from(allRaporIdSet);
     const allNilaiIds = Array.from(allNilaiIdSet);
 
-    // Identifikasi siswa auto-provision yatim (wajib non-aktif, kelas_id=null, user_id=null, & 0 relasi lain)
-    let orphanStudents: Array<{ id: string; nama_siswa: string; nis: string; status: string }> = [];
+    // Identifikasi siswa auto-provision yatim (wajib non-aktif, kelas_id=null, belum pernah login, & 0 relasi lain)
+    let orphanStudents: Array<{ id: string; nama_siswa: string; nis: string; status: string; user_id: string | null }> = [];
     if (deleteOrphanStudents && allAffectedSiswaIds.size > 0) {
       const QUERY_CHUNK = 500;
       const affectedIds = Array.from(allAffectedSiswaIds);
-      const candidates: Array<{ id: string; nama_siswa: string; nis: string; status: string }> = [];
+      const candidates: Array<{ id: string; nama_siswa: string; nis: string; status: string; user_id: string | null }> = [];
 
       for (let i = 0; i < affectedIds.length; i += QUERY_CHUNK) {
         const chunkIds = affectedIds.slice(i, i + QUERY_CHUNK);
@@ -2627,9 +3009,9 @@ export class RaporStagingService {
             id: { in: chunkIds },
             status: { in: ['TIDAK_AKTIF', 'LULUS', 'PINDAH'] },
             kelas_id: null,
-            user_id: null,
+            OR: [{ user_id: null }, { User: { last_login: null } }],
           },
-          select: { id: true, nama_siswa: true, nis: true, status: true },
+          select: { id: true, nama_siswa: true, nis: true, status: true, user_id: true },
         });
         candidates.push(...batchCandidates);
       }
@@ -2650,6 +3032,9 @@ export class RaporStagingService {
             eskulRows,
             p5Rows,
             kelulusanRows,
+            tracerRows,
+            lamaranRows,
+            pklRows,
           ] = await Promise.all([
             prisma.siswaAkademik.findMany({
               where: { siswa_id: { in: idChunk } },
@@ -2693,6 +3078,20 @@ export class RaporStagingService {
               select: { siswa_id: true },
               distinct: ['siswa_id'],
             }),
+            prisma.hubinTracerStudy.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+            }),
+            prisma.hubinLamaran.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.siswaPkl.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
           ]);
 
           saCheckRows.forEach((r) => {
@@ -2712,6 +3111,9 @@ export class RaporStagingService {
             eskulRows,
             p5Rows,
             kelulusanRows,
+            tracerRows,
+            lamaranRows,
+            pklRows,
           ].forEach((rows) => {
             rows.forEach((r) => {
               if (r.siswa_id) protectedIds.add(r.siswa_id);
@@ -2782,9 +3184,12 @@ export class RaporStagingService {
         { timeout: 60000, maxWait: 15000 }
       );
 
-      // Hapus siswa auto-provision yatim di luar transaksi utama agar FK minor tidak menggagalkan rollback rapor
+      // Hapus siswa auto-provision yatim (+ akun User yatim yang belum pernah login) di luar transaksi utama
       if (deleteOrphanStudents && orphanStudents.length > 0) {
         const orphanIds = orphanStudents.map((o) => o.id);
+        const orphanUserIds = orphanStudents
+          .map((o) => o.user_id)
+          .filter((uid): uid is string => Boolean(uid));
         try {
           const delRes = await prisma.siswa.deleteMany({
             where: { tenant_id: tenantId, id: { in: orphanIds } },
@@ -2799,6 +3204,34 @@ export class RaporStagingService {
               deletedOrphanStudentsCount += res.count;
             } catch {
               // Pertahankan siswa bila masih dirujuk modul lain
+            }
+          }
+        }
+
+        if (orphanUserIds.length > 0) {
+          try {
+            await prisma.user.deleteMany({
+              where: {
+                tenant_id: tenantId,
+                id: { in: orphanUserIds },
+                last_login: null,
+                Siswa: { is: null },
+              },
+            });
+          } catch {
+            for (const uid of orphanUserIds) {
+              try {
+                await prisma.user.deleteMany({
+                  where: {
+                    tenant_id: tenantId,
+                    id: uid,
+                    last_login: null,
+                    Siswa: { is: null },
+                  },
+                });
+              } catch {
+                // Pertahankan user bila masih dirujuk log/dokumen lain
+              }
             }
           }
         }

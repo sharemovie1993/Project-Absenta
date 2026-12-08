@@ -292,11 +292,20 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       queryClient.invalidateQueries({ queryKey: ['waliKelasList'] });
       queryClient.invalidateQueries({ queryKey: ['wali-kelas-options-list'] });
       setPreSyncTargetId(null);
-      const { totalNilaiSynced, totalRaporSynced, autoProvisionedCount, unmappedStudents } = res?.data || {};
+      const {
+        totalNilaiSynced,
+        totalRaporSynced,
+        autoProvisionedCount,
+        autoProvisionedUsersCount,
+        unmappedStudents,
+      } = res?.data || {};
 
       let msg = `Sinkronisasi atomik berhasil! ${totalNilaiSynced || 0} nilai & ${totalRaporSynced || 0} rapor diperbarui.`;
       if ((autoProvisionedCount || 0) > 0) {
         msg += ` (${autoProvisionedCount} siswa baru otomatis didaftarkan)`;
+      }
+      if ((autoProvisionedUsersCount || 0) > 0) {
+        msg += ` (+${autoProvisionedUsersCount} akun login)`;
       }
       if ((unmappedStudents?.length || 0) > 0) {
         msg += ` (${unmappedStudents.length} siswa dilewati)`;
@@ -389,6 +398,7 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       const failedCount = data.failedCount ?? 0;
       const totalNilaiSynced = data.totalNilaiSynced ?? 0;
       const totalRaporSynced = data.totalRaporSynced ?? 0;
+      const autoProvisionedUsersCount = data.autoProvisionedUsersCount ?? 0;
       const totalUnmappedSubjects = data.totalUnmappedSubjects ?? 0;
       const unmappedBySheet = data.unmappedBySheet || [];
       const totalUnmappedStudents = data.totalUnmappedStudents ?? 0;
@@ -396,6 +406,9 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       const secs = typeof data.durationMs === 'number' ? ` (${(data.durationMs / 1000).toFixed(1)}d)` : '';
 
       let msg = `Bulk Sync selesai! ${syncedCount} rombel (${totalNilaiSynced} nilai & ${totalRaporSynced} rapor) tersinkron${secs}.`;
+      if (autoProvisionedUsersCount > 0) {
+        msg += ` (+${autoProvisionedUsersCount} akun login dibuat)`;
+      }
       if (failedCount > 0 || totalUnmappedSubjects > 0 || totalUnmappedStudents > 0) {
         if (failedCount > 0) {
           msg += ` ${failedCount} rombel gagal — periksa pre-sync slot rombel tersebut.`;

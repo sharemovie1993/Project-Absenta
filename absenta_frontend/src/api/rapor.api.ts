@@ -746,6 +746,7 @@ export interface RaporBulkSyncResponseData {
   totalNilaiSynced: number;
   totalRaporSynced: number;
   autoProvisionedCount: number;
+  autoProvisionedUsersCount?: number;
   totalUnmappedSubjects?: number;
   unmappedBySheet?: Array<{
     id: string;
