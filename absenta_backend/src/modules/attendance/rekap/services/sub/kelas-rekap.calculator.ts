@@ -330,22 +330,21 @@ export class KelasRekapCalculator {
             select: { siswa_id: true, status: true, is_terlambat: true, waktu_tap: true, poin_kehadiran: true },
           })
         : Promise.resolve([]),
-      sessionOnly || tenant?.absensi_mode !== AbsensiMode.SIMPLE
-        ? prisma.absenSiswa.findMany({
-            where: {
-              tenant_id: tenantId,
-              SiswaAkademik: { siswa_id: { in: studentIds } },
-              SesiAbsensi: sesiWhere,
-            },
-            select: {
-              status: true,
-              is_terlambat: true,
-              poin_kehadiran: true,
-              SiswaAkademik: { select: { siswa_id: true } },
-              SesiAbsensi: { select: { tanggal: true } },
-            },
-          })
-        : Promise.resolve([]),
+      // Selalu ikutkan AbsenSiswa (KBM maupun Terminal Kegiatan seperti Ketarunaan/Upacara/Apel)
+      prisma.absenSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          SiswaAkademik: { siswa_id: { in: studentIds } },
+          SesiAbsensi: sesiWhere,
+        },
+        select: {
+          status: true,
+          is_terlambat: true,
+          poin_kehadiran: true,
+          SiswaAkademik: { select: { siswa_id: true } },
+          SesiAbsensi: { select: { tanggal: true } },
+        },
+      }),
       !sessionOnly
         ? prisma.absensiPkl.findMany({
             where: {

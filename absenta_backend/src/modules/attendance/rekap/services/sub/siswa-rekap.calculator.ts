@@ -387,7 +387,7 @@ export class SiswaRekapCalculator {
       nama_guru?: string | null;
     }> = [];
 
-    if (forceGateOnly || tenant.absensi_mode === AbsensiMode.SIMPLE) {
+    if (forceGateOnly) {
       const whereAbsen: any = {
         siswa_id: siswaId,
         tenant_id: tenantId,
@@ -1091,9 +1091,9 @@ export class SiswaRekapCalculator {
       keterangan: (tap as any).keterangan || (tap as any).catatan_khusus || null,
     })));
 
-    // 2. Get Class Sessions (Only MULTI_SESI)
+    // 2. Get Class & Kegiatan Sessions (MULTI_SESI maupun SIMPLE yang memakai Terminal Kegiatan/Ketarunaan)
     let sessionTaps: any[] = [];
-    if (tenant.absensi_mode === AbsensiMode.MULTI_SESI) {
+    {
       sessionTaps = await prisma.absenSiswa.findMany({
         where: {
           tenant_id: tenantId,
@@ -1167,7 +1167,7 @@ export class SiswaRekapCalculator {
     let classHasSakit = false;
     let classHasIzin = false;
 
-    if (tenant.absensi_mode === AbsensiMode.MULTI_SESI && typeof sessionTaps !== 'undefined') {
+    if (typeof sessionTaps !== 'undefined' && sessionTaps.length > 0) {
       classHasHadir = sessionTaps.some((c: any) => c.status === 'HADIR' || c.status === 'TERLAMBAT');
       classHasLate = sessionTaps.some((c: any) => c.is_terlambat || c.status === 'TERLAMBAT');
       classHasSakit = sessionTaps.some((c: any) => c.status === 'SAKIT');
@@ -1290,9 +1290,9 @@ export class SiswaRekapCalculator {
       select: { status: true, is_terlambat: true, poin_kehadiran: true, waktu_tap: true, arah: true }
     });
 
-    // Class (MULTI_SESI only, untuk poin & rincian)
+    // Class & Kegiatan Taps (berlaku untuk MULTI_SESI maupun SIMPLE agar tap Ketarunaan/Upacara selalu diakui)
     let classTaps: any[] = [];
-    if (tenant.absensi_mode === AbsensiMode.MULTI_SESI) {
+    {
       const sesiWhere: any = { tanggal: { gte: startOfDay, lte: endOfDay } };
       if (tahunPelajaranId) sesiWhere.tahun_pelajaran_id = tahunPelajaranId;
 
@@ -1444,10 +1444,42 @@ export class SiswaRekapCalculator {
       return new Date(a.waktu_tap).getTime() - new Date(b.waktu_tap).getTime();
     });
 
+    const formatHHmm = (d?: Date | null): string | null => {
+      if (!d) return null;
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+        .format(d)
+        .replace('.', ':');
+    };
+
+    const datangGateTimes = gateTaps
+      .filter((t) => t.arah === 'GERBANG_DATANG' && t.waktu_tap)
+      .map((t) => t.waktu_tap as Date)
+      .sort((a, b) => a.getTime() - b.getTime());
+
+    const pulangGateTimes = gateTaps
+      .filter((t) => t.arah === 'GERBANG_PULANG' && t.waktu_tap)
+      .map((t) => t.waktu_tap as Date)
+      .sort((a, b) => b.getTime() - a.getTime());
+
+    const earliestClassHadirTime = classTaps
+      .filter((c) => (c.status === 'HADIR' || c.status === 'TERLAMBAT') && (c.waktu_tap || c.SesiAbsensi?.waktu_mulai))
+      .map((c) => (c.waktu_tap || c.SesiAbsensi?.waktu_mulai) as Date)
+      .sort((a, b) => a.getTime() - b.getTime())[0] || null;
+
+    const jamMasuk = formatHHmm(datangGateTimes[0] || earliestClassHadirTime);
+    const jamPulang = formatHHmm(pulangGateTimes[0] || null);
+
     return {
         nama_siswa: siswa.nama_siswa,
         tanggal: tanggal,
         status: isLate && finalStatus === 'HADIR' ? 'TERLAMBAT' : finalStatus,
+        jam_masuk: jamMasuk,
+        jam_pulang: jamPulang,
         total_poin: totalPoin,
         poin: totalPoin,
         rincian
