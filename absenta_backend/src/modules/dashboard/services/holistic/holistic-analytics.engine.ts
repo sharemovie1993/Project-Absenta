@@ -628,10 +628,9 @@ export function mergeHolisticSignals(
 }
 
 /**
- * Tandai bucket tren TERAKHIR yang datanya belum lengkap (mis. minggu berjalan yang absensinya belum
- * di-backfill) agar tidak digambar sebagai jatuh ke 0%. Persentasenya diset null + is_partial=true.
- * Aturan per metrik: total bucket terakhir < minRatio x median bucket sebelumnya, ATAU
- * persentase tepat 0 padahal bucket sebelumnya >= 50%.
+ * Tandai ekor bucket tren TERAKHIR yang datanya belum lengkap / sesi auto-generate belum diisi (0%)
+ * agar grafik tidak terjun semu ke 0% (baik 1 minggu/hari terakhir pada mode 1S maupun beberapa hari
+ * beruntun di ujung kanan pada mode harian 1M/1W).
  */
 export function flagPartialTrailingBucket<
   T extends { kbm_total: number; non_kbm_total: number; kbm_pct: number | null; non_kbm_pct: number | null },
@@ -639,37 +638,61 @@ export function flagPartialTrailingBucket<
   const out = trend.map((t) => ({ ...t, is_partial: false }));
   if (out.length < 3) return out;
 
-  const last = out[out.length - 1];
-  const prior = out.slice(0, -1);
   const median = (vals: number[]) => {
     const s = vals.filter((v) => v > 0).sort((a, b) => a - b);
     if (s.length === 0) return 0;
     const mid = Math.floor(s.length / 2);
     return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
   };
-  const prev = prior[prior.length - 1];
 
-  const check = (
-    total: number,
-    pct: number | null,
-    priorTotals: number[],
-    prevPct: number | null
-  ): boolean => {
-    if (pct === null) return false;
-    const med = median(priorTotals);
-    const tooFew = med > 0 && total < med * minRatio;
-    const collapsedToZero = pct === 0 && prevPct !== null && prevPct >= 50;
-    return tooFew || collapsedToZero;
+  const trimTrailingSeries = (
+    getTotal: (item: (typeof out)[number]) => number,
+    getPct: (item: (typeof out)[number]) => number | null,
+    clearPct: (item: (typeof out)[number]) => void
+  ) => {
+    const healthy = out.filter((x) => {
+      const p = getPct(x);
+      return p !== null && p > 0;
+    });
+    if (healthy.length < 2) return;
+
+    const medTotal = median(healthy.map(getTotal));
+    const hasHealthyBaseline = healthy.some((x) => (getPct(x) ?? 0) >= 50);
+    const minStopIdx = Math.max(1, Math.floor(out.length * 0.4));
+
+    for (let i = out.length - 1; i >= minStopIdx; i--) {
+      const item = out[i];
+      const pct = getPct(item);
+      const total = getTotal(item);
+      if (pct === null) continue;
+
+      const collapsedToZero = pct === 0 && hasHealthyBaseline;
+      const isLastPartialVolume = i === out.length - 1 && medTotal > 0 && total < medTotal * minRatio;
+
+      if (collapsedToZero || isLastPartialVolume) {
+        clearPct(item);
+        item.is_partial = true;
+      } else {
+        break;
+      }
+    }
   };
 
-  if (check(last.kbm_total, last.kbm_pct, prior.map((p) => p.kbm_total), prev.kbm_pct)) {
-    last.kbm_pct = null;
-    last.is_partial = true;
-  }
-  if (check(last.non_kbm_total, last.non_kbm_pct, prior.map((p) => p.non_kbm_total), prev.non_kbm_pct)) {
-    last.non_kbm_pct = null;
-    last.is_partial = true;
-  }
+  trimTrailingSeries(
+    (x) => x.kbm_total,
+    (x) => x.kbm_pct,
+    (x) => {
+      x.kbm_pct = null;
+    }
+  );
+  trimTrailingSeries(
+    (x) => x.non_kbm_total,
+    (x) => x.non_kbm_pct,
+    (x) => {
+      x.non_kbm_pct = null;
+    }
+  );
+
   return out;
 }
 

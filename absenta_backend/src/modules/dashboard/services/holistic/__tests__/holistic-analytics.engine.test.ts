@@ -347,6 +347,21 @@ describe('HolisticAnalyticsEngine — Unit Tests Hasil Dapur Perhitungan', () =>
       expect(cleaned[2].non_kbm_pct).toBe(86.4);
       expect(cleaned[3].is_partial).toBe(true);
       expect(cleaned[3].non_kbm_pct).toBeNull();
+
+      // Mode harian 1M: beberapa hari beruntun di ujung kanan bernilai 0% (sesi terjadwal belum diisi)
+      const multiDayTail = [
+        { bucket: '2026-11-25', kbm_total: 400, non_kbm_total: 200, kbm_pct: 91, non_kbm_pct: 85 },
+        { bucket: '2026-11-26', kbm_total: 410, non_kbm_total: 210, kbm_pct: 92, non_kbm_pct: 87 },
+        { bucket: '2026-11-27', kbm_total: 405, non_kbm_total: 195, kbm_pct: 94, non_kbm_pct: 89 },
+        { bucket: '2026-11-30', kbm_total: 0, non_kbm_total: 180, kbm_pct: null, non_kbm_pct: 0 },
+        { bucket: '2026-12-01', kbm_total: 0, non_kbm_total: 180, kbm_pct: null, non_kbm_pct: 0 },
+        { bucket: '2026-12-03', kbm_total: 0, non_kbm_total: 180, kbm_pct: null, non_kbm_pct: 0 },
+      ];
+      const cleanedDaily = flagPartialTrailingBucket(multiDayTail);
+      expect(cleanedDaily[2].non_kbm_pct).toBe(89);
+      expect(cleanedDaily[3].non_kbm_pct).toBeNull();
+      expect(cleanedDaily[4].non_kbm_pct).toBeNull();
+      expect(cleanedDaily[5].non_kbm_pct).toBeNull();
     });
   });
 });

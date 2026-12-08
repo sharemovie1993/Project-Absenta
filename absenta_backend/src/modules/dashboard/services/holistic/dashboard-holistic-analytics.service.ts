@@ -52,7 +52,7 @@ export class DashboardHolisticAnalyticsService {
 
     const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:student:v4:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:student:v5:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
     return cacheService.getOrSet(
       cacheKey,

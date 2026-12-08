@@ -18,11 +18,18 @@ import {
   BookOpen,
   ShieldAlert,
   Briefcase,
+  Clock,
+  Trophy,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -237,6 +244,52 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
       ? analytics?.disparity.by_kelas || []
       : analytics?.disparity.by_jurusan || [];
 
+  // Pangkas titik ekor paling kanan yang keduanya null (is_partial) agar sumbu-X tidak menyisakan ruang kosong
+  const chartTrendData = useMemo(() => {
+    const raw = analytics?.trend || [];
+    if (raw.length <= 2) return raw;
+    let endIdx = raw.length - 1;
+    while (endIdx >= 2 && raw[endIdx]?.kbm_pct == null && raw[endIdx]?.non_kbm_pct == null) {
+      endIdx--;
+    }
+    return raw.slice(0, endIdx + 1);
+  }, [analytics?.trend]);
+
+  // Urutan kronologis Senin..Sabtu untuk grafik batang Pola Kerawanan Hari
+  const dayRiskChartData = useMemo(() => {
+    const list = [...(analytics?.day_risk || [])];
+    const maxAlpa = Math.max(0.1, ...(list?.map((d) => d.alpa_pct) || []));
+    return (
+      list
+        .sort((a, b) => {
+          const da = a.day_of_week === 0 ? 7 : a.day_of_week;
+          const db = b.day_of_week === 0 ? 7 : b.day_of_week;
+          return da - db;
+        })
+        ?.map((d) => ({
+          ...d,
+          short_day: d.day_name.slice(0, 3),
+          fill:
+            d.alpa_pct >= maxAlpa * 0.85 && d.alpa_pct > 0
+              ? '#f43f5e'
+              : d.alpa_pct >= maxAlpa * 0.5 && d.alpa_pct > 0
+              ? '#f59e0b'
+              : '#6366f1',
+        })) || []
+    );
+  }, [analytics?.day_risk]);
+
+  // Data Donut Komposisi Ketidakhadiran (Sakit / Izin / Alpa / Dispen)
+  const absenceDonutData = useMemo(() => {
+    if (!mix || mix.total_non_hadir <= 0) return [];
+    return [
+      { name: 'Sakit', value: mix.sakit.count, pct: mix.sakit.pct, color: '#f59e0b' },
+      { name: 'Izin', value: mix.izin.count, pct: mix.izin.pct, color: '#3b82f6' },
+      { name: 'Alpa', value: mix.alpa.count, pct: mix.alpa.pct, color: '#f43f5e' },
+      { name: 'Dispen', value: mix.dispen.count, pct: mix.dispen.pct, color: '#06b6d4' },
+    ].filter((d) => d.value > 0);
+  }, [mix]);
+
   return (
     <div className="space-y-4">
       {/* ── COMPACT FILTER BAR (GAYA KETARUNAAN — ZERO NOISE, 1-GLANCE) ── */}
@@ -247,7 +300,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               <Calendar className="w-3.5 h-3.5 text-indigo-600" />
               Periode:
             </span>
-            {SCOPE_OPTIONS.map((p) => {
+            {SCOPE_OPTIONS?.map((p) => {
               const isActive = scope === p.value;
               return (
                 <button
@@ -317,71 +370,86 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                 </Badge>
               </div>
 
-              <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-0 sm:divide-x divide-slate-100 dark:divide-slate-800">
                 {/* 1. Hadir Akademik (KBM) */}
-                <div className="pr-3">
-                  <span className="text-[11px] font-bold text-slate-400 block">Akademik (KBM)</span>
-                  <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
-                    <span className={`text-2xl sm:text-3xl font-black ${kbmPct >= 85 ? 'text-emerald-600' : kbmPct >= 75 ? 'text-amber-600' : 'text-rose-600'}`}>
-                      {analytics?.kpi.kbm_hadir_pct != null ? `${kbmPct}%` : '—'}
-                    </span>
-                    {deltaBadge(analytics?.kpi.kbm_delta_pct)}
+                <div className="sm:pr-3 flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <BookOpen className="w-4 h-4" />
                   </div>
-                  <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
-                    Target sekolah: ≥85%
-                  </span>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 block">Akademik (KBM)</span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                      <span className={`text-2xl sm:text-3xl font-black leading-none ${kbmPct >= 85 ? 'text-emerald-600' : kbmPct >= 75 ? 'text-amber-600' : 'text-rose-600'}`}>
+                        {analytics?.kpi.kbm_hadir_pct != null ? `${kbmPct}%` : '—'}
+                      </span>
+                      {deltaBadge(analytics?.kpi.kbm_delta_pct)}
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium block mt-1">
+                      Target sekolah: ≥85%
+                    </span>
+                  </div>
                 </div>
 
                 {/* 2. Hadir Non-Akademik + Sub-Breakdown 3 Pilar */}
-                <div className="px-3">
-                  <span className="text-[11px] font-bold text-slate-400 block">Non-Akademik</span>
-                  <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
-                    <span className={`text-2xl sm:text-3xl font-black ${nonKbmPct >= 85 ? 'text-blue-600 dark:text-blue-400' : nonKbmPct >= 75 ? 'text-amber-600' : 'text-rose-600'}`}>
-                      {analytics?.kpi.non_kbm_hadir_pct != null ? `${nonKbmPct}%` : '—'}
-                    </span>
-                    {deltaBadge(analytics?.kpi.non_kbm_delta_pct)}
+                <div className="sm:px-3 flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Flame className="w-4 h-4" />
                   </div>
-                  {(() => {
-                    const nb = analytics?.non_kbm_breakdown;
-                    const pills = [
-                      nb?.ketarunaan?.total ? { label: 'Taruna', pct: nb.ketarunaan.pct } : null,
-                      nb?.ekskul?.total ? { label: 'Ekskul', pct: nb.ekskul.pct } : null,
-                      nb?.pembiasaan?.total ? { label: 'Dhuha', pct: nb.pembiasaan.pct } : null,
-                    ].filter(Boolean) as Array<{ label: string; pct: number | null }>;
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 block">Non-Akademik</span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                      <span className={`text-2xl sm:text-3xl font-black leading-none ${nonKbmPct >= 85 ? 'text-blue-600 dark:text-blue-400' : nonKbmPct >= 75 ? 'text-amber-600' : 'text-rose-600'}`}>
+                        {analytics?.kpi.non_kbm_hadir_pct != null ? `${nonKbmPct}%` : '—'}
+                      </span>
+                      {deltaBadge(analytics?.kpi.non_kbm_delta_pct)}
+                    </div>
+                    {(() => {
+                      const nb = analytics?.non_kbm_breakdown;
+                      const pills = [
+                        nb?.ketarunaan?.total ? { label: 'Taruna', pct: nb.ketarunaan.pct } : null,
+                        nb?.ekskul?.total ? { label: 'Ekskul', pct: nb.ekskul.pct } : null,
+                        nb?.pembiasaan?.total ? { label: 'Dhuha', pct: nb.pembiasaan.pct } : null,
+                      ].filter(Boolean) as Array<{ label: string; pct: number | null }>;
 
-                    if (pills.length === 0) {
-                      return (
-                        <span className="text-[10px] text-slate-500 font-semibold block mt-0.5">
-                          Ketarunaan, Ekskul, Duha
-                        </span>
-                      );
-                    }
-                    return (
-                      <div className="flex flex-wrap items-center gap-1 mt-1">
-                        {pills.map((p) => (
-                          <span
-                            key={p.label}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300"
-                          >
-                            {p.label} {p.pct != null ? `${p.pct}%` : '—'}
+                      if (pills.length === 0) {
+                        return (
+                          <span className="text-[10px] text-slate-500 font-semibold block mt-1">
+                            Ketarunaan, Ekskul, Duha
                           </span>
-                        ))}
-                      </div>
-                    );
-                  })()}
+                        );
+                      }
+                      return (
+                        <div className="flex flex-wrap items-center gap-1 mt-1">
+                          {pills?.map((p) => (
+                            <span
+                              key={p.label}
+                              className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9.5px] font-bold text-slate-600 dark:text-slate-300"
+                            >
+                              {p.label} {p.pct != null ? `${p.pct}%` : '—'}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 {/* 3. Terlambat (Live Only) & Siswa Dievaluasi */}
-                <div className="pl-3">
-                  <span className="text-[11px] font-bold text-slate-400 block">Telat (Live Only)</span>
-                  <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
-                    <span className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-slate-100">
-                      {analytics?.punctuality.late_pct != null ? `${analytics.punctuality.late_pct}%` : 'N/A'}
+                <div className="sm:pl-3 flex items-start gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 block">Telat (Live Only)</span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                      <span className="text-2xl sm:text-3xl font-black leading-none text-slate-800 dark:text-slate-100">
+                        {analytics?.punctuality.late_pct != null ? `${analytics.punctuality.late_pct}%` : 'N/A'}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-slate-500 font-semibold block mt-1">
+                      {(analytics?.meta.total_students_evaluated ?? 0).toLocaleString()} Siswa &bull; {analytics?.punctuality.live_records ?? 0} Live
                     </span>
                   </div>
-                  <span className="text-[10px] text-slate-500 font-semibold block mt-0.5">
-                    {(analytics?.meta.total_students_evaluated ?? 0).toLocaleString()} Siswa &bull; {analytics?.punctuality.live_records ?? 0} Live
-                  </span>
                 </div>
               </div>
             </div>
@@ -521,7 +589,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
           </div>
 
           {/* ═══════════════════════════════════════════════════════════════════════════ */}
-          {/* [PILAR HOLISTIK 360°] CAPAIAN RAPOR · KARAKTER/BK/PRESTASI · VOKASI SMK     */}
+          {/* [PILAR HOLISTIK 360°] DONUT & BAR CHARTS: RAPOR · KARAKTER · VOKASI SMK     */}
           {/* ═══════════════════════════════════════════════════════════════════════════ */}
           {analytics?.pillars && (() => {
             const ac = analytics.pillars.academic;
@@ -539,11 +607,41 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
             const tuntasPct = Math.round((ac.distribution.tuntas / distTotal) * 100);
             const merahPct = Math.max(0, 100 - unggulPct - baikPct - tuntasPct);
 
-            const trTotal = Math.max(1, vc.tracer_filled);
-            const kerjaPct = Math.round((vc.bekerja_count / trTotal) * 100);
-            const kuliahPct = Math.round((vc.kuliah_count / trTotal) * 100);
-            const usahaPct = Math.round((vc.wirausaha_count / trTotal) * 100);
-            const cariPct = Math.max(0, 100 - kerjaPct - kuliahPct - usahaPct);
+            const academicDonutData =
+              ac.distribution.total_entries > 0
+                ? [
+                    { name: 'Unggul (≥90)', value: ac.distribution.unggul, color: '#10b981' },
+                    { name: 'Baik (80-89)', value: ac.distribution.baik, color: '#6366f1' },
+                    { name: 'Cukup Tuntas', value: ac.distribution.tuntas, color: '#38bdf8' },
+                    { name: 'Di Bawah KKTP', value: ac.distribution.belum_tuntas, color: '#f43f5e' },
+                  ].filter((d) => d.value > 0)
+                : [{ name: 'Belum ada nilai', value: 1, color: '#e2e8f0' }];
+
+            const pklCompletionPct =
+              vc.pkl_total > 0 ? Math.round((vc.pkl_selesai / vc.pkl_total) * 100) : 0;
+            const pklOther = Math.max(0, vc.pkl_total - vc.pkl_selesai - vc.pkl_aktif);
+
+            const vocationalDonutMode: 'tracer' | 'pkl' | 'empty' =
+              vc.tracer_filled > 0 ? 'tracer' : vc.pkl_total > 0 ? 'pkl' : 'empty';
+
+            const vocationalDonutData =
+              vocationalDonutMode === 'tracer'
+                ? [
+                    { name: 'Bekerja', value: vc.bekerja_count, color: '#10b981' },
+                    { name: 'Kuliah', value: vc.kuliah_count, color: '#6366f1' },
+                    { name: 'Wirausaha', value: vc.wirausaha_count, color: '#f59e0b' },
+                    { name: 'Mencari/Lainnya', value: vc.mencari_count, color: '#94a3b8' },
+                  ].filter((d) => d.value > 0)
+                : vocationalDonutMode === 'pkl'
+                ? [
+                    { name: 'PKL Tuntas', value: vc.pkl_selesai, color: '#10b981' },
+                    { name: 'PKL Aktif', value: vc.pkl_aktif, color: '#06b6d4' },
+                    { name: 'Persiapan/Lainnya', value: pklOther, color: '#cbd5e1' },
+                  ].filter((d) => d.value > 0)
+                : [{ name: 'Belum ada data', value: 1, color: '#e2e8f0' }];
+
+            const subjectFocusList =
+              ac.lowest_subjects.length > 0 ? ac.lowest_subjects.slice(0, 3) : ac.highest_subjects.slice(0, 3);
 
             return (
               <div
@@ -552,9 +650,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   showVocational ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
                 )}
               >
-                {/* ── PILAR 1: CAPAIAN AKADEMIK (e-RAPOR & KKTP) ── */}
+                {/* ── PILAR 1: CAPAIAN AKADEMIK (DONUT KKTP + BAR MAPEL) ── */}
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                         <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -576,112 +674,139 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
-                      <div className="pr-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Rata-rata</span>
-                        <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
-                          {ac.avg_score != null ? ac.avg_score : '—'}
-                        </span>
-                        <span className="text-[9.5px] text-slate-400 block">KKTP ≈ {ac.default_kkm}</span>
+                    {/* Donut Sebaran Ketuntasan KKTP + Ringkasan Nilai */}
+                    <div className="flex items-center gap-3.5">
+                      <div className="relative w-24 h-24 shrink-0">
+                        <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                          <PieChart>
+                            <Pie
+                              data={academicDonutData}
+                              dataKey="value"
+                              nameKey="name"
+                              cx="50%"
+                              cy="50%"
+                              innerRadius={30}
+                              outerRadius={44}
+                              paddingAngle={academicDonutData.length > 1 ? 2 : 0}
+                              stroke="none"
+                            >
+                              {academicDonutData?.map((entry) => (
+                                <Cell key={entry.name} fill={entry.color} />
+                              ))}
+                            </Pie>
+                            {ac.distribution.total_entries > 0 && (
+                              <Tooltip
+                                formatter={(v: unknown, name: unknown) => [
+                                  `${Number(v || 0).toLocaleString()} nilai`,
+                                  String(name || ''),
+                                ]}
+                                contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                              />
+                            )}
+                          </PieChart>
+                        </ResponsiveContainer>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                          <span className="text-sm font-black text-slate-800 dark:text-slate-100 leading-none">
+                            {ac.pass_rate_pct != null ? `${Math.round(ac.pass_rate_pct)}%` : '—'}
+                          </span>
+                          <span className="text-[9px] font-bold text-slate-400 mt-0.5">Tuntas</span>
+                        </div>
                       </div>
-                      <div className="px-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Tuntas KKTP</span>
-                        <span
-                          className={cn(
-                            'text-xl font-black',
-                            (ac.pass_rate_pct ?? 0) >= 85
-                              ? 'text-emerald-600'
-                              : (ac.pass_rate_pct ?? 0) >= 70
-                              ? 'text-amber-600'
-                              : 'text-rose-600'
-                          )}
-                        >
-                          {ac.pass_rate_pct != null ? `${ac.pass_rate_pct}%` : '—'}
+
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 block">Rata-rata Rapor</span>
+                            <span className="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-tight">
+                              {ac.avg_score != null ? ac.avg_score : '—'}
+                            </span>
+                            <span className="text-[9.5px] text-slate-400 ml-1">(KKTP {ac.default_kkm})</span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[10px] font-bold text-slate-400 block">Tuntas Penuh</span>
+                            <span className="text-sm font-black text-slate-800 dark:text-slate-100">
+                              {ac.students_fully_passed.toLocaleString()}
+                            </span>
+                            <span className="text-[9.5px] text-slate-400">/{ac.students_graded.toLocaleString()}</span>
+                          </div>
+                        </div>
+
+                        {ac.distribution.total_entries > 0 && (
+                          <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] font-bold pt-0.5">
+                            <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300 truncate">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                              ≥90: {unggulPct}%
+                            </span>
+                            <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300 truncate">
+                              <span className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+                              80-89: {baikPct}%
+                            </span>
+                            <span className="flex items-center gap-1 text-slate-600 dark:text-slate-300 truncate">
+                              <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                              Tuntas: {tuntasPct}%
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDetailTab('ews');
+                                setEwsFilter('MAPEL_MERAH');
+                              }}
+                              className="flex items-center gap-1 text-rose-600 hover:underline truncate cursor-pointer text-left"
+                              title={`${ac.students_with_red} siswa memiliki nilai di bawah KKTP`}
+                            >
+                              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
+                              &lt;KKTP: {merahPct}% ({ac.students_with_red})
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bar Horizontal Mapel Perlu Penguatan */}
+                  {subjectFocusList.length > 0 ? (
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-extrabold uppercase tracking-wider text-slate-400">
+                          Mapel Perlu Penguatan (Rata² Terendah)
                         </span>
-                        <span className="text-[9.5px] text-slate-400 block">
+                        <span className="font-bold text-slate-400">
                           {ac.distribution.total_entries.toLocaleString()} nilai
                         </span>
                       </div>
-                      <div className="pl-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Tuntas Penuh</span>
-                        <span className="text-xl font-black text-slate-800 dark:text-slate-100">
-                          {ac.students_fully_passed}
-                        </span>
-                        <span className="text-[9.5px] text-slate-400 block">
-                          dari {ac.students_graded} siswa
-                        </span>
-                      </div>
-                    </div>
-
-                    {ac.distribution.total_entries > 0 && (
-                      <div className="space-y-1">
-                        <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
-                          {unggulPct > 0 && (
-                            <div
-                              className="h-full bg-emerald-500"
-                              style={{ width: `${unggulPct}%` }}
-                              title={`Unggul (≥90): ${ac.distribution.unggul} (${unggulPct}%)`}
-                            />
-                          )}
-                          {baikPct > 0 && (
-                            <div
-                              className="h-full bg-indigo-500"
-                              style={{ width: `${baikPct}%` }}
-                              title={`Baik (80-89): ${ac.distribution.baik} (${baikPct}%)`}
-                            />
-                          )}
-                          {tuntasPct > 0 && (
-                            <div
-                              className="h-full bg-sky-400"
-                              style={{ width: `${tuntasPct}%` }}
-                              title={`Cukup Tuntas: ${ac.distribution.tuntas} (${tuntasPct}%)`}
-                            />
-                          )}
-                          {merahPct > 0 && (
-                            <div
-                              className="h-full bg-rose-500"
-                              style={{ width: `${merahPct}%` }}
-                              title={`Di bawah KKTP: ${ac.distribution.belum_tuntas} (${merahPct}%)`}
-                            />
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-400">
-                          <span className="text-emerald-600">≥90: {unggulPct}%</span>
-                          <span className="text-indigo-600">80-89: {baikPct}%</span>
-                          <span className="text-sky-600">Tuntas: {tuntasPct}%</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailTab('ews');
-                              setEwsFilter('MAPEL_MERAH');
-                            }}
-                            className="text-rose-600 hover:underline cursor-pointer"
-                          >
-                            &lt;KKTP: {merahPct}% ({ac.students_with_red} siswa)
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {ac.lowest_subjects.length > 0 ? (
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
-                        Mapel Perlu Penguatan (Rata-rata Terendah)
-                      </span>
-                      {ac.lowest_subjects?.slice(0, 2)?.map((m) => (
-                        <div key={m.mapel_id} className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                            {m.mapel_nama}
-                          </span>
-                          <span className="font-bold shrink-0">
-                            <span className="text-indigo-600 dark:text-indigo-400">{m.avg_score}</span>
-                            {m.red_count > 0 && (
-                              <span className="text-rose-600 ml-1.5">({m.red_count} merah)</span>
-                            )}
-                          </span>
-                        </div>
-                      ))}
+                      {subjectFocusList?.map((m) => {
+                        const isBelowKkm = m.avg_score < ac.default_kkm;
+                        return (
+                          <div key={m.mapel_id} className="space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                                {m.mapel_nama}
+                              </span>
+                              <span className="font-bold shrink-0">
+                                <span className={isBelowKkm ? 'text-rose-600' : 'text-indigo-600 dark:text-indigo-400'}>
+                                  {m.avg_score}
+                                </span>
+                                {m.red_count > 0 && (
+                                  <span className="text-[10px] text-rose-500 ml-1">({m.red_count} merah)</span>
+                                )}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full transition-all',
+                                  m.avg_score < 65
+                                    ? 'bg-rose-500'
+                                    : isBelowKkm
+                                    ? 'bg-amber-500'
+                                    : 'bg-indigo-500'
+                                )}
+                                style={{ width: `${Math.min(100, Math.max(8, m.avg_score))}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -690,7 +815,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   )}
                 </div>
 
-                {/* ── PILAR 2: KARAKTER, DISIPLIN, BK & PRESTASI ── */}
+                {/* ── PILAR 2: KARAKTER, DISIPLIN, BK & GRAFIK BATANG KERAWANAN HARI ── */}
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
@@ -703,112 +828,153 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
-                      <div className="pr-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Disiplin</span>
+                    {/* 3 Tinted Mini KPI Tiles */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100/80 dark:border-amber-900/40 px-2.5 py-2">
+                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 block">Disiplin</span>
                         <span
                           className={cn(
-                            'text-xl font-black',
+                            'text-lg font-black leading-tight block',
                             ch.pelanggaran_cases === 0 ? 'text-emerald-600' : 'text-amber-600'
                           )}
                         >
                           {ch.pelanggaran_cases}
                         </span>
-                        <span className="text-[9.5px] text-slate-400 block">
-                          {ch.pelanggaran_students} siswa &bull; {ch.pelanggaran_total_poin} pt
+                        <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
+                          {ch.pelanggaran_students} siswa &bull; {ch.pelanggaran_total_poin}pt
                         </span>
                       </div>
-                      <div className="px-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Konseling BK</span>
-                        <span className="text-xl font-black text-blue-600 dark:text-blue-400">
+
+                      <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100/80 dark:border-blue-900/40 px-2.5 py-2">
+                        <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 block">Konseling BK</span>
+                        <span className="text-lg font-black text-blue-600 dark:text-blue-400 leading-tight block">
                           {ch.bk_total_sessions}
                         </span>
-                        <span className="text-[9.5px] text-slate-400 block">
-                          {ch.bk_resolved_cases} selesai &bull; {ch.bk_active_cases} aktif
+                        <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
+                          {ch.bk_resolved_cases} tuntas &bull; {ch.bk_active_cases} aktif
                         </span>
                       </div>
-                      <div className="pl-2.5">
-                        <span className="text-[10px] font-bold text-slate-400 block">Prestasi</span>
-                        <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+
+                      <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100/80 dark:border-emerald-900/40 px-2.5 py-2">
+                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                          <Trophy className="w-2.5 h-2.5" /> Prestasi
+                        </span>
+                        <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 leading-tight block">
                           {ch.prestasi_count}
                         </span>
-                        <span className="text-[9.5px] text-slate-400 block">
+                        <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
                           {ch.prestasi_students} siswa juara
                         </span>
                       </div>
                     </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[10px] font-bold">
-                        <span className="text-slate-500">
-                          Penyelesaian BK:{' '}
-                          <strong className="text-slate-700 dark:text-slate-200">
-                            {ch.bk_resolution_pct != null ? `${ch.bk_resolution_pct}%` : 'Belum ada sesi'}
-                          </strong>
-                        </span>
-                        {highlights.unhandledHighRiskBk > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDetailTab('ews');
-                              setEwsFilter('AT_RISK');
-                            }}
-                            className="text-rose-600 hover:underline cursor-pointer"
-                          >
-                            {highlights.unhandledHighRiskBk} High-Risk Belum BK
-                          </button>
-                        )}
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all"
-                          style={{ width: `${ch.bk_resolution_pct ?? 0}%` }}
-                        />
-                      </div>
-                    </div>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
-                    {ch.recent_prestasi.length > 0 ? (
-                      <>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 block">
-                          Sorotan Prestasi Terbaru
+                  {/* Grafik Batang: Top Pelanggaran ATAU Pola Kerawanan Alpa per Hari (Senin-Sabtu) */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span className="font-extrabold uppercase tracking-wider text-slate-400 truncate">
+                        {ch.top_pelanggaran_types.length >= 2
+                          ? 'Distribusi Jenis Pelanggaran'
+                          : 'Grafik Kerawanan Alpa per Hari'}
+                      </span>
+                      {highlights.unhandledHighRiskBk > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailTab('ews');
+                            setEwsFilter('AT_RISK');
+                          }}
+                          className="font-bold text-rose-600 hover:underline shrink-0 cursor-pointer"
+                        >
+                          {highlights.unhandledHighRiskBk} High-Risk Belum BK
+                        </button>
+                      ) : ch.bk_resolution_pct != null ? (
+                        <span className="font-bold text-emerald-600 shrink-0">
+                          BK Tuntas {ch.bk_resolution_pct}%
                         </span>
-                        {ch.recent_prestasi?.slice(0, 2)?.map((pr, idx) => (
-                          <div key={`${pr.nama_siswa}-${idx}`} className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                              ★ {pr.nama_prestasi}
-                            </span>
-                            <span className="text-[10px] font-bold text-slate-400 shrink-0">{pr.nama_siswa}</span>
-                          </div>
-                        ))}
-                      </>
-                    ) : ch.top_pelanggaran_types.length > 0 ? (
-                      <>
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 block">
-                          Jenis Pelanggaran Terbanyak
-                        </span>
-                        {ch.top_pelanggaran_types?.slice(0, 2)?.map((pl) => (
-                          <div key={pl.jenis} className="flex items-center justify-between text-[11px]">
-                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                              {pl.jenis}
-                            </span>
-                            <span className="font-bold text-amber-600 shrink-0">{pl.count} kasus</span>
-                          </div>
-                        ))}
-                      </>
+                      ) : null}
+                    </div>
+
+                    {ch.top_pelanggaran_types.length >= 2 ? (
+                      <div className="h-24 w-full">
+                        <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                          <BarChart
+                            data={ch.top_pelanggaran_types.slice(0, 4)}
+                            layout="vertical"
+                            margin={{ top: 2, right: 12, left: 0, bottom: 0 }}
+                          >
+                            <XAxis type="number" hide />
+                            <YAxis
+                              type="category"
+                              dataKey="jenis"
+                              width={92}
+                              tickLine={false}
+                              axisLine={false}
+                              tick={{ fontSize: 10, fill: '#64748b' }}
+                            />
+                            <Tooltip
+                              formatter={(v: unknown) => [`${Number(v || 0)} kasus`, 'Pelanggaran']}
+                              contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                            />
+                            <Bar dataKey="count" fill="#f59e0b" radius={[0, 6, 6, 0]} barSize={12} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    ) : dayRiskChartData.length > 0 ? (
+                      <div className="h-24 w-full">
+                        <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                          <BarChart data={dayRiskChartData} margin={{ top: 4, right: 4, left: -26, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.5} />
+                            <XAxis
+                              dataKey="short_day"
+                              tickLine={false}
+                              axisLine={false}
+                              tick={{ fontSize: 10, fill: '#64748b', fontWeight: 700 }}
+                            />
+                            <YAxis
+                              tickLine={false}
+                              axisLine={false}
+                              tick={{ fontSize: 9, fill: '#94a3b8' }}
+                              unit="%"
+                            />
+                            <Tooltip
+                              formatter={(v: unknown, _n: unknown, item: { payload?: { alpa_count?: number; day_name?: string } }) => [
+                                `${String(v)}% (${item?.payload?.alpa_count ?? 0}× Alpa)`,
+                                item?.payload?.day_name || 'Alpa',
+                              ]}
+                              contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                            />
+                            <Bar dataKey="alpa_pct" radius={[5, 5, 0, 0]} maxBarSize={24}>
+                              {dayRiskChartData?.map((entry) => (
+                                <Cell key={entry.day_of_week} fill={entry.fill} />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
                     ) : (
-                      <p className="text-[11px] text-slate-400">
-                        Nihil pelanggaran &amp; belum ada catatan konseling/prestasi pada rentang periode ini.
+                      <p className="text-[11px] text-slate-400 py-3">
+                        Nihil pelanggaran &amp; belum ada data kerawanan harian pada periode ini.
                       </p>
+                    )}
+
+                    {ch.recent_prestasi.length > 0 && (
+                      <div className="flex items-center justify-between text-[10.5px] bg-emerald-50/70 dark:bg-emerald-950/30 rounded-lg px-2 py-1">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300 truncate pr-2">
+                          ★ {ch.recent_prestasi[0]?.nama_prestasi}
+                        </span>
+                        <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                          {ch.recent_prestasi[0]?.nama_siswa}
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>
 
-                {/* ── PILAR 3: VOKASI SMK (PKL, UKK & TRACER ALUMNI) ── */}
+                {/* ── PILAR 3: VOKASI SMK (DONUT PKL / TRACER + PROGRES BAR) ── */}
                 {showVocational && (
                   <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                           <Briefcase className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
@@ -819,90 +985,149 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
-                        <div className="pr-2.5">
-                          <span className="text-[10px] font-bold text-slate-400 block">PKL Industri</span>
-                          <span className="text-xl font-black text-cyan-600 dark:text-cyan-400">
-                            {vc.pkl_total}
-                          </span>
-                          <span className="text-[9.5px] text-slate-400 block">
-                            {vc.pkl_aktif} aktif &bull; {vc.pkl_mitra_count} DUDI
-                          </span>
+                      {/* Donut Vokasi (Otomatis Tracer Alumni jika terisi, atau Realisasi PKL Industri) */}
+                      <div className="flex items-center gap-3.5">
+                        <div className="relative w-24 h-24 shrink-0">
+                          <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                            <PieChart>
+                              <Pie
+                                data={vocationalDonutData}
+                                dataKey="value"
+                                nameKey="name"
+                                cx="50%"
+                                cy="50%"
+                                innerRadius={30}
+                                outerRadius={44}
+                                paddingAngle={vocationalDonutData.length > 1 ? 2 : 0}
+                                stroke="none"
+                              >
+                                {vocationalDonutData?.map((entry) => (
+                                  <Cell key={entry.name} fill={entry.color} />
+                                ))}
+                              </Pie>
+                              {vocationalDonutMode !== 'empty' && (
+                                <Tooltip
+                                  formatter={(v: unknown, name: unknown) => [
+                                    `${Number(v || 0).toLocaleString()} siswa`,
+                                    String(name || ''),
+                                  ]}
+                                  contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                                />
+                              )}
+                            </PieChart>
+                          </ResponsiveContainer>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                            <span className="text-sm font-black text-slate-800 dark:text-slate-100 leading-none">
+                              {vocationalDonutMode === 'tracer'
+                                ? `${vc.absorption_pct ?? 0}%`
+                                : vocationalDonutMode === 'pkl'
+                                ? `${pklCompletionPct}%`
+                                : '—'}
+                            </span>
+                            <span className="text-[9px] font-bold text-slate-400 mt-0.5">
+                              {vocationalDonutMode === 'tracer' ? 'Terserap' : 'PKL Tuntas'}
+                            </span>
+                          </div>
                         </div>
-                        <div className="px-2.5">
-                          <span className="text-[10px] font-bold text-slate-400 block">Sertifikasi UKK</span>
-                          <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
-                            {vc.ukk_certified_students}
-                          </span>
-                          <span className="text-[9.5px] text-slate-400 block">
-                            {vc.ukk_avg_score != null ? `Rata² ${vc.ukk_avg_score}` : 'Belum uji'}
-                          </span>
-                        </div>
-                        <div className="pl-2.5">
-                          <span className="text-[10px] font-bold text-slate-400 block">Terserap</span>
-                          <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-                            {vc.absorption_pct != null ? `${vc.absorption_pct}%` : '—'}
-                          </span>
-                          <span className="text-[9.5px] text-slate-400 block">
-                            {vc.tracer_filled} isi tracer
-                          </span>
+
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[10.5px] font-bold text-slate-500">PKL Industri</span>
+                            <span className="font-black text-cyan-600 dark:text-cyan-400">
+                              {vc.pkl_total.toLocaleString()}{' '}
+                              <span className="text-[9.5px] font-semibold text-slate-400">({vc.pkl_mitra_count} DUDI)</span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[10.5px] font-bold text-slate-500">Sertifikasi UKK</span>
+                            <span className="font-black text-indigo-600 dark:text-indigo-400">
+                              {vc.ukk_certified_students.toLocaleString()}{' '}
+                              <span className="text-[9.5px] font-semibold text-slate-400">
+                                {vc.ukk_avg_score != null ? `(Rata² ${vc.ukk_avg_score})` : '(Belum uji)'}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-[10.5px] font-bold text-slate-500">Tracer Study</span>
+                            <span className="font-black text-emerald-600 dark:text-emerald-400">
+                              {vc.tracer_filled.toLocaleString()}{' '}
+                              <span className="text-[9.5px] font-semibold text-slate-400">
+                                ({vc.alumni_total > 0 ? `${Math.round((vc.tracer_filled / vc.alumni_total) * 100)}%` : '0%'})
+                              </span>
+                            </span>
+                          </div>
                         </div>
                       </div>
-
-                      {vc.tracer_filled > 0 && (
-                        <div className="space-y-1">
-                          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
-                            {kerjaPct > 0 && (
-                              <div
-                                className="h-full bg-emerald-500"
-                                style={{ width: `${kerjaPct}%` }}
-                                title={`Bekerja: ${vc.bekerja_count} (${kerjaPct}%)`}
-                              />
-                            )}
-                            {kuliahPct > 0 && (
-                              <div
-                                className="h-full bg-indigo-500"
-                                style={{ width: `${kuliahPct}%` }}
-                                title={`Kuliah: ${vc.kuliah_count} (${kuliahPct}%)`}
-                              />
-                            )}
-                            {usahaPct > 0 && (
-                              <div
-                                className="h-full bg-amber-500"
-                                style={{ width: `${usahaPct}%` }}
-                                title={`Wirausaha: ${vc.wirausaha_count} (${usahaPct}%)`}
-                              />
-                            )}
-                            {cariPct > 0 && (
-                              <div
-                                className="h-full bg-slate-300 dark:bg-slate-600"
-                                style={{ width: `${cariPct}%` }}
-                                title={`Mencari kerja/lainnya: ${vc.mencari_count} (${cariPct}%)`}
-                              />
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-400">
-                            <span className="text-emerald-600">Kerja: {vc.bekerja_count}</span>
-                            <span className="text-indigo-600">Kuliah: {vc.kuliah_count}</span>
-                            <span className="text-amber-600">Usaha: {vc.wirausaha_count}</span>
-                            <span>Lainnya: {vc.mencari_count}</span>
-                          </div>
-                        </div>
-                      )}
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 font-medium">
-                        {vc.pkl_selesai > 0
-                          ? `PKL tuntas: ${vc.pkl_selesai} siswa`
-                          : vc.ukk_kompeten_pct != null
-                          ? `Kelulusan UKK: ${vc.ukk_kompeten_pct}% kompeten`
-                          : 'Integrasi Hubin, UKK & BKK'}
-                      </span>
-                      <span className="text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
-                        Respon Tracer:{' '}
-                        {vc.alumni_total > 0 ? `${Math.round((vc.tracer_filled / vc.alumni_total) * 100)}%` : '0%'}
-                      </span>
+                    {/* Visual Breakdown Bar Vokasi */}
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                      {vc.tracer_filled > 0 ? (
+                        <>
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                            Sebaran Jejak Lulusan (Tracer Study)
+                          </span>
+                          <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[10.5px] font-bold">
+                            <span className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" /> Bekerja
+                              </span>
+                              <span className="text-emerald-600">{vc.bekerja_count}</span>
+                            </span>
+                            <span className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-indigo-500" /> Kuliah
+                              </span>
+                              <span className="text-indigo-600">{vc.kuliah_count}</span>
+                            </span>
+                            <span className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-amber-500" /> Wirausaha
+                              </span>
+                              <span className="text-amber-600">{vc.wirausaha_count}</span>
+                            </span>
+                            <span className="flex items-center justify-between text-slate-500">
+                              <span className="flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-slate-400" /> Lainnya
+                              </span>
+                              <span>{vc.mencari_count}</span>
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex items-center justify-between text-[10px] font-bold">
+                            <span className="uppercase tracking-wider text-slate-400">Progres Penempatan PKL</span>
+                            <span className="text-cyan-700 dark:text-cyan-300">
+                              {vc.pkl_selesai} Tuntas &bull; {vc.pkl_aktif} Aktif
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                            {vc.pkl_total > 0 && (
+                              <>
+                                <div
+                                  className="h-full bg-emerald-500 transition-all"
+                                  style={{ width: `${pklCompletionPct}%` }}
+                                  title={`PKL Tuntas: ${vc.pkl_selesai} siswa`}
+                                />
+                                <div
+                                  className="h-full bg-cyan-500 transition-all"
+                                  style={{ width: `${Math.round((vc.pkl_aktif / vc.pkl_total) * 100)}%` }}
+                                  title={`PKL Aktif: ${vc.pkl_aktif} siswa`}
+                                />
+                              </>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+                            <span className="flex items-center gap-1">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Tuntas ({vc.pkl_selesai})
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <span className="w-2 h-2 rounded-full bg-cyan-500" /> Sedang PKL ({vc.pkl_aktif})
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -935,10 +1160,20 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               </div>
 
               <div className="h-60 sm:h-64 w-full">
-                {(analytics?.trend || []).length > 0 ? (
+                {chartTrendData.length > 0 ? (
                   <ResponsiveContainer minWidth={0} width="100%" height="100%">
-                    <AreaChart data={analytics?.trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.6} />
+                    <AreaChart data={chartTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="holisticKbmGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.26} />
+                          <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.02} />
+                        </linearGradient>
+                        <linearGradient id="holisticNonKbmGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.24} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.65} />
                       <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
                       <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
                       <Tooltip
@@ -946,8 +1181,28 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
                       />
                       <ReferenceLine y={85} stroke="#f59e0b" strokeDasharray="4 4" />
-                      <Area type="monotone" dataKey="kbm_pct" name="Akademik (KBM)" stroke="#4f46e5" fill="#4f46e5" fillOpacity={0.12} strokeWidth={2} connectNulls />
-                      <Area type="monotone" dataKey="non_kbm_pct" name="Non-Akademik" stroke="#10b981" fill="#10b981" fillOpacity={0.1} strokeWidth={2} connectNulls />
+                      <Area
+                        type="monotone"
+                        dataKey="kbm_pct"
+                        name="Akademik (KBM)"
+                        stroke="#4f46e5"
+                        fill="url(#holisticKbmGrad)"
+                        strokeWidth={2.5}
+                        dot={{ r: 3, strokeWidth: 1.5, stroke: '#4f46e5', fill: '#ffffff' }}
+                        activeDot={{ r: 5, strokeWidth: 2 }}
+                        connectNulls
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="non_kbm_pct"
+                        name="Non-Akademik"
+                        stroke="#10b981"
+                        fill="url(#holisticNonKbmGrad)"
+                        strokeWidth={2.5}
+                        dot={{ r: 3, strokeWidth: 1.5, stroke: '#10b981', fill: '#ffffff' }}
+                        activeDot={{ r: 5, strokeWidth: 2 }}
+                        connectNulls
+                      />
                     </AreaChart>
                   </ResponsiveContainer>
                 ) : (
@@ -971,7 +1226,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   Peta 4 Kuadran Siswa
                 </h4>
                 <div className="space-y-2">
-                  {quadrantRows.map((q) => {
+                  {quadrantRows?.map((q) => {
                     const count = analytics?.quadrants?.[q.code] ?? 0;
                     const pct = Math.round((count / totalStudents) * 100);
                     return (
@@ -994,8 +1249,8 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                             {count} <span className="text-[10px] font-semibold text-slate-400">({pct}%)</span>
                           </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                          <div className={cn('h-full rounded-full', q.barColor)} style={{ width: `${Math.min(100, pct)}%` }} />
+                        <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div className={cn('h-full rounded-full transition-all', q.barColor)} style={{ width: `${Math.min(100, pct)}%` }} />
                         </div>
                       </div>
                     );
@@ -1004,22 +1259,67 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               </div>
 
               {mix && mix.total_non_hadir > 0 && (
-                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 grid grid-cols-4 gap-1.5 text-center">
-                  <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 py-1.5">
-                    <span className="block text-[10px] font-bold text-amber-700 dark:text-amber-300">Sakit</span>
-                    <span className="text-xs font-black text-amber-800 dark:text-amber-200">{mix.sakit.pct}%</span>
+                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-3">
+                  <div className="relative w-20 h-20 shrink-0">
+                    <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={absenceDonutData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={24}
+                          outerRadius={37}
+                          paddingAngle={absenceDonutData.length > 1 ? 2 : 0}
+                          stroke="none"
+                        >
+                          {absenceDonutData?.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(v: unknown, name: unknown) => [
+                            `${Number(v || 0).toLocaleString()} sesi`,
+                            String(name || ''),
+                          ]}
+                          contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-[9px] font-extrabold uppercase text-slate-400 leading-none">Absen</span>
+                      <span className="text-[11px] font-black text-slate-700 dark:text-slate-200 mt-0.5">
+                        {mix.total_non_hadir > 999 ? `${(mix.total_non_hadir / 1000).toFixed(1)}k` : mix.total_non_hadir}
+                      </span>
+                    </div>
                   </div>
-                  <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 py-1.5">
-                    <span className="block text-[10px] font-bold text-blue-700 dark:text-blue-300">Izin</span>
-                    <span className="text-xs font-black text-blue-800 dark:text-blue-200">{mix.izin.pct}%</span>
-                  </div>
-                  <div className="rounded-lg bg-rose-50 dark:bg-rose-950/40 py-1.5">
-                    <span className="block text-[10px] font-bold text-rose-700 dark:text-rose-300">Alpa</span>
-                    <span className="text-xs font-black text-rose-800 dark:text-rose-200">{mix.alpa.pct}%</span>
-                  </div>
-                  <div className="rounded-lg bg-cyan-50 dark:bg-cyan-950/40 py-1.5">
-                    <span className="block text-[10px] font-bold text-cyan-700 dark:text-cyan-300">Dispen</span>
-                    <span className="text-xs font-black text-cyan-800 dark:text-cyan-200">{mix.dispen.pct}%</span>
+
+                  <div className="flex-1 grid grid-cols-2 gap-1.5 text-left">
+                    <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 px-2 py-1">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Sakit
+                      </span>
+                      <span className="text-xs font-black text-amber-800 dark:text-amber-200">{mix.sakit.pct}%</span>
+                    </div>
+                    <div className="rounded-lg bg-blue-50 dark:bg-blue-950/40 px-2 py-1">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" /> Izin
+                      </span>
+                      <span className="text-xs font-black text-blue-800 dark:text-blue-200">{mix.izin.pct}%</span>
+                    </div>
+                    <div className="rounded-lg bg-rose-50 dark:bg-rose-950/40 px-2 py-1">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Alpa
+                      </span>
+                      <span className="text-xs font-black text-rose-800 dark:text-rose-200">{mix.alpa.pct}%</span>
+                    </div>
+                    <div className="rounded-lg bg-cyan-50 dark:bg-cyan-950/40 px-2 py-1">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-500" /> Dispen
+                      </span>
+                      <span className="text-xs font-black text-cyan-800 dark:text-cyan-200">{mix.dispen.pct}%</span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -1156,7 +1456,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         </td>
                       </tr>
                     ) : (
-                      filteredEws.slice(0, 25).map((s) => (
+                      filteredEws?.slice(0, 25)?.map((s) => (
                         <tr key={s.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-2 pr-3">
                             <span className="font-bold text-slate-800 dark:text-slate-100">{s.nama_siswa}</span>
@@ -1275,75 +1575,162 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-7 space-y-2">
                   <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                    Mapel Paling Rawan Alpa di Kelas Ini
+                    Grafik Mapel Paling Rawan Alpa di Kelas Ini
                   </p>
                   {(analytics?.mapel_risk || []).length === 0 ? (
                     <p className="text-xs text-slate-400 py-4">Belum ada data kerawanan mapel pada periode ini.</p>
                   ) : (
-                    (analytics?.mapel_risk || []).slice(0, 8).map((m) => (
-                      <div key={m.mapel_id} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                            {m.mapel_nama}
-                          </span>
-                          <span className="font-bold shrink-0">
-                            <span className="text-emerald-600">{m.hadir_pct}% Hadir</span>
-                            <span className="text-slate-300 mx-1.5">|</span>
-                            <span className="text-rose-600">{m.alpa_pct}% Alpa</span>
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                          <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, m.hadir_pct)}%` }} />
-                        </div>
-                      </div>
-                    ))
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                        <BarChart
+                          data={(analytics?.mapel_risk || []).slice(0, 8)}
+                          layout="vertical"
+                          margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" opacity={0.5} />
+                          <XAxis type="number" domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
+                          <YAxis
+                            type="category"
+                            dataKey="mapel_nama"
+                            width={130}
+                            tickLine={false}
+                            axisLine={false}
+                            tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 600 }}
+                          />
+                          <Tooltip
+                            formatter={(v: unknown, name: unknown) => [`${String(v)}%`, String(name || '')]}
+                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                          />
+                          <Bar dataKey="hadir_pct" name="Hadir" fill="#10b981" radius={[0, 5, 5, 0]} barSize={10} />
+                          <Bar dataKey="alpa_pct" name="Alpa" fill="#f43f5e" radius={[0, 5, 5, 0]} barSize={10} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   )}
                 </div>
                 <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-5">
                   <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                    Hari Paling Rawan Alpa
+                    Grafik Hari Paling Rawan Alpa
                   </p>
-                  {(analytics?.day_risk || []).map((d) => (
-                    <div key={d.day_of_week} className="flex items-center justify-between text-xs py-1">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">{d.day_name}</span>
-                      <span className="font-black text-rose-600 shrink-0">
-                        Alpa {d.alpa_pct}% <span className="text-[10px] font-normal text-slate-400">({d.alpa_count}×)</span>
-                      </span>
+                  {dayRiskChartData.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4">Belum ada data harian.</p>
+                  ) : (
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                        <BarChart data={dayRiskChartData} margin={{ top: 8, right: 8, left: -20, bottom: 4 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.5} />
+                          <XAxis dataKey="short_day" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: '#475569', fontWeight: 700 }} />
+                          <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
+                          <Tooltip
+                            formatter={(v: unknown, _n: unknown, item: { payload?: { alpa_count?: number; day_name?: string } }) => [
+                              `${String(v)}% (${item?.payload?.alpa_count ?? 0}× Alpa)`,
+                              item?.payload?.day_name || 'Alpa',
+                            ]}
+                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                          />
+                          <Bar dataKey="alpa_pct" name="% Alpa" radius={[6, 6, 0, 0]} maxBarSize={32}>
+                            {dayRiskChartData?.map((entry) => (
+                              <Cell key={entry.day_of_week} fill={entry.fill} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 space-y-2.5">
-                  {disparityRows.slice(0, 10).map((u) => (
-                    <div key={u.unit_id} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-700 dark:text-slate-200">{u.unit_nama}</span>
-                        <span className="font-bold">
-                          <span className="text-emerald-600">{u.hadir_pct}% Hadir</span>
-                          <span className="text-slate-300 mx-1.5">|</span>
-                          <span className="text-rose-600">{u.alpa_pct}% Alpa</span>
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                        <div className="h-full rounded-full bg-emerald-500" style={{ width: `${Math.min(100, u.hadir_pct)}%` }} />
-                      </div>
+                <div className="lg:col-span-7 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                      {disparityMode === 'kelas'
+                        ? 'Top 10 Kelas Paling Perlu Perhatian (Hadir vs Alpa)'
+                        : 'Perbandingan Kehadiran & Alpa Antar Jurusan'}
+                    </p>
+                    <div className="flex items-center gap-2.5 text-[10px] font-bold text-slate-500">
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Hadir
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-rose-500" /> Alpa
+                      </span>
                     </div>
-                  ))}
+                  </div>
+                  {disparityRows.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-6 text-center">Belum ada data perbandingan unit.</p>
+                  ) : (
+                    <div className="h-72 w-full">
+                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                        <BarChart
+                          data={disparityRows.slice(0, 10)}
+                          layout="vertical"
+                          margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" opacity={0.5} />
+                          <XAxis type="number" domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
+                          <YAxis
+                            type="category"
+                            dataKey="unit_nama"
+                            width={96}
+                            tickLine={false}
+                            axisLine={false}
+                            tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 700 }}
+                          />
+                          <Tooltip
+                            formatter={(v: unknown, name: unknown) => [`${String(v)}%`, String(name || '')]}
+                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                          />
+                          <Bar dataKey="hadir_pct" name="Hadir" fill="#10b981" radius={[0, 5, 5, 0]} barSize={10} />
+                          <Bar dataKey="alpa_pct" name="Alpa" fill="#f43f5e" radius={[0, 5, 5, 0]} barSize={10} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
                 <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-5">
                   <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                    Mapel Paling Rawan Alpa
+                    Grafik Mapel Paling Rawan Alpa (% Alpa)
                   </p>
-                  {(analytics?.mapel_risk || []).slice(0, 6).map((m) => (
-                    <div key={m.mapel_id} className="flex items-center justify-between text-xs py-1">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
-                        {m.mapel_nama}
-                      </span>
-                      <span className="font-black text-rose-600 shrink-0">Alpa {m.alpa_pct}%</span>
+                  {(analytics?.mapel_risk || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-6 text-center">Belum ada data kerawanan mapel.</p>
+                  ) : (
+                    <div className="h-72 w-full">
+                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
+                        <BarChart
+                          data={(analytics?.mapel_risk || []).slice(0, 7)}
+                          layout="vertical"
+                          margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" opacity={0.5} />
+                          <XAxis type="number" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
+                          <YAxis
+                            type="category"
+                            dataKey="mapel_nama"
+                            width={118}
+                            tickLine={false}
+                            axisLine={false}
+                            tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 600 }}
+                          />
+                          <Tooltip
+                            formatter={(v: unknown, _n: unknown, item: { payload?: { hadir_pct?: number; alpa_count?: number } }) => [
+                              `${String(v)}% Alpa (Hadir ${item?.payload?.hadir_pct ?? 0}%)`,
+                              'Kerawanan Mapel',
+                            ]}
+                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
+                          />
+                          <Bar dataKey="alpa_pct" name="% Alpa" radius={[0, 6, 6, 0]} barSize={14}>
+                            {(analytics?.mapel_risk || [])?.slice(0, 7)?.map((entry, idx) => (
+                              <Cell
+                                key={entry.mapel_id}
+                                fill={idx === 0 ? '#e11d48' : idx < 3 ? '#f43f5e' : idx < 5 ? '#f59e0b' : '#6366f1'}
+                              />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             )}
