@@ -264,11 +264,12 @@ export class PublicPortalController {
 
   private resolveCmsTenantId(request: any): string | null {
     return (
+      request.user?.tenant_id ||
+      request.user?.tenantId ||
+      request.tenantId ||
       request.body?.tenant_id ||
       request.headers?.['x-tenant-id'] ||
       request.query?.tenant_id ||
-      request.user?.tenant_id ||
-      request.tenantId ||
       '8535b49c-d3fc-4598-922a-7774b49ee7c5' // Fallback to SMKN 1 Plered
     );
   }

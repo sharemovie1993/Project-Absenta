@@ -126,7 +126,7 @@ axiosInstance.interceptors.request.use(
     
     // Updated isPublic list based on audit directives
     const isPublic = 
-        urlToCheck.startsWith('/public/') ||
+        (urlToCheck.startsWith('/public/') && !urlToCheck.startsWith('/public/portal/manage/')) ||
         urlToCheck.startsWith('/auth/login') ||
         urlToCheck.startsWith('/auth/register') ||
         urlToCheck.startsWith('/auth/tenant-info') ||
