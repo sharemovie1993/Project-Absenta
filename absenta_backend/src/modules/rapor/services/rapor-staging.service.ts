@@ -2436,6 +2436,347 @@ export class RaporStagingService {
   }
 
   /**
+   * ── ROLLBACK HASIL SYNC STAGING KE E-RAPOR (DRY-RUN & EKSEKUSI ATOMIK) ──
+   * Mengembalikan status RaporStagingSheet menjadi 'STAGED', menghapus NilaiSiswa, RaporSiswa,
+   * & SiswaAkademik khusus pada (kelas_id, tahun_pelajaran_id, semester_id) rombel terpilih,
+   * serta membersihkan siswa auto-provision yatim (non-aktif, tanpa akun & 0 relasi di luar batch).
+   */
+  static async rollbackStagingSync(
+    tenantId: string,
+    stagingIds: string[],
+    options?: { apply?: boolean; deleteOrphanStudents?: boolean }
+  ) {
+    const apply = Boolean(options?.apply);
+    const deleteOrphanStudents = options?.deleteOrphanStudents !== false;
+    const uniqueIds = Array.from(new Set(stagingIds.map((id) => id.trim()).filter(Boolean)));
+
+    const sheets = await prisma.raporStagingSheet.findMany({
+      where: { tenant_id: tenantId, id: { in: uniqueIds } },
+    });
+    const sheetMap = new Map(sheets.map((s) => [s.id, s]));
+    const orderedSheets = uniqueIds
+      .map((id) => sheetMap.get(id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    const allClasses = await prisma.kelas.findMany({
+      where: { tenant_id: tenantId },
+      include: {
+        Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+      },
+    });
+
+    const tpCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveTahunPelajaran>>>();
+    const semCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveSemester>>>();
+
+    const allSaIdSet = new Set<string>();
+    const allRaporIdSet = new Set<string>();
+    const allNilaiIdSet = new Set<string>();
+    const allAffectedSiswaIds = new Set<string>();
+    const validStagingIds: string[] = [];
+
+    const sheetReports: Array<{
+      stagingId: string;
+      namaKelas: string;
+      tahunPelajaran: string;
+      semester: string;
+      status: 'OK' | 'SKIPPED';
+      reason?: string;
+      nilaiCount: number;
+      raporCount: number;
+      siswaAkademikCount: number;
+    }> = [];
+
+    for (const sheet of orderedSheets) {
+      const tpKey = (sheet.tahun_pelajaran_nama || '').trim().toLowerCase();
+      if (!tpCache.has(tpKey)) {
+        tpCache.set(tpKey, await RaporStagingService.resolveTahunPelajaran(tenantId, sheet.tahun_pelajaran_nama));
+      }
+      const tp = tpCache.get(tpKey) || null;
+
+      const semKey = `${tp?.id || 'NONE'}::${(sheet.semester || '').trim().toLowerCase()}`;
+      if (!semCache.has(semKey)) {
+        semCache.set(semKey, await RaporStagingService.resolveSemester(tenantId, tp?.id, sheet.semester));
+      }
+      const sem = semCache.get(semKey) || null;
+
+      let kelasId = sheet.kelas_id || null;
+      if (!kelasId) {
+        const kelasRawLower = (sheet.nama_kelas || '').trim().toLowerCase();
+        const candidateClasses = allClasses.filter((c) => c.nama_kelas.trim().toLowerCase() === kelasRawLower);
+        const meta = (sheet.metadata_json || {}) as any;
+        kelasId =
+          RaporStagingService.resolveKelasWithJurusan(
+            candidateClasses,
+            meta.konsentrasiKeahlian || sheet.jurusan_nama,
+            meta.programKeahlian
+          )?.id || null;
+      }
+
+      if (!tp || !sem || !kelasId) {
+        sheetReports.push({
+          stagingId: sheet.id,
+          namaKelas: sheet.nama_kelas,
+          tahunPelajaran: sheet.tahun_pelajaran_nama,
+          semester: sheet.semester,
+          status: 'SKIPPED',
+          reason: !tp
+            ? 'Tahun Pelajaran tidak ditemukan'
+            : !sem
+            ? 'Semester tidak ditemukan'
+            : 'Kelas belum terpetakan di master',
+          nilaiCount: 0,
+          raporCount: 0,
+          siswaAkademikCount: 0,
+        });
+        continue;
+      }
+
+      const [saRows, raporRows] = await Promise.all([
+        prisma.siswaAkademik.findMany({
+          where: { kelas_id: kelasId, tahun_pelajaran_id: tp.id, semester_id: sem.id },
+          select: { id: true, siswa_id: true },
+        }),
+        prisma.raporSiswa.findMany({
+          where: { tenant_id: tenantId, kelas_id: kelasId, tahun_pelajaran_id: tp.id, semester_id: sem.id },
+          select: { id: true, siswa_id: true },
+        }),
+      ]);
+
+      const saIds = saRows.map((r) => r.id);
+      const raporIds = raporRows.map((r) => r.id);
+      const siswaIdsInScope = Array.from(
+        new Set([...saRows.map((r) => r.siswa_id), ...raporRows.map((r) => r.siswa_id)].filter(Boolean))
+      );
+
+      let nilaiIds: string[] = [];
+      if (saIds.length > 0 || siswaIdsInScope.length > 0) {
+        const nilaiOr: Array<Record<string, any>> = [];
+        if (saIds.length > 0) nilaiOr.push({ siswa_akademik_id: { in: saIds } });
+        if (siswaIdsInScope.length > 0) nilaiOr.push({ siswa_id: { in: siswaIdsInScope } });
+
+        const nilaiRows = await prisma.nilaiSiswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tp.id,
+            semester_id: sem.id,
+            OR: nilaiOr,
+          },
+          select: { id: true },
+        });
+        nilaiIds = nilaiRows.map((n) => n.id);
+      }
+
+      saIds.forEach((id) => allSaIdSet.add(id));
+      raporIds.forEach((id) => allRaporIdSet.add(id));
+      nilaiIds.forEach((id) => allNilaiIdSet.add(id));
+      siswaIdsInScope.forEach((sid) => allAffectedSiswaIds.add(sid));
+      validStagingIds.push(sheet.id);
+
+      sheetReports.push({
+        stagingId: sheet.id,
+        namaKelas: sheet.nama_kelas,
+        tahunPelajaran: sheet.tahun_pelajaran_nama,
+        semester: sheet.semester,
+        status: 'OK',
+        nilaiCount: nilaiIds.length,
+        raporCount: raporIds.length,
+        siswaAkademikCount: saIds.length,
+      });
+    }
+
+    const allSaIds = Array.from(allSaIdSet);
+    const allRaporIds = Array.from(allRaporIdSet);
+    const allNilaiIds = Array.from(allNilaiIdSet);
+
+    // Identifikasi siswa auto-provision yatim (wajib non-aktif, kelas_id=null, user_id=null, & 0 relasi lain)
+    let orphanStudents: Array<{ id: string; nama_siswa: string; nis: string; status: string }> = [];
+    if (deleteOrphanStudents && allAffectedSiswaIds.size > 0) {
+      const candidates = await prisma.siswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          id: { in: Array.from(allAffectedSiswaIds) },
+          status: { in: ['TIDAK_AKTIF', 'LULUS', 'PINDAH'] },
+          kelas_id: null,
+          user_id: null,
+        },
+        select: { id: true, nama_siswa: true, nis: true, status: true },
+      });
+
+      if (candidates.length > 0) {
+        const candidateIds = candidates.map((c) => c.id);
+        const [
+          otherSa,
+          otherRapor,
+          otherNilai,
+          absenRows,
+          gerbangRows,
+          pelanggaranRows,
+          eskulRows,
+          p5Rows,
+          kelulusanRows,
+        ] = await Promise.all([
+          prisma.siswaAkademik.findMany({
+            where: {
+              siswa_id: { in: candidateIds },
+              ...(allSaIds.length > 0 ? { id: { notIn: allSaIds } } : {}),
+            },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.raporSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: candidateIds },
+              ...(allRaporIds.length > 0 ? { id: { notIn: allRaporIds } } : {}),
+            },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.nilaiSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: candidateIds },
+              ...(allNilaiIds.length > 0 ? { id: { notIn: allNilaiIds } } : {}),
+            },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.absenSiswa.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.absenGerbangSiswa.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.pelanggaranSiswa.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.nilaiEskul.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.p5NilaiSiswa.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+          prisma.kelulusanSiswa.findMany({
+            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
+            select: { siswa_id: true },
+            distinct: ['siswa_id'],
+          }),
+        ]);
+
+        const protectedIds = new Set<string>();
+        [
+          otherSa,
+          otherRapor,
+          otherNilai,
+          absenRows,
+          gerbangRows,
+          pelanggaranRows,
+          eskulRows,
+          p5Rows,
+          kelulusanRows,
+        ].forEach((rows) => {
+          rows.forEach((r) => {
+            if (r.siswa_id) protectedIds.add(r.siswa_id);
+          });
+        });
+
+        orphanStudents = candidates.filter((c) => !protectedIds.has(c.id));
+      }
+    }
+
+    let deletedOrphanStudentsCount = 0;
+
+    if (apply && validStagingIds.length > 0) {
+      const CHUNK_SIZE = 500;
+      await prisma.$transaction(
+        async (tx) => {
+          for (let i = 0; i < allNilaiIds.length; i += CHUNK_SIZE) {
+            await tx.nilaiSiswa.deleteMany({
+              where: { tenant_id: tenantId, id: { in: allNilaiIds.slice(i, i + CHUNK_SIZE) } },
+            });
+          }
+          for (let i = 0; i < allRaporIds.length; i += CHUNK_SIZE) {
+            await tx.raporSiswa.deleteMany({
+              where: { tenant_id: tenantId, id: { in: allRaporIds.slice(i, i + CHUNK_SIZE) } },
+            });
+          }
+          for (let i = 0; i < allSaIds.length; i += CHUNK_SIZE) {
+            await tx.siswaAkademik.deleteMany({
+              where: { id: { in: allSaIds.slice(i, i + CHUNK_SIZE) } },
+            });
+          }
+          await tx.raporStagingSheet.updateMany({
+            where: { tenant_id: tenantId, id: { in: validStagingIds } },
+            data: {
+              status: 'STAGED',
+              last_synced_at: null,
+              sync_logs: { rolledBackAt: new Date().toISOString() } as any,
+            },
+          });
+        },
+        { timeout: 60000, maxWait: 15000 }
+      );
+
+      // Hapus siswa auto-provision yatim di luar transaksi utama agar FK minor tidak menggagalkan rollback rapor
+      if (deleteOrphanStudents && orphanStudents.length > 0) {
+        const orphanIds = orphanStudents.map((o) => o.id);
+        try {
+          const delRes = await prisma.siswa.deleteMany({
+            where: { tenant_id: tenantId, id: { in: orphanIds } },
+          });
+          deletedOrphanStudentsCount = delRes.count;
+        } catch {
+          for (const oid of orphanIds) {
+            try {
+              const res = await prisma.siswa.deleteMany({
+                where: { tenant_id: tenantId, id: oid },
+              });
+              deletedOrphanStudentsCount += res.count;
+            } catch {
+              // Pertahankan siswa bila masih dirujuk modul lain
+            }
+          }
+        }
+      }
+
+      try {
+        await cacheInvalidationService.invalidateRaporCache(tenantId);
+        await cacheInvalidationService.invalidateAcademicCache(tenantId);
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to invalidate cache after staging rollback');
+      }
+    }
+
+    return {
+      apply,
+      rolledBackSheetsCount: validStagingIds.length,
+      skippedSheetsCount: sheetReports.filter((s) => s.status === 'SKIPPED').length,
+      totalNilai: allNilaiIds.length,
+      totalRapor: allRaporIds.length,
+      totalSiswaAkademik: allSaIds.length,
+      totalOrphanStudents: orphanStudents.length,
+      deletedOrphanStudentsCount,
+      orphanStudents: orphanStudents.map((o) => ({
+        id: o.id,
+        nama: o.nama_siswa,
+        nis: o.nis,
+        status: o.status,
+      })),
+      sheets: sheetReports,
+    };
+  }
+
+  /**
    * Menghapus rekaman staging
    */
   static async deleteStagedSheet(tenantId: string, id: string) {

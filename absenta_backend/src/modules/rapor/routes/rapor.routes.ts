@@ -47,6 +47,7 @@ export default async function raporRoutes(fastify: any) {
   fastify.post('/staging/repair-mapel', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.repairMapel);
   fastify.post('/staging/pre-sync-batch', { preHandler: [requireCapability(academicStaffCaps), determineDataScope()] }, RaporStagingController.checkPreSyncBatch);
   fastify.post('/staging/sync-batch', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.syncBatch);
+  fastify.post('/staging/rollback-batch', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.rollbackBatch);
   fastify.post('/staging/bulk-delete', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.bulkDelete);
   fastify.delete('/staging/:id', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.delete);
   fastify.post('/staging/backfill-master/preview', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.previewMasterBackfill);

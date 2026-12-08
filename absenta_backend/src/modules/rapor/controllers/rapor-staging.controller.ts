@@ -419,6 +419,46 @@ export class RaporStagingController {
   }
 
   /**
+   * POST /api/rapor/staging/rollback-batch
+   * Pratinjau (apply=false) / eksekusi (apply=true) rollback hasil sync staging ke e-Rapor
+   */
+  static async rollbackBatch(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const schema = z.object({
+        ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging'),
+        apply: z.boolean().optional(),
+        deleteOrphanStudents: z.boolean().optional(),
+      });
+      const parsed = schema.parse(req.body || {});
+      const result = await RaporStagingService.rollbackStagingSync(tenant_id, parsed.ids, {
+        apply: Boolean(parsed.apply),
+        deleteOrphanStudents: parsed.deleteOrphanStudents !== false,
+      });
+
+      return sendResponse(
+        reply,
+        200,
+        true,
+        parsed.apply
+          ? `Rollback selesai: ${result.rolledBackSheetsCount} rombel dikembalikan ke STAGED (${result.totalNilai} nilai, ${result.totalRapor} rapor, ${result.totalSiswaAkademik} histori kelas, ${result.deletedOrphanStudentsCount} siswa yatim dibersihkan)`
+          : `Pratinjau Rollback: ${result.rolledBackSheetsCount} rombel (${result.totalNilai} nilai, ${result.totalRapor} rapor, ${result.totalSiswaAkademik} histori kelas, ${result.totalOrphanStudents} siswa auto-create yatim)`,
+        result
+      );
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'RaporStagingController.rollbackBatch error');
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+          errors: error.errors,
+        });
+      }
+      return sendError(reply, 500, error.message || 'Gagal melakukan rollback sinkronisasi', error);
+    }
+  }
+
+  /**
    * DELETE /api/rapor/staging/:id
    * Menghapus lembar staging
    */
