@@ -244,8 +244,13 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
         }
         if (!q) return true;
         if (sheet.namaKelas.toLowerCase().includes(q)) return true;
-        return (sheet.studentSummary.unmatched || []).some(
-          (st) => st.nama.toLowerCase().includes(q) || (st.nis || '').toLowerCase().includes(q)
+        return (
+          (sheet.studentSummary.unmatched || []).some(
+            (st) => st.nama.toLowerCase().includes(q) || (st.nis || '').toLowerCase().includes(q)
+          ) ||
+          (sheet.studentSummary.matched || []).some(
+            (st) => st.nama.toLowerCase().includes(q) || (st.nis || '').toLowerCase().includes(q)
+          )
         );
       });
     }, [report, studentFilterTab, studentSearch]);
@@ -590,6 +595,7 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
                     ) : (
                       visibleStudentSheets.map((sheet) => {
                         const isExpanded = expandedStudentSheetIds.has(sheet.stagingId);
+                        const matched = sheet.studentSummary.matched || [];
                         const unmatched = sheet.studentSummary.unmatched || [];
                         const statusInfo = formatProvisionStatusBadge(sheet.provisionTargetStatus);
 
@@ -639,26 +645,68 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
                             </button>
 
                             {isExpanded && (
-                              <div className="px-3.5 pb-3 pt-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60">
+                              <div className="px-3.5 pb-3 pt-2 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60 space-y-2.5">
+                                {matched.length > 0 && (
+                                  <div className="space-y-1.5">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                      Terdaftar di Master ({matched.length})
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
+                                      {matched?.map((st, idx) => (
+                                        <div
+                                          key={`${sheet.stagingId}-matched-${st.nis || st.nama}-${idx}`}
+                                          className="px-2.5 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200/80 dark:border-emerald-800/50 flex items-center justify-between gap-2"
+                                        >
+                                          <div className="min-w-0">
+                                            <span className="font-semibold text-emerald-950 dark:text-emerald-200 truncate block">
+                                              {st.nama}
+                                            </span>
+                                            <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400 block truncate">
+                                              NIS: {st.nis || st.masterNis || '-'}
+                                            </span>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0">
+                                            <span className="px-1.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-900 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800">
+                                              {st.matchedBy || 'NIS'}
+                                            </span>
+                                            {st.masterStatus && (
+                                              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-600 dark:text-slate-300">
+                                                {st.masterStatus}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
                                 {unmatched.length === 0 ? (
                                   <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
                                     Semua siswa di rombel ini sudah terdaftar di Master Siswa.
                                   </p>
                                 ) : (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
-                                    {unmatched.map((st, idx) => (
-                                      <div
-                                        key={`${sheet.stagingId}-${st.nis || st.nama}-${idx}`}
-                                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
-                                      >
-                                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                                          {st.nama}
-                                        </span>
-                                        <span className="text-[10px] text-slate-400 shrink-0">
-                                          NIS: {st.nis || 'AUTO'}
-                                        </span>
+                                  <div className="space-y-1.5">
+                                    {matched.length > 0 && (
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                                        Siswa Baru ({unmatched.length})
                                       </div>
-                                    ))}
+                                    )}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                                      {unmatched?.map((st, idx) => (
+                                        <div
+                                          key={`${sheet.stagingId}-${st.nis || st.nama}-${idx}`}
+                                          className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                                        >
+                                          <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                                            {st.nama}
+                                          </span>
+                                          <span className="text-[10px] text-slate-400 shrink-0">
+                                            NIS: {st.nis || 'AUTO'}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
                               </div>

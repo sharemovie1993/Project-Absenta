@@ -699,6 +699,13 @@ export interface RaporBulkPreSyncSheetItem {
     totalInSheet: number;
     matchedCount: number;
     unmatchedCount: number;
+    matched?: Array<
+      PreSyncStudentItem & {
+        matchedBy?: 'NIS' | 'NISN' | 'NAMA';
+        masterNis?: string | null;
+        masterStatus?: string | null;
+      }
+    >;
     unmatched?: PreSyncStudentItem[];
   };
   subjectSlots: {

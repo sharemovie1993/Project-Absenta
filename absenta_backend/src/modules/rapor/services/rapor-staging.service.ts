@@ -1006,20 +1006,15 @@ export class RaporStagingService {
       select: { id: true, nama_siswa: true, nis: true, nisn: true },
     });
 
-    const siswaByNis = new Set(siswaList.map((s) => s.nis?.trim()).filter(Boolean));
-    const siswaByNisn = new Set(siswaList.map((s) => s.nisn?.trim()).filter(Boolean));
-    const siswaByNama = new Set(siswaList.map((s) => s.nama_siswa?.trim().toLowerCase()).filter(Boolean));
+    const studentMatcher = RaporStagingService.buildStudentMatcher(siswaList);
 
     const matchedStudents: Array<{ nis: string; nama: string; nisn?: string }> = [];
     const unmatchedStudents: Array<{ nis: string; nama: string; nisn?: string }> = [];
 
     for (const [, item] of mergedStudents) {
-      const isMatched =
-        (item.nis && siswaByNis.has(item.nis)) ||
-        (item.nisn && siswaByNisn.has(item.nisn)) ||
-        siswaByNama.has(item.nama.toLowerCase());
+      const matchRes = studentMatcher.match(item);
 
-      if (isMatched) {
+      if (matchRes) {
         matchedStudents.push(item);
       } else {
         unmatchedStudents.push(item);
@@ -1159,6 +1154,84 @@ export class RaporStagingService {
     if (/^VIII\b/i.test(clean) || /^8\b/.test(clean)) return 8;
     if (/^VII\b/i.test(clean) || /^7\b/.test(clean)) return 7;
     return 10;
+  }
+
+  /**
+   * Pencocokan siswa ketat berbasis NIS -> NISN -> Nama (anti salah cocok nama kembar beda angkatan).
+   * Fallback nama hanya diizinkan bila tidak ada konflik NIS/NISN antara sheet dan data master,
+   * serta hanya terdapat tepat 1 kandidat yang kompatibel.
+   */
+  private static buildStudentMatcher<
+    T extends { id: string; nama_siswa: string; nis: string | null; nisn: string | null; status?: string | null },
+  >(siswaList: T[]) {
+    const byNis = new Map<string, T>();
+    const byNisn = new Map<string, T>();
+    const byNamaList = new Map<string, T[]>();
+
+    const isRealNis = (val?: string | null) => {
+      const v = (val || '').trim();
+      return Boolean(v && !v.toUpperCase().startsWith('AUTO-'));
+    };
+
+    const register = (s: T) => {
+      const nis = (s.nis || '').trim();
+      const nisn = (s.nisn || '').trim();
+      const nama = (s.nama_siswa || '').trim().toLowerCase();
+      if (isRealNis(nis) && !byNis.has(nis)) byNis.set(nis, s);
+      if (nisn && !byNisn.has(nisn)) byNisn.set(nisn, s);
+      if (nama) {
+        const arr = byNamaList.get(nama) || [];
+        if (!arr.some((x) => x.id === s.id)) {
+          arr.push(s);
+          byNamaList.set(nama, arr);
+        }
+      }
+    };
+
+    for (const s of siswaList) register(s);
+
+    const match = (item: {
+      nis?: string | null;
+      nisn?: string | null;
+      nama?: string | null;
+    }): { student: T; matchedBy: 'NIS' | 'NISN' | 'NAMA' } | null => {
+      const sheetNis = (item.nis || '').trim();
+      const sheetNisn = (item.nisn || '').trim();
+      const sheetNama = (item.nama || '').trim().toLowerCase();
+
+      // 1. Cocokkan ketat via NIS
+      if (isRealNis(sheetNis)) {
+        const hit = byNis.get(sheetNis);
+        if (hit) return { student: hit, matchedBy: 'NIS' };
+      }
+
+      // 2. Cocokkan ketat via NISN
+      if (sheetNisn) {
+        const hit = byNisn.get(sheetNisn);
+        if (hit) return { student: hit, matchedBy: 'NISN' };
+      }
+
+      // 3. Fallback Nama HANYA jika tidak ada konflik NIS/NISN dan kandidat unik
+      if (sheetNama) {
+        const candidates = byNamaList.get(sheetNama) || [];
+        const compatible = candidates.filter((cand) => {
+          const candNis = (cand.nis || '').trim();
+          const candNisn = (cand.nisn || '').trim();
+          // Tolak jika keduanya punya NIS asli namun berbeda (nama kembar beda angkatan!)
+          if (isRealNis(sheetNis) && isRealNis(candNis) && candNis !== sheetNis) return false;
+          // Tolak jika keduanya punya NISN namun berbeda
+          if (sheetNisn && candNisn && candNisn !== sheetNisn) return false;
+          return true;
+        });
+        if (compatible.length === 1) {
+          return { student: compatible[0], matchedBy: 'NAMA' };
+        }
+      }
+
+      return null;
+    };
+
+    return { match, register };
   }
 
   /**
@@ -1405,15 +1478,7 @@ export class RaporStagingService {
       }),
     ]);
 
-    const siswaByNis = new Map<string, string>();
-    const siswaByNisn = new Map<string, string>();
-    const siswaByNama = new Map<string, string>();
-
-    for (const s of siswaList) {
-      if (s.nis) siswaByNis.set(s.nis.trim(), s.id);
-      if (s.nisn) siswaByNisn.set(s.nisn.trim(), s.id);
-      siswaByNama.set(s.nama_siswa.trim().toLowerCase(), s.id);
-    }
+    const studentMatcher = RaporStagingService.buildStudentMatcher(siswaList);
 
     const mapelByName = new Map<string, string>();
     for (const m of mapelList) {
@@ -1525,11 +1590,7 @@ export class RaporStagingService {
 
           let provIdx = 0;
           for (const item of mergedStudents.values()) {
-            const existingId =
-              (item.nis && siswaByNis.get(item.nis)) ||
-              (item.nisn && siswaByNisn.get(item.nisn)) ||
-              siswaByNama.get(item.nama.toLowerCase()) ||
-              null;
+            const existingId = studentMatcher.match(item)?.student.id || null;
             if (!existingId && item.nama) {
               const autoNis = item.nis || `AUTO-${Date.now()}-${provIdx++}-${Math.floor(Math.random() * 1000)}`;
               if (seenProvisionNis.has(autoNis)) continue;
@@ -1572,9 +1633,7 @@ export class RaporStagingService {
             });
             autoProvisionedCount = createdRows.length;
             for (const created of createdRows) {
-              if (created.nis) siswaByNis.set(created.nis.trim(), created.id);
-              if (created.nisn) siswaByNisn.set(created.nisn.trim(), created.id);
-              siswaByNama.set(created.nama_siswa.trim().toLowerCase(), created.id);
+              studentMatcher.register(created);
             }
           }
         }
@@ -1584,11 +1643,7 @@ export class RaporStagingService {
         const siswaAkademikStatusMap = new Map<string, 'AKTIF' | 'NAIK' | 'TINGGAL' | 'LULUS' | 'PINDAH'>();
 
         for (const item of mergedStudents.values()) {
-          const siswaId =
-            (item.nis && siswaByNis.get(item.nis)) ||
-            (item.nisn && siswaByNisn.get(item.nisn)) ||
-            siswaByNama.get(item.nama.toLowerCase()) ||
-            null;
+          const siswaId = studentMatcher.match(item)?.student.id || null;
 
           if (!siswaId) {
             unmappedStudents.push(`${item.nama} (NIS: ${item.nis || '-'})`);
@@ -1887,7 +1942,7 @@ export class RaporStagingService {
       }),
       prisma.siswa.findMany({
         where: { tenant_id: tenantId },
-        select: { id: true, nama_siswa: true, nis: true, nisn: true },
+        select: { id: true, nama_siswa: true, nis: true, nisn: true, status: true },
       }),
       prisma.kelas.findMany({
         where: { tenant_id: tenantId },
@@ -1907,9 +1962,7 @@ export class RaporStagingService {
     const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
     const tingkatMax = RaporStagingService.resolveTingkatMax(sekolahInfo);
 
-    const siswaByNis = new Set(siswaList.map((s) => s.nis?.trim()).filter(Boolean));
-    const siswaByNisn = new Set(siswaList.map((s) => s.nisn?.trim()).filter(Boolean));
-    const siswaByNama = new Set(siswaList.map((s) => s.nama_siswa?.trim().toLowerCase()).filter(Boolean));
+    const studentMatcher = RaporStagingService.buildStudentMatcher(siswaList);
 
     const tpCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveTahunPelajaran>>>();
     const semCache = new Map<string, Awaited<ReturnType<typeof RaporStagingService.resolveSemester>>>();
@@ -1928,6 +1981,14 @@ export class RaporStagingService {
         totalInSheet: number;
         matchedCount: number;
         unmatchedCount: number;
+        matched: Array<{
+          nis: string;
+          nama: string;
+          nisn?: string;
+          matchedBy: 'NIS' | 'NISN' | 'NAMA';
+          masterNis: string | null;
+          masterStatus: string | null;
+        }>;
         unmatched: Array<{ nis: string; nama: string; nisn?: string }>;
       };
       subjectSlots: {
@@ -1982,16 +2043,31 @@ export class RaporStagingService {
         }
       }
 
-      let matchedStudentCount = 0;
+      const matchedStudentsList: Array<{
+        nis: string;
+        nama: string;
+        nisn?: string;
+        matchedBy: 'NIS' | 'NISN' | 'NAMA';
+        masterNis: string | null;
+        masterStatus: string | null;
+      }> = [];
       const unmatchedStudentsList: Array<{ nis: string; nama: string; nisn?: string }> = [];
       for (const [, item] of mergedStudents) {
-        const isMatched =
-          (item.nis && siswaByNis.has(item.nis)) ||
-          (item.nisn && siswaByNisn.has(item.nisn)) ||
-          siswaByNama.has(item.nama.toLowerCase());
-        if (isMatched) matchedStudentCount++;
-        else unmatchedStudentsList.push({ nis: item.nis, nama: item.nama, nisn: item.nisn || undefined });
+        const matchRes = studentMatcher.match(item);
+        if (matchRes) {
+          matchedStudentsList.push({
+            nis: item.nis,
+            nama: item.nama,
+            nisn: item.nisn || undefined,
+            matchedBy: matchRes.matchedBy,
+            masterNis: matchRes.student.nis ?? null,
+            masterStatus: matchRes.student.status ?? null,
+          });
+        } else {
+          unmatchedStudentsList.push({ nis: item.nis, nama: item.nama, nisn: item.nisn || undefined });
+        }
       }
+      const matchedStudentCount = matchedStudentsList.length;
       const unmatchedStudentCount = unmatchedStudentsList.length;
 
       // Evaluasi mata pelajaran aktif
@@ -2064,6 +2140,7 @@ export class RaporStagingService {
           totalInSheet: mergedStudents.size,
           matchedCount: matchedStudentCount,
           unmatchedCount: unmatchedStudentCount,
+          matched: matchedStudentsList,
           unmatched: unmatchedStudentsList,
         },
         subjectSlots: {
