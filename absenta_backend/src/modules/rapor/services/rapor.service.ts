@@ -584,19 +584,19 @@ export class RaporService {
       else if (st === 'ALPA' || st === 'A') referensiAbsensiHarian.alpa += count;
     });
 
-    // 7. Resolusi Nama & NIP Wali Kelas Murni dari OrganizationalAssignment (Terisolasi per Tahun Pelajaran & Kelas - Zero Fallback)
+    // 7. Resolusi Nama & NIP Wali Kelas Murni dari OrganizationalAssignment (Terisolasi ketat per Tahun Pelajaran & Kelas, mendukung lintas TP aktif/arsip)
     let walasNama = '';
     let walasNip = '';
 
-    if (effectiveKelas?.id) {
+    if (effectiveKelas?.id && filter.tahun_pelajaran_id) {
       const waliAssignment = await prisma.organizationalAssignment.findFirst({
         where: {
           tenant_id: tenantId,
           kelas_id: effectiveKelas.id,
-          is_active: true,
+          tahun_pelajaran_id: filter.tahun_pelajaran_id,
           Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
-          ...(filter.tahun_pelajaran_id ? { tahun_pelajaran_id: filter.tahun_pelajaran_id } : {}),
         },
+        orderBy: [{ is_active: 'desc' }, { updated_at: 'desc' }],
         include: {
           User: {
             include: {
@@ -1428,33 +1428,35 @@ export class RaporService {
     const fallbackSemGanjil = allTenantSem.find((s) => (s.nama_semester || '').toLowerCase().includes('ganjil') || (s.nama_semester || '').includes('1')) || allTenantSem[0];
     const fallbackSemGenap = allTenantSem.find((s) => (s.nama_semester || '').toLowerCase().includes('genap') || (s.nama_semester || '').includes('2')) || allTenantSem[1] || allTenantSem[0];
 
-    // Resolusi Nama & NIP Wali Kelas Murni dari OrganizationalAssignment (Konteks Akademik Sah - Zero Fallback)
+    // Resolusi Nama & NIP Wali Kelas Murni dari OrganizationalAssignment (Terisolasi ketat per Tahun Pelajaran & Kelas, mendukung lintas TP aktif/arsip)
     let walasNama = '';
     let walasNip = '';
 
-    const waliAssignment = await prisma.organizationalAssignment.findFirst({
-      where: {
-        tenant_id: tenantId,
-        kelas_id: params.kelas_id,
-        is_active: true,
-        Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
-        ...(params.tahun_pelajaran_id ? { tahun_pelajaran_id: params.tahun_pelajaran_id } : {}),
-      },
-      include: {
-        User: {
-          include: {
-            Guru: true,
+    if (params.kelas_id && params.tahun_pelajaran_id) {
+      const waliAssignment = await prisma.organizationalAssignment.findFirst({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: params.kelas_id,
+          tahun_pelajaran_id: params.tahun_pelajaran_id,
+          Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
+        },
+        orderBy: [{ is_active: 'desc' }, { updated_at: 'desc' }],
+        include: {
+          User: {
+            include: {
+              Guru: true,
+            },
           },
         },
-      },
-    });
+      });
 
-    if (waliAssignment?.User?.Guru) {
-      walasNama = waliAssignment.User.Guru.nama_guru || '';
-      walasNip = waliAssignment.User.Guru.nip || '';
-    } else if (waliAssignment?.User?.full_name) {
-      walasNama = waliAssignment.User.full_name;
-      walasNip = '';
+      if (waliAssignment?.User?.Guru) {
+        walasNama = waliAssignment.User.Guru.nama_guru || '';
+        walasNip = waliAssignment.User.Guru.nip || '';
+      } else if (waliAssignment?.User?.full_name) {
+        walasNama = waliAssignment.User.full_name;
+        walasNip = '';
+      }
     }
 
     // Ambil Struktur Kurikulum resmi untuk tingkat & jurusan kelas ini sebagai Single Source of Truth
