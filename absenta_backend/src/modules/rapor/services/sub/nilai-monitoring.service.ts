@@ -382,8 +382,15 @@ export class NilaiMonitoringService {
       },
     });
 
+    const cleanWalasNip = waliAssignment?.User?.Guru?.nip
+      ? String(waliAssignment.User.Guru.nip)
+          .trim()
+          .replace(/^(?:(?:nip|nuptk)\.?\s*:?\s*)+/i, '')
+          .replace(/\D/g, '')
+      : '';
+
     const waliKelasInfo = waliAssignment?.User?.Guru
-      ? { nama_guru: waliAssignment.User.Guru.nama_guru, nip: waliAssignment.User.Guru.nip || '' }
+      ? { nama_guru: waliAssignment.User.Guru.nama_guru, nip: cleanWalasNip }
       : waliAssignment?.User
       ? { nama_guru: waliAssignment.User.full_name, nip: '' }
       : null;

@@ -6,6 +6,7 @@ import { getKelasDetail } from '../../../api/academic/kelas.api';
 import { getMyTenant } from '../../../api/tenants.api';
 import { formatIndoDate } from './raporShared';
 import { getShortSubjectName } from '../../mapelAbbreviator';
+import { formatNip } from '../../academic/academicIdentityNormalizer';
 
 /**
  * 📊 3. Generate Buku Leger Nilai PDF (Landscape A4 - Client-side jsPDF)
@@ -378,8 +379,10 @@ export const generateLegerPdf = async (options: {
   const signYNip = signYName + 3.8;
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(7.8);
-  doc.text(`NIP. ${kepalaSekolahNip}`, leftSignX, signYNip);
-  doc.text(`NIP. ${walasNip}`, rightSignX, signYNip);
+  const formattedKepsekNip = formatNip(kepalaSekolahNip);
+  const formattedWalasNip = formatNip(walasNip);
+  if (formattedKepsekNip) doc.text(formattedKepsekNip, leftSignX, signYNip);
+  if (formattedWalasNip) doc.text(formattedWalasNip, rightSignX, signYNip);
 
   const filename = `Buku_Leger_${klsText.replace(/\s+/g, '_')}_${semText}.pdf`;
   const blobUrl = URL.createObjectURL(doc.output('blob'));

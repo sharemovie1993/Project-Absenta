@@ -2881,7 +2881,7 @@ export class RaporStagingService {
                 tenant_id: tenantId,
                 user_id: newUser.id,
                 nama_guru: tName,
-                nip: tNip,
+                nip: cleanNip || null,
                 status_kepegawaian: 'NON_AKTIF',
                 jenis_ptk: 'PENDIDIK',
               },
@@ -2963,7 +2963,8 @@ export class RaporStagingService {
       const custom = payload.custom_settings || {};
       const tempatTerbit = custom.tempat_terbit || preview.schoolProfile.tempatTerbit || 'Purwakarta';
       const kepsekNama = custom.nama_kepsek || preview.schoolProfile.namaKepsek;
-      const kepsekNip = custom.nip_kepsek || preview.schoolProfile.nipKepsek;
+      const rawKepsekNip = custom.nip_kepsek || preview.schoolProfile.nipKepsek;
+      const cleanKepsekNip = rawKepsekNip ? this.cleanTeacherNip(rawKepsekNip) : '';
       const tglGanjil =
         custom.tanggal_rapor_ganjil || preview.schoolProfile.titimangsaGanjilIso || preview.schoolProfile.titimangsaGanjil;
       const tglGenap =
@@ -2973,7 +2974,7 @@ export class RaporStagingService {
         tahun_pelajaran_id: targetTpId,
         tempat_terbit: tempatTerbit,
         kepsek_nama: kepsekNama,
-        kepsek_nip: kepsekNip,
+        kepsek_nip: cleanKepsekNip || undefined,
         kepsek_status: 'DEFINITIF',
         tanggal_rapor_ganjil: tglGanjil || undefined,
         tanggal_rapor_genap: tglGenap || undefined,

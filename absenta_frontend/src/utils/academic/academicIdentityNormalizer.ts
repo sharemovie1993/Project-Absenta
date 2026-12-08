@@ -217,9 +217,19 @@ export function formatInitials(name?: string | null): string {
  */
 export function cleanNip(nip?: string | null): string {
   if (!nip) return '';
-  const s = String(nip).trim();
-  if (s === '-' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') return '';
-  return s.replace(/\s+/g, '');
+  const stripped = String(nip)
+    .trim()
+    .replace(/^(?:(?:nip|nuptk)\.?\s*:?\s*)+/i, '')
+    .trim();
+  if (
+    !stripped ||
+    stripped === '-' ||
+    stripped.toLowerCase() === 'null' ||
+    stripped.toLowerCase() === 'undefined'
+  ) {
+    return '';
+  }
+  return stripped.replace(/\s+/g, '');
 }
 
 /**
@@ -233,7 +243,8 @@ export function formatNip(nip?: string | null): string {
   const c = cleanNip(nip);
   if (!c) return '';
   const digitsOnly = c.replace(/\D/g, '');
-  return `NIP. ${digitsOnly || c}`;
+  if (!digitsOnly) return '';
+  return `NIP. ${digitsOnly}`;
 }
 
 /**

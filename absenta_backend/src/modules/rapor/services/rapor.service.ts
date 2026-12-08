@@ -31,6 +31,19 @@ const DEFAULT_PARENT_RAPOR_PUBLISH_CONFIG: ParentRaporPublishConfig = {
 };
 
 export class RaporService {
+  private static normalizeNip(nip?: string | null): string {
+    if (!nip) return '';
+    const stripped = String(nip)
+      .trim()
+      .replace(/^(?:(?:nip|nuptk)\.?\s*:?\s*)+/i, '')
+      .trim();
+    if (!stripped || stripped === '-' || stripped.toLowerCase() === 'null' || stripped.toLowerCase() === 'undefined') {
+      return '';
+    }
+    const digits = stripped.replace(/\D/g, '');
+    return digits || '';
+  }
+
   static async upsertRapor(
     tenantId: string,
     data: {
@@ -608,7 +621,7 @@ export class RaporService {
 
       if (waliAssignment?.User?.Guru) {
         walasNama = waliAssignment.User.Guru.nama_guru || '';
-        walasNip = waliAssignment.User.Guru.nip || '';
+        walasNip = RaporService.normalizeNip(waliAssignment.User.Guru.nip);
       } else if (waliAssignment?.User?.full_name) {
         walasNama = waliAssignment.User.full_name;
         walasNip = '';
@@ -1452,7 +1465,7 @@ export class RaporService {
 
       if (waliAssignment?.User?.Guru) {
         walasNama = waliAssignment.User.Guru.nama_guru || '';
-        walasNip = waliAssignment.User.Guru.nip || '';
+        walasNip = RaporService.normalizeNip(waliAssignment.User.Guru.nip);
       } else if (waliAssignment?.User?.full_name) {
         walasNama = waliAssignment.User.full_name;
         walasNip = '';

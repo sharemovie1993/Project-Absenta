@@ -5,6 +5,7 @@ import {
   type SignerPerson,
 } from '@/hooks/useDocumentSigners';
 import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
+import { formatNip } from '@/utils/academic/academicIdentityNormalizer';
 
 export type DocumentSignatureLayout =
   | 'single_kepsek'
@@ -98,6 +99,8 @@ export const UniversalDocumentSignatures: React.FC<UniversalDocumentSignaturesPr
       isParentDots = false,
     } = options || {};
 
+    const formattedNip = formatNip(person.nip);
+
     const alignClass =
       align === 'center'
         ? 'text-center items-center'
@@ -154,9 +157,9 @@ export const UniversalDocumentSignatures: React.FC<UniversalDocumentSignaturesPr
         )}
 
         {/* NIP Line with Zero-Fallback Protection */}
-        {person.nip ? (
+        {formattedNip ? (
           <div className="text-[9.5pt] font-normal text-slate-900 mt-0.5">
-            NIP. {person.nip}
+            {formattedNip}
           </div>
         ) : (
           /* If no NIP (e.g. parent or non-PNS), render empty row to keep height intact */

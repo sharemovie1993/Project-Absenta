@@ -9,6 +9,7 @@ import {
   PrintRaporOptions,
 } from './raporShared';
 import { isPklRaporMapel } from './raporKelompok';
+import { formatNip } from '../../academic/academicIdentityNormalizer';
 
 export const renderOfficialSumatifPage = (
   doc: jsPDF,
@@ -337,7 +338,8 @@ export const renderOfficialSumatifPage = (
   doc.line(140, walasY + 0.8, 140 + walasW, walasY + 0.8);
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(walasNip && walasNip !== '-' ? `NIP ${walasNip}` : 'NIP. -', 140, walasY + 4.5);
+  const formattedWalasNip = formatNip(walasNip);
+  if (formattedWalasNip) doc.text(formattedWalasNip, 140, walasY + 4.5);
 
   // Kiri atas: Orang Tua / Wali Siswa
   doc.setFont('Helvetica', 'normal');
@@ -359,7 +361,8 @@ export const renderOfficialSumatifPage = (
   doc.line(pageWidth / 2 - kepsekW / 2, kepsekY + 0.8, pageWidth / 2 + kepsekW / 2, kepsekY + 0.8);
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(kepsekNip && kepsekNip !== '-' ? `NIP ${kepsekNip}` : 'NIP. -', pageWidth / 2, kepsekY + 4.5, { align: 'center' });
+  const formattedKepsekNip = formatNip(kepsekNip);
+  if (formattedKepsekNip) doc.text(formattedKepsekNip, pageWidth / 2, kepsekY + 4.5, { align: 'center' });
 };
 
 /**
