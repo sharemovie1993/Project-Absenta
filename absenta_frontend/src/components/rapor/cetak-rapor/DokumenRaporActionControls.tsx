@@ -3,7 +3,9 @@ import {
   BookOpen,
   CalendarRange,
   ChevronDown,
+  ChevronLeft,
   FileSpreadsheet,
+  History,
 } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import type { LegerPeriodOption } from '@/types/cetakRapor.types';
@@ -17,9 +19,16 @@ export interface DokumenRaporActionControlsProps {
   onExportLeger: (target?: LegerPeriodOption) => void;
 }
 
+type LegerActionKey = 'pdf' | 'excel';
+
+const formatPeriodLabel = (opt: LegerPeriodOption): string =>
+  `${opt.semesterNumber ? `Smt ${opt.semesterNumber} (${opt.semesterLabel})` : opt.semesterLabel} · ${opt.tahunPelajaranTahun}`;
+
 /**
  * Kontrol aksi kelas terpadu pada tab Dokumen Rapor:
- * - Dropdown "Cetak Leger" (Buku Leger PDF resmi & Ekspor Excel .xlsx) dengan pemilih Periode Lintas TP
+ * - Dropdown "Cetak Leger" mengikuti konteks yang sedang dipilih (TP & semester aktif di filter).
+ * - Hover pada item Cetak Buku Leger (PDF) / Ekspor Excel memunculkan submenu pilihan periode:
+ *   konteks sekarang atau TP lampau (riwayat angkatan & arsip rombel).
  */
 export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProps> = React.memo(({
   totalStudents,
@@ -30,35 +39,25 @@ export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProp
   onExportLeger,
 }) => {
   const [isLegerMenuOpen, setIsLegerMenuOpen] = useState(false);
-  const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>('');
+  const [hoveredAction, setHoveredAction] = useState<LegerActionKey | null>(null);
 
   const legerMenuRef = useRef<HTMLDivElement>(null);
+  const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const actionsDisabled = !hasLegerData || isLoading || totalStudents === 0;
 
-  useEffect(() => {
-    if (!legerPeriodOptions.length) {
-      setSelectedPeriodKey('');
-      return;
-    }
-    const stillValid = selectedPeriodKey && legerPeriodOptions.some((o) => o.key === selectedPeriodKey);
-    if (!stillValid) {
-      const currentOpt = legerPeriodOptions.find((o) => o.isCurrent) || legerPeriodOptions[0];
-      setSelectedPeriodKey(currentOpt.key);
-    }
-  }, [legerPeriodOptions, selectedPeriodKey]);
-
-  const selectedPeriod = useMemo(
-    () => legerPeriodOptions.find((o) => o.key === selectedPeriodKey) || legerPeriodOptions[0],
-    [legerPeriodOptions, selectedPeriodKey]
-  );
-
-  const cohortOptions = useMemo(
-    () => legerPeriodOptions.filter((o) => o.source === 'COHORT'),
+  const currentPeriod = useMemo(
+    () => legerPeriodOptions.find((o) => o.isCurrent) || undefined,
     [legerPeriodOptions]
   );
-  const archiveOptions = useMemo(
-    () => legerPeriodOptions.filter((o) => o.source === 'CLASS_ARCHIVE'),
+
+  // Periode lampau: urut dari yang terbaru ke terlama
+  const pastPeriods = useMemo(
+    () =>
+      legerPeriodOptions
+        .filter((o) => !o.isCurrent)
+        .slice()
+        .reverse(),
     [legerPeriodOptions]
   );
 
@@ -67,6 +66,7 @@ export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProp
       const target = event.target as Node;
       if (legerMenuRef.current && !legerMenuRef.current.contains(target)) {
         setIsLegerMenuOpen(false);
+        setHoveredAction(null);
       }
     };
 
@@ -78,6 +78,140 @@ export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProp
     };
   }, [isLegerMenuOpen]);
 
+  useEffect(
+    () => () => {
+      if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
+    },
+    []
+  );
+
+  const openFlyout = (key: LegerActionKey) => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+    setHoveredAction(key);
+  };
+
+  const scheduleCloseFlyout = (key: LegerActionKey) => {
+    if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setHoveredAction((prev) => (prev === key ? null : prev));
+    }, 120);
+  };
+
+  const runAction = (key: LegerActionKey, target?: LegerPeriodOption) => {
+    setIsLegerMenuOpen(false);
+    setHoveredAction(null);
+    if (key === 'pdf') onPrintLeger(target);
+    else onExportLeger(target);
+  };
+
+  const hasPast = pastPeriods.length > 0;
+
+  const renderActionItem = (key: LegerActionKey) => {
+    const isPdf = key === 'pdf';
+    const Icon = isPdf ? BookOpen : FileSpreadsheet;
+    const title = isPdf ? 'Cetak Buku Leger (PDF)' : 'Ekspor Excel Leger';
+    const subtitle = isPdf ? 'Format resmi PDF sekelas' : 'File spreadsheet (.xlsx)';
+    const hoverBg = isPdf
+      ? 'hover:bg-amber-50 dark:hover:bg-amber-950/40'
+      : 'hover:bg-emerald-50 dark:hover:bg-emerald-950/40';
+    const iconBg = isPdf
+      ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+      : 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300';
+    const titleHover = isPdf
+      ? 'group-hover:text-amber-700 dark:group-hover:text-amber-300'
+      : 'group-hover:text-emerald-700 dark:group-hover:text-emerald-300';
+    const isFlyoutOpen = hoveredAction === key && hasPast;
+
+    return (
+      <div
+        className="relative"
+        onMouseEnter={() => openFlyout(key)}
+        onMouseLeave={() => scheduleCloseFlyout(key)}
+        onFocus={() => openFlyout(key)}
+      >
+        <button
+          type="button"
+          onClick={() => runAction(key, currentPeriod)}
+          className={`w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 ${hoverBg} rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer group`}
+        >
+          <div
+            className={`w-7 h-7 rounded-lg ${iconBg} flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform`}
+          >
+            <Icon size={14} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className={`font-bold text-slate-800 dark:text-slate-100 ${titleHover}`}>{title}</div>
+            <div className="text-[10px] text-slate-400 truncate">
+              {currentPeriod ? `${currentPeriod.kelasNama} · ${formatPeriodLabel(currentPeriod)}` : subtitle}
+            </div>
+          </div>
+          {hasPast && <ChevronLeft size={14} className="text-slate-400 shrink-0" aria-hidden="true" />}
+        </button>
+
+        {isFlyoutOpen && (
+          <div
+            // pr-1.5 menjembatani celah agar hover tidak terputus saat kursor pindah ke submenu
+            className="absolute right-full top-0 pr-1.5 z-50"
+            onMouseEnter={() => openFlyout(key)}
+            onMouseLeave={() => scheduleCloseFlyout(key)}
+          >
+            <div className="w-72 max-h-80 overflow-y-auto rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 space-y-0.5 animate-in fade-in slide-in-from-right-1 duration-100">
+              {currentPeriod && (
+                <>
+                  <div className="px-2 pt-1 pb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <CalendarRange size={11} className="text-amber-600 dark:text-amber-400" />
+                    <span>Konteks Sekarang</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => runAction(key, currentPeriod)}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-800 dark:text-slate-100 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 cursor-pointer"
+                  >
+                    <div className="truncate">
+                      {formatPeriodLabel(currentPeriod)}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {currentPeriod.kelasNama} (Aktif)
+                    </div>
+                  </button>
+                </>
+              )}
+
+              <div className="px-2 pt-1.5 pb-0.5 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <History size={11} className="text-indigo-500" />
+                <span>Tahun Pelajaran Lampau</span>
+              </div>
+              {pastPeriods.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => runAction(key, opt)}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate">{formatPeriodLabel(opt)}</span>
+                    {opt.source === 'CLASS_ARCHIVE' && (
+                      <span className="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-bold text-slate-500">
+                        Arsip
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {opt.kelasNama}
+                    {opt.siswaDinilaiCount > 0 ? ` · ${opt.siswaDinilaiCount} siswa` : ' · belum ada nilai'}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="flex items-center gap-2 flex-wrap">
       {/* Dropdown Cetak Leger (PDF & Excel) */}
@@ -88,6 +222,7 @@ export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProp
           disabled={actionsDisabled}
           onClick={() => {
             setIsLegerMenuOpen((prev) => !prev);
+            setHoveredAction(null);
           }}
           className="border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/50 rounded-xl font-bold text-xs h-9 px-3 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           title="Cetak Buku Leger PDF resmi atau ekspor Excel leger nilai sekelas"
@@ -102,96 +237,14 @@ export const DokumenRaporActionControls: React.FC<DokumenRaporActionControlsProp
         </Button>
 
         {isLegerMenuOpen && (
-          <div className="absolute right-0 mt-2 w-76 origin-top-right rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1.5 space-y-1 animate-in fade-in zoom-in-95 duration-100">
-            {legerPeriodOptions.length > 1 && (
-              <div className="px-2 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70 space-y-1.5 mb-1">
-                <label
-                  htmlFor="leger-period-select"
-                  className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-                >
-                  <CalendarRange size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Periode Leger (Lintas TP)</span>
-                </label>
-                <select
-                  id="leger-period-select"
-                  value={selectedPeriod?.key || ''}
-                  onChange={(e) => setSelectedPeriodKey(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 cursor-pointer"
-                >
-                  {cohortOptions.length > 0 && (
-                    <optgroup label="Riwayat Rombel Ini (Lintas TP)">
-                      {cohortOptions.map((opt) => (
-                        <option key={opt.key} value={opt.key}>
-                          {opt.semesterNumber ? `Smt ${opt.semesterNumber} (${opt.semesterLabel})` : opt.semesterNama} · {opt.tahunPelajaranTahun} · {opt.kelasNama}
-                          {opt.isCurrent ? ' (Aktif)' : opt.siswaDinilaiCount > 0 ? ` (${opt.siswaDinilaiCount} siswa)` : ' (Kosong)'}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {archiveOptions.length > 0 && (
-                    <optgroup label="Arsip Kelas Ini (TP Sebelumnya)">
-                      {archiveOptions.map((opt) => (
-                        <option key={opt.key} value={opt.key}>
-                          {opt.semesterLabel} · {opt.tahunPelajaranTahun} · {opt.kelasNama} ({opt.siswaDinilaiCount} siswa)
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-                {selectedPeriod && !selectedPeriod.isCurrent && (
-                  <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50 rounded-md px-2 py-1 truncate">
-                    Arsip: {selectedPeriod.kelasNama} • TP {selectedPeriod.tahunPelajaranTahun} • {selectedPeriod.semesterLabel}
-                  </div>
-                )}
+          <div className="absolute right-0 mt-2 w-64 origin-top-right rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-50 p-1 space-y-0.5 animate-in fade-in zoom-in-95 duration-100">
+            {renderActionItem('pdf')}
+            {renderActionItem('excel')}
+            {hasPast && (
+              <div className="px-3 py-1.5 text-[10px] text-slate-400 border-t border-slate-100 dark:border-slate-800 mt-0.5">
+                Arahkan kursor ke menu untuk memilih tahun pelajaran lampau.
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsLegerMenuOpen(false);
-                onPrintLeger(selectedPeriod);
-              }}
-              className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer group"
-            >
-              <div className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <BookOpen size={14} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-amber-700 dark:group-hover:text-amber-300">
-                  Cetak Buku Leger (PDF)
-                </div>
-                <div className="text-[10px] text-slate-400 truncate">
-                  {selectedPeriod && !selectedPeriod.isCurrent
-                    ? `${selectedPeriod.kelasNama} · TP ${selectedPeriod.tahunPelajaranTahun} (${selectedPeriod.semesterLabel})`
-                    : 'Format resmi PDF sekelas'}
-                </div>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsLegerMenuOpen(false);
-                onExportLeger(selectedPeriod);
-              }}
-              className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg flex items-center gap-2.5 transition-colors cursor-pointer group"
-            >
-              <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <FileSpreadsheet size={14} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-emerald-700 dark:group-hover:text-emerald-300">
-                  Ekspor Excel Leger
-                </div>
-                <div className="text-[10px] text-slate-400 truncate">
-                  {selectedPeriod && !selectedPeriod.isCurrent
-                    ? `${selectedPeriod.kelasNama} · TP ${selectedPeriod.tahunPelajaranTahun} (.xlsx)`
-                    : 'File spreadsheet (.xlsx)'}
-                </div>
-              </div>
-            </button>
           </div>
         )}
       </div>
