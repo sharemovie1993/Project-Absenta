@@ -2001,6 +2001,7 @@ export class RaporStagingService {
       totalRaporSynced: number;
       autoProvisionedCount: number;
       unmappedSubjects: string[];
+      unmappedStudents: string[];
     }> = [];
     const errors: Array<{ id: string; error: string }> = [];
 
@@ -2023,6 +2024,7 @@ export class RaporStagingService {
               totalRaporSynced: res.totalRaporSynced,
               autoProvisionedCount: res.autoProvisionedCount,
               unmappedSubjects: res.unmappedSubjects || [],
+              unmappedStudents: res.unmappedStudents || [],
             });
           } catch (err: any) {
             appLogger.error({ err, stagingId: id, tenantId }, 'Gagal menyinkronkan salah satu sheet pada syncBatch');
@@ -2050,6 +2052,10 @@ export class RaporStagingService {
       .filter((r) => r.unmappedSubjects.length > 0)
       .map((r) => ({ id: r.id, namaKelas: r.namaKelas, unmappedSubjects: r.unmappedSubjects }));
     const totalUnmappedSubjects = unmappedBySheet.reduce((sum, s) => sum + s.unmappedSubjects.length, 0);
+    const unmappedStudentsBySheet = results
+      .filter((r) => r.unmappedStudents.length > 0)
+      .map((r) => ({ id: r.id, namaKelas: r.namaKelas, unmappedStudents: r.unmappedStudents }));
+    const totalUnmappedStudents = unmappedStudentsBySheet.reduce((sum, s) => sum + s.unmappedStudents.length, 0);
 
     return {
       success: errors.length === 0,
@@ -2060,6 +2066,8 @@ export class RaporStagingService {
       autoProvisionedCount,
       totalUnmappedSubjects,
       unmappedBySheet,
+      totalUnmappedStudents,
+      unmappedStudentsBySheet,
       results,
       errors,
       durationMs: Date.now() - startTime,

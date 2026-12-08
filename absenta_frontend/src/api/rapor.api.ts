@@ -734,6 +734,12 @@ export interface RaporBulkSyncResponseData {
     namaKelas: string;
     unmappedSubjects: string[];
   }>;
+  totalUnmappedStudents?: number;
+  unmappedStudentsBySheet?: Array<{
+    id: string;
+    namaKelas: string;
+    unmappedStudents: string[];
+  }>;
   durationMs?: number;
 }
 

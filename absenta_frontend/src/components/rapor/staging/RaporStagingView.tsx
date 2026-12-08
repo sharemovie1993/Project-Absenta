@@ -379,10 +379,12 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       const totalRaporSynced = data.totalRaporSynced ?? 0;
       const totalUnmappedSubjects = data.totalUnmappedSubjects ?? 0;
       const unmappedBySheet = data.unmappedBySheet || [];
+      const totalUnmappedStudents = data.totalUnmappedStudents ?? 0;
+      const unmappedStudentsBySheet = data.unmappedStudentsBySheet || [];
       const secs = typeof data.durationMs === 'number' ? ` (${(data.durationMs / 1000).toFixed(1)}d)` : '';
 
       let msg = `Bulk Sync selesai! ${syncedCount} rombel (${totalNilaiSynced} nilai & ${totalRaporSynced} rapor) tersinkron${secs}.`;
-      if (failedCount > 0 || totalUnmappedSubjects > 0) {
+      if (failedCount > 0 || totalUnmappedSubjects > 0 || totalUnmappedStudents > 0) {
         if (failedCount > 0) {
           msg += ` ${failedCount} rombel gagal — periksa pre-sync slot rombel tersebut.`;
         }
@@ -394,6 +396,13 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
           msg += ` ${totalUnmappedSubjects} mapel belum terpetakan dilewati (${sample}${
             unmappedBySheet.length > 2 ? ', ...' : ''
           }).`;
+        }
+        if (totalUnmappedStudents > 0) {
+          const sampleStudents = unmappedStudentsBySheet
+            .slice(0, 2)
+            .map((s) => `${s.namaKelas}: ${s.unmappedStudents.length} siswa`)
+            .join('; ');
+          msg += ` ${totalUnmappedStudents} siswa belum ada di master dan dilewati (${sampleStudents}). Aktifkan auto-provision siswa baru agar ikut tersinkron.`;
         }
         toast(msg, { icon: '⚠️', duration: 9000 });
       } else {
