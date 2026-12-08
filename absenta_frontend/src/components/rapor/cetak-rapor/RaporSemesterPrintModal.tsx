@@ -663,7 +663,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               {showKokurikuler && (
                 <div className="mb-[4mm]">
                   <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
-                    II. KOKURIKULER
+                    {isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER'}
                   </div>
                   <div className="border border-black p-2.5 text-[8.5pt] leading-normal text-justify">
                     {catatanKokurikuler}
@@ -674,7 +674,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               {/* Section: EKSTRAKURIKULER */}
               <div className="mb-[4mm]">
                 <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
-                  {showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER
+                  {isLegacyEra ? 'EKSTRA KURIKULER' : `${showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER`}
                 </div>
                 <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
                   <colgroup>
@@ -712,7 +712,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               {/* Section: KETIDAKHADIRAN & CATATAN WALI KELAS */}
               <div className="mb-[4mm]">
                 <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
-                  {showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN
+                  {isLegacyEra ? 'KETIDAKHADIRAN' : `${showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN`}
                 </div>
                 <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
                   <colgroup>
@@ -750,7 +750,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               {isGenap && (
                 <div className="mb-[5mm] text-[8.5pt] text-black">
                   <div className="font-bold text-[10pt] mb-[1.5mm]">
-                    {showKokurikuler ? 'V' : 'IV'}. KENAIKAN KELAS
+                    {isLegacyEra ? 'KENAIKAN KELAS' : `${showKokurikuler ? 'V' : 'IV'}. KENAIKAN KELAS`}
                   </div>
                   <div className="font-bold mb-[1mm]">Keputusan :</div>
                   <div className="mb-[1.5mm]">

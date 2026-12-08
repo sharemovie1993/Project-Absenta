@@ -494,7 +494,7 @@ export const renderStudentRaporPages = (
   if (showKokurikuler) {
     doc.setFont(font, 'bold');
     doc.setFontSize(10);
-    doc.text('II. KOKURIKULER', 15, y);
+    doc.text(isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER', 15, y);
     y += 4;
 
     const kokurikulerText = data?.catatan_kokurikuler ||
@@ -517,7 +517,7 @@ export const renderStudentRaporPages = (
   const ekskulNumeral = sectionIdx === 3 ? 'III' : 'II';
   doc.setFont(font, 'bold');
   doc.setFontSize(10);
-  doc.text(`${ekskulNumeral}. EKSTRA KURIKULER`, 15, y);
+  doc.text(isLegacyEra ? 'EKSTRA KURIKULER' : `${ekskulNumeral}. EKSTRA KURIKULER`, 15, y);
   y += 4;
 
   const ekskulList: any[] = data?.ekskul || [];
@@ -554,7 +554,7 @@ export const renderStudentRaporPages = (
   const presensiNumeral = romanNumerals[sectionIdx - 1] || 'IV';
   doc.setFont(font, 'bold');
   doc.setFontSize(10);
-  doc.text(`${presensiNumeral}. KETIDAKHADIRAN`, 15, y);
+  doc.text(isLegacyEra ? 'KETIDAKHADIRAN' : `${presensiNumeral}. KETIDAKHADIRAN`, 15, y);
   y += 4;
 
   const absensi = data?.absensi || {};
@@ -603,7 +603,7 @@ export const renderStudentRaporPages = (
     const kenaikanNumeral = romanNumerals[sectionIdx - 1] || 'V';
     doc.setFont(font, 'bold');
     doc.setFontSize(10);
-    doc.text(`${kenaikanNumeral}. KENAIKAN KELAS`, 15, y);
+    doc.text(isLegacyEra ? 'KENAIKAN KELAS' : `${kenaikanNumeral}. KENAIKAN KELAS`, 15, y);
     y += 5;
 
     doc.setFont(font, 'bold');
