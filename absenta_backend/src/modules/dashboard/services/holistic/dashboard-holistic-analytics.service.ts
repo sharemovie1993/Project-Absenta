@@ -52,7 +52,7 @@ export class DashboardHolisticAnalyticsService {
 
     const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:student:v3:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:student:v4:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
     return cacheService.getOrSet(
       cacheKey,
@@ -73,11 +73,12 @@ export class DashboardHolisticAnalyticsService {
           endDate: window.prevEndDate,
         };
 
-        const [currentSummary, prevSummary, studentRows, breakdowns] = await Promise.all([
+        const [currentSummary, prevSummary, studentRows, breakdowns, pillars] = await Promise.all([
           HolisticAnalyticsRepository.fetchStudentPeriodSummary(baseFilter),
           HolisticAnalyticsRepository.fetchStudentPeriodSummary(prevFilter),
           HolisticAnalyticsRepository.fetchStudentAggregates(baseFilter),
           HolisticAnalyticsRepository.fetchStudentBreakdowns(baseFilter, window.bucketGranularity),
+          HolisticAnalyticsRepository.fetchHolisticThreePillars(baseFilter),
         ]);
 
         const kbmRate = computeAttendanceRate(currentSummary.kbm);
@@ -193,6 +194,7 @@ export class DashboardHolisticAnalyticsService {
             attention_360_count: holistic360.attention_360_students,
           },
           holistic_360: holistic360,
+          pillars,
           non_kbm_breakdown: nonKbmBreakdown,
           punctuality,
           absence_mix: absenceMix,

@@ -80,6 +80,75 @@ export interface DayRiskRaw {
   non_hadir_count: number;
 }
 
+export interface HolisticAcademicPillar {
+  period_label: string | null;
+  is_fallback_period: boolean;
+  avg_score: number | null;
+  pass_rate_pct: number | null;
+  default_kkm: number;
+  students_graded: number;
+  students_fully_passed: number;
+  students_with_red: number;
+  distribution: {
+    unggul: number;
+    baik: number;
+    tuntas: number;
+    belum_tuntas: number;
+    total_entries: number;
+  };
+  lowest_subjects: Array<{
+    mapel_id: string;
+    mapel_nama: string;
+    avg_score: number;
+    red_count: number;
+    pass_pct: number;
+  }>;
+  highest_subjects: Array<{
+    mapel_id: string;
+    mapel_nama: string;
+    avg_score: number;
+  }>;
+}
+
+export interface HolisticCharacterPillar {
+  pelanggaran_cases: number;
+  pelanggaran_students: number;
+  pelanggaran_total_poin: number;
+  top_pelanggaran_types: Array<{ jenis: string; count: number }>;
+  bk_total_sessions: number;
+  bk_active_cases: number;
+  bk_resolved_cases: number;
+  bk_resolution_pct: number | null;
+  prestasi_count: number;
+  prestasi_students: number;
+  recent_prestasi: Array<{ nama_prestasi: string; nama_siswa: string; kelas_nama: string }>;
+}
+
+export interface HolisticVocationalPillar {
+  is_vocational_school: boolean;
+  jenjang: string;
+  pkl_total: number;
+  pkl_aktif: number;
+  pkl_selesai: number;
+  pkl_mitra_count: number;
+  ukk_certified_students: number;
+  ukk_avg_score: number | null;
+  ukk_kompeten_pct: number | null;
+  alumni_total: number;
+  tracer_filled: number;
+  bekerja_count: number;
+  kuliah_count: number;
+  wirausaha_count: number;
+  mencari_count: number;
+  absorption_pct: number | null;
+}
+
+export interface HolisticThreePillarsRaw {
+  academic: HolisticAcademicPillar;
+  character: HolisticCharacterPillar;
+  vocational: HolisticVocationalPillar;
+}
+
 /**
  * SQL Pushdown Exclusion untuk Periode Operasional KBM (PKL / NON_KBM) & Hari Libur KalenderAkademik.
  * Memastikan kelas yang sedang PKL (misal Kelas XII), periode NON_KBM, atau hari libur resmi
@@ -410,16 +479,22 @@ export class HolisticAnalyticsRepository {
       activeTpId
         ? prisma.$queryRaw<any[]>(Prisma.sql`
             SELECT
-              siswa_id,
-              COUNT(DISTINCT mapel_id)::int AS mapel_merah_count
-            FROM "NilaiSiswa"
-            WHERE tenant_id = ${tenantId}
-              AND siswa_id IN (${Prisma.join(siswaIds)})
-              AND tahun_pelajaran_id = ${activeTpId}
-              ${activeSemId ? Prisma.sql`AND semester_id = ${activeSemId}` : Prisma.empty}
-              AND COALESCE(nilai_rapor_final, nilai) > 0
-              AND COALESCE(nilai_rapor_final, nilai) < 75
-            GROUP BY siswa_id
+              n.siswa_id,
+              COUNT(DISTINCT n.mapel_id)::int AS mapel_merah_count
+            FROM "NilaiSiswa" n
+            LEFT JOIN "Siswa" st ON st.id = n.siswa_id
+            LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+            LEFT JOIN "Kkmp" kk
+              ON kk.tenant_id = n.tenant_id
+             AND kk.mapel_id = n.mapel_id
+             AND kk.tingkat = COALESCE(k.tingkat, 10)
+            WHERE n.tenant_id = ${tenantId}
+              AND n.siswa_id IN (${Prisma.join(siswaIds)})
+              AND n.tahun_pelajaran_id = ${activeTpId}
+              ${activeSemId ? Prisma.sql`AND n.semester_id = ${activeSemId}` : Prisma.empty}
+              AND COALESCE(n.nilai_rapor_final, n.nilai) > 0
+              AND COALESCE(n.nilai_rapor_final, n.nilai) < COALESCE(kk.kkm_nilai, 75)
+            GROUP BY n.siswa_id
           `).catch(() => [])
         : Promise.resolve([]),
     ]);
@@ -885,6 +960,459 @@ export class HolisticAnalyticsRepository {
         non_hadir_count: Number(r.non_hadir_count || 0),
       })),
       totals,
+    };
+  }
+
+  /**
+   * 5. Pengambilan 3 Pilar Holistik Sekolah (Capaian Akademik Rapor + Karakter/BK/Prestasi + Vokasi SMK)
+   * Menghormati scope kelas/jurusan/tingkat & otomatis fallback ke periode rapor terakhir yang terisi bila semester aktif masih kosong.
+   */
+  static async fetchHolisticThreePillars(f: HolisticFilterParams): Promise<HolisticThreePillarsRaw> {
+    const { tenantId, startDate, endDate, kelasId, jurusanId, tingkat, allowedKelasIds } = f;
+
+    // Bangun klausa scope siswa/kelas yang bisa dipakai lintas tabel (alias st = Siswa, k = Kelas)
+    const buildStudentScopeSql = (kelasExpr: Prisma.Sql) => {
+      const parts: Prisma.Sql[] = [];
+      if (kelasId) {
+        parts.push(Prisma.sql`${kelasExpr} = ${kelasId}`);
+      } else if (allowedKelasIds && allowedKelasIds.length > 0) {
+        parts.push(Prisma.sql`${kelasExpr} IN (${Prisma.join(allowedKelasIds)})`);
+      }
+      if (typeof tingkat === 'number' && !Number.isNaN(tingkat)) {
+        parts.push(Prisma.sql`k.tingkat = ${tingkat}`);
+      }
+      if (jurusanId) {
+        parts.push(Prisma.sql`COALESCE(k.jurusan_id, st.jurusan_id) = ${jurusanId}`);
+      }
+      return parts.length > 0 ? Prisma.sql`AND ${Prisma.join(parts, ' AND ')}` : Prisma.empty;
+    };
+
+    const [sekolahInfo, activeTp] = await Promise.all([
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { jenjang: true },
+      }),
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: {
+          id: true,
+          tahun: true,
+          Semester: {
+            where: { is_active: true },
+            select: { id: true, nama_semester: true },
+            take: 1,
+          },
+        },
+      }),
+    ]);
+
+    const jenjang = (sekolahInfo?.jenjang || 'SMK').toUpperCase();
+    const isVocational = jenjang === 'SMK' || jenjang === 'MAK';
+
+    let targetTpId = activeTp?.id || null;
+    let targetSemId = activeTp?.Semester?.[0]?.id || null;
+    let periodLabel =
+      activeTp?.tahun
+        ? `${activeTp.tahun}${activeTp.Semester?.[0]?.nama_semester ? ` · ${activeTp.Semester[0].nama_semester}` : ''}`
+        : null;
+    let isFallbackPeriod = false;
+
+    if (targetTpId) {
+      const activeNilaiCount = await prisma.nilaiSiswa.count({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: targetTpId,
+          ...(targetSemId ? { semester_id: targetSemId } : {}),
+        },
+      });
+      if (activeNilaiCount === 0) {
+        const latestRow = await prisma.$queryRaw<
+          Array<{ tp_id: string; sem_id: string; tp_nama: string; sem_nama: string }>
+        >(Prisma.sql`
+          SELECT
+            n.tahun_pelajaran_id AS tp_id,
+            n.semester_id AS sem_id,
+            tp.tahun AS tp_nama,
+            sem.nama_semester AS sem_nama
+          FROM "NilaiSiswa" n
+          INNER JOIN "TahunPelajaran" tp ON tp.id = n.tahun_pelajaran_id
+          INNER JOIN "Semester" sem ON sem.id = n.semester_id
+          WHERE n.tenant_id = ${tenantId}
+            AND COALESCE(n.nilai_rapor_final, n.nilai) > 0
+          GROUP BY n.tahun_pelajaran_id, n.semester_id, tp.tahun, sem.nama_semester
+          ORDER BY tp.tahun DESC, sem.nama_semester DESC
+          LIMIT 1
+        `).catch(() => []);
+        if (latestRow[0]) {
+          targetTpId = latestRow[0].tp_id;
+          targetSemId = latestRow[0].sem_id;
+          periodLabel = `${latestRow[0].tp_nama} · ${latestRow[0].sem_nama}`;
+          isFallbackPeriod = true;
+        }
+      }
+    }
+
+    const nilaiScopeSql = buildStudentScopeSql(Prisma.sql`COALESCE(sa.kelas_id, st.kelas_id)`);
+    const stKelasScopeSql = buildStudentScopeSql(Prisma.sql`st.kelas_id`);
+    const pelanggaranScopeSql = buildStudentScopeSql(Prisma.sql`COALESCE(pl.kelas_id, st.kelas_id)`);
+    const prestasiScopeSql = buildStudentScopeSql(Prisma.sql`COALESCE(pr.kelas_id, st.kelas_id)`);
+
+    const round1Local = (v: number) => Math.round(v * 10) / 10;
+
+    const [
+      nilaiSummaryRows,
+      nilaiStudentRows,
+      nilaiBySubjectRows,
+      pelanggaranAggRows,
+      topPelanggaranRows,
+      bkAggRows,
+      prestasiAggRows,
+      recentPrestasiRows,
+      pklAggRows,
+      ukkAggRows,
+      alumniCountRows,
+      tracerAggRows,
+    ] = await Promise.all([
+      // 1a. Ringkasan nilai & distribusi KKTP
+      targetTpId
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              ROUND(AVG(COALESCE(n.nilai_rapor_final, n.nilai))::numeric, 1)::float AS avg_score,
+              ROUND(AVG(COALESCE(kk.kkm_nilai, 75))::numeric, 0)::int AS avg_kkm,
+              COUNT(*)::int AS total_entries,
+              COUNT(*) FILTER (WHERE COALESCE(n.nilai_rapor_final, n.nilai) >= 90)::int AS unggul,
+              COUNT(*) FILTER (
+                WHERE COALESCE(n.nilai_rapor_final, n.nilai) >= 80
+                  AND COALESCE(n.nilai_rapor_final, n.nilai) < 90
+              )::int AS baik,
+              COUNT(*) FILTER (
+                WHERE COALESCE(n.nilai_rapor_final, n.nilai) >= COALESCE(kk.kkm_nilai, 75)
+                  AND COALESCE(n.nilai_rapor_final, n.nilai) < 80
+              )::int AS tuntas,
+              COUNT(*) FILTER (
+                WHERE COALESCE(n.nilai_rapor_final, n.nilai) < COALESCE(kk.kkm_nilai, 75)
+              )::int AS belum_tuntas
+            FROM "NilaiSiswa" n
+            INNER JOIN "Siswa" st ON st.id = n.siswa_id
+            LEFT JOIN "SiswaAkademik" sa ON sa.id = n.siswa_akademik_id
+            LEFT JOIN "Kelas" k ON k.id = COALESCE(sa.kelas_id, st.kelas_id)
+            LEFT JOIN "Kkmp" kk
+              ON kk.tenant_id = n.tenant_id
+             AND kk.mapel_id = n.mapel_id
+             AND kk.tingkat = COALESCE(k.tingkat, 10)
+            WHERE n.tenant_id = ${tenantId}
+              AND n.tahun_pelajaran_id = ${targetTpId}
+              ${targetSemId ? Prisma.sql`AND n.semester_id = ${targetSemId}` : Prisma.empty}
+              AND COALESCE(n.nilai_rapor_final, n.nilai) > 0
+              ${nilaiScopeSql}
+          `).catch(() => [])
+        : Promise.resolve([]),
+
+      // 1b. Hitung siswa tuntas penuh vs siswa punya merah
+      targetTpId
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              COUNT(*)::int AS students_graded,
+              COUNT(*) FILTER (WHERE red_cnt = 0)::int AS students_fully_passed,
+              COUNT(*) FILTER (WHERE red_cnt > 0)::int AS students_with_red
+            FROM (
+              SELECT
+                n.siswa_id,
+                COUNT(*) FILTER (
+                  WHERE COALESCE(n.nilai_rapor_final, n.nilai) < COALESCE(kk.kkm_nilai, 75)
+                )::int AS red_cnt
+              FROM "NilaiSiswa" n
+              INNER JOIN "Siswa" st ON st.id = n.siswa_id
+              LEFT JOIN "SiswaAkademik" sa ON sa.id = n.siswa_akademik_id
+              LEFT JOIN "Kelas" k ON k.id = COALESCE(sa.kelas_id, st.kelas_id)
+              LEFT JOIN "Kkmp" kk
+                ON kk.tenant_id = n.tenant_id
+               AND kk.mapel_id = n.mapel_id
+               AND kk.tingkat = COALESCE(k.tingkat, 10)
+              WHERE n.tenant_id = ${tenantId}
+                AND n.tahun_pelajaran_id = ${targetTpId}
+                ${targetSemId ? Prisma.sql`AND n.semester_id = ${targetSemId}` : Prisma.empty}
+                AND COALESCE(n.nilai_rapor_final, n.nilai) > 0
+                ${nilaiScopeSql}
+              GROUP BY n.siswa_id
+            ) sub
+          `).catch(() => [])
+        : Promise.resolve([]),
+
+      // 1c. Performa per mata pelajaran
+      targetTpId
+        ? prisma.$queryRaw<any[]>(Prisma.sql`
+            SELECT
+              m.id AS mapel_id,
+              m.nama_mapel AS mapel_nama,
+              ROUND(AVG(COALESCE(n.nilai_rapor_final, n.nilai))::numeric, 1)::float AS avg_score,
+              COUNT(*) FILTER (
+                WHERE COALESCE(n.nilai_rapor_final, n.nilai) < COALESCE(kk.kkm_nilai, 75)
+              )::int AS red_count,
+              COUNT(*)::int AS total_count
+            FROM "NilaiSiswa" n
+            INNER JOIN "Mapel" m ON m.id = n.mapel_id
+            INNER JOIN "Siswa" st ON st.id = n.siswa_id
+            LEFT JOIN "SiswaAkademik" sa ON sa.id = n.siswa_akademik_id
+            LEFT JOIN "Kelas" k ON k.id = COALESCE(sa.kelas_id, st.kelas_id)
+            LEFT JOIN "Kkmp" kk
+              ON kk.tenant_id = n.tenant_id
+             AND kk.mapel_id = n.mapel_id
+             AND kk.tingkat = COALESCE(k.tingkat, 10)
+            WHERE n.tenant_id = ${tenantId}
+              AND n.tahun_pelajaran_id = ${targetTpId}
+              ${targetSemId ? Prisma.sql`AND n.semester_id = ${targetSemId}` : Prisma.empty}
+              AND COALESCE(n.nilai_rapor_final, n.nilai) > 0
+              ${nilaiScopeSql}
+            GROUP BY m.id, m.nama_mapel
+            HAVING COUNT(*) >= 3
+          `).catch(() => [])
+        : Promise.resolve([]),
+
+      // 2a. Ringkasan Pelanggaran
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS total_cases,
+          COUNT(DISTINCT pl.siswa_id)::int AS total_students,
+          COALESCE(SUM(pl.poin), 0)::int AS total_poin
+        FROM "PelanggaranSiswa" pl
+        INNER JOIN "Siswa" st ON st.id = pl.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(pl.kelas_id, st.kelas_id)
+        WHERE pl.tenant_id = ${tenantId}
+          AND pl.tanggal >= ${startDate}::date
+          AND pl.tanggal <= ${endDate}::date
+          ${pelanggaranScopeSql}
+      `).catch(() => []),
+
+      // 2b. Top 3 Jenis Pelanggaran
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          pl.jenis_pelanggaran AS jenis,
+          COUNT(*)::int AS cnt
+        FROM "PelanggaranSiswa" pl
+        INNER JOIN "Siswa" st ON st.id = pl.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(pl.kelas_id, st.kelas_id)
+        WHERE pl.tenant_id = ${tenantId}
+          AND pl.tanggal >= ${startDate}::date
+          AND pl.tanggal <= ${endDate}::date
+          ${pelanggaranScopeSql}
+        GROUP BY pl.jenis_pelanggaran
+        ORDER BY cnt DESC
+        LIMIT 3
+      `).catch(() => []),
+
+      // 2c. Layanan Konseling BK
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS total_sessions,
+          COUNT(*) FILTER (WHERE ks.status = 'PROSES')::int AS active_cases,
+          COUNT(*) FILTER (WHERE ks.status = 'SELESAI')::int AS resolved_cases
+        FROM "KonselingSiswa" ks
+        INNER JOIN "Siswa" st ON st.id = ks.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+        WHERE ks.tenant_id = ${tenantId}
+          AND ks.deleted_at IS NULL
+          AND ks.tanggal >= ${startDate}::date
+          AND ks.tanggal <= ${endDate}::date
+          ${stKelasScopeSql}
+      `).catch(() => []),
+
+      // 2d. Prestasi Siswa
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS total_prestasi,
+          COUNT(DISTINCT pr.siswa_id)::int AS total_students
+        FROM "PrestasiSiswa" pr
+        INNER JOIN "Siswa" st ON st.id = pr.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(pr.kelas_id, st.kelas_id)
+        WHERE pr.tenant_id = ${tenantId}
+          AND pr.tanggal >= ${startDate}::date
+          AND pr.tanggal <= ${endDate}::date
+          ${prestasiScopeSql}
+      `).catch(() => []),
+
+      // 2e. 3 Prestasi Terbaru
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          pr.nama_prestasi,
+          st.nama_siswa,
+          COALESCE(k.nama_kelas, '-') AS kelas_nama
+        FROM "PrestasiSiswa" pr
+        INNER JOIN "Siswa" st ON st.id = pr.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(pr.kelas_id, st.kelas_id)
+        WHERE pr.tenant_id = ${tenantId}
+          AND pr.tanggal >= ${startDate}::date
+          AND pr.tanggal <= ${endDate}::date
+          ${prestasiScopeSql}
+        ORDER BY pr.tanggal DESC, pr.created_at DESC
+        LIMIT 3
+      `).catch(() => []),
+
+      // 3a. PKL
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS pkl_total,
+          COUNT(*) FILTER (WHERE pkl.status = 'AKTIF')::int AS pkl_aktif,
+          COUNT(*) FILTER (WHERE pkl.status = 'SELESAI')::int AS pkl_selesai,
+          COUNT(DISTINCT pkl.mitra_id)::int AS mitra_count
+        FROM "SiswaPkl" pkl
+        INNER JOIN "Siswa" st ON st.id = pkl.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+        WHERE pkl.tenant_id = ${tenantId}
+          AND pkl.status <> 'BATAL'
+          ${stKelasScopeSql}
+      `).catch(() => []),
+
+      // 3b. Sertifikasi UKK
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(DISTINCT ukk.siswa_id)::int AS certified_students,
+          ROUND(AVG(ukk.nilai_praktik)::numeric, 1)::float AS avg_score,
+          COUNT(*) FILTER (WHERE ukk.predikat NOT ILIKE '%BELUM%')::int AS kompeten_cnt,
+          COUNT(*)::int AS total_cnt
+        FROM "SertifikatUkk" ukk
+        INNER JOIN "Siswa" st ON st.id = ukk.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+        WHERE ukk.tenant_id = ${tenantId}
+          ${stKelasScopeSql}
+      `).catch(() => []),
+
+      // 3c. Total Alumni Terdaftar
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT COUNT(*)::int AS alumni_total
+        FROM "Siswa" st
+        LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+        WHERE st.tenant_id = ${tenantId}
+          AND st.status = 'LULUS'
+          ${jurusanId ? Prisma.sql`AND COALESCE(st.jurusan_id, k.jurusan_id) = ${jurusanId}` : Prisma.empty}
+      `).catch(() => []),
+
+      // 3d. Tracer Study Alumni
+      prisma.$queryRaw<any[]>(Prisma.sql`
+        SELECT
+          COUNT(*)::int AS tracer_filled,
+          COUNT(*) FILTER (WHERE ts.status_alumni ILIKE '%BEKERJA%' OR ts.status_alumni ILIKE '%KERJA%')::int AS bekerja,
+          COUNT(*) FILTER (WHERE ts.status_alumni ILIKE '%KULIAH%' OR ts.status_alumni ILIKE '%STUDI%')::int AS kuliah,
+          COUNT(*) FILTER (WHERE ts.status_alumni ILIKE '%WIRAUSAHA%' OR ts.status_alumni ILIKE '%USAHA%')::int AS wirausaha,
+          COUNT(*) FILTER (
+            WHERE ts.status_alumni NOT ILIKE '%BEKERJA%'
+              AND ts.status_alumni NOT ILIKE '%KERJA%'
+              AND ts.status_alumni NOT ILIKE '%KULIAH%'
+              AND ts.status_alumni NOT ILIKE '%STUDI%'
+              AND ts.status_alumni NOT ILIKE '%WIRAUSAHA%'
+              AND ts.status_alumni NOT ILIKE '%USAHA%'
+          )::int AS mencari
+        FROM "HubinTracerStudy" ts
+        INNER JOIN "Siswa" st ON st.id = ts.siswa_id
+        LEFT JOIN "Kelas" k ON k.id = st.kelas_id
+        WHERE ts.tenant_id = ${tenantId}
+          AND ts.deleted_at IS NULL
+          ${jurusanId ? Prisma.sql`AND COALESCE(st.jurusan_id, k.jurusan_id) = ${jurusanId}` : Prisma.empty}
+      `).catch(() => []),
+    ]);
+
+    const ns = nilaiSummaryRows[0] || {};
+    const nst = nilaiStudentRows[0] || {};
+    const totalNilaiEntries = Number(ns.total_entries || 0);
+    const belumTuntas = Number(ns.belum_tuntas || 0);
+    const passedEntries = Math.max(0, totalNilaiEntries - belumTuntas);
+
+    const subjectStats = nilaiBySubjectRows.map((r) => {
+      const tot = Number(r.total_count || 0);
+      const red = Number(r.red_count || 0);
+      return {
+        mapel_id: String(r.mapel_id),
+        mapel_nama: String(r.mapel_nama || '-'),
+        avg_score: Number(r.avg_score || 0),
+        red_count: red,
+        pass_pct: tot > 0 ? round1Local(((tot - red) / tot) * 100) : 100,
+      };
+    });
+
+    const lowestSubjects = [...subjectStats]
+      .sort((a, b) => a.avg_score - b.avg_score || b.red_count - a.red_count)
+      .slice(0, 4);
+    const highestSubjects = [...subjectStats]
+      .sort((a, b) => b.avg_score - a.avg_score)
+      .slice(0, 3)
+      .map(({ mapel_id, mapel_nama, avg_score }) => ({ mapel_id, mapel_nama, avg_score }));
+
+    const plAgg = pelanggaranAggRows[0] || {};
+    const bkAgg = bkAggRows[0] || {};
+    const prAgg = prestasiAggRows[0] || {};
+    const bkTotal = Number(bkAgg.total_sessions || 0);
+    const bkResolved = Number(bkAgg.resolved_cases || 0);
+
+    const pklAgg = pklAggRows[0] || {};
+    const ukkAgg = ukkAggRows[0] || {};
+    const ukkTotal = Number(ukkAgg.total_cnt || 0);
+    const trAgg = tracerAggRows[0] || {};
+    const tracerFilled = Number(trAgg.tracer_filled || 0);
+    const bekerjaCount = Number(trAgg.bekerja || 0);
+    const kuliahCount = Number(trAgg.kuliah || 0);
+    const wirausahaCount = Number(trAgg.wirausaha || 0);
+    const mencariCount = Number(trAgg.mencari || 0);
+    const absorbed = bekerjaCount + kuliahCount + wirausahaCount;
+
+    return {
+      academic: {
+        period_label: totalNilaiEntries > 0 ? periodLabel : null,
+        is_fallback_period: isFallbackPeriod,
+        avg_score: totalNilaiEntries > 0 ? Number(ns.avg_score || 0) : null,
+        pass_rate_pct: totalNilaiEntries > 0 ? round1Local((passedEntries / totalNilaiEntries) * 100) : null,
+        default_kkm: Number(ns.avg_kkm || 75),
+        students_graded: Number(nst.students_graded || 0),
+        students_fully_passed: Number(nst.students_fully_passed || 0),
+        students_with_red: Number(nst.students_with_red || 0),
+        distribution: {
+          unggul: Number(ns.unggul || 0),
+          baik: Number(ns.baik || 0),
+          tuntas: Number(ns.tuntas || 0),
+          belum_tuntas: belumTuntas,
+          total_entries: totalNilaiEntries,
+        },
+        lowest_subjects: lowestSubjects,
+        highest_subjects: highestSubjects,
+      },
+      character: {
+        pelanggaran_cases: Number(plAgg.total_cases || 0),
+        pelanggaran_students: Number(plAgg.total_students || 0),
+        pelanggaran_total_poin: Number(plAgg.total_poin || 0),
+        top_pelanggaran_types: topPelanggaranRows.map((r) => ({
+          jenis: String(r.jenis || 'Lainnya'),
+          count: Number(r.cnt || 0),
+        })),
+        bk_total_sessions: bkTotal,
+        bk_active_cases: Number(bkAgg.active_cases || 0),
+        bk_resolved_cases: bkResolved,
+        bk_resolution_pct: bkTotal > 0 ? round1Local((bkResolved / bkTotal) * 100) : null,
+        prestasi_count: Number(prAgg.total_prestasi || 0),
+        prestasi_students: Number(prAgg.total_students || 0),
+        recent_prestasi: recentPrestasiRows.map((r) => ({
+          nama_prestasi: String(r.nama_prestasi || '-'),
+          nama_siswa: String(r.nama_siswa || '-'),
+          kelas_nama: String(r.kelas_nama || '-'),
+        })),
+      },
+      vocational: {
+        is_vocational_school: isVocational,
+        jenjang,
+        pkl_total: Number(pklAgg.pkl_total || 0),
+        pkl_aktif: Number(pklAgg.pkl_aktif || 0),
+        pkl_selesai: Number(pklAgg.pkl_selesai || 0),
+        pkl_mitra_count: Number(pklAgg.mitra_count || 0),
+        ukk_certified_students: Number(ukkAgg.certified_students || 0),
+        ukk_avg_score: ukkTotal > 0 ? Number(ukkAgg.avg_score || 0) : null,
+        ukk_kompeten_pct:
+          ukkTotal > 0 ? round1Local((Number(ukkAgg.kompeten_cnt || 0) / ukkTotal) * 100) : null,
+        alumni_total: Number(alumniCountRows[0]?.alumni_total || 0),
+        tracer_filled: tracerFilled,
+        bekerja_count: bekerjaCount,
+        kuliah_count: kuliahCount,
+        wirausaha_count: wirausahaCount,
+        mencari_count: mencariCount,
+        absorption_pct: tracerFilled > 0 ? round1Local((absorbed / tracerFilled) * 100) : null,
+      },
     };
   }
 }

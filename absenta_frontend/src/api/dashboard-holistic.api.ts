@@ -69,6 +69,75 @@ export interface Holistic360Summary {
   attention_360_students: number;
 }
 
+export interface HolisticAcademicPillar {
+  period_label: string | null;
+  is_fallback_period: boolean;
+  avg_score: number | null;
+  pass_rate_pct: number | null;
+  default_kkm: number;
+  students_graded: number;
+  students_fully_passed: number;
+  students_with_red: number;
+  distribution: {
+    unggul: number;
+    baik: number;
+    tuntas: number;
+    belum_tuntas: number;
+    total_entries: number;
+  };
+  lowest_subjects: Array<{
+    mapel_id: string;
+    mapel_nama: string;
+    avg_score: number;
+    red_count: number;
+    pass_pct: number;
+  }>;
+  highest_subjects: Array<{
+    mapel_id: string;
+    mapel_nama: string;
+    avg_score: number;
+  }>;
+}
+
+export interface HolisticCharacterPillar {
+  pelanggaran_cases: number;
+  pelanggaran_students: number;
+  pelanggaran_total_poin: number;
+  top_pelanggaran_types: Array<{ jenis: string; count: number }>;
+  bk_total_sessions: number;
+  bk_active_cases: number;
+  bk_resolved_cases: number;
+  bk_resolution_pct: number | null;
+  prestasi_count: number;
+  prestasi_students: number;
+  recent_prestasi: Array<{ nama_prestasi: string; nama_siswa: string; kelas_nama: string }>;
+}
+
+export interface HolisticVocationalPillar {
+  is_vocational_school: boolean;
+  jenjang: string;
+  pkl_total: number;
+  pkl_aktif: number;
+  pkl_selesai: number;
+  pkl_mitra_count: number;
+  ukk_certified_students: number;
+  ukk_avg_score: number | null;
+  ukk_kompeten_pct: number | null;
+  alumni_total: number;
+  tracer_filled: number;
+  bekerja_count: number;
+  kuliah_count: number;
+  wirausaha_count: number;
+  mencari_count: number;
+  absorption_pct: number | null;
+}
+
+export interface HolisticThreePillars {
+  academic: HolisticAcademicPillar;
+  character: HolisticCharacterPillar;
+  vocational: HolisticVocationalPillar;
+}
+
 export interface NonKbmPillarStat {
   hadir: number;
   total: number;
@@ -95,6 +164,7 @@ export interface StudentHolisticAnalyticsResponse {
     attention_360_count?: number;
   };
   holistic_360?: Holistic360Summary;
+  pillars?: HolisticThreePillars;
   non_kbm_breakdown?: {
     ketarunaan: NonKbmPillarStat;
     ekskul: NonKbmPillarStat;

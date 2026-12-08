@@ -15,6 +15,9 @@ import {
   Users,
   Award,
   HeartHandshake,
+  BookOpen,
+  ShieldAlert,
+  Briefcase,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -516,6 +519,396 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
               </div>
             </div>
           </div>
+
+          {/* ═══════════════════════════════════════════════════════════════════════════ */}
+          {/* [PILAR HOLISTIK 360°] CAPAIAN RAPOR · KARAKTER/BK/PRESTASI · VOKASI SMK     */}
+          {/* ═══════════════════════════════════════════════════════════════════════════ */}
+          {analytics?.pillars && (() => {
+            const ac = analytics.pillars.academic;
+            const ch = analytics.pillars.character;
+            const vc = analytics.pillars.vocational;
+            const showVocational =
+              vc.is_vocational_school ||
+              vc.pkl_total > 0 ||
+              vc.ukk_certified_students > 0 ||
+              vc.tracer_filled > 0 ||
+              vc.alumni_total > 0;
+            const distTotal = Math.max(1, ac.distribution.total_entries);
+            const unggulPct = Math.round((ac.distribution.unggul / distTotal) * 100);
+            const baikPct = Math.round((ac.distribution.baik / distTotal) * 100);
+            const tuntasPct = Math.round((ac.distribution.tuntas / distTotal) * 100);
+            const merahPct = Math.max(0, 100 - unggulPct - baikPct - tuntasPct);
+
+            const trTotal = Math.max(1, vc.tracer_filled);
+            const kerjaPct = Math.round((vc.bekerja_count / trTotal) * 100);
+            const kuliahPct = Math.round((vc.kuliah_count / trTotal) * 100);
+            const usahaPct = Math.round((vc.wirausaha_count / trTotal) * 100);
+            const cariPct = Math.max(0, 100 - kerjaPct - kuliahPct - usahaPct);
+
+            return (
+              <div
+                className={cn(
+                  'grid grid-cols-1 gap-3.5',
+                  showVocational ? 'lg:grid-cols-3' : 'lg:grid-cols-2'
+                )}
+              >
+                {/* ── PILAR 1: CAPAIAN AKADEMIK (e-RAPOR & KKTP) ── */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                        Capaian Akademik (Rapor)
+                      </span>
+                      {ac.period_label ? (
+                        <span
+                          className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 truncate"
+                          title={
+                            ac.is_fallback_period
+                              ? 'Menampilkan periode terakhir yang sudah memiliki nilai rapor'
+                              : 'Periode akademik aktif'
+                          }
+                        >
+                          {ac.period_label}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-400 font-semibold">Belum ada nilai</span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
+                      <div className="pr-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Rata-rata</span>
+                        <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
+                          {ac.avg_score != null ? ac.avg_score : '—'}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">KKTP ≈ {ac.default_kkm}</span>
+                      </div>
+                      <div className="px-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Tuntas KKTP</span>
+                        <span
+                          className={cn(
+                            'text-xl font-black',
+                            (ac.pass_rate_pct ?? 0) >= 85
+                              ? 'text-emerald-600'
+                              : (ac.pass_rate_pct ?? 0) >= 70
+                              ? 'text-amber-600'
+                              : 'text-rose-600'
+                          )}
+                        >
+                          {ac.pass_rate_pct != null ? `${ac.pass_rate_pct}%` : '—'}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          {ac.distribution.total_entries.toLocaleString()} nilai
+                        </span>
+                      </div>
+                      <div className="pl-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Tuntas Penuh</span>
+                        <span className="text-xl font-black text-slate-800 dark:text-slate-100">
+                          {ac.students_fully_passed}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          dari {ac.students_graded} siswa
+                        </span>
+                      </div>
+                    </div>
+
+                    {ac.distribution.total_entries > 0 && (
+                      <div className="space-y-1">
+                        <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                          {unggulPct > 0 && (
+                            <div
+                              className="h-full bg-emerald-500"
+                              style={{ width: `${unggulPct}%` }}
+                              title={`Unggul (≥90): ${ac.distribution.unggul} (${unggulPct}%)`}
+                            />
+                          )}
+                          {baikPct > 0 && (
+                            <div
+                              className="h-full bg-indigo-500"
+                              style={{ width: `${baikPct}%` }}
+                              title={`Baik (80-89): ${ac.distribution.baik} (${baikPct}%)`}
+                            />
+                          )}
+                          {tuntasPct > 0 && (
+                            <div
+                              className="h-full bg-sky-400"
+                              style={{ width: `${tuntasPct}%` }}
+                              title={`Cukup Tuntas: ${ac.distribution.tuntas} (${tuntasPct}%)`}
+                            />
+                          )}
+                          {merahPct > 0 && (
+                            <div
+                              className="h-full bg-rose-500"
+                              style={{ width: `${merahPct}%` }}
+                              title={`Di bawah KKTP: ${ac.distribution.belum_tuntas} (${merahPct}%)`}
+                            />
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-400">
+                          <span className="text-emerald-600">≥90: {unggulPct}%</span>
+                          <span className="text-indigo-600">80-89: {baikPct}%</span>
+                          <span className="text-sky-600">Tuntas: {tuntasPct}%</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailTab('ews');
+                              setEwsFilter('MAPEL_MERAH');
+                            }}
+                            className="text-rose-600 hover:underline cursor-pointer"
+                          >
+                            &lt;KKTP: {merahPct}% ({ac.students_with_red} siswa)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {ac.lowest_subjects.length > 0 ? (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                        Mapel Perlu Penguatan (Rata-rata Terendah)
+                      </span>
+                      {ac.lowest_subjects?.slice(0, 2)?.map((m) => (
+                        <div key={m.mapel_id} className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                            {m.mapel_nama}
+                          </span>
+                          <span className="font-bold shrink-0">
+                            <span className="text-indigo-600 dark:text-indigo-400">{m.avg_score}</span>
+                            {m.red_count > 0 && (
+                              <span className="text-rose-600 ml-1.5">({m.red_count} merah)</span>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      Nilai rapor belum tersedia untuk filter saat ini.
+                    </p>
+                  )}
+                </div>
+
+                {/* ── PILAR 2: KARAKTER, DISIPLIN, BK & PRESTASI ── */}
+                <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        Karakter, Disiplin, BK &amp; Prestasi
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        {analytics.meta.label}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
+                      <div className="pr-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Disiplin</span>
+                        <span
+                          className={cn(
+                            'text-xl font-black',
+                            ch.pelanggaran_cases === 0 ? 'text-emerald-600' : 'text-amber-600'
+                          )}
+                        >
+                          {ch.pelanggaran_cases}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          {ch.pelanggaran_students} siswa &bull; {ch.pelanggaran_total_poin} pt
+                        </span>
+                      </div>
+                      <div className="px-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Konseling BK</span>
+                        <span className="text-xl font-black text-blue-600 dark:text-blue-400">
+                          {ch.bk_total_sessions}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          {ch.bk_resolved_cases} selesai &bull; {ch.bk_active_cases} aktif
+                        </span>
+                      </div>
+                      <div className="pl-2.5">
+                        <span className="text-[10px] font-bold text-slate-400 block">Prestasi</span>
+                        <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                          {ch.prestasi_count}
+                        </span>
+                        <span className="text-[9.5px] text-slate-400 block">
+                          {ch.prestasi_students} siswa juara
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[10px] font-bold">
+                        <span className="text-slate-500">
+                          Penyelesaian BK:{' '}
+                          <strong className="text-slate-700 dark:text-slate-200">
+                            {ch.bk_resolution_pct != null ? `${ch.bk_resolution_pct}%` : 'Belum ada sesi'}
+                          </strong>
+                        </span>
+                        {highlights.unhandledHighRiskBk > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailTab('ews');
+                              setEwsFilter('AT_RISK');
+                            }}
+                            className="text-rose-600 hover:underline cursor-pointer"
+                          >
+                            {highlights.unhandledHighRiskBk} High-Risk Belum BK
+                          </button>
+                        )}
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all"
+                          style={{ width: `${ch.bk_resolution_pct ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1">
+                    {ch.recent_prestasi.length > 0 ? (
+                      <>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 block">
+                          Sorotan Prestasi Terbaru
+                        </span>
+                        {ch.recent_prestasi?.slice(0, 2)?.map((pr, idx) => (
+                          <div key={`${pr.nama_siswa}-${idx}`} className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                              ★ {pr.nama_prestasi}
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400 shrink-0">{pr.nama_siswa}</span>
+                          </div>
+                        ))}
+                      </>
+                    ) : ch.top_pelanggaran_types.length > 0 ? (
+                      <>
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 block">
+                          Jenis Pelanggaran Terbanyak
+                        </span>
+                        {ch.top_pelanggaran_types?.slice(0, 2)?.map((pl) => (
+                          <div key={pl.jenis} className="flex items-center justify-between text-[11px]">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200 truncate pr-2">
+                              {pl.jenis}
+                            </span>
+                            <span className="font-bold text-amber-600 shrink-0">{pl.count} kasus</span>
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-slate-400">
+                        Nihil pelanggaran &amp; belum ada catatan konseling/prestasi pada rentang periode ini.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* ── PILAR 3: VOKASI SMK (PKL, UKK & TRACER ALUMNI) ── */}
+                {showVocational && (
+                  <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-2xs flex flex-col justify-between gap-3">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                          <Briefcase className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                          Vokasi, UKK &amp; Jejak Alumni
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+                          {vc.alumni_total.toLocaleString()} Alumni
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800">
+                        <div className="pr-2.5">
+                          <span className="text-[10px] font-bold text-slate-400 block">PKL Industri</span>
+                          <span className="text-xl font-black text-cyan-600 dark:text-cyan-400">
+                            {vc.pkl_total}
+                          </span>
+                          <span className="text-[9.5px] text-slate-400 block">
+                            {vc.pkl_aktif} aktif &bull; {vc.pkl_mitra_count} DUDI
+                          </span>
+                        </div>
+                        <div className="px-2.5">
+                          <span className="text-[10px] font-bold text-slate-400 block">Sertifikasi UKK</span>
+                          <span className="text-xl font-black text-indigo-600 dark:text-indigo-400">
+                            {vc.ukk_certified_students}
+                          </span>
+                          <span className="text-[9.5px] text-slate-400 block">
+                            {vc.ukk_avg_score != null ? `Rata² ${vc.ukk_avg_score}` : 'Belum uji'}
+                          </span>
+                        </div>
+                        <div className="pl-2.5">
+                          <span className="text-[10px] font-bold text-slate-400 block">Terserap</span>
+                          <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                            {vc.absorption_pct != null ? `${vc.absorption_pct}%` : '—'}
+                          </span>
+                          <span className="text-[9.5px] text-slate-400 block">
+                            {vc.tracer_filled} isi tracer
+                          </span>
+                        </div>
+                      </div>
+
+                      {vc.tracer_filled > 0 && (
+                        <div className="space-y-1">
+                          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+                            {kerjaPct > 0 && (
+                              <div
+                                className="h-full bg-emerald-500"
+                                style={{ width: `${kerjaPct}%` }}
+                                title={`Bekerja: ${vc.bekerja_count} (${kerjaPct}%)`}
+                              />
+                            )}
+                            {kuliahPct > 0 && (
+                              <div
+                                className="h-full bg-indigo-500"
+                                style={{ width: `${kuliahPct}%` }}
+                                title={`Kuliah: ${vc.kuliah_count} (${kuliahPct}%)`}
+                              />
+                            )}
+                            {usahaPct > 0 && (
+                              <div
+                                className="h-full bg-amber-500"
+                                style={{ width: `${usahaPct}%` }}
+                                title={`Wirausaha: ${vc.wirausaha_count} (${usahaPct}%)`}
+                              />
+                            )}
+                            {cariPct > 0 && (
+                              <div
+                                className="h-full bg-slate-300 dark:bg-slate-600"
+                                style={{ width: `${cariPct}%` }}
+                                title={`Mencari kerja/lainnya: ${vc.mencari_count} (${cariPct}%)`}
+                              />
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between text-[9.5px] font-bold text-slate-400">
+                            <span className="text-emerald-600">Kerja: {vc.bekerja_count}</span>
+                            <span className="text-indigo-600">Kuliah: {vc.kuliah_count}</span>
+                            <span className="text-amber-600">Usaha: {vc.wirausaha_count}</span>
+                            <span>Lainnya: {vc.mencari_count}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500 font-medium">
+                        {vc.pkl_selesai > 0
+                          ? `PKL tuntas: ${vc.pkl_selesai} siswa`
+                          : vc.ukk_kompeten_pct != null
+                          ? `Kelulusan UKK: ${vc.ukk_kompeten_pct}% kompeten`
+                          : 'Integrasi Hubin, UKK & BKK'}
+                      </span>
+                      <span className="text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+                        Respon Tracer:{' '}
+                        {vc.alumni_total > 0 ? `${Math.round((vc.tracer_filled / vc.alumni_total) * 100)}%` : '0%'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* ═══════════════════════════════════════════════════════════════════════════ */}
           {/* [WIDGET 2 & 3] GRAFIK TREN (8 KOLOM) & KUADRAN + KOMPOSISI (4 KOLOM)        */}
