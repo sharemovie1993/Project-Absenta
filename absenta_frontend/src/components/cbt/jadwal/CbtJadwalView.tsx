@@ -94,7 +94,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   const isTeacherLocked = Boolean(currentGuruId) && isOrkestrasi && lockTeacherScheduling;
 
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(() => (guruId ? 100 : 10));
+  const [limit, setLimit] = useState(() => (guruId ? 50 : 10));
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Set<string>>(new Set());
 
