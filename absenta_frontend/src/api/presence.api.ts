@@ -5,6 +5,7 @@ export interface PresenceUser {
   name: string;
   role: string;
   roleName?: string;
+  foto?: string | null;
   tabsCount: number;
   sessionCount?: number;
   connectedAt: string;
@@ -48,6 +49,7 @@ export const presenceApi = {
         name: String(u.name || u.full_name || 'Pengguna'),
         role: cleanRole,
         roleName: cleanRole,
+        foto: u.foto || u.profile_photo_url || u.avatar || null,
         tabsCount: Number(u.tabsCount || u.sessionCount || 1),
         sessionCount: Number(u.sessionCount || u.tabsCount || 1),
         connectedAt: u.connectedAt || new Date().toISOString()

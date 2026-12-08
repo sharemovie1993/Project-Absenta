@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Users, Wifi, Search, X, Shield, GraduationCap, School, HeartHandshake } from 'lucide-react';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { usePresence } from '../../hooks/usePresence';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -205,6 +206,19 @@ export const ActiveUsersWidget: React.FC<ActiveUsersWidgetProps> = ({
                 const displayName = (isMe && currentUser?.full_name && user.name === 'Pengguna')
                   ? currentUser.full_name
                   : (user.name || (isMe ? (currentUser?.full_name || 'Anda') : 'Pengguna'));
+                const userFoto =
+                  user.foto ||
+                  (isMe
+                    ? ((currentUser as any)?.profile_photo_url ||
+                      (currentUser as any)?.foto ||
+                      (currentUser as any)?.foto_url ||
+                      (currentUser as any)?.avatar ||
+                      (currentUser?.guru_profile as any)?.foto_url ||
+                      (currentUser?.guru_profile as any)?.foto ||
+                      (currentUser?.siswa_profile as any)?.foto ||
+                      (currentUser?.siswa_profile as any)?.foto_url ||
+                      null)
+                    : null);
 
                 return (
                   <div
@@ -216,13 +230,17 @@ export const ActiveUsersWidget: React.FC<ActiveUsersWidgetProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`w-7 h-7 rounded-full border flex items-center justify-center text-[10px] font-black shrink-0 ${
-                        isMe
-                          ? 'bg-emerald-100 text-emerald-700 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-300 dark:border-emerald-700'
-                          : 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400'
-                      }`}>
-                        {displayName ? displayName.slice(0, 2).toUpperCase() : 'U'}
-                      </div>
+                      <PersonPhoto
+                        name={displayName}
+                        foto={userFoto}
+                        variant="circle"
+                        size="sm"
+                        className={
+                          isMe
+                            ? 'w-7 h-7 text-[10px] border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300 ring-1 ring-emerald-400/50'
+                            : 'w-7 h-7 text-[10px] border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-400'
+                        }
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="text-xs font-bold text-slate-900 dark:text-white truncate">

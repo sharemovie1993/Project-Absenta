@@ -4,12 +4,14 @@ import { getNodeId } from '../nodeId';
 
 const REDIS_PRESENCE_SNAPSHOT_PREFIX = 'presence:cluster:snapshot:';
 const HTTP_ONLY_STALE_MS = 4 * 60 * 1000; // 4 minutes sliding window for HTTP-active users without active WS
+const PROFILE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes TTL for cached user profile & photo
 
 export interface UserPresenceSession {
   userId: string;
   name: string;
   roleName: string;
   tenantId: string;
+  foto?: string | null;
   socketIds: Set<string>;
   connectedAt: Date;
   lastSeenAt: Date;
@@ -22,6 +24,7 @@ export interface UserPresenceSummary {
   name: string;
   roleName: string;
   tenantId: string;
+  foto?: string | null;
   sessionCount: number;
   connectedAt: string;
   lastSeenAt: string;
@@ -37,9 +40,19 @@ export class PresenceService {
   // Reverse mapping for fast O(1) disconnect resolution: socketId -> { tenantId, userId }
   private socketToUserMap: Map<string, { tenantId: string; userId: string }> = new Map();
 
-  // Cache resolved user names & roles from DB so HTTP-only requests show real full_name
-  private userProfileCache: Map<string, { name: string; roleName: string }> = new Map();
+  // Cache resolved user names, roles & photos from DB so HTTP-only & WS lists show real full_name & avatar
+  private userProfileCache: Map<string, { name: string; roleName: string; foto: string | null; cachedAt: number }> = new Map();
   private pendingProfileLookups: Set<string> = new Set();
+
+  private extractFoto(user: any): string | null {
+    const raw =
+      user?.foto ||
+      user?.profile_photo_url ||
+      user?.guru_profile?.foto ||
+      user?.siswa_profile?.foto ||
+      null;
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+  }
 
   // Socket IO reference for broadcasting presence deltas
   private io: any = null;
@@ -73,13 +86,18 @@ export class PresenceService {
   /**
    * Register a user connection from Socket.io handshake
    */
-  public registerConnection(socket: any, user: { id: string; name?: string; full_name?: string; roleName?: string; role?: string; tenantId: string }): void {
+  public registerConnection(
+    socket: any,
+    user: { id: string; name?: string; full_name?: string; roleName?: string; role?: string; tenantId: string; foto?: string | null; profile_photo_url?: string | null; guru_profile?: any; siswa_profile?: any }
+  ): void {
     if (!user || !user.id || !user.tenantId) return;
 
     const tenantId = String(user.tenantId);
     const userId = String(user.id);
     const socketId = String(socket.id);
     const displayName = user.full_name || user.name || 'Pengguna';
+    const cachedProfile = this.userProfileCache.get(userId);
+    const resolvedFoto = this.extractFoto(user) || cachedProfile?.foto || null;
     
     let rawRole = String(user.roleName || (user as any).role || '').trim().toUpperCase();
     if (!rawRole || rawRole === 'UNDEFINED' || rawRole === 'NULL') {
@@ -105,6 +123,7 @@ export class PresenceService {
         name: displayName,
         roleName,
         tenantId,
+        foto: resolvedFoto,
         socketIds: new Set([socketId]),
         connectedAt: now,
         lastSeenAt: now,
@@ -117,6 +136,7 @@ export class PresenceService {
       existing.lastSeenAt = now;
       if (displayName) existing.name = displayName;
       if (roleName) existing.roleName = roleName;
+      if (resolvedFoto && !existing.foto) existing.foto = resolvedFoto;
     }
 
     this.socketToUserMap.set(socketId, { tenantId, userId });
@@ -129,6 +149,7 @@ export class PresenceService {
           name: displayName,
           role: roleName,
           roleName,
+          foto: tenantUsers.get(userId)?.foto ?? resolvedFoto,
           connectedAt: now.toISOString(),
           totalOnline: tenantUsers.size,
           activeUsers: tenantUsers.size,
@@ -208,31 +229,51 @@ export class PresenceService {
     if (!userId || !tenantId) return;
 
     const cachedProfile = this.userProfileCache.get(userId);
+    const isFreshCache = Boolean(cachedProfile && Date.now() - cachedProfile.cachedAt < PROFILE_CACHE_TTL_MS);
     let displayName = String(user.full_name || user.name || cachedProfile?.name || '').trim();
     let rawRole = String(user.roleName || (user as any).role || cachedProfile?.roleName || '').trim().toUpperCase();
     if (!rawRole || rawRole === 'UNDEFINED' || rawRole === 'NULL') {
       rawRole = 'ADMIN';
     }
+    const resolvedFoto = this.extractFoto(user) || cachedProfile?.foto || null;
 
-    if (displayName && displayName !== 'Pengguna') {
-      this.userProfileCache.set(userId, { name: displayName, roleName: rawRole });
-    } else if (!cachedProfile && !this.pendingProfileLookups.has(userId)) {
+    if (displayName && displayName !== 'Pengguna' && isFreshCache) {
+      this.userProfileCache.set(userId, {
+        name: displayName,
+        roleName: rawRole,
+        foto: resolvedFoto ?? cachedProfile?.foto ?? null,
+        cachedAt: cachedProfile?.cachedAt || Date.now(),
+      });
+    } else if ((!isFreshCache || !displayName || displayName === 'Pengguna') && !this.pendingProfileLookups.has(userId)) {
       this.pendingProfileLookups.add(userId);
       prisma.user
         .findUnique({
           where: { id: userId },
-          select: { full_name: true, email: true, Role: { select: { name: true } } } as any,
+          select: {
+            full_name: true,
+            email: true,
+            Role: { select: { name: true } },
+            Guru: { select: { foto: true } },
+            Siswa: { select: { foto: true } },
+          } as any,
         })
         .then((dbUser: any) => {
           if (dbUser) {
             const resolvedName = String(dbUser.full_name || dbUser.email || 'Pengguna').trim();
             const resolvedRole = String(dbUser.Role?.name || rawRole || 'ADMIN').trim().toUpperCase();
-            this.userProfileCache.set(userId, { name: resolvedName, roleName: resolvedRole });
+            const dbFoto = dbUser.Guru?.foto || dbUser.Siswa?.foto || resolvedFoto || null;
+            this.userProfileCache.set(userId, {
+              name: resolvedName,
+              roleName: resolvedRole,
+              foto: dbFoto,
+              cachedAt: Date.now(),
+            });
             const tMap = this.tenantPresences.get(tenantId);
             const sess = tMap?.get(userId);
             if (sess) {
               if (!sess.name || sess.name === 'Pengguna') sess.name = resolvedName;
               if (resolvedRole) sess.roleName = resolvedRole;
+              if (dbFoto && !sess.foto) sess.foto = dbFoto;
             }
           }
         })
@@ -256,6 +297,7 @@ export class PresenceService {
         name: displayName,
         roleName: rawRole,
         tenantId,
+        foto: resolvedFoto,
         socketIds: new Set(),
         connectedAt: now,
         lastSeenAt: now,
@@ -266,6 +308,7 @@ export class PresenceService {
       existing.lastSeenAt = now;
       if (displayName && displayName !== 'Pengguna') existing.name = displayName;
       if (rawRole && rawRole !== 'ADMIN') existing.roleName = rawRole;
+      if (resolvedFoto && !existing.foto) existing.foto = resolvedFoto;
       if (ip && !existing.ip) existing.ip = ip;
     }
   }
@@ -296,6 +339,7 @@ export class PresenceService {
             roleName: role,
             role,
             tenantId: session.tenantId,
+            foto: session.foto ?? null,
             sessionCount: tabs,
             tabsCount: tabs,
             connectedAt: session.connectedAt.toISOString(),
@@ -399,7 +443,8 @@ export class PresenceService {
    */
   public async getClusterTenantSummary(
     tenantId?: string,
-    includeAllTenants = false
+    includeAllTenants = false,
+    includePhotos = false
   ): Promise<{
     totalOnline: number;
     totalActiveUsers: number;
@@ -428,6 +473,9 @@ export class PresenceService {
         if (u.role && u.role !== 'ADMIN' && existing.role === 'ADMIN') {
           existing.role = u.role;
           existing.roleName = u.role;
+        }
+        if (u.foto && !existing.foto) {
+          existing.foto = u.foto;
         }
         if (new Date(u.connectedAt).getTime() < new Date(existing.connectedAt).getTime()) {
           existing.connectedAt = u.connectedAt;
@@ -484,6 +532,7 @@ export class PresenceService {
           roleName: role,
           role,
           tenantId: session.tenantId,
+          foto: session.foto ?? null,
           sessionCount: tabs,
           tabsCount: tabs,
           connectedAt: session.connectedAt.toISOString(),
@@ -495,6 +544,69 @@ export class PresenceService {
 
     const users = Array.from(mergedUsersMap.values());
     users.sort((a, b) => new Date(b.lastSeenAt || b.connectedAt).getTime() - new Date(a.lastSeenAt || a.connectedAt).getTime());
+
+    if (includePhotos && users.length > 0) {
+      const nowMs = Date.now();
+      const missingIds: string[] = [];
+
+      for (const u of users) {
+        const cached = this.userProfileCache.get(u.userId);
+        if (cached && nowMs - cached.cachedAt < PROFILE_CACHE_TTL_MS) {
+          if (!u.foto && cached.foto) u.foto = cached.foto;
+          if ((!u.name || u.name === 'Pengguna') && cached.name) u.name = cached.name;
+        } else if (u.userId) {
+          missingIds.push(u.userId);
+        }
+      }
+
+      if (missingIds.length > 0) {
+        try {
+          const dbUsers = await prisma.user.findMany({
+            where: { id: { in: Array.from(new Set(missingIds)) } },
+            select: {
+              id: true,
+              full_name: true,
+              email: true,
+              Role: { select: { name: true } },
+              Guru: { select: { foto: true } },
+              Siswa: { select: { foto: true } },
+            } as any,
+          });
+          const dbMap = new Map<string, any>();
+          for (const row of dbUsers as any[]) {
+            dbMap.set(String(row.id), row);
+          }
+
+          for (const uid of missingIds) {
+            const dbUser = dbMap.get(uid);
+            const target = users.find((u) => u.userId === uid);
+            const resolvedName = String(dbUser?.full_name || dbUser?.email || target?.name || 'Pengguna').trim();
+            const resolvedRole = String(dbUser?.Role?.name || target?.roleName || 'ADMIN').trim().toUpperCase();
+            const resolvedFoto = dbUser?.Guru?.foto || dbUser?.Siswa?.foto || target?.foto || null;
+            this.userProfileCache.set(uid, {
+              name: resolvedName,
+              roleName: resolvedRole,
+              foto: resolvedFoto,
+              cachedAt: nowMs,
+            });
+          }
+
+          for (const u of users) {
+            const cached = this.userProfileCache.get(u.userId);
+            if (cached) {
+              if (!u.foto && cached.foto) u.foto = cached.foto;
+              if ((!u.name || u.name === 'Pengguna') && cached.name) u.name = cached.name;
+            }
+            const localSess = u.tenantId ? this.tenantPresences.get(u.tenantId)?.get(u.userId) : undefined;
+            if (localSess && u.foto && !localSess.foto) {
+              localSess.foto = u.foto;
+            }
+          }
+        } catch {
+          // Non-blocking fallback when DB photo enrichment fails
+        }
+      }
+    }
 
     const roleBreakdown: Record<string, number> = {};
     let totalConnections = 0;
@@ -553,6 +665,7 @@ export class PresenceService {
         roleName: role,
         role,
         tenantId: session.tenantId,
+        foto: session.foto ?? null,
         sessionCount: tabs,
         tabsCount: tabs,
         connectedAt: session.connectedAt.toISOString(),

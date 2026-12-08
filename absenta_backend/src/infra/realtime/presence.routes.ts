@@ -15,7 +15,7 @@ export const presenceRoutes = async (fastify: any) => {
       const queryAll = request.query?.all === 'true' || request.query?.all === true;
 
       if (isSuper || queryAll || tenantId === 'system') {
-        const globalClusterSummary = await presenceService.getClusterTenantSummary(String(tenantId || 'system'), true);
+        const globalClusterSummary = await presenceService.getClusterTenantSummary(String(tenantId || 'system'), true, true);
         return reply.status(200).send({
           success: true,
           data: globalClusterSummary
@@ -29,7 +29,7 @@ export const presenceRoutes = async (fastify: any) => {
         });
       }
 
-      const summary = await presenceService.getClusterTenantSummary(String(tenantId), false);
+      const summary = await presenceService.getClusterTenantSummary(String(tenantId), false, true);
       return reply.status(200).send({
         success: true,
         data: summary

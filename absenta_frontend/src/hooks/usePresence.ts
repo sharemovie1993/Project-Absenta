@@ -42,6 +42,7 @@ export function usePresence() {
         name: String(rawUser?.name || rawUser?.full_name || 'Pengguna'),
         role,
         roleName: role,
+        foto: rawUser?.foto || rawUser?.profile_photo_url || rawUser?.avatar || null,
         tabsCount: Number(rawUser?.tabsCount || rawUser?.sessionCount || 1),
         connectedAt: rawUser?.connectedAt || new Date().toISOString()
       };
@@ -50,7 +51,11 @@ export function usePresence() {
         if (!prev) return prev;
         const exists = prev.users.some(u => u.userId === user.userId);
         const updatedUsers = exists
-          ? prev.users.map(u => (u.userId === user.userId ? user : u))
+          ? prev.users.map(u =>
+              u.userId === user.userId
+                ? { ...u, ...user, foto: user.foto || u.foto || null }
+                : u
+            )
           : [user, ...prev.users];
         
         const roleCounts: Record<string, number> = {};
