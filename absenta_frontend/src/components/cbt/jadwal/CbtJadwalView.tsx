@@ -401,9 +401,10 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => cbtApi.deleteJadwal(id),
-    onSuccess: async () => {
-      toast.success('Jadwal ujian berhasil dihapus');
+    mutationFn: ({ id, remedialOnly }: { id: string; remedialOnly?: boolean }) =>
+      cbtApi.deleteJadwal(id, { remedialOnly }),
+    onSuccess: async (res: { message?: string }) => {
+      toast.success(res?.message || 'Jadwal ujian berhasil dihapus');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' }),
         queryClient.invalidateQueries({ queryKey: cbtQueryKeys.eventsSummary(), exact: false, refetchType: 'all' }),
@@ -446,15 +447,29 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
     }
   };
 
-  const handleDeleteJadwal = async (jdw: CbtJadwalUjian) => {
+  const handleDeleteJadwal = async (jdw: CbtJadwalUjian, options?: { remedialOnly?: boolean }) => {
+    const sec = (jdw.setting_keamanan as Record<string, unknown>) || {};
+    const upperName = String(jdw.nama_sesi || '').toUpperCase();
+    const isRemedial = Boolean(
+      options?.remedialOnly ||
+      sec.is_remedial ||
+      sec.parent_jadwal_id ||
+      upperName.includes('REMEDIAL') ||
+      upperName.includes('SUSULAN')
+    );
+
     const isConfirmed = await confirm({
-      title: 'Hapus Jadwal Ujian?',
-      message: `Jadwal "${jdw.nama_sesi}" beserta seluruh data peserta akan dihapus secara permanen. Lanjutkan?`,
-      confirmText: 'Ya, Hapus Permanen',
+      title: isRemedial ? 'Hapus Sesi Remedial / Susulan?' : 'Hapus Sesi Ujian Utama (Induk)?',
+      message: isRemedial
+        ? `Hanya sesi remedial "${jdw.nama_sesi}" beserta data peserta remedialnya yang akan dihapus. Sesi induk dan nilai ujian utama TIDAK akan terhapus. Lanjutkan?`
+        : `PERINGATAN: Anda akan menghapus SESI UTAMA (INDUK) "${jdw.nama_sesi}" beserta seluruh data peserta & nilai ujian utamanya secara permanen. Lanjutkan?`,
+      confirmText: isRemedial ? 'Ya, Hapus Sesi Remedial' : 'Ya, Hapus Sesi Induk',
       cancelText: 'Batal',
       style: 'danger',
     });
-    if (isConfirmed) deleteMutation.mutate(jdw.id);
+    if (isConfirmed) {
+      deleteMutation.mutate({ id: jdw.id, remedialOnly: Boolean(options?.remedialOnly) });
+    }
   };
 
   const handleActivate = async (jdw: CbtJadwalUjian) => {
@@ -1028,7 +1043,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => handleDeleteJadwal(row)}
+                    onClick={() => handleDeleteJadwal(row, { remedialOnly: true })}
                     disabled={deleteMutation.isPending}
                     className="text-xs h-7 px-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                     title="Hapus Sesi Remedial/Susulan"
@@ -1413,7 +1428,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              handleDeleteJadwal(item);
+                              handleDeleteJadwal(item, { remedialOnly: true });
                             }}
                             disabled={deleteMutation.isPending}
                             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 font-bold text-[11px]"
@@ -1718,7 +1733,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                           size="sm"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleDeleteJadwal(item);
+                            handleDeleteJadwal(item, { remedialOnly: true });
                           }}
                           disabled={deleteMutation.isPending}
                           className="text-xs h-7 px-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40"

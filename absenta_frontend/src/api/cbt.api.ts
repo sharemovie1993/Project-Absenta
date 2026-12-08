@@ -276,9 +276,11 @@ export const cbtApi = {
     return res.data?.data as CbtJadwalUjian;
   },
 
-  deleteJadwal: async (id: string) => {
-    const res = await api.delete(`/cbt/jadwal/${id}`);
-    return res.data?.data as { id: string; message: string };
+  deleteJadwal: async (id: string, options?: { remedialOnly?: boolean }) => {
+    const res = await api.delete(`/cbt/jadwal/${id}`, {
+      params: options?.remedialOnly ? { remedial_only: 'true' } : undefined,
+    });
+    return res.data?.data as { id: string; is_remedial?: boolean; message: string };
   },
 
   regenerateToken: async (id: string) => {

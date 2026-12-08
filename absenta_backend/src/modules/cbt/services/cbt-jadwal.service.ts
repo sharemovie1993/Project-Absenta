@@ -1363,9 +1363,16 @@ export class CbtJadwalService {
   }
 
   /**
-   * Menghapus Jadwal Ujian / Sesi CBT beserta relasi peserta secara permanen
+   * Menghapus Jadwal Ujian / Sesi CBT beserta relasi peserta secara permanen.
+   * Dilengkapi proteksi berlapis agar penghapusan sesi Remedial/Susulan TIDAK PERNAH
+   * bisa menghapus sesi induknya secara tidak sengaja.
    */
-  static async delete(tenantId: string, id: string, currentUser?: any) {
+  static async delete(
+    tenantId: string,
+    id: string,
+    currentUser?: any,
+    options?: { remedialOnly?: boolean }
+  ) {
     const jadwal = await prisma.cbtJadwalUjian.findFirst({
       where: { id, tenant_id: tenantId },
       select: {
@@ -1376,6 +1383,16 @@ export class CbtJadwalService {
         token_ujian: true,
         target_kelas_ids: true,
         setting_keamanan: true,
+        BankSoal: {
+          select: {
+            event_id: true,
+          },
+        },
+        _count: {
+          select: {
+            Peserta: true,
+          },
+        },
       },
     });
 
@@ -1383,15 +1400,36 @@ export class CbtJadwalService {
       throw new Error('Jadwal ujian tidak ditemukan');
     }
 
+    const sec = (jadwal.setting_keamanan as Record<string, any>) || {};
+    const upperName = String(jadwal.nama_sesi || '').toUpperCase();
+    const isRemedialOrSusulan = Boolean(
+      sec.is_remedial ||
+      sec.parent_jadwal_id ||
+      (Array.isArray(sec.parent_jadwal_ids) && sec.parent_jadwal_ids.length > 0) ||
+      upperName.includes('REMEDIAL') ||
+      upperName.includes('SUSULAN')
+    );
+
+    // GUARD 1 (Mutlak lintas seluruh role): Jika dipanggil dari tombol khusus "Hapus Sesi Remedial",
+    // tolak keras bila target ID ternyata adalah Sesi Induk (bukan remedial/susulan).
+    if (options?.remedialOnly && !isRemedialOrSusulan) {
+      const err: any = new Error(
+        'Operasi hapus remedial ditolak: sesi target adalah Sesi Utama (Induk), bukan sesi Remedial/Susulan.'
+      );
+      err.statusCode = 403;
+      throw err;
+    }
+
     // Otorisasi Hapus Sesi:
     // - Panitia CBT / Admin / Kurikulum: berhak menghapus seluruh sesi
-    // - Guru non-panitia: HANYA berhak menghapus sesi Remedial/Susulan atau sesi Mandiri/Draft
-    //   (Sesi Utama / Orkestrasi Panitia mutlak terkunci dari penghapusan guru)
+    // - Guru non-panitia: HANYA berhak menghapus sesi Remedial/Susulan, ATAU sesi Mandiri yang masih DRAFT kosong (0 peserta)
+    //   (Sesi Utama / Orkestrasi / Sesi yang sudah berjalan atau memiliki peserta MUTLAK terkunci dari penghapusan guru)
+    let isPrivileged = false;
     if (currentUser) {
       const role = String(
         currentUser.roleName || currentUser.role?.name || currentUser.role || ''
       ).toUpperCase();
-      const isPrivileged = [
+      isPrivileged = [
         'ADMIN',
         'SUPERADMIN',
         'KEPALA_SEKOLAH',
@@ -1402,23 +1440,17 @@ export class CbtJadwalService {
       ].includes(role);
 
       if (!isPrivileged) {
-        const sec = (jadwal.setting_keamanan as Record<string, any>) || {};
-        const upperName = String(jadwal.nama_sesi || '').toUpperCase();
-        const isRemedialOrSusulan = Boolean(
-          sec.is_remedial ||
-          sec.parent_jadwal_id ||
-          upperName.includes('REMEDIAL') ||
-          upperName.includes('SUSULAN')
-        );
+        const effectiveEventId = sec.event_id || jadwal.BankSoal?.event_id || null;
         const isMandiriEvent = Boolean(
-          !sec.event_id ||
-          String(sec.event_id).toLowerCase().includes('mandiri')
+          !effectiveEventId ||
+          String(effectiveEventId).toLowerCase().includes('mandiri')
         );
-        const isOrchestratedParent = Boolean(sec.event_id) && !isMandiriEvent && !isRemedialOrSusulan;
+        const pesertaCount = jadwal._count?.Peserta ?? 0;
+        const isEmptyDraftMandiri = isMandiriEvent && jadwal.status === 'DRAFT' && pesertaCount === 0;
 
-        if (!isRemedialOrSusulan && !isMandiriEvent && (isOrchestratedParent || jadwal.status !== 'DRAFT')) {
+        if (!isRemedialOrSusulan && !isEmptyDraftMandiri) {
           const err: any = new Error(
-            'Sesi ujian utama/orkestrasi tidak dapat dihapus oleh guru. Hanya sesi Remedial/Susulan atau jadwal mandiri yang dapat dihapus.'
+            'Sesi ujian utama/induk tidak dapat dihapus oleh guru. Hanya sesi Remedial/Susulan atau jadwal mandiri berstatus DRAFT tanpa peserta yang dapat dihapus.'
           );
           err.statusCode = 403;
           throw err;
@@ -1426,14 +1458,50 @@ export class CbtJadwalService {
       }
     }
 
+    // GUARD 3: Cegah penghapusan Sesi Induk apabila masih memiliki anak sesi Remedial/Susulan yang terhubung
+    if (!isRemedialOrSusulan && jadwal.bank_soal_id) {
+      const siblingSchedules = await prisma.cbtJadwalUjian.findMany({
+        where: {
+          tenant_id: tenantId,
+          bank_soal_id: jadwal.bank_soal_id,
+          id: { not: id },
+        },
+        select: {
+          id: true,
+          nama_sesi: true,
+          setting_keamanan: true,
+        },
+      });
+
+      const linkedRemedials = siblingSchedules.filter((s) => {
+        const sSec = (s.setting_keamanan as Record<string, any>) || {};
+        if (String(sSec.parent_jadwal_id || '') === String(id)) return true;
+        if (
+          Array.isArray(sSec.parent_jadwal_ids) &&
+          sSec.parent_jadwal_ids.map(String).includes(String(id))
+        ) {
+          return true;
+        }
+        return false;
+      });
+
+      if (linkedRemedials.length > 0) {
+        const err: any = new Error(
+          `Sesi induk "${jadwal.nama_sesi}" tidak dapat dihapus karena masih memiliki ${linkedRemedials.length} sesi Remedial/Susulan yang terhubung. Hapus sesi remedialnya terlebih dahulu.`
+        );
+        err.statusCode = 409;
+        throw err;
+      }
+    }
+
     await this.invalidateScheduleCaches(tenantId, [jadwal], { reason: 'schedule_deleted' });
 
-    // Cascade delete relasi peserta otomatis
+    // Cascade delete relasi peserta HANYA untuk jadwal id ini (tidak menyentuh sesi induk/lain)
     await prisma.cbtPesertaUjian.deleteMany({
       where: { tenant_id: tenantId, jadwal_ujian_id: id },
     });
 
-    // Cascade delete jadwal
+    // Hapus HANYA jadwal id ini
     await prisma.cbtJadwalUjian.delete({
       where: { id },
     });
@@ -1461,7 +1529,13 @@ export class CbtJadwalService {
       }
     }
 
-    return { id, message: 'Jadwal ujian berhasil dihapus permanen' };
+    return {
+      id,
+      is_remedial: isRemedialOrSusulan,
+      message: isRemedialOrSusulan
+        ? 'Sesi remedial/susulan berhasil dihapus permanen (sesi induk tetap aman)'
+        : 'Jadwal ujian berhasil dihapus permanen',
+    };
   }
 
   /**
@@ -1477,8 +1551,25 @@ export class CbtJadwalService {
       target_tingkat?: number[];
       force?: boolean;
       delete_empty_banks?: boolean;
-    }
+    },
+    currentUser?: any
   ) {
+    let isPrivileged = true;
+    if (currentUser) {
+      const role = String(
+        currentUser.roleName || currentUser.role?.name || currentUser.role || ''
+      ).toUpperCase();
+      isPrivileged = [
+        'ADMIN',
+        'SUPERADMIN',
+        'KEPALA_SEKOLAH',
+        'WAKIL_KURIKULUM',
+        'KURIKULUM',
+        'PANITIA_CBT',
+        'ADMIN_CBT',
+      ].includes(role);
+    }
+
     const whereClause: any = { tenant_id: tenantId };
 
     if (Array.isArray(params.ids) && params.ids.length > 0) {
@@ -1492,6 +1583,7 @@ export class CbtJadwalService {
       where: whereClause,
       select: {
         id: true,
+        nama_sesi: true,
         bank_soal_id: true,
         token_ujian: true,
         status: true,
@@ -1504,6 +1596,11 @@ export class CbtJadwalService {
             tingkat_num: true,
           },
         },
+        _count: {
+          select: {
+            Peserta: true,
+          },
+        },
       },
     });
 
@@ -1514,6 +1611,23 @@ export class CbtJadwalService {
 
     // Saring jadwal yang strictly sesuai event & tingkat sasaran (mencegah jadwal event lain atau mandiri tanpa event_id ikut terhapus)
     const targetSchedules = schedules.filter((s) => {
+      if (!isPrivileged) {
+        const sSec = (s.setting_keamanan as Record<string, any>) || {};
+        const sUpper = String(s.nama_sesi || '').toUpperCase();
+        const isRem = Boolean(
+          sSec.is_remedial ||
+          sSec.parent_jadwal_id ||
+          (Array.isArray(sSec.parent_jadwal_ids) && sSec.parent_jadwal_ids.length > 0) ||
+          sUpper.includes('REMEDIAL') ||
+          sUpper.includes('SUSULAN')
+        );
+        const effEventId = sSec.event_id || s.BankSoal?.event_id || null;
+        const isMandiri = !effEventId || String(effEventId).toLowerCase().includes('mandiri');
+        const isEmptyDraftMandiri = isMandiri && s.status === 'DRAFT' && (s._count?.Peserta ?? 0) === 0;
+        if (!isRem && !isEmptyDraftMandiri) {
+          return false;
+        }
+      }
       if (params.event_id) {
         const schedEventId = (s.setting_keamanan as any)?.event_id || s.BankSoal?.event_id || null;
         if (schedEventId !== params.event_id) return false;

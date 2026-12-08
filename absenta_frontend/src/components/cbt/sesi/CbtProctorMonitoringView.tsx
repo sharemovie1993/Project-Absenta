@@ -404,11 +404,23 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   });
 
   const deleteSessionMutation = useMutation({
-    mutationFn: (id: string) => cbtApi.deleteJadwal(id),
-    onSuccess: async () => {
-      toast.success('Sesi ujian berhasil dihapus permanen');
+    mutationFn: ({ id, remedialOnly }: { id: string; remedialOnly?: boolean }) =>
+      cbtApi.deleteJadwal(id, { remedialOnly }),
+    onSuccess: async (res: { message?: string }, variables) => {
+      toast.success(
+        res?.message ||
+          (variables.remedialOnly
+            ? 'Sesi remedial/susulan berhasil dihapus (sesi induk tetap aman)'
+            : 'Sesi ujian berhasil dihapus permanen')
+      );
       await queryClient.invalidateQueries({ queryKey: cbtQueryKeys.all, exact: false, refetchType: 'all' });
-      const remaining = sortedSchedules.filter((j) => j.id !== activeJadwal?.id);
+      // PENTING: Saat menghapus sesi Remedial/Susulan, langsung kembali ke daftar (onBack)
+      // agar tidak otomatis berpindah ke sesi induk dan berisiko terhapus tak sengaja!
+      if (variables.remedialOnly && onBack) {
+        onBack();
+        return;
+      }
+      const remaining = sortedSchedules.filter((j) => j.id !== variables.id);
       if (remaining.length > 0) {
         setSelectedJadwalId(remaining[0].id);
       } else {
@@ -463,15 +475,18 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
 
   const handleDeleteSession = async () => {
     if (!activeJadwal) return;
+    const isRemedial = isRemedialOrSusulanSession;
     const isConfirmed = await confirm({
-      title: 'Hapus Sesi Ujian?',
-      message: `PERINGATAN: Sesi "${activeJadwal.nama_sesi}" beserta seluruh data peserta (${totalPeserta} siswa) dan hasil jawaban akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.`,
-      confirmText: 'Ya, Hapus Permanen',
+      title: isRemedial ? 'Hapus Sesi Remedial / Susulan?' : 'Hapus Sesi Ujian Utama (Induk)?',
+      message: isRemedial
+        ? `Hanya sesi remedial "${activeJadwal.nama_sesi}" (${totalPeserta} peserta remedial) yang akan dihapus. Sesi induk dan nilai ujian utama TIDAK akan terhapus. Lanjutkan?`
+        : `PERINGATAN: Anda akan menghapus SESI UTAMA (INDUK) "${activeJadwal.nama_sesi}" beserta seluruh data peserta (${totalPeserta} siswa) dan hasil jawaban secara permanen. Tindakan ini tidak dapat dibatalkan.`,
+      confirmText: isRemedial ? 'Ya, Hapus Sesi Remedial' : 'Ya, Hapus Sesi Induk',
       cancelText: 'Batal',
       style: 'danger',
     });
     if (isConfirmed) {
-      deleteSessionMutation.mutate(activeJadwal.id);
+      deleteSessionMutation.mutate({ id: activeJadwal.id, remedialOnly: isRemedial });
     }
   };
 

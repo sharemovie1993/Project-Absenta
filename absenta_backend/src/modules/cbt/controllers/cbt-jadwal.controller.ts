@@ -333,8 +333,9 @@ export class CbtJadwalController {
     try {
       const { tenant_id } = req.user!;
       const { id } = req.params;
-      const result = await CbtJadwalService.delete(tenant_id, id, req.user);
-      return sendResponse(reply, 200, true, 'Jadwal ujian berhasil dihapus', result);
+      const remedialOnly = String(req.query?.remedial_only || '').toLowerCase() === 'true';
+      const result = await CbtJadwalService.delete(tenant_id, id, req.user, { remedialOnly });
+      return sendResponse(reply, 200, true, result.message || 'Jadwal ujian berhasil dihapus', result);
     } catch (error: any) {
       return sendError(reply, error.statusCode || 400, error.message || 'Gagal menghapus jadwal ujian');
     }
@@ -343,10 +344,10 @@ export class CbtJadwalController {
   static async bulkDelete(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const result = await CbtJadwalService.bulkDelete(tenant_id, req.body || {});
+      const result = await CbtJadwalService.bulkDelete(tenant_id, req.body || {}, req.user);
       return sendResponse(reply, 200, true, result.message || 'Jadwal ujian berhasil dihapus', result);
     } catch (error: any) {
-      return sendError(reply, 400, error.message || 'Gagal menghapus jadwal ujian massal');
+      return sendError(reply, error.statusCode || 400, error.message || 'Gagal menghapus jadwal ujian massal');
     }
   }
 
