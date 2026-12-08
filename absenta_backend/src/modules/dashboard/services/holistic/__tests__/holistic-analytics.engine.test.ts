@@ -6,6 +6,9 @@ import {
   classifyStudentQuadrant,
   computeMaxAlpaStreak,
   evaluateStudentsHolistic,
+  computeStudentRiskScore,
+  mergeHolisticSignals,
+  flagPartialTrailingBucket,
   classifyTeacherQuadrant,
   evaluateTeachersHolistic,
   buildTeacherImpactMap,
@@ -246,6 +249,104 @@ describe('HolisticAnalyticsEngine — Unit Tests Hasil Dapur Perhitungan', () =>
       expect(impact).toHaveLength(2);
       expect(impact[0].kelas_nama).toBe('XI TKJ 1');
       expect(impact[0].missed_jp).toBe(8);
+    });
+  });
+
+  describe('6. Skor Risiko Holistik 360° & Guard Titik Tren Parsial', () => {
+    it('mengangkat siswa kehadiran tinggi yang punya mapel merah berat / pelanggaran tinggi / BK aktif ke daftar EWS', () => {
+      const rows = [
+        {
+          siswa_id: 's-rajin-merah',
+          nama_siswa: 'Citra',
+          nis: '101',
+          kelas_id: 'k1',
+          kelas_nama: 'X AKL 1',
+          tingkat: 10,
+          jurusan_id: 'j1',
+          jurusan_nama: 'AKL',
+          kbm: { hadir: 20, sakit: 0, izin: 0, alpa: 0, dispen: 0 },
+          non_kbm: { hadir: 10, sakit: 0, izin: 0, alpa: 0, dispen: 0 },
+          alpa_dates: [],
+        },
+        {
+          siswa_id: 's-at-risk-360',
+          nama_siswa: 'Deni',
+          nis: '102',
+          kelas_id: 'k1',
+          kelas_nama: 'X AKL 1',
+          tingkat: 10,
+          jurusan_id: 'j1',
+          jurusan_nama: 'AKL',
+          kbm: { hadir: 14, sakit: 0, izin: 0, alpa: 6, dispen: 0 },
+          non_kbm: { hadir: 6, sakit: 0, izin: 0, alpa: 4, dispen: 0 },
+          alpa_dates: ['2026-08-03', '2026-08-04', '2026-08-05'],
+        },
+      ];
+
+      const { ewsList: baseEws } = evaluateStudentsHolistic(rows);
+      expect(baseEws).toHaveLength(1);
+
+      const signals = new Map([
+        [
+          's-rajin-merah',
+          {
+            pelanggaran_poin: 0,
+            pelanggaran_count: 0,
+            bk_active_count: 0,
+            bk_total_count: 0,
+            mapel_merah_count: 4,
+          },
+        ],
+        [
+          's-at-risk-360',
+          {
+            pelanggaran_poin: 60,
+            pelanggaran_count: 3,
+            bk_active_count: 1,
+            bk_total_count: 2,
+            mapel_merah_count: 3,
+          },
+        ],
+      ]);
+
+      const { ewsList: merged, summary } = mergeHolisticSignals(baseEws, rows, signals);
+      expect(merged).toHaveLength(2);
+      expect(summary.mapel_merah_students).toBe(2);
+      expect(summary.mapel_merah_berat_students).toBe(2);
+      expect(summary.pelanggaran_tinggi_students).toBe(1);
+      expect(summary.bk_active_students).toBe(1);
+      expect(summary.multi_signal_students).toBe(1);
+      expect(merged[0].siswa_id).toBe('s-at-risk-360');
+      expect((merged[0].risk_score || 0)).toBeGreaterThan(70);
+
+      const citra = merged.find((m) => m.siswa_id === 's-rajin-merah');
+      expect(citra).toBeDefined();
+      expect(citra?.recommended_action).toContain('Remedial');
+
+      const direct = computeStudentRiskScore({
+        kbmPct: 95,
+        nonKbmPct: 95,
+        totalAlpa: 0,
+        alpaStreak: 0,
+        signals: { pelanggaran_poin: 55, bk_active_count: 1, mapel_merah_count: 3 },
+      });
+      expect(direct.score).toBe(40);
+      expect(direct.factors).toHaveLength(3);
+    });
+
+    it('menandai bucket terakhir yang belum lengkap / jatuh ke 0% sebagai is_partial dan menyembunyikan pct semu', () => {
+      const raw = [
+        { bucket: '2026-11-09', kbm_total: 1000, non_kbm_total: 400, kbm_pct: 91.2, non_kbm_pct: 85.5 },
+        { bucket: '2026-11-16', kbm_total: 980, non_kbm_total: 410, kbm_pct: 90.0, non_kbm_pct: 86.1 },
+        { bucket: '2026-11-23', kbm_total: 1020, non_kbm_total: 390, kbm_pct: 90.4, non_kbm_pct: 86.4 },
+        { bucket: '2026-11-30', kbm_total: 0, non_kbm_total: 12, kbm_pct: null, non_kbm_pct: 0 },
+      ];
+
+      const cleaned = flagPartialTrailingBucket(raw);
+      expect(cleaned[2].is_partial).toBe(false);
+      expect(cleaned[2].non_kbm_pct).toBe(86.4);
+      expect(cleaned[3].is_partial).toBe(true);
+      expect(cleaned[3].non_kbm_pct).toBeNull();
     });
   });
 });

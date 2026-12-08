@@ -91,6 +91,28 @@ export interface StudentEwsItem {
   bk_active_count?: number;
   bk_total_count?: number;
   mapel_merah_count?: number;
+  // Skor risiko holistik 0-100 (kehadiran + pelanggaran + BK + nilai) & faktor penyumbangnya
+  risk_score?: number;
+  risk_factors?: string[];
+}
+
+export interface StudentSignals360 {
+  pelanggaran_poin: number;
+  pelanggaran_count: number;
+  bk_active_count: number;
+  bk_total_count: number;
+  mapel_merah_count: number;
+}
+
+export interface Holistic360Summary {
+  total_students: number;
+  pelanggaran_students: number;
+  pelanggaran_tinggi_students: number;
+  bk_active_students: number;
+  mapel_merah_students: number;
+  mapel_merah_berat_students: number;
+  multi_signal_students: number;
+  attention_360_students: number;
 }
 
 export interface TeacherAggregateRow {
@@ -133,6 +155,10 @@ export interface TeacherAnalyticsRow {
 }
 
 export const STUDENT_QUADRANT_THRESHOLD = 85;
+/** Poin pelanggaran kumulatif periode yang dianggap tinggi (perlu pembinaan kedisiplinan). */
+export const PELANGGARAN_POIN_TINGGI = 50;
+/** Jumlah mapel nilai merah (<75) yang dianggap berat (perlu remedial terstruktur). */
+export const MAPEL_MERAH_BERAT = 3;
 
 /**
  * Hitung rentang waktu aktif dan rentang pembanding (previous period) untuk 1W / 1M / 1S / 1Y.
@@ -426,6 +452,225 @@ export function evaluateStudentsHolistic(rows: StudentAggregateRow[]): {
   });
 
   return { quadrants, ewsList, streakAlertCount };
+}
+
+const RISK_RANK: Record<'HIGH' | 'MEDIUM' | 'LOW', number> = { HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+/**
+ * Skor risiko holistik 0-100 gabungan 4 dimensi:
+ * kehadiran (maks 65), pelanggaran (maks 15), BK aktif (maks 10), nilai merah (maks 15) -> dibatasi 100.
+ */
+export function computeStudentRiskScore(p: {
+  kbmPct: number | null;
+  nonKbmPct: number | null;
+  totalAlpa: number;
+  alpaStreak: number;
+  signals?: Partial<StudentSignals360> | null;
+}): { score: number; factors: string[] } {
+  const factors: string[] = [];
+  let score = 0;
+
+  if (p.kbmPct !== null && p.kbmPct < STUDENT_QUADRANT_THRESHOLD) {
+    score += Math.min(30, STUDENT_QUADRANT_THRESHOLD - p.kbmPct);
+    factors.push(`KBM ${p.kbmPct}%`);
+  }
+  if (p.nonKbmPct !== null && p.nonKbmPct < STUDENT_QUADRANT_THRESHOLD) {
+    score += Math.min(10, (STUDENT_QUADRANT_THRESHOLD - p.nonKbmPct) * 0.5);
+  }
+  if (p.totalAlpa > 0) {
+    score += Math.min(15, p.totalAlpa * 2.5);
+    if (p.totalAlpa >= 3) factors.push(`${p.totalAlpa} Alpa`);
+  }
+  if (p.alpaStreak >= 3) {
+    score += 10;
+    factors.push(`Alpa beruntun ${p.alpaStreak} hari`);
+  } else if (p.alpaStreak === 2) {
+    score += 5;
+  }
+
+  const poin = p.signals?.pelanggaran_poin || 0;
+  if (poin >= PELANGGARAN_POIN_TINGGI) {
+    score += 15;
+    factors.push(`Pelanggaran ${poin} poin`);
+  } else if (poin >= 20) {
+    score += 10;
+    factors.push(`Pelanggaran ${poin} poin`);
+  } else if (poin > 0) {
+    score += 5;
+  }
+
+  if ((p.signals?.bk_active_count || 0) > 0) {
+    score += 10;
+    factors.push('Kasus BK aktif');
+  }
+
+  const merah = p.signals?.mapel_merah_count || 0;
+  if (merah >= MAPEL_MERAH_BERAT) {
+    score += 15;
+    factors.push(`${merah} mapel merah`);
+  } else if (merah > 0) {
+    score += merah * 5;
+    factors.push(`${merah} mapel merah`);
+  }
+
+  return { score: Math.min(100, Math.round(score)), factors };
+}
+
+function riskLevelFromScore(score: number): 'HIGH' | 'MEDIUM' | 'LOW' {
+  if (score >= 50) return 'HIGH';
+  if (score >= 25) return 'MEDIUM';
+  return 'LOW';
+}
+
+/**
+ * Gabungkan sinyal lintas-modul (pelanggaran, BK, nilai) ke daftar EWS berbasis kehadiran:
+ * - Siswa yang sudah ada di EWS: dieskalasi bila skor holistik lebih tinggi, ditambah risk_score & faktor.
+ * - Siswa yang kehadirannya baik namun punya sinyal kuat (poin tinggi / BK aktif / mapel merah berat)
+ *   ikut dimasukkan sebagai EWS baru (sebelumnya tidak terdeteksi sama sekali).
+ * Mengembalikan juga ringkasan 360 untuk seluruh siswa yang dievaluasi.
+ */
+export function mergeHolisticSignals(
+  ewsList: StudentEwsItem[],
+  rows: StudentAggregateRow[],
+  signalsMap: Map<string, StudentSignals360>
+): { ewsList: StudentEwsItem[]; summary: Holistic360Summary } {
+  const summary: Holistic360Summary = {
+    total_students: rows.length,
+    pelanggaran_students: 0,
+    pelanggaran_tinggi_students: 0,
+    bk_active_students: 0,
+    mapel_merah_students: 0,
+    mapel_merah_berat_students: 0,
+    multi_signal_students: 0,
+    attention_360_students: 0,
+  };
+
+  const byId = new Map<string, StudentEwsItem>(ewsList.map((e) => [e.siswa_id, e]));
+  const merged: StudentEwsItem[] = [];
+  const seen = new Set<string>();
+
+  for (const r of rows) {
+    const sig = signalsMap.get(r.siswa_id);
+    const poin = sig?.pelanggaran_poin || 0;
+    const bkActive = sig?.bk_active_count || 0;
+    const merah = sig?.mapel_merah_count || 0;
+
+    const hasPelanggaran = poin > 0 || (sig?.pelanggaran_count || 0) > 0;
+    const poinTinggi = poin >= PELANGGARAN_POIN_TINGGI;
+    const merahBerat = merah >= MAPEL_MERAH_BERAT;
+    if (hasPelanggaran) summary.pelanggaran_students += 1;
+    if (poinTinggi) summary.pelanggaran_tinggi_students += 1;
+    if (bkActive > 0) summary.bk_active_students += 1;
+    if (merah > 0) summary.mapel_merah_students += 1;
+    if (merahBerat) summary.mapel_merah_berat_students += 1;
+
+    const signalTypes = [hasPelanggaran, bkActive > 0, merah > 0].filter(Boolean).length;
+    if (signalTypes >= 2) summary.multi_signal_students += 1;
+
+    const strongSignal = poinTinggi || bkActive > 0 || merahBerat;
+    if (strongSignal) summary.attention_360_students += 1;
+
+    const kbmPct = computeAttendanceRate(r.kbm);
+    const nonKbmPct = computeAttendanceRate(r.non_kbm);
+    const totalAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
+    const streak = computeMaxAlpaStreak(r.alpa_dates);
+    const { score, factors } = computeStudentRiskScore({
+      kbmPct,
+      nonKbmPct,
+      totalAlpa,
+      alpaStreak: streak,
+      signals: sig,
+    });
+
+    const existing = byId.get(r.siswa_id);
+    if (existing) {
+      const scoreLevel = riskLevelFromScore(score);
+      const level = RISK_RANK[scoreLevel] > RISK_RANK[existing.risk_level] ? scoreLevel : existing.risk_level;
+      merged.push({ ...existing, risk_level: level, risk_score: score, risk_factors: factors });
+      seen.add(r.siswa_id);
+    } else if (strongSignal) {
+      const quadrant = classifyStudentQuadrant(kbmPct, nonKbmPct);
+      const action = merahBerat
+        ? 'Remedial & Pendampingan Wali Kelas'
+        : poinTinggi
+        ? 'Pembinaan Kedisiplinan (Tatib & BK)'
+        : 'Koordinasi Guru BK (Kasus Aktif)';
+      merged.push({
+        siswa_id: r.siswa_id,
+        nama_siswa: r.nama_siswa,
+        nis: r.nis,
+        kelas_nama: r.kelas_nama,
+        jurusan_nama: r.jurusan_nama,
+        kbm_pct: kbmPct,
+        non_kbm_pct: nonKbmPct,
+        total_alpa: totalAlpa,
+        total_sakit: (r.kbm.sakit || 0) + (r.non_kbm.sakit || 0),
+        total_izin: (r.kbm.izin || 0) + (r.non_kbm.izin || 0),
+        alpa_streak: streak,
+        quadrant,
+        risk_level: riskLevelFromScore(score) === 'LOW' ? 'MEDIUM' : riskLevelFromScore(score),
+        recommended_action: action,
+        risk_score: score,
+        risk_factors: factors,
+      });
+      seen.add(r.siswa_id);
+    }
+  }
+
+  merged.sort((a, b) => {
+    if (RISK_RANK[b.risk_level] !== RISK_RANK[a.risk_level]) return RISK_RANK[b.risk_level] - RISK_RANK[a.risk_level];
+    if ((b.risk_score || 0) !== (a.risk_score || 0)) return (b.risk_score || 0) - (a.risk_score || 0);
+    if (b.alpa_streak !== a.alpa_streak) return b.alpa_streak - a.alpa_streak;
+    return b.total_alpa - a.total_alpa;
+  });
+
+  return { ewsList: merged, summary };
+}
+
+/**
+ * Tandai bucket tren TERAKHIR yang datanya belum lengkap (mis. minggu berjalan yang absensinya belum
+ * di-backfill) agar tidak digambar sebagai jatuh ke 0%. Persentasenya diset null + is_partial=true.
+ * Aturan per metrik: total bucket terakhir < minRatio x median bucket sebelumnya, ATAU
+ * persentase tepat 0 padahal bucket sebelumnya >= 50%.
+ */
+export function flagPartialTrailingBucket<
+  T extends { kbm_total: number; non_kbm_total: number; kbm_pct: number | null; non_kbm_pct: number | null },
+>(trend: T[], minRatio: number = 0.35): Array<T & { is_partial: boolean }> {
+  const out = trend.map((t) => ({ ...t, is_partial: false }));
+  if (out.length < 3) return out;
+
+  const last = out[out.length - 1];
+  const prior = out.slice(0, -1);
+  const median = (vals: number[]) => {
+    const s = vals.filter((v) => v > 0).sort((a, b) => a - b);
+    if (s.length === 0) return 0;
+    const mid = Math.floor(s.length / 2);
+    return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  };
+  const prev = prior[prior.length - 1];
+
+  const check = (
+    total: number,
+    pct: number | null,
+    priorTotals: number[],
+    prevPct: number | null
+  ): boolean => {
+    if (pct === null) return false;
+    const med = median(priorTotals);
+    const tooFew = med > 0 && total < med * minRatio;
+    const collapsedToZero = pct === 0 && prevPct !== null && prevPct >= 50;
+    return tooFew || collapsedToZero;
+  };
+
+  if (check(last.kbm_total, last.kbm_pct, prior.map((p) => p.kbm_total), prev.kbm_pct)) {
+    last.kbm_pct = null;
+    last.is_partial = true;
+  }
+  if (check(last.non_kbm_total, last.non_kbm_pct, prior.map((p) => p.non_kbm_total), prev.non_kbm_pct)) {
+    last.non_kbm_pct = null;
+    last.is_partial = true;
+  }
+  return out;
 }
 
 /**

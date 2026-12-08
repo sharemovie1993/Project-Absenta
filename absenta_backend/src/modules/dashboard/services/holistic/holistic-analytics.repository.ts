@@ -461,6 +461,31 @@ export class HolisticAnalyticsRepository {
   }
 
   /**
+   * 2c. Sinyal 360° untuk SELURUH siswa yang dievaluasi (dipecah per 500 ID agar aman batas parameter).
+   * Dipakai agar siswa yang kehadirannya baik namun bermasalah di nilai/pelanggaran/BK tetap terdeteksi.
+   */
+  static async fetchStudentSignalsBulk(
+    tenantId: string,
+    siswaIds: string[],
+    startDate: Date,
+    endDate: Date
+  ): Promise<Map<string, StudentEwsEnrichmentRow>> {
+    const merged = new Map<string, StudentEwsEnrichmentRow>();
+    const unique = Array.from(new Set(siswaIds.filter(Boolean)));
+    const CHUNK = 500;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const part = await HolisticAnalyticsRepository.fetchStudentEwsEnrichment(
+        tenantId,
+        unique.slice(i, i + CHUNK),
+        startDate,
+        endDate
+      );
+      part.forEach((v, k) => merged.set(k, v));
+    }
+    return merged;
+  }
+
+  /**
    * 3. Tren Waktu, Disparitas Kelas/Jurusan, Mapel Rawan & Hari Rawan (Siswa)
    */
   static async fetchStudentBreakdowns(

@@ -10,6 +10,8 @@ import {
   computeLivePunctuality,
   computeAbsenceMix,
   evaluateStudentsHolistic,
+  mergeHolisticSignals,
+  flagPartialTrailingBucket,
   evaluateTeachersHolistic,
   buildTeacherImpactMap,
   round1,
@@ -50,7 +52,7 @@ export class DashboardHolisticAnalyticsService {
 
     const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:student:v2:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:student:v3:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
     return cacheService.getOrSet(
       cacheKey,
@@ -100,16 +102,21 @@ export class DashboardHolisticAnalyticsService {
 
         const absenceMix = computeAbsenceMix(combinedCounts);
         const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows);
-        const topEws = ewsList.slice(0, 100);
-        const enrichmentMap = await HolisticAnalyticsRepository.fetchStudentEwsEnrichment(
+        const signalsMap = await HolisticAnalyticsRepository.fetchStudentSignalsBulk(
           tenantId,
-          topEws.map((s) => s.siswa_id),
+          studentRows.map((s) => s.siswa_id),
           window.startDate,
           window.endDate
         );
+        const { ewsList: mergedEws, summary: holistic360 } = mergeHolisticSignals(
+          ewsList,
+          studentRows,
+          signalsMap
+        );
+        const topEws = mergedEws.slice(0, 100);
 
         const enrichedEws = topEws.map((item) => {
-          const extra = enrichmentMap.get(item.siswa_id);
+          const extra = signalsMap.get(item.siswa_id);
           return {
             ...item,
             pelanggaran_poin: extra?.pelanggaran_poin ?? 0,
@@ -131,20 +138,23 @@ export class DashboardHolisticAnalyticsService {
           pembiasaan: toPillar(currentSummary.non_kbm_pillars.pembiasaan),
         };
 
-        const trend = breakdowns.trend.map((b) => ({
+        const rawTrend = breakdowns.trend.map((b) => ({
           bucket: b.bucket,
           kbm_pct: b.kbm_total > 0 ? round1((b.kbm_hadir / b.kbm_total) * 100) : null,
           non_kbm_pct: b.non_kbm_total > 0 ? round1((b.non_kbm_hadir / b.non_kbm_total) * 100) : null,
           kbm_total: b.kbm_total,
           non_kbm_total: b.non_kbm_total,
         }));
+        const trend = flagPartialTrailingBucket(rawTrend);
 
         const mapDisparity = (list: typeof breakdowns.byKelas) =>
-          list.map((u) => ({
-            ...u,
-            hadir_pct: u.total_records > 0 ? round1((u.hadir_count / u.total_records) * 100) : 0,
-            alpa_pct: u.total_records > 0 ? round1((u.alpa_count / u.total_records) * 100) : 0,
-          }));
+          list
+            .filter((u) => u.unit_id !== 'unknown' && u.unit_nama.trim() !== '' && u.unit_nama.trim() !== '-')
+            .map((u) => ({
+              ...u,
+              hadir_pct: u.total_records > 0 ? round1((u.hadir_count / u.total_records) * 100) : 0,
+              alpa_pct: u.total_records > 0 ? round1((u.alpa_count / u.total_records) * 100) : 0,
+            }));
 
         const mapelRisk = breakdowns.byMapel.map((m) => ({
           ...m,
@@ -180,7 +190,9 @@ export class DashboardHolisticAnalyticsService {
             at_risk_count: quadrants.Q4_AT_RISK,
             bolos_indication_count: quadrants.Q3_INDIKASI_BOLOS,
             streak_alert_count: streakAlertCount,
+            attention_360_count: holistic360.attention_360_students,
           },
+          holistic_360: holistic360,
           non_kbm_breakdown: nonKbmBreakdown,
           punctuality,
           absence_mix: absenceMix,

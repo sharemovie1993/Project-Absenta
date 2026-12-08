@@ -54,6 +54,19 @@ export interface StudentEwsItem {
   bk_active_count?: number;
   bk_total_count?: number;
   mapel_merah_count?: number;
+  risk_score?: number;
+  risk_factors?: string[];
+}
+
+export interface Holistic360Summary {
+  total_students: number;
+  pelanggaran_students: number;
+  pelanggaran_tinggi_students: number;
+  bk_active_students: number;
+  mapel_merah_students: number;
+  mapel_merah_berat_students: number;
+  multi_signal_students: number;
+  attention_360_students: number;
 }
 
 export interface NonKbmPillarStat {
@@ -79,7 +92,9 @@ export interface StudentHolisticAnalyticsResponse {
     at_risk_count: number;
     bolos_indication_count: number;
     streak_alert_count: number;
+    attention_360_count?: number;
   };
+  holistic_360?: Holistic360Summary;
   non_kbm_breakdown?: {
     ketarunaan: NonKbmPillarStat;
     ekskul: NonKbmPillarStat;
@@ -95,6 +110,7 @@ export interface StudentHolisticAnalyticsResponse {
     non_kbm_pct: number | null;
     kbm_total: number;
     non_kbm_total: number;
+    is_partial?: boolean;
   }>;
   disparity: {
     by_kelas: Array<{

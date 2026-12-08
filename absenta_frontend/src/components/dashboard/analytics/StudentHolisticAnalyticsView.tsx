@@ -89,7 +89,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   const isBpbkMode = mode === 'bpbk';
   const [scope, setScope] = useState<HolisticScope>(defaultScope);
   const [detailTab, setDetailTab] = useState<'ews' | 'unit'>('ews');
-  const [ewsFilter, setEwsFilter] = useState<'ALL' | 'AT_RISK' | 'STREAK' | 'BOLOS' | 'BELUM_BK' | 'SAKIT_IZIN'>('ALL');
+  const [ewsFilter, setEwsFilter] = useState<
+    'ALL' | 'AT_RISK' | 'STREAK' | 'BOLOS' | 'MAPEL_MERAH' | 'PELANGGARAN' | 'BK_AKTIF' | 'BELUM_BK' | 'SAKIT_IZIN'
+  >('ALL');
   const [disparityMode, setDisparityMode] = useState<'kelas' | 'jurusan'>('kelas');
   const [ewsSearch, setEwsSearch] = useState('');
 
@@ -137,11 +139,17 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
     const worstDay = analytics?.day_risk?.[0] || null;
 
     const ewsList = analytics?.ews || [];
-    const totalPelanggaranStudents = ewsList.filter((s) => (s.pelanggaran_poin || 0) > 0).length;
+    const h360 = analytics?.holistic_360;
+    const totalPelanggaranStudents =
+      h360?.pelanggaran_students ?? ewsList.filter((s) => (s.pelanggaran_poin || 0) > 0).length;
+    const activeBkStudents =
+      h360?.bk_active_students ?? ewsList.filter((s) => (s.bk_active_count || 0) > 0).length;
     const unhandledHighRiskBk = ewsList.filter(
       (s) => s.risk_level === 'HIGH' && (s.bk_total_count || 0) === 0
     ).length;
-    const mapelMerahStudents = ewsList.filter((s) => (s.mapel_merah_count || 0) > 0).length;
+    const mapelMerahStudents =
+      h360?.mapel_merah_students ?? ewsList.filter((s) => (s.mapel_merah_count || 0) > 0).length;
+    const hasPartialTrailingBucket = Boolean(analytics?.trend?.some((t) => t.is_partial));
 
     return {
       bestClass,
@@ -149,8 +157,10 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
       worstMapel,
       worstDay,
       totalPelanggaranStudents,
+      activeBkStudents,
       unhandledHighRiskBk,
       mapelMerahStudents,
+      hasPartialTrailingBucket,
     };
   }, [analytics]);
 
@@ -160,6 +170,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
       if (ewsFilter === 'AT_RISK' && item.quadrant !== 'Q4_AT_RISK') return false;
       if (ewsFilter === 'STREAK' && item.alpa_streak < 2) return false;
       if (ewsFilter === 'BOLOS' && item.quadrant !== 'Q3_INDIKASI_BOLOS') return false;
+      if (ewsFilter === 'MAPEL_MERAH' && (item.mapel_merah_count || 0) === 0) return false;
+      if (ewsFilter === 'PELANGGARAN' && (item.pelanggaran_poin || 0) === 0) return false;
+      if (ewsFilter === 'BK_AKTIF' && (item.bk_active_count || 0) === 0) return false;
       if (ewsFilter === 'BELUM_BK' && (item.bk_active_count || 0) > 0) return false;
       if (ewsFilter === 'SAKIT_IZIN' && (item.total_sakit + item.total_izin) < 4) return false;
       if (ewsSearch.trim()) {
@@ -191,8 +204,8 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
     },
     {
       code: 'Q2_AKADEMIK_KUAT',
-      label: 'Q2 · Akademik Kuat',
-      sub: 'KBM ≥85% · Non-KBM <85%',
+      label: 'Q2 · Hadir KBM Kuat',
+      sub: 'Hadir KBM ≥85% · Non-KBM <85%',
       barColor: 'bg-blue-500',
       textCls: 'text-blue-600 dark:text-blue-400',
     },
@@ -432,6 +445,50 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   </div>
                 </div>
 
+                {/* Baris 2b: Sinyal Holistik 360° Lintas-Modul (Nilai Rapor, Pelanggaran, BK) */}
+                {!isClassScoped && !isBpbkMode && (
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                    <span className="text-slate-500 font-semibold shrink-0">Sinyal 360°:</span>
+                    <div className="flex items-center gap-1.5 font-bold text-[11px] truncate">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailTab('ews');
+                          setEwsFilter('MAPEL_MERAH');
+                        }}
+                        className="text-indigo-600 dark:text-indigo-400 hover:underline shrink-0 cursor-pointer"
+                        title="Siswa dengan nilai rapor < 75 pada semester aktif"
+                      >
+                        {highlights.mapelMerahStudents} Merah
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailTab('ews');
+                          setEwsFilter('PELANGGARAN');
+                        }}
+                        className="text-amber-600 hover:underline shrink-0 cursor-pointer"
+                        title="Siswa tercatat poin pelanggaran pada periode ini"
+                      >
+                        {highlights.totalPelanggaranStudents} Pelanggaran
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailTab('ews');
+                          setEwsFilter(highlights.activeBkStudents > 0 ? 'BK_AKTIF' : 'BELUM_BK');
+                        }}
+                        className="text-emerald-600 dark:text-emerald-400 hover:underline shrink-0 cursor-pointer"
+                        title="Siswa dalam pembinaan BK aktif"
+                      >
+                        {highlights.activeBkStudents} BK Aktif
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Baris 3: Hari Rawan & Radar At-Risk */}
                 <button
                   type="button"
@@ -492,7 +549,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
                       <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
                       <Tooltip
-                        formatter={(v: any) => (v !== null ? [`${v}%`, undefined] : ['-', undefined])}
+                        formatter={(v: unknown) => (v !== null && v !== undefined ? [`${String(v)}%`, undefined] : ['Data berjalan (parsial)', undefined])}
                         contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
                       />
                       <ReferenceLine y={85} stroke="#f59e0b" strokeDasharray="4 4" />
@@ -506,6 +563,11 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   </div>
                 )}
               </div>
+              {highlights.hasPartialTrailingBucket && (
+                <p className="text-[10.5px] text-slate-400 font-medium">
+                  * Titik periode berjalan yang datanya belum lengkap disembunyikan agar grafik tidak turun semu ke 0%.
+                </p>
+              )}
             </div>
 
             {/* 4 Kuadran Ringkas + Komposisi S/I/A/D (4 Kolom) */}
@@ -607,22 +669,27 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
 
               {detailTab === 'ews' ? (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { id: 'ALL', label: 'Semua' },
-                    { id: 'AT_RISK', label: 'At-Risk' },
-                    { id: 'STREAK', label: 'Streak ≥2h' },
-                    { id: 'BOLOS', label: 'Bolos' },
-                    ...(isBpbkMode
-                      ? [
-                          { id: 'BELUM_BK', label: 'Belum BK' },
-                          { id: 'SAKIT_IZIN', label: 'Sakit/Izin ≥4×' },
-                        ]
-                      : []),
-                  ].map((f) => (
+                  {(
+                    [
+                      { id: 'ALL', label: 'Semua' },
+                      { id: 'AT_RISK', label: 'At-Risk' },
+                      { id: 'STREAK', label: 'Streak ≥2h' },
+                      { id: 'BOLOS', label: 'Bolos' },
+                      { id: 'MAPEL_MERAH', label: 'Nilai Merah' },
+                      { id: 'PELANGGARAN', label: 'Pelanggaran' },
+                      { id: 'BK_AKTIF', label: 'BK Aktif' },
+                      ...(isBpbkMode
+                        ? [
+                            { id: 'BELUM_BK', label: 'Belum BK' },
+                            { id: 'SAKIT_IZIN', label: 'Sakit/Izin ≥4×' },
+                          ]
+                        : []),
+                    ] as const
+                  )?.map((f) => (
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setEwsFilter(f.id as any)}
+                      onClick={() => setEwsFilter(f.id)}
                       className={cn(
                         'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
                         ewsFilter === f.id
@@ -684,7 +751,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       <th className="py-2 px-2">Non-KBM</th>
                       <th className="py-2 px-2">Alpa</th>
                       <th className="py-2 px-2">Streak</th>
-                      <th className="py-2 px-2">Sinyal 360°</th>
+                      <th className="py-2 px-2">Skor &amp; Sinyal 360°</th>
                       <th className="py-2 pl-2">Tindakan</th>
                     </tr>
                   </thead>
@@ -718,6 +785,25 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                           </td>
                           <td className="py-2 px-2">
                             <div className="flex flex-wrap items-center gap-1">
+                              {typeof s.risk_score === 'number' && s.risk_score > 0 && (
+                                <span
+                                  className={cn(
+                                    'rounded px-1.5 py-0.5 text-[10px] font-black',
+                                    s.risk_score >= 50
+                                      ? 'bg-rose-600 text-white'
+                                      : s.risk_score >= 25
+                                      ? 'bg-amber-500 text-white'
+                                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                                  )}
+                                  title={
+                                    s.risk_factors && s.risk_factors.length > 0
+                                      ? `Faktor risiko: ${s.risk_factors.join(' • ')}`
+                                      : 'Skor risiko holistik (0-100)'
+                                  }
+                                >
+                                  {s.risk_score}/100
+                                </span>
+                              )}
                               {(s.pelanggaran_poin || 0) > 0 && (
                                 <span
                                   className="rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300"
