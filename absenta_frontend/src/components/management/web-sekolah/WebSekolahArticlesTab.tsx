@@ -1,0 +1,271 @@
+import React, { useState } from 'react';
+import { Newspaper, Plus, Eye, Trash2 } from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import { publicPortalApi, type PublicArticleSummary } from '../../../api/public-portal.api';
+
+interface WebSekolahArticlesTabProps {
+  tenantSlug: string;
+  articles: PublicArticleSummary[];
+  onReload: () => Promise<void>;
+}
+
+export const WebSekolahArticlesTab: React.FC<WebSekolahArticlesTabProps> = ({
+  tenantSlug,
+  articles,
+  onReload,
+}) => {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState('BERITA');
+  const [cover, setCover] = useState('');
+  const [excerpt, setExcerpt] = useState('');
+  const [content, setContent] = useState('');
+  const [author, setAuthor] = useState('Humas Sekolah');
+
+  const handleOpenCreate = () => {
+    setEditingId(null);
+    setTitle('');
+    setCategory('BERITA');
+    setCover('');
+    setExcerpt('');
+    setContent('');
+    setAuthor('Humas Sekolah');
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !content.trim()) {
+      toast.error('Judul dan isi warta wajib diisi');
+      return;
+    }
+
+    try {
+      const payload = {
+        title,
+        category,
+        cover_image: cover || null,
+        excerpt: excerpt || content.substring(0, 140),
+        content,
+        author_name: author,
+      };
+      if (editingId) {
+        await publicPortalApi.updateArticle(editingId, payload);
+        toast.success('Warta berhasil diperbarui');
+      } else {
+        await publicPortalApi.createArticle(payload);
+        toast.success('Warta baru berhasil diterbitkan');
+      }
+      setModalOpen(false);
+      await onReload();
+    } catch {
+      toast.error('Gagal menyimpan warta');
+    }
+  };
+
+  const handleDelete = async (id: string, artTitle: string) => {
+    if (!window.confirm(`Hapus warta "${artTitle}" secara permanen?`)) return;
+    try {
+      await publicPortalApi.deleteArticle(id);
+      toast.success('Warta telah dihapus');
+      await onReload();
+    } catch {
+      toast.error('Gagal menghapus warta');
+    }
+  };
+
+  return (
+    <>
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Publikasi Warta, Berita &amp; Pengumuman</h3>
+            <p className="text-xs text-slate-500">
+              Kelola konten yang tayang pada seksi berita di website publik sekolah.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tulis Warta Baru</span>
+          </button>
+        </div>
+
+        <div className="divide-y divide-slate-100">
+          {articles?.map((art) => (
+            <div key={art.id} className="py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                {art.cover_image ? (
+                  <img
+                    src={art.cover_image}
+                    alt={art.title}
+                    className="w-16 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                  />
+                ) : (
+                  <div className="w-16 h-12 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                    <Newspaper className="w-6 h-6" />
+                  </div>
+                )}
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                      {art.category}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {new Date(art.published_at).toLocaleDateString('id-ID')}
+                    </span>
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 mt-1 line-clamp-1">{art.title}</h4>
+                  <p className="text-xs text-slate-500 line-clamp-1">{art.excerpt || 'Tanpa ringkasan'}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <a
+                  href={`/portal/${tenantSlug}/berita/${art.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-50 transition-colors"
+                >
+                  <Eye className="w-4 h-4" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(art.id, art.title)}
+                  className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {articles.length === 0 && (
+            <div className="py-12 text-center text-slate-400 space-y-2">
+              <Newspaper className="w-8 h-8 mx-auto opacity-50" />
+              <p className="text-xs font-semibold text-slate-600">Belum Ada Warta yang Ditulis</p>
+              <p className="text-[11px] text-slate-400">
+                Klik tombol &quot;Tulis Warta Baru&quot; di atas untuk mulai menerbitkan artikel.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in">
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="bg-slate-900 text-white p-6 flex items-center justify-between">
+              <h3 className="text-base font-bold">
+                {editingId ? 'Edit Warta Publik' : 'Tulis Warta Baru'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSave} className="p-6 overflow-y-auto space-y-4">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Judul Warta:</label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold"
+                  placeholder="Contoh: SMKN 1 Plered Raih Juara 1 Lomba Nasional"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Kategori:</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  >
+                    <option value="BERITA">BERITA</option>
+                    <option value="PENGUMUMAN">PENGUMUMAN</option>
+                    <option value="PRESTASI">PRESTASI</option>
+                    <option value="AGENDA">AGENDA</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Nama Penulis / Redaksi:</label>
+                  <input
+                    type="text"
+                    value={author}
+                    onChange={(e) => setAuthor(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">URL Gambar Sampul (Cover Image):</label>
+                <input
+                  type="text"
+                  value={cover}
+                  onChange={(e) => setCover(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-mono"
+                  placeholder="https://..."
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Ringkasan Singkat (Excerpt):</label>
+                <textarea
+                  rows={2}
+                  value={excerpt}
+                  onChange={(e) => setExcerpt(e.target.value)}
+                  className="w-full px-4 py-2 rounded-xl border border-slate-200 text-xs"
+                  placeholder="Ringkasan 1-2 kalimat untuk preview card..."
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Isi Konten Lengkap (HTML / Teks):</label>
+                <textarea
+                  rows={6}
+                  required
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs leading-relaxed"
+                  placeholder="Tuliskan berita lengkap di sini..."
+                />
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Terbitkan Warta
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default WebSekolahArticlesTab;

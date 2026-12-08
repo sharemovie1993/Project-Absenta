@@ -167,7 +167,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
 
         {/* Desktop Navigation Links */}
         <nav className="hidden xl:flex items-center gap-1">
-          {navItems.map((item) => {
+          {navItems?.map((item) => {
             const isActive = activeSection === item.id;
             return (
               <button
@@ -228,7 +228,7 @@ export const PublicPortalNavbar: React.FC<PublicPortalNavbarProps> = ({
       {/* Mobile Dropdown Menu */}
       {mobileMenuOpen && (
         <div className="xl:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-6 shadow-xl space-y-1 animate-in slide-in-from-top-2">
-          {navItems.map((item) => {
+          {navItems?.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             return (
