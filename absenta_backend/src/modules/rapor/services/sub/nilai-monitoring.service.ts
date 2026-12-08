@@ -472,11 +472,14 @@ export class NilaiMonitoringService {
         tenant_id: tenantId,
         tahun_pelajaran_id: tp.id,
         tingkat: kelas.tingkat,
-        OR: [{ jurusan_id: null }, { jurusan_id: kelas.jurusan_id || undefined }],
+        ...(kelas.jurusan_id
+          ? { OR: [{ jurusan_id: null }, { jurusan_id: kelas.jurusan_id }] }
+          : { jurusan_id: null }),
       },
       include: {
         Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
       },
+      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
     });
 
     const mapelTaskMap = new Map<
@@ -495,23 +498,61 @@ export class NilaiMonitoringService {
     const normNameToMapelId = new Map<string, string>();
 
     if (kurikulumList.length > 0) {
+      // Resolusi 2-pass: spesifik jurusan menang atas global, is_active=false disembunyikan
+      const byMapelId = new Map<string, typeof kurikulumList>();
       kurikulumList.forEach((k) => {
-        if (k.mapel_id && k.Mapel) {
-          const normKey = (k.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-          if (!normNameToMapelId.has(normKey)) {
-            normNameToMapelId.set(normKey, k.mapel_id);
-            mapelTaskMap.set(k.mapel_id, {
-              mapel_id: k.mapel_id,
-              nama_mapel: k.Mapel.nama_mapel,
-              kode_mapel: k.Mapel.kode_mapel,
-              guru_id: null,
-              nama_guru: null,
-              nip_guru: null,
-              no_telepon_guru: null,
-            });
-          }
-        }
+        if (!k.mapel_id || !k.Mapel) return;
+        const arr = byMapelId.get(k.mapel_id) || [];
+        arr.push(k);
+        byMapelId.set(k.mapel_id, arr);
       });
+
+      const authoritativeRows: typeof kurikulumList = [];
+      const activeNormNames = new Set<string>();
+      const deactivatedNormNames = new Set<string>();
+
+      byMapelId.forEach((rows) => {
+        const jurusanSpecific = kelas.jurusan_id
+          ? rows.filter((r) => r.jurusan_id === kelas.jurusan_id)
+          : [];
+        const chosen = jurusanSpecific.length > 0 ? jurusanSpecific : rows.filter((r) => !r.jurusan_id);
+        if (chosen.length === 0) return;
+
+        const isDeactivated = chosen.some((r) => (r as any).is_active === false);
+        const normKey = (chosen[0].Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+
+        if (isDeactivated) {
+          if (normKey) deactivatedNormNames.add(normKey);
+          return;
+        }
+        if (normKey && jurusanSpecific.length > 0) {
+          activeNormNames.add(normKey);
+        }
+        authoritativeRows.push(chosen[0]);
+      });
+
+      authoritativeRows
+        .filter((k) => {
+          const normKey = (k.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+          return !normKey || !deactivatedNormNames.has(normKey) || activeNormNames.has(normKey);
+        })
+        .forEach((k) => {
+          if (k.mapel_id && k.Mapel) {
+            const normKey = (k.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+            if (!normNameToMapelId.has(normKey)) {
+              normNameToMapelId.set(normKey, k.mapel_id);
+              mapelTaskMap.set(k.mapel_id, {
+                mapel_id: k.mapel_id,
+                nama_mapel: k.Mapel.nama_mapel,
+                kode_mapel: k.Mapel.kode_mapel,
+                guru_id: null,
+                nama_guru: null,
+                nip_guru: null,
+                no_telepon_guru: null,
+              });
+            }
+          }
+        });
 
       // Tautkan guru pengampu dari JadwalKBM ke mapel resmi StrukturKurikulum
       schedules.forEach((s) => {

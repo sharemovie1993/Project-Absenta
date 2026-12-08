@@ -113,6 +113,68 @@ export class RaporService {
     return result;
   }
 
+  /**
+   * Resolusi 2-pass Struktur Kurikulum untuk satu rombel (jurusan spesifik menang atas global,
+   * dan status is_active=false tidak pernah bocor dari baris duplikat atau baris global).
+   */
+  private static resolveStrukturForRombel(strukturList: any[], kelasJurusanId?: string | null) {
+    const byMapelId = new Map<string, any[]>();
+    strukturList.forEach((sk) => {
+      if (!sk?.mapel_id || !sk?.Mapel) return;
+      const arr = byMapelId.get(sk.mapel_id) || [];
+      arr.push(sk);
+      byMapelId.set(sk.mapel_id, arr);
+    });
+
+    const deactivatedMapelIds = new Set<string>();
+    const deactivatedNormNames = new Set<string>();
+    const activeJurusanNormNames = new Set<string>();
+    const candidateRows: Array<{ sk: any; normKey: string; isJurusanSpecific: boolean }> = [];
+
+    // Pass 1: Tentukan baris otoritatif per mapel_id dan kumpulkan mapel yang dinonaktifkan
+    byMapelId.forEach((rows, mapelId) => {
+      const jurusanRows = kelasJurusanId
+        ? rows.filter((r) => r.jurusan_id === kelasJurusanId)
+        : [];
+      const chosen = jurusanRows.length > 0 ? jurusanRows : rows.filter((r) => !r.jurusan_id);
+      if (chosen.length === 0) return;
+
+      const normKey = (chosen[0].Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+      const isDeactivated = chosen.some((r) => r.is_active === false);
+
+      if (isDeactivated) {
+        deactivatedMapelIds.add(mapelId);
+        if (normKey) deactivatedNormNames.add(normKey);
+        return;
+      }
+
+      if (normKey && jurusanRows.length > 0) {
+        activeJurusanNormNames.add(normKey);
+      }
+      const sortedChosen = [...chosen].sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
+      candidateRows.push({
+        sk: sortedChosen[0],
+        normKey,
+        isJurusanSpecific: jurusanRows.length > 0,
+      });
+    });
+
+    // Baris spesifik jurusan yang eksplisit aktif tidak diblokir oleh normKey global nonaktif
+    activeJurusanNormNames.forEach((nk) => deactivatedNormNames.delete(nk));
+
+    // Pass 2: Susun activeRows terurut sesuai urutan rapor
+    const activeRows = candidateRows
+      .filter(({ sk, normKey, isJurusanSpecific }) => {
+        if (deactivatedMapelIds.has(sk.mapel_id)) return false;
+        if (!isJurusanSpecific && normKey && deactivatedNormNames.has(normKey)) return false;
+        return true;
+      })
+      .map((item) => item.sk)
+      .sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
+
+    return { activeRows, deactivatedMapelIds, deactivatedNormNames };
+  }
+
   static async getRaporDetail(
     tenantId: string,
     filter: {
@@ -221,6 +283,7 @@ export class RaporService {
       include: {
         Mapel: true,
       },
+      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
     });
 
     // Fallback Struktur Kurikulum: jika di TP ini belum di-generate, periksa apakah ada di TP lain untuk tingkat & jurusan ini
@@ -243,6 +306,7 @@ export class RaporService {
         include: {
           Mapel: true,
         },
+        orderBy: [{ TahunPelajaran: { tahun: 'desc' } }, { urutan: 'asc' }],
         distinct: ['mapel_id'],
       });
     }
@@ -355,35 +419,29 @@ export class RaporService {
       );
     };
 
-    // 6a. Muat SELURUH mapel MURNI dari Struktur Kurikulum resmi rombel ini
-    const deactivatedMapelIds = new Set<string>();
-    const deactivatedNormNames = new Set<string>();
+    // 6a. Muat SELURUH mapel MURNI dari Struktur Kurikulum resmi rombel ini (2-pass: is_active=false tidak pernah bocor)
+    const {
+      activeRows: activeStrukturRows,
+      deactivatedMapelIds,
+      deactivatedNormNames,
+    } = this.resolveStrukturForRombel(strukturList, kelasJurusanId);
 
-    if (strukturList.length > 0) {
-      strukturList.forEach((sk) => {
-        if (sk.Mapel && isPklMapel(sk.Mapel.nama_mapel, sk.Mapel.kode_mapel)) {
-          return;
-        }
-        if ((sk as any).is_active === false) {
-          // Hormati pengaturan rapor: catat mapel yang sengaja dinonaktifkan untuk rombel ini
-          deactivatedMapelIds.add(sk.mapel_id);
-          const normDeact = (sk.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-          if (normDeact) deactivatedNormNames.add(normDeact);
-          return;
-        }
-        if (sk.Mapel) {
-          const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
-          registerOrGetMapel(
-            sk.mapel_id,
-            sk.Mapel.nama_mapel,
-            sk.Mapel.kode_mapel || 'N/A',
-            grp,
-            kkmMap.get(sk.mapel_id) || 75,
-            (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
-          );
-        }
-      });
-    }
+    activeStrukturRows.forEach((sk) => {
+      if (sk.Mapel && isPklMapel(sk.Mapel.nama_mapel, sk.Mapel.kode_mapel)) {
+        return;
+      }
+      if (sk.Mapel) {
+        const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
+        registerOrGetMapel(
+          sk.mapel_id,
+          sk.Mapel.nama_mapel,
+          sk.Mapel.kode_mapel || 'N/A',
+          grp,
+          kkmMap.get(sk.mapel_id) || 75,
+          (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
+        );
+      }
+    });
 
     // 6a-2. Rescue mapel yang SUDAH memiliki nilai riil di NilaiSiswa tetapi tidak ada di StrukturKurikulum jurusan ini
     // (contoh: PKK yang terikat ke jurusan lain akibat bug distinct, namun tidak dinonaktifkan eksplisit)
@@ -1314,6 +1372,7 @@ export class RaporService {
       include: {
         Mapel: true,
       },
+      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
     });
 
     if (strukturList.length === 0 && kelas.tingkat) {
@@ -1335,6 +1394,7 @@ export class RaporService {
         include: {
           Mapel: true,
         },
+        orderBy: [{ TahunPelajaran: { tahun: 'desc' } }, { urutan: 'asc' }],
         distinct: ['mapel_id'],
       });
     }
@@ -1373,30 +1433,25 @@ export class RaporService {
       return mId;
     };
 
-    const deactivatedMapelIds = new Set<string>();
-    const deactivatedNormNames = new Set<string>();
+    const {
+      activeRows: activeStrukturRows,
+      deactivatedMapelIds,
+      deactivatedNormNames,
+    } = this.resolveStrukturForRombel(strukturList, kelas.jurusan_id);
 
-    if (strukturList.length > 0) {
-      strukturList.forEach((sk) => {
-        if ((sk as any).is_active === false) {
-          deactivatedMapelIds.add(sk.mapel_id);
-          const normDeact = (sk.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-          if (normDeact) deactivatedNormNames.add(normDeact);
-          return;
-        }
-        if (sk.Mapel) {
-          const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
-          registerMapel(
-            sk.mapel_id,
-            sk.Mapel.nama_mapel,
-            sk.Mapel.kode_mapel || 'N/A',
-            grp,
-            kkmMap.get(sk.mapel_id) || 75,
-            (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
-          );
-        }
-      });
-    }
+    activeStrukturRows.forEach((sk) => {
+      if (sk.Mapel) {
+        const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
+        registerMapel(
+          sk.mapel_id,
+          sk.Mapel.nama_mapel,
+          sk.Mapel.kode_mapel || 'N/A',
+          grp,
+          kkmMap.get(sk.mapel_id) || 75,
+          (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
+        );
+      }
+    });
 
     // Rescue mapel yang SUDAH memiliki nilai di listNilai namun belum ada di StrukturKurikulum jurusan ini
     const missingGradedMapelIds = Array.from(

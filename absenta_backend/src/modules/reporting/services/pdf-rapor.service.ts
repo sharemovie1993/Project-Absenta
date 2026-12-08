@@ -489,7 +489,7 @@ export class PdfRaporService {
 
     // Grouping Adaptive Kurikulum Merdeka (Legacy 2 Sekat vs 2025+ 4 Sekat):
     const isLegacyEra = startYear < 2025;
-    const listMapel = data.nilai_akademik || [];
+    const listMapel = (data.nilai_akademik || []).filter((m: any) => m.is_active !== false);
     const groupedMapel = new Map<string, any[]>();
 
     listMapel.forEach((m: any) => {
@@ -906,7 +906,7 @@ export class PdfRaporService {
     const tpYearStr = tp?.tahun || '2024 / 2025';
 
     // Grouping A. Kelompok Umum vs B. Kelompok Kejuruan
-    const listMapel = data.nilai_akademik || [];
+    const listMapel = (data.nilai_akademik || []).filter((m: any) => m.is_active !== false);
     const mapelUmum: any[] = [];
     const mapelKejuruan: any[] = [];
 

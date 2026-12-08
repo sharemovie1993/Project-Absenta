@@ -94,6 +94,7 @@ export class StrukturKurikulumService {
 
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
     await cacheInvalidationService.invalidateBebanGuruCache(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
     return result;
   }
 
@@ -103,6 +104,7 @@ export class StrukturKurikulumService {
     });
     await cacheInvalidationService.invalidateStrukturTree(tenantId);
     await cacheInvalidationService.invalidateBebanGuruCache(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
     return res;
   }
 
@@ -508,6 +510,9 @@ export class StrukturKurikulumService {
     await prisma.strukturKurikulum.createMany({
       data: recordsToCreate
     });
+
+    await cacheInvalidationService.invalidateStrukturTree(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
 
     return { cloned_count: recordsToCreate.length };
   }

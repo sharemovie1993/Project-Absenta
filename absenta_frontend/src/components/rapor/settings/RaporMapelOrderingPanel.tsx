@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Sparkles,
@@ -137,6 +137,12 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
   const [searchQuery, setSearchQuery] = useState('');
   const [localRows, setLocalRows] = useState<StrukturKurikulum[]>([]);
   const [isDirty, setIsDirty] = useState(false);
+  const isDirtyRef = useRef(false);
+  const lastSyncContextRef = useRef<string>('');
+
+  React.useEffect(() => {
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
 
   const { rawList: jurusanList } = useJurusanOptions();
 
@@ -164,39 +170,97 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null);
   const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
 
-  // 1. Fetch Data
+  // 1. Fetch Seluruh Data Struktur Kurikulum untuk Tahun Pelajaran ini (semua tingkat sekaligus)
   const {
     data: strukturRes,
     isLoading,
     refetch,
   } = useQuery({
-    queryKey: ['struktur-kurikulum-ordering', tahunPelajaranId, selectedTingkat],
+    queryKey: ['struktur-kurikulum-ordering', tahunPelajaranId],
     queryFn: () =>
       kurikulumApi.getStruktur({
         tahun_pelajaran_id: tahunPelajaranId,
-        tingkat: selectedTingkat,
       }),
     enabled: Boolean(tahunPelajaranId),
+    refetchOnWindowFocus: false,
   });
 
-  const rawData: StrukturKurikulum[] = useMemo(() => {
+  const allRawData: StrukturKurikulum[] = useMemo(() => {
     const list = Array.isArray(strukturRes) ? strukturRes : strukturRes?.data || [];
     return list;
   }, [strukturRes]);
 
-  // Sync server data to local state
-  React.useEffect(() => {
-    if (rawData) {
-      const sorted = [...rawData].sort((a, b) => {
-        const uA = a.urutan ?? 100;
-        const uB = b.urutan ?? 100;
-        if (uA !== uB) return uA - uB;
-        return (a.Mapel?.nama_mapel || '').localeCompare(b.Mapel?.nama_mapel || '');
-      });
-      setLocalRows(sorted);
-      setIsDirty(false);
+  const tingkatOptions = useMemo(() => {
+    const defaultSet = new Set<number>([10, 11, 12]);
+    const fromData = (allRawData ?? [])
+      ?.map((r) => Number(r.tingkat))
+      .filter((t) => Number.isFinite(t) && t > 0);
+    if (fromData.length > 0 && fromData.every((t) => t < 10)) {
+      return Array.from(new Set(fromData)).sort((a, b) => a - b);
     }
-  }, [rawData]);
+    fromData.forEach((t) => defaultSet.add(t));
+    return Array.from(defaultSet).sort((a, b) => a - b);
+  }, [allRawData]);
+
+  React.useEffect(() => {
+    if (tingkatOptions.length > 0 && !tingkatOptions.includes(selectedTingkat)) {
+      setSelectedTingkat(tingkatOptions[0]);
+    }
+  }, [tingkatOptions, selectedTingkat]);
+
+  const rawData: StrukturKurikulum[] = useMemo(() => {
+    return allRawData.filter((r) => Number(r.tingkat) === selectedTingkat);
+  }, [allRawData, selectedTingkat]);
+
+  const countsByTingkat = useMemo(() => {
+    const map = new Map<number, { total: number; hidden: number }>();
+    tingkatOptions.forEach((t) => map.set(t, { total: 0, hidden: 0 }));
+    allRawData.forEach((r) => {
+      const t = Number(r.tingkat);
+      if (t === selectedTingkat) return;
+      const cur = map.get(t) || { total: 0, hidden: 0 };
+      cur.total += 1;
+      if (r.is_active === false) cur.hidden += 1;
+      map.set(t, cur);
+    });
+    const activeHidden = localRows.filter((r) => r.is_active === false).length;
+    map.set(selectedTingkat, { total: localRows.length, hidden: activeHidden });
+    return map;
+  }, [allRawData, tingkatOptions, selectedTingkat, localRows]);
+
+  // Sync server data to local state (hindari menimpa edit yang belum disimpan saat refetch latar belakang)
+  React.useEffect(() => {
+    const ctxKey = `${tahunPelajaranId}:${selectedTingkat}`;
+    const contextChanged = lastSyncContextRef.current !== ctxKey;
+    if (!contextChanged && isDirtyRef.current) return;
+
+    const sorted = [...rawData].sort((a, b) => {
+      const uA = a.urutan ?? 100;
+      const uB = b.urutan ?? 100;
+      if (uA !== uB) return uA - uB;
+      return (a.Mapel?.nama_mapel || '').localeCompare(b.Mapel?.nama_mapel || '');
+    });
+    setLocalRows(sorted);
+    setIsDirty(false);
+    isDirtyRef.current = false;
+    lastSyncContextRef.current = ctxKey;
+  }, [rawData, tahunPelajaranId, selectedTingkat]);
+
+  const handleSelectTingkat = useCallback(
+    (nextTingkat: number) => {
+      if (nextTingkat === selectedTingkat) return;
+      if (isDirty) {
+        const confirmed = window.confirm(
+          `Perubahan urutan/visibilitas di Kelas ${selectedTingkat} belum disimpan. Pindah ke Kelas ${nextTingkat} dan batalkan perubahan yang belum disimpan?`
+        );
+        if (!confirmed) return;
+      }
+      setIsDirty(false);
+      isDirtyRef.current = false;
+      setSelectedTingkat(nextTingkat);
+    },
+    [selectedTingkat, isDirty]
+  );
 
   // Helper untuk memetakan nama kelompok mapel ke key section yang aktif
   const matchToActiveSection = useCallback(
@@ -233,12 +297,17 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
     onSuccess: (res: any) => {
       toast.success(res?.message || 'Urutan dan kelompok rapor berhasil disimpan!');
       setIsDirty(false);
+      isDirtyRef.current = false;
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-ordering'] });
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-options-list'] });
       queryClient.invalidateQueries({ queryKey: ['leger'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-print-modal'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-detail-semester'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-monitoring'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['transkrip-siswa'] });
       if (onSaved) onSaved();
     },
     onError: (err: any) => {
@@ -255,11 +324,18 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
       }),
     onSuccess: (res: any) => {
       toast.success(res?.message || 'Berhasil menerapkan urutan standar Kemendikbud!');
+      setIsDirty(false);
+      isDirtyRef.current = false;
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-ordering'] });
       queryClient.invalidateQueries({ queryKey: ['struktur-kurikulum-options-list'] });
       queryClient.invalidateQueries({ queryKey: ['leger'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-print-modal'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-detail-semester'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-monitoring'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['transkrip-siswa'] });
       refetch();
     },
     onError: (err: any) => {
@@ -532,13 +608,13 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
 
         {/* Tingkat Selector Pills */}
         <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
-          {[10, 11, 12].map((t) => {
-            const count = localRows.filter((r) => r.tingkat === t).length;
+          {tingkatOptions?.map((t) => {
+            const info = countsByTingkat.get(t) || { total: 0, hidden: 0 };
             return (
               <button
                 key={t}
                 type="button"
-                onClick={() => setSelectedTingkat(t)}
+                onClick={() => handleSelectTingkat(t)}
                 className={cn(
                   'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5',
                   selectedTingkat === t
@@ -548,8 +624,16 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
               >
                 <span>Kelas {t}</span>
                 <span className="text-[10px] opacity-70 bg-slate-200 dark:bg-slate-700 px-1.5 py-0.2 rounded-full">
-                  {count}
+                  {info.total}
                 </span>
+                {info.hidden > 0 && (
+                  <span
+                    className="text-[9px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 px-1.5 py-0.2 rounded-full"
+                    title={`${info.hidden} mapel disembunyikan dari rapor`}
+                  >
+                    -{info.hidden}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -662,6 +746,28 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
           </Button>
         </div>
       </div>
+
+      {/* Indikator Perubahan Belum Disimpan */}
+      {isDirty && (
+        <div className="px-4 py-2.5 rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/90 dark:bg-indigo-950/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <span className="font-semibold">
+              Ada perubahan urutan atau visibilitas mapel di Kelas {selectedTingkat} yang belum disimpan.
+            </span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSaveAll}
+            isLoading={saveMutation.isPending}
+            className="text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 self-end sm:self-auto"
+          >
+            <Save className="w-3.5 h-3.5 mr-1" />
+            Simpan Sekarang
+          </Button>
+        </div>
+      )}
 
       {/* Peringatan cakupan parsial mapel lintas-jurusan (mis. PKK / PKL) */}
       {partialCoverageWarnings.length > 0 && (
@@ -850,6 +956,11 @@ export const RaporMapelOrderingPanel: React.FC<RaporMapelOrderingPanelProps> = R
                                 {isPklRaporMapel(item.Mapel?.nama_mapel, item.Mapel?.kode_mapel) && (
                                   <span className="text-amber-700 dark:text-amber-300 font-semibold bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-1.5 py-0.2 rounded">
                                     Dicetak di Rapor PKL (tidak tampil di Rapor Semester)
+                                  </span>
+                                )}
+                                {!isActive && (
+                                  <span className="text-rose-700 dark:text-rose-300 font-semibold bg-rose-50 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-800/60 px-1.5 py-0.2 rounded">
+                                    Disembunyikan dari Rapor
                                   </span>
                                 )}
                               </div>
