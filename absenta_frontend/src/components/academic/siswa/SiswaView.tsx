@@ -746,6 +746,15 @@ export const SiswaView: React.FC<UniversalSiswaViewProps> = React.memo(({
     }
   }, [searchParams, setSearchParams]);
 
+  const urlTpId = searchParams.get('tahun_pelajaran_id') || '';
+  const urlStatusParam = searchParams.get('status');
+  const resolvedInitialStatus =
+    propStatus ??
+    (urlStatusParam === 'ALL'
+      ? ''
+      : urlStatusParam ?? (urlTpId && activeYearData?.id && urlTpId !== activeYearData.id ? '' : 'AKTIF'));
+  const resolvedInitialTpId = propTahunPelajaranId || urlTpId || activeYearId || '';
+
   const content = (
     <div className="space-y-6 w-full max-w-full min-w-0">
       {/* Scope Mode Banner */}
@@ -792,10 +801,10 @@ export const SiswaView: React.FC<UniversalSiswaViewProps> = React.memo(({
             jurusanNama={effectiveJurusanNama}
             initialKelasId={effectiveKelasId}
             isKelasDisabled={isKelasRestricted}
-            initialStatus={propStatus || 'AKTIF'}
+            initialStatus={resolvedInitialStatus}
             initialTingkat={propTingkat}
-            tahunPelajaranId={activeYearId}
-            semesterId={activeSemesterId}
+            tahunPelajaranId={resolvedInitialTpId}
+            semesterId={urlTpId && urlTpId !== activeYearData?.id ? '' : activeSemesterId}
             readOnly={readOnly}
             hideAdd={!canCreate}
             hideImport={!canImport}

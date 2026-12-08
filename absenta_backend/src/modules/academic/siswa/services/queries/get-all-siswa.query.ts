@@ -141,11 +141,17 @@ export async function getAllSiswaQuery(
 
       if (!org.is_unit_restricted) {
         if (safeKelasId) {
-          whereClause.kelas_id = safeKelasId;
+          if (!safeTahunPelajaranId) {
+            whereClause.kelas_id = safeKelasId;
+          }
         } else {
           const allowed = Array.isArray(org.kelas_ids) ? org.kelas_ids.map((x: any) => String(x)) : [];
           if (allowed.length > 0) {
-            whereClause.kelas_id = { in: allowed };
+            if (!safeTahunPelajaranId) {
+              whereClause.kelas_id = { in: allowed };
+            } else {
+              kelasFilter.id = { in: allowed };
+            }
           }
         }
       }
@@ -154,7 +160,7 @@ export async function getAllSiswaQuery(
     if (safeJurusanId) {
       kelasFilter.jurusan_id = safeJurusanId;
     }
-    if (safeKelasId) {
+    if (safeKelasId && !safeTahunPelajaranId) {
       whereClause.kelas_id = safeKelasId;
     }
   }

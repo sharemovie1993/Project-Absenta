@@ -46,6 +46,7 @@ import {
 import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
 import { NisGenerateWizard } from './NisGenerateWizard';
 import { getKelasList } from '../../../api/academic/kelas.api';
+import { getTahunPelajaranForDropdown } from '../../../api/dropdown.api';
 import { UniversalStudentIdentity } from '@/components/common/UniversalStudentIdentity';
 import type { Siswa, Kelas } from '../../../types/academic';
 import { resetUserPassword, updateUser } from '../../../api/user.api';
@@ -305,11 +306,63 @@ const SiswaList: React.FC<SiswaListProps> = React.memo(({
   // Filter states
   const [filterTingkat, setFilterTingkat] = useState(initialTingkat ? String(initialTingkat) : '');
   const [filterKelas, setFilterKelas] = useState(initialKelasId || '');
-  const [filterStatus, setFilterStatus] = useState(initialStatus || 'AKTIF');
+  const [filterStatus, setFilterStatus] = useState(initialStatus ?? 'AKTIF');
   const [filterGender, setFilterGender] = useState('');
+  const [filterTahunPelajaran, setFilterTahunPelajaran] = useState(tahunPelajaranId || '');
   const [filterAppInstalled, setFilterAppInstalled] = useState<string>('ALL'); // 'ALL' | 'INSTALLED' | 'NOT_INSTALLED'
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [kelasList, setKelasList] = useState<Kelas[]>([]);
+
+  const { data: tahunPelajaranList = [] } = useQuery({
+    queryKey: ['tahun-pelajaran-dropdown-siswa'],
+    queryFn: async () => {
+      const res = await getTahunPelajaranForDropdown();
+      return Array.isArray(res) ? res : [];
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+
+  const activeTpFromList = useMemo(
+    () =>
+      tahunPelajaranList.find(
+        (tp) => Boolean((tp as any)?.raw?.is_active) || /\(aktif\)/i.test(tp.label || '')
+      )?.value || '',
+    [tahunPelajaranList]
+  );
+
+  const tahunPelajaranOptions = useMemo(() => {
+    return [
+      { label: 'Semua Angkatan / TP', value: '' },
+      ...tahunPelajaranList.map((tp) => ({
+        label: tp.label,
+        value: tp.value,
+      })),
+    ];
+  }, [tahunPelajaranList]);
+
+  const handleTahunPelajaranChange = useCallback(
+    (nextTpId: string) => {
+      setFilterTahunPelajaran(nextTpId);
+      setCurrentPage(1);
+      setPageInput('1');
+      if (nextTpId && activeTpFromList && nextTpId !== activeTpFromList && filterStatus === 'AKTIF') {
+        setFilterStatus('');
+      }
+    },
+    [activeTpFromList, filterStatus]
+  );
+
+  const handleStatusChange = useCallback(
+    (nextStatus: string) => {
+      setFilterStatus(nextStatus);
+      setCurrentPage(1);
+      setPageInput('1');
+      if (nextStatus === 'LULUS' && filterTahunPelajaran && filterTahunPelajaran === activeTpFromList) {
+        setFilterTahunPelajaran('');
+      }
+    },
+    [filterTahunPelajaran, activeTpFromList]
+  );
 
   // Modal Colek WA Unduh APK
   const [catatanModalOpen, setCatatanModalOpen] = useState(false);
@@ -394,6 +447,12 @@ Terima kasih.
       setFilterTingkat(String(initialTingkat));
     }
   }, [initialTingkat]);
+
+  useEffect(() => {
+    if (tahunPelajaranId !== undefined) {
+      setFilterTahunPelajaran(tahunPelajaranId);
+    }
+  }, [tahunPelajaranId]);
 
   // Filtered class list options based on selected tingkat
   const filteredKelasOptions = useMemo(() => {
@@ -522,6 +581,11 @@ Terima kasih.
   }, [isWaliKelasMode, waliKelasData?.id, urlContext]);
 
   // ── useQuery: Fetch siswa list ────────────────────────────────────────────
+  const effectiveSemesterFilter =
+    filterTahunPelajaran && tahunPelajaranId && filterTahunPelajaran === tahunPelajaranId
+      ? (semesterId || '')
+      : '';
+
   const { data: listRes, isLoading: isListLoading, isFetching: isListFetching, refetch } = useQuery({
     queryKey: siswaQueryKeys.list({ 
       page: currentPage, 
@@ -532,8 +596,8 @@ Terima kasih.
       gender: filterGender, 
       tingkat: filterTingkat,
       jurusan_id: jurusanId || '',
-      tahun_pelajaran_id: tahunPelajaranId || '',
-      semester_id: semesterId || '',
+      tahun_pelajaran_id: filterTahunPelajaran || '',
+      semester_id: effectiveSemesterFilter,
       is_app_installed: filterAppInstalled !== 'ALL' ? (filterAppInstalled === 'INSTALLED') : ''
     }),
     queryFn: () => getSiswaList(
@@ -546,8 +610,8 @@ Terima kasih.
       '', 
       filterTingkat,
       jurusanId || '',
-      tahunPelajaranId || '',
-      semesterId || '',
+      filterTahunPelajaran || '',
+      effectiveSemesterFilter,
       filterAppInstalled !== 'ALL' ? (filterAppInstalled === 'INSTALLED') : undefined
     ),
     placeholderData: keepPreviousData,
@@ -1604,6 +1668,17 @@ Terima kasih.
               {showMobileFilters && (
                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5 animate-in fade-in duration-150">
                   <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2">
+                      <SearchableSelect
+                        value={filterTahunPelajaran}
+                        onValueChange={handleTahunPelajaranChange}
+                        options={tahunPelajaranOptions}
+                        placeholder="Semua Angkatan / TP"
+                        searchPlaceholder="Cari Tahun Pelajaran..."
+                        triggerClassName="h-8.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                      />
+                    </div>
+
                     <SearchableSelect
                       value={filterTingkat}
                       onValueChange={setFilterTingkat}
@@ -1628,7 +1703,7 @@ Terima kasih.
 
                     <SearchableSelect
                       value={filterStatus}
-                      onValueChange={setFilterStatus}
+                      onValueChange={handleStatusChange}
                       options={[
                         { label: 'Semua Status', value: '' },
                         { label: 'Aktif', value: 'AKTIF' },
@@ -1842,6 +1917,18 @@ Terima kasih.
                     </div>
                     
                     <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
+                      <div className="w-full md:w-48">
+                        <SearchableSelect
+                          value={filterTahunPelajaran}
+                          onValueChange={handleTahunPelajaranChange}
+                          options={tahunPelajaranOptions}
+                          placeholder="Semua Angkatan / TP"
+                          searchPlaceholder="Cari Tahun Pelajaran..."
+                          className="w-full"
+                          triggerClassName="h-10 rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800"
+                        />
+                      </div>
+
                       <div className="w-full md:w-44">
                         <SearchableSelect
                           value={filterTingkat}
@@ -1873,7 +1960,7 @@ Terima kasih.
                       <div className="w-full md:w-44">
                         <SearchableSelect
                           value={filterStatus}
-                          onValueChange={setFilterStatus}
+                          onValueChange={handleStatusChange}
                           options={[
                             { label: 'Semua Status', value: '' },
                             { label: 'Aktif', value: 'AKTIF' },

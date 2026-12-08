@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import useConfirm from '../../../hooks/useConfirm';
-import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download } from 'lucide-react';
+import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download, Users } from 'lucide-react';
 import { 
   Table, 
   Button, 
@@ -42,6 +43,7 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
   onView, 
   onAdd
 }) => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
@@ -258,11 +260,24 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
     { 
       key: '_count_histori_siswa', 
       label: 'Histori Siswa',
-      render: (_: unknown, row: any) => (
-        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-          {row._count?.HistoriSiswa ?? row._count?.SiswaAkademik ?? row._count?.Siswa ?? 0}
-        </span>
-      )
+      render: (_: unknown, row: any) => {
+        const count = row._count?.HistoriSiswa ?? row._count?.SiswaAkademik ?? row._count?.Siswa ?? 0;
+        if (count <= 0) {
+          return <span className="text-xs font-medium text-slate-400">0</span>;
+        }
+        return (
+          <Tooltip content={`Lihat ${count} siswa pada TP ${row.tahun}`}>
+            <button
+              type="button"
+              onClick={() => navigate(`/academic/siswa?tahun_pelajaran_id=${row.id}&status=ALL`)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>{count}</span>
+            </button>
+          </Tooltip>
+        );
+      }
     },
     { 
       key: '_count_semester', 
