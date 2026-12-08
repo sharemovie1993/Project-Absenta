@@ -189,7 +189,7 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      size="lg"
+      size="3xl"
       title={editingSesi ? 'Edit Sesi Asesmen Digital BK' : 'Jadwalkan Sesi Asesmen Digital (CBT BK)'}
     >
       <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 max-h-[82vh] overflow-y-auto">

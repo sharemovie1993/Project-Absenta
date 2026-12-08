@@ -91,7 +91,7 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        size="xl"
+        size="5xl"
         title={monitor?.sesi ? `Monitoring Sesi: ${monitor.sesi.judul}` : 'Monitoring Sesi Asesmen Digital'}
       >
         <div className="p-4 sm:p-6 space-y-5 max-h-[84vh] overflow-y-auto">
@@ -316,7 +316,7 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
       <Modal
         isOpen={Boolean(selectedParticipant)}
         onClose={() => setSelectedParticipant(null)}
-        size="md"
+        size="xl"
         title={selectedParticipant ? `Detail Hasil: ${selectedParticipant.nama_siswa}` : 'Detail Hasil'}
       >
         {selectedParticipant?.skor_detail_json && (

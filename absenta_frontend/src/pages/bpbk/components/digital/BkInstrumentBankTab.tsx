@@ -201,6 +201,8 @@ export const BkInstrumentBankTab: React.FC<BkInstrumentBankTabProps> = ({
         onSuccess={() => refetch()}
         editingInstrumen={editingInstrumen}
         readOnlyPreview={readOnlyPreview}
+        onDuplicate={(inst) => handleDuplicate(inst)}
+        onCreateSession={(instId) => onCreateSessionWithInstrumen(instId)}
       />
     </div>
   );
