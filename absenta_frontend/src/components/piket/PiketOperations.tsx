@@ -162,11 +162,11 @@ export const PiketOperations: React.FC<PiketOperationsProps> = React.memo(({
           toast.success(`Izin berhasil diterbitkan & dicetak untuk ${selectedStudent.nama_siswa}`);
           try {
             const qrDataUrl = await QRCode.toDataURL(res.data.id, { margin: 1, width: 150 });
-            setPrintedPermit({ ...res.data, qrCodeUrl: qrDataUrl });
+            setPrintedPermit?.({ ...res.data, qrCodeUrl: qrDataUrl });
           } catch {
-            setPrintedPermit(res.data);
+            setPrintedPermit?.(res.data);
           }
-          setTimeout(() => { window.print(); setPrintedPermit(null); }, 300);
+          setTimeout(() => { window.print(); setPrintedPermit?.(null); }, 300);
         } else {
           toast.success(
             personaMode === 'JURUSAN'
@@ -180,7 +180,7 @@ export const PiketOperations: React.FC<PiketOperationsProps> = React.memo(({
         queryClient.invalidateQueries({ queryKey: ['piket-range'] });
         queryClient.invalidateQueries({ queryKey: ['attendance-sessions'] });
         queryClient.invalidateQueries({ queryKey: ['kesiswaan-stats'] });
-        await fetchPermits();
+        await fetchPermits?.();
         closeFormModal();
       }
     } catch (err: unknown) {

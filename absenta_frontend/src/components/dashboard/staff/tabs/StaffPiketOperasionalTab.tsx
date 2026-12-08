@@ -614,8 +614,12 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
             ) : activePiketSubTab === 'IZIN_SISWA' ? (
               <PiketOperations
                 dailyPermits={dailyPermits}
-                refetchPermits={refetchPermits}
-                onPrintPermit={(permit) => setPrintedPermit(permit)}
+                fetchPermits={async () => refetchPermits?.()}
+                tenantInfo={tenantInfo}
+                user={user}
+                setPrintedPermit={setPrintedPermit}
+                printPaperSize={printPaperSize}
+                setPrintPaperSize={setPrintPaperSize}
               />
             ) : activePiketSubTab === 'GURU_KBM' ? (
               <PiketTeacherMonitoring />
