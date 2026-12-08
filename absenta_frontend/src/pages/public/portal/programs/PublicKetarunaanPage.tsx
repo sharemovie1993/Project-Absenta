@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { Medal, ShieldCheck, Award } from 'lucide-react';
+import { Medal, ShieldCheck, Award, BarChart3 } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -16,9 +16,11 @@ import {
   type PublicSchoolProfile,
   type PublicInsightKetarunaan,
 } from '../../../../api/public-portal.api';
-import { PublicProgramPageShell } from './PublicProgramPageShell';
-
-const CARD = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-5 sm:p-6';
+import {
+  PublicProgramPageShell,
+  ProgramKpiCard,
+  ProgramChartCard,
+} from './PublicProgramPageShell';
 
 export const PublicKetarunaanPage: React.FC = () => {
   const { tenantSlug = 'smkn1pld' } = useParams<{ tenantSlug: string }>();
@@ -83,7 +85,8 @@ export const PublicKetarunaanPage: React.FC = () => {
       activeProgram="ketarunaan"
       badgeText="Pembinaan Karakter & Kedisiplinan"
       title="Ringkasan Program Ketarunaan"
-      subtitle={`Statistik agregat pembinaan ketarunaan ${profile?.nama || 'sekolah'} pada periode ${stats?.period_label || 'berjalan'}.`}
+      subtitle={`Statistik agregat pembinaan jasmani, PBB, kedisiplinan, dan karakter taruna ${profile?.nama || 'sekolah'}.`}
+      periodLabel={stats?.period_label}
       profile={profile}
       loading={loading}
       enabled={enabled}
@@ -93,37 +96,36 @@ export const PublicKetarunaanPage: React.FC = () => {
       {stats && (
         <div className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-3">
-                <Medal className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">{stats.total_taruna.toLocaleString()}</p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">Total Taruna Dinilai</p>
-            </div>
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
-                <Award className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">{stats.avg_nilai_akhir ?? '—'}</p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">Rata-rata Nilai Akhir</p>
-            </div>
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <p className="text-2xl font-black text-slate-900">
-                {stats.mode_pelatihan === 'FULL_TARUNA' ? 'Full Taruna' : 'Semi Taruna'}
-              </p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">Skema Pembinaan Aktif</p>
-            </div>
+            <ProgramKpiCard
+              icon={Medal}
+              gradient="from-rose-500 to-red-600"
+              value={stats.total_taruna.toLocaleString('id-ID')}
+              label="Total Taruna Dinilai"
+              sublabel="Peserta Program"
+            />
+            <ProgramKpiCard
+              icon={Award}
+              gradient="from-indigo-500 to-blue-600"
+              value={stats.avg_nilai_akhir ?? '—'}
+              label="Rata-rata Nilai Akhir"
+              sublabel="Skala 0–100"
+            />
+            <ProgramKpiCard
+              icon={ShieldCheck}
+              gradient="from-emerald-500 to-teal-600"
+              value={stats.mode_pelatihan === 'FULL_TARUNA' ? 'Full Taruna' : 'Semi Taruna'}
+              label="Skema Pembinaan Aktif"
+              sublabel="Kurikulum Karakter"
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className={CARD}>
-              <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide mb-1">
-                Sebaran Predikat Ketarunaan
-              </h2>
-              <p className="text-xs text-slate-500 mb-4">Proporsi predikat seluruh taruna (%)</p>
+            <ProgramChartCard
+              title="Sebaran Predikat Ketarunaan"
+              subtitle="Proporsi capaian predikat seluruh taruna (%)"
+              icon={Award}
+              iconColor="bg-rose-50 text-rose-600"
+            >
               <div className="h-60 w-full">
                 <ResponsiveContainer minWidth={0} width="100%" height="100%">
                   <BarChart data={predikatBars} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
@@ -136,9 +138,9 @@ export const PublicKetarunaanPage: React.FC = () => {
                         const f = predikatBars.find((p) => p.name === l);
                         return f ? `Predikat ${f.name} — ${f.label}` : String(l);
                       }}
-                      contentStyle={{ borderRadius: '10px', fontSize: '12px' }}
+                      contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
                     />
-                    <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={52}>
+                    <Bar dataKey="value" radius={[10, 10, 0, 0]} maxBarSize={54}>
                       {predikatBars?.map((e) => (
                         <Cell key={e.name} fill={e.color} />
                       ))}
@@ -146,21 +148,34 @@ export const PublicKetarunaanPage: React.FC = () => {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
 
-            <div className={CARD}>
-              <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide mb-1">
-                Rata-rata 4 Pilar Penilaian
-              </h2>
-              <p className="text-xs text-slate-500 mb-4">Skala 0–100 pada Samapta, PBB, Disiplin, dan Mental</p>
+              <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-slate-100 text-center">
+                {predikatBars?.map((p) => (
+                  <div key={p.name} className="rounded-xl bg-slate-50 py-2 px-1">
+                    <p className="text-xs font-black text-slate-900 tabular-nums">{p.value}%</p>
+                    <p className="text-[10px] font-bold text-slate-500">Predikat {p.name}</p>
+                  </div>
+                ))}
+              </div>
+            </ProgramChartCard>
+
+            <ProgramChartCard
+              title="Rata-rata 4 Pilar Penilaian"
+              subtitle="Skala 0–100 pada Samapta, PBB, Disiplin, dan Mental"
+              icon={BarChart3}
+              iconColor="bg-indigo-50 text-indigo-600"
+            >
               <div className="h-60 w-full">
                 <ResponsiveContainer minWidth={0} width="100%" height="100%">
                   <BarChart data={pilarBars} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
                     <XAxis type="number" domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
                     <YAxis type="category" dataKey="name" width={68} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} />
-                    <Tooltip formatter={(v: unknown) => [String(v), 'Rata-rata']} contentStyle={{ borderRadius: '10px', fontSize: '12px' }} />
-                    <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={20}>
+                    <Tooltip
+                      formatter={(v: unknown) => [String(v), 'Rata-rata']}
+                      contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                    />
+                    <Bar dataKey="value" radius={[0, 10, 10, 0]} barSize={22}>
                       {pilarBars?.map((e) => (
                         <Cell key={e.name} fill={e.color} />
                       ))}
@@ -168,7 +183,16 @@ export const PublicKetarunaanPage: React.FC = () => {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+
+              <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-slate-100 text-center">
+                {pilarBars?.map((p) => (
+                  <div key={p.name} className="rounded-xl bg-slate-50 py-2 px-1">
+                    <p className="text-xs font-black text-slate-900 tabular-nums">{p.value}</p>
+                    <p className="text-[10px] font-bold text-slate-500">{p.name}</p>
+                  </div>
+                ))}
+              </div>
+            </ProgramChartCard>
           </div>
         </div>
       )}

@@ -94,7 +94,7 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
         title: 'Statistik Program KAIH',
         desc: '7 Kebiasaan Anak Indonesia Hebat, tren mingguan & predikat.',
         icon: Sparkles,
-        iconBg: 'bg-indigo-50 text-indigo-600',
+        iconBg: 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white',
       });
     }
     if (insight.enabled?.ketarunaan) {
@@ -104,7 +104,7 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
         title: 'Ringkasan Ketarunaan',
         desc: 'Sebaran predikat & rata-rata 4 pilar pembinaan taruna.',
         icon: Medal,
-        iconBg: 'bg-rose-50 text-rose-600',
+        iconBg: 'bg-gradient-to-br from-rose-500 to-red-600 text-white',
       });
     }
     if (insight.enabled?.ekologi) {
@@ -114,7 +114,7 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
         title: 'Ekologi & Adiwiyata',
         desc: 'Inspeksi zona, bank sampah (kg), tanaman & aksi PRLH.',
         icon: Leaf,
-        iconBg: 'bg-emerald-50 text-emerald-600',
+        iconBg: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white',
       });
     }
     if (insight.enabled?.eskul) {
@@ -124,7 +124,7 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
         title: 'Statistik Ekstrakurikuler',
         desc: 'Angka global & halaman statistik spesifik per ekstrakurikuler.',
         icon: Users,
-        iconBg: 'bg-sky-50 text-sky-600',
+        iconBg: 'bg-gradient-to-br from-sky-500 to-blue-600 text-white',
       });
     }
     return list;
@@ -201,7 +201,7 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
   const { attendance, academic, achievements, vocational, ketarunaan } = insight;
 
   return (
-    <section id="angka" className="py-16 bg-white border-t border-slate-200/80">
+    <section id="angka" className="py-16 bg-gradient-to-b from-slate-50 via-white to-slate-50/70 border-t border-slate-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         <div>
           <div
@@ -471,19 +471,19 @@ export const PublicPortalInsight: React.FC<PublicPortalInsightProps> = ({
                   <Link
                     key={p.key}
                     to={p.to}
-                    className="bg-slate-50 hover:bg-white rounded-2xl border border-slate-200/90 hover:border-blue-400 hover:shadow-sm p-4 transition-all flex flex-col justify-between gap-3 group"
+                    className="bg-white rounded-3xl border border-slate-200/90 hover:border-blue-400 shadow-xs hover:shadow-lg hover:-translate-y-0.5 p-5 transition-all flex flex-col justify-between gap-4 group"
                   >
-                    <div className="space-y-2">
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${p.iconBg}`}>
-                        <Icon className="w-4 h-4" />
+                    <div className="space-y-2.5">
+                      <div className={`w-11 h-11 rounded-2xl shadow-sm flex items-center justify-center ${p.iconBg}`}>
+                        <Icon className="w-5 h-5" />
                       </div>
                       <p className="text-sm font-extrabold text-slate-900 group-hover:text-blue-600 transition-colors">
                         {p.title}
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">{p.desc}</p>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600">
-                      Buka Halaman <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600">
+                      Buka Statistik Lengkap <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </span>
                   </Link>
                 );

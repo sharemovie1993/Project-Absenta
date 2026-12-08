@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { Leaf, Recycle, TreePine, MapPin } from 'lucide-react';
+import { Leaf, Recycle, TreePine, MapPin, ShieldCheck, Award } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -18,9 +18,12 @@ import {
   type PublicSchoolProfile,
   type PublicEkologiStats,
 } from '../../../../api/public-portal.api';
-import { PublicProgramPageShell } from './PublicProgramPageShell';
+import {
+  PublicProgramPageShell,
+  ProgramKpiCard,
+  ProgramChartCard,
+} from './PublicProgramPageShell';
 
-const CARD = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-5 sm:p-6';
 const SAMPAH_COLORS = ['#10b981', '#0ea5e9', '#f59e0b', '#6366f1', '#f43f5e', '#94a3b8'];
 
 export const PublicEkologiPage: React.FC = () => {
@@ -80,13 +83,19 @@ export const PublicEkologiPage: React.FC = () => {
     ];
   }, [stats?.predikat_pct]);
 
+  const healthyTreePct =
+    stats && stats.tanaman.total_pohon > 0
+      ? Math.round((stats.tanaman.sehat_count / stats.tanaman.total_pohon) * 100)
+      : 0;
+
   return (
     <PublicProgramPageShell
       tenantSlug={tenantSlug}
       activeProgram="ekologi"
       badgeText="Gerakan Peduli & Berbudaya Lingkungan (Adiwiyata)"
       title="Statistik Ekologi Sekolah"
-      subtitle={`Capaian program lingkungan hidup, bank sampah, penghijauan, dan aksi PRLH ${profile?.nama || 'sekolah'} pada periode ${stats?.period_label || 'berjalan'}.`}
+      subtitle={`Capaian program lingkungan hidup, pengelolaan bank sampah, penghijauan, dan aksi PRLH ${profile?.nama || 'sekolah'}.`}
+      periodLabel={stats?.period_label}
       profile={profile}
       loading={loading}
       enabled={enabled}
@@ -96,69 +105,68 @@ export const PublicEkologiPage: React.FC = () => {
       {stats && (
         <div className="space-y-5">
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-                <MapPin className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">{stats.zona_aktif}</p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                Zona Ekologi • {stats.kader_aktif} Kader
-              </p>
-            </div>
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center mb-3">
-                <Recycle className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">
-                {stats.bank_sampah.total_kg} <span className="text-sm font-bold text-slate-400">kg</span>
-              </p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                Bank Sampah ({stats.bank_sampah.total_transaksi} transaksi)
-              </p>
-            </div>
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-3">
-                <TreePine className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">{stats.tanaman.total_pohon.toLocaleString()}</p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                Tanaman ({stats.tanaman.sehat_count.toLocaleString()} sehat)
-              </p>
-            </div>
-            <div className={CARD}>
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-                <Leaf className="w-5 h-5" />
-              </div>
-              <p className="text-3xl font-black text-slate-900">{stats.aksi_verified.total.toLocaleString()}</p>
-              <p className="text-xs font-semibold text-slate-500 mt-1">
-                Aksi PRLH Terverifikasi
-              </p>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <ProgramKpiCard
+              icon={MapPin}
+              gradient="from-emerald-500 to-teal-600"
+              value={stats.zona_aktif}
+              label="Zona Ekologi Aktif"
+              sublabel={`${stats.kader_aktif} Kader`}
+            />
+            <ProgramKpiCard
+              icon={Recycle}
+              gradient="from-sky-500 to-blue-600"
+              value={
+                <>
+                  {stats.bank_sampah.total_kg}{' '}
+                  <span className="text-sm font-bold text-slate-400">kg</span>
+                </>
+              }
+              label="Total Bank Sampah"
+              sublabel={`${stats.bank_sampah.total_transaksi} setor`}
+            />
+            <ProgramKpiCard
+              icon={TreePine}
+              gradient="from-teal-500 to-emerald-600"
+              value={stats.tanaman.total_pohon.toLocaleString('id-ID')}
+              label="Total Tanaman Sekolah"
+              sublabel={`${healthyTreePct}% Sehat`}
+            />
+            <ProgramKpiCard
+              icon={Leaf}
+              gradient="from-amber-500 to-orange-600"
+              value={stats.aksi_verified.total.toLocaleString('id-ID')}
+              label="Aksi PRLH Terverifikasi"
+              sublabel="Kontribusi Siswa"
+            />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {aspekInspeksiBars.length > 0 && (
-              <div className={CARD}>
-                <div className="flex items-end justify-between mb-4">
-                  <div>
-                    <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
-                      Rata-rata Skor Inspeksi Zona
-                    </h2>
-                    <p className="text-xs text-slate-500">Dari {stats.total_inspeksi} inspeksi (maks 25 per aspek)</p>
-                  </div>
-                  {stats.avg_skor_inspeksi != null && (
-                    <span className="text-lg font-black text-emerald-600">{stats.avg_skor_inspeksi}/100</span>
-                  )}
-                </div>
+              <ProgramChartCard
+                title="Rata-rata Skor Inspeksi Zona"
+                subtitle={`Dari ${stats.total_inspeksi} inspeksi (maksimal 25 per aspek)`}
+                icon={ShieldCheck}
+                iconColor="bg-emerald-50 text-emerald-600"
+                rightSlot={
+                  stats.avg_skor_inspeksi != null ? (
+                    <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-black text-emerald-700 tabular-nums">
+                      Skor {stats.avg_skor_inspeksi} / 100
+                    </span>
+                  ) : null
+                }
+              >
                 <div className="h-56 w-full">
                   <ResponsiveContainer minWidth={0} width="100%" height="100%">
                     <BarChart data={aspekInspeksiBars} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
                       <XAxis type="number" domain={[0, 25]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                      <YAxis type="category" dataKey="name" width={115} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} />
-                      <Tooltip formatter={(v: unknown) => [`${String(v)} / 25`, 'Rata-rata']} contentStyle={{ borderRadius: '10px', fontSize: '12px' }} />
-                      <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={18}>
+                      <YAxis type="category" dataKey="name" width={118} tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#334155', fontWeight: 600 }} />
+                      <Tooltip
+                        formatter={(v: unknown) => [`${String(v)} / 25`, 'Rata-rata']}
+                        contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                      />
+                      <Bar dataKey="value" radius={[0, 10, 10, 0]} barSize={20}>
                         {aspekInspeksiBars?.map((e) => (
                           <Cell key={e.name} fill={e.color} />
                         ))}
@@ -166,25 +174,26 @@ export const PublicEkologiPage: React.FC = () => {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </ProgramChartCard>
             )}
 
             {stats.bank_sampah.by_jenis.length > 0 && (
-              <div className={CARD}>
-                <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide mb-1">
-                  Komposisi Bank Sampah (kg)
-                </h2>
-                <p className="text-xs text-slate-500 mb-4">Total {stats.bank_sampah.total_kg} kg sampah terpilah</p>
-                <div className="flex items-center gap-5">
-                  <div className="w-40 h-40 shrink-0">
+              <ProgramChartCard
+                title="Komposisi Bank Sampah (kg)"
+                subtitle="Sebaran jenis sampah yang berhasil dipilah & dikelola"
+                icon={Recycle}
+                iconColor="bg-sky-50 text-sky-600"
+              >
+                <div className="flex flex-col sm:flex-row items-center gap-5">
+                  <div className="relative w-44 h-44 shrink-0">
                     <ResponsiveContainer minWidth={0} width="100%" height="100%">
                       <PieChart>
                         <Pie
                           data={stats.bank_sampah.by_jenis}
                           dataKey="kg"
                           nameKey="label"
-                          innerRadius={44}
-                          outerRadius={68}
+                          innerRadius={50}
+                          outerRadius={74}
                           paddingAngle={2}
                           stroke="none"
                         >
@@ -192,62 +201,82 @@ export const PublicEkologiPage: React.FC = () => {
                             <Cell key={s.jenis} fill={SAMPAH_COLORS[idx % SAMPAH_COLORS.length]} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(v: unknown, n: unknown) => [`${String(v)} kg`, String(n)]} contentStyle={{ borderRadius: '10px', fontSize: '12px' }} />
+                        <Tooltip
+                          formatter={(v: unknown, n: unknown) => [`${String(v)} kg`, String(n)]}
+                          contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                        />
                       </PieChart>
                     </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-xl font-black text-slate-900 tabular-nums leading-none">
+                        {stats.bank_sampah.total_kg}
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-500 mt-0.5">kg total</span>
+                    </div>
                   </div>
-                  <div className="flex-1 space-y-1.5 text-xs">
+                  <div className="flex-1 w-full space-y-2 text-xs">
                     {stats.bank_sampah.by_jenis?.map((s, idx) => (
-                      <div key={s.jenis} className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 text-slate-600 truncate">
+                      <div
+                        key={s.jenis}
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50"
+                      >
+                        <span className="flex items-center gap-2 text-slate-700 font-semibold truncate">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: SAMPAH_COLORS[idx % SAMPAH_COLORS.length] }}
                           />
                           {s.label}
                         </span>
-                        <span className="font-bold text-slate-900 shrink-0">{s.kg} kg</span>
+                        <span className="font-black text-slate-900 tabular-nums shrink-0">{s.kg} kg</span>
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
+              </ProgramChartCard>
             )}
 
             {stats.aksi_verified.by_aspek.length > 0 && (
-              <div className={CARD}>
-                <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide mb-1">
-                  Aksi PRLH Terverifikasi per Aspek
-                </h2>
-                <p className="text-xs text-slate-500 mb-4">Jumlah aksi peduli lingkungan yang disetujui</p>
+              <ProgramChartCard
+                title="Aksi PRLH Terverifikasi per Aspek"
+                subtitle="Kontribusi nyata aksi peduli lingkungan yang disetujui"
+                icon={Leaf}
+                iconColor="bg-teal-50 text-teal-600"
+              >
                 <div className="h-56 w-full">
                   <ResponsiveContainer minWidth={0} width="100%" height="100%">
                     <BarChart data={stats.aksi_verified.by_aspek} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
                       <XAxis type="number" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                      <YAxis type="category" dataKey="label" width={140} tickLine={false} axisLine={false} tick={{ fontSize: 11.5, fill: '#334155', fontWeight: 600 }} />
-                      <Tooltip formatter={(v: unknown) => [`${String(v)} aksi`, 'Terverifikasi']} contentStyle={{ borderRadius: '10px', fontSize: '12px' }} />
-                      <Bar dataKey="count" fill="#10b981" radius={[0, 8, 8, 0]} barSize={16} />
+                      <YAxis type="category" dataKey="label" width={142} tickLine={false} axisLine={false} tick={{ fontSize: 11.5, fill: '#334155', fontWeight: 600 }} />
+                      <Tooltip
+                        formatter={(v: unknown) => [`${String(v)} aksi`, 'Terverifikasi']}
+                        contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                      />
+                      <Bar dataKey="count" fill="#10b981" radius={[0, 10, 10, 0]} barSize={18} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </ProgramChartCard>
             )}
 
             {predikatBars.length > 0 && (
-              <div className={CARD}>
-                <h2 className="text-sm font-extrabold text-slate-900 uppercase tracking-wide mb-1">
-                  Sebaran Predikat Ekologi Semester
-                </h2>
-                <p className="text-xs text-slate-500 mb-4">Proporsi predikat partisipasi ekologi siswa (%)</p>
+              <ProgramChartCard
+                title="Sebaran Predikat Ekologi Semester"
+                subtitle="Proporsi predikat partisipasi ekologi siswa (%)"
+                icon={Award}
+                iconColor="bg-amber-50 text-amber-600"
+              >
                 <div className="h-56 w-full">
                   <ResponsiveContainer minWidth={0} width="100%" height="100%">
                     <BarChart data={predikatBars} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                       <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fontSize: 12, fill: '#475569', fontWeight: 700 }} />
                       <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
-                      <Tooltip formatter={(v: unknown) => [`${String(v)}%`, 'Siswa']} contentStyle={{ borderRadius: '10px', fontSize: '12px' }} />
-                      <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={48}>
+                      <Tooltip
+                        formatter={(v: unknown) => [`${String(v)}%`, 'Siswa']}
+                        contentStyle={{ borderRadius: '14px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                      />
+                      <Bar dataKey="value" radius={[10, 10, 0, 0]} maxBarSize={52}>
                         {predikatBars?.map((e) => (
                           <Cell key={e.name} fill={e.color} />
                         ))}
@@ -255,7 +284,7 @@ export const PublicEkologiPage: React.FC = () => {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </ProgramChartCard>
             )}
           </div>
         </div>
