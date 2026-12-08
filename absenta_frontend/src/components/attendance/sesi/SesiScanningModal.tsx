@@ -14,7 +14,7 @@ import {
   Radio
 } from 'lucide-react';
 import { getPresensiTerpaduSesi } from '../../../api/attendanceGerbang.api';
-import { Modal, Badge, Button } from '../../ui';
+import { Modal, Badge, Button, PersonPhoto } from '../../ui';
 import { ModuleSopTrigger } from '../../common/ModuleSopTrigger';
 import { SmartStudentPicker, type Student } from '../../common/SmartStudentPicker';
 import { SesiAttendanceList, type SesiAttendanceRecord, type SesiDetail } from './SesiAttendanceList';
@@ -39,6 +39,7 @@ interface LastTappedFeedback {
   nama: string;
   nis?: string;
   kelas?: string;
+  foto?: string | null;
   status: string;
   waktuTap: string;
   isGuru?: boolean;
@@ -121,11 +122,22 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
     const now = new Date();
     const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB';
 
+    const matchedRec = records.find(
+      (r) => r.siswa_id === item.id || r.id === item.id || (item.nis && (r.nis === item.nis || r.Siswa?.nis === item.nis))
+    );
+    const resolvedFoto =
+      (item as any).foto ||
+      (item as any).foto_url ||
+      (matchedRec?.Siswa as any)?.foto ||
+      (matchedRec as any)?.foto ||
+      null;
+
     setLastTapped({
       id: item.id,
       nama: item.nama || (item as any).nama_siswa || (item as any).nama_guru || 'Siswa',
       nis: item.nis || (item as any).nip || '',
       kelas: item.kelas || kelasInfo,
+      foto: resolvedFoto,
       status: 'HADIR',
       waktuTap: timeStr,
       isGuru,
@@ -143,18 +155,22 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
     const matched = records.find(r => 
       r.nis === trimmed || 
       (r.Siswa && r.Siswa.nis === trimmed) || 
+      (r.Siswa as any)?.no_rfid === trimmed ||
+      (r as any)?.no_rfid === trimmed ||
       r.siswa_id === trimmed || 
       r.id === trimmed
     );
 
     const sNama = matched?.Siswa?.nama_siswa || (matched as any)?.nama_siswa || `Kartu: ${trimmed}`;
     const sNis = matched?.Siswa?.nis || (matched as any)?.nis || trimmed;
+    const sFoto = (matched?.Siswa as any)?.foto || (matched as any)?.foto || (matched as any)?.foto_url || null;
 
     setLastTapped({
       id: matched?.id || trimmed,
       nama: sNama,
       nis: sNis,
       kelas: kelasInfo,
+      foto: sFoto,
       status: 'HADIR',
       waktuTap: timeStr,
       isGuru: false,
@@ -226,8 +242,17 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
                 className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-emerald-500/5 border-2 border-emerald-500/40 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center text-xl font-black shrink-0 shadow-md shadow-emerald-500/20">
-                    <CheckCircle2 size={26} />
+                  <div className="relative shrink-0">
+                    <PersonPhoto
+                      name={lastTapped.nama}
+                      foto={lastTapped.foto}
+                      variant="portrait"
+                      size="sm"
+                      badgeLabel={lastTapped.isGuru ? 'Guru' : 'Siswa'}
+                    />
+                    <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-emerald-500 text-white border-2 border-white dark:border-slate-900 flex items-center justify-center shadow-xs">
+                      <CheckCircle2 size={12} />
+                    </span>
                   </div>
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
