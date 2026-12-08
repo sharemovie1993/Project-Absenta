@@ -710,41 +710,86 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               </div>
 
               {/* Section: KETIDAKHADIRAN & CATATAN WALI KELAS */}
-              <div className="mb-[4mm]">
-                <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
-                  {isLegacyEra ? 'KETIDAKHADIRAN' : `${showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN`}
+              {isLegacyEra ? (
+                <>
+                  {/* Preset 2 Kelompok (2024/2025 ke belakang): Ketidakhadiran & Catatan Wali Kelas terpisah */}
+                  <div className="mb-[4mm]">
+                    <table className="w-[98mm] table-fixed border-collapse border border-black text-[8.5pt] leading-[1.35] text-black">
+                      <colgroup>
+                        <col className="w-[46mm]" />
+                        <col className="w-[6mm]" />
+                        <col className="w-[18mm]" />
+                        <col className="w-[28mm]" />
+                      </colgroup>
+                      <tbody>
+                        <tr className="border-b border-black">
+                          <td className="py-[1.6mm] px-[2.5mm] text-center">Sakit</td>
+                          <td className="py-[1.6mm] text-center">:</td>
+                          <td className="py-[1.6mm] text-center font-bold">{absensi.sakit ?? 0}</td>
+                          <td className="py-[1.6mm] px-[2mm] text-center">hari</td>
+                        </tr>
+                        <tr className="border-b border-black">
+                          <td className="py-[1.6mm] px-[2.5mm] text-center">Izin</td>
+                          <td className="py-[1.6mm] text-center">:</td>
+                          <td className="py-[1.6mm] text-center font-bold">{absensi.izin ?? 0}</td>
+                          <td className="py-[1.6mm] px-[2mm] text-center">hari</td>
+                        </tr>
+                        <tr>
+                          <td className="py-[1.6mm] px-[2.5mm] text-center">Tanpa Keterangan</td>
+                          <td className="py-[1.6mm] text-center">:</td>
+                          <td className="py-[1.6mm] text-center font-bold">{absensi.alpa ?? 0}</td>
+                          <td className="py-[1.6mm] px-[2mm] text-center">hari</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="mb-[4mm]">
+                    <div className="font-bold text-[9.5pt] text-black mb-[1.5mm] uppercase">
+                      CATATAN WALI KELAS
+                    </div>
+                    <div className="border border-black px-[3mm] py-[2.5mm] min-h-[18mm] flex items-center text-[8.5pt] leading-relaxed text-black text-justify">
+                      {catatanWali}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="mb-[4mm]">
+                  <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
+                    {showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN
+                  </div>
+                  <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
+                    <colgroup>
+                      <col className="w-[38mm]" />
+                      <col className="w-[25mm]" />
+                      <col className="w-[117mm]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="bg-[#cdcdcd] border-b border-black font-bold">
+                        <th colSpan={2} className="py-[1.8mm] text-center border-r border-black font-bold text-black">Ketidakhadiran</th>
+                        <th className="py-[1.8mm] text-center font-bold text-black">Catatan Wali Kelas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-b border-black">
+                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Sakit</td>
+                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.sakit ?? 0} Hari</td>
+                        <td rowSpan={3} className="py-[2mm] px-[3mm] text-left align-middle text-justify leading-relaxed">
+                          {catatanWali}
+                        </td>
+                      </tr>
+                      <tr className="border-b border-black">
+                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Izin</td>
+                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.izin ?? 0} Hari</td>
+                      </tr>
+                      <tr className="border-b border-black">
+                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Tanpa Keterangan</td>
+                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.alpa ?? 0} Hari</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
-                <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
-                  <colgroup>
-                    <col className="w-[38mm]" />
-                    <col className="w-[25mm]" />
-                    <col className="w-[117mm]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="bg-[#cdcdcd] border-b border-black font-bold">
-                      <th colSpan={2} className="py-[1.8mm] text-center border-r border-black font-bold text-black">Ketidakhadiran</th>
-                      <th className="py-[1.8mm] text-center font-bold text-black">Catatan Wali Kelas</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b border-black">
-                      <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Sakit</td>
-                      <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.sakit ?? 0} Hari</td>
-                      <td rowSpan={3} className="py-[2mm] px-[3mm] text-left align-middle text-justify leading-relaxed">
-                        {catatanWali}
-                      </td>
-                    </tr>
-                    <tr className="border-b border-black">
-                      <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Izin</td>
-                      <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.izin ?? 0} Hari</td>
-                    </tr>
-                    <tr className="border-b border-black">
-                      <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Tanpa Keterangan</td>
-                      <td className="py-[1.8mm] text-center border-r border-black font-bold">{absensi.alpa ?? 0} Hari</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              )}
 
               {/* Section: KENAIKAN KELAS (Khusus Semester Genap) */}
               {isGenap && (

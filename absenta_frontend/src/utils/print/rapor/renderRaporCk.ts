@@ -552,50 +552,102 @@ export const renderStudentRaporPages = (
   // Section: KETIDAKHADIRAN & CATATAN WALI KELAS
   const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI'];
   const presensiNumeral = romanNumerals[sectionIdx - 1] || 'IV';
-  doc.setFont(font, 'bold');
-  doc.setFontSize(10);
-  doc.text(isLegacyEra ? 'KETIDAKHADIRAN' : `${presensiNumeral}. KETIDAKHADIRAN`, 15, y);
-  y += 4;
-
   const absensi = data?.absensi || {};
   const catatanWali = data?.catatan_wali ||
     'Pertahankan prestasi akademik dan terus kembangkan potensi diri dengan penuh disiplin serta semangat pantang menyerah.';
 
-  autoTable(doc, {
-    startY: y,
-    head: [
-      [
-        { content: 'Ketidakhadiran', colSpan: 2, styles: { halign: 'center' } },
-        { content: 'Catatan Wali Kelas', styles: { halign: 'center' } },
+  if (isLegacyEra) {
+    // Preset 2 Kelompok (2024/2025 ke belakang): Tabel Ketidakhadiran & Kotak Catatan Wali Kelas terpisah
+    autoTable(doc, {
+      startY: y,
+      body: [
+        ['Sakit', ':', `${absensi.sakit ?? 0}`, 'hari'],
+        ['Izin', ':', `${absensi.izin ?? 0}`, 'hari'],
+        ['Tanpa Keterangan', ':', `${absensi.alpa ?? 0}`, 'hari'],
       ],
-    ],
-    body: [
-      [
-        { content: 'Sakit', styles: { valign: 'middle' } },
-        { content: `${absensi.sakit ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
-        { content: catatanWali, rowSpan: 3, styles: { valign: 'middle', halign: 'left', cellPadding: 4 } },
+      theme: 'plain',
+      styles: { font, fontSize: 8.5, textColor: 0, cellPadding: 2.5, valign: 'middle', lineColor: [0, 0, 0], lineWidth: 0 },
+      didDrawCell: (hookData) => {
+        const { cell, row } = hookData;
+        doc.setDrawColor(0, 0, 0);
+        doc.setLineWidth(0.25);
+        // Garis horizontal antar baris + bingkai luar tabel
+        if (row.index > 0) {
+          doc.line(cell.x, cell.y, cell.x + cell.width, cell.y);
+        }
+      },
+      didDrawPage: () => {},
+      columnStyles: {
+        0: { cellWidth: 46, halign: 'center' },
+        1: { cellWidth: 6, halign: 'center' },
+        2: { cellWidth: 18, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: 28, halign: 'center' },
+      },
+      tableWidth: 98,
+      margin: { left: 15, right: 15 },
+    });
+    const absTableEndY = (doc as any).lastAutoTable.finalY;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(15, y, 98, absTableEndY - y);
+    y = absTableEndY + 6;
+
+    doc.setFont(font, 'bold');
+    doc.setFontSize(9.5);
+    doc.text('CATATAN WALI KELAS', 15, y);
+    y += 3.5;
+
+    const catatanLines = doc.splitTextToSize(catatanWali, 174);
+    const catatanBoxHeight = Math.max(18, catatanLines.length * 4.5 + 6);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.3);
+    doc.rect(15, y, 180, catatanBoxHeight);
+    doc.setFont(font, 'normal');
+    doc.setFontSize(8.5);
+    doc.text(catatanLines, 18, y + 6);
+    y += catatanBoxHeight + 7;
+  } else {
+    doc.setFont(font, 'bold');
+    doc.setFontSize(10);
+    doc.text(`${presensiNumeral}. KETIDAKHADIRAN`, 15, y);
+    y += 4;
+
+    autoTable(doc, {
+      startY: y,
+      head: [
+        [
+          { content: 'Ketidakhadiran', colSpan: 2, styles: { halign: 'center' } },
+          { content: 'Catatan Wali Kelas', styles: { halign: 'center' } },
+        ],
       ],
-      [
-        { content: 'Izin', styles: { valign: 'middle' } },
-        { content: `${absensi.izin ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+      body: [
+        [
+          { content: 'Sakit', styles: { valign: 'middle' } },
+          { content: `${absensi.sakit ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+          { content: catatanWali, rowSpan: 3, styles: { valign: 'middle', halign: 'left', cellPadding: 4 } },
+        ],
+        [
+          { content: 'Izin', styles: { valign: 'middle' } },
+          { content: `${absensi.izin ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+        ],
+        [
+          { content: 'Tanpa Keterangan', styles: { valign: 'middle' } },
+          { content: `${absensi.alpa ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+        ],
       ],
-      [
-        { content: 'Tanpa Keterangan', styles: { valign: 'middle' } },
-        { content: `${absensi.alpa ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
-      ],
-    ],
-    theme: 'grid',
-    styles: { font },
-    headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 8 },
-    bodyStyles: { fontSize: 8.5, cellPadding: 3.5, textColor: 0, valign: 'middle', minCellHeight: 9 },
-    columnStyles: {
-      0: { cellWidth: 38 },
-      1: { cellWidth: 25, halign: 'center' },
-      2: { cellWidth: 117 },
-    },
-    margin: { left: 15, right: 15 },
-  });
-  y = (doc as any).lastAutoTable.finalY + 7;
+      theme: 'grid',
+      styles: { font },
+      headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 8 },
+      bodyStyles: { fontSize: 8.5, cellPadding: 3.5, textColor: 0, valign: 'middle', minCellHeight: 9 },
+      columnStyles: {
+        0: { cellWidth: 38 },
+        1: { cellWidth: 25, halign: 'center' },
+        2: { cellWidth: 117 },
+      },
+      margin: { left: 15, right: 15 },
+    });
+    y = (doc as any).lastAutoTable.finalY + 7;
+  }
   sectionIdx++;
 
   // Section: KENAIKAN KELAS (Khusus Semester Genap)
