@@ -699,6 +699,7 @@ export interface RaporBulkPreSyncSheetItem {
     totalInSheet: number;
     matchedCount: number;
     unmatchedCount: number;
+    unmatched?: PreSyncStudentItem[];
   };
   subjectSlots: {
     totalInSheet: number;

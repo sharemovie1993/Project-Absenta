@@ -1928,6 +1928,7 @@ export class RaporStagingService {
         totalInSheet: number;
         matchedCount: number;
         unmatchedCount: number;
+        unmatched: Array<{ nis: string; nama: string; nisn?: string }>;
       };
       subjectSlots: {
         totalInSheet: number;
@@ -1982,15 +1983,16 @@ export class RaporStagingService {
       }
 
       let matchedStudentCount = 0;
-      let unmatchedStudentCount = 0;
+      const unmatchedStudentsList: Array<{ nis: string; nama: string; nisn?: string }> = [];
       for (const [, item] of mergedStudents) {
         const isMatched =
           (item.nis && siswaByNis.has(item.nis)) ||
           (item.nisn && siswaByNisn.has(item.nisn)) ||
           siswaByNama.has(item.nama.toLowerCase());
         if (isMatched) matchedStudentCount++;
-        else unmatchedStudentCount++;
+        else unmatchedStudentsList.push({ nis: item.nis, nama: item.nama, nisn: item.nisn || undefined });
       }
+      const unmatchedStudentCount = unmatchedStudentsList.length;
 
       // Evaluasi mata pelajaran aktif
       const detectedSubjects = RaporStagingService.extractActiveSubjectsFromSheet(sheet);
@@ -2062,6 +2064,7 @@ export class RaporStagingService {
           totalInSheet: mergedStudents.size,
           matchedCount: matchedStudentCount,
           unmatchedCount: unmatchedStudentCount,
+          unmatched: unmatchedStudentsList,
         },
         subjectSlots: {
           totalInSheet: detectedSubjects.length,
