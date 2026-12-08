@@ -9,6 +9,7 @@ import {
 } from '@/utils/timezone.utils';
 import { emitDomainEvent } from '@/infra/event-bus';
 import { storageService } from '@/infra/storage/storage.service';
+import { cacheService } from '@/utils/cache.service';
 import {
   getEffectivePolicyForJadwalKegiatan,
   formatOrgDutyLabel,
@@ -2011,13 +2012,26 @@ export class UnifiedKegiatanService {
     jenis_kegiatan?: string;
     tanggal_mulai?: string;
     tanggal_selesai?: string;
-    scope_periode?: '1_tahun' | '1_semester' | '1_bulan' | 'kustom';
+    scope_periode?: '1_tahun' | '1_semester' | '1_bulan' | '1_minggu' | 'kustom';
     bulan_ym?: string;
     mode_agenda?: 'SEMUA_SIKLUS' | 'APEL_PAGI' | 'UPACARA' | 'KETARUNAAN' | 'LATIHAN_KETARUNAAN' | 'DUHA' | 'APEL_SORE';
+    force_refresh?: boolean | string;
   }) {
     const jenis = params?.jenis_kegiatan || 'KETARUNAAN';
     const isKetarunaanRadar = jenis.toUpperCase().includes('KETARUNAAN');
     const modeAgenda = params?.mode_agenda || 'SEMUA_SIKLUS';
+
+    const cacheKey = `unified:kegiatan:stats:v2:${tenantId}:${jenis.toUpperCase()}:${params?.tahun_pelajaran_id || 'active'}:${params?.semester_id || 'active'}:${params?.jadwal_kegiatan_id || 'all'}:${params?.scope_periode || 'default'}:${params?.bulan_ym || ''}:${modeAgenda}:${params?.tanggal_mulai || ''}:${params?.tanggal_selesai || ''}`;
+    const ttlSeconds =
+      params?.scope_periode === '1_minggu' || params?.scope_periode === '1_bulan' ? 120 : 300;
+
+    if (params?.force_refresh === true || params?.force_refresh === 'true') {
+      await cacheService.delete(cacheKey);
+    }
+
+    return cacheService.getOrSet(
+      cacheKey,
+      async () => {
     const tenantTz = await getTenantTimezone(tenantId);
 
     const activeTp = params?.tahun_pelajaran_id
@@ -2107,6 +2121,15 @@ export class UnifiedKegiatanService {
       if (targetSemId) {
         const semFiltered = periodFilteredPool.filter((s) => s.semester_id === targetSemId);
         if (semFiltered.length > 0) periodFilteredPool = semFiltered;
+      }
+    } else if (scope === '1_minggu') {
+      if (periodFilteredPool.length > 0) {
+        const maxDateMs = periodFilteredPool[periodFilteredPool.length - 1].tanggal.getTime();
+        const minDateMs = maxDateMs - 7 * 24 * 3600 * 1000;
+        periodFilteredPool = periodFilteredPool.filter((s) => {
+          const t = s.tanggal.getTime();
+          return t >= minDateMs && t <= maxDateMs;
+        });
       }
     } else if (scope === '1_bulan') {
       if (params?.bulan_ym && params.bulan_ym !== 'latest_30d') {
@@ -2221,21 +2244,94 @@ export class UnifiedKegiatanService {
     }
 
     const sesiIds = sesiList.map(s => s.id);
+    const sesiIdSet = new Set(sesiIds);
     const periodPoolIds = periodFilteredPool.map(s => s.id);
+    const minPeriodeDate = sesiList[0]?.tanggal;
+    const maxPeriodeDate = sesiList[sesiList.length - 1]?.tanggal;
 
-    // Ambil rekap kehadiran nyata dari AbsenSiswa untuk seluruh sesi periode ini (SSOT)
-    const hadirPerSesiList = await prisma.absenSiswa.groupBy({
-      by: ['sesi_id'],
-      where: {
-        sesi_id: { in: periodPoolIds },
-        tenant_id: tenantId,
-        status: 'HADIR',
-      },
-      _count: { id: true },
-    });
+    // Stage 1: Jalankan seluruh agregasi & master lookup independen secara paralel
+    const [
+      hadirPerSesiList,
+      hadirGuruPerSesiList,
+      allKelas,
+      siswaCountByKelasRaw,
+      allJurusan,
+      ketStudentStatusRaw,
+      supSesiList,
+    ] = await Promise.all([
+      prisma.absenSiswa.groupBy({
+        by: ['sesi_id'],
+        where: {
+          sesi_id: { in: periodPoolIds },
+          tenant_id: tenantId,
+          status: 'HADIR',
+        },
+        _count: { id: true },
+      }),
+      prisma.absenGuru.groupBy({
+        by: ['sesi_id'],
+        where: {
+          sesi_id: { in: sesiIds },
+          tenant_id: tenantId,
+          status: 'HADIR',
+        },
+        _count: { id: true },
+      }),
+      prisma.kelas.findMany({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, nama_kelas: true, tingkat: true, jurusan_id: true },
+      }),
+      prisma.siswaAkademik.groupBy({
+        by: ['kelas_id'],
+        where: {
+          status: 'AKTIF',
+          ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+          siswa: { status: 'AKTIF', tenant_id: tenantId },
+        },
+        _count: { id: true },
+      }),
+      prisma.jurusan.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama: true, singkatan: true, kode: true, logo_url: true },
+      }),
+      prisma.absenSiswa.groupBy({
+        by: ['siswa_id', 'status', 'is_terlambat'],
+        where: {
+          sesi_id: { in: sesiIds },
+          tenant_id: tenantId,
+        },
+        _count: { id: true },
+        _sum: { menit_keterlambatan: true },
+      }),
+      prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          status: 'SELESAI',
+          ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+          ...(minPeriodeDate && maxPeriodeDate
+            ? {
+                tanggal: {
+                  gte: new Date(minPeriodeDate.getTime() - 12 * 3600 * 1000),
+                  lte: new Date(maxPeriodeDate.getTime() + 12 * 3600 * 1000),
+                },
+              }
+            : {}),
+          jenis_kegiatan: { in: ['UPACARA', 'Upacara', 'APEL_SORE', 'Apel Pulang', 'DUHA', 'Duha'] },
+        },
+        select: { id: true },
+      }),
+    ]);
+
     const hadirPerSesiMap = new Map<string, number>();
     for (const item of hadirPerSesiList) {
       hadirPerSesiMap.set(item.sesi_id, item._count.id);
+    }
+
+    const siswaCountByKelasMap = new Map<string, number>();
+    for (const row of siswaCountByKelasRaw) {
+      if (row.kelas_id) {
+        siswaCountByKelasMap.set(row.kelas_id, row._count.id);
+      }
     }
 
     // Hitung Breakdown 4 Pilar Siklus Agenda Taruna (Upacara Senin, Ketarunaan Sel-Kam-Sab, Dhuha Jum'at, Apel Sore)
@@ -2294,16 +2390,7 @@ export class UnifiedKegiatanService {
       };
     });
 
-    // Ambil rekap kehadiran nyata dari AbsenGuru untuk seluruh sesi kegiatan ini (SSOT)
-    const hadirGuruPerSesiList = await prisma.absenGuru.groupBy({
-      by: ['sesi_id'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-        status: 'HADIR',
-      },
-      _count: { id: true },
-    });
+    // Rekap kehadiran guru dari hasil query paralel Stage 1
     const hadirGuruPerSesiMap = new Map<string, number>();
     for (const item of hadirGuruPerSesiList) {
       hadirGuruPerSesiMap.set(item.sesi_id, item._count.id);
@@ -2376,21 +2463,9 @@ export class UnifiedKegiatanService {
 
     const latest = trend[trend.length - 1];
 
-    const allKelas = await prisma.kelas.findMany({
-      where: { tenant_id: tenantId, is_active: true },
-      select: { id: true, nama_kelas: true, tingkat: true, jurusan_id: true },
-    });
-
     const byKelas: Array<any> = [];
     for (const k of allKelas) {
-      const countSiswa = await prisma.siswaAkademik.count({
-        where: {
-          kelas_id: k.id,
-          status: 'AKTIF',
-          ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
-          siswa: { status: 'AKTIF', tenant_id: tenantId },
-        },
-      });
+      const countSiswa = siswaCountByKelasMap.get(k.id) || 0;
 
       // Hitung kehadiran riil rombel ini pada sesi-sesi kegiatan pembiasaan ini
       const sesiForClass = sesiList.filter(s => s.kelas_id === k.id);
@@ -2484,15 +2559,7 @@ export class UnifiedKegiatanService {
       persen: val.total > 0 && val.hadir > 0 ? Math.min(100, Math.round((val.hadir / val.total) * 100)) : 0,
     }));
 
-    // ── ANALITIK TAMBAHAN 1: Status Breakdown (Donut Chart Analytics) ──
-    const statusBreakdownRaw = await prisma.absenSiswa.groupBy({
-      by: ['status'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-      },
-      _count: { id: true },
-    });
+    // ── ANALITIK TAMBAHAN 1 & 6 (Single-Pass Memory Aggregation dari ketStudentStatusRaw) ──
     const status_breakdown = {
       HADIR: 0,
       SAKIT: 0,
@@ -2501,18 +2568,62 @@ export class UnifiedKegiatanService {
       DISPENSASI: 0,
       total: 0,
     };
-    for (const item of statusBreakdownRaw) {
-      if (item.status in status_breakdown) {
-        (status_breakdown as any)[item.status] = item._count.id;
-        status_breakdown.total += item._count.id;
+    const ketStudentMap = new Map<
+      string,
+      {
+        HADIR: number;
+        HADIR_TEPAT: number;
+        TERLAMBAT: number;
+        MENIT_TERLAMBAT: number;
+        DISPENSASI: number;
+        SAKIT: number;
+        IZIN: number;
+        ALPA: number;
+        total: number;
       }
+    >();
+
+    for (const row of ketStudentStatusRaw) {
+      if (row.status in status_breakdown) {
+        (status_breakdown as any)[row.status] += row._count.id;
+      }
+      status_breakdown.total += row._count.id;
+
+      if (!row.siswa_id) continue;
+      const cur = ketStudentMap.get(row.siswa_id) || {
+        HADIR: 0,
+        HADIR_TEPAT: 0,
+        TERLAMBAT: 0,
+        MENIT_TERLAMBAT: 0,
+        DISPENSASI: 0,
+        SAKIT: 0,
+        IZIN: 0,
+        ALPA: 0,
+        total: 0,
+      };
+      const stUpper = String(row.status || '').toUpperCase();
+      if (stUpper === 'HADIR' || stUpper === 'TERLAMBAT') {
+        cur.HADIR += row._count.id;
+        if (row.is_terlambat || stUpper === 'TERLAMBAT') {
+          cur.TERLAMBAT += row._count.id;
+          cur.MENIT_TERLAMBAT += row._sum?.menit_keterlambatan || row._count.id * 15;
+        } else {
+          cur.HADIR_TEPAT += row._count.id;
+        }
+      } else if (stUpper === 'DISPENSASI' || stUpper === 'DISPEN') {
+        cur.DISPENSASI += row._count.id;
+      } else if (stUpper === 'SAKIT') {
+        cur.SAKIT += row._count.id;
+      } else if (stUpper === 'IZIN') {
+        cur.IZIN += row._count.id;
+      } else if (stUpper === 'ALPA') {
+        cur.ALPA += row._count.id;
+      }
+      cur.total += row._count.id;
+      ketStudentMap.set(row.siswa_id, cur);
     }
 
     // ── ANALITIK TAMBAHAN 2: Komparasi Lintas Program Keahlian (Department Benchmark) ──
-    const allJurusan = await prisma.jurusan.findMany({
-      where: { tenant_id: tenantId },
-      select: { id: true, nama: true, singkatan: true, kode: true, logo_url: true },
-    });
     const jurusanMap = new Map<string, { id: string; nama: string; logo_url: string | null; total: number; hadir: number }>();
     for (const j of allJurusan) {
       jurusanMap.set(j.id, {
@@ -2568,78 +2679,22 @@ export class UnifiedKegiatanService {
       }))
       .sort((a, b) => a.day_index - b.day_index);
 
-    // ── ANALITIK TAMBAHAN 4: Early Warning Radar (Taruna Berisiko Alpa Tinggi) ──
-    const atRiskAll = await prisma.absenSiswa.groupBy({
-      by: ['siswa_id'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-        status: 'ALPA',
-      },
-      _count: { id: true },
-      having: { id: { _count: { gte: 2 } } },
-      orderBy: { _count: { id: 'desc' } },
-      take: 100,
-    });
-    const at_risk_total = atRiskAll.length;
-    const atRiskRaw = atRiskAll.slice(0, 8);
-
-    const studentIds = atRiskRaw.map(r => r.siswa_id).filter(Boolean) as string[];
-    const studentsInfo = await prisma.siswa.findMany({
-      where: { id: { in: studentIds } },
-      select: {
-        id: true,
-        nama_siswa: true,
-        nis: true,
-        foto: true,
-        Kelas: {
-          select: { nama_kelas: true },
-        },
-      },
-    });
-    const studentMap = new Map(studentsInfo.map(s => [s.id, s]));
-
-    const at_risk_students = atRiskRaw.map(r => {
-      const st = r.siswa_id ? studentMap.get(r.siswa_id) : undefined;
-      return {
-        siswa_id: r.siswa_id,
-        nama_siswa: st?.nama_siswa || 'Siswa Taruna',
-        nis: st?.nis || '-',
-        foto: st?.foto || null,
-        nama_kelas: st?.Kelas?.nama_kelas || '-',
-        total_alpa: r._count.id,
-      };
-    });
-
-    // ── ANALITIK TAMBAHAN 5: Barometer Kelulusan & Kesiapan Sertifikat Ketarunaan (Per-Taruna SSOT) ──
-    const studentTotalRaw = await prisma.absenSiswa.groupBy({
-      by: ['siswa_id'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-      },
-      _count: { id: true },
-    });
-    const studentHadirRaw = await prisma.absenSiswa.groupBy({
-      by: ['siswa_id'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-        status: { in: ['HADIR', 'DISPENSASI'] },
-      },
-      _count: { id: true },
-    });
-    const studentHadirMap = new Map(studentHadirRaw.map(r => [r.siswa_id, r._count.id]));
-
+    // ── ANALITIK TAMBAHAN 4 & 5: Early Warning & Barometer Sertifikasi (Dari ketStudentMap) ──
+    const atRiskAll: Array<{ siswa_id: string; total_alpa: number }> = [];
     let siapSertifikasi = 0;
     let butuhPendampingan = 0;
-    for (const st of studentTotalRaw) {
-      if (!st.siswa_id) continue;
-      const hCount = studentHadirMap.get(st.siswa_id) || 0;
-      const pct = st._count.id > 0 ? (hCount / st._count.id) * 100 : 0;
+
+    for (const [siswaId, ks] of ketStudentMap.entries()) {
+      if (ks.ALPA >= 2) {
+        atRiskAll.push({ siswa_id: siswaId, total_alpa: ks.ALPA });
+      }
+      const pct = ks.total > 0 ? ((ks.HADIR + ks.DISPENSASI) / ks.total) * 100 : 0;
       if (pct >= 80) siapSertifikasi++;
       else butuhPendampingan++;
     }
+    atRiskAll.sort((a, b) => b.total_alpa - a.total_alpa);
+    const at_risk_total = atRiskAll.length;
+    const atRiskRaw = atRiskAll.slice(0, 8);
 
     const totalTarunaPartisipan = siapSertifikasi + butuhPendampingan;
     const totalStudentsTarget = totalTarunaPartisipan > 0 ? totalTarunaPartisipan : totalSiswaMaster;
@@ -2650,67 +2705,6 @@ export class UnifiedKegiatanService {
       butuh_pembinaan: butuhPendampingan,
       persen_kelayakan: totalStudentsTarget > 0 ? Math.round((siapSertifikasi / totalStudentsTarget) * 100) : 0,
     };
-
-    // ── ANALITIK TAMBAHAN 6: Hall of Fame & Peringkat Taruna Terbaik (Adil, Anti-Bias Backfill, Hitung Keterlambatan) ──
-    const ketStudentStatusRaw = await prisma.absenSiswa.groupBy({
-      by: ['siswa_id', 'status', 'is_terlambat'],
-      where: {
-        sesi_id: { in: sesiIds },
-        tenant_id: tenantId,
-      },
-      _count: { id: true },
-      _sum: { menit_keterlambatan: true },
-    });
-
-    const ketStudentMap = new Map<
-      string,
-      {
-        HADIR: number;
-        HADIR_TEPAT: number;
-        TERLAMBAT: number;
-        MENIT_TERLAMBAT: number;
-        DISPENSASI: number;
-        SAKIT: number;
-        IZIN: number;
-        ALPA: number;
-        total: number;
-      }
-    >();
-
-    for (const row of ketStudentStatusRaw) {
-      if (!row.siswa_id) continue;
-      const cur = ketStudentMap.get(row.siswa_id) || {
-        HADIR: 0,
-        HADIR_TEPAT: 0,
-        TERLAMBAT: 0,
-        MENIT_TERLAMBAT: 0,
-        DISPENSASI: 0,
-        SAKIT: 0,
-        IZIN: 0,
-        ALPA: 0,
-        total: 0,
-      };
-      const stUpper = String(row.status || '').toUpperCase();
-      if (stUpper === 'HADIR' || stUpper === 'TERLAMBAT') {
-        cur.HADIR += row._count.id;
-        if (row.is_terlambat || stUpper === 'TERLAMBAT') {
-          cur.TERLAMBAT += row._count.id;
-          cur.MENIT_TERLAMBAT += row._sum?.menit_keterlambatan || row._count.id * 15;
-        } else {
-          cur.HADIR_TEPAT += row._count.id;
-        }
-      } else if (stUpper === 'DISPENSASI' || stUpper === 'DISPEN') {
-        cur.DISPENSASI += row._count.id;
-      } else if (stUpper === 'SAKIT') {
-        cur.SAKIT += row._count.id;
-      } else if (stUpper === 'IZIN') {
-        cur.IZIN += row._count.id;
-      } else if (stUpper === 'ALPA') {
-        cur.ALPA += row._count.id;
-      }
-      cur.total += row._count.id;
-      ketStudentMap.set(row.siswa_id, cur);
-    }
 
     // Deteksi komposisi sumber sesi: Backfill (Google Sheet) vs Realtime (Tap RFID / Terminal)
     let sesiBackfillCount = 0;
@@ -2727,81 +2721,95 @@ export class UnifiedKegiatanService {
     const persenDataBackfill = totalSesiEvaluasi > 0 ? Math.round((sesiBackfillCount / totalSesiEvaluasi) * 100) : 0;
     const isBackfillDominant = persenDataBackfill >= 50;
 
-    // Ambil data keterlambatan nyata siswa di sekolah (KBM / Gerbang) sebagai faktor penalti kedisiplinan waktu
+    // Stage 2: Ambil data keterlambatan sekolah pada rentang periode, apel pendukung, dan profil siswa secara paralel
     const allRankedIds = Array.from(ketStudentMap.keys());
-    const schoolLateRaw = await prisma.absenSiswa.groupBy({
-      by: ['siswa_id'],
-      where: {
-        tenant_id: tenantId,
-        siswa_id: { in: allRankedIds },
-        is_terlambat: true,
-        sesi_id: { notIn: sesiIds },
-      },
-      _count: { id: true },
-      _sum: { menit_keterlambatan: true },
-    });
+    const supSesiIds = supSesiList.map((s) => s.id);
+
+    const [schoolLateRaw, supRaw, rankedProfiles] = await Promise.all([
+      allRankedIds.length > 0
+        ? prisma.absenSiswa.groupBy({
+            by: ['siswa_id', 'sesi_id'],
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: allRankedIds },
+              is_terlambat: true,
+              SesiAbsensi: {
+                tenant_id: tenantId,
+                ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
+                ...(minPeriodeDate && maxPeriodeDate
+                  ? {
+                      tanggal: {
+                        gte: new Date(minPeriodeDate.getTime() - 12 * 3600 * 1000),
+                        lte: new Date(maxPeriodeDate.getTime() + 12 * 3600 * 1000),
+                      },
+                    }
+                  : {}),
+              },
+            },
+            _count: { id: true },
+            _sum: { menit_keterlambatan: true },
+          })
+        : Promise.resolve([]),
+      supSesiIds.length > 0
+        ? prisma.absenSiswa.groupBy({
+            by: ['siswa_id', 'status'],
+            where: { tenant_id: tenantId, sesi_id: { in: supSesiIds } },
+            _count: { id: true },
+          })
+        : Promise.resolve([]),
+      allRankedIds.length > 0
+        ? prisma.siswa.findMany({
+            where: { id: { in: allRankedIds } },
+            select: {
+              id: true,
+              nama_siswa: true,
+              nis: true,
+              foto: true,
+              kelas_id: true,
+              Kelas: {
+                select: { nama_kelas: true },
+              },
+              SiswaAkademik: {
+                where: activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : { status: 'AKTIF' },
+                take: 1,
+                select: { kelas_id: true },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
     const schoolLateMap = new Map<string, { count: number; minutes: number }>();
     for (const r of schoolLateRaw) {
-      if (!r.siswa_id) continue;
-      schoolLateMap.set(r.siswa_id, {
-        count: r._count.id,
-        minutes: r._sum?.menit_keterlambatan || r._count.id * 10,
-      });
+      if (!r.siswa_id || sesiIdSet.has(r.sesi_id)) continue;
+      const cur = schoolLateMap.get(r.siswa_id) || { count: 0, minutes: 0 };
+      cur.count += r._count.id;
+      cur.minutes += r._sum?.menit_keterlambatan || r._count.id * 10;
+      schoolLateMap.set(r.siswa_id, cur);
     }
 
-    // Ambil data apel pendukung (Upacara, Dhuha, Apel Sore) pada periode yang sama sebagai Tie-Breaker objektif
-    const minPeriodeDate = sesiList[0]?.tanggal;
-    const maxPeriodeDate = sesiList[sesiList.length - 1]?.tanggal;
-    const supSesiList = await prisma.sesiAbsensi.findMany({
-      where: {
-        tenant_id: tenantId,
-        status: 'SELESAI',
-        ...(activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : {}),
-        ...(minPeriodeDate && maxPeriodeDate
-          ? {
-              tanggal: {
-                gte: new Date(minPeriodeDate.getTime() - 12 * 3600 * 1000),
-                lte: new Date(maxPeriodeDate.getTime() + 12 * 3600 * 1000),
-              },
-            }
-          : {}),
-        jenis_kegiatan: { in: ['UPACARA', 'Upacara', 'APEL_SORE', 'Apel Pulang', 'DUHA', 'Duha'] },
-      },
-      select: { id: true },
-    });
-    const supSesiIds = supSesiList.map((s) => s.id);
     const supStudentMap = new Map<string, { HADIR: number; DISPENSASI: number; SAKIT: number; IZIN: number; ALPA: number; total: number }>();
-    if (supSesiIds.length > 0) {
-      const supRaw = await prisma.absenSiswa.groupBy({
-        by: ['siswa_id', 'status'],
-        where: { tenant_id: tenantId, sesi_id: { in: supSesiIds } },
-        _count: { id: true },
-      });
-      for (const row of supRaw) {
-        if (!row.siswa_id) continue;
-        const cur = supStudentMap.get(row.siswa_id) || { HADIR: 0, DISPENSASI: 0, SAKIT: 0, IZIN: 0, ALPA: 0, total: 0 };
-        if (row.status in cur) {
-          (cur as any)[row.status] += row._count.id;
-        }
-        cur.total += row._count.id;
-        supStudentMap.set(row.siswa_id, cur);
+    for (const row of supRaw) {
+      if (!row.siswa_id) continue;
+      const cur = supStudentMap.get(row.siswa_id) || { HADIR: 0, DISPENSASI: 0, SAKIT: 0, IZIN: 0, ALPA: 0, total: 0 };
+      if (row.status in cur) {
+        (cur as any)[row.status] += row._count.id;
       }
+      cur.total += row._count.id;
+      supStudentMap.set(row.siswa_id, cur);
     }
 
-    const rankedProfiles = await prisma.siswa.findMany({
-      where: { id: { in: allRankedIds } },
-      select: {
-        id: true,
-        nama_siswa: true,
-        nis: true,
-        foto: true,
-        kelas_id: true,
-        SiswaAkademik: {
-          where: activeTp?.id ? { tahun_pelajaran_id: activeTp.id } : { status: 'AKTIF' },
-          take: 1,
-          select: { kelas_id: true },
-        },
-      },
+    const profileMap = new Map(rankedProfiles.map((p) => [p.id, p]));
+    const at_risk_students = atRiskRaw.map((r) => {
+      const st = r.siswa_id ? profileMap.get(r.siswa_id) : undefined;
+      return {
+        siswa_id: r.siswa_id,
+        nama_siswa: st?.nama_siswa || 'Siswa Taruna',
+        nis: st?.nis || '-',
+        foto: st?.foto || null,
+        nama_kelas: st?.Kelas?.nama_kelas || '-',
+        total_alpa: r.total_alpa,
+      };
     });
 
     const kelasLookup = new Map(allKelas.map((k) => [k.id, k]));
@@ -3070,6 +3078,9 @@ export class UnifiedKegiatanService {
       available_months,
       taruna_ranking,
     };
+      },
+      ttlSeconds
+    );
   }
 
   /**

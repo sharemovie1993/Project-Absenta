@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useState, useMemo, useRef } from 'react';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import {
   BarChart3,
   TrendingUp,
@@ -26,6 +26,8 @@ import {
   Crown,
   Search,
   ExternalLink,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -42,7 +44,7 @@ import {
 } from 'recharts';
 import { Button } from '@/components/ui/Button';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
-import { resolveProfilePhotoUrl } from '@/lib/utils';
+import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import {
@@ -58,7 +60,7 @@ interface KetarunaanStatistikTabProps {
   onNavigateTab?: (tabId: string) => void;
 }
 
-type ScopePeriode = '1_tahun' | '1_semester' | '1_bulan';
+type ScopePeriode = '1_minggu' | '1_bulan' | '1_semester' | '1_tahun';
 type RankingTabMode = 'global' | 'jurusan' | 'kelas';
 type ModeAgenda = 'SEMUA_SIKLUS' | 'APEL_PAGI' | 'UPACARA' | 'KETARUNAAN' | 'DUHA' | 'APEL_SORE';
 
@@ -116,7 +118,7 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
   semesterId,
   onNavigateTab,
 }) => {
-  const [scopePeriode, setScopePeriode] = useState<ScopePeriode>('1_tahun');
+  const [scopePeriode, setScopePeriode] = useState<ScopePeriode>('1_semester');
   const [selectedBulanYm, setSelectedBulanYm] = useState<string>('latest_30d');
   const [modeAgenda, setModeAgenda] = useState<ModeAgenda>('SEMUA_SIKLUS');
   const [showAllMeetings, setShowAllMeetings] = useState<boolean>(false);
@@ -130,24 +132,39 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
   const [rankingSearch, setRankingSearch] = useState<string>('');
   const [showAllTiedGlobal, setShowAllTiedGlobal] = useState<boolean>(false);
 
+  const forceRefreshRef = useRef(false);
+
   const scopeLabel = useMemo(() => {
+    if (scopePeriode === '1_minggu') return '7 Hari Aktif Terakhir';
     if (scopePeriode === '1_tahun') return '1 Tahun Pelajaran Penuh';
     if (scopePeriode === '1_semester') return '1 Semester Aktif';
     return `1 Bulan (${formatBulanYm(selectedBulanYm)})`;
   }, [scopePeriode, selectedBulanYm]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching, refetch } = useQuery({
     queryKey: ['ketarunaan-stats', jadwalKegiatanId, scopePeriode, selectedBulanYm, modeAgenda, tahunPelajaranId, semesterId],
-    queryFn: () => getKetarunaanStats({
-      jadwal_kegiatan_id: jadwalKegiatanId ?? undefined,
-      scope_periode: scopePeriode,
-      bulan_ym: scopePeriode === '1_bulan' ? selectedBulanYm : undefined,
-      mode_agenda: modeAgenda,
-      tahun_pelajaran_id: tahunPelajaranId || undefined,
-      semester_id: semesterId || undefined,
-    }),
-    staleTime: 60 * 1000,
+    queryFn: () => {
+      const shouldForce = forceRefreshRef.current;
+      forceRefreshRef.current = false;
+      return getKetarunaanStats({
+        jadwal_kegiatan_id: jadwalKegiatanId ?? undefined,
+        scope_periode: scopePeriode,
+        bulan_ym: scopePeriode === '1_bulan' ? selectedBulanYm : undefined,
+        mode_agenda: modeAgenda,
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        semester_id: semesterId || undefined,
+        force_refresh: shouldForce || undefined,
+      });
+    },
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
   });
+
+  const handleManualRefresh = () => {
+    forceRefreshRef.current = true;
+    refetch();
+  };
 
   const stats = data?.data;
   const agendaBreakdown = useMemo(() => stats?.agenda_breakdown ?? [], [stats?.agenda_breakdown]);
@@ -277,9 +294,10 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
               Periode:
             </span>
             {([
-              { id: '1_tahun', label: '1 Tahun' },
-              { id: '1_semester', label: '1 Semester' },
+              { id: '1_minggu', label: '1 Minggu' },
               { id: '1_bulan', label: '1 Bulan' },
+              { id: '1_semester', label: '1 Semester' },
+              { id: '1_tahun', label: '1 Tahun' },
             ] as Array<{ id: ScopePeriode; label: string }>).map((p) => {
               const isActive = scopePeriode === p.id;
               return (
@@ -302,6 +320,21 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                 ({formatTanggal(ringkasan.tanggal_mulai)} – {formatTanggal(ringkasan.tanggal_selesai)})
               </span>
             )}
+            {isFetching && !isLoading && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 ml-1">
+                <Loader2 className="w-3 h-3 animate-spin" /> Memuat...
+              </span>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleManualRefresh}
+              disabled={isFetching}
+              className="h-7 px-2 rounded-lg ml-1"
+              title="Segarkan data"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} />
+            </Button>
           </div>
 
           {/* Sub-pilihan Bulan saat Scope 1 Bulan aktif */}
@@ -397,7 +430,7 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
           </Button>
         </div>
       ) : (
-        <>
+        <div className={cn('space-y-4 transition-opacity duration-200', isFetching && !isLoading && 'opacity-60 pointer-events-none')}>
           {/* ═══════════════════════════════════════════════════════════════════════════════ */}
           {/* [PAPAN INFORMASI 3-DETIK] EXECUTIVE GLANCE BOARD: INTI MASALAH & CAPAIAN SEKILAS */}
           {/* ═══════════════════════════════════════════════════════════════════════════════ */}
@@ -1301,7 +1334,7 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </div>
   );

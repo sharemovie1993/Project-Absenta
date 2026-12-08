@@ -498,9 +498,10 @@ export async function getUnifiedStats(params?: {
   jenis_kegiatan?: string;
   tanggal_mulai?: string;
   tanggal_selesai?: string;
-  scope_periode?: '1_tahun' | '1_semester' | '1_bulan' | 'kustom';
+  scope_periode?: '1_tahun' | '1_semester' | '1_bulan' | '1_minggu' | 'kustom';
   bulan_ym?: string;
   mode_agenda?: 'SEMUA_SIKLUS' | 'APEL_PAGI' | 'UPACARA' | 'KETARUNAAN' | 'LATIHAN_KETARUNAAN' | 'DUHA' | 'APEL_SORE';
+  force_refresh?: boolean;
   limit?: number;
 }): Promise<UnifiedStatsResponse> {
   return requestWithFallback<UnifiedStatsResponse>(
