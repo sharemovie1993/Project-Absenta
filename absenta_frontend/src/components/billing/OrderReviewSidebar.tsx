@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, X, Clock, Check, ArrowRight, ShieldCheck, Box, Sparkles, CheckCircle2 } from 'lucide-react';
+import { ShoppingCart, X, Clock, Check, ArrowRight, ShieldCheck, Box, Sparkles, CheckCircle2, Lock } from 'lucide-react';
 import { Button, Badge, Loader } from '../ui';
 import { formatCurrency, getServiceIcon, getServiceThumbnail, isCompleteBundlePlan } from '@/lib/billingUtils';
 import { useCartStore } from '../../store/useCartStore';
@@ -146,6 +146,20 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
   const isCompleteBundle = useMemo(() => {
     return isCompleteBundlePlan(activeOrder) || isCompleteBundlePlan(activeOrder?.group);
   }, [activeOrder]);
+
+  const academicTierIndex = useMemo(() => {
+    const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
+    const idx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
+    return idx === -1 ? 0 : idx;
+  }, [activeAcademicTier]);
+
+  const isSizeLocked = (sizeLabel: string) => {
+    if (isHardware || activeOrder?.service_code === 'KOPERASI') return false;
+    const sizeIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === String(sizeLabel || '').toLowerCase());
+    return sizeIdx !== -1 && sizeIdx < academicTierIndex;
+  };
+
+  const isSelectedSizeLocked = isSizeLocked(activeOrder?.size || '');
 
   // Pilih ukuran / varian baru → harga berubah seketika
   const selectSize = (sizeLabel: string) => {
@@ -369,11 +383,7 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
                   <div className="flex flex-wrap gap-2.5 sm:gap-3">
                     {groupedVariants.map(([sizeLabel]) => {
                       const isSelected = (activeOrder.size || '').toLowerCase() === sizeLabel.toLowerCase();
-                      const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
-                      let academicIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
-                      if (academicIdx === -1) academicIdx = 0;
-                      const sizeIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === sizeLabel.toLowerCase());
-                      const isLocked = activeOrder.service_code !== 'KOPERASI' && sizeIdx !== -1 && sizeIdx < academicIdx;
+                      const isLocked = isSizeLocked(sizeLabel);
                       const tierMeta = TIER_CAPACITY_INFO[sizeLabel.toUpperCase()] || { capacityLabel: 'Kapasitas Siswa', suitableFor: '' };
 
                       return (
@@ -382,25 +392,38 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
                           id={`edition-select-${sizeLabel}`}
                           data-testid={`edition-select-${sizeLabel}`}
                           type="button"
-                          disabled={isLocked}
-                          onClick={() => {
-                            if (!isLocked) selectSize(sizeLabel);
-                          }}
-                          className={`px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl transition-all duration-150 border-2 flex flex-col items-start gap-0.5 text-left ${
+                          onClick={() => selectSize(sizeLabel)}
+                          title={
                             isLocked
-                              ? 'bg-slate-100 dark:bg-slate-900/40 text-slate-300 dark:text-slate-700 border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-50'
+                              ? `Klik untuk melihat harga edisi ${sizeLabel} (terkunci karena di bawah kapasitas siswa aktif)`
+                              : `Pilih edisi ${sizeLabel}`
+                          }
+                          className={`px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl transition-all duration-150 border-2 flex flex-col items-start gap-0.5 text-left cursor-pointer ${
+                            isSelected && isLocked
+                              ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/25 shadow-sm'
                               : isSelected
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-lg shadow-indigo-600/30 scale-105 ring-2 ring-indigo-500/20'
+                              : isLocked
+                              ? 'bg-slate-50/80 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-300'
                               : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 hover:text-indigo-600'
                           }`}
                         >
                           <div className="flex items-center gap-2 w-full justify-between">
                             <span className="text-xs sm:text-sm font-black tracking-wider">{sizeLabel}</span>
-                            {isSelected && <CheckCircle2 size={14} className="text-white shrink-0" />}
-                            {isLocked && <span className="text-xs">🔒</span>}
+                            {isSelected && !isLocked && <CheckCircle2 size={14} className="text-white shrink-0" />}
+                            {isLocked && (
+                              <Lock
+                                size={12}
+                                className={isSelected ? 'text-amber-600 dark:text-amber-400 shrink-0' : 'text-slate-400 shrink-0'}
+                              />
+                            )}
                           </div>
                           <div className={`text-[10px] font-medium leading-none ${
-                            isSelected ? 'text-indigo-100 font-semibold' : 'text-slate-400 dark:text-slate-500'
+                            isSelected && isLocked
+                              ? 'text-amber-700 dark:text-amber-300 font-semibold'
+                              : isSelected
+                              ? 'text-indigo-100 font-semibold'
+                              : 'text-slate-400 dark:text-slate-500'
                           }`}>
                             {tierMeta.capacityLabel}
                           </div>
@@ -558,6 +581,25 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
 
             </div>
 
+            {/* Locked Tier Preview Info Strip */}
+            {isSelectedSizeLocked && (
+              <div className="px-4 sm:px-5 py-2 bg-amber-50 dark:bg-amber-950/50 border-t border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Lock size={13} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span className="truncate">
+                    Edisi <strong>{activeOrder.size}</strong> hanya pratinjau harga (di bawah kapasitas siswa aktif, minimal edisi <strong>{activeAcademicTier}</strong>).
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => selectSize(activeAcademicTier)}
+                  className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold shrink-0 cursor-pointer"
+                >
+                  Pilih {activeAcademicTier}
+                </button>
+              </div>
+            )}
+
             {/* ── 3. SHOPEE BOTTOM ACTION BAR ── */}
             <div className="border-t border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-950 p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shrink-0 shadow-lg">
               <div>
@@ -576,7 +618,10 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
                 {/* Button Masukkan Keranjang */}
                 <Button
                   type="button"
+                  disabled={isSelectedSizeLocked}
+                  title={isSelectedSizeLocked ? `Edisi ${activeOrder.size} terkunci (minimal edisi ${activeAcademicTier})` : undefined}
                   onClick={() => {
+                    if (isSelectedSizeLocked) return;
                     useCartStore.getState().addItem({
                       plan_id: activeOrder.id,
                       name: isHardware
@@ -589,7 +634,7 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
                     });
                     toast.success('Produk berhasil dimasukkan ke Keranjang!');
                   }}
-                  className="h-11 sm:h-12 px-3.5 sm:px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-all shrink-0"
+                  className="h-11 sm:h-12 px-3.5 sm:px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs border border-slate-200 dark:border-slate-700 flex items-center gap-2 transition-all shrink-0 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-slate-100"
                 >
                   <ShoppingCart size={16} />
                   <span className="hidden sm:inline">+ Keranjang</span>
@@ -598,9 +643,13 @@ export const OrderReviewSidebar: React.FC<OrderReviewSidebarProps> = ({
                 {/* Button Beli / Langganan Sekarang */}
                 <Button
                   type="button"
-                  onClick={handleCheckout}
-                  disabled={checkoutProcessing}
-                  className="h-11 sm:h-12 px-5 sm:px-8 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs sm:text-sm shadow-xl shadow-indigo-600/25 flex items-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99] shrink-0"
+                  onClick={() => {
+                    if (isSelectedSizeLocked) return;
+                    handleCheckout();
+                  }}
+                  disabled={checkoutProcessing || isSelectedSizeLocked}
+                  title={isSelectedSizeLocked ? `Edisi ${activeOrder.size} terkunci (minimal edisi ${activeAcademicTier})` : undefined}
+                  className="h-11 sm:h-12 px-5 sm:px-8 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs sm:text-sm shadow-xl shadow-indigo-600/25 flex items-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.99] shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:shadow-none"
                 >
                   {checkoutProcessing ? (
                     <Loader size="sm" />

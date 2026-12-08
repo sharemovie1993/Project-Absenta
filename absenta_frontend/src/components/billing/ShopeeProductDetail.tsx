@@ -96,7 +96,13 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
     if (groupedVariants.length > 0) {
       const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
       const matched = groupedVariants.find(([s]) => s.toLowerCase() === academicTierLower);
-      return matched ? matched[0] : groupedVariants[0][0];
+      if (matched) return matched[0];
+      const academicIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
+      const firstUnlocked = groupedVariants.find(([s]) => {
+        const idx = SIZE_ORDER.findIndex(o => o.toLowerCase() === s.toLowerCase());
+        return academicIdx === -1 || idx === -1 || idx >= academicIdx;
+      });
+      return firstUnlocked ? firstUnlocked[0] : groupedVariants[0][0];
     }
     return 'Micro';
   }, [groupedVariants, activeAcademicTier]);
@@ -209,6 +215,20 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
 
   // KOPERASI adalah entitas mandiri ("punya dapur sendiri") sehingga tidak dianggap single-module yang ter-cover Paket Lengkap
   const isTargetSingleModule = !isHardware && !isCompleteBundle && !isKoperasi;
+
+  const academicTierIndex = useMemo(() => {
+    const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
+    const idx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
+    return idx === -1 ? 0 : idx;
+  }, [activeAcademicTier]);
+
+  const isSizeLocked = (sizeLabel: string) => {
+    if (isHardware || isKoperasi || group?.service_code === 'KOPERASI') return false;
+    const sizeIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === String(sizeLabel || '').toLowerCase());
+    return sizeIdx !== -1 && sizeIdx < academicTierIndex;
+  };
+
+  const isSelectedSizeLocked = isSizeLocked(selectedSize);
 
   const detailedFeatures = useMemo(() => {
     const list: { title: string; description: string; isHighlight?: boolean }[] = [];
@@ -436,6 +456,7 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
   };
 
   const handleAddToCart = () => {
+    if (isSelectedSizeLocked) return;
     if (activeBundle && isTargetSingleModule) {
       setPendingAction('cart');
       setShowOverlapWarning(true);
@@ -445,6 +466,7 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
   };
 
   const handleBuyNow = () => {
+    if (isSelectedSizeLocked) return;
     if (activeBundle && isTargetSingleModule) {
       setPendingAction('buy');
       setShowOverlapWarning(true);
@@ -630,11 +652,7 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap gap-2">
                 {groupedVariants.map(([sizeLabel, sizeVariants]) => {
                   const isSelected = selectedSize.toLowerCase() === sizeLabel.toLowerCase();
-                  const academicTierLower = String(activeAcademicTier || 'Micro').toLowerCase();
-                  let academicIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === academicTierLower);
-                  if (academicIdx === -1) academicIdx = 0;
-                  const sizeIdx = SIZE_ORDER.findIndex(s => s.toLowerCase() === sizeLabel.toLowerCase());
-                  const isLocked = group.service_code !== 'KOPERASI' && sizeIdx !== -1 && sizeIdx < academicIdx;
+                  const isLocked = isSizeLocked(sizeLabel);
                   const fallbackMeta = TIER_CAPACITY_INFO[sizeLabel.toUpperCase()] || { maxUsers: 0, capacityLabel: 'Siswa', suitableFor: '' };
                   const sampleVar = sizeVariants?.[0];
                   const rawLimit = sampleVar?.device_limit ?? sampleVar?.max_user;
@@ -648,26 +666,43 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
                     <button
                       key={sizeLabel}
                       type="button"
-                      disabled={isLocked}
-                      onClick={() => {
-                        if (!isLocked) setSelectedSize(sizeLabel);
-                      }}
-                      className={"px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl transition-all duration-150 border text-left flex items-center justify-between gap-1.5 " + (
+                      onClick={() => setSelectedSize(sizeLabel)}
+                      title={
                         isLocked
-                          ? "bg-slate-100 dark:bg-slate-900/40 text-slate-400 dark:text-slate-600 border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-50 text-xs"
+                          ? `Klik untuk melihat harga edisi ${sizeLabel} (terkunci karena di bawah kapasitas siswa aktif)`
+                          : `Pilih edisi ${sizeLabel}`
+                      }
+                      className={"px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl transition-all duration-150 border text-left flex items-center justify-between gap-1.5 cursor-pointer " + (
+                        isSelected && isLocked
+                          ? "bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-400 dark:border-amber-600 ring-2 ring-amber-400/25 shadow-xs"
                           : isSelected
                           ? "bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/25 ring-2 ring-indigo-500/20"
+                          : isLocked
+                          ? "bg-slate-50/80 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-300"
                           : "bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-400 hover:text-indigo-600"
                       )}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-black tracking-wide truncate">{sizeLabel}</div>
-                        <div className={"text-[9.5px] sm:text-[10px] truncate " + (isSelected ? "text-indigo-100 font-medium" : "text-slate-400 dark:text-slate-500")}>
+                        <div className={
+                          "text-[9.5px] sm:text-[10px] truncate " + (
+                            isSelected && isLocked
+                              ? "text-amber-700 dark:text-amber-300 font-medium"
+                              : isSelected
+                              ? "text-indigo-100 font-medium"
+                              : "text-slate-400 dark:text-slate-500"
+                          )
+                        }>
                           {capacityChipText}
                         </div>
                       </div>
-                      {isSelected && <CheckCircle2 size={13} className="text-white shrink-0" />}
-                      {isLocked && <Lock size={11} className="text-slate-400 shrink-0" />}
+                      {isSelected && !isLocked && <CheckCircle2 size={13} className="text-white shrink-0" />}
+                      {isLocked && (
+                        <Lock
+                          size={11}
+                          className={isSelected ? "text-amber-600 dark:text-amber-400 shrink-0" : "text-slate-400 shrink-0"}
+                        />
+                      )}
                     </button>
                   );
                 })}
@@ -773,13 +808,34 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
             </div>
           )}
 
+          {/* Locked Tier Preview Info Banner */}
+          {isSelectedSizeLocked && (
+            <div className="p-2.5 sm:p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/80 text-[11px] text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Lock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Edisi <strong>{selectedSize}</strong> hanya untuk melihat harga karena berada di bawah kapasitas siswa aktif sekolah (minimal edisi <strong>{defaultSize}</strong>).
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSize(defaultSize)}
+                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold shrink-0 cursor-pointer transition-colors"
+              >
+                Pilih {defaultSize}
+              </button>
+            </div>
+          )}
+
           {/* ── DESKTOP ACTION BUTTONS (SLIM & CRISP) ── */}
           <div className="hidden md:flex items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
             <Button
               type="button"
               variant="outline"
               onClick={handleAddToCart}
-              className="flex-1 h-10.5 rounded-xl border border-indigo-600 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-bold text-xs flex items-center justify-center gap-1.5"
+              disabled={isSelectedSizeLocked}
+              title={isSelectedSizeLocked ? `Edisi ${selectedSize} terkunci (minimal edisi ${defaultSize})` : undefined}
+              className="flex-1 h-10.5 rounded-xl border border-indigo-600 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed disabled:border-slate-300 dark:disabled:border-slate-700 disabled:text-slate-400 disabled:hover:bg-transparent"
             >
               <ShoppingCart size={15} />
               <span>Masukkan Keranjang</span>
@@ -788,8 +844,9 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
             <Button
               type="button"
               onClick={handleBuyNow}
-              disabled={checkoutProcessing}
-              className="flex-1 h-10.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/25 flex items-center justify-center gap-1.5 disabled:opacity-60"
+              disabled={checkoutProcessing || isSelectedSizeLocked}
+              title={isSelectedSizeLocked ? `Edisi ${selectedSize} terkunci (minimal edisi ${defaultSize})` : undefined}
+              className="flex-1 h-10.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md shadow-indigo-600/25 flex items-center justify-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none"
             >
               <Zap size={15} className={checkoutProcessing ? 'animate-spin' : ''} />
               <span>{checkoutProcessing ? 'Memproses Pesanan...' : (isHardware ? 'Beli Sekarang' : 'Langganan Sekarang')}</span>
@@ -1066,7 +1123,9 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
           <button
             type="button"
             onClick={handleAddToCart}
-            className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+            disabled={isSelectedSizeLocked}
+            title={isSelectedSizeLocked ? `Edisi ${selectedSize} terkunci (minimal edisi ${defaultSize})` : undefined}
+            className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0 active:scale-95 transition-transform disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100"
             aria-label="Tambah ke Keranjang"
           >
             <ShoppingCart size={18} />
@@ -1075,8 +1134,9 @@ export const ShopeeProductDetail: React.FC<ProductDetailProps> = ({
           <Button
             type="button"
             onClick={handleBuyNow}
-            disabled={checkoutProcessing}
-            className="px-5 h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 active:scale-95 transition-transform disabled:opacity-60"
+            disabled={checkoutProcessing || isSelectedSizeLocked}
+            title={isSelectedSizeLocked ? `Edisi ${selectedSize} terkunci (minimal edisi ${defaultSize})` : undefined}
+            className="px-5 h-11 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 active:scale-95 transition-transform disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none"
           >
             <span>{checkoutProcessing ? 'Memproses...' : (isHardware ? 'Beli' : 'Langganan')}</span>
             <Zap size={14} className={checkoutProcessing ? 'animate-spin' : ''} />
