@@ -712,10 +712,6 @@ export class HubinPenilaianService extends HubinCommonHelper {
         ? item.catatan_sidang 
         : (prevNilaiJson.catatan_sidang ?? null);
 
-      const tanggalSidang = item.tanggal_sidang !== undefined 
-        ? item.tanggal_sidang 
-        : (prevNilaiJson.tanggal_sidang ?? null);
-
       const ttdSiswa = item.ttd_siswa !== undefined
         ? item.ttd_siswa
         : (prevNilaiJson.ttd_siswa ?? null);
@@ -723,6 +719,14 @@ export class HubinPenilaianService extends HubinCommonHelper {
       const waktuTtdSiswa = item.waktu_ttd_siswa !== undefined
         ? item.waktu_ttd_siswa
         : (item.ttd_siswa ? (prevNilaiJson.waktu_ttd_siswa || new Date().toISOString()) : (prevNilaiJson.waktu_ttd_siswa ?? null));
+
+      const tanggalSidang = item.tanggal_sidang !== undefined
+        ? item.tanggal_sidang
+        : prevNilaiJson.tanggal_sidang
+        ? prevNilaiJson.tanggal_sidang
+        : (nilaiSidang !== null || ttdSiswa)
+        ? (waktuTtdSiswa ? String(waktuTtdSiswa).slice(0, 10) : new Date().toISOString().slice(0, 10))
+        : null;
 
       const updatedNilaiJson = {
         ...prevNilaiJson,

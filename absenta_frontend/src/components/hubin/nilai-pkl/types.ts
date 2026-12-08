@@ -63,6 +63,8 @@ export interface ScoreRow {
   catatan_sidang: string;
   ttd_siswa?: string | null;
   waktu_ttd_siswa?: string | null;
+  tanggal_sidang?: string | null;
+  sidang_updated_at?: string | null;
   file_portofolio?: string | null;
   nilai_akhir_pkl: number | null;
   predikat_pkl: string;

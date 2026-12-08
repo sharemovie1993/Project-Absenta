@@ -188,6 +188,37 @@ function getPaginatedSheets<T>(
   }));
 }
 
+const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const MONTHS_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+function parseSafeDate(raw?: string | null): Date | null {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) {
+    const dt = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+    return isNaN(dt.getTime()) ? null : dt;
+  }
+  const dt = new Date(s);
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
+function toLocalDateKey(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function formatHariTanggalIndo(d: Date): string {
+  return `${DAYS_ID[d.getDay()]}, ${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function formatTanggalOnlyIndo(d: Date): string {
+  return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
   isOpen,
   onClose,
@@ -429,46 +460,132 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
     return { total, lulus, revisi, belum, avg, countScored, sudahTtd, belumTtd };
   }, [filteredScores]);
 
-  const currentDateFormatted = useMemo(() => {
-    const now = new Date();
-    return now.toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  }, []);
+  // Resolusi Tanggal Pelaksanaan Sidang Otomatis (SSOT: tanggal_sidang -> waktu_ttd_siswa -> updated_at penilaian sidang -> hari ini)
+  const resolvedExecutionDate = useMemo(() => {
+    const datedEntries: Array<{ date: Date; key: string; source: 'tanggal_sidang' | 'waktu_ttd_siswa' | 'sidang_updated_at' }> = [];
 
-  const defaultHariTanggalIndo = useMemo(() => {
-    const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-    ];
-    const now = new Date();
-    return `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
-  }, []);
+    for (const s of filteredScores) {
+      let picked: { raw: string; source: 'tanggal_sidang' | 'waktu_ttd_siswa' | 'sidang_updated_at' } | null = null;
+      if (s.tanggal_sidang) {
+        picked = { raw: s.tanggal_sidang, source: 'tanggal_sidang' };
+      } else if (s.waktu_ttd_siswa) {
+        picked = { raw: s.waktu_ttd_siswa, source: 'waktu_ttd_siswa' };
+      } else if (
+        s.sidang_updated_at &&
+        s.nilai_sidang !== null &&
+        s.nilai_sidang !== undefined &&
+        String(s.nilai_sidang).trim() !== ''
+      ) {
+        picked = { raw: s.sidang_updated_at, source: 'sidang_updated_at' };
+      }
+
+      if (picked) {
+        const dt = parseSafeDate(picked.raw);
+        if (dt) {
+          datedEntries.push({ date: dt, key: toLocalDateKey(dt), source: picked.source });
+        }
+      }
+    }
+
+    if (datedEntries.length === 0) {
+      const now = new Date();
+      return {
+        hariTanggalLabel: formatHariTanggalIndo(now),
+        titimangsaLabel: formatTanggalOnlyIndo(now),
+        executionYear: now.getFullYear(),
+        sourceLabel: 'Tanggal hari ini (belum ada rekaman jadwal/TTD sidang)',
+        isMultiDay: false,
+        latestDateIso: toLocalDateKey(now),
+      };
+    }
+
+    const byDayKey = new Map<string, Date>();
+    let hasTanggalSidang = false;
+    let hasWaktuTtd = false;
+    for (const e of datedEntries) {
+      if (!byDayKey.has(e.key)) {
+        byDayKey.set(e.key, new Date(e.date.getFullYear(), e.date.getMonth(), e.date.getDate()));
+      }
+      if (e.source === 'tanggal_sidang') hasTanggalSidang = true;
+      if (e.source === 'waktu_ttd_siswa') hasWaktuTtd = true;
+    }
+
+    const sortedKeys = Array.from(byDayKey.keys()).sort();
+    const minDate = byDayKey.get(sortedKeys[0])!;
+    const maxDate = byDayKey.get(sortedKeys[sortedKeys.length - 1])!;
+    const isMultiDay = sortedKeys.length > 1;
+
+    const hariTanggalLabel = isMultiDay
+      ? `${formatHariTanggalIndo(minDate)} s.d. ${formatHariTanggalIndo(maxDate)}`
+      : formatHariTanggalIndo(minDate);
+
+    const titimangsaLabel = formatTanggalOnlyIndo(maxDate);
+    const sourceLabel = hasTanggalSidang
+      ? `Otomatis dari tanggal pelaksanaan sidang tercatat (${sortedKeys.length} hari)`
+      : hasWaktuTtd
+      ? `Otomatis dari riwayat TTD kehadiran sidang siswa (${sortedKeys.length} hari)`
+      : `Otomatis dari riwayat penilaian sidang tersimpan (${sortedKeys.length} hari)`;
+
+    return {
+      hariTanggalLabel,
+      titimangsaLabel,
+      executionYear: maxDate.getFullYear(),
+      sourceLabel,
+      isMultiDay,
+      latestDateIso: sortedKeys[sortedKeys.length - 1],
+    };
+  }, [filteredScores]);
+
+  const currentDateFormatted = resolvedExecutionDate.titimangsaLabel;
 
   // =========================================================================
   // 3. PENGATURAN NASKAH RESMI BERITA ACARA SIDANG PKL
   // =========================================================================
-  const [beritaAcaraConfig, setBeritaAcaraConfig] = useState({
-    nomorSurat: `421.5 / ..... / Hubin-PKL / ${new Date().getFullYear()}`,
-    hariTanggal: defaultHariTanggalIndo,
+  const [isHariTanggalCustom, setIsHariTanggalCustom] = useState(false);
+  const [customDateIso, setCustomDateIso] = useState(() => resolvedExecutionDate.latestDateIso);
+  const [beritaAcaraConfig, setBeritaAcaraConfig] = useState(() => ({
+    nomorSurat: `421.5 / ..... / Hubin-PKL / ${resolvedExecutionDate.executionYear}`,
+    hariTanggal: resolvedExecutionDate.hariTanggalLabel,
     waktuSidang: '08.00 s.d 15.30 WIB',
     ruangSidang: 'Ruang Sidang PKL / Laboratorium Komputer',
     catatanPelaksanaan:
       'Ujian Sidang Pertanggungjawaban Praktik Kerja Lapangan (PKL) telah dilaksanakan sesuai jadwal dengan tertib, aman, dan lancar. Seluruh peserta memaparkan laporan hasil magang di industri serta menyelesaikan sesi tanya jawab dengan baik berpedoman pada rubrik penilaian kejuruan.',
     includeLampiran: true,
-  });
+  }));
 
-  // Resolusi Tanggal Titimangsa Baku: Mengikuti Tanggal Pelaksanaan Sidang (SSOT)
+  useEffect(() => {
+    if (isHariTanggalCustom) return;
+    setCustomDateIso(resolvedExecutionDate.latestDateIso);
+    setBeritaAcaraConfig((prev) => {
+      const defaultPattern = /^421\.5\s*\/\s*\.\.\.\.\.\s*\/\s*Hubin-PKL\s*\/\s*\d{4}$/;
+      const nextNomor = defaultPattern.test(prev.nomorSurat.trim())
+        ? `421.5 / ..... / Hubin-PKL / ${resolvedExecutionDate.executionYear}`
+        : prev.nomorSurat;
+      if (
+        prev.hariTanggal === resolvedExecutionDate.hariTanggalLabel &&
+        prev.nomorSurat === nextNomor
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        hariTanggal: resolvedExecutionDate.hariTanggalLabel,
+        nomorSurat: nextNomor,
+      };
+    });
+  }, [isHariTanggalCustom, resolvedExecutionDate]);
+
+  // Resolusi Tanggal Titimangsa Baku: Mengikuti Tanggal Pelaksanaan Sidang (SSOT, dukung format multi-hari "s.d.")
   const titimangsaDateFormatted = useMemo(() => {
     if (beritaAcaraConfig.hariTanggal) {
-      const parts = beritaAcaraConfig.hariTanggal.split(',');
-      if (parts.length > 1) {
-        return parts.slice(1).join(',').trim();
+      const raw = beritaAcaraConfig.hariTanggal.trim();
+      const rangeParts = raw.split(/\bs\.?\/?d\.?\b/i);
+      const targetSegment = (rangeParts.length > 1 ? rangeParts[rangeParts.length - 1] : raw).trim();
+      const commaParts = targetSegment.split(',');
+      if (commaParts.length > 1) {
+        return commaParts.slice(1).join(',').trim();
       }
-      return beritaAcaraConfig.hariTanggal.trim();
+      return targetSegment;
     }
     return currentDateFormatted;
   }, [beritaAcaraConfig.hariTanggal, currentDateFormatted]);
@@ -1953,17 +2070,53 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
+              <div className="p-2.5 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-[11px] text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isHariTanggalCustom ? 'Menggunakan tanggal kustom manual' : resolvedExecutionDate.sourceLabel}</span>
+                </div>
+                {isHariTanggalCustom && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsHariTanggalCustom(false)}
+                    className="h-6 px-2 text-[10px] font-bold"
+                  >
+                    Gunakan Tanggal Pelaksanaan
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
                   <Label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Hari & Tanggal Sidang
+                    Hari &amp; Tanggal Sidang
                   </Label>
                   <Input
+                    type="date"
+                    value={isHariTanggalCustom ? customDateIso : resolvedExecutionDate.latestDateIso}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const picked = parseSafeDate(val);
+                      if (!picked) return;
+                      setCustomDateIso(val);
+                      setIsHariTanggalCustom(true);
+                      setBeritaAcaraConfig((prev) => ({
+                        ...prev,
+                        hariTanggal: formatHariTanggalIndo(picked),
+                      }));
+                    }}
+                    className="h-8 text-xs"
+                    title="Pilih cepat tanggal pelaksanaan sidang"
+                  />
+                  <Input
                     value={beritaAcaraConfig.hariTanggal}
-                    onChange={(e) =>
-                      setBeritaAcaraConfig((prev) => ({ ...prev, hariTanggal: e.target.value }))
-                    }
-                    className="h-8 text-xs mt-1"
+                    onChange={(e) => {
+                      setIsHariTanggalCustom(true);
+                      setBeritaAcaraConfig((prev) => ({ ...prev, hariTanggal: e.target.value }));
+                    }}
+                    className="h-8 text-xs"
                     placeholder="Contoh: Senin, 17 November 2026"
                   />
                 </div>
@@ -1976,7 +2129,7 @@ export const PklSidangCetakModal: React.FC<PklSidangCetakModalProps> = ({
                     onChange={(e) =>
                       setBeritaAcaraConfig((prev) => ({ ...prev, waktuSidang: e.target.value }))
                     }
-                    className="h-8 text-xs mt-1"
+                    className="h-8 text-xs mt-1.5"
                     placeholder="Contoh: 08.00 s.d 15.30 WIB"
                   />
                 </div>

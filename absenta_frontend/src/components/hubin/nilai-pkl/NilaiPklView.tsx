@@ -324,6 +324,8 @@ export const NilaiPklView: React.FC<UniversalNilaiPklViewProps> = React.memo(({
           catatan_sidang: item.nilai_json?.catatan_sidang || '',
           ttd_siswa: item.nilai_json?.ttd_siswa || null,
           waktu_ttd_siswa: item.nilai_json?.waktu_ttd_siswa || null,
+          tanggal_sidang: item.nilai_json?.tanggal_sidang || null,
+          sidang_updated_at: (item as any).updated_at || null,
           file_portofolio: item.jurnal_json?.file_url || null,
           nilai_akhir_pkl: item.nilai_akhir_pkl ?? null,
           predikat_pkl: item.predikat_pkl || '-',
