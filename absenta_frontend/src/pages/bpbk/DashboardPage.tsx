@@ -1,13 +1,16 @@
 import React, { lazy, Suspense } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AcademicPageLayout } from '../../components/academic/AcademicPageLayout';
 import { WorkspaceAppLauncherCard } from '../../components/common/WorkspaceAppLauncherCard';
 import PremiumFeatureGate from '../../components/auth/PremiumFeatureGate';
 import { BpbkDashboard as BpbkDashboardComponent } from '@/components/dashboard/roles/BpbkDashboard';
 
 export default React.memo(function DashboardPage() {
+  const [searchParams] = useSearchParams();
   return (
     <PremiumFeatureGate
       moduleName="BPBK"
+      isLocked={searchParams.get('subtab') === 'langganan' ? false : undefined}
       featureName="Bimbingan Konseling (BP/BK)"
       description="Layanan Bimbingan Konseling terpadu sekolah untuk mengelola data kasus siswa, konseling klinis, pemanggilan orang tua, home visit, asesmen/angket, dan Early Warning System (EWS)."
     >

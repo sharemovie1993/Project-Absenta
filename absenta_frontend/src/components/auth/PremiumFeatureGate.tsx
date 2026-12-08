@@ -140,6 +140,14 @@ export default function PremiumFeatureGate({
       navigate('/dashboard?tab=hubin&subtab=langganan&inner_tab=catalog');
       return;
     }
+    if (['BPBK', 'BK', 'KONSELING', 'BIMBINGAN_KONSELING'].includes(targetModule)) {
+      if (location.pathname.startsWith('/bpbk')) {
+        navigate('/bpbk/dashboard?subtab=langganan&inner_tab=catalog');
+      } else {
+        navigate('/dashboard?tab=bpbk&subtab=langganan&inner_tab=catalog');
+      }
+      return;
+    }
     const categoryParam = targetModule ? `&cat=${targetModule}` : '';
     navigate(`/service-center?tab=catalog${categoryParam}`);
   };

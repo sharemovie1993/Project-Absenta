@@ -58,6 +58,9 @@ const StudentHolisticAnalyticsView = lazy(() =>
     default: m.StudentHolisticAnalyticsView,
   }))
 );
+const ServiceCenterView = lazy(() =>
+  import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -82,8 +85,11 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
     'homevisit',
     'rujukan',
     'asesmen',
+    'pelanggaran',
+    'prestasi',
     'rekap',
     'struktur_organisasi',
+    'langganan',
   ];
 
   // Mobile Filter Collapsible State
@@ -128,6 +134,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
             const next = new URLSearchParams(prev);
             const parentTab = prev.get('tab') || 'bpbk';
             next.set('tab', parentTab);
+            next.delete('inner_tab');
             if (tabId === 'ringkasan') {
               next.delete('subtab');
             } else {
@@ -235,6 +242,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
       case 'prestasi': return 'Catatan Prestasi';
       case 'rekap': return 'Cetak Dokumen';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'langganan': return 'Paket Langganan';
       default: return 'Beranda';
     }
   }, [activeTab]);
@@ -242,6 +250,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
   return (
     <PremiumFeatureGate
       moduleName="BPBK"
+      isLocked={activeTab === 'langganan' ? false : undefined}
       featureName="Bimbingan Konseling (BP/BK)"
       description="Layanan Bimbingan Konseling terpadu sekolah untuk mengelola data kasus siswa, konseling klinis, pemanggilan orang tua, home visit, asesmen/angket, dan Early Warning System (EWS)."
     >
@@ -563,6 +572,23 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'struktur_organisasi' ? 'block' : 'hidden')}
               >
                 <DivisiStrukturOrganisasiView divisiKey="BK" divisiNama="Bimbingan Konseling" />
+              </div>
+            )}
+
+            {/* TAB 10: PAKET LANGGANAN BP/BK & KONSELING */}
+            {visitedTabs.has('langganan') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'langganan'}
+                className={cn('w-full min-w-0', activeTab === 'langganan' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat paket langganan...</div>}>
+                  <ServiceCenterView
+                    hideLayout={true}
+                    lockedCategory="BPBK"
+                    embeddedTitle="Paket Langganan BP/BK & Konseling"
+                  />
+                </Suspense>
               </div>
             )}
           </main>

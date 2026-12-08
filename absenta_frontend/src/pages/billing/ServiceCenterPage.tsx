@@ -79,7 +79,7 @@ const CATEGORY_MODULE_KEYS: Record<string, string[]> = {
   CBT: ['CBT', 'PAKET_LENGKAP'],
   HUBIN: ['HUBIN', 'PAKET_LENGKAP'],
   SARPRAS: ['SARPRAS', 'PAKET_LENGKAP'],
-  BPBK: ['KESISWAAN', 'PAKET_LENGKAP'],
+  BPBK: ['BPBK', 'KESISWAAN', 'PAKET_LENGKAP'],
   WHATSAPP: ['WHATSAPP', 'PAKET_LENGKAP'],
 };
 
@@ -260,6 +260,31 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         );
       });
     }
+    if (lockedCategory === 'BPBK') {
+      return invoicesData.filter((inv: any) => {
+        const code = String(inv.service_code || inv.serviceCode || '').toUpperCase();
+        const name = String(inv.plan_name || inv.planTitle || inv.product_name || inv.Plan?.name || '').toUpperCase();
+        const id = String(inv.plan_id || inv.planId || '').toUpperCase();
+        if (code.includes('PAKET_LENGKAP') || id.includes('PAKET_LENGKAP') || name.includes('PAKET LENGKAP')) {
+          return false;
+        }
+        return (
+          code.includes('BPBK') ||
+          code === 'BK' ||
+          code.includes('KONSELING') ||
+          code.includes('BIMBINGAN') ||
+          code.includes('KESISWAAN') ||
+          name.includes('BP/BK') ||
+          name.includes('BPBK') ||
+          name.includes('BIMBINGAN') ||
+          name.includes('KONSELING') ||
+          name.includes('KESISWAAN') ||
+          id.includes('BPBK') ||
+          id.includes('BIMBINGAN') ||
+          id.includes('KONSELING')
+        );
+      });
+    }
     return invoicesData;
   }, [invoicesData, lockedCategory]);
 
@@ -332,9 +357,23 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
       } else if (sCode === 'ACADEMIC' || upperRaw.includes('ACADEMIC') || upperRaw.includes('KURIKULUM')) {
         mainTitle = 'Aplikasi Akademik & Kurikulum';
         moduleKey = 'ACADEMIC';
-      } else if (sCode === 'KESISWAAN' || upperRaw.includes('KESISWAAN') || upperRaw.includes('BPBK')) {
-        mainTitle = 'Aplikasi Kesiswaan & BP/BK';
-        moduleKey = 'KESISWAAN';
+      } else if (
+        sCode === 'BPBK' ||
+        sCode === 'BK' ||
+        sCode === 'KONSELING' ||
+        sCode === 'BIMBINGAN_KONSELING' ||
+        sCode === 'KESISWAAN' ||
+        upperRaw.includes('KESISWAAN') ||
+        upperRaw.includes('BPBK') ||
+        upperRaw.includes('BP/BK') ||
+        upperRaw.includes('BIMBINGAN') ||
+        upperRaw.includes('KONSELING') ||
+        pIdUpper.includes('BPBK') ||
+        pIdUpper.includes('BIMBINGAN') ||
+        pIdUpper.includes('KONSELING')
+      ) {
+        mainTitle = 'Aplikasi Bimbingan & Konseling (BP/BK)';
+        moduleKey = 'BPBK';
       } else if (
         sCode === 'HUBIN' ||
         sCode === 'HUBUNGAN_INDUSTRI' ||

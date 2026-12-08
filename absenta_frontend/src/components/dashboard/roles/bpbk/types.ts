@@ -13,7 +13,8 @@ export type BpbkTabId =
   | 'pelanggaran'
   | 'prestasi'
   | 'rekap'
-  | 'struktur_organisasi';
+  | 'struktur_organisasi'
+  | 'langganan';
 
 export interface BpbkNavTabItem {
   id: BpbkTabId;
