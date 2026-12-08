@@ -789,6 +789,20 @@ export interface RaporStagingItem {
       semester?: string | null;
       kelas?: string | null;
     };
+    rolledBackAt?: string;
+    rolledBackBy?: string | null;
+    lastRollbackSummary?: {
+      nilaiCount?: number;
+      raporCount?: number;
+      siswaAkademikCount?: number;
+    };
+    rollbackHistory?: Array<{
+      rolledBackAt: string;
+      rolledBackBy?: string | null;
+      nilaiCount?: number;
+      raporCount?: number;
+      siswaAkademikCount?: number;
+    }>;
   };
 }
 

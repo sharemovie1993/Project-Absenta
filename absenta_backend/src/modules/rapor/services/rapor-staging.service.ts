@@ -5,6 +5,7 @@ import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { GoogleSheetRaporParserService, ParsedRaporClassData, MasterReferenceData } from './google-sheet-rapor-parser.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { RaporService } from './rapor.service';
 
 export interface BackfillWalasPreviewItem {
@@ -1871,13 +1872,18 @@ export class RaporStagingService {
         }
         totalNilaiSynced = nilaiRows.length;
 
-        // 7. Update status staging sheet secara atomik
+        // 7. Update status staging sheet secara atomik (pertahankan jejak rollbackHistory bila pernah di-rollback)
+        const prevSyncLogs =
+          sheet.sync_logs && typeof sheet.sync_logs === 'object'
+            ? (sheet.sync_logs as Record<string, any>)
+            : {};
         await tx.raporStagingSheet.update({
           where: { id: stagingId },
           data: {
             status: 'SYNCED',
             last_synced_at: new Date(),
             sync_logs: {
+              ...prevSyncLogs,
               totalNilaiSynced,
               totalRaporSynced,
               autoProvisionedCount,
@@ -2437,14 +2443,18 @@ export class RaporStagingService {
 
   /**
    * ── ROLLBACK HASIL SYNC STAGING KE E-RAPOR (DRY-RUN & EKSEKUSI ATOMIK) ──
-   * Mengembalikan status RaporStagingSheet menjadi 'STAGED', menghapus NilaiSiswa, RaporSiswa,
+   * Mengembalikan status RaporStagingSheet menjadi 'READY' (Siap Sinkron), menghapus NilaiSiswa, RaporSiswa,
    * & SiswaAkademik khusus pada (kelas_id, tahun_pelajaran_id, semester_id) rombel terpilih,
-   * serta membersihkan siswa auto-provision yatim (non-aktif, tanpa akun & 0 relasi di luar batch).
+   * membersihkan siswa auto-provision yatim, & mencatat jejak permanen ke sync_logs + ActivityLog.
    */
   static async rollbackStagingSync(
     tenantId: string,
     stagingIds: string[],
-    options?: { apply?: boolean; deleteOrphanStudents?: boolean }
+    options?: {
+      apply?: boolean;
+      deleteOrphanStudents?: boolean;
+      actor?: { userId?: string | null; userName?: string | null };
+    }
   ) {
     const apply = Boolean(options?.apply);
     const deleteOrphanStudents = options?.deleteOrphanStudents !== false;
@@ -2473,6 +2483,13 @@ export class RaporStagingService {
     const allNilaiIdSet = new Set<string>();
     const allAffectedSiswaIds = new Set<string>();
     const validStagingIds: string[] = [];
+    const validSheetPayloads: Array<{
+      stagingId: string;
+      prevSyncLogs: any;
+      nilaiCount: number;
+      raporCount: number;
+      siswaAkademikCount: number;
+    }> = [];
 
     const sheetReports: Array<{
       stagingId: string;
@@ -2571,6 +2588,13 @@ export class RaporStagingService {
       nilaiIds.forEach((id) => allNilaiIdSet.add(id));
       siswaIdsInScope.forEach((sid) => allAffectedSiswaIds.add(sid));
       validStagingIds.push(sheet.id);
+      validSheetPayloads.push({
+        stagingId: sheet.id,
+        prevSyncLogs: sheet.sync_logs,
+        nilaiCount: nilaiIds.length,
+        raporCount: raporIds.length,
+        siswaAkademikCount: saIds.length,
+      });
 
       sheetReports.push({
         stagingId: sheet.id,
@@ -2715,14 +2739,40 @@ export class RaporStagingService {
               where: { id: { in: allSaIds.slice(i, i + CHUNK_SIZE) } },
             });
           }
-          await tx.raporStagingSheet.updateMany({
-            where: { tenant_id: tenantId, id: { in: validStagingIds } },
-            data: {
-              status: 'STAGED',
-              last_synced_at: null,
-              sync_logs: { rolledBackAt: new Date().toISOString() } as any,
-            },
-          });
+          const rolledBackAt = new Date().toISOString();
+          const rolledBackBy = options?.actor?.userName || null;
+          for (const vp of validSheetPayloads) {
+            const prevLogs =
+              vp.prevSyncLogs && typeof vp.prevSyncLogs === 'object'
+                ? (vp.prevSyncLogs as Record<string, any>)
+                : {};
+            const prevHistory = Array.isArray(prevLogs.rollbackHistory) ? prevLogs.rollbackHistory : [];
+            const nextEntry = {
+              rolledBackAt,
+              rolledBackBy,
+              nilaiCount: vp.nilaiCount,
+              raporCount: vp.raporCount,
+              siswaAkademikCount: vp.siswaAkademikCount,
+            };
+            await tx.raporStagingSheet.update({
+              where: { id: vp.stagingId },
+              data: {
+                status: 'READY',
+                last_synced_at: null,
+                sync_logs: {
+                  ...prevLogs,
+                  rolledBackAt,
+                  rolledBackBy,
+                  lastRollbackSummary: {
+                    nilaiCount: vp.nilaiCount,
+                    raporCount: vp.raporCount,
+                    siswaAkademikCount: vp.siswaAkademikCount,
+                  },
+                  rollbackHistory: [nextEntry, ...prevHistory].slice(0, 10),
+                } as any,
+              },
+            });
+          }
         },
         { timeout: 60000, maxWait: 15000 }
       );
@@ -2747,6 +2797,43 @@ export class RaporStagingService {
             }
           }
         }
+      }
+
+      try {
+        await activityLogService.logEvent({
+          event_type: 'ACADEMIC_RAPOR_STAGING_ROLLBACK',
+          tenant_id: tenantId,
+          user_id: options?.actor?.userId ?? null,
+          entity: 'RaporStagingSheet',
+          entity_id: validStagingIds[0] || 'BATCH',
+          metadata: {
+            actor_name: options?.actor?.userName || null,
+            rolled_back_sheets_count: validStagingIds.length,
+            total_nilai_deleted: allNilaiIds.length,
+            total_rapor_deleted: allRaporIds.length,
+            total_siswa_akademik_deleted: allSaIds.length,
+            deleted_orphan_students_count: deletedOrphanStudentsCount,
+            orphan_students: orphanStudents.slice(0, 50).map((o) => ({
+              id: o.id,
+              nama: o.nama_siswa,
+              nis: o.nis,
+              status: o.status,
+            })),
+            sheets: sheetReports
+              .filter((s) => s.status === 'OK')
+              .map((s) => ({
+                staging_id: s.stagingId,
+                nama_kelas: s.namaKelas,
+                tahun_pelajaran: s.tahunPelajaran,
+                semester: s.semester,
+                nilai: s.nilaiCount,
+                rapor: s.raporCount,
+                siswa_akademik: s.siswaAkademikCount,
+              })),
+          },
+        });
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to write ActivityLog for staging rollback');
       }
 
       try {

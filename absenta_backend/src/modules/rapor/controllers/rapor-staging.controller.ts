@@ -424,7 +424,10 @@ export class RaporStagingController {
    */
   static async rollbackBatch(req: any, reply: any) {
     try {
-      const { tenant_id } = req.user!;
+      const user = req.user!;
+      const { tenant_id } = user;
+      const userId = String(user.id ?? user.userId ?? user.user_id ?? '') || null;
+      const userName = String(user.full_name || user.name || user.email || '') || null;
       const schema = z.object({
         ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging'),
         apply: z.boolean().optional(),
@@ -434,6 +437,7 @@ export class RaporStagingController {
       const result = await RaporStagingService.rollbackStagingSync(tenant_id, parsed.ids, {
         apply: Boolean(parsed.apply),
         deleteOrphanStudents: parsed.deleteOrphanStudents !== false,
+        actor: { userId, userName },
       });
 
       return sendResponse(
@@ -441,7 +445,7 @@ export class RaporStagingController {
         200,
         true,
         parsed.apply
-          ? `Rollback selesai: ${result.rolledBackSheetsCount} rombel dikembalikan ke STAGED (${result.totalNilai} nilai, ${result.totalRapor} rapor, ${result.totalSiswaAkademik} histori kelas, ${result.deletedOrphanStudentsCount} siswa yatim dibersihkan)`
+          ? `Rollback selesai: ${result.rolledBackSheetsCount} rombel dikembalikan ke Siap Sinkron (${result.totalNilai} nilai, ${result.totalRapor} rapor, ${result.totalSiswaAkademik} histori kelas, ${result.deletedOrphanStudentsCount} siswa yatim dibersihkan)`
           : `Pratinjau Rollback: ${result.rolledBackSheetsCount} rombel (${result.totalNilai} nilai, ${result.totalRapor} rapor, ${result.totalSiswaAkademik} histori kelas, ${result.totalOrphanStudents} siswa auto-create yatim)`,
         result
       );

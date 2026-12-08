@@ -582,7 +582,7 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
       const confirmed = await confirm({
         title: `Rollback Hasil Sync ${data.rolledBackSheetsCount} Rombel?`,
         message:
-          `Tindakan ini akan mengembalikan status rombel terpilih menjadi STAGED (lembar Google Sheet di penampung TIDAK dihapus) serta membersihkan data produksi khusus periode rombel tersebut:\n\n` +
+          `Tindakan ini akan mengembalikan status rombel terpilih menjadi Siap Sinkron (READY) (lembar Google Sheet di penampung TIDAK dihapus) serta membersihkan data produksi khusus periode rombel tersebut:\n\n` +
           `• Nilai Rapor (NilaiSiswa): ${data.totalNilai}\n` +
           `• Catatan Rapor (RaporSiswa): ${data.totalRapor}\n` +
           `• Histori Rombel (SiswaAkademik): ${data.totalSiswaAkademik}\n` +
@@ -618,7 +618,7 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
 
       toast.success(
         execRes?.message ||
-          `Rollback berhasil: ${execData?.rolledBackSheetsCount || 0} rombel kembali ke STAGED (${execData?.totalNilai || 0} nilai & ${execData?.deletedOrphanStudentsCount || 0} siswa yatim dibersihkan).`,
+          `Rollback berhasil: ${execData?.rolledBackSheetsCount || 0} rombel kembali ke Siap Sinkron (${execData?.totalNilai || 0} nilai & ${execData?.deletedOrphanStudentsCount || 0} siswa yatim dibersihkan).`,
         { duration: 6000 }
       );
     } catch (err: unknown) {
@@ -1248,6 +1248,20 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
                                       </span>
                                     </div>
                                   )}
+                                  {item.sync_logs?.rolledBackAt && (
+                                    <div
+                                      className="text-[10px] text-violet-600 dark:text-violet-400 mt-1 flex items-center gap-1"
+                                      title={`Riwayat Rollback terakhir: ${formatDateTime(item.sync_logs.rolledBackAt)}${item.sync_logs.rolledBackBy ? ` oleh ${item.sync_logs.rolledBackBy}` : ''}${item.sync_logs.lastRollbackSummary ? ` (${item.sync_logs.lastRollbackSummary.nilaiCount ?? 0} nilai, ${item.sync_logs.lastRollbackSummary.raporCount ?? 0} rapor)` : ''}`}
+                                    >
+                                      <RotateCcw size={10} className="shrink-0" />
+                                      <span className="truncate">
+                                        Rollback · {formatDateTime(item.sync_logs.rolledBackAt)}
+                                        {(item.sync_logs.rollbackHistory?.length || 0) > 1
+                                          ? ` (${item.sync_logs.rollbackHistory?.length}x)`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* Aksi */}
@@ -1354,6 +1368,20 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
                                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                                     {item.tahun_pelajaran_nama} • Semester {item.semester}
                                   </p>
+                                  {item.sync_logs?.rolledBackAt && (
+                                    <div
+                                      className="text-[10px] text-violet-600 dark:text-violet-400 mt-1 flex items-center gap-1"
+                                      title={`Riwayat Rollback terakhir: ${formatDateTime(item.sync_logs.rolledBackAt)}${item.sync_logs.rolledBackBy ? ` oleh ${item.sync_logs.rolledBackBy}` : ''}`}
+                                    >
+                                      <RotateCcw size={10} className="shrink-0" />
+                                      <span className="truncate">
+                                        Pernah Rollback · {formatDateTime(item.sync_logs.rolledBackAt)}
+                                        {(item.sync_logs.rollbackHistory?.length || 0) > 1
+                                          ? ` (${item.sync_logs.rollbackHistory?.length}x)`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  )}
                                 </div>
 
                                 <a
