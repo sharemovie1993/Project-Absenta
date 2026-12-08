@@ -147,14 +147,31 @@ export const siswaProfileController = {
           end_date: a.end_date,
         }));
 
-        const hasKm = assignments.some((a: any) => a.is_leader || (a.custom_title && a.custom_title.toLowerCase().includes('km')));
-        const hasSekretaris = assignments.some((a: any) => a.custom_title && a.custom_title.toLowerCase().includes('sekretaris'));
+        const hasWakilKm = assignments.some((a: any) => {
+          const flag = String(a.assignment_flag || '').toUpperCase();
+          const title = String(a.custom_title || '').toLowerCase();
+          return flag === 'WKM' || (title.includes('wakil') && (title.includes('km') || title.includes('ketua')));
+        });
+        const hasKm = assignments.some((a: any) => {
+          const flag = String(a.assignment_flag || '').toUpperCase();
+          const title = String(a.custom_title || '').toLowerCase();
+          if (flag === 'WKM' || title.includes('wakil')) return false;
+          return flag === 'KM' || a.is_leader || title.includes('ketua murid') || title.includes('ketua kelas') || title === 'km' || title.includes('(km)');
+        });
+        const hasSekretaris = assignments.some((a: any) => {
+          const flag = String(a.assignment_flag || '').toUpperCase();
+          const title = String(a.custom_title || '').toLowerCase();
+          return flag.startsWith('SEKRETARIS') || title.includes('sekretaris');
+        });
         const hasPetugasKelas = assignments.some((a: any) => a.Position?.code === 'PETUGAS_KELAS');
 
         (siswa as any).is_km = hasKm;
+        (siswa as any).is_wakil_km = hasWakilKm;
         (siswa as any).is_sekretaris = hasSekretaris;
         (siswa as any).is_petugas_kelas = hasPetugasKelas;
-        (siswa as any).petugas_title = assignments.find((a: any) => a.Position?.code === 'PETUGAS_KELAS')?.custom_title || (hasKm ? 'Ketua Murid (KM)' : hasSekretaris ? 'Sekretaris' : 'Petugas Kelas');
+        (siswa as any).petugas_title =
+          assignments.find((a: any) => a.Position?.code === 'PETUGAS_KELAS')?.custom_title ||
+          (hasKm ? 'Ketua Murid (KM)' : hasWakilKm ? 'Wakil Ketua Murid' : hasSekretaris ? 'Sekretaris' : 'Petugas Kelas');
       } catch (err) {
         console.warn('[getSiswaMe] Failed to hydrate organizational assignments:', err);
       }

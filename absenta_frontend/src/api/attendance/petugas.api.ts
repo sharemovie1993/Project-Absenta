@@ -9,6 +9,7 @@ export interface PetugasResponse {
   position_id?: string;
   kelas_id?: string;
   custom_title?: string | null;
+  assignment_flag?: string | null;
   is_leader?: boolean;
   is_active: boolean;
   start_date: string;
@@ -35,6 +36,15 @@ export interface AssignPetugasPayload {
   kelas_id: string;
   custom_title?: string;
   is_leader?: boolean;
+  assignment_flag?: string;
+}
+
+export type PetugasSlotType = 'km' | 'wkm' | 'sekretaris' | 'bendahara';
+
+export interface SyncPetugasSlotPayload {
+  kelas_id: string;
+  slot: PetugasSlotType;
+  siswa_ids: string[];
 }
 
 export const getPetugasList = async (
@@ -59,4 +69,19 @@ export const unassignPetugas = async (
   id: string
 ): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback<{ success: boolean; message: string }>('delete', `/attendance/petugas/${id}`);
+};
+
+export const syncPetugasSlot = async (
+  payload: SyncPetugasSlotPayload
+): Promise<PaginatedPetugasResponse> => {
+  return requestWithFallback<PaginatedPetugasResponse>('put', `/attendance/petugas/slot`, { data: payload });
+};
+
+export const clearPetugasByKelas = async (
+  kelasId: string
+): Promise<{ success: boolean; message: string; data?: { deletedCount: number } }> => {
+  return requestWithFallback<{ success: boolean; message: string; data?: { deletedCount: number } }>(
+    'delete',
+    `/attendance/petugas/kelas/${kelasId}`
+  );
 };
