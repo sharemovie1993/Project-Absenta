@@ -246,7 +246,7 @@ export async function getAllSiswaQuery(
               ...(safeSemesterId ? { semester_id: safeSemesterId } : {}),
             }
           : undefined,
-        take: 1,
+        take: safeTahunPelajaranId ? 2 : 1,
         select: {
           status: true,
           semester_id: true,
@@ -350,7 +350,9 @@ export async function getAllSiswaQuery(
   }
 
   const formattedSiswa = siswa.map((s: any) => {
-    const historicalAcademic = s.SiswaAkademik?.[0];
+    const periodRecords = Array.isArray(s.SiswaAkademik) ? s.SiswaAkademik : [];
+    const historicalAcademic =
+      periodRecords.find((r: any) => r?.status && r.status !== 'AKTIF') || periodRecords[0];
     const resolvedKelas = safeTahunPelajaranId && historicalAcademic?.kelas
       ? historicalAcademic.kelas
       : s.Kelas;
@@ -362,6 +364,7 @@ export async function getAllSiswaQuery(
       ...s,
       Kelas: resolvedKelas,
       TahunPelajaran: resolvedTahunPelajaran,
+      period_status: safeTahunPelajaranId ? (historicalAcademic?.status || null) : null,
       jabatan_kelas: s.user_id ? jabatanByUserId.get(s.user_id) || null : null,
       OrangTua: (s.OrangTuaSiswa || []).map((ots: any) => ots.OrangTua),
       OrangTuaSiswa: undefined,

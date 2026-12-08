@@ -1192,7 +1192,25 @@ Terima kasih.
     { 
       key: 'status', 
       label: 'Status',
-      render: (value: string) => getStatusBadge(value)
+      render: (value: string, siswa: Siswa) => {
+        const isViewingPastTp = Boolean(
+          filterTahunPelajaran && activeTpFromList && filterTahunPelajaran !== activeTpFromList
+        );
+        const periodStatus = (siswa as any)?.period_status as string | null | undefined;
+        if (isViewingPastTp && periodStatus) {
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              {getStatusBadge(periodStatus)}
+              {periodStatus !== value && (
+                <span className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                  Saat ini: {getStatusLabel(value, 'academic')}
+                </span>
+              )}
+            </div>
+          );
+        }
+        return getStatusBadge(value);
+      }
     },
     {
       key: 'catatan',
@@ -1420,7 +1438,9 @@ Terima kasih.
     onHistory,
     invalidateSiswaCache,
     refetch,
-    onRefresh
+    onRefresh,
+    filterTahunPelajaran,
+    activeTpFromList
   ]);
 
   const handleBulkDelete = useCallback(async () => {
