@@ -23,8 +23,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Switch } from '@/components/ui';
-import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
+import { Switch, PersonPhoto } from '@/components/ui';
+import { cn } from '@/lib/utils';
 import { toast } from 'react-hot-toast';
 import { submitTap, bypassLate, type TapPayload } from '@/api/attendanceGerbang.api';
 import { siswaApi, guruApi } from '@/api/academic.api';
@@ -750,15 +750,13 @@ export const SatpamScanGerbangTab: React.FC<SatpamScanGerbangTabProps> = ({
           {lastScanned && (
             <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in zoom-in-95 duration-200">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700">
-                  {lastScanned.foto ? (
-                    <img src={resolveProfilePhotoUrl(lastScanned.foto)} alt={lastScanned.nama} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-400 font-black text-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-                      {lastScanned.nama.charAt(0)}
-                    </div>
-                  )}
-                </div>
+                <PersonPhoto
+                  name={lastScanned.nama}
+                  foto={lastScanned.foto}
+                  variant="portrait"
+                  size="sm"
+                  badgeLabel={lastScanned.kelas === 'Tenaga Pendidik / Staf' ? 'Guru' : 'Siswa'}
+                />
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
@@ -845,16 +843,12 @@ export const SatpamScanGerbangTab: React.FC<SatpamScanGerbangTabProps> = ({
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={cn(
-                        "w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0",
-                        isTerlambat
-                          ? "bg-rose-100 text-rose-600 dark:bg-rose-900/50 dark:text-rose-400"
-                          : isPulang
-                          ? "bg-blue-100 text-blue-600 dark:bg-blue-900/50 dark:text-blue-400"
-                          : "bg-teal-100 text-teal-600 dark:bg-teal-900/50 dark:text-teal-400"
-                      )}>
-                        {item.nama.charAt(0)}
-                      </div>
+                      <PersonPhoto
+                        name={item.nama}
+                        foto={item.foto}
+                        variant="circle"
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
                           {item.nama}
