@@ -339,7 +339,25 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
                     onChange={(e) => setAutoProvision(e.target.checked)}
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
-                  <span>Auto-provision siswa baru jika belum ada di master</span>
+                  <span>
+                    Auto-provision siswa baru
+                    {(() => {
+                      const statuses = Array.from(
+                        new Set(
+                          report.sheets
+                            .filter((s) => s.studentSummary.unmatchedCount > 0 && s.provisionTargetStatus)
+                            .map((s) => s.provisionTargetStatus!)
+                        )
+                      );
+                      if (statuses.length === 1) {
+                        if (statuses[0] === 'LULUS') return ' (Status: LULUS / Alumni)';
+                        if (statuses[0] === 'TIDAK_AKTIF') return ' (Status: TIDAK_AKTIF / Arsip)';
+                        if (statuses[0] === 'AKTIF') return ' (Status: AKTIF)';
+                      }
+                      if (statuses.length > 1) return ` (Status: ${statuses.join(' / ')})`;
+                      return ' jika belum ada di master';
+                    })()}
+                  </span>
                 </label>
               </div>
 

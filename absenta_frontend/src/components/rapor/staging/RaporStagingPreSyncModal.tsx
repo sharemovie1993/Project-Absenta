@@ -506,10 +506,19 @@ export const RaporStagingPreSyncModal: React.FC<RaporStagingPreSyncModalProps> =
                       />
                       <div className="min-w-0 flex-1">
                         <span className="font-bold text-amber-950 dark:text-amber-200 block text-xs">
-                          [Rekomendasi] Buat Akun &amp; Daftarkan {report.studentSlots.unmatchedCount} Siswa Baru Otomatis
+                          [Rekomendasi] Daftarkan {report.studentSlots.unmatchedCount} Siswa Baru Otomatis
+                          {report.provisionTargetStatus === 'LULUS'
+                            ? ' (Status: LULUS / Alumni)'
+                            : report.provisionTargetStatus === 'TIDAK_AKTIF'
+                            ? ' (Status: TIDAK_AKTIF / Arsip)'
+                            : ' (Status: AKTIF)'}
                         </span>
                         <span className="text-[11px] text-amber-800 dark:text-amber-300 block leading-tight mt-0.5">
-                          Siswa akan didaftarkan ke Master Siswa dengan NIS &amp; Nama dari spreadsheet serta otomatis diikatkan ke rombel ini.
+                          {report.provisionTargetStatus === 'LULUS'
+                            ? 'Siswa didaftarkan ke Master sebagai LULUS (Alumni, tidak masuk siswa aktif) dan tetap terikat pada riwayat rombel periode ini.'
+                            : report.provisionTargetStatus === 'TIDAK_AKTIF'
+                            ? 'Siswa didaftarkan ke Master sebagai TIDAK_AKTIF (arsip historis, tidak masuk siswa aktif) dan tetap terikat pada riwayat rombel periode ini.'
+                            : 'Siswa akan didaftarkan ke Master Siswa sebagai AKTIF dengan NIS & Nama dari spreadsheet serta otomatis diikatkan ke rombel ini.'}
                         </span>
                       </div>
                     </label>
@@ -804,7 +813,14 @@ export const RaporStagingPreSyncModal: React.FC<RaporStagingPreSyncModalProps> =
                           <div className="flex justify-between">
                             <span className="text-slate-400">Siswa Baru:</span>
                             <span className="font-bold text-amber-600">
-                              {report.studentSlots.unmatchedCount} {autoProvision ? '(Akan Didaftarkan)' : '(Dilewati)'}
+                              {report.studentSlots.unmatchedCount}{' '}
+                              {autoProvision
+                                ? report.provisionTargetStatus === 'LULUS'
+                                  ? '(Dibuat sbg LULUS)'
+                                  : report.provisionTargetStatus === 'TIDAK_AKTIF'
+                                  ? '(Dibuat sbg TIDAK_AKTIF)'
+                                  : '(Dibuat sbg AKTIF)'
+                                : '(Dilewati)'}
                             </span>
                           </div>
                         )}

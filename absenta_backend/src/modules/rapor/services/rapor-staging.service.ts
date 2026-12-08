@@ -1055,12 +1055,27 @@ export class RaporStagingService {
 
     const canSync = !!tp && !!sem && !!matchedKelas;
 
-    // 6. Cek Pengaturan Sumber Nilai Rapor (Formula Sumatif vs Murni CP Manual)
-    const [tpSumberCfg, globalSumberCfg] = await Promise.all([
+    // 6. Cek Pengaturan Sumber Nilai Rapor (Formula Sumatif vs Murni CP Manual) & Target Status Auto-Provision
+    const [tpSumberCfg, globalSumberCfg, activeTp, sekolahInfo] = await Promise.all([
       tp?.id ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${tp.id}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' } }),
+      prisma.tahunPelajaran.findFirst({ where: { tenant_id: tenantId, is_active: true }, select: { id: true, tahun: true } }),
+      prisma.sekolah.findFirst({ where: { tenant_id: tenantId }, select: { jenjang: true, durasi_smk: true } }),
     ]);
     const startYear = parseInt(sheet.tahun_pelajaran_nama.split('/')[0].trim(), 10) || 2024;
+    const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
+    const isPastAcademicYear = Boolean(
+      tp && !tp.is_active && (activeStartYear === 0 || startYear < activeStartYear)
+    );
+    const tingkatMax = RaporStagingService.resolveTingkatMax(sekolahInfo);
+    const kelasTingkat = RaporStagingService.resolveKelasTingkatNumber(matchedKelas?.tingkat, sheet.nama_kelas);
+    const provisionTargetStatus = RaporStagingService.resolveProvisionedSiswaStatus({
+      isPastAcademicYear,
+      startYear,
+      activeStartYear,
+      kelasTingkat,
+      tingkatMax,
+    });
     const defaultMode = startYear <= 2023 ? 'MURNI_CP_MANUAL' : 'FORMULA_SUMATIF';
     const resolvedSumberNilai = (tpSumberCfg?.value || globalSumberCfg?.value || defaultMode) as 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
 
@@ -1117,12 +1132,66 @@ export class RaporStagingService {
       suggestedMapping,
       canSync,
       sumberNilaiRapor: resolvedSumberNilai,
+      provisionTargetStatus,
       readinessStatus: !canSync
         ? 'BLOCKED_ACADEMIC'
         : unmatchedStudents.length > 0
         ? 'NEED_STUDENT_PROVISION'
         : 'READY_TO_SYNC',
     };
+  }
+
+  static resolveTingkatMax(sekolah?: { jenjang?: string | null; durasi_smk?: string | null } | null): number {
+    const jenjang = (sekolah?.jenjang || 'SMK').toUpperCase();
+    if (jenjang === 'SD' || jenjang === 'MI') return 6;
+    if (jenjang === 'SMP' || jenjang === 'MTS') return 9;
+    if ((jenjang === 'SMK' || jenjang === 'MAK') && sekolah?.durasi_smk === '4_TAHUN') return 13;
+    return 12;
+  }
+
+  static resolveKelasTingkatNumber(tingkat: number | null | undefined, namaKelas: string): number {
+    if (typeof tingkat === 'number' && Number.isFinite(tingkat) && tingkat > 0) return tingkat;
+    const clean = (namaKelas || '').trim();
+    if (/^XIII\b/i.test(clean) || /^13\b/.test(clean)) return 13;
+    if (/^XII\b/i.test(clean) || /^12\b/.test(clean)) return 12;
+    if (/^XI\b/i.test(clean) || /^11\b/.test(clean)) return 11;
+    if (/^IX\b/i.test(clean) || /^9\b/.test(clean)) return 9;
+    if (/^VIII\b/i.test(clean) || /^8\b/.test(clean)) return 8;
+    if (/^VII\b/i.test(clean) || /^7\b/.test(clean)) return 7;
+    return 10;
+  }
+
+  /**
+   * Menentukan status master `Siswa` saat auto-provisioning (khususnya untuk backfill data historis):
+   * - TP aktif -> 'AKTIF' (terikat ke rombel aktif)
+   * - TP lampau + angkatan sudah melewati tingkat akhir (mis. 2024/2025 Kelas XII saat TP aktif 2026/2027) -> 'LULUS'
+   * - TP lampau + tingkat bawah yang tidak ditemukan di master aktif -> 'TIDAK_AKTIF' (aman tidak mencemari data siswa aktif)
+   * - Keputusan eksplisit pindah/keluar/DO -> 'PINDAH'
+   */
+  static resolveProvisionedSiswaStatus(params: {
+    isPastAcademicYear: boolean;
+    startYear: number;
+    activeStartYear: number;
+    kelasTingkat: number;
+    tingkatMax: number;
+    rawDecision?: string | null;
+  }): 'AKTIF' | 'LULUS' | 'TIDAK_AKTIF' | 'PINDAH' {
+    const cleanDecision = (params.rawDecision || '').trim().toLowerCase();
+    if (cleanDecision && /pindah|keluar|mutasi|drop\s*out|\bdo\b/i.test(cleanDecision)) {
+      return 'PINDAH';
+    }
+    if (!params.isPastAcademicYear) {
+      return 'AKTIF';
+    }
+    const yearsAgo =
+      params.activeStartYear > 0 && params.startYear > 0
+        ? Math.max(1, params.activeStartYear - params.startYear)
+        : 1;
+    const projectedCurrentTingkat = params.kelasTingkat + yearsAgo;
+    if (projectedCurrentTingkat > params.tingkatMax) {
+      return 'LULUS';
+    }
+    return 'TIDAK_AKTIF';
   }
 
   private static resolveAkademikStatusFromSheet(
@@ -1190,15 +1259,20 @@ export class RaporStagingService {
       );
     }
 
-    // Resolve Otoritas Sumber Nilai Rapor & Tahun Pelajaran Aktif (untuk deteksi status historis SiswaAkademik)
-    const [tpSumberCfg, globalSumberCfg, activeTp] = await Promise.all([
+    // Resolve Otoritas Sumber Nilai Rapor & Tahun Pelajaran Aktif (untuk deteksi status historis SiswaAkademik & Auto-Provision)
+    const [tpSumberCfg, globalSumberCfg, activeTp, sekolahInfo] = await Promise.all([
       tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${tpId}` } }) : null,
       prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' } }),
       prisma.tahunPelajaran.findFirst({
         where: { tenant_id: tenantId, is_active: true },
         select: { id: true, tahun: true },
       }),
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { jenjang: true, durasi_smk: true },
+      }),
     ]);
+    const tingkatMax = RaporStagingService.resolveTingkatMax(sekolahInfo);
     const startYear = parseInt(sheet.tahun_pelajaran_nama.split('/')[0].trim(), 10) || 2024;
     const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
     const isPastAcademicYear = Boolean(
@@ -1434,7 +1508,7 @@ export class RaporStagingService {
     // 6. Jalankan Bulk Write di dalam 1 Transaksi Atomik ACID
     await prisma.$transaction(
       async (tx) => {
-        // 6a. Bulk Auto-Provisioning siswa baru bila opsi aktif
+        // 6a. Bulk Auto-Provisioning siswa baru bila opsi aktif (sadar konteks historis: LULUS / TIDAK_AKTIF / AKTIF)
         if (options?.autoProvisionStudents) {
           const toProvision: Array<{
             id: string;
@@ -1443,6 +1517,8 @@ export class RaporStagingService {
             nisn: string | null;
             nama_siswa: string;
             jenis_kelamin: string;
+            status: string;
+            kelas_id: string | null;
             _itemRef: { nis: string; nama: string; nisn: string };
           }> = [];
           const seenProvisionNis = new Set<string>();
@@ -1458,13 +1534,28 @@ export class RaporStagingService {
               const autoNis = item.nis || `AUTO-${Date.now()}-${provIdx++}-${Math.floor(Math.random() * 1000)}`;
               if (seenProvisionNis.has(autoNis)) continue;
               seenProvisionNis.add(autoNis);
+
+              const provisionedStatus = RaporStagingService.resolveProvisionedSiswaStatus({
+                isPastAcademicYear,
+                startYear,
+                activeStartYear,
+                kelasTingkat,
+                tingkatMax,
+                rawDecision: item.cp?.keputusanTransisi,
+              });
+
+              const rawGender = String(item.sumatif?.jenis_kelamin || item.cp?.jenis_kelamin || '').trim().toUpperCase();
+              const jenisKelamin = rawGender.startsWith('P') ? 'P' : 'L';
+
               toProvision.push({
                 id: randomUUID(),
                 tenant_id: tenantId,
                 nis: autoNis,
                 nisn: item.nisn || null,
                 nama_siswa: item.nama,
-                jenis_kelamin: 'L',
+                jenis_kelamin: jenisKelamin,
+                status: provisionedStatus,
+                kelas_id: provisionedStatus === 'AKTIF' ? kelasId : null,
                 _itemRef: item,
               });
             }
@@ -1788,7 +1879,7 @@ export class RaporStagingService {
     const sheetMap = new Map(rawSheets.map((s) => [s.id, s]));
     const orderedSheets = uniqueIds.map((id) => sheetMap.get(id)).filter((s): s is NonNullable<typeof s> => Boolean(s));
 
-    const [mapelList, siswaList, allClasses] = await Promise.all([
+    const [mapelList, siswaList, allClasses, activeTp, sekolahInfo] = await Promise.all([
       prisma.mapel.findMany({
         where: { tenant_id: tenantId },
         select: { id: true, nama_mapel: true, kode_mapel: true },
@@ -1804,7 +1895,17 @@ export class RaporStagingService {
           Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
         },
       }),
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      }),
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { jenjang: true, durasi_smk: true },
+      }),
     ]);
+    const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
+    const tingkatMax = RaporStagingService.resolveTingkatMax(sekolahInfo);
 
     const siswaByNis = new Set(siswaList.map((s) => s.nis?.trim()).filter(Boolean));
     const siswaByNisn = new Set(siswaList.map((s) => s.nisn?.trim()).filter(Boolean));
@@ -1836,6 +1937,7 @@ export class RaporStagingService {
         unmatched: string[];
       };
       suggestedMapping: Record<string, string>;
+      provisionTargetStatus: 'AKTIF' | 'LULUS' | 'TIDAK_AKTIF' | 'PINDAH';
       canSync: boolean;
       blockingReasons: string[];
     }> = [];
@@ -1918,6 +2020,19 @@ export class RaporStagingService {
       if (!semIsReady) blockingReasons.push(`Semester '${sheet.semester}' belum terdaftar pada ${tp?.tahun || sheet.tahun_pelajaran_nama}`);
       if (!matchedKelas) blockingReasons.push(`Kelas '${sheet.nama_kelas}' belum terdaftar di master`);
 
+      const sheetStartYear = parseInt((sheet.tahun_pelajaran_nama || '').split('/')[0].trim(), 10) || 2024;
+      const isPastAcademicYear = Boolean(
+        tp && !tp.is_active && (activeStartYear === 0 || sheetStartYear < activeStartYear)
+      );
+      const sheetKelasTingkat = RaporStagingService.resolveKelasTingkatNumber(matchedKelas?.tingkat, sheet.nama_kelas);
+      const provisionTargetStatus = RaporStagingService.resolveProvisionedSiswaStatus({
+        isPastAcademicYear,
+        startYear: sheetStartYear,
+        activeStartYear,
+        kelasTingkat: sheetKelasTingkat,
+        tingkatMax,
+      });
+
       sheets.push({
         stagingId: sheet.id,
         namaKelas: sheet.nama_kelas,
@@ -1956,6 +2071,7 @@ export class RaporStagingService {
           unmatched: unmatchedSubjects,
         },
         suggestedMapping,
+        provisionTargetStatus,
         canSync,
         blockingReasons,
       });

@@ -681,6 +681,7 @@ export interface RaporPreSyncReport {
   suggestedMapping?: Record<string, string>;
   canSync: boolean;
   sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+  provisionTargetStatus?: 'AKTIF' | 'LULUS' | 'TIDAK_AKTIF' | 'PINDAH';
   readinessStatus: 'BLOCKED_ACADEMIC' | 'NEED_STUDENT_PROVISION' | 'READY_TO_SYNC';
 }
 
@@ -707,6 +708,7 @@ export interface RaporBulkPreSyncSheetItem {
     unmatched: string[];
   };
   suggestedMapping: Record<string, string>;
+  provisionTargetStatus?: 'AKTIF' | 'LULUS' | 'TIDAK_AKTIF' | 'PINDAH';
   canSync: boolean;
   blockingReasons: string[];
 }
