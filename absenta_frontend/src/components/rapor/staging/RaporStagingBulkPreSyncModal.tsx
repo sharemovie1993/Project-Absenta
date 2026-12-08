@@ -477,7 +477,6 @@ export const RaporStagingBulkPreSyncModal: React.FC<RaporStagingBulkPreSyncModal
                                         <option value="IGNORE">⛔ Abaikan (Jangan Sync Mapel Ini)</option>
                                         {report.allTenantSubjects.map((m) => (
                                           <option key={m.id} value={m.id}>
-                                            {m.kode_mapel ? `[${m.kode_mapel}] ` : ''}
                                             {m.nama_mapel}
                                           </option>
                                         ))}

@@ -718,7 +718,7 @@ export const RaporStagingPreSyncModal: React.FC<RaporStagingPreSyncModalProps> =
                               <option value="IGNORE">-- [ Abaikan / Jangan Simpan Mapel Ini ] --</option>
                               {(report.allTenantSubjects || []).map((m) => (
                                 <option key={m.id} value={m.id}>
-                                  [{m.kode_mapel || '-'}] {m.nama_mapel}
+                                  {m.nama_mapel}
                                 </option>
                               ))}
                             </select>
