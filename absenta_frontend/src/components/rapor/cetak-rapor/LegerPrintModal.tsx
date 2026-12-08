@@ -15,7 +15,8 @@ import { generateLegerPdf } from '@/utils/print/rapor/renderLeger';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { SlidersHorizontal, RotateCcw, X, Layers, FileText, Loader2 } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, X, Layers, FileText, Loader2, CalendarRange } from 'lucide-react';
+import type { LegerPeriodOption } from '@/types/cetakRapor.types';
 
 export interface LegerPrintModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ export interface LegerPrintModalProps {
   waliKelasNama?: string;
   waliKelasNip?: string;
   initialLegerData?: any;
+  periodOptions?: LegerPeriodOption[];
+  initialTarget?: LegerPeriodOption | null;
 }
 
 const MAPEL_PALETTE: Array<{ bg: string; tint: string }> = [
@@ -61,6 +64,8 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
   waliKelasNama,
   waliKelasNip,
   initialLegerData,
+  periodOptions = [],
+  initialTarget = null,
 }) => {
   const deskContainerRef = useRef<HTMLDivElement>(null);
 
@@ -70,6 +75,41 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
   const [pageLayoutMode, setPageLayoutMode] = useState<'1_page' | '2_pages'>('1_page');
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [showTtdDrawer, setShowTtdDrawer] = useState<boolean>(false);
+
+  // Target periode Leger aktif di modal (mendukung perpindahan lintas TP/semester)
+  const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialTarget?.key) {
+      setSelectedPeriodKey(initialTarget.key);
+    } else {
+      const currentOpt =
+        periodOptions.find((o) => o.isCurrent) ||
+        periodOptions.find(
+          (o) => o.kelasId === kelasId && o.tahunPelajaranId === tahunPelajaranId && o.semesterId === semesterId
+        );
+      setSelectedPeriodKey(currentOpt?.key || `${kelasId}::${tahunPelajaranId || ''}::${semesterId || ''}`);
+    }
+  }, [isOpen, initialTarget, periodOptions, kelasId, tahunPelajaranId, semesterId]);
+
+  const activePeriod = useMemo<LegerPeriodOption | null>(() => {
+    if (selectedPeriodKey) {
+      const matched = periodOptions.find((o) => o.key === selectedPeriodKey);
+      if (matched) return matched;
+      if (initialTarget && initialTarget.key === selectedPeriodKey) return initialTarget;
+    }
+    return initialTarget || null;
+  }, [selectedPeriodKey, periodOptions, initialTarget]);
+
+  const effectiveKelasId = activePeriod?.kelasId || kelasId;
+  const effectiveTpId = activePeriod?.tahunPelajaranId || tahunPelajaranId;
+  const effectiveSemId = activePeriod?.semesterId || semesterId;
+  const effectiveKelasNamaProp = activePeriod?.kelasNama || kelasNama;
+  const effectiveTpNamaProp = activePeriod?.tahunPelajaranTahun || tahunPelajaranNama;
+  const effectiveSemNamaProp = activePeriod?.semesterLabel || semesterNama;
+  const isDefaultPeriod =
+    effectiveKelasId === kelasId && effectiveTpId === tahunPelajaranId && effectiveSemId === semesterId;
 
   // Override penandatangan (kosong = otomatis pakai SSOT Struktur Organisasi / Rapor Settings)
   const [customWalasNama, setCustomWalasNama] = useState<string>('');
@@ -82,47 +122,49 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
   const { tenantInfo, rawSekolah } = usePrintHeaderData();
 
   const { data: fetchedLegerRes, isLoading: isLoadingLeger } = useQuery({
-    queryKey: ['rapor-leger-print-modal', kelasId, tahunPelajaranId, semesterId],
+    queryKey: ['rapor-leger-print-modal', effectiveKelasId, effectiveTpId, effectiveSemId],
     queryFn: () =>
       raporApi.getLeger({
-        kelas_id: kelasId,
-        tahun_pelajaran_id: tahunPelajaranId!,
-        semester_id: semesterId!,
+        kelas_id: effectiveKelasId,
+        tahun_pelajaran_id: effectiveTpId!,
+        semester_id: effectiveSemId!,
       }),
-    enabled: isOpen && Boolean(kelasId && tahunPelajaranId && semesterId),
+    enabled: isOpen && Boolean(effectiveKelasId && effectiveTpId && effectiveSemId),
     staleTime: 60 * 1000,
   });
 
   const { data: settingsRes } = useQuery({
-    queryKey: ['rapor-settings', tahunPelajaranId, semesterId],
+    queryKey: ['rapor-settings', effectiveTpId, effectiveSemId],
     queryFn: () =>
       raporApi.getRaporSettings({
-        tahun_pelajaran_id: tahunPelajaranId,
-        semester_id: semesterId,
+        tahun_pelajaran_id: effectiveTpId,
+        semester_id: effectiveSemId,
       }),
-    enabled: isOpen && Boolean(tahunPelajaranId),
+    enabled: isOpen && Boolean(effectiveTpId),
     staleTime: 5 * 60 * 1000,
   });
 
   const legerData = useMemo(() => {
-    return (fetchedLegerRes as any)?.data || fetchedLegerRes || initialLegerData || null;
-  }, [fetchedLegerRes, initialLegerData]);
+    const fetched = (fetchedLegerRes as any)?.data || fetchedLegerRes || null;
+    if (fetched) return fetched;
+    return isDefaultPeriod ? initialLegerData || null : null;
+  }, [fetchedLegerRes, initialLegerData, isDefaultPeriod]);
 
   const settingsData = useMemo(() => {
     return (settingsRes as any)?.data || settingsRes || null;
   }, [settingsRes]);
 
-  const tpText = tahunPelajaranNama || legerData?.tahun_pelajaran?.tahun || '2025 / 2026';
-  const semText = semesterNama || legerData?.semester?.nama_semester || 'Ganjil';
+  const tpText = effectiveTpNamaProp || legerData?.tahun_pelajaran?.tahun || '2025 / 2026';
+  const semText = effectiveSemNamaProp || legerData?.semester?.nama_semester || 'Ganjil';
   const klsText = useMemo(() => {
     const candidates = [
-      kelasNama,
+      effectiveKelasNamaProp,
       legerData?.kelas?.nama_kelas,
       legerData?.students?.[0]?.kelas,
     ];
     const valid = candidates.find((c) => c && String(c).trim() && String(c).trim().toLowerCase() !== 'kelas');
     return valid ? String(valid).trim() : 'Kelas';
-  }, [kelasNama, legerData]);
+  }, [effectiveKelasNamaProp, legerData]);
 
   // Resolusi Titimangsa Resmi
   const defaultCity = useMemo(() => {
@@ -147,14 +189,14 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
   const effectiveTanggalStr = customTanggal.trim() || defaultTanggalStr;
 
   const signers = useDocumentSigners({
-    kelasId,
-    tahunPelajaranId,
-    semesterId,
+    kelasId: effectiveKelasId,
+    tahunPelajaranId: effectiveTpId,
+    semesterId: effectiveSemId,
     titimangsaCity: effectiveKota,
     titimangsaDate: effectiveTanggalStr,
   });
 
-  // Reset state edit saat ganti kelas
+  // Reset state edit saat ganti kelas / periode
   useEffect(() => {
     setCustomWalasNama('');
     setCustomWalasNip('');
@@ -162,7 +204,7 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
     setCustomKepsekNip('');
     setCustomKota('');
     setCustomTanggal('');
-  }, [kelasId, tahunPelajaranId, semesterId]);
+  }, [effectiveKelasId, effectiveTpId, effectiveSemId]);
 
   const mapelList: any[] = useMemo(() => legerData?.mapel_list || [], [legerData?.mapel_list]);
   const students: any[] = useMemo(() => legerData?.students || [], [legerData?.students]);
@@ -241,9 +283,9 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
       }
 
       const fallback = await generateLegerPdf({
-        kelasId,
-        tahunPelajaranId: tahunPelajaranId || '',
-        semesterId: semesterId || '',
+        kelasId: effectiveKelasId,
+        tahunPelajaranId: effectiveTpId || '',
+        semesterId: effectiveSemId || '',
         tahunPelajaranNama: tpText,
         semesterNama: semText,
         kelasNama: klsText,
@@ -332,77 +374,134 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
         </div>
       }
       subHeader={
-        showTtdDrawer ? (
-          <div className="p-3 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-            <div className="max-w-5xl mx-auto space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Penyesuaian Penandatangan &amp; Titimangsa (Kosongkan untuk nilai resmi Struktur)
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResetSigners}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 cursor-pointer"
+        periodOptions.length > 1 || showTtdDrawer ? (
+          <div className="space-y-2">
+            {periodOptions.length > 1 && (
+              <div className="w-full flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <CalendarRange className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    Periode Leger (Lintas TP):
+                  </span>
+                  <select
+                    aria-label="Pilih periode leger lintas tahun pelajaran"
+                    value={activePeriod?.key || selectedPeriodKey}
+                    onChange={(e) => setSelectedPeriodKey(e.target.value)}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 cursor-pointer"
                   >
-                    <RotateCcw size={12} />
-                    <span>Reset Struktur</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowTtdDrawer(false)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
-                    aria-label="Tutup panel penandatangan"
-                  >
-                    <X size={14} />
-                  </button>
+                    {periodOptions.some((o) => o.source === 'COHORT') && (
+                      <optgroup label="Riwayat Rombel Ini (Lintas TP)">
+                        {periodOptions
+                          .filter((o) => o.source === 'COHORT')
+                          .map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {opt.semesterNumber ? `Smt ${opt.semesterNumber} (${opt.semesterLabel})` : opt.semesterNama} · TP {opt.tahunPelajaranTahun} · {opt.kelasNama}
+                              {opt.isCurrent ? ' (Aktif)' : opt.siswaDinilaiCount > 0 ? ` (${opt.siswaDinilaiCount} siswa)` : ' (Kosong)'}
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
+                    {periodOptions.some((o) => o.source === 'CLASS_ARCHIVE') && (
+                      <optgroup label="Arsip Kelas Ini (TP Sebelumnya)">
+                        {periodOptions
+                          .filter((o) => o.source === 'CLASS_ARCHIVE')
+                          .map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {opt.semesterLabel} · TP {opt.tahunPelajaranTahun} · {opt.kelasNama} ({opt.siswaDinilaiCount} siswa)
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {isLoadingLeger && (
+                    <div className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold animate-pulse">
+                      <Loader2 size={13} className="animate-spin" />
+                      <span className="hidden sm:inline">Memuat leger...</span>
+                    </div>
+                  )}
+                  <div className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 px-2.5 py-1 rounded-lg">
+                    {klsText} • Sem {semText} • TP {tpText}
+                  </div>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
-                <input
-                  type="text"
-                  value={customWalasNama}
-                  onChange={(e) => setCustomWalasNama(e.target.value)}
-                  placeholder={`Walas: ${effectiveWalasName}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="text"
-                  value={customWalasNip}
-                  onChange={(e) => setCustomWalasNip(e.target.value)}
-                  placeholder={`NIP Walas: ${effectiveWalasNip || '-'}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="text"
-                  value={customKepsekNama}
-                  onChange={(e) => setCustomKepsekNama(e.target.value)}
-                  placeholder={`Kepsek: ${effectiveKepsekName}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="text"
-                  value={customKepsekNip}
-                  onChange={(e) => setCustomKepsekNip(e.target.value)}
-                  placeholder={`NIP Kepsek: ${effectiveKepsekNip || '-'}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="text"
-                  value={customKota}
-                  onChange={(e) => setCustomKota(e.target.value)}
-                  placeholder={`Kota: ${defaultCity}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
-                <input
-                  type="text"
-                  value={customTanggal}
-                  onChange={(e) => setCustomTanggal(e.target.value)}
-                  placeholder={`Tgl: ${defaultTanggalStr}`}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
-                />
+            )}
+
+            {showTtdDrawer && (
+              <div className="p-3 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+                <div className="max-w-5xl mx-auto space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                      Penyesuaian Penandatangan &amp; Titimangsa (Kosongkan untuk nilai resmi Struktur)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleResetSigners}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 cursor-pointer"
+                      >
+                        <RotateCcw size={12} />
+                        <span>Reset Struktur</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowTtdDrawer(false)}
+                        className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                        aria-label="Tutup panel penandatangan"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+                    <input
+                      type="text"
+                      value={customWalasNama}
+                      onChange={(e) => setCustomWalasNama(e.target.value)}
+                      placeholder={`Walas: ${effectiveWalasName}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={customWalasNip}
+                      onChange={(e) => setCustomWalasNip(e.target.value)}
+                      placeholder={`NIP Walas: ${effectiveWalasNip || '-'}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={customKepsekNama}
+                      onChange={(e) => setCustomKepsekNama(e.target.value)}
+                      placeholder={`Kepsek: ${effectiveKepsekName}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={customKepsekNip}
+                      onChange={(e) => setCustomKepsekNip(e.target.value)}
+                      placeholder={`NIP Kepsek: ${effectiveKepsekNip || '-'}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={customKota}
+                      onChange={(e) => setCustomKota(e.target.value)}
+                      placeholder={`Kota: ${defaultCity}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                    <input
+                      type="text"
+                      value={customTanggal}
+                      onChange={(e) => setCustomTanggal(e.target.value)}
+                      placeholder={`Tgl: ${defaultTanggalStr}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         ) : undefined
       }

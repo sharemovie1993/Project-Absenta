@@ -13,6 +13,7 @@ import {
 import { useRaporRenderStore } from '../../../store/raporRenderStore';
 import {
   LegerStudent,
+  LegerPeriodOption,
   AcademicYear,
   Semester,
 } from '../../../types/cetakRapor.types';
@@ -113,17 +114,27 @@ export function useCetakRaporActions({
     [activeYear, activeSemester]
   );
 
-  const handleExportLeger = useCallback(async () => {
-    if (!selectedKelas || !activeYear?.id || !activeSemester?.id) {
+  const handleExportLeger = useCallback(async (target?: LegerPeriodOption) => {
+    const targetKelasId = target?.kelasId || selectedKelas;
+    const targetTpId = target?.tahunPelajaranId || activeYear?.id;
+    const targetSemId = target?.semesterId || activeSemester?.id;
+
+    if (!targetKelasId || !targetTpId || !targetSemId) {
       toast.error('Pilih kelas, tahun pelajaran, dan semester terlebih dahulu');
       return;
     }
-    toast.info('Menyiapkan ekspor file Excel Leger Kelas...');
+
+    const kelasName = target?.kelasNama || currentKelasObj?.nama_kelas || currentKelasObj?.nama || 'Kelas';
+    const rawTpName = target?.tahunPelajaranTahun || activeYear?.nama || 'TP';
+    const cleanTpName = rawTpName.replace(/[/\\?%*:|"<>]/g, '-') || 'TP';
+    const cleanSemName = target?.semesterLabel || activeSemester?.nama || 'Sem';
+
+    toast.info(`Menyiapkan ekspor Excel Leger ${kelasName} (TP ${rawTpName} - ${cleanSemName})...`);
     try {
       const response = await raporApi.exportLegerBlob({
-        kelas_id: selectedKelas,
-        tahun_pelajaran_id: activeYear.id,
-        semester_id: activeSemester.id,
+        kelas_id: targetKelasId,
+        tahun_pelajaran_id: targetTpId,
+        semester_id: targetSemId,
       });
 
       const blob = new Blob([response.data], {
@@ -132,15 +143,12 @@ export function useCetakRaporActions({
       const blobUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      const kelasName = currentKelasObj?.nama_kelas || currentKelasObj?.nama || 'Kelas';
-      const cleanTpName = activeYear.nama?.replace(/[/\\?%*:|"<>]/g, '-') || 'TP';
-      const cleanSemName = activeSemester.nama || 'Sem';
       link.download = `Leger_${kelasName}_TP_${cleanTpName}_Sem_${cleanSemName}.xlsx`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(blobUrl);
-      toast.success('File Excel Leger Kelas berhasil diunduh');
+      toast.success(`File Excel Leger ${kelasName} (TP ${rawTpName}) berhasil diunduh`);
     } catch (err: unknown) {
       let msg = 'Gagal mengekspor file Excel Leger Kelas.';
       const typedErr = err as {

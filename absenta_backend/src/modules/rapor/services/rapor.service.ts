@@ -1255,7 +1255,17 @@ export class RaporService {
     const isSmk = Boolean(kelas.jurusan_id);
 
     // Resolusi Multi-Jenjang & Riwayat Semester Kronologis (Multi-Tenant & Multi-Jenjang Engine)
-    const [sekolahRes, allTenantTp, allTenantSem, allHistoricalNilaiCounts, allHistoricalSumatifCounts] = await Promise.all([
+    const [
+      sekolahRes,
+      allTenantTp,
+      allTenantSem,
+      allHistoricalNilaiCounts,
+      allHistoricalSumatifCounts,
+      cohortAkademikGroups,
+      cohortRaporGroups,
+      classArchiveRaporGroups,
+      classArchiveAkademikGroups,
+    ] = await Promise.all([
       prisma.sekolah.findFirst({
         where: { tenant_id: tenantId },
         select: { jenjang: true, durasi_smk: true },
@@ -1289,7 +1299,114 @@ export class RaporService {
         },
         _count: { id: true },
       }).catch(() => []),
+      safeStudentIds.length > 0
+        ? prisma.siswaAkademik.groupBy({
+            by: ['tahun_pelajaran_id', 'semester_id', 'kelas_id'],
+            where: {
+              siswa_id: { in: safeStudentIds },
+            },
+            _count: { id: true },
+          }).catch(() => [])
+        : Promise.resolve([]),
+      safeStudentIds.length > 0
+        ? prisma.raporSiswa.groupBy({
+            by: ['tahun_pelajaran_id', 'semester_id', 'kelas_id'],
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: safeStudentIds },
+            },
+            _count: { id: true },
+          }).catch(() => [])
+        : Promise.resolve([]),
+      prisma.raporSiswa.groupBy({
+        by: ['tahun_pelajaran_id', 'semester_id'],
+        where: {
+          tenant_id: tenantId,
+          kelas_id: params.kelas_id,
+        },
+        _count: { id: true },
+      }).catch(() => []),
+      prisma.siswaAkademik.groupBy({
+        by: ['tahun_pelajaran_id', 'semester_id'],
+        where: {
+          kelas_id: params.kelas_id,
+        },
+        _count: { id: true },
+      }).catch(() => []),
     ]);
+
+    // Kumpulkan resolusi kelas historis dominan per (TP, Semester) & fallback per TP untuk Riwayat Leger
+    const histKelasIds = Array.from(
+      new Set([
+        ...cohortAkademikGroups.map((g) => g.kelas_id),
+        ...cohortRaporGroups.map((g) => g.kelas_id),
+      ].filter((id): id is string => Boolean(id)))
+    );
+    const histKelasRows =
+      histKelasIds.length > 0
+        ? await prisma.kelas
+            .findMany({
+              where: { id: { in: histKelasIds } },
+              select: { id: true, nama_kelas: true, tingkat: true },
+            })
+            .catch(() => [])
+        : [];
+    const histKelasInfoMap = new Map(histKelasRows.map((k) => [k.id, k]));
+
+    const periodKelasCounts = new Map<string, Map<string, number>>();
+    const tpKelasCounts = new Map<string, Map<string, number>>();
+    const recordHistKelasCount = (tpIdVal: string, semIdVal: string, kelasIdVal: string, cnt: number) => {
+      if (!tpIdVal || !semIdVal || !kelasIdVal) return;
+      const pKey = `${tpIdVal}_${semIdVal}`;
+      if (!periodKelasCounts.has(pKey)) periodKelasCounts.set(pKey, new Map());
+      const pMap = periodKelasCounts.get(pKey)!;
+      pMap.set(kelasIdVal, (pMap.get(kelasIdVal) || 0) + cnt);
+
+      if (!tpKelasCounts.has(tpIdVal)) tpKelasCounts.set(tpIdVal, new Map());
+      const tMap = tpKelasCounts.get(tpIdVal)!;
+      tMap.set(kelasIdVal, (tMap.get(kelasIdVal) || 0) + cnt);
+    };
+
+    cohortAkademikGroups.forEach((g) => {
+      const cnt = typeof g._count === 'number' ? g._count : (g._count?.id || 0);
+      recordHistKelasCount(g.tahun_pelajaran_id, g.semester_id, g.kelas_id, cnt);
+    });
+    cohortRaporGroups.forEach((g) => {
+      const cnt = typeof g._count === 'number' ? g._count : (g._count?.id || 0);
+      recordHistKelasCount(g.tahun_pelajaran_id, g.semester_id, g.kelas_id, cnt);
+    });
+
+    const pickDominantKelas = (countsMap?: Map<string, number>) => {
+      if (!countsMap || countsMap.size === 0) return null;
+      let bestId = '';
+      let bestCnt = -1;
+      countsMap.forEach((cnt, kId) => {
+        if (cnt > bestCnt) {
+          bestCnt = cnt;
+          bestId = kId;
+        }
+      });
+      const info = histKelasInfoMap.get(bestId);
+      return info ? { kelasId: info.id, kelasNama: info.nama_kelas } : null;
+    };
+
+    const periodStudentNilaiCountMap = new Map<string, number>();
+    allHistoricalNilaiCounts.forEach((item) => {
+      const pKey = `${item.tahun_pelajaran_id}_${item.semester_id}`;
+      periodStudentNilaiCountMap.set(pKey, (periodStudentNilaiCountMap.get(pKey) || 0) + 1);
+    });
+
+    const classArchiveCountMap = new Map<string, number>();
+    classArchiveRaporGroups.forEach((g) => {
+      const pKey = `${g.tahun_pelajaran_id}_${g.semester_id}`;
+      const cnt = typeof g._count === 'number' ? g._count : (g._count?.id || 0);
+      classArchiveCountMap.set(pKey, Math.max(classArchiveCountMap.get(pKey) || 0, cnt));
+    });
+    classArchiveAkademikGroups.forEach((g) => {
+      const pKey = `${g.tahun_pelajaran_id}_${g.semester_id}`;
+      const cnt = typeof g._count === 'number' ? g._count : (g._count?.id || 0);
+      classArchiveCountMap.set(pKey, Math.max(classArchiveCountMap.get(pKey) || 0, cnt));
+    });
 
     const rawJenjang = (sekolahRes?.jenjang || (kelas.jurusan_id ? 'SMK' : 'SMA')).toUpperCase();
     const isJenjangSmk = rawJenjang === 'SMK' || rawJenjang === 'MAK';
@@ -1878,6 +1995,127 @@ export class RaporService {
 
     const studentsSortedByName = [...studentsData].sort((a, b) => a.nama_siswa.localeCompare(b.nama_siswa));
 
+    // Bangun daftar Periode Leger Lintas Tahun Pelajaran (Riwayat Angkatan Cohort + Arsip Kelas pada TP lampau)
+    const riwayatLeger: Array<{
+      key: string;
+      source: 'COHORT' | 'CLASS_ARCHIVE';
+      semesterNumber?: number;
+      semesterNama: string;
+      semesterLabel: string;
+      tingkatLabel?: string;
+      tahunPelajaranId: string;
+      tahunPelajaranTahun: string;
+      semesterId: string;
+      kelasId: string;
+      kelasNama: string;
+      siswaDinilaiCount: number;
+      hasData: boolean;
+      isCurrent: boolean;
+    }> = [];
+    const seenLegerKeys = new Set<string>();
+    const currentCohortTingkatVal = tingkatNum || tingkatMin;
+    const studentsWithActiveScoreCount = studentsData.filter((s) => s.total > 0).length;
+
+    for (let t = tingkatMin; t <= currentCohortTingkatVal; t++) {
+      const diffYears = currentCohortTingkatVal - t;
+      const tpIdx = currentTpIndex - diffYears;
+      if (tpIdx < 0 || tpIdx >= allTenantTp.length) continue;
+
+      const targetTp = allTenantTp[tpIdx];
+      const semIndexBase = (t - tingkatMin) * 2;
+      const semNumGanjil = semIndexBase + 1;
+      const semNumGenap = semIndexBase + 2;
+
+      const semGanjil =
+        allTenantSem.find(
+          (s) =>
+            s.tahun_pelajaran_id === targetTp.id &&
+            ((s.nama_semester || '').toLowerCase().includes('ganjil') || (s.nama_semester || '').includes('1'))
+        ) ||
+        allTenantSem.find((s) => s.tahun_pelajaran_id === targetTp.id) ||
+        fallbackSemGanjil;
+
+      const semGenap =
+        allTenantSem.find(
+          (s) =>
+            s.tahun_pelajaran_id === targetTp.id &&
+            ((s.nama_semester || '').toLowerCase().includes('genap') || (s.nama_semester || '').includes('2'))
+        ) ||
+        allTenantSem.find((s) => s.tahun_pelajaran_id === targetTp.id && s.id !== semGanjil?.id) ||
+        fallbackSemGenap;
+
+      const pushCohortPeriod = (semObj: typeof semGanjil | undefined, semNum: number, semTypeLabel: 'Ganjil' | 'Genap') => {
+        if (!semObj) return;
+        const isCurrentPeriod = targetTp.id === params.tahun_pelajaran_id && semObj.id === params.semester_id;
+        const periodHistKelas = isCurrentPeriod
+          ? { kelasId: kelas.id, kelasNama: kelas.nama_kelas }
+          : pickDominantKelas(periodKelasCounts.get(`${targetTp.id}_${semObj.id}`)) ||
+            pickDominantKelas(tpKelasCounts.get(targetTp.id)) || {
+              kelasId: kelas.id,
+              kelasNama: kelas.nama_kelas,
+            };
+
+        const pKey = `${targetTp.id}_${semObj.id}`;
+        let siswaCount = periodStudentNilaiCountMap.get(pKey) || 0;
+        if (isCurrentPeriod && studentsWithActiveScoreCount > siswaCount) {
+          siswaCount = studentsWithActiveScoreCount;
+        }
+
+        const uniqueKey = `${periodHistKelas.kelasId}::${targetTp.id}::${semObj.id}`;
+        if (seenLegerKeys.has(uniqueKey)) return;
+        seenLegerKeys.add(uniqueKey);
+
+        riwayatLeger.push({
+          key: uniqueKey,
+          source: 'COHORT',
+          semesterNumber: semNum,
+          semesterNama: `Semester ${semNum} (${semTypeLabel})`,
+          semesterLabel: semObj.nama_semester || semTypeLabel,
+          tingkatLabel: `Kelas ${t}`,
+          tahunPelajaranId: targetTp.id,
+          tahunPelajaranTahun: targetTp.tahun,
+          semesterId: semObj.id,
+          kelasId: periodHistKelas.kelasId,
+          kelasNama: periodHistKelas.kelasNama,
+          siswaDinilaiCount: siswaCount,
+          hasData: siswaCount > 0 || isCurrentPeriod,
+          isCurrent: isCurrentPeriod,
+        });
+      };
+
+      pushCohortPeriod(semGanjil, semNumGanjil, 'Ganjil');
+      pushCohortPeriod(semGenap, semNumGenap, 'Genap');
+    }
+
+    // Bagian B: Arsip rombel yang sama di TP sebelumnya (mis. XI AK 1 tahun ajaran lalu)
+    for (let idx = 0; idx < currentTpIndex; idx++) {
+      const pastTp = allTenantTp[idx];
+      if (!pastTp) continue;
+      const semsInTp = allTenantSem.filter((s) => s.tahun_pelajaran_id === pastTp.id);
+      for (const sItem of semsInTp) {
+        const archiveCnt = classArchiveCountMap.get(`${pastTp.id}_${sItem.id}`) || 0;
+        if (archiveCnt <= 0) continue;
+        const uniqueKey = `${kelas.id}::${pastTp.id}::${sItem.id}`;
+        if (seenLegerKeys.has(uniqueKey)) continue;
+        seenLegerKeys.add(uniqueKey);
+
+        riwayatLeger.push({
+          key: uniqueKey,
+          source: 'CLASS_ARCHIVE',
+          semesterNama: sItem.nama_semester || 'Semester',
+          semesterLabel: sItem.nama_semester || 'Semester',
+          tahunPelajaranId: pastTp.id,
+          tahunPelajaranTahun: pastTp.tahun,
+          semesterId: sItem.id,
+          kelasId: kelas.id,
+          kelasNama: kelas.nama_kelas,
+          siswaDinilaiCount: archiveCnt,
+          hasData: true,
+          isCurrent: false,
+        });
+      }
+    }
+
     return {
       kelas: { id: kelas.id, nama_kelas: kelas.nama_kelas, tingkat: kelas.tingkat },
       tahun_pelajaran: { id: tp.id, tahun: tp.tahun },
@@ -1891,6 +2129,7 @@ export class RaporService {
       },
       mapel_list: mapelList,
       students: studentsSortedByName,
+      riwayat_leger: riwayatLeger,
       walas: {
         nama: walasNama,
         nip: walasNip,

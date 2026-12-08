@@ -24,6 +24,7 @@ import { cn } from '../../../lib/utils';
 // Import Hardened Types, Subcomponents & Custom Hooks
 import {
   LegerStudent,
+  LegerPeriodOption,
   RawStudent,
   RawLegerEntry,
   AcademicYear,
@@ -625,12 +626,17 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
 
   // ── Leger Universal Document Print Modal State ──
   const [isLegerPrintModalOpen, setIsLegerPrintModalOpen] = useState(false);
+  const [legerPrintTarget, setLegerPrintTarget] = useState<LegerPeriodOption | null>(null);
 
-  const handleOpenLegerPrintModal = useCallback(() => {
-    if (!selectedKelas || !activeYear?.id || !activeSemester?.id) {
+  const handleOpenLegerPrintModal = useCallback((target?: LegerPeriodOption) => {
+    const targetKelasId = target?.kelasId || selectedKelas;
+    const targetTpId = target?.tahunPelajaranId || activeYear?.id;
+    const targetSemId = target?.semesterId || activeSemester?.id;
+    if (!targetKelasId || !targetTpId || !targetSemId) {
       toast.error('Pilih kelas, tahun pelajaran, dan semester terlebih dahulu');
       return;
     }
+    setLegerPrintTarget(target || null);
     setIsLegerPrintModalOpen(true);
   }, [selectedKelas, activeYear?.id, activeSemester?.id]);
 
@@ -1009,11 +1015,83 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     </button>
   ) : null;
 
+  const legerPeriodOptions = useMemo<LegerPeriodOption[]>(() => {
+    const rawOptions = ((leger as any)?.data?.riwayat_leger || (leger as any)?.riwayat_leger) as
+      | LegerPeriodOption[]
+      | undefined;
+    if (Array.isArray(rawOptions) && rawOptions.length > 0) {
+      return rawOptions;
+    }
+
+    const fallbackList: LegerPeriodOption[] = [];
+    const sampleRiwayat = filteredStudents.find((s) => (s.riwayat_semester?.length || 0) > 0)?.riwayat_semester || [];
+    const activeKlsNama = currentKelasObj?.nama_kelas || waliKelasNama;
+
+    sampleRiwayat.forEach((rw) => {
+      const isCur = rw.tahunPelajaranId === activeYear?.id && rw.semesterId === activeSemester?.id;
+      fallbackList.push({
+        key: `${selectedKelas}::${rw.tahunPelajaranId}::${rw.semesterId}`,
+        source: 'COHORT',
+        semesterNumber: rw.semesterNumber,
+        semesterNama: rw.semesterNama,
+        semesterLabel: rw.semesterNama.includes('Genap') ? 'Genap' : 'Ganjil',
+        tingkatLabel: rw.tingkatLabel,
+        tahunPelajaranId: rw.tahunPelajaranId,
+        tahunPelajaranTahun: rw.tahunPelajaranTahun,
+        semesterId: rw.semesterId,
+        kelasId: selectedKelas,
+        kelasNama: activeKlsNama,
+        siswaDinilaiCount: rw.hasNilaiRapor ? filteredStudents.length : 0,
+        hasData: rw.hasNilaiRapor || isCur,
+        isCurrent: isCur,
+      });
+    });
+
+    if (
+      fallbackList.length === 0 &&
+      selectedKelas &&
+      activeYear?.id &&
+      activeSemester?.id
+    ) {
+      const tpLabel = activeYear.nama || academicActiveYear?.tahun || '';
+      const semLabel = activeSemester.nama || academicActiveSemester?.nama_semester || '';
+      fallbackList.push({
+        key: `${selectedKelas}::${activeYear.id}::${activeSemester.id}`,
+        source: 'COHORT',
+        semesterNama: semLabel,
+        semesterLabel: semLabel,
+        tahunPelajaranId: activeYear.id,
+        tahunPelajaranTahun: tpLabel,
+        semesterId: activeSemester.id,
+        kelasId: selectedKelas,
+        kelasNama: activeKlsNama,
+        siswaDinilaiCount: filteredStudents.length,
+        hasData: true,
+        isCurrent: true,
+      });
+    }
+
+    return fallbackList;
+  }, [
+    leger,
+    filteredStudents,
+    selectedKelas,
+    currentKelasObj?.nama_kelas,
+    waliKelasNama,
+    activeYear?.id,
+    activeYear?.nama,
+    activeSemester?.id,
+    activeSemester?.nama,
+    academicActiveYear?.tahun,
+    academicActiveSemester?.nama_semester,
+  ]);
+
   const dokumenActionControls = (
     <DokumenRaporActionControls
       totalStudents={filteredStudents.length}
       isLoading={isLoadingLeger}
       hasLegerData={Boolean(leger?.data || filteredStudents.length > 0)}
+      legerPeriodOptions={legerPeriodOptions}
       onPrintLeger={handleOpenLegerPrintModal}
       onExportLeger={handleExportLeger}
     />
@@ -1498,7 +1576,10 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         {isLegerPrintModalOpen && (
           <LegerPrintModal
             isOpen={isLegerPrintModalOpen}
-            onClose={() => setIsLegerPrintModalOpen(false)}
+            onClose={() => {
+              setIsLegerPrintModalOpen(false);
+              setLegerPrintTarget(null);
+            }}
             kelasId={selectedKelas}
             kelasNama={currentKelasObj?.nama_kelas || waliKelasNama}
             tahunPelajaranId={activeYear?.id}
@@ -1508,6 +1589,8 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
             waliKelasNama={currentWalasNama}
             waliKelasNip={currentWalasNip}
             initialLegerData={(leger as any)?.data || leger || null}
+            periodOptions={legerPeriodOptions}
+            initialTarget={legerPrintTarget}
           />
         )}
       </Suspense>

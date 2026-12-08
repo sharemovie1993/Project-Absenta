@@ -86,6 +86,23 @@ export interface SemesterDocumentOption {
   statusLabel: string;
 }
 
+export interface LegerPeriodOption {
+  key: string;
+  source: 'COHORT' | 'CLASS_ARCHIVE';
+  semesterNumber?: number;
+  semesterNama: string;
+  semesterLabel: string;
+  tingkatLabel?: string;
+  tahunPelajaranId: string;
+  tahunPelajaranTahun: string;
+  semesterId: string;
+  kelasId: string;
+  kelasNama: string;
+  siswaDinilaiCount: number;
+  hasData: boolean;
+  isCurrent: boolean;
+}
+
 export interface LegerStudent {
   id: string;
   nama_siswa: string;
