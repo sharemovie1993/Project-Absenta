@@ -27,7 +27,11 @@ interface SesiScanningModalProps {
   scannerInput: string;
   setScannerInput: (val: string) => void;
   scanLoading: boolean;
-  onSubmitScan: (overrideId?: string, isGuruFromUniversal?: boolean, directStudentData?: Student | null) => void;
+  onSubmitScan: (
+    overrideId?: string,
+    isGuruFromUniversal?: boolean,
+    directStudentData?: Student | null
+  ) => unknown;
   inputModalSesiId: string;
   sessionAttendanceRecords: SesiAttendanceRecord[];
   currentSession?: SesiDetail;
@@ -99,25 +103,56 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
     };
   }, [records]);
 
-  // Auto-focus input when modal opens
+  // Auto-focus input saat modal dibuka & otomatis kembalikan fokus kursor ke field scan setelah setiap scan selesai
   useEffect(() => {
-    if (isOpen) {
-      const timer = setTimeout(() => {
-        if (scannerInputRef.current) {
-          scannerInputRef.current.focus();
-          scannerInputRef.current.select();
-        }
-      }, 100);
-      return () => clearTimeout(timer);
-    } else {
+    if (!isOpen) {
       setLastTapped(null);
+      return;
     }
-  }, [isOpen, scannerInputRef]);
+    if (scanLoading) return;
+
+    const timer = setTimeout(() => {
+      if (scannerInputRef.current) {
+        scannerInputRef.current.focus();
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isOpen, scanLoading, scannerInputRef]);
 
   const sessionLabel = currentSession?.mapel_nama || (currentSession as any)?.jenis_kegiatan_nama || (currentSession as any)?.jenis_kegiatan || 'Sesi KBM';
   const kelasInfo = (currentSession as any)?.kelas_nama || (currentSession as any)?.Kelas?.nama_kelas || kelasLabel || '';
 
-  const handleStudentSelect = (item: Student) => {
+  const applyApiResultToLastTapped = (apiRes: any, fallback: LastTappedFeedback) => {
+    if (!apiRes) return;
+    const payload = apiRes?.data || apiRes;
+    const sObj =
+      payload?.Siswa ||
+      payload?.siswa ||
+      payload?.SiswaAkademik?.Siswa ||
+      payload?.student ||
+      null;
+    const gObj = payload?.Guru || payload?.guru || null;
+    if (!sObj && !gObj) return;
+
+    const resolvedName =
+      sObj?.nama_siswa || sObj?.nama || gObj?.nama_guru || gObj?.nama || fallback.nama;
+    const resolvedNis = sObj?.nis || sObj?.nisn || gObj?.nip || fallback.nis;
+    const resolvedKelas =
+      sObj?.Kelas?.nama_kelas || payload?.Kelas?.nama_kelas || fallback.kelas;
+    const resolvedFoto =
+      sObj?.foto || sObj?.foto_url || gObj?.foto || gObj?.foto_url || fallback.foto;
+
+    setLastTapped((prev) => ({
+      ...(prev || fallback),
+      nama: resolvedName,
+      nis: resolvedNis,
+      kelas: resolvedKelas,
+      foto: resolvedFoto,
+      isGuru: Boolean(gObj && !sObj),
+    }));
+  };
+
+  const handleStudentSelect = async (item: Student) => {
     const isGuru = (item as unknown as { _type?: string })._type === 'guru';
     const now = new Date();
     const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' WIB';
@@ -132,7 +167,7 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
       (matchedRec as any)?.foto ||
       null;
 
-    setLastTapped({
+    const initialFeedback: LastTappedFeedback = {
       id: item.id,
       nama: item.nama || (item as any).nama_siswa || (item as any).nama_guru || 'Siswa',
       nis: item.nis || (item as any).nip || '',
@@ -141,12 +176,14 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
       status: 'HADIR',
       waktuTap: timeStr,
       isGuru,
-    });
+    };
+    setLastTapped(initialFeedback);
 
-    onSubmitScan(item.id, isGuru, item);
+    const apiRes = await Promise.resolve(onSubmitScan(item.id, isGuru, item));
+    applyApiResultToLastTapped(apiRes, initialFeedback);
   };
 
-  const handleRawEnter = (rawToken: string) => {
+  const handleRawEnter = async (rawToken: string) => {
     const trimmed = (rawToken || '').trim();
     if (!trimmed) return;
     const now = new Date();
@@ -165,7 +202,7 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
     const sNis = matched?.Siswa?.nis || (matched as any)?.nis || trimmed;
     const sFoto = (matched?.Siswa as any)?.foto || (matched as any)?.foto || (matched as any)?.foto_url || null;
 
-    setLastTapped({
+    const initialFeedback: LastTappedFeedback = {
       id: matched?.id || trimmed,
       nama: sNama,
       nis: sNis,
@@ -174,9 +211,13 @@ const SesiScanningModalComponent: React.FC<SesiScanningModalProps> = ({
       status: 'HADIR',
       waktuTap: timeStr,
       isGuru: false,
-    });
+    };
+    setLastTapped(initialFeedback);
 
-    onSubmitScan(trimmed, false, matched ? { id: matched.siswa_id || matched.id, nama_siswa: sNama, nis: sNis } : null);
+    const apiRes = await Promise.resolve(
+      onSubmitScan(trimmed, false, matched ? { id: matched.siswa_id || matched.id, nama_siswa: sNama, nis: sNis } : null)
+    );
+    applyApiResultToLastTapped(apiRes, initialFeedback);
   };
 
   const modalTitle = (

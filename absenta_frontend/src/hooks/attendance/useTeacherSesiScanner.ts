@@ -65,8 +65,10 @@ export function useTeacherSesiScanner(options?: UseTeacherSesiScannerOptions) {
         playBeep('success').catch(() => {});
         setScannerInput('');
         queryClient.invalidateQueries({ queryKey: ['presensi-terpadu-sesi', sesiId] });
+        queryClient.invalidateQueries({ queryKey: ['sesi-detail-attendance', sesiId] });
         queryClient.invalidateQueries({ queryKey: ['tracking-harian-guru'] });
         options?.onSuccess?.();
+        return res;
       } catch (e: unknown) {
         playBeep('error').catch(() => {});
         const err = e as { response?: { data?: { message?: string } }; message?: string };
@@ -74,8 +76,12 @@ export function useTeacherSesiScanner(options?: UseTeacherSesiScannerOptions) {
           id: 'guru-sesi-tap-toast',
           duration: 2500,
         });
+        return null;
       } finally {
         setScanLoading(false);
+        setTimeout(() => {
+          scannerInputRef.current?.focus();
+        }, 60);
       }
     },
     [sesiId, scannerInput, playBeep, queryClient, options]
