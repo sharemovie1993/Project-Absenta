@@ -2615,104 +2615,109 @@ export class RaporStagingService {
     // Identifikasi siswa auto-provision yatim (wajib non-aktif, kelas_id=null, user_id=null, & 0 relasi lain)
     let orphanStudents: Array<{ id: string; nama_siswa: string; nis: string; status: string }> = [];
     if (deleteOrphanStudents && allAffectedSiswaIds.size > 0) {
-      const candidates = await prisma.siswa.findMany({
-        where: {
-          tenant_id: tenantId,
-          id: { in: Array.from(allAffectedSiswaIds) },
-          status: { in: ['TIDAK_AKTIF', 'LULUS', 'PINDAH'] },
-          kelas_id: null,
-          user_id: null,
-        },
-        select: { id: true, nama_siswa: true, nis: true, status: true },
-      });
+      const QUERY_CHUNK = 500;
+      const affectedIds = Array.from(allAffectedSiswaIds);
+      const candidates: Array<{ id: string; nama_siswa: string; nis: string; status: string }> = [];
+
+      for (let i = 0; i < affectedIds.length; i += QUERY_CHUNK) {
+        const chunkIds = affectedIds.slice(i, i + QUERY_CHUNK);
+        const batchCandidates = await prisma.siswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            id: { in: chunkIds },
+            status: { in: ['TIDAK_AKTIF', 'LULUS', 'PINDAH'] },
+            kelas_id: null,
+            user_id: null,
+          },
+          select: { id: true, nama_siswa: true, nis: true, status: true },
+        });
+        candidates.push(...batchCandidates);
+      }
 
       if (candidates.length > 0) {
         const candidateIds = candidates.map((c) => c.id);
-        const [
-          otherSa,
-          otherRapor,
-          otherNilai,
-          absenRows,
-          gerbangRows,
-          pelanggaranRows,
-          eskulRows,
-          p5Rows,
-          kelulusanRows,
-        ] = await Promise.all([
-          prisma.siswaAkademik.findMany({
-            where: {
-              siswa_id: { in: candidateIds },
-              ...(allSaIds.length > 0 ? { id: { notIn: allSaIds } } : {}),
-            },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.raporSiswa.findMany({
-            where: {
-              tenant_id: tenantId,
-              siswa_id: { in: candidateIds },
-              ...(allRaporIds.length > 0 ? { id: { notIn: allRaporIds } } : {}),
-            },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.nilaiSiswa.findMany({
-            where: {
-              tenant_id: tenantId,
-              siswa_id: { in: candidateIds },
-              ...(allNilaiIds.length > 0 ? { id: { notIn: allNilaiIds } } : {}),
-            },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.absenSiswa.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.absenGerbangSiswa.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.pelanggaranSiswa.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.nilaiEskul.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.p5NilaiSiswa.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-          prisma.kelulusanSiswa.findMany({
-            where: { tenant_id: tenantId, siswa_id: { in: candidateIds } },
-            select: { siswa_id: true },
-            distinct: ['siswa_id'],
-          }),
-        ]);
-
         const protectedIds = new Set<string>();
-        [
-          otherSa,
-          otherRapor,
-          otherNilai,
-          absenRows,
-          gerbangRows,
-          pelanggaranRows,
-          eskulRows,
-          p5Rows,
-          kelulusanRows,
-        ].forEach((rows) => {
-          rows.forEach((r) => {
-            if (r.siswa_id) protectedIds.add(r.siswa_id);
+
+        for (let i = 0; i < candidateIds.length; i += QUERY_CHUNK) {
+          const idChunk = candidateIds.slice(i, i + QUERY_CHUNK);
+          const [
+            saCheckRows,
+            raporCheckRows,
+            nilaiCheckRows,
+            absenRows,
+            gerbangRows,
+            pelanggaranRows,
+            eskulRows,
+            p5Rows,
+            kelulusanRows,
+          ] = await Promise.all([
+            prisma.siswaAkademik.findMany({
+              where: { siswa_id: { in: idChunk } },
+              select: { id: true, siswa_id: true },
+            }),
+            prisma.raporSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { id: true, siswa_id: true },
+            }),
+            prisma.nilaiSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { id: true, siswa_id: true },
+            }),
+            prisma.absenSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.absenGerbangSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.pelanggaranSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.nilaiEskul.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.p5NilaiSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+            prisma.kelulusanSiswa.findMany({
+              where: { tenant_id: tenantId, siswa_id: { in: idChunk } },
+              select: { siswa_id: true },
+              distinct: ['siswa_id'],
+            }),
+          ]);
+
+          saCheckRows.forEach((r) => {
+            if (!allSaIdSet.has(r.id) && r.siswa_id) protectedIds.add(r.siswa_id);
           });
-        });
+          raporCheckRows.forEach((r) => {
+            if (!allRaporIdSet.has(r.id) && r.siswa_id) protectedIds.add(r.siswa_id);
+          });
+          nilaiCheckRows.forEach((r) => {
+            if (!allNilaiIdSet.has(r.id) && r.siswa_id) protectedIds.add(r.siswa_id);
+          });
+
+          [
+            absenRows,
+            gerbangRows,
+            pelanggaranRows,
+            eskulRows,
+            p5Rows,
+            kelulusanRows,
+          ].forEach((rows) => {
+            rows.forEach((r) => {
+              if (r.siswa_id) protectedIds.add(r.siswa_id);
+            });
+          });
+        }
 
         orphanStudents = candidates.filter((c) => !protectedIds.has(c.id));
       }
