@@ -13,7 +13,6 @@ import {
   Briefcase,
   MessageCircle,
   Server,
-  Calculator,
   CheckCircle2,
   FilterX,
   AlertTriangle,
@@ -36,7 +35,6 @@ import {
 } from '../../lib/billingUtils';
 import { useCartStore } from '../../store/useCartStore';
 import { CartDrawer } from './CartDrawer';
-import { RABCalculatorModal } from './RABCalculatorModal';
 import { ShopeeProductDetail } from './ShopeeProductDetail';
 import { OrderReviewSidebar, OrderPayload } from './OrderReviewSidebar';
 import { orderSubscriptionPlan } from '../../api/subscription.api';
@@ -92,7 +90,6 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
   const [selectedCategoryState, setSelectedCategory] = useState<string>(lockedCategory || 'ALL');
   const selectedCategory = lockedCategory || selectedCategoryState;
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [isRABModalOpen, setIsRABModalOpen] = useState(false);
 
   // 1. Plans Query
   const plansQuery = useQuery({
@@ -615,7 +612,7 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
             })}
           </div>
 
-          {/* Search & RAB Button */}
+          {/* Search Input */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="relative w-full sm:w-56">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -636,15 +633,6 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
                 </button>
               )}
             </div>
-
-            <Button
-              type="button"
-              onClick={() => setIsRABModalOpen(true)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs flex items-center gap-1.5 shrink-0 h-8"
-            >
-              <Calculator size={13} />
-              <span>Simulasi RAB BOS</span>
-            </Button>
           </div>
         </div>
       </div>
@@ -739,25 +727,6 @@ export const UnifiedCatalog: React.FC<UnifiedCatalogProps> = ({
             setActiveOrder={setActiveOrder}
             handleCheckout={handleConfirmSaaSOrder}
             activeAcademicTier={activeAcademicTier}
-          />
-          <RABCalculatorModal
-            isOpen={isRABModalOpen}
-            onClose={() => setIsRABModalOpen(false)}
-            availablePlans={catalogPlans}
-            onApplyOrder={(items) => {
-              items.forEach(item => {
-                addItemToCart({
-                  plan_id: item.plan.id,
-                  name: item.plan.name,
-                  price: item.plan.price_onetime || item.plan.price_monthly || 0,
-                  type: item.plan.type || 'SOFTWARE_SUBSCRIPTION',
-                  billingPeriod: item.plan.billing_period || 'ONETIME',
-                  moduleName: item.plan.module?.name || 'Modul'
-                });
-              });
-              setCartOpen(true);
-              toast.success('Hasil rancangan RAB berhasil dimasukkan ke Keranjang Belanja!');
-            }}
           />
         </>
       )}

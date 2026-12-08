@@ -51,11 +51,11 @@ export const CatalogView: React.FC<UniversalCatalogViewProps> = React.memo(({ hi
 
   const instructionData = useMemo(() => ({
     title: "Panduan Katalog & Pengadaan Layanan",
-    description: "Halaman ini menyediakan etalase seluruh modul resmi platform Absenta, perangkat keras, dan simulasi penganggaran Dana BOS.",
+    description: "Halaman ini menyediakan etalase seluruh modul resmi platform Absenta dan perangkat keras pendukung.",
     items: [
       { text: "Pilih modul atau hardware untuk melihat spesifikasi detail dan varian kapasitas siswa." },
-      { text: "Gunakan tombol 'Simulasi RAB BOS' untuk merancang usulan belanja sesuai rekening ARKAS Kemendikbud." },
-      { text: "Masukkan modul ke Keranjang Belanja untuk pengadaan multi-item sekaligus." }
+      { text: "Gunakan filter kategori atau kolom pencarian untuk menemukan paket layanan yang sesuai kebutuhan." },
+      { text: "Masukkan modul atau perangkat ke Keranjang Belanja untuk pengadaan multi-item sekaligus." }
     ]
   }), []);
 
@@ -81,7 +81,7 @@ export const CatalogView: React.FC<UniversalCatalogViewProps> = React.memo(({ hi
     <InfraErrorBoundary>
       <AcademicPageLayout
         title="Katalog &amp; Pengadaan Sekolah"
-        description="Jelajahi seluruh modul berlisensi resmi, perangkat keras, dan rancang simulasi anggaran BOS ARKAS secara mandiri."
+        description="Jelajahi seluruh modul berlisensi resmi dan perangkat keras ekosistem Absenta untuk kebutuhan sekolah Anda."
         instruction={instructionData}
         breadcrumbs={[{ label: 'Katalog Layanan' }]}
         hardeningModuleKey="catalogpage"
