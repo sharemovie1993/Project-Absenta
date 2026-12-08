@@ -1955,74 +1955,8 @@ export class UnifiedKegiatanService {
       }
     }
 
-    // 2c. Sinkronisasi SSOT ke AbsenGerbangSiswa agar kehadiran Terminal Kegiatan (Ketarunaan/Upacara/Apel)
-    //     otomatis diakui di Rekap Harian/Bulanan, Rekap Kelas, Dashboard Walas/Kepsek, & Kartu Presensi Siswa.
-    try {
-      const { getOrCreateSessionInfo, markGatePresent } = await import(
-        '../../gerbang/services/gerbang.session-helpers'
-      );
-      const sesiGerbang = await getOrCreateSessionInfo(tenantId);
-      if (sesiGerbang?.id) {
-        const siklusType = this.classifySiklusType(activeJadwal?.nama || jenis);
-        const arahGerbang = siklusType === 'APEL_SORE' ? 'GERBANG_PULANG' : 'GERBANG_DATANG';
-        const existingGate = await prisma.absenGerbangSiswa.findFirst({
-          where: {
-            tenant_id: tenantId,
-            sesi_gerbang_id: sesiGerbang.id,
-            siswa_id: siswa.id,
-            arah: arahGerbang,
-          },
-          select: { id: true, created_at: true, status: true },
-        });
-
-        const gateCatatan = `Hadir via Terminal Kegiatan (${jenis})`;
-        if (!existingGate) {
-          await prisma.absenGerbangSiswa.create({
-            data: {
-              tenant_id: tenantId,
-              sesi_gerbang_id: sesiGerbang.id,
-              siswa_id: siswa.id,
-              arah: arahGerbang,
-              status: 'HADIR',
-              waktu_tap: effectiveTapTime,
-              is_terlambat: effectiveIsLate,
-              menit_keterlambatan: effectiveMenitTelat,
-              poin_kehadiran: effectiveIsLate ? 5 : 10,
-              kelas_id_snapshot: targetKelasId || undefined,
-              kelas_nama_snapshot: targetKelasNama,
-              tingkat_snapshot: targetTingkat,
-              tahun_pelajaran_id_snapshot: targetTpId || undefined,
-              verification_method: 'UNIFIED_KEGIATAN',
-              catatan: gateCatatan,
-            },
-          });
-        } else if (existingGate.status !== 'HADIR') {
-          await prisma.absenGerbangSiswa.update({
-            where: {
-              id_created_at: {
-                id: existingGate.id,
-                created_at: existingGate.created_at,
-              },
-            },
-            data: {
-              status: 'HADIR',
-              waktu_tap: effectiveTapTime,
-              is_terlambat: effectiveIsLate,
-              menit_keterlambatan: effectiveMenitTelat,
-              poin_kehadiran: effectiveIsLate ? 5 : 10,
-              verification_method: 'UNIFIED_KEGIATAN',
-              catatan: gateCatatan,
-              updated_at: now,
-            },
-          });
-        }
-        await markGatePresent(tenantId, siswa.id);
-      }
-    } catch (gateSyncErr: any) {
-      console.warn('[UnifiedKegiatan.tapSiswa] Non-blocking AbsenGerbangSiswa sync warn:', gateSyncErr?.message);
-    }
-
-    // Invalidasi cache rekap & dashboard agar langsung tercermin tanpa delay
+    // Invalidasi cache rekap & dashboard agar kehadiran Terminal Kegiatan langsung tercermin di Rekap & Dashboard Siswa
+    // (AbsenGerbangSiswa tetap independen & tidak disentuh oleh Terminal Kegiatan)
     Promise.all([
       cacheService.deletePattern(`rekap:*:${tenantId}:*`),
       cacheService.deletePattern(`dashboard:*:${tenantId}:*`),
