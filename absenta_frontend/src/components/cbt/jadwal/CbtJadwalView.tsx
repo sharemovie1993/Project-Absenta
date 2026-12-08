@@ -94,7 +94,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
   const isTeacherLocked = Boolean(currentGuruId) && isOrkestrasi && lockTeacherScheduling;
 
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(10);
+  const [limit, setLimit] = useState(() => (guruId ? 100 : 10));
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Set<string>>(new Set());
 
@@ -503,11 +503,14 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
               ? 'SUM AKHIR'
               : null;
 
+          const effectiveOwnerCheckId = guruId || currentGuruId;
           const isOwner =
             !guruId ||
-            row.BankSoal?.guru_id === guruId ||
-            row.setting_keamanan?.created_by_guru_id === guruId ||
-            row.setting_keamanan?.guru_mapel_id === guruId;
+            row.BankSoal?.guru_id === effectiveOwnerCheckId ||
+            row.BankSoal?.UnitPengajaran?.guru_id === effectiveOwnerCheckId ||
+            Boolean(row.BankSoal?.Kontributor?.some((c) => c.guru_id === effectiveOwnerCheckId)) ||
+            row.setting_keamanan?.created_by_guru_id === effectiveOwnerCheckId ||
+            (row.setting_keamanan as any)?.guru_mapel_id === effectiveOwnerCheckId;
           const isProktorDuty =
             Boolean(guruId) &&
             !isOwner &&
@@ -885,13 +888,20 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             (currentUserId && (p1Id === currentUserId || p2Id === currentUserId || proktorId === currentUserId))
           );
 
-          // Guru Pengampu Mapel Pemilik Bank Soal / Pembuat Jadwal ini
+          // Guru Pengampu Mapel Pemilik Bank Soal / Kontributor / Pembuat Jadwal ini
+          const isBankContributor = Boolean(
+            currentGuruId &&
+            (row.BankSoal?.Kontributor?.some((c) => c.guru_id === currentGuruId) ||
+              row.BankSoal?.UnitPengajaran?.guru_id === currentGuruId)
+          );
           const isSubjectTeacherOwner = Boolean(
             currentGuruId &&
             (row.BankSoal?.guru_id === currentGuruId ||
+              isBankContributor ||
               sec.created_by_guru_id === currentGuruId ||
               sec.guru_mapel_id === currentGuruId)
           );
+          const isTeacherContext = Boolean(guruId || currentGuruId);
 
           const isSessionUsed = row.status !== 'DRAFT' || pesertaCount > 0;
 
@@ -915,11 +925,11 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
           const canControlSession = !readOnly && (
             (isPrivilegedPanitia && !guruId) ||
             (isMandiri && isSubjectTeacherOwner) ||
-            (isRemedialOrSusulanRow && (isSubjectTeacherOwner || Boolean(guruId)))
+            (isRemedialOrSusulanRow && (isSubjectTeacherOwner || isTeacherContext))
           );
 
           // Transfer Nilai ke Rapor: Guru Pengampu Mapel (Sesi Utama maupun Remedial/Susulan) atau Panitia, ketika sesi aktif/selesai & ada peserta
-          const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && isSessionUsed;
+          const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || isTeacherContext) && isSessionUsed;
 
           // Penerbitan Remedial CBT:
           // Hak Prerogatif Guru Pengampu Mapel (atau Panitia) pada Sesi Utama (bukan anak remedial) yang aktif/selesai & ada peserta
@@ -927,7 +937,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             !readOnly &&
             !row._isChildRow &&
             !(row.setting_keamanan as any)?.is_remedial &&
-            (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) &&
+            (isPrivilegedPanitia || isSubjectTeacherOwner || isTeacherContext) &&
             (row.status === 'ACTIVE' || row.status === 'COMPLETED') &&
             pesertaCount > 0;
 
@@ -946,7 +956,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             !readOnly &&
             !canEditSchedule &&
             isRemedialOrSusulanRow &&
-            (isSubjectTeacherOwner || Boolean(guruId));
+            (isSubjectTeacherOwner || isTeacherContext);
 
           return (
             <div className="flex items-center justify-end gap-1 flex-nowrap" onClick={(e) => e.stopPropagation()}>
@@ -1171,6 +1181,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
       <CbtProctorMonitoringView
         initialJadwalId={internalMonitorJadwalId}
         guruId={currentGuruId}
+        allowTeacherTransfer={!readOnly && Boolean(currentGuruId || isPrivilegedPanitia)}
         onBack={() => setInternalMonitorJadwalId(null)}
       />
     );
@@ -1320,6 +1331,8 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             if (item._isChildRow) {
               const isSusulanChild = (item.nama_sesi || '').toLowerCase().includes('susulan');
               const targetCount = item.setting_keamanan?.target_siswa_ids?.length || (item as any)._count?.Peserta || 0;
+              const childPesertaCount = (item as any)._count?.Peserta || 0;
+              const canTransferChildRapor = !readOnly && (item.status !== 'DRAFT' || childPesertaCount > 0);
               return (
                 <div
                   key={item.id}
@@ -1353,11 +1366,36 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/60 dark:border-slate-800/50 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/60 dark:border-slate-800/50 text-[11px]">
                     <span className="text-slate-600 dark:text-slate-400 font-medium">
                       {item.setting_keamanan?.tokenless ? 'Bebas Token' : `Token: ${item.token_ujian}`}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                      {canTransferChildRapor && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedJadwal(item);
+                            setIsTransferModalOpen(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold text-[11px]"
+                        >
+                          <ArrowRightLeft size={11} />
+                          <span>Transfer Rapor</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHistoryRemedialId(item.id);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-bold text-[11px]"
+                      >
+                        <History size={11} />
+                        <span>Historis</span>
+                      </button>
                       {!readOnly && (
                         <>
                           <button
@@ -1406,12 +1444,19 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
               (currentUserId && (p1Id === currentUserId || p2Id === currentUserId || proktorId === currentUserId))
             );
 
+            const isBankContributorMobile = Boolean(
+              currentGuruId &&
+              (item.BankSoal?.Kontributor?.some((c: any) => c.guru_id === currentGuruId) ||
+                item.BankSoal?.UnitPengajaran?.guru_id === currentGuruId)
+            );
             const isSubjectTeacherOwner = Boolean(
               currentGuruId &&
               (item.BankSoal?.guru_id === currentGuruId ||
+                isBankContributorMobile ||
                 sec.created_by_guru_id === currentGuruId ||
                 sec.guru_mapel_id === currentGuruId)
             );
+            const isTeacherContextMobile = Boolean(guruId || currentGuruId);
 
             const isRemedialOrSusulanMobile = Boolean(
               item._isChildRow ||
@@ -1426,14 +1471,14 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
             const canControlSession = !readOnly && (
               (isPrivilegedPanitia && !guruId) ||
               (isMandiri && isSubjectTeacherOwner) ||
-              (isRemedialOrSusulanMobile && (isSubjectTeacherOwner || Boolean(guruId)))
+              (isRemedialOrSusulanMobile && (isSubjectTeacherOwner || isTeacherContextMobile))
             );
-            const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && isSessionUsed;
+            const canTransferRapor = !readOnly && (isPrivilegedPanitia || isSubjectTeacherOwner || isTeacherContextMobile) && isSessionUsed;
             const canPublishRemedial =
               !readOnly &&
               !item._isChildRow &&
               !(item.setting_keamanan as any)?.is_remedial &&
-              (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) &&
+              (isPrivilegedPanitia || isSubjectTeacherOwner || isTeacherContextMobile) &&
               (item.status === 'ACTIVE' || item.status === 'COMPLETED') &&
               pesertaCount > 0;
 
@@ -1652,7 +1697,7 @@ export const CbtJadwalView: React.FC<UniversalCbtJadwalViewProps> = React.memo((
                         Boolean((item.setting_keamanan as any)?.parent_jadwal_id) ||
                         String(item.nama_sesi || '').toUpperCase().includes('REMEDIAL') ||
                         String(item.nama_sesi || '').toUpperCase().includes('SUSULAN')) &&
-                      (isPrivilegedPanitia || isSubjectTeacherOwner || Boolean(guruId)) && (
+                      (isPrivilegedPanitia || isSubjectTeacherOwner || isTeacherContextMobile) && (
                       <>
                         <Button
                           type="button"

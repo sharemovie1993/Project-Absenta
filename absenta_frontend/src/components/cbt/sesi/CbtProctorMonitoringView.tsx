@@ -101,6 +101,7 @@ interface CbtProctorMonitoringViewProps {
   schedulesList?: any[];
   isPanitiaView?: boolean;
   kelasList?: any[];
+  allowTeacherTransfer?: boolean;
 }
 
 export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> = ({
@@ -111,6 +112,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   schedulesList,
   isPanitiaView = false,
   kelasList = [],
+  allowTeacherTransfer = false,
 }) => {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
@@ -1033,10 +1035,16 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
     return false;
   }, [activeJadwal, myPengawasData, currentUserId, currentGuruId]);
 
-  // 3. Hak Akses Pemilik Bank Soal / Pembuat Sesi & Pengendali Sesi Remedial/Susulan
+  // 3. Hak Akses Pemilik Bank Soal / Kontributor / Pembuat Sesi & Pengendali Sesi Remedial/Susulan
+  const isBankContributor = Boolean(
+    currentGuruId &&
+    (activeJadwal?.BankSoal?.Kontributor?.some((c: any) => c.guru_id === currentGuruId) ||
+      activeJadwal?.BankSoal?.UnitPengajaran?.guru_id === currentGuruId)
+  );
   const isOwnerOrAdmin =
     isPanitia ||
     Boolean(currentGuruId && activeJadwal?.BankSoal?.guru_id === currentGuruId) ||
+    isBankContributor ||
     Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.created_by_guru_id === currentGuruId) ||
     Boolean(currentGuruId && (activeJadwal?.setting_keamanan as any)?.guru_mapel_id === currentGuruId);
 
@@ -1044,6 +1052,13 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
   // hak kontrol penuh layaknya Pengawas Ruang & Panitia (aktifkan, tunda/jeda, selesaikan,
   // lihat & regenerate token, buka blokir, dispensasi, ulang dari nol / retake).
   const isRemedialController = isRemedialOrSusulanSession && (isOwnerOrAdmin || Boolean(currentGuruId));
+
+  // Transfer Nilai: Panitia, Pemilik/Kontributor Bank Soal, Pengendali Remedial, atau Guru yang membuka Monitor sesi mapelnya
+  const isOpenedFromTeacherDesk = Boolean(
+    allowTeacherTransfer ||
+    (currentGuruId && (!myPengawasData || myPengawasData.length === 0) && !isAssignedProctor)
+  );
+  const canTransferRapor = isOwnerOrAdmin || isRemedialController || isOpenedFromTeacherDesk;
 
   // 4. Hak Kontrol Sesi & Peserta (Proctor Execution Permission)
   const canControlSession = isPanitia || isAssignedProctor || isRemedialController;
@@ -2057,8 +2072,8 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <span>Denah</span>
           </button>
 
-          {/* 6. Transfer Nilai (Jika owner atau pengendali remedial & ada peserta) */}
-          {(isOwnerOrAdmin || isRemedialController) && activeJadwal && activeJadwal.status !== 'DRAFT' && totalPeserta > 0 && (
+          {/* 6. Transfer Nilai (Jika panitia, pemilik/kontributor soal, pengendali remedial, atau guru di meja sesi) */}
+          {canTransferRapor && activeJadwal && activeJadwal.status !== 'DRAFT' && totalPeserta > 0 && (
             <button
               type="button"
               onClick={() => setIsTransferModalOpen(true)}

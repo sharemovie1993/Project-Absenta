@@ -23,6 +23,7 @@ import {
   Info,
 } from 'lucide-react';
 import { cbtApi, cbtQueryKeys } from '@/api/cbt.api';
+import { useAuthStore } from '@/store/authStore';
 import type { CbtJadwalUjian, CbtPesertaUjian, CbtBankSoal } from '@/types/cbt.types';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
@@ -65,15 +66,31 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
   onSuccess,
 }) => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const roleName = String(user?.role?.name || '').toUpperCase();
+  const isPrivilegedPanitia = [
+    'ADMIN',
+    'SUPERADMIN',
+    'KEPALA_SEKOLAH',
+    'WAKIL_KURIKULUM',
+    'KURIKULUM',
+    'PANITIA_CBT',
+    'ADMIN_CBT',
+  ].includes(roleName);
+  const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || null;
+  const currentGuruNama =
+    (user as any)?.guru_profile?.nama_guru || (user as any)?.nama_lengkap || (user as any)?.name || null;
+  const currentGuruNip = (user as any)?.guru_profile?.nip || null;
 
-  // 1. Fetch seluruh sesi jadwal yang menggunakan Bank Soal ini
+  // 1. Fetch seluruh sesi jadwal yang menggunakan Bank Soal ini (ter-scope ke kelas binaan guru bila non-panitia)
   const { data: jadwalData, isLoading: isLoadingJadwal } = useQuery({
-    queryKey: ['cbt-jadwals-for-bank', bankSoal?.id],
+    queryKey: ['cbt-jadwals-for-bank', bankSoal?.id, isPrivilegedPanitia ? 'ALL' : currentGuruId || 'NONE'],
     queryFn: async () => {
       if (!bankSoal?.id) return [];
       const res = await cbtApi.getJadwalList({
         bank_soal_id: bankSoal.id,
         limit: 100,
+        ...(!isPrivilegedPanitia && currentGuruId ? { guru_id: currentGuruId } : {}),
       });
       // Hanya ambil sesi reguler (bukan sesi remedial rekursif)
       const list = res.items || [];
@@ -349,9 +366,11 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
         throw new Error('Nama sesi remedial wajib diisi');
       }
 
-      const guruMapelId = bankSoal.guru_id || null;
-      const guruMapelNama = (bankSoal as any)?.Guru?.nama_guru || 'Guru Mata Pelajaran';
-      const guruMapelNip = (bankSoal as any)?.Guru?.nip || '';
+      const creatorGuruId = currentGuruId || bankSoal.guru_id || null;
+      const guruMapelNama =
+        (currentGuruId ? currentGuruNama : null) || (bankSoal as any)?.Guru?.nama_guru || 'Guru Mata Pelajaran';
+      const guruMapelNip =
+        (currentGuruId ? currentGuruNip : null) || (bankSoal as any)?.Guru?.nip || '';
 
       const startIso = localDateTimeInputToISO(startDateInput);
       const endIso = localDateTimeInputToISO(endDateInput);
@@ -361,8 +380,8 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
 
       const payload = {
         bank_soal_id: bankSoal.id,
-        tahun_pelajaran_id: bankSoal.tahun_pelajaran_id || sourceJadwals[0]?.tahun_pelajaran_id,
-        semester_id: bankSoal.semester_id || sourceJadwals[0]?.semester_id,
+        tahun_pelajaran_id: sourceJadwals[0]?.tahun_pelajaran_id || bankSoal.tahun_pelajaran_id,
+        semester_id: sourceJadwals[0]?.semester_id || bankSoal.semester_id,
         nama_sesi: sessionName.trim(),
         token_ujian: customToken.trim().toUpperCase(),
         tanggal_mulai: startIso,
@@ -386,8 +405,8 @@ export const CbtMultiClassRemedialModal: React.FC<CbtMultiClassRemedialModalProp
           pengawas_1_id: null,
           pengawas_1_nama: null,
           pengawas_1_nip: null,
-          created_by_guru_id: guruMapelId || null,
-          guru_mapel_id: guruMapelId,
+          created_by_guru_id: creatorGuruId,
+          guru_mapel_id: creatorGuruId,
           guru_mapel_nama: guruMapelNama,
           guru_mapel_nip: guruMapelNip,
           pengawas_2_id: null,

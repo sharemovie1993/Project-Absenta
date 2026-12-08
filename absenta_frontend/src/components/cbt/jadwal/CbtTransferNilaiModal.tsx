@@ -227,10 +227,12 @@ export const CbtTransferNilaiModal: React.FC<CbtTransferNilaiModalProps> = ({
     if (!Array.isArray(list) || list.length === 0) return null;
 
     const targetMapelId = mapelId || jadwal?.BankSoal?.mapel_id || (jadwal?.BankSoal?.Mapel as any)?.id || '';
-    const mapelMatched = targetMapelId
+    const effectiveList = targetMapelId
       ? list.filter((gm: any) => gm.mapel_id === targetMapelId)
       : list;
-    const effectiveList = mapelMatched.length > 0 ? mapelMatched : list;
+    if (targetMapelId && effectiveList.length === 0) {
+      return null;
+    }
 
     const set = new Set<string>();
     effectiveList.forEach((gm: any) => {

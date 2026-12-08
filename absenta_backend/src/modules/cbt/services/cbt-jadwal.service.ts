@@ -181,11 +181,15 @@ export class CbtJadwalService {
       ];
 
       const seenPair = new Set<string>();
+      const allAssignedKelasIds = new Set<string>();
       const mapelsWithClassScope = new Set<string>();
       const mapelsWithoutClassScope = new Set<string>();
 
       const collectPairs = (rows: Array<{ mapel_id?: string | null; kelas_id?: string | null }>) => {
         for (const row of rows) {
+          if (row.kelas_id) {
+            allAssignedKelasIds.add(row.kelas_id);
+          }
           if (!row.mapel_id) continue;
           if (row.kelas_id) {
             mapelsWithClassScope.add(row.mapel_id);
@@ -206,6 +210,25 @@ export class CbtJadwalService {
       collectPairs(assignedUnits);
       collectPairs(delegatedJadwals);
       collectPairs(assignedGuruMapel);
+
+      // Pastikan guru penerima share (Kontributor Bank Soal) tetap melihat sesi ujian & remedial
+      // untuk kelas binaannya, termasuk bila mapel_id Bank Soal shared berbeda atau dibuat rekan MGMP.
+      if (allAssignedKelasIds.size > 0) {
+        for (const kelasId of allAssignedKelasIds) {
+          orConditions.push({
+            BankSoal: {
+              Kontributor: { some: { guru_id: query.guru_id, tenant_id: tenantId } },
+            },
+            target_kelas_ids: { array_contains: [kelasId] },
+          });
+        }
+      } else {
+        orConditions.push({
+          BankSoal: {
+            Kontributor: { some: { guru_id: query.guru_id, tenant_id: tenantId } },
+          },
+        });
+      }
 
       // Fallback hanya jika mapel di GuruMapel belum punya pemetaan kelas sama sekali di UnitPengajaran/JadwalKBM
       for (const mapelId of mapelsWithoutClassScope) {
@@ -607,21 +630,39 @@ export class CbtJadwalService {
     const incomingSetting = { ...(data.setting_keamanan || {}) };
     if (isRemedial) {
       // Guard Pencegahan Duplikat Sesi Remedial Aktif (mencegah klik dobel / sesi kembar)
+      // Tetap mengizinkan guru MGMP berbeda pada Bank Soal shared membuat sesi remedial
+      // selama kelas/siswa sasaran atau parent_jadwal_id tidak bertabrakan.
       if (!(incomingSetting as any).force_create) {
         const parentId = (incomingSetting as any).parent_jadwal_id;
+        const incomingKelasSet = new Set<string>(targetKelas.filter(Boolean));
+        const incomingSiswaSet = new Set<string>(
+          Array.isArray((incomingSetting as any).target_siswa_ids)
+            ? (incomingSetting as any).target_siswa_ids.filter(Boolean)
+            : []
+        );
+        const incomingCreatorId = String((incomingSetting as any).created_by_guru_id || '').trim();
         const activeRemedials = await prisma.cbtJadwalUjian.findMany({
           where: {
             tenant_id: tenantId,
             bank_soal_id: data.bank_soal_id,
             status: { in: ['ACTIVE', 'DRAFT', 'PAUSED'] },
           },
-          select: { id: true, nama_sesi: true, status: true, setting_keamanan: true },
+          select: { id: true, nama_sesi: true, status: true, target_kelas_ids: true, setting_keamanan: true },
         });
         const duplicate = activeRemedials.find((r) => {
           const sec = (r.setting_keamanan as any) || {};
           const isRem = Boolean(sec.is_remedial) || r.nama_sesi.toUpperCase().startsWith('[REMEDIAL');
           if (!isRem) return false;
           if (parentId && sec.parent_jadwal_id) return sec.parent_jadwal_id === parentId;
+          if (incomingSiswaSet.size > 0 && Array.isArray(sec.target_siswa_ids) && sec.target_siswa_ids.length > 0) {
+            return sec.target_siswa_ids.some((sid: string) => incomingSiswaSet.has(sid));
+          }
+          if (incomingKelasSet.size > 0 && Array.isArray(r.target_kelas_ids) && (r.target_kelas_ids as string[]).length > 0) {
+            return (r.target_kelas_ids as string[]).some((kid) => incomingKelasSet.has(kid));
+          }
+          if (incomingCreatorId && sec.created_by_guru_id) {
+            return String(sec.created_by_guru_id).trim() === incomingCreatorId;
+          }
           return true;
         });
         if (duplicate) {

@@ -24,6 +24,7 @@ import {
   getServerNowMs,
   localDateTimeInputToISO,
 } from '@/utils/attendance/time';
+import { useAuthStore } from '@/store/authStore';
 import { CbtMultiClassRemedialModal } from './CbtMultiClassRemedialModal';
 
 interface CbtRemedialModalProps {
@@ -44,6 +45,11 @@ export const CbtRemedialModal: React.FC<CbtRemedialModalProps> = ({
   onSuccess,
 }) => {
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const currentGuruId = (user as any)?.guru_profile?.id || (user as any)?.guru_id || null;
+  const currentGuruNama =
+    (user as any)?.guru_profile?.nama_guru || (user as any)?.nama_lengkap || (user as any)?.name || null;
+  const currentGuruNip = (user as any)?.guru_profile?.nip || null;
 
   // 1. Fetch live peserta jika belum di-passing dari parent
   const { data: fetchedPeserta = [], isLoading: isLoadingPeserta } = useQuery({
@@ -221,11 +227,19 @@ export const CbtRemedialModal: React.FC<CbtRemedialModalProps> = ({
       }
 
       const activeBank = availableBanks.find((b) => b.id === activeBankId) || jadwal.BankSoal;
-      const guruMapelId = activeBank?.guru_id || jadwal.BankSoal?.guru_id || null;
+      // Catat guru yang sedang login sebagai pembuat sesi remedial agar guru penerima share
+      // tetap menjadi pemilik & pengendali penuh atas sesi remedial yang diterbitkannya.
+      const creatorGuruId = currentGuruId || activeBank?.guru_id || jadwal.BankSoal?.guru_id || null;
       const guruMapelNama =
-        (activeBank as any)?.Guru?.nama_guru || (jadwal.BankSoal as any)?.Guru?.nama_guru || 'Guru Mata Pelajaran';
+        (currentGuruId ? currentGuruNama : null) ||
+        (activeBank as any)?.Guru?.nama_guru ||
+        (jadwal.BankSoal as any)?.Guru?.nama_guru ||
+        'Guru Mata Pelajaran';
       const guruMapelNip =
-        (activeBank as any)?.Guru?.nip || (jadwal.BankSoal as any)?.Guru?.nip || '';
+        (currentGuruId ? currentGuruNip : null) ||
+        (activeBank as any)?.Guru?.nip ||
+        (jadwal.BankSoal as any)?.Guru?.nip ||
+        '';
 
       const startIso = localDateTimeInputToISO(startDateInput);
       const endIso = localDateTimeInputToISO(endDateInput);
@@ -256,8 +270,8 @@ export const CbtRemedialModal: React.FC<CbtRemedialModalProps> = ({
           pengawas_1_id: null,
           pengawas_1_nama: null,
           pengawas_1_nip: null,
-          created_by_guru_id: guruMapelId || null,
-          guru_mapel_id: guruMapelId,
+          created_by_guru_id: creatorGuruId,
+          guru_mapel_id: creatorGuruId,
           guru_mapel_nama: guruMapelNama,
           guru_mapel_nip: guruMapelNip,
           pengawas_2_id: null,
