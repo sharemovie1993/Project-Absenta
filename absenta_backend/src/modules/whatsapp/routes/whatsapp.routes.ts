@@ -167,6 +167,32 @@ export async function whatsappRoutes(fastify: any) {
     handler: whatsappController.sendKlasemenBroadcastNow.bind(whatsappController),
   });
 
+  // ── EVALUASI KEPATUHAN 360° & BOT SAPAAN GRUP WA ("TERAKHIR SENTUH >= 7 HARI") ─
+  fastify.get('/compliance-evaluation', {
+    preHandler: [requireCapability('whatsapp.manage.config', waChatLogViewExempt), determineDataScope()],
+    handler: whatsappController.getComplianceEvaluation.bind(whatsappController),
+  });
+
+  fastify.get('/compliance-broadcast', {
+    preHandler: [requireCapability('whatsapp.manage.config', waChatLogViewExempt), determineDataScope()],
+    handler: whatsappController.getComplianceBroadcastConfig.bind(whatsappController),
+  });
+
+  fastify.post('/compliance-broadcast', {
+    preHandler: [requireCapability('whatsapp.manage.config', waChatLogViewExempt), determineDataScope()],
+    handler: whatsappController.saveComplianceBroadcastConfig.bind(whatsappController),
+  });
+
+  fastify.get('/compliance-broadcast/preview', {
+    preHandler: [requireCapability('whatsapp.manage.config', waChatLogViewExempt), determineDataScope()],
+    handler: whatsappController.previewComplianceBroadcast.bind(whatsappController),
+  });
+
+  fastify.post('/compliance-broadcast/send-now', {
+    preHandler: [requireCapability('whatsapp.manage.config', waChatLogViewExempt), determineDataScope()],
+    handler: whatsappController.sendComplianceBroadcastNow.bind(whatsappController),
+  });
+
   // GET /whatsapp/document-targets - Status WA & daftar grup untuk modal kirim dokumen Universal Printing
   fastify.get('/document-targets', {
     preHandler: [requireStaffDocumentSender, determineDataScope()],

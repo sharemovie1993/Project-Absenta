@@ -58,4 +58,8 @@ import './dailyExecutiveBriefing.job';
 // ── Klasemen Pendidik WA Broadcast (Dynamic Tenant Schedule) ─────────────────
 import './klasemenWaBroadcast.job';
 
+// ── Bot Kepatuhan Platform 360° WA Group Broadcast (Dynamic Tenant Schedule) ─
+import './complianceWaBroadcast.job';
+
+
 

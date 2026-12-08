@@ -255,6 +255,116 @@ export class WhatsappController {
   }
 
   /**
+   * GET /whatsapp/compliance-evaluation
+   * Evaluasi Kepatuhan Guru 360° & Sentuhan Multi-Kanal (Web, App HP, KBM, Nilai, WA Bot).
+   */
+  async getComplianceEvaluation(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const q = (request.query || {}) as any;
+      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+      const data = await waComplianceBroadcastService.evaluateTeachersCompliance360(tenantId, {
+        ...(q.inactiveDaysThreshold ? { inactiveDaysThreshold: Number(q.inactiveDaysThreshold) } : {}),
+      });
+      return reply.send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * GET /whatsapp/compliance-broadcast
+   */
+  async getComplianceBroadcastConfig(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+      const [config, snapshot] = await Promise.all([
+        waComplianceBroadcastService.getConfig(tenantId),
+        waComplianceBroadcastService.getSnapshot(tenantId),
+      ]);
+      return reply.send({ success: true, data: { config, snapshot } });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * POST /whatsapp/compliance-broadcast
+   */
+  async saveComplianceBroadcastConfig(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+      const config = await waComplianceBroadcastService.saveConfig(tenantId, request.body || {});
+      return reply.send({
+        success: true,
+        message: 'Pengaturan jadwal Bot Kepatuhan Grup WA berhasil disimpan.',
+        data: { config },
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * GET /whatsapp/compliance-broadcast/preview
+   */
+  async previewComplianceBroadcast(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const q = (request.query || {}) as any;
+      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+      const data = await waComplianceBroadcastService.previewGroupBroadcast(tenantId, {
+        ...(q.inactiveDaysThreshold ? { inactiveDaysThreshold: Number(q.inactiveDaysThreshold) } : {}),
+        ...(q.mentionMode ? { mentionMode: q.mentionMode } : {}),
+        ...(q.maxNamesListed ? { maxNamesListed: Number(q.maxNamesListed) } : {}),
+        ...(q.personaTone ? { personaTone: q.personaTone } : {}),
+        ...(q.customOpening !== undefined ? { customOpening: String(q.customOpening) } : {}),
+      });
+      return reply.send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
+   * POST /whatsapp/compliance-broadcast/send-now
+   */
+  async sendComplianceBroadcastNow(request: any, reply: any) {
+    const tenantId = request.dataScope?.tenantId ?? request.user?.tenant_id ?? request.user?.tenantId;
+    if (!tenantId) {
+      return reply.status(400).send({ success: false, message: 'Tenant konteks tidak ditemukan.' });
+    }
+    try {
+      const body = (request.body || {}) as any;
+      const { waComplianceBroadcastService } = await import('../services/wa-compliance-broadcast.service');
+      const data = await waComplianceBroadcastService.sendGroupBroadcastNow(tenantId, {
+        slot: 'MANUAL',
+        groupJid: body.groupJid,
+        groupSubject: body.groupSubject,
+        customMessage: body.customMessage,
+        overrides: body.overrides,
+      });
+      return reply.send({ success: true, message: data.message, data });
+    } catch (error: any) {
+      return reply.status(400).send({ success: false, message: error.message });
+    }
+  }
+
+  /**
    * GET /whatsapp/document-targets
    * Mengambil status koneksi WA Sekolah/Gateway DAN sesi WA User yang Login beserta daftar grup WA.
    */

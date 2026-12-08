@@ -24,6 +24,7 @@ import {
   QrCode,
   ShieldCheck,
   X,
+  Bot,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
@@ -32,6 +33,7 @@ import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoun
 import { SectionCard, SearchableSelect, Input, Button, TabSwitcher } from '@/components/ui';
 import { getGuruList } from '@/api/academic/guru.api';
 import { getSiswaList } from '@/api/academic/siswa.api';
+import { getComplianceEvaluation360 } from '@/api/whatsapp.api';
 import type { Guru, Siswa } from '@/types/academic';
 import type { NudgeModalTarget } from '@/components/management/compliance/ComplianceNudgeModal';
 import {
@@ -56,6 +58,9 @@ const TeacherComplianceList = lazy(() =>
 );
 const StudentComplianceList = lazy(() =>
   import('@/components/management/compliance/StudentComplianceList').then((m) => ({ default: m.StudentComplianceList }))
+);
+const ComplianceGroupBotModal = lazy(() =>
+  import('@/components/management/compliance/ComplianceGroupBotModal').then((m) => ({ default: m.ComplianceGroupBotModal }))
 );
 const RapatSosialisasiPanel = lazy(() =>
   import('@/components/management/compliance/RapatSosialisasiPanel').then((m) => ({ default: m.RapatSosialisasiPanel }))
@@ -142,6 +147,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
   const [studentSortOrder, setStudentSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const [nudgeModalTarget, setNudgeModalTarget] = useState<NudgeModalTarget | null>(null);
+  const [isGroupBotOpen, setIsGroupBotOpen] = useState(false);
 
   const isGuruScopeActive = activeTab === 'GURU' || activeTab === 'TREND';
   const isSiswaScopeActive = activeTab === 'SISWA' || activeTab === 'TREND';
@@ -168,7 +174,40 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
     refetchOnWindowFocus: false,
   });
 
+  const { data: evaluation360 } = useQuery({
+    queryKey: ['compliance-evaluation-360'],
+    queryFn: async () => (await getComplianceEvaluation360()).data,
+    enabled: isGuruScopeActive,
+    staleTime: 2 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+
   const processedTeachers: TeacherComplianceItem[] = useMemo(() => {
+    // Sumber utama: evaluasi 360° server (sentuhan multi-kanal). Fallback: data daftar guru lama.
+    if (evaluation360?.teachers && evaluation360.teachers.length > 0) {
+      return evaluation360.teachers?.map((t) => ({
+        id: t.guru_id,
+        nama: t.nama,
+        nip: t.nip,
+        noWa: t.no_wa,
+        mapel: t.mapel,
+        jabatan: t.jabatan,
+        rfidEnrolled: t.rfid_enrolled,
+        hasUserAccount: t.has_user_account,
+        lastLogin: t.last_login_at,
+        lastTouchedAt: t.last_touched_at,
+        lastTouchChannelLabel: t.last_touch_channel_label,
+        daysSinceLastTouch: t.days_since_last_touch,
+        touchSegment: t.touch_segment,
+        isAppInstalled: t.is_app_installed,
+        appVersion: t.app_version,
+        isWaBotConnected: t.is_wa_bot_connected,
+        kbmSessions7d: t.kbm_sessions_7d,
+        complianceScore: t.compliance_score,
+        issues: t.issues,
+      }));
+    }
     const list = Array.isArray(rawGurusData) ? rawGurusData : [];
     return (list ?? [])?.map((g: Guru) => {
       const teacherRecord = g as Record<string, unknown>;
@@ -202,10 +241,14 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
         issues,
       };
     }) ?? [];
-  }, [rawGurusData]);
+  }, [rawGurusData, evaluation360]);
 
   const processedStudents: StudentComplianceItem[] = useMemo(() => {
     const list = Array.isArray(rawSiswaData) ? rawSiswaData : [];
+    const rfidShare = list.length
+      ? list.filter((s: Siswa) => Boolean(s.no_rfid)).length / list.length
+      : 0;
+    const isRfidEnforced = rfidShare >= 0.05;
     return (list ?? [])?.map((s: Siswa) => {
       const studentRecord = s as Record<string, unknown>;
       const displayName = String(s.nama_siswa || s.nama || studentRecord.nama_lengkap || 'Siswa');
@@ -219,6 +262,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
         noWa: noWaOrtu,
         hasUserAccount,
         lastLogin,
+        isRfidEnforced,
         rfidMissingMsg: 'Kartu RFID Siswa belum dipasangkan',
         waMissingMsg: 'Nomor WhatsApp orang tua belum terdaftar',
         accountMissingMsg: 'Akses portal siswa mandiri belum aktif',
@@ -331,6 +375,11 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
       studentRfidPct,
       studentWaPct,
       studentLoginPct,
+      teacherActiveTouch7dPct: evaluation360?.summary?.active_within_threshold_pct,
+      teacherStale7dCount: evaluation360?.summary?.stale_count,
+      teacherNeverTouchedCount: evaluation360?.summary?.never_touched_count,
+      teacherAppInstalledPct: evaluation360?.summary?.app_installed_pct,
+      teacherWaBotConnectedPct: evaluation360?.summary?.wa_bot_connected_pct,
       guruActiveCount,
       guruPassiveCount,
       guruDormantCount,
@@ -338,7 +387,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
       siswaPassiveCount,
       siswaDormantCount,
     };
-  }, [processedTeachers, processedStudents]);
+  }, [processedTeachers, processedStudents, evaluation360]);
 
   const statCards = useMemo(() => {
     return [
@@ -396,6 +445,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
   const handleRefresh = useCallback(() => {
     toast('Memperbarui data kepatuhan...');
     queryClient.invalidateQueries({ queryKey: ['compliance-guru-list'] });
+    queryClient.invalidateQueries({ queryKey: ['compliance-evaluation-360'] });
     queryClient.invalidateQueries({ queryKey: ['compliance-siswa-list'] });
   }, [queryClient]);
 
@@ -565,6 +615,18 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
             </Button>
           )}
 
+          {!readOnly && (
+            <Button
+              variant="toolbarOutline"
+              size="toolbar"
+              onClick={() => setIsGroupBotOpen(true)}
+              className="rounded-xl border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+            >
+              <Bot className="w-3.5 h-3.5 mr-1.5" />
+              Sapaan Bot ke Grup WA
+            </Button>
+          )}
+
           <Button
             variant="toolbarOutline"
             size="toolbar"
@@ -720,6 +782,12 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
           )}
         </SectionCard>
       </div>
+
+      {isGroupBotOpen && !readOnly && (
+        <Suspense fallback={null}>
+          <ComplianceGroupBotModal onClose={() => setIsGroupBotOpen(false)} />
+        </Suspense>
+      )}
 
       {/* ── MODAL NUDGE WHATSAPP (LAZY LOADED) ── */}
       {nudgeModalTarget && (

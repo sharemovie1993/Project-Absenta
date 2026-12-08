@@ -62,10 +62,21 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
       key: 'noWa',
       label: 'Kontak WhatsApp',
       sortable: true,
-      render: (value: unknown) => (
-        <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300">
-          {String(value) && String(value).length >= 8 ? String(value) : <span className="text-rose-500 font-sans italic text-xs">Belum Ada</span>}
-        </span>
+      render: (value: unknown, row: TeacherComplianceItem) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs font-mono font-medium text-slate-700 dark:text-slate-300">
+            {String(value || '') && String(value || '').length >= 8 ? (
+              String(value)
+            ) : (
+              <span className="text-rose-500 font-sans italic text-xs">Belum Ada</span>
+            )}
+          </span>
+          {row.isWaBotConnected && (
+            <span className="inline-flex w-fit items-center px-1.5 py-0.2 rounded bg-emerald-50 dark:bg-emerald-950/50 text-[9.5px] font-bold text-emerald-700 dark:text-emerald-300">
+              Terhubung Bot
+            </span>
+          )}
+        </div>
       )
     },
     {
@@ -85,32 +96,62 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
     },
     {
       key: 'hasUserAccount',
-      label: 'Akun Portal',
+      label: 'Akun & App HP',
       sortable: true,
-      render: (value: unknown) => (
-        <span className={cn(
-          "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
-          value 
-            ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800/60"
-            : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800/60"
-        )}>
-          {value ? 'Aktif' : 'Belum'}
-        </span>
+      render: (value: unknown, row: TeacherComplianceItem) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className={cn(
+            "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+            value 
+              ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800/60"
+              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800/60"
+          )}>
+            {value ? 'Aktif' : 'Belum'}
+          </span>
+          {row.isAppInstalled && (
+            <span
+              className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/60"
+              title={row.appVersion ? `Aplikasi Mobile v${row.appVersion}` : 'Aplikasi Mobile Terpasang'}
+            >
+              📱 App
+            </span>
+          )}
+        </div>
       )
     },
     {
       key: 'lastLogin',
-      label: 'Login Terakhir',
+      label: 'Sentuhan Terakhir (360°)',
       sortable: true,
-      render: (value: unknown) => {
-        const { text, isRecent } = formatLastLogin(value as string);
+      render: (value: unknown, row: TeacherComplianceItem) => {
+        const effectiveTouch = row.lastTouchedAt || (value as string | null);
+        const { text, isRecent, daysAgo } = formatLastLogin(effectiveTouch);
         if (text === 'Belum Pernah') {
-          return <span className="text-slate-400 font-sans italic text-xs">Belum Pernah</span>;
+          return <span className="text-rose-400 dark:text-rose-500 font-sans italic text-xs font-medium">Belum Pernah</span>;
         }
+        const isStale = (daysAgo ?? 0) >= 7;
+        const dotCls =
+          (daysAgo ?? 0) <= 3
+            ? 'bg-emerald-500 animate-pulse'
+            : !isStale && isRecent
+            ? 'bg-amber-500'
+            : 'bg-rose-500';
         return (
-          <div className="flex items-center gap-1.5">
-            <span className={`w-1.5 h-1.5 rounded-full ${isRecent ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-            <span className="text-xs text-slate-700 dark:text-slate-300 font-medium">{text}</span>
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1.5">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+              <span className={cn(
+                'text-xs font-semibold',
+                isStale ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200'
+              )}>
+                {text}
+              </span>
+            </div>
+            {row.lastTouchChannelLabel && (
+              <span className="text-[10px] font-medium text-slate-400 pl-3">
+                via {row.lastTouchChannelLabel}
+              </span>
+            )}
           </div>
         );
       }
@@ -155,7 +196,7 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
 
   const renderMobileTeacherComplianceCard = useCallback((guru: TeacherComplianceItem) => {
     const badge = getComplianceBadge(guru.complianceScore);
-    const loginInfo = formatLastLogin(guru.lastLogin);
+    const loginInfo = formatLastLogin(guru.lastTouchedAt || guru.lastLogin);
     return (
       <div
         key={guru.id}
@@ -188,8 +229,11 @@ export const TeacherComplianceList: React.FC<TeacherComplianceListProps> = ({
             </span>
           </div>
           <div>
-            <span className="text-[10px] text-slate-400 block font-medium">Login Terakhir</span>
-            <span className="font-semibold text-slate-700 dark:text-slate-200">{loginInfo.text}</span>
+            <span className="text-[10px] text-slate-400 block font-medium">Sentuhan Terakhir</span>
+            <span className="font-semibold text-slate-700 dark:text-slate-200">
+              {loginInfo.text}
+              {guru.lastTouchChannelLabel ? ` (${guru.lastTouchChannelLabel})` : ''}
+            </span>
           </div>
           {guru.issues && guru.issues.length > 0 && (
             <div className="col-span-1 sm:col-span-2">

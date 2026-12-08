@@ -482,6 +482,183 @@ export const sendKlasemenBroadcastNow = async (force = true) => {
   };
 };
 
+// ── Evaluasi Kepatuhan 360° & Bot Sapaan Grup WA ("Terakhir Sentuh >= 7 Hari") ──
+
+export type PlatformTouchChannel =
+  | 'LOGIN_WEB'
+  | 'APP_MOBILE'
+  | 'JURNAL_KBM'
+  | 'INPUT_NILAI'
+  | 'AKTIVITAS_WEB'
+  | 'CHAT_WA_BOT'
+  | 'TAP_RFID';
+
+export type TouchActivitySegment = 'ACTIVE' | 'WARM' | 'STALE' | 'NEVER';
+
+export type ComplianceBotMentionMode =
+  | 'stale_list_never_summary'
+  | 'both_lists'
+  | 'summary_only';
+
+export type ComplianceBotPersonaTone = 'friendly_bot' | 'formal_bot';
+export type ComplianceBroadcastFrequency = 'WEEKLY' | 'DAILY';
+
+export interface TeacherCompliance360Dto {
+  guru_id: string;
+  user_id: string | null;
+  nama: string;
+  nip: string;
+  mapel: string;
+  jabatan: string;
+  no_wa: string;
+  has_valid_wa: boolean;
+  is_wa_bot_connected: boolean;
+  rfid_enrolled: boolean;
+  has_user_account: boolean;
+  has_completed_onboarding: boolean;
+  is_app_installed: boolean;
+  app_version: string | null;
+  last_login_at: string | null;
+  last_touched_at: string | null;
+  last_touch_channel: PlatformTouchChannel | null;
+  last_touch_channel_label: string | null;
+  days_since_last_touch: number | null;
+  hours_since_last_touch: number | null;
+  touch_segment: TouchActivitySegment;
+  active_channels_count: number;
+  active_channel_labels: string[];
+  kbm_sessions_7d: number;
+  compliance_score: number;
+  issues: string[];
+}
+
+export interface Compliance360SummaryDto {
+  total_guru: number;
+  rfid_enrolled_count: number;
+  rfid_enrolled_pct: number;
+  is_rfid_enforced: boolean;
+  wa_valid_count: number;
+  wa_valid_pct: number;
+  wa_bot_connected_count: number;
+  wa_bot_connected_pct: number;
+  app_installed_count: number;
+  app_installed_pct: number;
+  active_within_threshold_count: number;
+  active_within_threshold_pct: number;
+  active_3d_count: number;
+  warm_count: number;
+  stale_count: number;
+  never_touched_count: number;
+  compliant_80_count: number;
+  partial_50_79_count: number;
+  low_below_50_count: number;
+  inactive_days_threshold: number;
+}
+
+export interface ComplianceGroupBroadcastConfig {
+  isEnabled: boolean;
+  groupJid: string;
+  groupSubject: string;
+  inactiveDaysThreshold: number;
+  mentionMode: ComplianceBotMentionMode;
+  maxNamesListed: number;
+  personaTone: ComplianceBotPersonaTone;
+  frequency: ComplianceBroadcastFrequency;
+  daysOfWeek: string[];
+  scheduleTimes: string[];
+  customOpening: string;
+}
+
+export interface ComplianceGroupBroadcastSnapshot {
+  sentAt: string;
+  sentDateLocal: string;
+  sentSlot: string;
+  groupJid: string;
+  groupSubject: string;
+  staleCount: number;
+  neverTouchedCount: number;
+  totalGuru: number;
+}
+
+export const getComplianceEvaluation360 = async (inactiveDaysThreshold?: number) => {
+  const response = await axiosInstance.get('/whatsapp/compliance-evaluation', {
+    params: inactiveDaysThreshold ? { inactiveDaysThreshold } : undefined,
+  });
+  return response.data as {
+    success: boolean;
+    data: {
+      teachers: TeacherCompliance360Dto[];
+      summary: Compliance360SummaryDto;
+      evaluated_at: string;
+    };
+  };
+};
+
+export const getComplianceBroadcastConfig = async () => {
+  const response = await axiosInstance.get('/whatsapp/compliance-broadcast');
+  return response.data as {
+    success: boolean;
+    data: {
+      config: ComplianceGroupBroadcastConfig;
+      snapshot: ComplianceGroupBroadcastSnapshot | null;
+    };
+  };
+};
+
+export const saveComplianceBroadcastConfig = async (
+  payload: Partial<ComplianceGroupBroadcastConfig>
+) => {
+  const response = await axiosInstance.post('/whatsapp/compliance-broadcast', payload);
+  return response.data as {
+    success: boolean;
+    message: string;
+    data: { config: ComplianceGroupBroadcastConfig };
+  };
+};
+
+export const previewComplianceBroadcast = async (params?: {
+  inactiveDaysThreshold?: number;
+  mentionMode?: ComplianceBotMentionMode;
+  maxNamesListed?: number;
+  personaTone?: ComplianceBotPersonaTone;
+  customOpening?: string;
+}) => {
+  const response = await axiosInstance.get('/whatsapp/compliance-broadcast/preview', { params });
+  return response.data as {
+    success: boolean;
+    data: {
+      config: ComplianceGroupBroadcastConfig;
+      summary: Compliance360SummaryDto;
+      previewText: string;
+      staleTeachersCount: number;
+      neverTouchedCount: number;
+    };
+  };
+};
+
+export const sendComplianceBroadcastNow = async (payload: {
+  groupJid: string;
+  groupSubject?: string;
+  customMessage?: string;
+  overrides?: Partial<ComplianceGroupBroadcastConfig>;
+}) => {
+  const response = await axiosInstance.post('/whatsapp/compliance-broadcast/send-now', payload);
+  return response.data as {
+    success: boolean;
+    message: string;
+    data: {
+      sent: boolean;
+      message: string;
+      groupJid: string;
+      groupSubject: string;
+      staleCount: number;
+      neverTouchedCount: number;
+      previewText: string;
+    };
+  };
+};
+
+
 
 
 
