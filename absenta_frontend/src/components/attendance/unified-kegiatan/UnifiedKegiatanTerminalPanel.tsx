@@ -24,7 +24,8 @@ import {
 import { Html5Qrcode } from 'html5-qrcode';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
+import { cn } from '@/lib/utils';
 import { SmartStudentPicker, type Student } from '@/components/common/SmartStudentPicker';
 import toast from 'react-hot-toast';
 import {
@@ -770,21 +771,20 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
                 )}
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  {/* Foto Profil Avatar dengan Ring Status */}
-                  <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 relative shadow-xs">
-                    {lastScanned.foto ? (
-                      <img
-                        src={resolveProfilePhotoUrl(lastScanned.foto)}
-                        alt={lastScanned.nama}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center font-black text-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
-                        {lastScanned.nama.charAt(0)}
-                      </div>
-                    )}
+                  {/* Foto Profil Standar PersonPhoto dengan Indikator 1-Tap 2-Record */}
+                  <div className="relative shrink-0">
+                    <PersonPhoto
+                      name={lastScanned.nama}
+                      foto={lastScanned.foto}
+                      variant="portrait"
+                      size="sm"
+                      badgeLabel={lastScanned.entityType === 'GURU' ? 'Guru' : 'Taruna'}
+                    />
                     {lastScanned.syncedKbm && (
-                      <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900 flex items-center justify-center text-[9px] text-white">
+                      <span
+                        title="1-Tap 2-Record (Kegiatan + KBM)"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-amber-500 rounded-full border-2 border-white dark:border-slate-900 flex items-center justify-center text-[10px] text-white shadow-xs"
+                      >
                         ⚡
                       </span>
                     )}
@@ -923,26 +923,12 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={cn(
-                            "w-8 h-8 rounded-xl overflow-hidden shrink-0 flex items-center justify-center font-black text-xs border",
-                            isLate
-                              ? "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-900/60 dark:text-rose-200 dark:border-rose-700"
-                              : isKbm || isGuru
-                              ? "bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/60 dark:text-indigo-200 dark:border-indigo-700"
-                              : "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:border-emerald-700"
-                          )}
-                        >
-                          {item.foto ? (
-                            <img
-                              src={resolveProfilePhotoUrl(item.foto)}
-                              alt={item.nama}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            item.nama.charAt(0)
-                          )}
-                        </div>
+                        <PersonPhoto
+                          name={item.nama}
+                          foto={item.foto}
+                          variant="circle"
+                          size="sm"
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-bold text-slate-800 dark:text-slate-100 truncate text-xs">
