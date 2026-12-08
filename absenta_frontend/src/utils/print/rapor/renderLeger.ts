@@ -343,8 +343,8 @@ export const generateLegerPdf = async (options: {
   const rightSignX = tableMarginLeft + actualTotalWidth - 68;
   const kepalaSekolahNama = sekolah?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
   const kepalaSekolahNip = sekolah?.nip_kepala_sekolah || tenantInfo?.nip_kepala_sekolah || '197111022008011001';
-  const walasNama = legerData?.walas?.nama || 'YULI ANISA FATRIA, S.Pd.';
-  const walasNip = legerData?.walas?.nip || '197712182022212008';
+  const walasNama = legerData?.walas?.nama || '......................................................';
+  const walasNip = legerData?.walas?.nip || '-';
 
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(8);

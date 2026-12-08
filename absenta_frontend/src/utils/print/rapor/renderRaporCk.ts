@@ -709,7 +709,7 @@ export const renderStudentRaporPages = (
   const kepalaSekolahNama = effectiveSettings?.kepsek_nama || sekolah?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
   const kepalaSekolahNip = effectiveSettings?.kepsek_nip || sekolah?.nip_kepala || tenantInfo?.nip_kepala || '197111022008011001';
   const walasRaw = {
-    nama: data?.wali_kelas_nama || data?.wali_kelas?.nama || data?.walas?.nama || 'Wali Kelas',
+    nama: data?.wali_kelas_nama || data?.wali_kelas?.nama || data?.walas?.nama || '......................................................',
     nip: data?.wali_kelas_nip || data?.wali_kelas?.nip || data?.walas?.nip,
   };
   const normalizedWalas = normalizeTeacherIdentity(walasRaw);

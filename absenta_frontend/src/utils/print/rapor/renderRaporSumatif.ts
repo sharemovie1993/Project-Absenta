@@ -315,7 +315,7 @@ export const renderOfficialSumatifPage = (
   }
 
   // 7. Signatures Block (Wali Kelas kanan atas, Ortu kiri atas, Kepsek tengah bawah)
-  const walasNama = raporData.wali_kelas?.nama || raporData.wali_kelas_nama || sekolah?.wali_kelas || 'Oky Setiawan, S.Pd.';
+  const walasNama = raporData.wali_kelas?.nama || raporData.wali_kelas_nama || '......................................................';
   const walasNip = raporData.wali_kelas?.nip || raporData.wali_kelas_nip || '-';
   const kepsekNama = sekolah?.kepala_sekolah || tenantInfo?.kepala_sekolah || 'AJANG SARIP HIDAYAT, S.Pd.,M.Pd.';
   const kepsekNip = sekolah?.nip_kepala_sekolah || tenantInfo?.nip_kepala_sekolah || '-';

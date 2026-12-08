@@ -228,6 +228,7 @@ export class RaporController {
               user_id: userId,
               kelas_id: parsed.kelas_id,
               is_active: true,
+              ...(parsed.tahun_pelajaran_id ? { tahun_pelajaran_id: parsed.tahun_pelajaran_id } : {}),
               Position: {
                 OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }],
               },

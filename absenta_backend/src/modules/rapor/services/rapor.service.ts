@@ -584,9 +584,9 @@ export class RaporService {
       else if (st === 'ALPA' || st === 'A') referensiAbsensiHarian.alpa += count;
     });
 
-    // 7. Resolusi Nama & NIP Wali Kelas Aktif untuk rombel ini
-    let walasNama = 'Wali Kelas';
-    let walasNip = '-';
+    // 7. Resolusi Nama & NIP Wali Kelas Murni dari OrganizationalAssignment (Terisolasi per Tahun Pelajaran & Kelas - Zero Fallback)
+    let walasNama = '';
+    let walasNip = '';
 
     if (effectiveKelas?.id) {
       const waliAssignment = await prisma.organizationalAssignment.findFirst({
@@ -595,6 +595,7 @@ export class RaporService {
           kelas_id: effectiveKelas.id,
           is_active: true,
           Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
+          ...(filter.tahun_pelajaran_id ? { tahun_pelajaran_id: filter.tahun_pelajaran_id } : {}),
         },
         include: {
           User: {
@@ -606,24 +607,11 @@ export class RaporService {
       });
 
       if (waliAssignment?.User?.Guru) {
-        walasNama = waliAssignment.User.Guru.nama_guru;
-        walasNip = waliAssignment.User.Guru.nip || '-';
+        walasNama = waliAssignment.User.Guru.nama_guru || '';
+        walasNip = waliAssignment.User.Guru.nip || '';
       } else if (waliAssignment?.User?.full_name) {
         walasNama = waliAssignment.User.full_name;
-        walasNip = '-';
-      } else {
-        // Fallback dari RaporStagingSheet jika ada histori impor
-        const stagingSheet = await prisma.raporStagingSheet.findFirst({
-          where: {
-            tenant_id: tenantId,
-            kelas_id: effectiveKelas.id,
-            wali_kelas_nama: { not: null },
-          },
-          orderBy: { updated_at: 'desc' },
-        });
-        if (stagingSheet?.wali_kelas_nama) {
-          walasNama = stagingSheet.wali_kelas_nama;
-        }
+        walasNip = '';
       }
     }
 

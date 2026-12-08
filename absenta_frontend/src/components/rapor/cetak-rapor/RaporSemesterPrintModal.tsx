@@ -426,9 +426,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
 
   const kepalaSekolahNama = settingsData?.kepsek_nama || (effectiveSekolah as any)?.kepala_sekolah || effectiveTenantInfo?.kepala_sekolah || 'WAHYU TAMIMBARKAH, S.Pd.';
   const kepalaSekolahNip = settingsData?.kepsek_nip || (effectiveSekolah as any)?.nip_kepala_sekolah || effectiveTenantInfo?.nip_kepala_sekolah || '197111022008011001';
-  const waliKelasNama = raporData?.wali_kelas_nama || (siswa as any)?.walas_nama || 'Wali Kelas';
-  const rawWalasNip = raporData?.wali_kelas_nip || (siswa as any)?.walas_nip;
-  const waliKelasNip = rawWalasNip && rawWalasNip !== '-' ? (rawWalasNip.startsWith('NIP.') ? rawWalasNip : `NIP. ${rawWalasNip}`) : 'NIP. -';
+  const waliKelasNama = raporData?.wali_kelas_nama || '......................................................';
+  const rawWalasNip = raporData?.wali_kelas_nip || '';
+  const waliKelasNip = rawWalasNip && rawWalasNip !== '-' ? rawWalasNip : '';
 
   // Subtitle Modal
   const modalSubtitle = `${namaSiswa} (NIS: ${nis}) • ${kelas} • ${effectiveSemesterNama} ${effectiveTahunPelajaranNama}`;

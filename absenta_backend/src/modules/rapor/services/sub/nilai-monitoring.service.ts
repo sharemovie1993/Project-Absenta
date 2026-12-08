@@ -363,13 +363,14 @@ export class NilaiMonitoringService {
       };
     }
 
-    // Ambil wali kelas aktif dari OrganizationalAssignment
+    // Ambil wali kelas aktif dari OrganizationalAssignment (terisolasi per tahun pelajaran & kelas)
     const waliAssignment = await prisma.organizationalAssignment.findFirst({
       where: {
         tenant_id: tenantId,
         kelas_id: kelasId,
+        tahun_pelajaran_id: tp.id,
         is_active: true,
-        Position: { code: 'WALIKELAS' },
+        Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
       },
       include: {
         User: {
