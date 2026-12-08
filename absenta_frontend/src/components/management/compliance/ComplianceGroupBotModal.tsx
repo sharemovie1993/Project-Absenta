@@ -120,7 +120,7 @@ export const ComplianceGroupBotModal: React.FC<ComplianceGroupBotModalProps> = R
         setGroupSubject(cfg.groupSubject || '');
         setInactiveDaysThreshold(cfg.inactiveDaysThreshold || 7);
         setMentionMode(cfg.mentionMode || 'stale_list_never_summary');
-        setMaxNamesListed(cfg.maxNamesListed || 15);
+        setMaxNamesListed(0);
         setPersonaTone(cfg.personaTone || 'friendly_bot');
         setCustomOpening(cfg.customOpening || '');
         setIsEnabled(Boolean(cfg.isEnabled));
@@ -694,44 +694,27 @@ export const ComplianceGroupBotModal: React.FC<ComplianceGroupBotModalProps> = R
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="compliance-max-names"
-                      className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block"
-                    >
-                      Maksimal Nama Ditampilkan per Daftar
-                    </label>
-                    <input
-                      id="compliance-max-names"
-                      type="number"
-                      min={3}
-                      max={40}
-                      value={maxNamesListed}
-                      onChange={(e) => setMaxNamesListed(Number(e.target.value) || 15)}
-                      className="w-full h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="compliance-custom-opening"
-                      className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block"
-                    >
-                      Kalimat Pembuka Kustom (Opsional)
-                    </label>
-                    <input
-                      id="compliance-custom-opening"
-                      type="text"
-                      value={customOpening}
-                      onChange={(e) => {
-                        setIsCustomEdited(false);
-                        setCustomOpening(e.target.value);
-                      }}
-                      placeholder="Kosongkan untuk gaya default Si Bot..."
-                      className="w-full h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="compliance-custom-opening"
+                    className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 block"
+                  >
+                    Kalimat Pembuka Kustom (Opsional)
+                  </label>
+                  <input
+                    id="compliance-custom-opening"
+                    type="text"
+                    value={customOpening}
+                    onChange={(e) => {
+                      setIsCustomEdited(false);
+                      setCustomOpening(e.target.value);
+                    }}
+                    placeholder="Kosongkan untuk gaya default Si Bot..."
+                    className="w-full h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <p className="text-[10.5px] text-slate-400">
+                    Seluruh guru yang masuk kriteria akan dicantumkan lengkap tanpa pembatasan jumlah nama.
+                  </p>
                 </div>
 
                 {snapshot && (

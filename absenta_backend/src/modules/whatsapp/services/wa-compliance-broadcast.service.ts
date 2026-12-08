@@ -351,7 +351,6 @@ export function buildComplianceBotGroupMessage(params: {
 }): string {
   const { evaluation, config } = params;
   const threshold = Math.max(2, config.inactiveDaysThreshold || 7);
-  const maxList = Math.max(3, Math.min(40, config.maxNamesListed || 15));
   const summary = evaluation.summary;
 
   // Urutkan guru STALE dari yang baru melewati batas (mis. 7 hari, 8 hari...) hingga terlama
@@ -399,16 +398,12 @@ export function buildComplianceBotGroupMessage(params: {
           ? `🕰️ *Udah ≥ ${threshold} Hari Belum Nyentuh Aku (${staleTeachers.length} Guru):*`
           : `🕰️ *Tidak Aktif ≥ ${threshold} Hari (${staleTeachers.length} Guru):*`
       );
-      const shownStale = staleTeachers.slice(0, maxList);
-      shownStale.forEach((t, idx) => {
+      staleTeachers.forEach((t, idx) => {
         const channelNote = t.last_touch_channel_label ? ` via ${t.last_touch_channel_label}` : '';
         lines.push(
           `${idx + 1}. *${t.nama}* — _terakhir sentuh ${t.days_since_last_touch} hari lalu${channelNote}_`
         );
       });
-      if (staleTeachers.length > shownStale.length) {
-        lines.push(`_...dan ${staleTeachers.length - shownStale.length} rekan guru lainnya._`);
-      }
     }
 
     if (neverTeachers.length > 0) {
@@ -419,13 +414,9 @@ export function buildComplianceBotGroupMessage(params: {
             ? `👀 *Belum Pernah Kenalan / Sentuh Sama Sekali (${neverTeachers.length} Guru):*`
             : `👀 *Belum Pernah Mengakses Platform (${neverTeachers.length} Guru):*`
         );
-        const shownNever = neverTeachers.slice(0, maxList);
-        shownNever.forEach((t, idx) => {
+        neverTeachers.forEach((t, idx) => {
           lines.push(`${idx + 1}. *${t.nama}*`);
         });
-        if (neverTeachers.length > shownNever.length) {
-          lines.push(`_...dan ${neverTeachers.length - shownNever.length} rekan guru lainnya._`);
-        }
       } else {
         const sampleNames = neverTeachers
           .slice(0, 3)
@@ -513,7 +504,7 @@ function defaultComplianceBroadcastConfig(): ComplianceGroupBroadcastConfig {
     groupSubject: '',
     inactiveDaysThreshold: 7,
     mentionMode: 'stale_list_never_summary',
-    maxNamesListed: 15,
+    maxNamesListed: 0,
     personaTone: 'friendly_bot',
     frequency: 'WEEKLY',
     daysOfWeek: ['SENIN', 'KAMIS'],
@@ -582,10 +573,8 @@ export class WaComplianceBroadcastService {
       ? Math.max(2, Math.min(60, Math.round(thresholdNum)))
       : base.inactiveDaysThreshold;
 
-    const maxNamesNum = Number(input.maxNamesListed);
-    const maxNamesListed = Number.isFinite(maxNamesNum)
-      ? Math.max(3, Math.min(40, Math.round(maxNamesNum)))
-      : base.maxNamesListed;
+    // 0 berarti tampilkan semua nama tanpa batas (unlimited)
+    const maxNamesListed = 0;
 
     return {
       isEnabled: input.isEnabled !== undefined ? Boolean(input.isEnabled) : base.isEnabled,

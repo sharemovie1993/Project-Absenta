@@ -181,4 +181,105 @@ describe('WaComplianceBroadcastService — Evaluasi Kepatuhan 360° & Pesan Bot 
     expect(summaryOnlyMsg).not.toContain('Siti Aminah, M.Pd.');
     expect(summaryOnlyMsg).toContain('*1 Guru* terakhir menyentuh platform ≥ 7 hari lalu');
   });
+
+  it('menampilkan SELURUH nama guru yang masuk kriteria tanpa pembatasan/pemotongan daftar', () => {
+    const staleList = Array.from({ length: 22 }, (_, i) => ({
+      guru_id: `stale-${i + 1}`,
+      user_id: `u-stale-${i + 1}`,
+      nama: `Guru Pasif ${String(i + 1).padStart(2, '0')}`,
+      nip: `100${i}`,
+      mapel: 'Mapel',
+      jabatan: 'Guru',
+      no_wa: '6281234567890',
+      has_valid_wa: true,
+      is_wa_bot_connected: false,
+      rfid_enrolled: false,
+      has_user_account: true,
+      has_completed_onboarding: true,
+      is_app_installed: false,
+      app_version: null,
+      last_login_at: null,
+      last_touched_at: '2026-04-01T00:00:00.000Z',
+      last_touch_channel: 'LOGIN_WEB' as const,
+      last_touch_channel_label: 'Login Portal',
+      days_since_last_touch: 8 + i,
+      hours_since_last_touch: (8 + i) * 24,
+      touch_segment: 'STALE' as const,
+      active_channels_count: 1,
+      active_channel_labels: ['Login Portal'],
+      kbm_sessions_7d: 0,
+      compliance_score: 50,
+      issues: [],
+    }));
+
+    const neverList = Array.from({ length: 48 }, (_, i) => ({
+      guru_id: `never-${i + 1}`,
+      user_id: `u-never-${i + 1}`,
+      nama: `Guru Belum Sentuh ${String(i + 1).padStart(2, '0')}`,
+      nip: `200${i}`,
+      mapel: 'Mapel',
+      jabatan: 'Guru',
+      no_wa: '6281234567890',
+      has_valid_wa: true,
+      is_wa_bot_connected: false,
+      rfid_enrolled: false,
+      has_user_account: true,
+      has_completed_onboarding: false,
+      is_app_installed: false,
+      app_version: null,
+      last_login_at: null,
+      last_touched_at: null,
+      last_touch_channel: null,
+      last_touch_channel_label: null,
+      days_since_last_touch: null,
+      hours_since_last_touch: null,
+      touch_segment: 'NEVER' as const,
+      active_channels_count: 0,
+      active_channel_labels: [],
+      kbm_sessions_7d: 0,
+      compliance_score: 20,
+      issues: [],
+    }));
+
+    const msg = buildComplianceBotGroupMessage({
+      schoolName: 'SMKN 1 Contoh',
+      evaluation: {
+        evaluated_at: '2026-04-12T08:00:00.000Z',
+        teachers: [...staleList, ...neverList],
+        summary: {
+          total_guru: 70,
+          rfid_enrolled_count: 0,
+          rfid_enrolled_pct: 0,
+          is_rfid_enforced: false,
+          wa_valid_count: 70,
+          wa_valid_pct: 100,
+          wa_bot_connected_count: 0,
+          wa_bot_connected_pct: 0,
+          app_installed_count: 0,
+          app_installed_pct: 0,
+          active_within_threshold_count: 0,
+          active_within_threshold_pct: 0,
+          active_3d_count: 0,
+          warm_count: 0,
+          stale_count: 22,
+          never_touched_count: 48,
+          compliant_80_count: 0,
+          partial_50_79_count: 22,
+          low_below_50_count: 48,
+          inactive_days_threshold: 7,
+        },
+      },
+      config: {
+        inactiveDaysThreshold: 7,
+        mentionMode: 'both_lists',
+        maxNamesListed: 15,
+        personaTone: 'friendly_bot',
+        customOpening: '',
+      },
+    });
+
+    expect(msg).toContain('22. *Guru Pasif 22*');
+    expect(msg).toContain('48. *Guru Belum Sentuh 48*');
+    expect(msg).not.toContain('rekan guru lainnya');
+  });
 });
