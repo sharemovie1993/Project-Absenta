@@ -285,6 +285,28 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
         );
       });
     }
+    if (lockedCategory === 'SARPRAS') {
+      return invoicesData.filter((inv: any) => {
+        const code = String(inv.service_code || inv.serviceCode || '').toUpperCase();
+        const name = String(inv.plan_name || inv.planTitle || inv.product_name || inv.Plan?.name || '').toUpperCase();
+        const id = String(inv.plan_id || inv.planId || '').toUpperCase();
+        if (code.includes('PAKET_LENGKAP') || id.includes('PAKET_LENGKAP') || name.includes('PAKET LENGKAP')) {
+          return false;
+        }
+        return (
+          code.includes('SARPRAS') ||
+          code.includes('INVENTORY') ||
+          code.includes('ASSET') ||
+          name.includes('SARPRAS') ||
+          name.includes('SARANA PRASARANA') ||
+          name.includes('INVENTORY') ||
+          name.includes('INVENTARIS') ||
+          name.includes('ASET') ||
+          id.includes('SARPRAS') ||
+          id.includes('INVENTORY')
+        );
+      });
+    }
     return invoicesData;
   }, [invoicesData, lockedCategory]);
 
@@ -388,7 +410,17 @@ export const ServiceCenterView: React.FC<UniversalServiceCenterViewProps> = Reac
       ) {
         mainTitle = 'Aplikasi Hubin & PKL';
         moduleKey = 'HUBIN';
-      } else if (sCode === 'SARPRAS' || upperRaw.includes('SARANA PRASARANA') || upperRaw.includes('INVENTORY')) {
+      } else if (
+        sCode === 'SARPRAS' ||
+        sCode === 'INVENTORY' ||
+        sCode === 'ASSET' ||
+        upperRaw.includes('SARPRAS') ||
+        upperRaw.includes('SARANA PRASARANA') ||
+        upperRaw.includes('INVENTORY') ||
+        upperRaw.includes('INVENTARIS') ||
+        pIdUpper.includes('SARPRAS') ||
+        pIdUpper.includes('INVENTORY')
+      ) {
         mainTitle = 'Aplikasi Sarpras';
         moduleKey = 'SARPRAS';
       } else if (sCode === 'KOPERASI' || sCode === 'COOPERATIVE' || upperRaw.includes('KOPERASI')) {

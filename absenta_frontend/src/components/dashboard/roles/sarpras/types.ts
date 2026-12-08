@@ -9,7 +9,8 @@ export type SarprasTabId =
   | 'rekap'
   | 'ekologi'
   | 'denah'
-  | 'struktur_organisasi';
+  | 'struktur_organisasi'
+  | 'langganan';
 
 export interface SarprasNavTabItem {
   id: SarprasTabId;

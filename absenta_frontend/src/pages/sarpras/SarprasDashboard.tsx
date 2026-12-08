@@ -1,6 +1,6 @@
 import { formatDate } from '@/utils/date.utils';
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/Card';
 import { motion } from 'framer-motion';
@@ -65,6 +65,7 @@ interface SubscriptionFeature {
 }
 
 const SarprasDashboard: React.FC = React.memo(() => {
+  const [searchParams] = useSearchParams();
   const { user, subscription } = useAuthStore();
   const { isSarpras, isAdmin, can } = useCapabilities();
   const { isTvMode } = useTvStore();
@@ -195,6 +196,7 @@ const SarprasDashboard: React.FC = React.memo(() => {
   return (
     <PremiumFeatureGate
       moduleName="SARPRAS"
+      isLocked={searchParams.get('subtab') === 'langganan' ? false : undefined}
       featureName="Dashboard Manajemen Aset"
       description="Pantau seluruh aset sekolah, status peminjaman, dan jadwal pemeliharaan barang dalam satu dashboard terintegrasi."
     >

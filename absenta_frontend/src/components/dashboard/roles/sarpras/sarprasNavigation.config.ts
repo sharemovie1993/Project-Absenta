@@ -8,6 +8,7 @@ import {
   Map,
   Network,
   Leaf,
+  CreditCard,
   type LucideIcon,
 } from 'lucide-react';
 import type { SarprasTabId, SarprasNavTabItem } from './types';
@@ -62,6 +63,7 @@ export const SARPRAS_SUBTABS_BASE: SarprasTabDefinition[] = [
   { id: 'ekologi', label: 'Zona Ekologi', shortLabel: 'Ekologi', category: 'katalog_ruang', icon: Leaf, targetPath: '/dashboard?tab=sarpras&subtab=ekologi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'katalog_ruang', icon: Printer, targetPath: '/dashboard?tab=sarpras&subtab=rekap', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'katalog_ruang', icon: Network, targetPath: '/dashboard?tab=sarpras&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+  { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'katalog_ruang', icon: CreditCard, targetPath: '/dashboard?tab=sarpras&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
 export interface SarprasTabBadges {

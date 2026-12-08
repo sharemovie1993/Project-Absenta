@@ -40,6 +40,9 @@ const EkologiMonitoringView = React.lazy(() =>
     default: m.EkologiMonitoringView,
   }))
 );
+const ServiceCenterView = React.lazy(() =>
+  import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
+);
 import { 
   UniversalMobileSubtabSidebar, 
   useMobileSubtabSidebar,
@@ -72,9 +75,9 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
     'katalog',
     'rekap',
     'ekologi',
-    'struktur_organisasi',
     'denah',
     'struktur_organisasi',
+    'langganan',
   ];
 
   // Mobile Filter Collapsible State
@@ -115,6 +118,7 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
             const next = new URLSearchParams(prev);
             const parentTab = prev.get('tab') || 'sarpras';
             next.set('tab', parentTab);
+            next.delete('inner_tab');
             if (tabId === 'ringkasan') {
               next.delete('subtab');
             } else {
@@ -210,17 +214,19 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
       case 'denah': return 'Denah Gedung';
       case 'ekologi': return 'Zona Ekologi & Konservasi';
       case 'struktur_organisasi': return 'Struktur Organisasi';
+      case 'langganan': return 'Paket Langganan';
       default: return 'Beranda';
     }
   }, [activeTab]);
 
-  if (loadingStats && !stats) {
+  if (loadingStats && !stats && activeTab === 'ringkasan') {
     return <SarprasDashboardSkeleton />;
   }
 
   return (
     <PremiumFeatureGate
       moduleName="SARPRAS"
+      isLocked={activeTab === 'langganan' ? false : undefined}
       featureName="Dashboard Sarana & Prasarana"
       description="Pantau seluruh aset sekolah, status peminjaman, dan jadwal pemeliharaan barang dalam satu dashboard terintegrasi."
     >
@@ -469,6 +475,23 @@ export const SarprasDashboard: React.FC<SarprasDashboardProps> = ({ user }) => {
                   divisionTitle="Struktur Organisasi Sarpras"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB: PAKET LANGGANAN SARANA & PRASARANA */}
+            {visitedTabs.has('langganan') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'langganan'}
+                className={cn('w-full min-w-0', activeTab === 'langganan' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat paket langganan...</div>}>
+                  <ServiceCenterView
+                    hideLayout={true}
+                    lockedCategory="SARPRAS"
+                    embeddedTitle="Paket Langganan Sarana & Prasarana"
+                  />
+                </Suspense>
               </div>
             )}
           </main>

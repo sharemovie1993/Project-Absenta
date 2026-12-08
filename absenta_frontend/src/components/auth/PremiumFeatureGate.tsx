@@ -148,6 +148,14 @@ export default function PremiumFeatureGate({
       }
       return;
     }
+    if (['SARPRAS', 'INVENTORY', 'ASSET', 'SARPRAS_ASET'].includes(targetModule)) {
+      if (location.pathname.startsWith('/sarpras')) {
+        navigate('/sarpras/dashboard?subtab=langganan&inner_tab=catalog');
+      } else {
+        navigate('/dashboard?tab=sarpras&subtab=langganan&inner_tab=catalog');
+      }
+      return;
+    }
     const categoryParam = targetModule ? `&cat=${targetModule}` : '';
     navigate(`/service-center?tab=catalog${categoryParam}`);
   };
