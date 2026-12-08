@@ -25,6 +25,7 @@ import {
   ShoppingBag,
   GraduationCap,
   Leaf,
+  ClipboardList,
 } from 'lucide-react';
 import { renderApiValue } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -43,6 +44,7 @@ import { sosialisasiApi, sosialisasiQueryKeys } from '@/api/academic/sosialisasi
 import { kaihApi } from '@/api/kaih.api';
 import { ekologiApi } from '@/api/kesiswaan/ekologi.api';
 import { p5Api } from '@/api/p5.api';
+import { bkAsesmenDigitalApi, bkAsesmenDigitalQueryKeys } from '@/api/bkAsesmenDigital.api';
 import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
 import { sendStudentAppTelemetryPing } from '@/services/appTelemetryService';
 
@@ -77,6 +79,9 @@ const ClassroomHubView = lazy(() =>
 );
 const SiswaP5Tab = lazy(() =>
   import('./siswa/tabs/SiswaP5Tab').then((m) => ({ default: m.SiswaP5Tab }))
+);
+const SiswaAsesmenBkTab = lazy(() =>
+  import('./siswa/tabs/SiswaAsesmenBkTab').then((m) => ({ default: m.SiswaAsesmenBkTab }))
 );
 import { SiswaPklTab } from './siswa/tabs/SiswaPklTab';
 import { SiswaCbtTab } from './siswa/tabs/SiswaCbtTab';
@@ -121,7 +126,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'asesmen-bk', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -419,6 +424,20 @@ export const SiswaDashboard: React.FC = () => {
   });
   const hasActiveP5 = (p5StudentData?.projects?.length ?? 0) > 0;
 
+  const { data: bkDigitalSessionsRes } = useQuery({
+    queryKey: bkAsesmenDigitalQueryKeys.studentSessions(),
+    queryFn: () => bkAsesmenDigitalApi.getStudentSessions(),
+    enabled: !isExamLockdown && !isExamsLoading,
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+  const pendingBkAsesmenCount = useMemo(() => {
+    const list = bkDigitalSessionsRes?.data || [];
+    return list.filter(
+      (s) => s.status === 'ACTIVE' && s.schedule_state === 'OPEN' && s.attempt?.status !== 'SUBMITTED'
+    ).length;
+  }, [bkDigitalSessionsRes?.data]);
+
   const navTabs: SiswaNavTabItem[] = useMemo(() => {
     if (isExamLockdown) {
       return [
@@ -474,11 +493,19 @@ export const SiswaDashboard: React.FC = () => {
       { id: 'kehadiran', label: 'Presensi', shortLabel: 'Presensi', icon: CheckCircle2, category: 'operasional' },
       { id: 'catatan', label: 'Disiplin', shortLabel: 'Disiplin', icon: FileText, badge: data.pelanggaranCount, category: 'operasional' },
       { id: 'berkas', label: 'Dokumen', shortLabel: 'Dokumen', icon: FolderOpen, category: 'akademik' },
+      {
+        id: 'asesmen-bk',
+        label: 'Asesmen BK',
+        shortLabel: 'Asesmen BK',
+        icon: ClipboardList,
+        badge: pendingBkAsesmenCount > 0 ? pendingBkAsesmenCount : undefined,
+        category: 'layanan',
+      },
       { id: 'koperasi', label: 'Koperasi Siswa', shortLabel: 'Koperasi', icon: ShoppingBag, category: 'layanan' },
       { id: 'profil', label: 'Profil', shortLabel: 'Profil', icon: User, category: 'layanan' }
     );
     return tabs;
-  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open, ekologiConfig?.is_enabled, hasActiveP5, p5StudentData?.projects?.length]);
+  }, [isExamLockdown, data.isPetugasKelas, data.isAktifPkl, data.myPenempatan, data.pendingJurnalCount, data.pelanggaranCount, kaihConfig?.effectively_open, ekologiConfig?.is_enabled, hasActiveP5, p5StudentData?.projects?.length, pendingBkAsesmenCount]);
 
   const activeTabMeta = useMemo(() => {
     return navTabs.find((t) => t.id === activeTab) || navTabs[0];
@@ -501,6 +528,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'kehadiran': return 'Riwayat Presensi';
       case 'pkl': return 'Praktik Kerja (PKL)';
       case 'cbt': return 'Ujian Online (CBT)';
+      case 'asesmen-bk': return 'Asesmen Digital BK';
       case 'catatan': return 'Poin & Kedisiplinan';
       case 'berkas': return 'Berkas Akademik';
       case 'koperasi': return 'Koperasi Siswa';
@@ -927,6 +955,18 @@ export const SiswaDashboard: React.FC = () => {
               className={cn('w-full min-w-0', activeTab === 'cbt' ? 'block' : 'hidden')}
             >
               <SiswaCbtTab />
+            </div>
+          )}
+
+          {visitedTabs.has('asesmen-bk') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'asesmen-bk'}
+              className={cn('w-full min-w-0', activeTab === 'asesmen-bk' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<div className="py-12 text-center text-xs text-slate-400">Memuat Asesmen Digital BK...</div>}>
+                <SiswaAsesmenBkTab />
+              </Suspense>
             </div>
           )}
 

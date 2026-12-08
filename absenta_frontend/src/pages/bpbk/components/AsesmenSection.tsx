@@ -11,7 +11,7 @@ import { Loader } from '../../../components/ui/Loader';
 import { Label } from '../../../components/ui/Label';
 import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
-import { Plus, Edit2, Trash2, Paperclip, Search, Printer, Users, BarChart2, ShieldAlert, FileText } from 'lucide-react';
+import { Plus, Edit2, Trash2, Paperclip, Search, Printer, Users, BarChart2, ShieldAlert, FileText, Laptop, BookOpen } from 'lucide-react';
 import { getKelasList } from '../../../api/academic/kelas.api';
 import { sekolahApi, type Sekolah } from '../../../api/academic/sekolah.api';
 import { getMyTenant, type Tenant } from '../../../api/tenants.api';
@@ -23,6 +23,8 @@ import { DebouncedSearchInput } from '../../../components/ui';
 import { ASESMEN_PRESETS } from '../data/asesmenConstants';
 import { printAsesmenBlankSheet, printAsesmenResult } from '../utils/asesmenPrinter';
 import { AsesmenFormModal } from './AsesmenFormModal';
+import { BkDigitalSessionTab } from './digital/BkDigitalSessionTab';
+import { BkInstrumentBankTab } from './digital/BkInstrumentBankTab';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { formatDate } from '../../../utils/layoutUtils';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
@@ -72,6 +74,11 @@ export const AsesmenSection: React.FC = React.memo(() => {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<AsesmenSiswa | null>(null);
+
+  // Digital CBT BK Subtab State
+  const [activeSubTab, setActiveSubTab] = useState<'sesi_digital' | 'instrumen' | 'rekap'>('sesi_digital');
+  const [sessionFormOpen, setSessionFormOpen] = useState(false);
+  const [defaultInstrumenId, setDefaultInstrumenId] = useState<string | null>(null);
 
   // ── useQuery for Print Modal Dropdowns & School Profile ──────────────────
   const { data: classListRes } = useQuery({
@@ -166,6 +173,9 @@ export const AsesmenSection: React.FC = React.memo(() => {
   const data = useMemo(() => (asesmenRes?.data?.list || []) as AsesmenSiswa[], [asesmenRes]);
   const totalPages = asesmenRes?.data?.pagination?.totalPages || 1;
   const totalItems = asesmenRes?.data?.pagination?.totalItems || asesmenRes?.data?.pagination?.total || 0;
+  const uniqueStudentsCount = useMemo(() => new Set((data || []).map(item => item.siswa_id)).size, [data]);
+  const massalCount = useMemo(() => (data || []).filter(item => !(item.nama_asesmen?.includes('DCM') || item.nama_asesmen?.includes('Sosiometri'))).length, [data]);
+  const khususCount = useMemo(() => (data || []).filter(item => item.nama_asesmen?.includes('DCM') || item.nama_asesmen?.includes('Sosiometri')).length, [data]);
 
   useEffect(() => {
     setPage(1);
@@ -379,6 +389,55 @@ export const AsesmenSection: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-4">
+      {/* Navigation Sub-Tab Bar: Sesi Digital (CBT BK) | Bank Instrumen & Builder | Rekap Hasil Asesmen */}
+      <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-800 w-full sm:w-fit overflow-x-auto no-scrollbar">
+        {([
+          { id: 'sesi_digital', label: 'Sesi Digital (CBT BK)', icon: Laptop },
+          { id: 'instrumen', label: 'Bank Instrumen & Builder', icon: BookOpen },
+          { id: 'rekap', label: 'Rekap Hasil Asesmen', icon: FileText },
+        ] as const).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                active
+                  ? 'bg-white dark:bg-slate-950 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeSubTab === 'sesi_digital' && (
+        <BkDigitalSessionTab
+          classes={classes}
+          sessionFormOpen={sessionFormOpen}
+          setSessionFormOpen={setSessionFormOpen}
+          defaultInstrumenId={defaultInstrumenId}
+          setDefaultInstrumenId={setDefaultInstrumenId}
+        />
+      )}
+
+      {activeSubTab === 'instrumen' && (
+        <BkInstrumentBankTab
+          onCreateSessionWithInstrumen={(instrumenId) => {
+            setDefaultInstrumenId(instrumenId);
+            setSessionFormOpen(true);
+            setActiveSubTab('sesi_digital');
+          }}
+        />
+      )}
+
+      {activeSubTab === 'rekap' && (
+        <div className="space-y-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white">Layanan Asesmen Psikologis & Angket BK</h3>
@@ -429,7 +488,7 @@ export const AsesmenSection: React.FC = React.memo(() => {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 block">Siswa Terasesmen</span>
             <span className="text-xl font-black text-indigo-700 dark:text-indigo-300 font-mono">
-              {useMemo(() => new Set((data || [])?.map(item => item.siswa_id)).size, [data])}
+              {uniqueStudentsCount}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 flex items-center justify-center">
@@ -440,7 +499,7 @@ export const AsesmenSection: React.FC = React.memo(() => {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 block">Asesmen Massal</span>
             <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 font-mono">
-              {useMemo(() => (data || [])?.filter(item => !(item.nama_asesmen?.includes('DCM') || item.nama_asesmen?.includes('Sosiometri'))).length, [data])}
+              {massalCount}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 flex items-center justify-center">
@@ -451,7 +510,7 @@ export const AsesmenSection: React.FC = React.memo(() => {
           <div>
             <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 block">Asesmen Khusus</span>
             <span className="text-xl font-black text-amber-700 dark:text-amber-300 font-mono">
-              {useMemo(() => (data || [])?.filter(item => item.nama_asesmen?.includes('DCM') || item.nama_asesmen?.includes('Sosiometri')).length, [data])}
+              {khususCount}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-600 flex items-center justify-center">
@@ -546,6 +605,8 @@ export const AsesmenSection: React.FC = React.memo(() => {
         />
       )}
       </Card>
+        </div>
+      )}
 
       {/* Dynamic modals rendered with lazy/Suspense wrapper */}
       <Suspense fallback={null}>

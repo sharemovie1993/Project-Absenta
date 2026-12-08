@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type SiswaTabId = 'ringkasan' | 'classroom' | 'jadwal' | 'ekskul' | 'kaih' | 'ekologi' | 'p5' | 'pkl' | 'cbt' | 'kehadiran' | 'catatan' | 'berkas' | 'profil' | 'presensi-kelas' | 'koperasi';
+export type SiswaTabId = 'ringkasan' | 'classroom' | 'jadwal' | 'ekskul' | 'kaih' | 'ekologi' | 'p5' | 'pkl' | 'cbt' | 'asesmen-bk' | 'kehadiran' | 'catatan' | 'berkas' | 'profil' | 'presensi-kelas' | 'koperasi';
 
 export interface SiswaNavTabItem {
   id: SiswaTabId;

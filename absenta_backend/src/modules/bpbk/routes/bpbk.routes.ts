@@ -1,6 +1,7 @@
 import { BpbkController } from '../controllers/bpbk.controller';
 import { BullyingReportController } from '../controllers/bullying-report.controller';
 import { BkKonsultasiController } from '../controllers/bk-konsultasi.controller';
+import { BkAsesmenDigitalController } from '../controllers/bk-asesmen-digital.controller';
 import { requireCapability } from '../../../middlewares/requireCapability';
 import { organizationalScopeMiddleware, elevatedScopeMiddleware } from '@/middlewares/organizationalScope';
 import { determineDataScope } from '@/middlewares/dataScope';
@@ -251,6 +252,135 @@ export async function bpbkRoutes(fastify: any) {
       determineDataScope(),
   ]
   }, BpbkController.getAllAsesmen);
+
+  // === Asesmen Digital BK (CBT-Style Instrumen, Sesi, Monitoring, & Runner Siswa) ===
+  fastify.get('/asesmen-digital/instrumen', {
+    preHandler: [
+      requireCapability('bk.assessment.view.list'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.listInstrumen);
+
+  fastify.get('/asesmen-digital/instrumen/:id', {
+    preHandler: [
+      requireCapability('bk.assessment.view.list'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.getInstrumenById);
+
+  fastify.post('/asesmen-digital/instrumen', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.createInstrumen);
+
+  fastify.put('/asesmen-digital/instrumen/:id', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.updateInstrumen);
+
+  fastify.post('/asesmen-digital/instrumen/:id/duplicate', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.duplicateInstrumen);
+
+  fastify.delete('/asesmen-digital/instrumen/:id', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.deleteInstrumen);
+
+  fastify.get('/asesmen-digital/sesi', {
+    preHandler: [
+      requireCapability('bk.assessment.view.list'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.listSesi);
+
+  fastify.post('/asesmen-digital/sesi', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.createSesi);
+
+  fastify.put('/asesmen-digital/sesi/:id', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.updateSesi);
+
+  fastify.delete('/asesmen-digital/sesi/:id', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.deleteSesi);
+
+  fastify.get('/asesmen-digital/sesi/:id/monitoring', {
+    preHandler: [
+      requireCapability('bk.assessment.view.list'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.getSesiMonitoring);
+
+  fastify.post('/asesmen-digital/sesi/:id/reset-attempt', {
+    preHandler: [
+      requireCapability('bk.assessment.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.resetAttempt);
+
+  const bkStudentExempt = {
+    exemptRoles: ['ADMIN', 'SUPERADMIN', 'SISWA'] as any[],
+  };
+
+  fastify.get('/asesmen-digital/student/my-sessions', {
+    preHandler: [
+      requireCapability('bk.assessment.take', bkStudentExempt),
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.getMySessions);
+
+  fastify.post('/asesmen-digital/student/sesi/:id/start', {
+    preHandler: [
+      requireCapability('bk.assessment.take', bkStudentExempt),
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.startOrResume);
+
+  fastify.post('/asesmen-digital/student/sesi/:id/save', {
+    preHandler: [
+      requireCapability('bk.assessment.take', bkStudentExempt),
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.saveAnswers);
+
+  fastify.post('/asesmen-digital/student/sesi/:id/submit', {
+    preHandler: [
+      requireCapability('bk.assessment.take', bkStudentExempt),
+      determineDataScope(),
+    ],
+  }, BkAsesmenDigitalController.submitAttempt);
 
   // === Rujukan Kasus ===
   fastify.post('/rujukan', {

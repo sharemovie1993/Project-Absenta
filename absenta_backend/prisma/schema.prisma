@@ -130,6 +130,9 @@ model Tenant {
   PemanggilanOrangTua PemanggilanOrangTua[]
   HomeVisit           HomeVisit[]
   AsesmenSiswa        AsesmenSiswa[]
+  BkAsesmenInstrumen  BkAsesmenInstrumen[]
+  BkAsesmenSesi       BkAsesmenSesi[]
+  BkAsesmenAttempt    BkAsesmenAttempt[]
   RujukanKasus        RujukanKasus[]
   KasusBK             KasusBK[]
   EwsSnapshot         EwsSnapshot[]
@@ -1226,6 +1229,7 @@ model Siswa {
   PemanggilanOrangTua PemanggilanOrangTua[]
   HomeVisit           HomeVisit[]
   AsesmenSiswa        AsesmenSiswa[]
+  BkAsesmenAttempt    BkAsesmenAttempt[]
   RujukanKasus        RujukanKasus[]
   KasusBK             KasusBK[]
   EwsSnapshot         EwsSnapshot[]
@@ -4916,13 +4920,97 @@ model AsesmenSiswa {
   created_at   DateTime  @default(now())
   updated_at   DateTime  @updatedAt
 
-  Tenant  Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  Siswa   Siswa          @relation(fields: [siswa_id], references: [id])
-  Dokumen SiswaDocument? @relation(fields: [dokumen_id], references: [id], onDelete: SetNull)
-  KasusBK KasusBK?       @relation(fields: [kasus_bk_id], references: [id], onDelete: SetNull)
+  Tenant         Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa          Siswa             @relation(fields: [siswa_id], references: [id])
+  Dokumen        SiswaDocument?    @relation(fields: [dokumen_id], references: [id], onDelete: SetNull)
+  KasusBK        KasusBK?          @relation(fields: [kasus_bk_id], references: [id], onDelete: SetNull)
+  DigitalAttempt BkAsesmenAttempt?
 
   @@index([tenant_id])
   @@index([siswa_id])
+}
+
+// Instrumen Digital Asesmen BK (Preset 4 Instrumen Standar + Custom Builder)
+model BkAsesmenInstrumen {
+  id              String          @id @default(uuid())
+  tenant_id       String
+  kode            String?
+  nama            String
+  singkatan       String?
+  deskripsi       String?         @db.Text
+  tipe_scoring    String          @default("DOMINANT_CATEGORY") // DOMINANT_CATEGORY | CHECKLIST_BURDEN | LIKERT_SUM
+  is_preset       Boolean         @default(false)
+  is_active       Boolean         @default(true)
+  kategori_config Json            // Array<{ kode, label, deskripsi?, rekomendasi? }>
+  questions_json  Json            // Array<{ id, nomor, teks, tipe, dimensi?, options? }>
+  created_by      String?
+  created_at      DateTime        @default(now()) @db.Timestamptz
+  updated_at      DateTime        @updatedAt @db.Timestamptz
+
+  Tenant Tenant          @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Sesi   BkAsesmenSesi[]
+
+  @@index([tenant_id])
+  @@index([tenant_id, kode])
+}
+
+// Sesi Pelaksanaan Asesmen Digital BK (Dijadwalkan Guru BK ala CBT)
+model BkAsesmenSesi {
+  id                     String             @id @default(uuid())
+  tenant_id              String
+  instrumen_id           String
+  judul                  String
+  instruksi              String?            @db.Text
+  target_type            String             @default("ALL") // ALL | KELAS | SISWA
+  target_kelas_ids       Json?
+  target_siswa_ids       Json?
+  status                 String             @default("DRAFT") // DRAFT | ACTIVE | CLOSED
+  waktu_mulai            DateTime?          @db.Timestamptz
+  waktu_selesai          DateTime?          @db.Timestamptz
+  durasi_menit           Int?
+  acak_soal              Boolean            @default(false)
+  wajib_token            Boolean            @default(false)
+  token_sesi             String?
+  show_result_to_student Boolean            @default(true)
+  visibility_hasil       String             @default("LIMITED") // SENSITIVE | LIMITED | PUBLIC
+  created_by             String?
+  created_at             DateTime           @default(now()) @db.Timestamptz
+  updated_at             DateTime           @updatedAt @db.Timestamptz
+
+  Tenant    Tenant             @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Instrumen BkAsesmenInstrumen @relation(fields: [instrumen_id], references: [id], onDelete: Cascade)
+  Attempts  BkAsesmenAttempt[]
+
+  @@index([tenant_id, status])
+  @@index([instrumen_id])
+}
+
+// Rekaman Pengerjaan Siswa pada Sesi Asesmen Digital BK (Auto-save & Auto-score)
+model BkAsesmenAttempt {
+  id               String        @id @default(uuid())
+  tenant_id        String
+  sesi_id          String
+  siswa_id         String
+  status           String        @default("IN_PROGRESS") // IN_PROGRESS | SUBMITTED
+  started_at       DateTime      @default(now()) @db.Timestamptz
+  submitted_at     DateTime?     @db.Timestamptz
+  last_saved_at    DateTime      @default(now()) @db.Timestamptz
+  question_order   Json?
+  answers_json     Json          @default("{}")
+  skor_detail_json Json?
+  hasil_ringkas    String?
+  asesmen_siswa_id String?       @unique
+  created_at       DateTime      @default(now()) @db.Timestamptz
+  updated_at       DateTime      @updatedAt @db.Timestamptz
+
+  Tenant       Tenant        @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Sesi         BkAsesmenSesi @relation(fields: [sesi_id], references: [id], onDelete: Cascade)
+  Siswa        Siswa         @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  AsesmenSiswa AsesmenSiswa? @relation(fields: [asesmen_siswa_id], references: [id], onDelete: SetNull)
+
+  @@unique([sesi_id, siswa_id])
+  @@index([tenant_id, sesi_id, status])
+  @@index([tenant_id, siswa_id])
 }
 
 // Rujukan Kasus ke Pihak Eksternal
