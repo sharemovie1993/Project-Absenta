@@ -100,6 +100,28 @@ export interface StagingFilter {
   kelas?: string;
 }
 
+interface BatchSyncPrefetchedContext {
+  allTp: Array<{ id: string; tahun: string; is_active: boolean }>;
+  allSemesters: Array<{
+    id: string;
+    nama_semester: string;
+    tahun_pelajaran_id: string;
+    TahunPelajaran?: { id: string; tahun: string };
+  }>;
+  allClasses: Array<{
+    id: string;
+    nama_kelas: string;
+    tingkat: number | null;
+    Jurusan: { id: string; nama: string; kode: string | null; singkatan: string | null } | null;
+  }>;
+  mapelList: Array<{ id: string; nama_mapel: string; kode_mapel: string | null }>;
+  activeTp: { id: string; tahun: string } | null;
+  sekolahInfo: { jenjang: string | null; durasi_smk: string | null } | null;
+  globalSumberCfg: { value: string } | null;
+  tpSumberConfigsMap: Map<string, string>;
+  siswaRole: { id: string } | null;
+}
+
 export class RaporStagingService {
   /**
    * Mengambil dan memproses Google Sheet dari URL, lalu menyimpannya ke tabel staging.
@@ -795,13 +817,20 @@ export class RaporStagingService {
    * Mencocokkan string tahun ajaran seperti "2024 / 2025" atau "2023/2024"
    * secara presisi tanpa tertukar dengan tahun ajaran bersebelahan.
    */
-  static async resolveTahunPelajaran(tenantId: string, rawTpName?: string | null) {
+  static async resolveTahunPelajaran(
+    tenantId: string,
+    rawTpName?: string | null,
+    prefetchedAllTp?: Array<{ id: string; tahun: string; is_active: boolean }>
+  ) {
     if (!rawTpName) return null;
     const cleanTp = rawTpName.replace(/\s+/g, '').trim().toLowerCase(); // e.g. "2024/2025"
 
-    const allTp = await prisma.tahunPelajaran.findMany({
-      where: { tenant_id: tenantId },
-    });
+    const allTp =
+      prefetchedAllTp ||
+      (await prisma.tahunPelajaran.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, tahun: true, is_active: true },
+      }));
 
     if (!allTp.length) return null;
 
@@ -837,7 +866,17 @@ export class RaporStagingService {
    * DILARANG KERAS mencari atau mengambil fallback semester dari Tahun Pelajaran lain,
    * karena nama semester antar-tapel sama-sama hanya 'Ganjil' dan 'Genap'.
    */
-  static async resolveSemester(tenantId: string, tpId: string | null | undefined, rawSemName?: string | null) {
+  static async resolveSemester(
+    tenantId: string,
+    tpId: string | null | undefined,
+    rawSemName?: string | null,
+    prefetchedSemesters?: Array<{
+      id: string;
+      nama_semester: string;
+      tahun_pelajaran_id: string;
+      TahunPelajaran?: { id: string; tahun: string };
+    }>
+  ) {
     if (!rawSemName || !tpId) return null;
 
     const cleanSem = rawSemName.trim().toLowerCase();
@@ -850,17 +889,19 @@ export class RaporStagingService {
     const targetSemKeyword = isGenap ? 'Genap' : 'Ganjil';
 
     // Ambil seluruh semester yang terikat resmi HANYA pada Tahun Pelajaran terpilih
-    const semestersInTp = await prisma.semester.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: tpId,
-      },
-      include: {
-        TahunPelajaran: {
-          select: { id: true, tahun: true },
-        },
-      },
-    });
+    const semestersInTp = prefetchedSemesters
+      ? prefetchedSemesters.filter((s) => s.tahun_pelajaran_id === tpId)
+      : await prisma.semester.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tpId,
+          },
+          include: {
+            TahunPelajaran: {
+              select: { id: true, tahun: true },
+            },
+          },
+        });
 
     if (!semestersInTp || semestersInTp.length === 0) {
       return null;
@@ -1009,11 +1050,8 @@ export class RaporStagingService {
       }
     }
 
-    // Cek Siswa terhadap Master Siswa Tenant
-    const siswaList = await prisma.siswa.findMany({
-      where: { tenant_id: tenantId },
-      select: { id: true, nama_siswa: true, nis: true, nisn: true },
-    });
+    // Cek Siswa terhadap Master Siswa Tenant secara tertarget berbasis index (NIS, NISN, LOWER(TRIM(nama_siswa)))
+    const siswaList = await RaporStagingService.fetchTargetedSiswaForSheet(tenantId, mergedStudents.values());
 
     const studentMatcher = RaporStagingService.buildStudentMatcher(siswaList);
 
@@ -1192,6 +1230,54 @@ export class RaporStagingService {
   }
 
   /**
+   * Lookup siswa tertarget berbasis composite index:
+   * - ("tenant_id", "nis") via Siswa_tenant_id_nis_key
+   * - ("tenant_id", "nisn") via idx_siswa_tenant_nisn
+   * - ("tenant_id", LOWER(TRIM("nama_siswa"))) via idx_siswa_tenant_lower_nama
+   */
+  private static async fetchTargetedSiswaForSheet(
+    tenantId: string,
+    items: Iterable<{ nis?: string | null; nisn?: string | null; nama?: string | null }>
+  ): Promise<
+    Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null; user_id: string | null; status: string }>
+  > {
+    const nisSet = new Set<string>();
+    const nisnSet = new Set<string>();
+    const namaLowerSet = new Set<string>();
+
+    for (const item of items) {
+      const nis = RaporStagingService.sanitizeIdentifier(item.nis);
+      const nisn = RaporStagingService.sanitizeIdentifier(item.nisn);
+      const namaLower = (item.nama || '').trim().toLowerCase();
+      if (nis) nisSet.add(nis);
+      if (nisn) nisnSet.add(nisn);
+      if (namaLower) namaLowerSet.add(namaLower);
+    }
+
+    const conditions: Prisma.Sql[] = [];
+    if (nisSet.size > 0) {
+      conditions.push(Prisma.sql`"nis" = ANY(${Array.from(nisSet)}::text[])`);
+    }
+    if (nisnSet.size > 0) {
+      conditions.push(Prisma.sql`("nisn" IS NOT NULL AND "nisn" = ANY(${Array.from(nisnSet)}::text[]))`);
+    }
+    if (namaLowerSet.size > 0) {
+      conditions.push(Prisma.sql`LOWER(TRIM("nama_siswa")) = ANY(${Array.from(namaLowerSet)}::text[])`);
+    }
+
+    if (conditions.length === 0) return [];
+
+    return await prisma.$queryRaw<
+      Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null; user_id: string | null; status: string }>
+    >(Prisma.sql`
+      SELECT "id", "nama_siswa", "nis", "nisn", "user_id", "status"
+      FROM "Siswa"
+      WHERE "tenant_id" = ${tenantId}
+        AND (${Prisma.join(conditions, ' OR ')})
+    `);
+  }
+
+  /**
    * Mendeteksi baris siswa placeholder/dummy dari template Google Sheet (mis. 'KOSONGKAN', '-', '#N/A').
    */
   private static isPlaceholderStudentName(nama?: string | null): boolean {
@@ -1361,8 +1447,10 @@ export class RaporStagingService {
       sumberNilaiRapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
       customKelasId?: string;
       skipCacheInvalidation?: boolean;
+      prefetchedContext?: BatchSyncPrefetchedContext;
     }
   ) {
+    const prefetched = options?.prefetchedContext;
     const sheet = await prisma.raporStagingSheet.findFirst({
       where: { id: stagingId, tenant_id: tenantId },
     });
@@ -1372,18 +1460,19 @@ export class RaporStagingService {
     }
 
     // 1. Resolve Target Tahun Pelajaran & Semester secara presisi
-    const resolvedTp = await RaporStagingService.resolveTahunPelajaran(tenantId, sheet.tahun_pelajaran_nama);
-    let tpId = resolvedTp?.id || sheet.tahun_pelajaran_id || null;
+    const resolvedTp = await RaporStagingService.resolveTahunPelajaran(
+      tenantId,
+      sheet.tahun_pelajaran_nama,
+      prefetched?.allTp
+    );
+    const tpId = resolvedTp?.id || sheet.tahun_pelajaran_id || null;
 
-    if (resolvedTp?.id && sheet.tahun_pelajaran_id !== resolvedTp.id) {
-      await prisma.raporStagingSheet.update({
-        where: { id: sheet.id },
-        data: { tahun_pelajaran_id: resolvedTp.id },
-      });
-      tpId = resolvedTp.id;
-    }
-
-    const semester = await RaporStagingService.resolveSemester(tenantId, tpId, sheet.semester);
+    const semester = await RaporStagingService.resolveSemester(
+      tenantId,
+      tpId,
+      sheet.semester,
+      prefetched?.allSemesters
+    );
     const semId = semester?.id || null;
 
     if (!tpId || !semId || semester?.tahun_pelajaran_id !== tpId) {
@@ -1392,19 +1481,32 @@ export class RaporStagingService {
       );
     }
 
-    // Resolve Otoritas Sumber Nilai Rapor & Tahun Pelajaran Aktif (untuk deteksi status historis SiswaAkademik & Auto-Provision)
-    const [tpSumberCfg, globalSumberCfg, activeTp, sekolahInfo] = await Promise.all([
-      tpId ? prisma.config.findFirst({ where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${tpId}` } }) : null,
-      prisma.config.findFirst({ where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' } }),
-      prisma.tahunPelajaran.findFirst({
-        where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, tahun: true },
-      }),
-      prisma.sekolah.findFirst({
-        where: { tenant_id: tenantId },
-        select: { jenjang: true, durasi_smk: true },
-      }),
-    ]);
+    // Resolve Otoritas Sumber Nilai Rapor & Tahun Pelajaran Aktif (gunakan prefetched saat batch)
+    const [tpSumberValue, globalSumberValue, activeTp, sekolahInfo] = prefetched
+      ? [
+          prefetched.tpSumberConfigsMap.get(tpId) || null,
+          prefetched.globalSumberCfg?.value || null,
+          prefetched.activeTp,
+          prefetched.sekolahInfo,
+        ]
+      : await Promise.all([
+          tpId
+            ? prisma.config
+                .findFirst({ where: { tenant_id: tenantId, key: `RAPOR_SUMBER_NILAI_${tpId}` }, select: { value: true } })
+                .then((c) => c?.value || null)
+            : Promise.resolve(null),
+          prisma.config
+            .findFirst({ where: { tenant_id: tenantId, key: 'RAPOR_SUMBER_NILAI' }, select: { value: true } })
+            .then((c) => c?.value || null),
+          prisma.tahunPelajaran.findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+            select: { id: true, tahun: true },
+          }),
+          prisma.sekolah.findFirst({
+            where: { tenant_id: tenantId },
+            select: { jenjang: true, durasi_smk: true },
+          }),
+        ]);
     const tingkatMax = RaporStagingService.resolveTingkatMax(sekolahInfo);
     const startYear = parseInt(sheet.tahun_pelajaran_nama.split('/')[0].trim(), 10) || 2024;
     const activeStartYear = parseInt((activeTp?.tahun || '').split('/')[0].trim(), 10) || 0;
@@ -1422,23 +1524,26 @@ export class RaporStagingService {
     const defaultMode = startYear <= 2023 ? 'MURNI_CP_MANUAL' : 'FORMULA_SUMATIF';
     const activeSumberNilai: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL' =
       options?.sumberNilaiRapor ||
-      (tpSumberCfg?.value as any) ||
-      (globalSumberCfg?.value as any) ||
+      (tpSumberValue as any) ||
+      (globalSumberValue as any) ||
       defaultMode;
 
-    // 2. Resolve Target Kelas (Mendukung customKelasId dari modal pre-sync atau pencocokan multi-kriteria jurusan)
+    // 2. Resolve Target Kelas (Mendukung customKelasId atau prefetched.allClasses pada mode batch)
     let kelasId = options?.customKelasId || null;
     let resolvedKelasTingkat: number | null = null;
     if (!kelasId) {
-      const candidateClasses = await prisma.kelas.findMany({
-        where: {
-          tenant_id: tenantId,
-          nama_kelas: { equals: sheet.nama_kelas, mode: 'insensitive' },
-        },
-        include: {
-          Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
-        },
-      });
+      const sheetKelasLower = sheet.nama_kelas.trim().toLowerCase();
+      const candidateClasses = prefetched
+        ? prefetched.allClasses.filter((c) => c.nama_kelas.trim().toLowerCase() === sheetKelasLower)
+        : await prisma.kelas.findMany({
+            where: {
+              tenant_id: tenantId,
+              nama_kelas: { equals: sheet.nama_kelas, mode: 'insensitive' },
+            },
+            include: {
+              Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+            },
+          });
       const konsentrasiHint = (sheet.metadata_json as any)?.konsentrasiKeahlian || sheet.jurusan_nama;
       const programHint = (sheet.metadata_json as any)?.programKeahlian;
       const matched = RaporStagingService.resolveKelasWithJurusan(candidateClasses, konsentrasiHint, programHint);
@@ -1454,10 +1559,12 @@ export class RaporStagingService {
     }
 
     if (resolvedKelasTingkat === null) {
-      const kRec = await prisma.kelas.findFirst({
-        where: { id: kelasId, tenant_id: tenantId },
-        select: { tingkat: true },
-      });
+      const kRec = prefetched
+        ? prefetched.allClasses.find((c) => c.id === kelasId) || null
+        : await prisma.kelas.findFirst({
+            where: { id: kelasId, tenant_id: tenantId },
+            select: { tingkat: true },
+          });
       resolvedKelasTingkat =
         typeof kRec?.tingkat === 'number'
           ? kRec.tingkat
@@ -1509,43 +1616,15 @@ export class RaporStagingService {
       }
     }
 
-    const nisCandidates = Array.from(
-      new Set(Array.from(mergedStudents.values()).map((m) => m.nis).filter(Boolean))
-    );
-    const nisnCandidates = Array.from(
-      new Set(Array.from(mergedStudents.values()).map((m) => m.nisn).filter(Boolean))
-    );
-    const namaLowerCandidates = Array.from(
-      new Set(Array.from(mergedStudents.values()).map((m) => m.nama.toLowerCase()).filter(Boolean))
-    );
-
-    const siswaMatchConditions: Prisma.Sql[] = [];
-    if (nisCandidates.length > 0) {
-      siswaMatchConditions.push(Prisma.sql`TRIM("nis") = ANY(${nisCandidates}::text[])`);
-    }
-    if (nisnCandidates.length > 0) {
-      siswaMatchConditions.push(Prisma.sql`(COALESCE("nisn", '') <> '' AND TRIM("nisn") = ANY(${nisnCandidates}::text[]))`);
-    }
-    if (namaLowerCandidates.length > 0) {
-      siswaMatchConditions.push(Prisma.sql`LOWER(TRIM("nama_siswa")) = ANY(${namaLowerCandidates}::text[])`);
-    }
-
-    // 4. Fetch Siswa tertarget & Master Mapel sekolah secara paralel
+    // 4. Fetch Siswa tertarget berbasis composite index & Master Mapel sekolah secara paralel
     const [siswaList, mapelList] = await Promise.all([
-      siswaMatchConditions.length > 0
-        ? prisma.$queryRaw<
-            Array<{ id: string; nama_siswa: string; nis: string; nisn: string | null; user_id: string | null; status: string }>
-          >(Prisma.sql`
-            SELECT "id", "nama_siswa", "nis", "nisn", "user_id", "status"
-            FROM "Siswa"
-            WHERE "tenant_id" = ${tenantId}
-              AND (${Prisma.join(siswaMatchConditions, ' OR ')})
-          `)
-        : Promise.resolve([]),
-      prisma.mapel.findMany({
-        where: { tenant_id: tenantId },
-        select: { id: true, nama_mapel: true, kode_mapel: true },
-      }),
+      RaporStagingService.fetchTargetedSiswaForSheet(tenantId, mergedStudents.values()),
+      prefetched
+        ? Promise.resolve(prefetched.mapelList)
+        : prisma.mapel.findMany({
+            where: { tenant_id: tenantId },
+            select: { id: true, nama_mapel: true, kode_mapel: true },
+          }),
     ]);
 
     const studentMatcher = RaporStagingService.buildStudentMatcher(siswaList);
@@ -1672,6 +1751,7 @@ export class RaporStagingService {
       role_id: string;
       status: string;
     }> = [];
+    const reusedUserIdSet = new Set<string>();
     const plannedExistingUserLinks: Array<{ siswaId: string; userId: string }> = [];
 
     if (options?.autoProvisionStudents) {
@@ -1727,15 +1807,18 @@ export class RaporStagingService {
       }
 
       if (toProvision.length > 0 || matchedWithoutUser.length > 0) {
-        let siswaRole = await prisma.role.findFirst({
-          where: { tenant_id: tenantId, name: 'SISWA' },
-          select: { id: true },
-        });
+        let siswaRole = prefetched ? prefetched.siswaRole : null;
         if (!siswaRole) {
           siswaRole = await prisma.role.findFirst({
-            where: { name: 'SISWA' },
+            where: { tenant_id: tenantId, name: 'SISWA' },
             select: { id: true },
           });
+          if (!siswaRole) {
+            siswaRole = await prisma.role.findFirst({
+              where: { name: 'SISWA' },
+              select: { id: true },
+            });
+          }
         }
 
         if (siswaRole) {
@@ -1778,14 +1861,31 @@ export class RaporStagingService {
             )
           );
 
-          const existingUsers =
+          // Query 1x berbasis idx_user_tenant_lower_email sekaligus cek keterikatan Siswa/Guru untuk reuse idempoten
+          const existingEmailRows =
             candidateEmails.length > 0
-              ? await prisma.user.findMany({
-                  where: { tenant_id: tenantId, email: { in: candidateEmails } },
-                  select: { email: true },
-                })
+              ? await prisma.$queryRaw<
+                  Array<{
+                    id: string;
+                    email_lower: string;
+                    role_name: string;
+                    linked_siswa_id: string | null;
+                    linked_guru_id: string | null;
+                  }>
+                >(Prisma.sql`
+                  SELECT u."id", LOWER(u."email") AS "email_lower", r."name" AS "role_name",
+                         s."id" AS "linked_siswa_id", g."id" AS "linked_guru_id"
+                  FROM "User" u
+                  INNER JOIN "Role" r ON r."id" = u."role_id"
+                  LEFT JOIN "Siswa" s ON s."user_id" = u."id"
+                  LEFT JOIN "Guru" g ON g."user_id" = u."id"
+                  WHERE u."tenant_id" = ${tenantId}
+                    AND LOWER(u."email") = ANY(${candidateEmails}::text[])
+                `)
               : [];
-          const usedEmails = new Set(existingUsers.map((u) => u.email.toLowerCase()));
+          const existingByLowerEmail = new Map(existingEmailRows.map((u) => [u.email_lower, u]));
+          const usedEmails = new Set(existingEmailRows.map((u) => u.email_lower));
+          const claimedReuseUserIds = new Set<string>();
 
           const fallbackDefaultPw =
             process.env.DEFAULT_SISWA_PASSWORD && process.env.DEFAULT_SISWA_PASSWORD.trim().length >= 6
@@ -1802,7 +1902,29 @@ export class RaporStagingService {
 
           for (const entry of accountEntries) {
             const primaryLocal = (entry.nisnClean || entry.nisClean || `siswa.${entry.siswaId.slice(0, 8)}`).toLowerCase();
-            let chosenEmail = `${primaryLocal}@absenta.id`;
+            const primaryEmail = `${primaryLocal}@absenta.id`;
+            const existingAccount = existingByLowerEmail.get(primaryEmail);
+
+            // Idempoten 100%: reuse akun User role SISWA yang bebas (belum tertaut Siswa/Guru lain)
+            if (
+              existingAccount &&
+              existingAccount.role_name === 'SISWA' &&
+              !existingAccount.linked_siswa_id &&
+              !existingAccount.linked_guru_id &&
+              !claimedReuseUserIds.has(existingAccount.id)
+            ) {
+              claimedReuseUserIds.add(existingAccount.id);
+              reusedUserIdSet.add(existingAccount.id);
+              if (entry.kind === 'NEW' && entry.refNew) {
+                entry.refNew._plannedUserId = existingAccount.id;
+              } else if (entry.kind === 'EXISTING' && entry.refExisting) {
+                entry.refExisting.plannedUserId = existingAccount.id;
+                plannedExistingUserLinks.push({ siswaId: entry.siswaId, userId: existingAccount.id });
+              }
+              continue;
+            }
+
+            let chosenEmail = primaryEmail;
             if (usedEmails.has(chosenEmail)) {
               chosenEmail = `siswa.${entry.siswaId.slice(0, 8).toLowerCase()}@absenta.id`;
             }
@@ -1859,28 +1981,34 @@ export class RaporStagingService {
       async (tx) => {
         // 6a. Bulk Auto-Provisioning User & Siswa baru (sadar konteks historis: LULUS / TIDAK_AKTIF / AKTIF)
         if (options?.autoProvisionStudents) {
-          let createdUserIdSet = new Set<string>();
-          if (allPlannedUsers.length > 0) {
+          const createdNewUserIdSet = new Set<string>();
+          const USER_CREATE_CHUNK = 500;
+          for (let i = 0; i < allPlannedUsers.length; i += USER_CREATE_CHUNK) {
+            const userChunk = allPlannedUsers.slice(i, i + USER_CREATE_CHUNK);
             await tx.user.createMany({
-              data: allPlannedUsers,
+              data: userChunk,
               skipDuplicates: true,
             });
             const insertedUsers = await tx.user.findMany({
-              where: { tenant_id: tenantId, id: { in: allPlannedUsers.map((u) => u.id) } },
+              where: { tenant_id: tenantId, id: { in: userChunk.map((u) => u.id) } },
               select: { id: true },
             });
-            createdUserIdSet = new Set(insertedUsers.map((u) => u.id));
+            insertedUsers.forEach((u) => createdNewUserIdSet.add(u.id));
           }
+          const usableUserIdSet = new Set<string>([...createdNewUserIdSet, ...reusedUserIdSet]);
 
           if (toProvision.length > 0) {
             const plannedNewRows = toProvision.map(({ _plannedUserId, ...row }) => ({
               ...row,
-              user_id: _plannedUserId && createdUserIdSet.has(_plannedUserId) ? _plannedUserId : null,
+              user_id: _plannedUserId && usableUserIdSet.has(_plannedUserId) ? _plannedUserId : null,
             }));
-            await tx.siswa.createMany({
-              data: plannedNewRows,
-              skipDuplicates: true,
-            });
+            const SISWA_CREATE_CHUNK = 500;
+            for (let i = 0; i < plannedNewRows.length; i += SISWA_CREATE_CHUNK) {
+              await tx.siswa.createMany({
+                data: plannedNewRows.slice(i, i + SISWA_CREATE_CHUNK),
+                skipDuplicates: true,
+              });
+            }
 
             const createdRows = await tx.siswa.findMany({
               where: { id: { in: plannedNewRows.map((r) => r.id) } },
@@ -1896,10 +2024,11 @@ export class RaporStagingService {
             }
             autoProvisionedUsersCount += usedNewUserIds.size;
 
+            // Hanya bersihkan User BARU yang dangling (JANGAN pernah hapus reused user eksisting)
             const danglingNewUserIds = plannedNewRows
               .map((r) => r.user_id)
               .filter((uid): uid is string => Boolean(uid))
-              .filter((uid) => !usedNewUserIds.has(uid));
+              .filter((uid) => createdNewUserIdSet.has(uid) && !usedNewUserIds.has(uid));
             if (danglingNewUserIds.length > 0) {
               await tx.user.deleteMany({
                 where: { tenant_id: tenantId, id: { in: danglingNewUserIds } },
@@ -1924,19 +2053,30 @@ export class RaporStagingService {
           }
 
           if (plannedExistingUserLinks.length > 0) {
-            const danglingExistingUserIds: string[] = [];
-            for (const link of plannedExistingUserLinks) {
-              if (!createdUserIdSet.has(link.userId)) continue;
-              const upd = await tx.siswa.updateMany({
-                where: { id: link.siswaId, tenant_id: tenantId, user_id: null },
-                data: { user_id: link.userId },
-              });
-              if (upd.count === 1) {
-                autoProvisionedUsersCount++;
-              } else {
-                danglingExistingUserIds.push(link.userId);
+            const validLinks = plannedExistingUserLinks.filter((link) => usableUserIdSet.has(link.userId));
+            const linkedExistingUserIds = new Set<string>();
+            const LINK_CHUNK = 250;
+            for (let i = 0; i < validLinks.length; i += LINK_CHUNK) {
+              const chunk = validLinks.slice(i, i + LINK_CHUNK);
+              const linkValues = chunk.map((l) => Prisma.sql`(${l.siswaId}, ${l.userId})`);
+              const linkedRows = await tx.$queryRaw<Array<{ id: string; user_id: string }>>(Prisma.sql`
+                UPDATE "Siswa" AS s
+                SET "user_id" = v.uid, "updated_at" = NOW()
+                FROM (VALUES ${Prisma.join(linkValues)}) AS v(sid, uid)
+                WHERE s."id" = v.sid
+                  AND s."tenant_id" = ${tenantId}
+                  AND s."user_id" IS NULL
+                RETURNING s."id", s."user_id"
+              `);
+              for (const lr of linkedRows) {
+                if (lr.user_id) linkedExistingUserIds.add(lr.user_id);
               }
             }
+            autoProvisionedUsersCount += linkedExistingUserIds.size;
+
+            const danglingExistingUserIds = validLinks
+              .map((l) => l.userId)
+              .filter((uid) => createdNewUserIdSet.has(uid) && !linkedExistingUserIds.has(uid));
             if (danglingExistingUserIds.length > 0) {
               await tx.user.deleteMany({
                 where: { tenant_id: tenantId, id: { in: danglingExistingUserIds } },
@@ -2186,6 +2326,8 @@ export class RaporStagingService {
         await tx.raporStagingSheet.update({
           where: { id: stagingId },
           data: {
+            tahun_pelajaran_id: tpId,
+            kelas_id: kelasId,
             status: 'SYNCED',
             last_synced_at: new Date(),
             sync_logs: {
@@ -2223,10 +2365,19 @@ export class RaporStagingService {
       'Sinkronisasi Staging ke e-Rapor selesai secara atomik (Bulk ACID)'
     );
 
-    // 8. Invalidate seluruh cache modul rapor, leger, transkrip, & nilai kelas
+    // 8. Invalidate seluruh cache modul rapor, leger, siswa, & akun user terkait
     if (!options?.skipCacheInvalidation) {
       try {
-        await cacheInvalidationService.invalidateRaporCache(tenantId, kelasId || undefined);
+        const cacheTasks: Promise<unknown>[] = [
+          cacheInvalidationService.invalidateRaporCache(tenantId, kelasId || undefined),
+        ];
+        if (autoProvisionedCount > 0 || autoProvisionedUsersCount > 0) {
+          cacheTasks.push(
+            cacheInvalidationService.invalidateSiswaCache(tenantId),
+            cacheInvalidationService.invalidateUserCache(tenantId)
+          );
+        }
+        await Promise.allSettled(cacheTasks);
       } catch (err: any) {
         appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after staging sync');
       }
@@ -2576,6 +2727,83 @@ export class RaporStagingService {
       rounds.push(round);
     }
 
+    // Prefetch seluruh data referensi tenant 1x untuk memangkas puluhan round-trip query DB saat bulk sync
+    const [
+      allTp,
+      allSemesters,
+      allClasses,
+      mapelList,
+      sekolahInfo,
+      sumberConfigs,
+      siswaRoleTenant,
+      siswaRoleFallback,
+    ] = await Promise.all([
+      prisma.tahunPelajaran.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, tahun: true, is_active: true },
+      }),
+      prisma.semester.findMany({
+        where: { tenant_id: tenantId },
+        select: {
+          id: true,
+          nama_semester: true,
+          tahun_pelajaran_id: true,
+          TahunPelajaran: { select: { id: true, tahun: true } },
+        },
+      }),
+      prisma.kelas.findMany({
+        where: { tenant_id: tenantId },
+        select: {
+          id: true,
+          nama_kelas: true,
+          tingkat: true,
+          Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+        },
+      }),
+      prisma.mapel.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama_mapel: true, kode_mapel: true },
+      }),
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { jenjang: true, durasi_smk: true },
+      }),
+      prisma.config.findMany({
+        where: { tenant_id: tenantId, key: { startsWith: 'RAPOR_SUMBER_NILAI' } },
+        select: { key: true, value: true },
+      }),
+      prisma.role.findFirst({
+        where: { tenant_id: tenantId, name: 'SISWA' },
+        select: { id: true },
+      }),
+      prisma.role.findFirst({
+        where: { name: 'SISWA' },
+        select: { id: true },
+      }),
+    ]);
+
+    const tpSumberConfigsMap = new Map<string, string>();
+    let globalSumberCfg: { value: string } | null = null;
+    for (const cfg of sumberConfigs) {
+      if (cfg.key === 'RAPOR_SUMBER_NILAI') {
+        globalSumberCfg = { value: cfg.value };
+      } else if (cfg.key.startsWith('RAPOR_SUMBER_NILAI_')) {
+        tpSumberConfigsMap.set(cfg.key.slice('RAPOR_SUMBER_NILAI_'.length), cfg.value);
+      }
+    }
+
+    const prefetchedContext: BatchSyncPrefetchedContext = {
+      allTp,
+      allSemesters,
+      allClasses,
+      mapelList,
+      activeTp: allTp.find((tp) => tp.is_active) || null,
+      sekolahInfo,
+      globalSumberCfg,
+      tpSumberConfigsMap,
+      siswaRole: siswaRoleTenant || siswaRoleFallback || null,
+    };
+
     const results: Array<{
       id: string;
       namaKelas: string;
@@ -2597,6 +2825,7 @@ export class RaporStagingService {
               sumberNilaiRapor: options?.sumberNilaiRapor,
               customMapelMapping: options?.customMapelMappings?.[id] || undefined,
               skipCacheInvalidation: true,
+              prefetchedContext,
             });
             results.push({
               id,
@@ -2619,18 +2848,25 @@ export class RaporStagingService {
       );
     }
 
-    if (results.length > 0) {
-      try {
-        await cacheInvalidationService.invalidateRaporCache(tenantId);
-      } catch (err: any) {
-        appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after batch staging sync');
-      }
-    }
-
     const totalNilaiSynced = results.reduce((sum, r) => sum + r.totalNilaiSynced, 0);
     const totalRaporSynced = results.reduce((sum, r) => sum + r.totalRaporSynced, 0);
     const autoProvisionedCount = results.reduce((sum, r) => sum + r.autoProvisionedCount, 0);
     const autoProvisionedUsersCount = results.reduce((sum, r) => sum + r.autoProvisionedUsersCount, 0);
+
+    if (results.length > 0) {
+      try {
+        const cacheTasks: Promise<unknown>[] = [cacheInvalidationService.invalidateRaporCache(tenantId)];
+        if (autoProvisionedCount > 0 || autoProvisionedUsersCount > 0) {
+          cacheTasks.push(
+            cacheInvalidationService.invalidateSiswaCache(tenantId),
+            cacheInvalidationService.invalidateUserCache(tenantId)
+          );
+        }
+        await Promise.allSettled(cacheTasks);
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after batch staging sync');
+      }
+    }
     const unmappedBySheet = results
       .filter((r) => r.unmappedSubjects.length > 0)
       .map((r) => ({ id: r.id, namaKelas: r.namaKelas, unmappedSubjects: r.unmappedSubjects }));

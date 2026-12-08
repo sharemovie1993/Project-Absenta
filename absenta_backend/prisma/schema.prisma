@@ -550,6 +550,8 @@ model User {
   @@index([tenant_id, last_login])
   @@index([verification_token])
   @@index([reset_token])
+  @@index([tenant_id, status, role_id], map: "idx_user_tenant_status_role")
+  @@index([tenant_id, role_id, last_login], map: "idx_user_tenant_role_last_login")
 }
 
 model OrganizationalPosition {
@@ -1268,6 +1270,8 @@ model Siswa {
   @@index([tenant_id, status])
   @@index([tenant_id, is_app_installed])
   @@index([tenant_id, no_rfid])
+  @@index([tenant_id, nisn], map: "idx_siswa_tenant_nisn")
+  @@index([tenant_id, status, kelas_id], map: "idx_siswa_tenant_status_kelas")
 }
 
 model SiswaDocument {
@@ -1759,6 +1763,7 @@ model Config {
   Tenant      Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 
   @@index([tenant_id])
+  @@index([tenant_id, key], map: "idx_config_tenant_key")
 }
 
 model RaporSetting {
@@ -5200,6 +5205,7 @@ model NilaiSiswa {
   @@index([tenant_id, jenis_nilai_id])
   @@index([tenant_id, mapel_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id, siswa_id, tahun_pelajaran_id, semester_id])
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, siswa_id], map: "idx_nilai_siswa_tenant_period_siswa")
 }
 
 model RaporSiswa {
@@ -5260,6 +5266,9 @@ model RaporStagingSheet {
   @@index([tenant_id])
   @@index([tenant_id, tahun_pelajaran_nama, semester])
   @@index([tenant_id, nama_kelas])
+  @@index([tenant_id, status, tahun_pelajaran_nama, nama_kelas], map: "idx_rapor_staging_tenant_status_tp_kelas")
+  @@index([tenant_id, tahun_pelajaran_nama, semester, nama_kelas], map: "idx_rapor_staging_tenant_tp_sem_kelas")
+  @@index([tenant_id, tahun_pelajaran_id, kelas_id], map: "idx_rapor_staging_tenant_tpid_kelasid")
   @@map("rapor_staging_sheets")
 }
 
