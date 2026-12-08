@@ -188,19 +188,9 @@ export class WaliKelasService {
       andConditions.push({ kelas_id: params.kelas_id });
     }
     if (params?.tahun_pelajaran_id) {
-      andConditions.push({
-        OR: [
-          { tahun_pelajaran_id: params.tahun_pelajaran_id },
-          { tahun_pelajaran_id: null },
-        ],
-      });
+      andConditions.push({ tahun_pelajaran_id: params.tahun_pelajaran_id });
     } else if (!params?.include_inactive) {
-      andConditions.push({
-        OR: [
-          { tahun_pelajaran_id: null },
-          { TahunPelajaran: { is_active: true } },
-        ],
-      });
+      andConditions.push({ TahunPelajaran: { is_active: true } });
     }
 
     if (params?.guru_id) {
@@ -356,6 +346,7 @@ export class WaliKelasService {
         tenant_id: tenantId,
         position_id: position.id,
         kelas_id: input.kelas_id,
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
         is_active: true,
       },
       select: { user_id: true }

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import useConfirm from '../../../hooks/useConfirm';
-import { Search, RefreshCw, User, School, Plus, Edit, Power, CheckCircle2, Download, FileText, Network, ChevronRight, Printer, Copy, Calendar, Loader2, Trash2 } from 'lucide-react';
+import { Search, RefreshCw, User, School, Plus, Edit, Power, CheckCircle2, Download, FileText, Network, ChevronRight, Printer, Copy, Loader2, Trash2 } from 'lucide-react';
 import { Table, Button, Modal, Switch, Input, Badge, SectionCard, DebouncedSearchInput } from '../../ui';
 import { MethodPickerModal } from '../../common/MethodPickerModal';
 import { getWaliKelasStrukturList, assignWaliKelasStruktur, nonaktifWaliKelasStruktur, deleteWaliKelasStruktur, copyWaliKelasFromPreviousYear } from '../../../api/kurikulum/waliKelas.api';
@@ -26,15 +26,21 @@ import { syncStrukturCache } from '../../../helpers/strukturQuerySync';
 interface Props {
   refreshTrigger?: number;
   selectedTpId?: string;
+  selectedTpNama?: string;
   onTpChange?: (tpId: string) => void;
   searchQuery?: string;
+  includeInactive?: boolean;
+  onIncludeInactiveChange?: (checked: boolean) => void;
 }
 
 const WaliKelasList = React.memo<Props>(({
   refreshTrigger = 0,
   selectedTpId: externalTpId,
+  selectedTpNama,
   onTpChange,
   searchQuery: externalSearchQuery,
+  includeInactive: externalIncludeInactive,
+  onIncludeInactiveChange,
 }) => {
   const queryClient = useQueryClient();
   const invalidateWaliKelasCache = useCallback(async () => {
@@ -50,7 +56,9 @@ const WaliKelasList = React.memo<Props>(({
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const [internalIncludeInactive, setInternalIncludeInactive] = useState(false);
+  const includeInactive = externalIncludeInactive !== undefined ? externalIncludeInactive : internalIncludeInactive;
+  const effectiveSearchTerm = externalSearchQuery !== undefined ? externalSearchQuery : debouncedSearchTerm;
 
   const [selectionOpen, setSelectionOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
@@ -80,6 +88,10 @@ const WaliKelasList = React.memo<Props>(({
   const activeTp = useMemo(() => tahunPelajaranList.find((tp) => tp.is_active), [tahunPelajaranList]);
   const [internalTpId, setInternalTpId] = useState<string>('');
   const selectedTpId = externalTpId || internalTpId;
+  const resolvedTpNama = useMemo(
+    () => selectedTpNama || tahunPelajaranList.find((tp) => tp.id === selectedTpId)?.tahun || '',
+    [selectedTpNama, tahunPelajaranList, selectedTpId]
+  );
 
   const setSelectedTpId = useCallback((tpId: string) => {
     setInternalTpId(tpId);
@@ -91,12 +103,6 @@ const WaliKelasList = React.memo<Props>(({
       setSelectedTpId(activeTp.id);
     }
   }, [activeTp, selectedTpId, setSelectedTpId]);
-
-  useEffect(() => {
-    if (externalSearchQuery !== undefined) {
-      setSearchTerm(externalSearchQuery);
-    }
-  }, [externalSearchQuery]);
 
   // Roll-Over 1-Click State
   const [isRollOverModalOpen, setIsRollOverModalOpen] = useState(false);
@@ -131,11 +137,11 @@ const WaliKelasList = React.memo<Props>(({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedTpId, debouncedSearchTerm, includeInactive]);
+  }, [selectedTpId, effectiveSearchTerm, includeInactive]);
 
   useEffect(() => {
-    fetchData(currentPage, debouncedSearchTerm, includeInactive, selectedTpId);
-  }, [currentPage, debouncedSearchTerm, includeInactive, selectedTpId, refreshTrigger, fetchData]);
+    fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
+  }, [currentPage, effectiveSearchTerm, includeInactive, selectedTpId, refreshTrigger, fetchData]);
 
   const handleRollOver = async () => {
     if (!sourceTpId || !selectedTpId) {
@@ -152,7 +158,7 @@ const WaliKelasList = React.memo<Props>(({
         toast.success(res.message || 'Penugasan berhasil disalin!');
         setIsRollOverModalOpen(false);
         invalidateWaliKelasCache();
-        fetchData(1, debouncedSearchTerm, includeInactive, selectedTpId);
+        fetchData(1, effectiveSearchTerm, includeInactive, selectedTpId);
       } else {
         toast.error(res.message || 'Gagal menyalin');
       }
@@ -169,8 +175,12 @@ const WaliKelasList = React.memo<Props>(({
   };
 
   const handleToggleIncludeInactive = useCallback((checked: boolean) => {
-    setIncludeInactive(checked);
-  }, []);
+    if (onIncludeInactiveChange) {
+      onIncludeInactiveChange(checked);
+    } else {
+      setInternalIncludeInactive(checked);
+    }
+  }, [onIncludeInactiveChange]);
 
   const handleBulkNonaktif = useCallback(async () => {
     if (selectedIds.size === 0) return;
@@ -206,14 +216,15 @@ const WaliKelasList = React.memo<Props>(({
       }
       
       setSelectedIds(new Set());
-      fetchData(currentPage, debouncedSearchTerm, includeInactive);
+      invalidateWaliKelasCache();
+      fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
     } catch (e) {
       toast.error('Terjadi kesalahan saat bulk nonaktif');
     } finally {
       setBulkProcessing(false);
       confirm.setLoading(false);
     }
-  }, [selectedIds, confirm, fetchData, currentPage, debouncedSearchTerm, includeInactive]);
+  }, [selectedIds, confirm, fetchData, currentPage, effectiveSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
 
   const openAssignModal = useCallback((preset?: { guru_id?: string; kelas_id?: string }) => {
     setPresetData(preset);
@@ -260,14 +271,14 @@ const WaliKelasList = React.memo<Props>(({
       }
       toast.success(res.message || 'Berhasil menonaktifkan penugasan');
       invalidateWaliKelasCache();
-      fetchData(currentPage, debouncedSearchTerm, includeInactive);
+      fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
     } catch (e: any) {
       const msg = e.response?.data?.message || e.message || 'Gagal menonaktifkan';
       toast.error(msg);
     } finally {
       confirm.setLoading(false);
     }
-  }, [confirm, fetchData, currentPage, debouncedSearchTerm, includeInactive]);
+  }, [confirm, fetchData, currentPage, effectiveSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
 
   const handleAktifkan = useCallback(async (item: WaliKelasStrukturAssignment) => {
     const kelasId = item.StrukturOrganisasi?.Kelas?.id;
@@ -285,13 +296,13 @@ const WaliKelasList = React.memo<Props>(({
       }
       toast.success('Berhasil mengaktifkan penugasan');
       invalidateWaliKelasCache();
-      fetchData(currentPage, debouncedSearchTerm, includeInactive, selectedTpId);
+      fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
     } catch (e: any) {
       toast.error(e?.message || 'Gagal mengaktifkan');
     } finally {
       setAssigning(false);
     }
-  }, [fetchData, currentPage, debouncedSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
+  }, [fetchData, currentPage, effectiveSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
 
   const handleDelete = useCallback(async (item: WaliKelasStrukturAssignment) => {
     const kelasName = item.StrukturOrganisasi?.Kelas?.nama_kelas || '';
@@ -314,14 +325,14 @@ const WaliKelasList = React.memo<Props>(({
       }
       toast.success(res.message || 'Berhasil menghapus penugasan');
       invalidateWaliKelasCache();
-      fetchData(currentPage, debouncedSearchTerm, includeInactive, selectedTpId);
+      fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
     } catch (e: any) {
       const msg = e.response?.data?.message || e.message || 'Gagal menghapus penugasan';
       toast.error(msg);
     } finally {
       confirm.setLoading(false);
     }
-  }, [confirm, fetchData, currentPage, debouncedSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
+  }, [confirm, fetchData, currentPage, effectiveSearchTerm, includeInactive, selectedTpId, invalidateWaliKelasCache]);
 
   // Handle export to Excel
   const handleExport = useCallback(() => {
@@ -401,6 +412,7 @@ const WaliKelasList = React.memo<Props>(({
                   namaKelas: item.StrukturOrganisasi?.Kelas?.nama_kelas,
                   jabatan: `WALI KELAS ${item.StrukturOrganisasi?.Kelas?.nama_kelas || ''}`,
                   tmt: item.start_date ? new Date(item.start_date).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '',
+                  tahunPelajaran: resolvedTpNama || undefined,
                 });
                 setSkWaliKelasOpen(true);
               }}
@@ -460,7 +472,7 @@ const WaliKelasList = React.memo<Props>(({
     }
 
     return base;
-  }, [assigning, canManage, handleAktifkan, handleNonaktif, handleDelete, openAssignModal]);
+  }, [assigning, canManage, handleAktifkan, handleNonaktif, handleDelete, openAssignModal, resolvedTpNama]);
 
   const isMobile = useIsMobile();
 
@@ -517,46 +529,31 @@ const WaliKelasList = React.memo<Props>(({
 
   return (
     <div className="flex flex-col">
-      {/* Toolbar Baris Kedua - Filter & Search */}
-      <div className="flex flex-col md:flex-row gap-4 p-4 border-b border-gray-100 dark:border-gray-800 bg-slate-50/20 dark:bg-slate-900/10 items-center justify-between">
-        {!externalTpId && (
-          <div className="flex items-center gap-2 bg-white dark:bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm h-10 shrink-0 w-full md:w-auto">
-            <Calendar className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span className="text-[11px] font-black uppercase text-slate-400 select-none tracking-wider">TP:</span>
-            <select
-              value={selectedTpId}
-              onChange={(e) => setSelectedTpId(e.target.value)}
-              className="bg-transparent text-xs font-bold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer pr-2 w-full md:w-auto"
-              aria-label="Filter Tahun Pelajaran"
-            >
-              {tahunPelajaranList.map((tp) => (
-                <option key={tp.id} value={tp.id} className="dark:bg-slate-900 text-slate-900 dark:text-white">
-                  {tp.tahun} {tp.is_active ? '⭐ (Aktif)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+      {/* Toolbar Baris Kedua - Fallback Search & Nonaktif jika tidak dikelola AcademicFilterToolbar */}
+      {(externalSearchQuery === undefined || externalIncludeInactive === undefined) && (
+        <div className="flex flex-col md:flex-row gap-4 p-4 border-b border-gray-100 dark:border-gray-800 bg-slate-50/20 dark:bg-slate-900/10 items-center justify-between">
+          {externalSearchQuery === undefined && (
+            <div className="flex-1 w-full">
+              <DebouncedSearchInput
+                placeholder="Cari guru atau kelas..."
+                aria-label="Cari Guru atau Kelas"
+                value={searchTerm}
+                onChange={setSearchTerm}
+                isLoading={loading}
+                className="w-full"
+                inputClassName="h-10 text-[13px] rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
+              />
+            </div>
+          )}
 
-        {externalSearchQuery === undefined && (
-          <div className="flex-1 w-full">
-            <DebouncedSearchInput
-              placeholder="Cari guru atau kelas..."
-              aria-label="Cari Guru atau Kelas"
-              value={searchTerm}
-              onChange={setSearchTerm}
-              isLoading={loading}
-              className="w-full"
-              inputClassName="h-10 text-[13px] rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
-            />
-          </div>
-        )}
-
-        <div className="flex items-center gap-3 bg-white dark:bg-slate-950 px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm h-10 ml-auto">
-          <span className="text-[10px] font-black uppercase text-slate-400 select-none tracking-wider">Tampilkan Nonaktif</span>
-          <Switch checked={includeInactive} onCheckedChange={handleToggleIncludeInactive} className="scale-[0.8]" />
+          {externalIncludeInactive === undefined && (
+            <div className="flex items-center gap-3 bg-white dark:bg-slate-950 px-4 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm h-10 ml-auto">
+              <span className="text-[10px] font-black uppercase text-slate-400 select-none tracking-wider">Tampilkan Nonaktif</span>
+              <Switch checked={includeInactive} onCheckedChange={handleToggleIncludeInactive} className="scale-[0.8]" />
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       <div className="bg-transparent overflow-hidden">
         {isMobile ? (
@@ -737,7 +734,7 @@ const WaliKelasList = React.memo<Props>(({
                  <Button
                    variant="toolbarOutline"
                    size="toolbarIcon"
-                   onClick={() => fetchData(currentPage, searchTerm, includeInactive)}
+                   onClick={() => fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId)}
                    aria-label="Refresh Data"
                    className="rounded-xl"
                    disabled={loading}
@@ -799,14 +796,14 @@ const WaliKelasList = React.memo<Props>(({
         isOpen={assignOpen}
         onClose={closeAssignModal}
         title="Penugasan Wali Kelas"
-        description="Hubungkan guru dengan kelas untuk periode aktif."
+        description={resolvedTpNama ? `Hubungkan guru dengan kelas untuk Tahun Pelajaran ${resolvedTpNama}.` : 'Hubungkan guru dengan kelas untuk periode aktif.'}
         size="lg"
       >
         <WaliKelasForm 
           onCancel={closeAssignModal}
           onSuccess={() => {
             closeAssignModal();
-            fetchData(currentPage, debouncedSearchTerm, includeInactive, selectedTpId);
+            fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId);
           }}
           preset={presetData}
           tahunPelajaranId={selectedTpId}
@@ -904,7 +901,7 @@ const WaliKelasList = React.memo<Props>(({
       <SKWaliKelasTemplateMasterModal
         isOpen={templateMasterOpen}
         onClose={() => setTemplateMasterOpen(false)}
-        onSaved={() => fetchData(currentPage, debouncedSearchTerm, includeInactive)}
+        onSaved={() => fetchData(currentPage, effectiveSearchTerm, includeInactive, selectedTpId)}
       />
 
       {/* Modal Arsip SK */}
@@ -917,6 +914,8 @@ const WaliKelasList = React.memo<Props>(({
       <SKWaliKelasBulkGenerateModal
         isOpen={bulkGenerateOpen}
         onClose={() => setBulkGenerateOpen(false)}
+        tahunPelajaranId={selectedTpId}
+        tahunPelajaranNama={resolvedTpNama}
       />
     </div>
   );

@@ -1044,6 +1044,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
               <Suspense fallback={<TabFallback label="Memuat Penugasan Wali Kelas..." />}>
                 <KurikulumWaliKelasTab
                   tahunPelajaranId={resolvedTahunPelajaranId}
+                  onTahunPelajaranChange={academicFilter.setTahunPelajaranId}
                 />
               </Suspense>
             </div>

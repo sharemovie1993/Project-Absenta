@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import WaliKelasList from '../../academic/wali-kelas/WaliKelasList';
@@ -6,7 +6,7 @@ import { useCapabilities } from '../../../hooks/useCapabilities';
 import { getAcademicStats } from '../../../api/academic-stats.api';
 import { Users, School, GraduationCap, Network } from 'lucide-react';
 import { AcademicPageLayout } from '../../academic/AcademicPageLayout';
-import { SectionCard } from '../../ui';
+import { SectionCard, Switch } from '../../ui';
 import { AcademicFilterToolbar, useAcademicFilter } from '../../common/academic-filter';
 
 export interface UniversalWaliKelasViewProps {
@@ -17,6 +17,7 @@ export interface UniversalWaliKelasViewProps {
   isModal?: boolean;
   hideLayout?: boolean;
   readOnly?: boolean;
+  onTahunPelajaranChange?: (tpId: string) => void;
   onClose?: () => void;
 }
 
@@ -25,18 +26,54 @@ export const WaliKelasView: React.FC<UniversalWaliKelasViewProps> = React.memo((
   hideLayout = false,
   isModal = false,
   readOnly = false,
+  onTahunPelajaranChange,
   onClose,
 }) => {
   const { can, isKurikulum, isWaliKelas, isAdmin, isAuthenticated } = useCapabilities();
   const authLoading = !isAuthenticated;
+  const [includeInactive, setIncludeInactive] = useState(false);
 
-  // Academic Filter SSOT saat berdiri sebagai standalone page
+  const lastParentTpRef = useRef<string | undefined>(tahunPelajaranId);
+  const isSyncingFromParentRef = useRef(false);
+
+  const handleLocalTpChange = useCallback((newTpId: string) => {
+    if (isSyncingFromParentRef.current) return;
+    lastParentTpRef.current = newTpId;
+    onTahunPelajaranChange?.(newTpId);
+  }, [onTahunPelajaranChange]);
+
+  // Academic Filter SSOT (selalu aktif baik standalone maupun embedded di tab Kurikulum)
   const academicFilter = useAcademicFilter({
-    enableTp: !hideLayout,
+    enableTp: true,
+    enableSearch: true,
     initialTpId: tahunPelajaranId,
+    onTpChange: handleLocalTpChange,
   });
 
-  const effectiveTpId = hideLayout ? tahunPelajaranId : (academicFilter.values.tahunPelajaranId || tahunPelajaranId);
+  const filterTpId = academicFilter.values.tahunPelajaranId;
+  const setFilterTpId = academicFilter.setTahunPelajaranId;
+
+  useEffect(() => {
+    if (tahunPelajaranId && tahunPelajaranId !== lastParentTpRef.current) {
+      lastParentTpRef.current = tahunPelajaranId;
+      if (tahunPelajaranId !== filterTpId) {
+        isSyncingFromParentRef.current = true;
+        setFilterTpId(tahunPelajaranId);
+        isSyncingFromParentRef.current = false;
+      }
+    }
+  }, [tahunPelajaranId, filterTpId, setFilterTpId]);
+
+  const effectiveTpId = filterTpId || tahunPelajaranId || '';
+  const effectiveTpNama = academicFilter.selectedTahunPelajaranNama || '';
+
+  const handleResetFilters = useCallback(() => {
+    academicFilter.resetFilters();
+    setIncludeInactive(false);
+    if (academicFilter.activeAcademicYear?.id) {
+      handleLocalTpChange(academicFilter.activeAcademicYear.id);
+    }
+  }, [academicFilter, handleLocalTpChange]);
 
   const canView = useMemo(
     () => isAdmin || isKurikulum || isWaliKelas || can('academic.homeroom.manage') || can('academic.manage.academic'),
@@ -62,17 +99,31 @@ export const WaliKelasView: React.FC<UniversalWaliKelasViewProps> = React.memo((
 
   const innerContent = (
     <div className="space-y-4">
-      {!hideLayout && (
-        <AcademicFilterToolbar
-          {...academicFilter.toolbarProps}
-          variant="plain"
-          searchPlaceholder="Cari kelas atau wali kelas..."
-        />
-      )}
+      <AcademicFilterToolbar
+        {...academicFilter.toolbarProps}
+        variant="card"
+        onReset={handleResetFilters}
+        searchPlaceholder="Cari kelas atau wali kelas..."
+        actionsRight={
+          <div className="flex items-center gap-2.5 bg-white dark:bg-slate-950 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs h-10">
+            <span className="text-[10px] font-black uppercase text-slate-500 dark:text-slate-400 select-none tracking-wider whitespace-nowrap">
+              <span className="hidden sm:inline">Tampilkan </span>Nonaktif
+            </span>
+            <Switch
+              checked={includeInactive}
+              onCheckedChange={setIncludeInactive}
+              className="scale-[0.8]"
+            />
+          </div>
+        }
+      />
       <SectionCard fullWidth className="p-0 border-none shadow-none bg-transparent">
         <WaliKelasList
           selectedTpId={effectiveTpId}
-          searchQuery={academicFilter.searchQuery}
+          selectedTpNama={effectiveTpNama}
+          searchQuery={academicFilter.debouncedSearchQuery}
+          includeInactive={includeInactive}
+          onIncludeInactiveChange={setIncludeInactive}
         />
       </SectionCard>
     </div>

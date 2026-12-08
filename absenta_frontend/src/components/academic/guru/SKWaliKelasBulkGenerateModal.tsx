@@ -18,9 +18,11 @@ import { useAuthStore } from '../../../store/authStore';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
+  tahunPelajaranId?: string;
+  tahunPelajaranNama?: string;
 }
 
-const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose }: Props) => {
+const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose, tahunPelajaranId, tahunPelajaranNama }: Props) => {
   const { user } = useAuthStore();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isGenerating, setIsGenerating] = useState(false);
@@ -32,8 +34,8 @@ const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose }: Props) => 
 
   // ── useQuery: Data fetching ───────────────────────────────────────────────
   const { data: waliRes, isLoading: loading } = useQuery({
-    queryKey: ['wali-kelas-bulk-list', isOpen],
-    queryFn: () => getWaliKelasStrukturList(1, 200, '', { include_inactive: false }).catch(() => ({ data: [] })),
+    queryKey: ['wali-kelas-bulk-list', isOpen, tahunPelajaranId],
+    queryFn: () => getWaliKelasStrukturList(1, 200, '', { include_inactive: false, tahun_pelajaran_id: tahunPelajaranId || undefined }).catch(() => ({ data: [] })),
     enabled: isOpen,
     staleTime: 5 * 60 * 1000,
   });
@@ -62,6 +64,11 @@ const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose }: Props) => 
     staleTime: 10 * 60 * 1000,
   });
   const activeTa = taRes?.data?.tahun || '';
+
+  // Reset pilihan saat modal dibuka atau Tapel berubah
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [isOpen, tahunPelajaranId]);
 
   // Default select all when list is loaded
   useEffect(() => {
@@ -100,7 +107,7 @@ const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose }: Props) => 
 
     const now = new Date();
     const defaultYearRange = `${now.getFullYear()}/${now.getFullYear() + 1}`;
-    const tahunPelajaran = activeTa || sekolahInfo?.tahun_pelajaran || tenantInfo?.tahun_pelajaran || defaultYearRange;
+    const tahunPelajaran = tahunPelajaranNama || activeTa || sekolahInfo?.tahun_pelajaran || tenantInfo?.tahun_pelajaran || defaultYearRange;
     const namaSekolah = sekolahInfo?.nama || tenantInfo?.name || '[BELUM DIISI]';
     const kabKota = sekolahInfo?.kota || tenantInfo?.kabupaten || tenantInfo?.kota || '[BELUM DIISI]';
     const namaKepala = sekolahInfo?.kepala_sekolah || tenantInfo?.kepala_sekolah || tenantInfo?.nama_kepala_sekolah || '[BELUM DIISI]';
@@ -185,7 +192,7 @@ const SKWaliKelasBulkGenerateModal = React.memo(({ isOpen, onClose }: Props) => 
 
     const now = new Date();
     const defaultYearRange = `${now.getFullYear()}/${now.getFullYear() + 1}`;
-    const tahunPelajaran = activeTa || sekolahInfo?.tahun_pelajaran || tenantInfo?.tahun_pelajaran || defaultYearRange;
+    const tahunPelajaran = tahunPelajaranNama || activeTa || sekolahInfo?.tahun_pelajaran || tenantInfo?.tahun_pelajaran || defaultYearRange;
 
     const allDocsHtml = selectedItems.map((item) => {
       return buildWaliKelasDocumentHtml(item).pagesHtml;
