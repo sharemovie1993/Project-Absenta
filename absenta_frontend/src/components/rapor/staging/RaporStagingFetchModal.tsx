@@ -91,61 +91,178 @@ export interface DropdownKelasItem {
   jurusan_nama?: string;
 }
 
+const JURUSAN_ALIAS_GROUPS: string[][] = [
+  ['AK', 'AKL', 'AKUNTANSI'],
+  ['TKJ', 'TJKT'],
+  ['PH', 'PHT', 'HTL', 'PERHOTELAN'],
+  ['KUL', 'KLN', 'TBG', 'BG', 'KULINER', 'TATABOGA'],
+  ['TKR', 'TKRO', 'TO'],
+  ['TSM', 'TBSM'],
+  ['TP', 'TPM', 'TM'],
+  ['TAV', 'TE'],
+  ['TOI', 'TITL'],
+  ['RPL', 'PPLG'],
+  ['DKV', 'MM', 'MULTIMEDIA'],
+  ['MPLB', 'OTKP'],
+  ['BDP', 'PM'],
+  ['ULW', 'UPW'],
+];
+
+const NON_JURUSAN_WORDS = new Set([
+  'GENAP',
+  'GANJIL',
+  'SEMESTER',
+  'RAPOR',
+  'TAHUN',
+  'PELAJARAN',
+  'KELAS',
+  'BULAN',
+  'SHEET',
+  'DATA',
+  'MASTER',
+  'REKAP',
+]);
+
+function areJurusanCodesEquivalent(a: string, b: string): boolean {
+  const ua = a.trim().toUpperCase();
+  const ub = b.trim().toUpperCase();
+  if (!ua || !ub) return false;
+  if (ua === ub) return true;
+  return JURUSAN_ALIAS_GROUPS.some((group) => group.includes(ua) && group.includes(ub));
+}
+
+function normalizeTingkatLabel(raw: string): 'X' | 'XI' | 'XII' {
+  const u = raw.toUpperCase();
+  if (u === '12' || u === 'XII') return 'XII';
+  if (u === '11' || u === 'XI') return 'XI';
+  return 'X';
+}
+
+function parseClassDescriptor(
+  raw: string
+): { tingkat: 'X' | 'XI' | 'XII'; kode: string; nomor: string | null } | null {
+  const clean = String(raw || '')
+    .toUpperCase()
+    .replace(/\.(XLSX|XLS|CSV)$/i, '')
+    .replace(/[-_./()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) return null;
+
+  // 1. Prioritaskan pola bernomor rombel 1–2 digit (mis. XI KUL 1, XI PHT 2, 11 PH 1)
+  const numberedRegex = /\b(XII|XI|X|12|11|10)\s+([A-Z]{2,15})\s*(\d{1,2})\b/g;
+  let m: RegExpExecArray | null;
+  while ((m = numberedRegex.exec(clean)) !== null) {
+    const [, rawTingkat, kode, nomor] = m;
+    if (NON_JURUSAN_WORDS.has(kode)) continue;
+    return {
+      tingkat: normalizeTingkatLabel(rawTingkat),
+      kode,
+      nomor: String(Number(nomor)),
+    };
+  }
+
+  // 2. Pola tanpa nomor rombel (mis. XI KUL, XI PHT) — pastikan tidak diikuti angka
+  const unnumberedRegex = /\b(XII|XI|X|12|11|10)\s+([A-Z]{2,15})\b(?!\s*\d{1,2}\b)/g;
+  while ((m = unnumberedRegex.exec(clean)) !== null) {
+    const [, rawTingkat, kode] = m;
+    if (NON_JURUSAN_WORDS.has(kode)) continue;
+    return {
+      tingkat: normalizeTingkatLabel(rawTingkat),
+      kode,
+      nomor: null,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Heuristik pencocokan judul file rapor ke kelas sistem Absenta.
- * Menangani kasus perbedaan nama penulisan seperti:
- * - "XII AKL 1" di file Google Sheet <-> "XII AK 1" di sistem Absenta
- * - "X TKJ 1" <-> "X TJKT 1"
- * - "XI PH 1" <-> "XI PHT 1"
+ * Menangani kasus:
+ * - "XI KUL 1" tetap cocok ke "XI KUL 1" (tidak dibajak oleh "XI KUL")
+ * - "XI PHT 1" tetap cocok ke "XI PHT 1" (tidak dibajak oleh "XI PHT")
+ * - Variasi singkatan SMK: AKL <-> AK, TKJ <-> TJKT, PH <-> PHT <-> HTL, KUL <-> KLN <-> TBG
  */
 export function guessClassIdFromTitle(
   title: string,
   kelasList: DropdownKelasItem[]
 ): string | undefined {
   if (!title || (kelasList?.length || 0) === 0) return undefined;
-  const upperTitle = title.toUpperCase().replace(/[-_]/g, ' ');
 
-  // 1. Coba kecocokan nama persis (exact word boundary match)
-  for (const k of kelasList) {
-    const kName = k.nama_kelas.toUpperCase();
-    const regex = new RegExp(`\\b${kName.replace(/\s+/g, '\\s+')}\\b`, 'i');
-    if (regex.test(upperTitle)) {
-      return k.value;
+  const titleInfo = parseClassDescriptor(title);
+
+  if (titleInfo) {
+    const parsedKelas = kelasList.map((k) => ({
+      item: k,
+      info: parseClassDescriptor(k.nama_kelas),
+    }));
+
+    // Prioritas 1: Exact Structured Match (tingkat + kode + nomor, termasuk null === null)
+    const exactMatch = parsedKelas.find(
+      ({ info }) =>
+        info &&
+        info.tingkat === titleInfo.tingkat &&
+        info.kode === titleInfo.kode &&
+        info.nomor === titleInfo.nomor
+    );
+    if (exactMatch) return exactMatch.item.value;
+
+    // Prioritas 2: Alias Structured Match (tingkat & nomor persis sama + kode jurusan ekuivalen)
+    const aliasMatch = parsedKelas.find(
+      ({ info }) =>
+        info &&
+        info.tingkat === titleInfo.tingkat &&
+        info.nomor === titleInfo.nomor &&
+        areJurusanCodesEquivalent(info.kode, titleInfo.kode)
+    );
+    if (aliasMatch) return aliasMatch.item.value;
+
+    // Prioritas 4 (Single-Rombel Fallback Aman):
+    // Hanya bila judul bernomor '1' dan master tidak memiliki kelas bernomor apapun
+    // untuk pasangan tingkat + kode/alias tersebut.
+    if (titleInfo.nomor === '1') {
+      const hasAnyNumberedInMaster = parsedKelas.some(
+        ({ info }) =>
+          info &&
+          info.tingkat === titleInfo.tingkat &&
+          info.nomor !== null &&
+          areJurusanCodesEquivalent(info.kode, titleInfo.kode)
+      );
+      if (!hasAnyNumberedInMaster) {
+        const singleUnnumbered = parsedKelas.find(
+          ({ info }) =>
+            info &&
+            info.tingkat === titleInfo.tingkat &&
+            info.nomor === null &&
+            areJurusanCodesEquivalent(info.kode, titleInfo.kode)
+        );
+        if (singleUnnumbered) return singleUnnumbered.item.value;
+      }
     }
   }
 
-  // 2. Normalisasi perbedaan singkatan: (XII|XI|X) + KODE + NOMOR
-  const match = upperTitle.match(/\b(XII|XI|X)\s+([A-Z0-9]+)\s+(\d+)\b/);
-  if (match) {
-    const [, tingkat, kode, no] = match;
-    const normalizedKode =
-      kode === 'AKL' ? 'AK' :
-      kode === 'AK' ? 'AKL' :
-      kode === 'TKJ' ? 'TJKT' :
-      kode === 'TJKT' ? 'TKJ' :
-      kode === 'PH' ? 'PHT' :
-      kode === 'PHT' ? 'PH' : kode;
+  // Prioritas 3: Longest-First Exact Word-Boundary Fallback (dengan guard angka rombel di akhir)
+  const upperTitle = title
+    .toUpperCase()
+    .replace(/\.(XLSX|XLS|CSV)$/i, '')
+    .replace(/[-_./()]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-    const candidate = kelasList.find((k) => {
-      const kUpper = k.nama_kelas.toUpperCase();
-      const kMatch = kUpper.match(/\b(XII|XI|X)\s+([A-Z0-9]+)\s+(\d+)\b/);
-      if (kMatch) {
-        const [, kLevel, kKode, kNo] = kMatch;
-        if (kLevel === tingkat && kNo === no) {
-          if (
-            kKode === kode ||
-            kKode === normalizedKode ||
-            kode.startsWith(kKode) ||
-            kKode.startsWith(kode)
-          ) {
-            return true;
-          }
-        }
-      }
-      return false;
-    });
+  const sortedByLengthDesc = [...kelasList].sort(
+    (a, b) => b.nama_kelas.trim().length - a.nama_kelas.trim().length
+  );
 
-    if (candidate) return candidate.value;
+  for (const k of sortedByLengthDesc) {
+    const kName = k.nama_kelas.trim().toUpperCase();
+    if (!kName) continue;
+    const escaped = kName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const endsWithDigit = /\d$/.test(kName);
+    const regex = new RegExp(`\\b${escaped}\\b${endsWithDigit ? '' : '(?!\\s*\\d+\\b)'}`, 'i');
+    if (regex.test(upperTitle)) {
+      return k.value;
+    }
   }
 
   return undefined;

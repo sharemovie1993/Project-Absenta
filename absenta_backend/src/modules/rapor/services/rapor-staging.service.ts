@@ -1901,13 +1901,21 @@ export class RaporStagingService {
           row.programKeahlian
         );
       } else {
-        // Alias Match untuk jurusan SMK populer (tjkt <-> tkj, tm <-> tp, to <-> tkr/tsm)
+        // Alias Match untuk jurusan SMK populer (tjkt <-> tkj, tm <-> tp, to <-> tkr/tsm, pht <-> ph/htl, kul <-> kln/tbg, akl <-> ak)
         const aliasMap: Record<string, string[]> = {
           tjkt: ['tkj', 'tjkt'],
           tkj: ['tjkt', 'tkj'],
           tm: ['tp', 'tm'],
           tp: ['tm', 'tp'],
           to: ['tkr', 'tsm', 'to'],
+          pht: ['ph', 'htl', 'pht'],
+          ph: ['pht', 'htl', 'ph'],
+          htl: ['pht', 'ph', 'htl'],
+          kul: ['kln', 'tbg', 'kul'],
+          kln: ['kul', 'tbg', 'kln'],
+          tbg: ['kul', 'kln', 'tbg'],
+          akl: ['ak', 'akl'],
+          ak: ['akl', 'ak'],
         };
         for (const [key, aliases] of Object.entries(aliasMap)) {
           if (cKelas.includes(key)) {
