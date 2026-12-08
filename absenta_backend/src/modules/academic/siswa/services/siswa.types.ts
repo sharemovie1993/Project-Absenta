@@ -14,6 +14,9 @@ export interface PaginationParams {
   jurusan_id?: string;
   tahun_pelajaran_id?: string;
   semester_id?: string;
+  registration_status?: 'REGISTERED' | 'UNREGISTERED';
+  registration_year_id?: string;
+  registration_semester_id?: string;
 }
 
 export interface SiswaResponse {

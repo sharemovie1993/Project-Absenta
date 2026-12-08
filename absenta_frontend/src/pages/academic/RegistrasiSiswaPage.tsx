@@ -218,7 +218,21 @@ export const RegistrasiSiswaPage: React.FC = () => {
         itemsPerPage,
         debouncedSearchTerm,
         selectedKelasId || '',
-        'AKTIF' // Only verify active students
+        'AKTIF', // Only verify active students
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        undefined,
+        statusFilter !== 'ALL'
+          ? {
+              registration_status: statusFilter,
+              registration_year_id: selectedYearId,
+              registration_semester_id: selectedSemesterId,
+            }
+          : undefined
       );
 
       const studentList = res?.data || [];
@@ -242,7 +256,7 @@ export const RegistrasiSiswaPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentPage, itemsPerPage, debouncedSearchTerm, selectedKelasId, selectedYearId, selectedSemesterId]);
+  }, [currentPage, itemsPerPage, debouncedSearchTerm, selectedKelasId, selectedYearId, selectedSemesterId, statusFilter]);
 
   useEffect(() => {
     fetchStudents();
@@ -344,17 +358,8 @@ export const RegistrasiSiswaPage: React.FC = () => {
     setHistoryOpen(true);
   };
 
-  // Filtered Students (Client-side tab filtering based on checkingMap status)
-  const filteredStudents = useMemo(() => {
-    return siswas.filter(s => {
-      const entry = checkingMap[s.id];
-      const isRegistered = Boolean(entry);
-
-      if (statusFilter === 'UNREGISTERED') return !isRegistered;
-      if (statusFilter === 'REGISTERED') return isRegistered;
-      return true;
-    });
-  }, [siswas, checkingMap, statusFilter]);
+  // Backend already filters & paginates by statusFilter (ALL / REGISTERED / UNREGISTERED)
+  const filteredStudents = siswas;
 
   // Status Summary Numbers
   const totalActiveMaster = globalStats?.total_active ?? totalStudents;
@@ -463,6 +468,8 @@ export const RegistrasiSiswaPage: React.FC = () => {
 
         const entry = checkingMap[siswa.id];
         const isRegistered = Boolean(entry);
+        const enrollmentStatus = typeof entry === 'object' && entry !== null ? entry.status : null;
+        const isActiveEnrollment = Boolean(isRegistered && (!enrollmentStatus || enrollmentStatus === 'AKTIF'));
         const registeredClass = typeof entry === 'object' && entry !== null ? entry.nama_kelas : null;
         const masterClass = siswa.Kelas?.nama_kelas;
         const hasClassMismatch = isRegistered && registeredClass && masterClass && registeredClass !== masterClass;
@@ -471,10 +478,17 @@ export const RegistrasiSiswaPage: React.FC = () => {
           return (
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
-                  <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
-                  TERDAFTAR
-                </span>
+                {isActiveEnrollment ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40">
+                    <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+                    TERDAFTAR
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40">
+                    <AlertTriangle size={12} className="text-amber-600 dark:text-amber-400" />
+                    STATUS: {enrollmentStatus}
+                  </span>
+                )}
                 {registeredClass && (
                   <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                     Rombel: <strong>{registeredClass}</strong>
@@ -520,12 +534,14 @@ export const RegistrasiSiswaPage: React.FC = () => {
       className: 'w-44 text-right',
       render: (_val: any, siswa: Siswa) => {
         const entry = checkingMap[siswa.id];
-        const isRegistered = Boolean(entry);
+        const isRegisteredActive = Boolean(
+          entry && (typeof entry !== 'object' || !entry.status || entry.status === 'AKTIF')
+        );
         const isThisSyncing = syncSingleLoading[siswa.id] || false;
 
         return (
           <div className="flex items-center justify-end gap-1.5">
-            {!isRegistered && canManage && (
+            {!isRegisteredActive && canManage && (
               <Button
                 size="sm"
                 onClick={() => handleSyncSingle(siswa.id, siswa.nama_siswa)}
@@ -560,19 +576,27 @@ export const RegistrasiSiswaPage: React.FC = () => {
       <div className="flex items-center bg-slate-100 dark:bg-slate-800/80 p-0.5 rounded-xl border border-slate-200/60 dark:border-slate-700">
         <button
           type="button"
-          onClick={() => setStatusFilter('ALL')}
+          onClick={() => {
+            setStatusFilter('ALL');
+            setCurrentPage(1);
+            setSelectedIds(new Set());
+          }}
           className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
             statusFilter === 'ALL'
               ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
               : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
           }`}
         >
-          Semua ({siswas.length})
+          Semua ({totalActiveMaster})
         </button>
 
         <button
           type="button"
-          onClick={() => setStatusFilter('UNREGISTERED')}
+          onClick={() => {
+            setStatusFilter('UNREGISTERED');
+            setCurrentPage(1);
+            setSelectedIds(new Set());
+          }}
           className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
             statusFilter === 'UNREGISTERED'
               ? 'bg-rose-600 text-white shadow-sm'
@@ -591,7 +615,11 @@ export const RegistrasiSiswaPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setStatusFilter('REGISTERED')}
+          onClick={() => {
+            setStatusFilter('REGISTERED');
+            setCurrentPage(1);
+            setSelectedIds(new Set());
+          }}
           className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
             statusFilter === 'REGISTERED'
               ? 'bg-emerald-600 text-white shadow-sm'

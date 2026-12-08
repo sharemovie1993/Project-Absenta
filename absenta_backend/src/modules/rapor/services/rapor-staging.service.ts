@@ -106,6 +106,7 @@ interface BatchSyncPrefetchedContext {
     id: string;
     nama_semester: string;
     tahun_pelajaran_id: string;
+    is_active?: boolean;
     TahunPelajaran?: { id: string; tahun: string };
   }>;
   allClasses: Array<{
@@ -874,6 +875,7 @@ export class RaporStagingService {
       id: string;
       nama_semester: string;
       tahun_pelajaran_id: string;
+      is_active?: boolean;
       TahunPelajaran?: { id: string; tahun: string };
     }>
   ) {
@@ -1113,6 +1115,7 @@ export class RaporStagingService {
     const kelasTingkat = RaporStagingService.resolveKelasTingkatNumber(matchedKelas?.tingkat, sheet.nama_kelas);
     const provisionTargetStatus = RaporStagingService.resolveProvisionedSiswaStatus({
       isPastAcademicYear,
+      isInactiveSemester: Boolean(sem && sem.is_active === false),
       startYear,
       activeStartYear,
       kelasTingkat,
@@ -1389,6 +1392,7 @@ export class RaporStagingService {
    */
   static resolveProvisionedSiswaStatus(params: {
     isPastAcademicYear: boolean;
+    isInactiveSemester?: boolean;
     startYear: number;
     activeStartYear: number;
     kelasTingkat: number;
@@ -1400,6 +1404,10 @@ export class RaporStagingService {
       return 'PINDAH';
     }
     if (!params.isPastAcademicYear) {
+      // Semester non-aktif di TP aktif (mis. Ganjil saat semester berjalan sudah Genap) -> arsip TIDAK_AKTIF
+      if (params.isInactiveSemester) {
+        return 'TIDAK_AKTIF';
+      }
       return 'AKTIF';
     }
     const yearsAgo =
@@ -1769,6 +1777,7 @@ export class RaporStagingService {
 
           const provisionedStatus = RaporStagingService.resolveProvisionedSiswaStatus({
             isPastAcademicYear,
+            isInactiveSemester: Boolean(semester && semester.is_active === false),
             startYear,
             activeStartYear,
             kelasTingkat,
@@ -2588,6 +2597,7 @@ export class RaporStagingService {
       const sheetKelasTingkat = RaporStagingService.resolveKelasTingkatNumber(matchedKelas?.tingkat, sheet.nama_kelas);
       const provisionTargetStatus = RaporStagingService.resolveProvisionedSiswaStatus({
         isPastAcademicYear,
+        isInactiveSemester: Boolean(sem && sem.is_active === false),
         startYear: sheetStartYear,
         activeStartYear,
         kelasTingkat: sheetKelasTingkat,
@@ -2748,6 +2758,7 @@ export class RaporStagingService {
           id: true,
           nama_semester: true,
           tahun_pelajaran_id: true,
+          is_active: true,
           TahunPelajaran: { select: { id: true, tahun: true } },
         },
       }),

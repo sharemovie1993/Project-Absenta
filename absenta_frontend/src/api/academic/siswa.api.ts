@@ -61,7 +61,12 @@ export const getSiswaList = async (
   jurusan_id = '',
   tahun_pelajaran_id = '',
   semester_id = '',
-  is_app_installed?: boolean | string
+  is_app_installed?: boolean | string,
+  registrationFilter?: {
+    registration_status?: 'REGISTERED' | 'UNREGISTERED';
+    registration_year_id?: string;
+    registration_semester_id?: string;
+  }
 ): Promise<PaginatedResponse<Siswa>> => {
   const params: any = { page, limit };
   if (search) params.search = search;
@@ -75,6 +80,15 @@ export const getSiswaList = async (
   if (semester_id) params.semester_id = semester_id;
   if (is_app_installed !== undefined && is_app_installed !== '') {
     params.is_app_installed = is_app_installed;
+  }
+  if (registrationFilter?.registration_status) {
+    params.registration_status = registrationFilter.registration_status;
+    if (registrationFilter.registration_year_id) {
+      params.registration_year_id = registrationFilter.registration_year_id;
+    }
+    if (registrationFilter.registration_semester_id) {
+      params.registration_semester_id = registrationFilter.registration_semester_id;
+    }
   }
 
   return requestWithFallback<PaginatedResponse<Siswa>>('get', '/academic/siswa', { params });

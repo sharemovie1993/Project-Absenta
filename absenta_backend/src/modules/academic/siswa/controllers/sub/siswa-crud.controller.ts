@@ -78,6 +78,13 @@ async getAllSiswa(request: any, reply: any) {
       const jurusan_id = request.query.jurusan_id as string | undefined;
       const tahun_pelajaran_id = request.query.tahun_pelajaran_id as string | undefined;
       const semester_id = request.query.semester_id as string | undefined;
+      const rawRegStatus = typeof request.query.registration_status === 'string'
+        ? request.query.registration_status.trim().toUpperCase()
+        : '';
+      const registration_status =
+        rawRegStatus === 'REGISTERED' || rawRegStatus === 'UNREGISTERED' ? rawRegStatus : undefined;
+      const registration_year_id = request.query.registration_year_id as string | undefined;
+      const registration_semester_id = request.query.registration_semester_id as string | undefined;
       
       const search_fields_param = request.query.search_fields as string | undefined;
       const searchFields = search_fields_param ? search_fields_param.split(',').map(f => f.trim()) : undefined;
@@ -96,6 +103,9 @@ async getAllSiswa(request: any, reply: any) {
         jurusan_id,
         tahun_pelajaran_id,
         semester_id,
+        registration_status,
+        registration_year_id,
+        registration_semester_id,
       });
 
       return reply.status(200).send({

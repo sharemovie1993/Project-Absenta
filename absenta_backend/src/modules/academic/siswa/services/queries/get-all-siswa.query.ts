@@ -20,8 +20,11 @@ export async function getAllSiswaQuery(
   const jurusanId = params?.jurusan_id || '';
   const tahunPelajaranId = params?.tahun_pelajaran_id || '';
   const semesterId = params?.semester_id || '';
+  const registrationStatus = params?.registration_status;
+  const registrationYearId = typeof params?.registration_year_id === 'string' ? params.registration_year_id.trim() : '';
+  const registrationSemesterId = typeof params?.registration_semester_id === 'string' ? params.registration_semester_id.trim() : '';
 
-  const isSearchable = !!search || !!params?.user_id || !!tahunPelajaranId || !!semesterId;
+  const isSearchable = !!search || !!params?.user_id || !!tahunPelajaranId || !!semesterId || !!registrationStatus;
   const cacheKey = CACHE_KEYS.ACADEMIC.SISWA_LIST(
     tenantId,
     page,
@@ -194,6 +197,34 @@ export async function getAllSiswaQuery(
         ...(whereClause.Kelas || {}),
         ...kelasFilter,
       };
+    }
+  }
+
+  // Server-side registration audit filter (REGISTERED vs UNREGISTERED in SiswaAkademik)
+  if (registrationStatus && registrationYearId && registrationSemesterId) {
+    if (!whereClause.AND) {
+      whereClause.AND = [];
+    }
+    if (registrationStatus === 'REGISTERED') {
+      whereClause.AND.push({
+        SiswaAkademik: {
+          some: {
+            tahun_pelajaran_id: registrationYearId,
+            semester_id: registrationSemesterId,
+            status: 'AKTIF',
+          },
+        },
+      });
+    } else if (registrationStatus === 'UNREGISTERED') {
+      whereClause.AND.push({
+        SiswaAkademik: {
+          none: {
+            tahun_pelajaran_id: registrationYearId,
+            semester_id: registrationSemesterId,
+            status: 'AKTIF',
+          },
+        },
+      });
     }
   }
 
