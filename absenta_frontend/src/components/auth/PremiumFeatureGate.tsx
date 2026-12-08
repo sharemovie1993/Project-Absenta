@@ -136,8 +136,13 @@ export default function PremiumFeatureGate({
       }
       return;
     }
-    if (['HUBIN', 'PKL', 'HUBUNGAN_INDUSTRI'].includes(targetModule)) {
-      navigate('/dashboard?tab=hubin&subtab=langganan&inner_tab=catalog');
+    if (['HUBIN', 'PKL', 'HUBUNGAN_INDUSTRI', 'BKK'].includes(targetModule)) {
+      const currentTab = new URLSearchParams(location.search).get('tab');
+      if (currentTab === 'bkk' || targetModule === 'BKK') {
+        navigate('/dashboard?tab=bkk&subtab=langganan&inner_tab=catalog');
+      } else {
+        navigate('/dashboard?tab=hubin&subtab=langganan&inner_tab=catalog');
+      }
       return;
     }
     if (['BPBK', 'BK', 'KONSELING', 'BIMBINGAN_KONSELING'].includes(targetModule)) {

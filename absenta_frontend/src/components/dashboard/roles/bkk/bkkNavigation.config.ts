@@ -7,6 +7,7 @@ import {
   Building2,
   Printer,
   Network,
+  CreditCard,
   type LucideIcon,
 } from 'lucide-react';
 import type { BkkTabId, BkkNavTabItem } from './types';
@@ -60,6 +61,7 @@ export const BKK_SUBTABS_BASE: BkkTabDefinition[] = [
   { id: 'mitra', label: 'Mitra', shortLabel: 'Mitra', category: 'alumni', icon: Building2, targetPath: '/dashboard?tab=bkk&subtab=mitra', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'alumni', icon: Printer, targetPath: '/dashboard?tab=bkk&subtab=rekap', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'alumni', icon: Network, targetPath: '/dashboard?tab=bkk&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+  { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'alumni', icon: CreditCard, targetPath: '/dashboard?tab=bkk&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
 export interface BkkTabBadges {

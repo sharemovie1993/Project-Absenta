@@ -32,6 +32,9 @@ import { BkkRekapTab } from './bkk/tabs/BkkRekapTab';
 const BkkHolisticTalentTab = lazy(() =>
   import('./bkk/tabs/BkkHolisticTalentTab').then((m) => ({ default: m.BkkHolisticTalentTab }))
 );
+const ServiceCenterView = lazy(() =>
+  import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
+);
 import { DivisiStrukturOrganisasiView } from '@/components/academic/struktur/DivisiStrukturOrganisasiView';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -66,6 +69,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
     'mitra',
     'rekap',
     'struktur_organisasi',
+    'langganan',
   ];
 
   // Mobile Filter Collapsible State
@@ -106,6 +110,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
             const next = new URLSearchParams(prev);
             const parentTab = prev.get('tab') || 'bkk';
             next.set('tab', parentTab);
+            next.delete('inner_tab');
             if (tabId === 'ringkasan') {
               next.delete('subtab');
             } else {
@@ -219,6 +224,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
       case 'mitra': return 'Mitra Perusahaan';
       case 'rekap': return 'Cetak Dokumen';
       case 'struktur_organisasi': return 'Struktur BKK';
+      case 'langganan': return 'Paket Langganan';
       default: return 'Beranda';
     }
   }, [activeTab]);
@@ -226,6 +232,7 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
   return (
     <PremiumFeatureGate
       moduleName="HUBIN"
+      isLocked={activeTab === 'langganan' ? false : undefined}
       featureName="Bursa Kerja Khusus (BKK)"
       description="Pusat informasi lowongan pekerjaan industri, verifikasi lamaran kerja siswa/alumni, dan pemantauan tracer study keterserapan lulusan."
     >
@@ -481,6 +488,23 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'struktur_organisasi' ? 'block' : 'hidden')}
               >
                 <DivisiStrukturOrganisasiView divisiKey="BKK" divisiNama="Bursa Kerja Khusus" />
+              </div>
+            )}
+
+            {/* TAB 8: PAKET LANGGANAN HUBIN & BKK */}
+            {visitedTabs.has('langganan') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'langganan'}
+                className={cn('w-full min-w-0', activeTab === 'langganan' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat paket langganan...</div>}>
+                  <ServiceCenterView
+                    hideLayout={true}
+                    lockedCategory="HUBIN"
+                    embeddedTitle="Paket Langganan Hubin & BKK"
+                  />
+                </Suspense>
               </div>
             )}
           </main>
