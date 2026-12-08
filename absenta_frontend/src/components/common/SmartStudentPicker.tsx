@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Camera, QrCode, X, Check, Loader2, User } from 'lucide-react';
+import { Search, Camera, QrCode, X, Check, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { siswaApi, guruApi, academicSearchApi } from '../../api/academic.api';
@@ -10,7 +10,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
-import { resolveProfilePhotoUrl } from '../../lib/utils';
+import { PersonPhoto } from '../ui/PersonPhoto';
 import toast from 'react-hot-toast';
 
 export interface Student {
@@ -25,6 +25,8 @@ export interface Student {
   Kelas?: {
     nama_kelas: string;
   };
+  foto?: string | null;
+  foto_url?: string | null;
   foto_profile_url?: string;
   status?: string;
   user_id?: string | null;
@@ -436,13 +438,18 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
                   onClick={() => handleSelect(item)}
                   className="w-full flex items-center gap-3 p-3 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 rounded-xl transition-colors text-left border-b border-gray-50 dark:border-slate-800/50 last:border-0 group"
                 >
-                  <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 shrink-0 overflow-hidden">
-                    {item.foto_profile_url ? (
-                      <img src={resolveProfilePhotoUrl(item.foto_profile_url)} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <User size={18} />
-                    )}
-                  </div>
+                  <PersonPhoto
+                    name={
+                      ((item as any)._type === 'guru' || mode === 'guru')
+                        ? (item.nama_guru || item.full_name)
+                        : ((item as any)._type === 'umum')
+                          ? (item.full_name || item.nama_siswa || item.nama_guru)
+                          : (item.nama_siswa || item.full_name)
+                    }
+                    foto={item.foto || item.foto_url || item.foto_profile_url}
+                    variant="circle"
+                    size="md"
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-black text-slate-900 dark:text-white text-sm uppercase truncate group-hover:text-indigo-600 transition-colors">

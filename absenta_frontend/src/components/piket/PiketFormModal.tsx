@@ -3,8 +3,9 @@ import { Modal } from '../ui/Modal';
 import { SimpleFormField } from '../ui/SimpleFormField';
 import { Textarea } from '../ui/Textarea';
 import { Button } from '../ui/Button';
+import { PersonPhoto } from '../ui/PersonPhoto';
 import { SmartStudentPicker, type Student } from '../common/SmartStudentPicker';
-import { User, X, Printer, FileText } from 'lucide-react';
+import { X, Printer, FileText } from 'lucide-react';
 import type { PiketPersonaMode } from '../../utils/piketStatusHelper';
 
 export interface PiketFormModalProps {
@@ -72,11 +73,13 @@ export const PiketFormModal: React.FC<PiketFormModalProps> = React.memo(({
             return (
               <div className="p-3.5 bg-slate-50 dark:bg-slate-900/70 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center font-black text-base text-white shadow-sm ${
-                    accentColor === 'emerald' ? 'bg-emerald-600' : 'bg-indigo-600'
-                  }`}>
-                    {namaSiswa.charAt(0) || <User size={18} />}
-                  </div>
+                  <PersonPhoto
+                    name={namaSiswa}
+                    foto={selectedStudent.foto || selectedStudent.foto_url || selectedStudent.foto_profile_url}
+                    variant="portrait"
+                    size="sm"
+                    badgeLabel="Siswa"
+                  />
                   <div className="min-w-0">
                     <h3 className="font-black text-xs text-slate-800 dark:text-white uppercase truncate">
                       {namaSiswa}
