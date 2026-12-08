@@ -2067,6 +2067,171 @@ export class RaporStagingService {
   }
 
   /**
+   * ── REPAIR NILAI SALAH MAPEL (mis. DDPK TAV yang terlanjur masuk ke DDPK TOI) ──
+   * Membandingkan hasil pemetaan LAMA (hanya nama kelas) dengan pemetaan BARU (divalidasi Sheet Setting).
+   * Untuk mapel yang berbeda, nilai siswa rombel tersebut dipindah ke mapel yang benar.
+   * Bila siswa sudah punya nilai di mapel benar (mis. setelah sync ulang), baris lama cukup dihapus.
+   * `apply=false` hanya pratinjau (dry-run), tidak mengubah data.
+   */
+  static async repairMisplacedMapelFromStaging(tenantId: string, stagingIds: string[], apply: boolean) {
+    const uniqueIds = Array.from(new Set(stagingIds.map((id) => id.trim()).filter(Boolean)));
+    const sheets = await prisma.raporStagingSheet.findMany({
+      where: { tenant_id: tenantId, id: { in: uniqueIds } },
+    });
+    const mapelList = await prisma.mapel.findMany({
+      where: { tenant_id: tenantId },
+      select: { id: true, nama_mapel: true, kode_mapel: true },
+    });
+    const mapelById = new Map(mapelList.map((m) => [m.id, m]));
+
+    const report: Array<{
+      stagingId: string;
+      namaKelas: string;
+      tahunPelajaran: string;
+      semester: string;
+      status: 'OK' | 'SKIPPED';
+      reason?: string;
+      repairs: Array<{
+        subjectRaw: string;
+        fromMapel: string;
+        toMapel: string;
+        rowsToMove: number;
+        rowsToDeleteDuplicate: number;
+      }>;
+    }> = [];
+
+    for (const sheet of sheets) {
+      const entry: (typeof report)[number] = {
+        stagingId: sheet.id,
+        namaKelas: sheet.nama_kelas,
+        tahunPelajaran: sheet.tahun_pelajaran_nama,
+        semester: sheet.semester,
+        status: 'OK',
+        repairs: [],
+      };
+      report.push(entry);
+
+      const tp = await RaporStagingService.resolveTahunPelajaran(tenantId, sheet.tahun_pelajaran_nama);
+      const sem = await RaporStagingService.resolveSemester(tenantId, tp?.id, sheet.semester);
+      if (!tp || !sem) {
+        entry.status = 'SKIPPED';
+        entry.reason = 'Tahun Pelajaran / Semester belum terdaftar';
+        continue;
+      }
+
+      const jurusanCode = RaporStagingService.getSheetJurusanCode(sheet);
+      if (!jurusanCode) {
+        entry.status = 'SKIPPED';
+        entry.reason = 'Sheet Setting tidak memuat konsentrasi keahlian, tidak ada yang bisa divalidasi';
+        continue;
+      }
+
+      let kelasId = sheet.kelas_id || null;
+      if (!kelasId) {
+        const candidates = await prisma.kelas.findMany({
+          where: { tenant_id: tenantId, nama_kelas: { equals: sheet.nama_kelas, mode: 'insensitive' } },
+          include: { Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } } },
+        });
+        const meta = (sheet.metadata_json || {}) as any;
+        kelasId =
+          RaporStagingService.resolveKelasWithJurusan(candidates, meta.konsentrasiKeahlian || sheet.jurusan_nama, meta.programKeahlian)
+            ?.id || null;
+      }
+      if (!kelasId) {
+        entry.status = 'SKIPPED';
+        entry.reason = 'Kelas belum terpetakan di master';
+        continue;
+      }
+
+      const akademik = await prisma.siswaAkademik.findMany({
+        where: { kelas_id: kelasId, tahun_pelajaran_id: tp.id, semester_id: sem.id },
+        select: { siswa_id: true },
+      });
+      const siswaIds = Array.from(new Set(akademik.map((a) => a.siswa_id)));
+      if (siswaIds.length === 0) {
+        entry.status = 'SKIPPED';
+        entry.reason = 'Tidak ada siswa terdaftar di rombel pada periode ini';
+        continue;
+      }
+
+      const subjects = RaporStagingService.extractActiveSubjectsFromSheet(sheet);
+      const handledPairs = new Set<string>();
+
+      for (const sub of subjects) {
+        const oldMatch = RaporStagingService.resolveMapelForClass(sub, mapelList, sheet.nama_kelas);
+        const newMatch = RaporStagingService.resolveMapelForClass(sub, mapelList, sheet.nama_kelas, jurusanCode);
+        if (!oldMatch || !newMatch || oldMatch.id === newMatch.id) continue;
+        const pairKey = `${oldMatch.id}->${newMatch.id}`;
+        if (handledPairs.has(pairKey)) continue;
+        handledPairs.add(pairKey);
+
+        const [oldRows, newRows] = await Promise.all([
+          prisma.nilaiSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: tp.id,
+              semester_id: sem.id,
+              mapel_id: oldMatch.id,
+              siswa_id: { in: siswaIds },
+            },
+            select: { id: true, siswa_id: true },
+          }),
+          prisma.nilaiSiswa.findMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: tp.id,
+              semester_id: sem.id,
+              mapel_id: newMatch.id,
+              siswa_id: { in: siswaIds },
+            },
+            select: { siswa_id: true },
+          }),
+        ]);
+        if (oldRows.length === 0) continue;
+
+        const hasNew = new Set(newRows.map((r) => r.siswa_id));
+        const toMove = oldRows.filter((r) => !hasNew.has(r.siswa_id));
+        const toDelete = oldRows.filter((r) => hasNew.has(r.siswa_id));
+
+        entry.repairs.push({
+          subjectRaw: sub,
+          fromMapel: mapelById.get(oldMatch.id)?.nama_mapel || oldMatch.nama_mapel,
+          toMapel: mapelById.get(newMatch.id)?.nama_mapel || newMatch.nama_mapel,
+          rowsToMove: toMove.length,
+          rowsToDeleteDuplicate: toDelete.length,
+        });
+
+        if (apply) {
+          await prisma.$transaction(async (tx) => {
+            if (toMove.length > 0) {
+              await tx.nilaiSiswa.updateMany({
+                where: { id: { in: toMove.map((r) => r.id) } },
+                data: { mapel_id: newMatch.id },
+              });
+            }
+            if (toDelete.length > 0) {
+              await tx.nilaiSiswa.deleteMany({ where: { id: { in: toDelete.map((r) => r.id) } } });
+            }
+          });
+        }
+      }
+    }
+
+    const totalMoved = report.reduce((s, r) => s + r.repairs.reduce((a, x) => a + x.rowsToMove, 0), 0);
+    const totalDeleted = report.reduce((s, r) => s + r.repairs.reduce((a, x) => a + x.rowsToDeleteDuplicate, 0), 0);
+
+    if (apply && (totalMoved > 0 || totalDeleted > 0)) {
+      try {
+        await cacheInvalidationService.invalidateRaporCache(tenantId);
+      } catch (err: any) {
+        appLogger.warn({ err: err?.message }, 'Failed to invalidate rapor cache after mapel repair');
+      }
+    }
+
+    return { applied: apply, totalMoved, totalDeleted, sheets: report };
+  }
+
+  /**
    * Menghapus rekaman staging
    */
   static async deleteStagedSheet(tenantId: string, id: string) {

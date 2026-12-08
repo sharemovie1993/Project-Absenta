@@ -313,6 +313,45 @@ export class RaporStagingController {
   }
 
   /**
+   * POST /api/rapor/staging/repair-mapel
+   * Pratinjau (apply=false) / eksekusi (apply=true) perbaikan nilai yang terlanjur masuk mapel salah
+   */
+  static async repairMapel(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const schema = z.object({
+        ids: z.array(z.string().min(1)).min(1, 'Minimal sertakan 1 ID lembar staging'),
+        apply: z.boolean().optional(),
+      });
+      const parsed = schema.parse(req.body || {});
+      const result = await RaporStagingService.repairMisplacedMapelFromStaging(
+        tenant_id,
+        parsed.ids,
+        Boolean(parsed.apply)
+      );
+      return sendResponse(
+        reply,
+        200,
+        true,
+        parsed.apply
+          ? `Perbaikan selesai: ${result.totalMoved} nilai dipindah, ${result.totalDeleted} duplikat dihapus`
+          : `Pratinjau: ${result.totalMoved} nilai akan dipindah, ${result.totalDeleted} duplikat akan dihapus`,
+        result
+      );
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'RaporStagingController.repairMapel error');
+      if (error instanceof z.ZodError) {
+        return reply.status(400).send({
+          success: false,
+          message: error.errors.map((e) => e.message).join(', '),
+          errors: error.errors,
+        });
+      }
+      return sendError(reply, 500, error.message || 'Gagal memperbaiki mapel', error);
+    }
+  }
+
+  /**
    * POST /api/rapor/staging/pre-sync-batch
    * Mengevaluasi kesiapan slot & pemetaan mapel massal sebelum Bulk Sync dijalankan
    */

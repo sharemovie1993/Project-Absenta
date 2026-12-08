@@ -557,6 +557,10 @@ export const raporApi = {
     const response = await api.post('/rapor/staging/sync-batch', { ids, ...(options || {}) }, { timeout: 300000 });
     return response.data;
   },
+  repairMisplacedMapel: async (ids: string[], apply: boolean) => {
+    const response = await api.post('/rapor/staging/repair-mapel', { ids, apply }, { timeout: 120000 });
+    return response.data;
+  },
   deleteStagedSheet: async (id: string) => {
     const response = await api.delete(`/rapor/staging/${id}`);
     return response.data;

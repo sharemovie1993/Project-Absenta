@@ -464,6 +464,50 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
     setBulkPreSyncIds(null);
   }, []);
 
+  const handleRepairMapel = useCallback(async () => {
+    if (selectedIds.size === 0) return;
+    const ids = Array.from(selectedIds);
+    try {
+      const preview = await raporApi.repairMisplacedMapel(ids, false);
+      const data = preview?.data as {
+        totalMoved: number;
+        totalDeleted: number;
+        sheets: Array<{ namaKelas: string; status: string; reason?: string; repairs: Array<{ fromMapel: string; toMapel: string; rowsToMove: number; rowsToDeleteDuplicate: number }> }>;
+      };
+      if (!data || (data.totalMoved === 0 && data.totalDeleted === 0)) {
+        const skipped = (data?.sheets || []).filter((s) => s.status === 'SKIPPED');
+        toast.success(
+          skipped.length > 0
+            ? `Tidak ada nilai salah mapel terdeteksi (${skipped.length} rombel dilewati: ${skipped[0].reason || '-'}).`
+            : 'Tidak ada nilai salah mapel terdeteksi pada rombel terpilih.'
+        );
+        return;
+      }
+      const detail = data.sheets
+        .filter((s) => s.repairs.length > 0)
+        .map((s) => `${s.namaKelas}: ${s.repairs.map((r) => `${r.fromMapel} → ${r.toMapel} (${r.rowsToMove} dipindah, ${r.rowsToDeleteDuplicate} duplikat dihapus)`).join('; ')}`)
+        .join('\n');
+      const confirmed = await confirm({
+        title: 'Perbaiki Nilai Salah Mapel?',
+        message: `${data.totalMoved} nilai akan dipindah ke mapel yang benar dan ${data.totalDeleted} baris duplikat akan dihapus.\n\n${detail}`,
+        confirmText: 'Ya, Perbaiki',
+        cancelText: 'Batal',
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+      const applied = await raporApi.repairMisplacedMapel(ids, true);
+      queryClient.invalidateQueries({ queryKey: ['leger'] });
+      queryClient.invalidateQueries({ queryKey: ['grades'] });
+      toast.success(applied?.message || 'Perbaikan mapel selesai');
+    } catch (err: unknown) {
+      toast.error(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          (err as Error)?.message ||
+          'Gagal memperbaiki mapel'
+      );
+    }
+  }, [selectedIds, confirm, queryClient]);
+
   const handleConfirmBulkSync = useCallback(
     (payload: {
       ids: string[];
@@ -1328,6 +1372,16 @@ export const RaporStagingView: React.FC<UniversalRaporStagingViewProps> = React.
             >
               <RefreshCw size={13} className={cn(bulkSyncMutation.isPending && 'animate-spin')} />
               <span>{bulkSyncMutation.isPending ? 'Menyinkronkan...' : `Sinkronkan (${selectedIds.size})`}</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleRepairMapel}
+              className="bg-transparent border-slate-600 text-slate-200 hover:bg-slate-700 font-semibold text-xs h-8 px-3 rounded-xl whitespace-nowrap cursor-pointer"
+              aria-label="Perbaiki nilai salah mapel pada rombel terpilih"
+            >
+              <span>Perbaiki Mapel</span>
             </Button>
             <Button
               type="button"
