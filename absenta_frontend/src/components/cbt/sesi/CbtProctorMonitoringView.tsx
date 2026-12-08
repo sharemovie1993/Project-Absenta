@@ -1112,7 +1112,13 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
         return (a.Siswa?.nama_lengkap || '').localeCompare(b.Siswa?.nama_lengkap || '') * dir;
       }
       if (sortBy === 'kelas') {
-        return (a.Siswa?.Kelas?.nama_kelas || '').localeCompare(b.Siswa?.Kelas?.nama_kelas || '') * dir;
+        const kelasCmp = (a.Siswa?.Kelas?.nama_kelas || '').localeCompare(
+          b.Siswa?.Kelas?.nama_kelas || '',
+          'id',
+          { numeric: true, sensitivity: 'base' },
+        );
+        if (kelasCmp !== 0) return kelasCmp * dir;
+        return (a.Siswa?.nama_lengkap || '').localeCompare(b.Siswa?.nama_lengkap || '', 'id');
       }
       if (sortBy === 'status') {
         return ((statusRank[a.status] || 9) - (statusRank[b.status] || 9)) * dir;
@@ -1150,7 +1156,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
       title: 'Siswa',
       label: 'Siswa',
       sortable: true,
-      className: 'min-w-[200px]',
+      className: 'min-w-[190px]',
       render: (_val: unknown, row: CbtPesertaUjian) => (
         <div className="space-y-0.5">
           <p className="font-bold text-xs text-slate-900 dark:text-slate-100 line-clamp-1">
@@ -1158,14 +1164,42 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
           </p>
           <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
             <span>NIS: {row.Siswa?.nis || '-'}</span>
-            <span>•</span>
-            <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-              {row.Siswa?.Kelas?.nama_kelas || '-'}
-            </span>
           </div>
           {renderKehadiranBadge(row)}
         </div>
       ),
+    },
+    {
+      key: 'kelas',
+      title: 'Kelas',
+      label: 'Kelas',
+      sortable: true,
+      className: 'min-w-[115px] text-center',
+      render: (_val: unknown, row: CbtPesertaUjian) => {
+        const namaKelas = row.Siswa?.Kelas?.nama_kelas;
+        if (!namaKelas) {
+          return <span className="text-[11px] text-slate-400">-</span>;
+        }
+        const isFiltered = classFilter === namaKelas;
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setClassFilter((prev) => (prev === namaKelas ? 'ALL' : namaKelas));
+            }}
+            title={isFiltered ? 'Klik untuk tampilkan semua kelas' : `Klik untuk filter kelas ${namaKelas}`}
+            className={cn(
+              'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer whitespace-nowrap',
+              isFiltered
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800 dark:hover:bg-indigo-900/50',
+            )}
+          >
+            {namaKelas}
+          </button>
+        );
+      },
     },
     {
       key: 'status',
@@ -1904,6 +1938,7 @@ export const CbtProctorMonitoringView: React.FC<CbtProctorMonitoringViewProps> =
             <option value="siswa:asc">Nama (A–Z)</option>
             <option value="siswa:desc">Nama (Z–A)</option>
             <option value="kelas:asc">Kelas (A–Z)</option>
+            <option value="kelas:desc">Kelas (Z–A)</option>
             <option value="status:asc">Status</option>
             <option value="soal_hp:desc">Soal di HP (Sudah dulu)</option>
             <option value="progres:desc">Terjawab (Terbanyak)</option>
