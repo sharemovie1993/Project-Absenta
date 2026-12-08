@@ -32,7 +32,7 @@ export const generateLegerPdf = async (options: {
     raporApi.getLeger({ kelas_id: kelasId, tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }),
     sekolahApi.getProfile(),
     getMyTenant().catch(() => null),
-    raporApi.getRaporSettings().catch(() => null),
+    raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
     kelasId ? getKelasDetail(kelasId).catch(() => null) : Promise.resolve(null),
   ]);
 

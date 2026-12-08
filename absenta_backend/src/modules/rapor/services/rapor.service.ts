@@ -2408,40 +2408,56 @@ export class RaporService {
 
         const getCfg = (k?: string | null) => (k ? cfgMap.get(k) : undefined);
 
-        const tempatTerbitCfgVal = activeRow?.tempat_terbit || getCfg(`RAPOR_TEMPAT_TERBIT_${tpId}`) || getCfg('RAPOR_TEMPAT_TERBIT');
+        const tempatTerbitCfgVal =
+          activeRow?.tempat_terbit ||
+          (tpId ? getCfg(`RAPOR_TEMPAT_TERBIT_${tpId}`) : undefined) ||
+          (!tpId ? getCfg('RAPOR_TEMPAT_TERBIT') : undefined);
         let tanggalRaporCfgVal = activeRow?.tanggal_rapor || ((tpId && semId) ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_${semId}`) : undefined);
         let tanggalP5CfgVal = activeRow?.tanggal_rapor_p5 || ((tpId && semId) ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_${semId}`) : undefined);
         let tanggalPtsCfgVal = activeRow?.tanggal_rapor_pts || ((tpId && semId) ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_${semId}`) : undefined);
         let tanggalPlenoCfgVal = activeRow?.tanggal_pleno || ((tpId && semId) ? getCfg(`RAPOR_TANGGAL_PLENO_${tpId}_${semId}`) : undefined);
 
         // Ganjil
-        let raporGanjilCfgVal = ganjilRow?.tanggal_rapor || ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_${ganjilId}`) : undefined);
-        let p5GanjilCfgVal = ganjilRow?.tanggal_rapor_p5 || ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_${ganjilId}`) : undefined);
-        let ptsGanjilCfgVal = ganjilRow?.tanggal_rapor_pts || ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_${ganjilId}`) : undefined);
+        let raporGanjilCfgVal =
+          ganjilRow?.tanggal_rapor ||
+          ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_${ganjilId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_ganjil`) : undefined);
+        let p5GanjilCfgVal =
+          ganjilRow?.tanggal_rapor_p5 ||
+          ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_${ganjilId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_ganjil`) : undefined);
+        let ptsGanjilCfgVal =
+          ganjilRow?.tanggal_rapor_pts ||
+          ((tpId && ganjilId) ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_${ganjilId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_ganjil`) : undefined);
 
         // Genap
-        let raporGenapCfgVal = genapRow?.tanggal_rapor || ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_${genapId}`) : undefined);
-        let p5GenapCfgVal = genapRow?.tanggal_rapor_p5 || ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_${genapId}`) : undefined);
-        let ptsGenapCfgVal = genapRow?.tanggal_rapor_pts || ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_${genapId}`) : undefined);
-        let plenoGenapCfgVal = genapRow?.tanggal_pleno || ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_PLENO_${tpId}_${genapId}`) : undefined);
+        let raporGenapCfgVal =
+          genapRow?.tanggal_rapor ||
+          ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_${genapId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_RAPOR_${tpId}_genap`) : undefined);
+        let p5GenapCfgVal =
+          genapRow?.tanggal_rapor_p5 ||
+          ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_${genapId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_P5_${tpId}_genap`) : undefined);
+        let ptsGenapCfgVal =
+          genapRow?.tanggal_rapor_pts ||
+          ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_${genapId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_PTS_${tpId}_genap`) : undefined);
+        let plenoGenapCfgVal =
+          genapRow?.tanggal_pleno ||
+          ((tpId && genapId) ? getCfg(`RAPOR_TANGGAL_PLENO_${tpId}_${genapId}`) : undefined) ||
+          (tpId ? getCfg(`RAPOR_TANGGAL_PLENO_${tpId}_genap`) : undefined);
         let kelulusanCfgVal = activeRow?.tanggal_kelulusan || (tpId ? getCfg(`RAPOR_TANGGAL_KELULUSAN_${tpId}`) : undefined);
 
-        // Multi-level fallback for Titimangsa:
-        if (!raporGanjilCfgVal) raporGanjilCfgVal = getCfg('RAPOR_TANGGAL_RAPOR_GANJIL');
-        if (!raporGenapCfgVal) raporGenapCfgVal = getCfg('RAPOR_TANGGAL_RAPOR_GENAP');
-        if (!kelulusanCfgVal) kelulusanCfgVal = getCfg('RAPOR_TANGGAL_KELULUSAN');
-
-        // Cross-TP fallback (if any TP in this school has configured genap/ganjil titimangsa)
-        if (!raporGenapCfgVal) {
-          for (const [k, v] of cfgMap.entries()) {
-            if (k.startsWith('RAPOR_TANGGAL_RAPOR_') && v && v.trim()) {
-              raporGenapCfgVal = v.trim();
-              break;
-            }
-          }
+        // Global fallback HANYA diizinkan bila dipanggil tanpa konteks tahun_pelajaran_id (!tpId)
+        if (!tpId) {
+          if (!raporGanjilCfgVal) raporGanjilCfgVal = getCfg('RAPOR_TANGGAL_RAPOR_GANJIL');
+          if (!raporGenapCfgVal) raporGenapCfgVal = getCfg('RAPOR_TANGGAL_RAPOR_GENAP');
+          if (!kelulusanCfgVal) kelulusanCfgVal = getCfg('RAPOR_TANGGAL_KELULUSAN');
         }
 
-        // Smart Academic Fallback if still empty: authentic end-of-semester calendar
+        // Smart Academic Fallback if still empty: authentic end-of-semester calendar per tahun pelajaran
         if (!raporGanjilCfgVal) raporGanjilCfgVal = `${startYear}-12-22`;
         if (!raporGenapCfgVal) raporGenapCfgVal = `${startYear + 1}-06-24`;
 
@@ -2454,7 +2470,7 @@ export class RaporService {
         const kepsekNamaCfgVal = activeRow?.kepsek_nama || (tpId ? getCfg(`RAPOR_KEPSEK_NAMA_${tpId}`) : undefined);
         const kepsekNipCfgVal = activeRow?.kepsek_nip || (tpId ? getCfg(`RAPOR_KEPSEK_NIP_${tpId}`) : undefined);
 
-        // Format (TP-scoped)
+        // Format (TP-scoped; zero global/cross-TP bleed when tpId is present)
         const kertasTpCfgVal = activeRow?.ukuran_kertas || (tpId ? getCfg(`RAPOR_UKURAN_KERTAS_${tpId}`) : undefined);
         const kopTpCfgVal = activeRow ? String(activeRow.tampilkan_kop) : (tpId ? getCfg(`RAPOR_TAMPILKAN_KOP_${tpId}`) : undefined);
         const qrTpCfgVal = activeRow ? String(activeRow.tampilkan_qr) : (tpId ? getCfg(`RAPOR_TAMPILKAN_QR_${tpId}`) : undefined);
@@ -2462,13 +2478,13 @@ export class RaporService {
         const modeCetakTpCfgVal = activeRow?.mode_cetak_rapor || (tpId ? getCfg(`RAPOR_MODE_CETAK_${tpId}`) : undefined);
         const sumberNilaiTpCfgVal = activeRow?.sumber_nilai_rapor || (tpId ? getCfg(`RAPOR_SUMBER_NILAI_${tpId}`) : undefined);
 
-        // Format (Global Fallback)
-        const kertasGlobalCfgVal = getCfg('RAPOR_UKURAN_KERTAS');
-        const kopGlobalCfgVal = getCfg('RAPOR_TAMPILKAN_KOP');
-        const qrGlobalCfgVal = getCfg('RAPOR_TAMPILKAN_QR');
-        const kokurikulerGlobalCfgVal = getCfg('RAPOR_SHOW_KOKURIKULER');
-        const modeCetakGlobalCfgVal = getCfg('RAPOR_MODE_CETAK');
-        const sumberNilaiGlobalCfgVal = getCfg('RAPOR_SUMBER_NILAI');
+        // Format (Global Fallback HANYA bila !tpId)
+        const kertasGlobalCfgVal = !tpId ? getCfg('RAPOR_UKURAN_KERTAS') : undefined;
+        const kopGlobalCfgVal = !tpId ? getCfg('RAPOR_TAMPILKAN_KOP') : undefined;
+        const qrGlobalCfgVal = !tpId ? getCfg('RAPOR_TAMPILKAN_QR') : undefined;
+        const kokurikulerGlobalCfgVal = !tpId ? getCfg('RAPOR_SHOW_KOKURIKULER') : undefined;
+        const modeCetakGlobalCfgVal = !tpId ? getCfg('RAPOR_MODE_CETAK') : undefined;
+        const sumberNilaiGlobalCfgVal = !tpId ? getCfg('RAPOR_SUMBER_NILAI') : undefined;
 
         const resolvedUkuranKertas = (kertasTpCfgVal || kertasGlobalCfgVal || 'A4') as 'A4' | 'F4';
         const resolvedTampilkanKop = kopTpCfgVal ? kopTpCfgVal === 'true' : (kopGlobalCfgVal ? kopGlobalCfgVal === 'true' : true);
@@ -2562,7 +2578,7 @@ export class RaporService {
    * Mengambil ringkasan pengaturan rapor untuk SELURUH tahun pelajaran (Tabel Slot Rekapitulasi)
    */
   static async getAllSettingsSummary(tenantId: string) {
-    const [tpList, allConfigs, sekolah] = await Promise.all([
+    const [tpList, allConfigs, sekolah, allRaporSettings, allSemesters] = await Promise.all([
       prisma.tahunPelajaran.findMany({
         where: { tenant_id: tenantId },
         orderBy: { tahun: 'desc' },
@@ -2574,6 +2590,13 @@ export class RaporService {
         },
       }),
       prisma.sekolah.findFirst({ where: { tenant_id: tenantId } }),
+      prisma.raporSetting.findMany({
+        where: { tenant_id: tenantId },
+      }),
+      prisma.semester.findMany({
+        where: { tenant_id: tenantId },
+        orderBy: { created_at: 'asc' },
+      }),
     ]);
 
     const configMap = new Map<string, string>();
@@ -2583,29 +2606,67 @@ export class RaporService {
       }
     });
 
-    const globalTempat = configMap.get('RAPOR_TEMPAT_TERBIT') || sekolah?.kota || 'Purwakarta';
-    const globalGanjil = configMap.get('RAPOR_TANGGAL_RAPOR_GANJIL') || '';
-    const globalGenap = configMap.get('RAPOR_TANGGAL_RAPOR_GENAP') || '';
-    const globalKepsekStatus = configMap.get('RAPOR_KEPSEK_STATUS') || 'DEFINITIF';
-    const globalKepsekNama = configMap.get('RAPOR_KEPSEK_NAMA') || sekolah?.kepala_sekolah || '';
-    const globalKepsekNip = configMap.get('RAPOR_KEPSEK_NIP') || sekolah?.nip_kepala || '';
-    const globalKertas = (configMap.get('RAPOR_UKURAN_KERTAS') || 'A4') as 'A4' | 'F4';
-    const globalKop = configMap.get('RAPOR_TAMPILKAN_KOP') !== 'false';
-    const globalQr = configMap.get('RAPOR_TAMPILKAN_QR') !== 'false';
-    const globalKokurikuler = configMap.get('RAPOR_SHOW_KOKURIKULER') !== 'false';
-    const globalMode = (configMap.get('RAPOR_MODE_CETAK') || 'CP_ONLY') as 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
-    const globalSumber = (configMap.get('RAPOR_SUMBER_NILAI') || 'FORMULA_SUMATIF') as 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+    const semestersByTp = new Map<string, (typeof allSemesters)>();
+    allSemesters.forEach((s) => {
+      const list = semestersByTp.get(s.tahun_pelajaran_id) || [];
+      list.push(s);
+      semestersByTp.set(s.tahun_pelajaran_id, list);
+    });
+
+    const settingsByTp = new Map<string, (typeof allRaporSettings)>();
+    const settingByTpSem = new Map<string, (typeof allRaporSettings)[number]>();
+    allRaporSettings.forEach((r) => {
+      const list = settingsByTp.get(r.tahun_pelajaran_id) || [];
+      list.push(r);
+      settingsByTp.set(r.tahun_pelajaran_id, list);
+      settingByTpSem.set(`${r.tahun_pelajaran_id}:${r.semester_id}`, r);
+    });
 
     return tpList.map((tp) => {
       const tpId = tp.id;
+      const matchYear = (tp.tahun || '').match(/^(\d{4})/);
+      const startYear = matchYear ? parseInt(matchYear[1], 10) : 2025;
+
+      const tpSemesters = semestersByTp.get(tpId) || [];
+      const ganjilSem =
+        tpSemesters.find(
+          (s) => (s.nama_semester || '').toLowerCase().includes('ganjil') || (s.nama_semester || '').includes('1')
+        ) ||
+        tpSemesters[0] ||
+        null;
+      const genapSem =
+        tpSemesters.find(
+          (s) => (s.nama_semester || '').toLowerCase().includes('genap') || (s.nama_semester || '').includes('2')
+        ) ||
+        (tpSemesters.length > 1 ? tpSemesters[1] : null);
+
+      const ganjilRow = ganjilSem ? settingByTpSem.get(`${tpId}:${ganjilSem.id}`) : undefined;
+      const genapRow = genapSem ? settingByTpSem.get(`${tpId}:${genapSem.id}`) : undefined;
+      const tpRows = settingsByTp.get(tpId) || [];
+      const tpRow = ganjilRow || genapRow || tpRows[0];
+
       const tpTempat = configMap.get(`RAPOR_TEMPAT_TERBIT_${tpId}`);
-      const tpGanjil = configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_ganjil`);
-      const tpGenap = configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_genap`);
-      const tpP5Ganjil = configMap.get(`RAPOR_TANGGAL_P5_${tpId}_ganjil`);
-      const tpP5Genap = configMap.get(`RAPOR_TANGGAL_P5_${tpId}_genap`);
-      const tpPtsGanjil = configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_ganjil`);
-      const tpPtsGenap = configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_genap`);
-      const tpPlenoGenap = configMap.get(`RAPOR_TANGGAL_PLENO_${tpId}_genap`);
+      const tpGanjil =
+        (ganjilSem ? configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_${ganjilSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_ganjil`);
+      const tpGenap =
+        (genapSem ? configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_${genapSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_RAPOR_${tpId}_genap`);
+      const tpP5Ganjil =
+        (ganjilSem ? configMap.get(`RAPOR_TANGGAL_P5_${tpId}_${ganjilSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_P5_${tpId}_ganjil`);
+      const tpP5Genap =
+        (genapSem ? configMap.get(`RAPOR_TANGGAL_P5_${tpId}_${genapSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_P5_${tpId}_genap`);
+      const tpPtsGanjil =
+        (ganjilSem ? configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_${ganjilSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_ganjil`);
+      const tpPtsGenap =
+        (genapSem ? configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_${genapSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_PTS_${tpId}_genap`);
+      const tpPlenoGenap =
+        (genapSem ? configMap.get(`RAPOR_TANGGAL_PLENO_${tpId}_${genapSem.id}`) : undefined) ||
+        configMap.get(`RAPOR_TANGGAL_PLENO_${tpId}_genap`);
       const tpKelulusan = configMap.get(`RAPOR_TANGGAL_KELULUSAN_${tpId}`);
       const tpKepsekStatus = configMap.get(`RAPOR_KEPSEK_STATUS_${tpId}`);
       const tpKepsekNama = configMap.get(`RAPOR_KEPSEK_NAMA_${tpId}`);
@@ -2617,13 +2678,13 @@ export class RaporService {
       const tpMode = configMap.get(`RAPOR_MODE_CETAK_${tpId}`);
       const tpSumber = configMap.get(`RAPOR_SUMBER_NILAI_${tpId}`);
 
-      let foundTpGanjil = tpGanjil;
-      let foundTpGenap = tpGenap;
-      let foundTpP5Ganjil = tpP5Ganjil;
-      let foundTpP5Genap = tpP5Genap;
-      let foundTpPtsGanjil = tpPtsGanjil;
-      let foundTpPtsGenap = tpPtsGenap;
-      let foundTpPleno = tpPlenoGenap;
+      let foundTpGanjil = ganjilRow?.tanggal_rapor || tpGanjil;
+      let foundTpGenap = genapRow?.tanggal_rapor || tpGenap;
+      let foundTpP5Ganjil = ganjilRow?.tanggal_rapor_p5 || tpP5Ganjil;
+      let foundTpP5Genap = genapRow?.tanggal_rapor_p5 || tpP5Genap;
+      let foundTpPtsGanjil = ganjilRow?.tanggal_rapor_pts || tpPtsGanjil;
+      let foundTpPtsGenap = genapRow?.tanggal_rapor_pts || tpPtsGenap;
+      let foundTpPleno = genapRow?.tanggal_pleno || tpPlenoGenap;
 
       for (const [k, v] of configMap.entries()) {
         if (k.startsWith(`RAPOR_TANGGAL_RAPOR_${tpId}_`) && v) {
@@ -2644,36 +2705,63 @@ export class RaporService {
       }
 
       const isConfigured = Boolean(
+        tpRow ||
         tpTempat ||
         foundTpGanjil ||
         foundTpGenap ||
         tpKepsekNama ||
         tpKertas ||
-        tpMode
+        tpMode ||
+        tpKop !== undefined ||
+        tpQr !== undefined ||
+        tpKokurikuler !== undefined ||
+        tpSumber
       );
+
+      const resolvedKokurikuler = tpRow
+        ? Boolean(tpRow.tampilkan_kokurikuler)
+        : tpKokurikuler !== undefined
+        ? tpKokurikuler === 'true'
+        : startYear >= 2025;
+
+      const resolvedMode = (tpRow?.mode_cetak_rapor ||
+        tpMode ||
+        (startYear === 2023 || startYear === 2024 ? 'SUMATIF_AND_CP' : 'CP_ONLY')) as
+        | 'CP_ONLY'
+        | 'SUMATIF_AND_CP'
+        | 'SUMATIF_ONLY';
+
+      const resolvedSumber = (tpRow?.sumber_nilai_rapor ||
+        tpSumber ||
+        (startYear <= 2023 ? 'MURNI_CP_MANUAL' : 'FORMULA_SUMATIF')) as
+        | 'FORMULA_SUMATIF'
+        | 'MURNI_CP_MANUAL';
 
       return {
         tahun_pelajaran_id: tpId,
         tahun_ajaran: tp.tahun,
         is_active: tp.is_active,
         is_configured: isConfigured,
-        tempat_terbit: tpTempat || globalTempat,
-        tanggal_rapor_ganjil: foundTpGanjil || (tp.is_active ? globalGanjil : ''),
-        tanggal_rapor_genap: foundTpGenap || (tp.is_active ? globalGenap : ''),
+        tempat_terbit: tpRow?.tempat_terbit || tpTempat || sekolah?.kota || 'Purwakarta',
+        tanggal_rapor_ganjil: foundTpGanjil || '',
+        tanggal_rapor_genap: foundTpGenap || '',
         tanggal_p5_ganjil: foundTpP5Ganjil || '',
         tanggal_p5_genap: foundTpP5Genap || '',
         tanggal_pts_ganjil: foundTpPtsGanjil || '',
         tanggal_pts_genap: foundTpPtsGenap || '',
         tanggal_pleno_genap: foundTpPleno || '',
-        tanggal_kelulusan: tpKelulusan || '',
-        kepsek_status: (tpKepsekStatus || globalKepsekStatus) as 'DEFINITIF' | 'PLT',
-        kepsek_nama: tpKepsekNama || (isConfigured ? globalKepsekNama : (tp.is_active ? globalKepsekNama : '')),
-        kepsek_nip: tpKepsekNip || (isConfigured ? globalKepsekNip : (tp.is_active ? globalKepsekNip : '')),
-        ukuran_kertas: (tpKertas || globalKertas) as 'A4' | 'F4',
-        tampilkan_kop: tpKop ? tpKop === 'true' : globalKop,
-        tampilkan_qr: tpQr ? tpQr === 'true' : globalQr,
-        tampilkan_kokurikuler: tpKokurikuler ? tpKokurikuler === 'true' : globalKokurikuler,
+        tanggal_kelulusan: tpRow?.tanggal_kelulusan || tpKelulusan || '',
+        kepsek_status: (tpRow?.kepsek_status || tpKepsekStatus || 'DEFINITIF') as 'DEFINITIF' | 'PLT',
+        kepsek_nama: tpRow?.kepsek_nama || tpKepsekNama || (tp.is_active ? sekolah?.kepala_sekolah || '' : ''),
+        kepsek_nip: tpRow?.kepsek_nip || tpKepsekNip || (tp.is_active ? sekolah?.nip_kepala || '' : ''),
+        ukuran_kertas: (tpRow?.ukuran_kertas || tpKertas || 'A4') as 'A4' | 'F4',
+        tampilkan_kop: tpRow ? Boolean(tpRow.tampilkan_kop) : tpKop !== undefined ? tpKop === 'true' : true,
+        tampilkan_qr: tpRow ? Boolean(tpRow.tampilkan_qr) : tpQr !== undefined ? tpQr === 'true' : true,
+        tampilkan_kokurikuler: resolvedKokurikuler,
         kokurikuler_per_tingkat: (() => {
+          if (tpRow?.kokurikuler_per_tingkat && typeof tpRow.kokurikuler_per_tingkat === 'object') {
+            return tpRow.kokurikuler_per_tingkat as Record<string, string>;
+          }
           const rawJson = configMap.get(`RAPOR_KOKURIKULER_PER_TINGKAT_${tpId}`);
           if (rawJson) {
             try {
@@ -2684,8 +2772,8 @@ export class RaporService {
           }
           return null;
         })(),
-        mode_cetak_rapor: (tpMode || globalMode) as 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY',
-        sumber_nilai_rapor: (tpSumber || globalSumber) as 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL',
+        mode_cetak_rapor: resolvedMode,
+        sumber_nilai_rapor: resolvedSumber,
       };
     });
   }
@@ -2768,13 +2856,12 @@ export class RaporService {
         }
       }
 
-      // Save Ganjil Specifics
+      // Save Ganjil Specifics (hanya scoped per TP, jangan mencemari key global)
       if (payload.tanggal_rapor_ganjil !== undefined) {
         if (ganjilId) {
           await this.updateConfig(tenantId, `RAPOR_TANGGAL_RAPOR_${tpId}_${ganjilId}`, payload.tanggal_rapor_ganjil);
         }
         await this.updateConfig(tenantId, `RAPOR_TANGGAL_RAPOR_${tpId}_ganjil`, payload.tanggal_rapor_ganjil);
-        await this.updateConfig(tenantId, 'RAPOR_TANGGAL_RAPOR_GANJIL', payload.tanggal_rapor_ganjil);
       }
       if (payload.tanggal_p5_ganjil !== undefined) {
         if (ganjilId) {
@@ -2789,13 +2876,12 @@ export class RaporService {
         await this.updateConfig(tenantId, `RAPOR_TANGGAL_PTS_${tpId}_ganjil`, payload.tanggal_pts_ganjil);
       }
 
-      // Save Genap Specifics
+      // Save Genap Specifics (hanya scoped per TP, jangan mencemari key global)
       if (payload.tanggal_rapor_genap !== undefined) {
         if (genapId) {
           await this.updateConfig(tenantId, `RAPOR_TANGGAL_RAPOR_${tpId}_${genapId}`, payload.tanggal_rapor_genap);
         }
         await this.updateConfig(tenantId, `RAPOR_TANGGAL_RAPOR_${tpId}_genap`, payload.tanggal_rapor_genap);
-        await this.updateConfig(tenantId, 'RAPOR_TANGGAL_RAPOR_GENAP', payload.tanggal_rapor_genap);
       }
       if (payload.tanggal_p5_genap !== undefined) {
         if (genapId) {
@@ -2928,27 +3014,29 @@ export class RaporService {
       }
     }
 
-    // Always update global config as fallback / new default
-    if (payload.ukuran_kertas !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_UKURAN_KERTAS', payload.ukuran_kertas);
-    }
-    if (payload.tampilkan_kop !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_TAMPILKAN_KOP', String(payload.tampilkan_kop));
-    }
-    if (payload.tampilkan_qr !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_TAMPILKAN_QR', String(payload.tampilkan_qr));
-    }
-    if (payload.tampilkan_kokurikuler !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_SHOW_KOKURIKULER', String(payload.tampilkan_kokurikuler));
-    }
-    if (payload.mode_cetak_rapor !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_MODE_CETAK', payload.mode_cetak_rapor);
-    }
-    if (payload.sumber_nilai_rapor !== undefined) {
-      await this.updateConfig(tenantId, 'RAPOR_SUMBER_NILAI', payload.sumber_nilai_rapor);
+    // Global config HANYA diperbarui bila dipanggil tanpa tahun_pelajaran_id (isolasi ketat antar TP)
+    if (!tpId) {
+      if (payload.ukuran_kertas !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_UKURAN_KERTAS', payload.ukuran_kertas);
+      }
+      if (payload.tampilkan_kop !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_TAMPILKAN_KOP', String(payload.tampilkan_kop));
+      }
+      if (payload.tampilkan_qr !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_TAMPILKAN_QR', String(payload.tampilkan_qr));
+      }
+      if (payload.tampilkan_kokurikuler !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_SHOW_KOKURIKULER', String(payload.tampilkan_kokurikuler));
+      }
+      if (payload.mode_cetak_rapor !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_MODE_CETAK', payload.mode_cetak_rapor);
+      }
+      if (payload.sumber_nilai_rapor !== undefined) {
+        await this.updateConfig(tenantId, 'RAPOR_SUMBER_NILAI', payload.sumber_nilai_rapor);
+      }
     }
 
-    void cacheInvalidationService.invalidateRaporCache(tenantId);
+    await cacheInvalidationService.invalidateRaporCache(tenantId);
     await cacheService.deletePattern(`rapor:${tenantId}:settings:*`);
     return { success: true };
   }
