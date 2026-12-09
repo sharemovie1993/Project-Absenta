@@ -184,7 +184,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
   const navTabs = useMemo(
     () =>
       getBpbkNavTabs({
-        criticalStudentsCount: stats?.criticalStudents?.length,
+        activeCasesCount: stats?.activeCasesCount,
         activeCounselingCount: stats?.activeCounselingCount,
         pendingCallsCount: stats?.pendingCallsCount,
       }),

@@ -33,12 +33,17 @@ export class BpbkAnalyticsService {
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const [
+      activeCasesCount,
       activeCounselingCount,
       pendingCallsCount,
       monthHomeVisitsCount,
       recentViolations,
       recentCounselings
     ] = await Promise.all([
+      // 0. Active Cases (KasusBK yang belum SELESAI)
+      prisma.kasusBK.count({
+        where: { tenant_id: tenantId, status: { in: ['TERBUKA', 'PROSES', 'RUJUKAN'] }, deleted_at: null }
+      }),
       // 1. Active Counseling
       prisma.konselingSiswa.count({
         where: { tenant_id: tenantId, status: 'PROSES', deleted_at: null }
@@ -98,6 +103,7 @@ export class BpbkAnalyticsService {
       .slice(0, 10);
 
     return {
+      activeCasesCount,
       activeCounselingCount,
       pendingCallsCount,
       monthHomeVisitsCount,

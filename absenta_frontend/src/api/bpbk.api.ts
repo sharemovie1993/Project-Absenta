@@ -225,6 +225,7 @@ export interface KasusBK {
 }
 
 export interface BpbkDashboardStats {
+  activeCasesCount?: number;
   activeCounselingCount: number;
   pendingCallsCount: number;
   monthHomeVisitsCount: number;

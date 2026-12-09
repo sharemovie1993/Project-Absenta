@@ -76,6 +76,7 @@ export const BPBK_SUBTABS_BASE: BpbkTabDefinition[] = [
 ];
 
 export interface BpbkTabBadges {
+  activeCasesCount?: number;
   criticalStudentsCount?: number;
   activeCounselingCount?: number;
   pendingCallsCount?: number;
@@ -86,8 +87,8 @@ export function getBpbkNavTabs(badges?: BpbkTabBadges): (BpbkNavTabItem & { cate
     let badge: string | number | undefined;
     let badgeColor: string | undefined;
 
-    if (tab.id === 'cases' && badges?.criticalStudentsCount && badges.criticalStudentsCount > 0) {
-      badge = `${badges.criticalStudentsCount}`;
+    if (tab.id === 'cases' && badges?.activeCasesCount && badges.activeCasesCount > 0) {
+      badge = `${badges.activeCasesCount}`;
       badgeColor = 'bg-amber-500 text-white';
     }
     if (tab.id === 'konseling' && badges?.activeCounselingCount && badges.activeCounselingCount > 0) {
