@@ -67,6 +67,8 @@ interface ModalProps {
   placement?: 'center' | 'bottom' | 'top';
   zIndex?: number;
   disableClose?: boolean;
+  closeOnBackdropClick?: boolean;
+  closeOnEscape?: boolean;
 }
 
 const sizeClasses = {
@@ -95,7 +97,9 @@ export function Modal({
   contentClassName,
   placement = 'center',
   zIndex = 50,
-  disableClose = false
+  disableClose = false,
+  closeOnBackdropClick = true,
+  closeOnEscape = true
 }: ModalProps) {
   const rawKey = maxWidth || size || 'md';
   const cleanKey = (typeof rawKey === 'string' ? rawKey.replace(/^max-w-/, '') : rawKey) as keyof typeof sizeClasses;
@@ -109,7 +113,7 @@ export function Modal({
   const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
     const isBackdropClick = e.target === e.currentTarget || (e.target as HTMLElement).getAttribute('data-backdrop') === 'true';
     if (isMouseDownOnWrapper.current && isBackdropClick) {
-      if (!disableClose) {
+      if (!disableClose && closeOnBackdropClick) {
         onClose();
       }
     }
@@ -122,7 +126,7 @@ export function Modal({
   // Close modal on Escape key & manage body scroll lock
   useEffect(() => {
     const handleEscape = (e: KeyboardEvent) => {
-      if ((e.key === 'Escape' || e.code === 'Escape') && isOpen && !disableClose) {
+      if ((e.key === 'Escape' || e.code === 'Escape') && isOpen && !disableClose && closeOnEscape) {
         e.preventDefault();
         e.stopPropagation();
         onCloseRef.current();
@@ -138,7 +142,7 @@ export function Modal({
       document.removeEventListener('keydown', handleEscape, true);
       document.body.style.overflow = 'unset';
     };
-  }, [isOpen, disableClose]);
+  }, [isOpen, disableClose, closeOnEscape]);
 
   const modalElement = (
     <AnimatePresence>

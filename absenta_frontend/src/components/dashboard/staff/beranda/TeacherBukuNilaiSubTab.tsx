@@ -619,6 +619,8 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
         <Modal
           isOpen={!!selectedRombel}
           onClose={handleCloseModal}
+          closeOnBackdropClick={false}
+          closeOnEscape={false}
           size="full"
           className="max-w-[98vw] w-[98vw] h-[95vh] max-h-[95vh] my-auto"
           contentClassName="p-2 sm:p-5 overflow-y-auto"

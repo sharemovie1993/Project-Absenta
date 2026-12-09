@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { StudentScoreItem, ClassItem, SubjectItem } from '../../../types/inputNilai.types';
@@ -72,6 +72,30 @@ export function useScoreSheetManager({
   const [excelFile, setExcelFile] = useState<File | null>(null);
   const [kkmThreshold, setKkmThreshold] = useState<number>(70);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const [dirtyVersion, setDirtyVersion] = useState<number>(0);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restoredDraftKeyRef = useRef<string>('');
+
+  const draftStorageKey =
+    selectedKelas && selectedMapel
+      ? `absenta_rapor_draft_${selectedKelas}_${selectedMapel}_${activeYear?.id || 'tp'}_${activeSemester?.id || 'sem'}_${entryMode}`
+      : '';
+
+  const clearDraftStorage = useCallback(() => {
+    if (!draftStorageKey) return;
+    try {
+      localStorage.removeItem(draftStorageKey);
+    } catch {
+      // ignore
+    }
+  }, [draftStorageKey]);
+
+  const markDirty = useCallback(() => {
+    setDirtyVersion((v) => v + 1);
+    setAutoSaveStatus('pending');
+  }, []);
 
   // Persistent KKM Threshold Sync per selected mapel
   useEffect(() => {
@@ -185,10 +209,35 @@ export function useScoreSheetManager({
       });
 
       initialScores.sort((a, b) => a.nama.localeCompare(b.nama));
+
+      // Pulihkan draft lokal otomatis jika sebelumnya gagal simpan / modal tertutup paksa
+      let hydratedScores = initialScores;
+      if (draftStorageKey && !isReadOnly && restoredDraftKeyRef.current !== draftStorageKey) {
+        try {
+          const rawDraft = localStorage.getItem(draftStorageKey);
+          if (rawDraft) {
+            const parsedDraft = JSON.parse(rawDraft) as { scores?: StudentScoreItem[]; savedAt?: number };
+            if (Array.isArray(parsedDraft?.scores) && parsedDraft.scores.length > 0) {
+              const draftById = new Map(parsedDraft.scores.map((d) => [d.siswa_id, d]));
+              hydratedScores = initialScores.map((row) => {
+                const d = draftById.get(row.siswa_id);
+                return d ? { ...row, ...d, nama: row.nama, nis: row.nis } : row;
+              });
+              restoredDraftKeyRef.current = draftStorageKey;
+              setDirtyVersion((v) => v + 1);
+              setAutoSaveStatus('pending');
+              toast.info('Draft nilai yang belum tersimpan berhasil dipulihkan otomatis.');
+            }
+          }
+        } catch {
+          // ignore corrupted draft
+        }
+      }
+
       setScores((prev) => {
-        if (prev.length === initialScores.length) {
+        if (prev.length === hydratedScores.length) {
           const isIdentical = prev.every((p, idx) => {
-            const n = initialScores[idx];
+            const n = hydratedScores[idx];
             return (
               p.siswa_id === n.siswa_id &&
               p.sumatif_1 === n.sumatif_1 &&
@@ -203,12 +252,12 @@ export function useScoreSheetManager({
           });
           if (isIdentical) return prev;
         }
-        return initialScores;
+        return hydratedScores;
       });
     } else {
       setScores((prev) => (prev.length === 0 ? prev : []));
     }
-  }, [selectedKelas, selectedMapel, studentList, existingGrades]);
+  }, [selectedKelas, selectedMapel, studentList, existingGrades, draftStorageKey, isReadOnly]);
 
   // Score Input Change Handler with Range Checks
   const handleScoreChange = useCallback((index: number, field: keyof StudentScoreItem, val: string | number | null) => {
@@ -234,7 +283,8 @@ export function useScoreSheetManager({
       updated[index] = { ...updated[index], [field]: val };
       return updated;
     });
-  }, [isReadOnly]);
+    markDirty();
+  }, [isReadOnly, markDirty]);
 
   // 1-Click Copy CP to All
   const handleCopyCpToAll = useCallback((sourceCp: string) => {
@@ -244,15 +294,17 @@ export function useScoreSheetManager({
       return;
     }
     setScores((prev) => (prev ?? []).map((s) => ({ ...s, deskripsi_cp: sourceCp })));
+    markDirty();
     toast.success('Berhasil menyalin Capaian Kompetensi ke seluruh siswa!');
-  }, [isReadOnly]);
+  }, [isReadOnly, markDirty]);
 
   // 1-Click Clear CP
   const handleClearCpAll = useCallback(() => {
     if (isReadOnly) return;
     setScores((prev) => (prev ?? []).map((s) => ({ ...s, deskripsi_cp: '' })));
+    markDirty();
     toast.info('Seluruh Capaian Kompetensi (CP) telah dikosongkan.');
-  }, [isReadOnly]);
+  }, [isReadOnly, markDirty]);
 
   // Keyboard Grid Navigation (Excel-style navigation)
   const handleKeyDownGrid = useCallback((
@@ -470,6 +522,7 @@ export function useScoreSheetManager({
     });
 
     if (updatedRowsCount > 0) {
+      markDirty();
       toast.success(
         `Berhasil menempel ${updatedRowsCount} baris × ${maxColsAffected} kolom dari Excel!`,
         { icon: '📋' }
@@ -502,6 +555,11 @@ export function useScoreSheetManager({
   const sumatifSaveMutation = useMutation({
     mutationFn: (data: unknown) => raporApi.saveSumatifMassal(data),
     onSuccess: () => {
+      clearDraftStorage();
+      setAutoSaveStatus('saved');
+      setLastAutoSavedAt(
+        new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
+      );
       queryClient.invalidateQueries({ queryKey: ['grades'] });
       queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
@@ -521,6 +579,11 @@ export function useScoreSheetManager({
   const bulkSaveMutation = useMutation({
     mutationFn: (data: unknown) => raporApi.saveNilaiBulk(data),
     onSuccess: () => {
+      clearDraftStorage();
+      setAutoSaveStatus('saved');
+      setLastAutoSavedAt(
+        new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
+      );
       queryClient.invalidateQueries({ queryKey: ['grades'] });
       queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
@@ -731,6 +794,105 @@ export function useScoreSheetManager({
     }
   }, [selectedKelas, selectedMapel, classes, subjects, activeYear, activeSemester, scores]);
 
+  // Auto-save draft lokal instan + silent debounced auto-save ke server (2.5 detik setelah berhenti mengetik)
+  useEffect(() => {
+    if (isReadOnly || dirtyVersion === 0 || !selectedKelas || !selectedMapel || scores.length === 0) {
+      return;
+    }
+
+    if (draftStorageKey) {
+      try {
+        localStorage.setItem(draftStorageKey, JSON.stringify({ scores, savedAt: Date.now() }));
+      } catch {
+        // ignore quota errors
+      }
+    }
+
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(async () => {
+      if (sumatifSaveMutation.isPending || bulkSaveMutation.isPending) return;
+      setAutoSaveStatus('saving');
+      try {
+        if (entryMode === 'sumatif') {
+          await raporApi.saveSumatifMassal({
+            kelas_id: selectedKelas,
+            mapel_id: selectedMapel,
+            tahun_pelajaran_id: activeYear?.id,
+            semester_id: activeSemester?.id,
+            scores: (scores ?? []).map((s) => ({
+              siswa_id: s.siswa_id,
+              sumatif_1: s.sumatif_1 !== null && s.sumatif_1 !== '' ? Number(s.sumatif_1) : null,
+              sumatif_2: s.sumatif_2 !== null && s.sumatif_2 !== '' ? Number(s.sumatif_2) : null,
+              sumatif_3: s.sumatif_3 !== null && s.sumatif_3 !== '' ? Number(s.sumatif_3) : null,
+              sumatif_4: s.sumatif_4 !== null && s.sumatif_4 !== '' ? Number(s.sumatif_4) : null,
+              sumatif_akhir: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
+              nilai_akhir_sumatif: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
+              nilai_rapor_final:
+                s.nilai_rapor_final !== null && s.nilai_rapor_final !== '' && s.nilai_rapor_final !== undefined
+                  ? Number(s.nilai_rapor_final)
+                  : s.nilai !== null && s.nilai !== '' && s.nilai !== undefined
+                  ? Number(s.nilai)
+                  : null,
+              nilai:
+                s.nilai !== null && s.nilai !== '' && s.nilai !== undefined
+                  ? Number(s.nilai)
+                  : s.nilai_rapor_final !== null && s.nilai_rapor_final !== '' && s.nilai_rapor_final !== undefined
+                  ? Number(s.nilai_rapor_final)
+                  : null,
+              deskripsi_cp: s.deskripsi_cp || '',
+            })),
+          });
+        } else if (selectedJenisNilai) {
+          await raporApi.saveNilaiBulk({
+            kelas_id: selectedKelas,
+            mapel_id: selectedMapel,
+            jenis_nilai_id: selectedJenisNilai,
+            tahun_pelajaran_id: activeYear?.id,
+            semester_id: activeSemester?.id,
+            scores: (scores ?? []).map((s) => ({
+              siswa_id: s.siswa_id,
+              nilai: s.nilai !== null && s.nilai !== '' ? Number(s.nilai) : null,
+              deskripsi: s.deskripsi || '',
+            })),
+          });
+        } else {
+          return;
+        }
+
+        clearDraftStorage();
+        setAutoSaveStatus('saved');
+        setLastAutoSavedAt(
+          new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
+        );
+        queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+        queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
+        queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      } catch {
+        setAutoSaveStatus('error');
+      }
+    }, 2500);
+
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [
+    dirtyVersion,
+    scores,
+    isReadOnly,
+    selectedKelas,
+    selectedMapel,
+    selectedJenisNilai,
+    entryMode,
+    activeYear?.id,
+    activeSemester?.id,
+    draftStorageKey,
+    clearDraftStorage,
+    queryClient,
+    sumatifSaveMutation.isPending,
+    bulkSaveMutation.isPending,
+  ]);
+
   return {
     scores,
     setScores,
@@ -750,5 +912,7 @@ export function useScoreSheetManager({
     isUploading: uploadExcelMutation.isPending,
     saveSuccessMsg,
     setSaveSuccessMsg,
+    autoSaveStatus,
+    lastAutoSavedAt,
   };
 }
