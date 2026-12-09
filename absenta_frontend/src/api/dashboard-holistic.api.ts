@@ -144,6 +144,30 @@ export interface NonKbmPillarStat {
   pct: number | null;
 }
 
+export type EwsPresetKey = 'STANDAR' | 'KETAT' | 'ADAPTIF';
+
+export interface EwsPolicyConfig {
+  preset: EwsPresetKey | 'CUSTOM';
+  min_kbm_sessions: number;
+  kbm_threshold_pct: number;
+  pelanggaran_poin_tinggi: number;
+  mapel_merah_berat: number;
+  weight_kbm_max: number;
+  weight_non_kbm_max: number;
+  weight_per_alpa: number;
+  weight_alpa_max: number;
+  weight_streak_2: number;
+  weight_streak_3: number;
+  weight_pelanggaran_max: number;
+  weight_bk_active: number;
+  weight_mapel_merah_max: number;
+  threshold_medium_score: number;
+  threshold_high_score: number;
+  threshold_panggil_ortu_score: number;
+  threshold_panggil_ortu_alpa: number;
+  threshold_panggil_ortu_streak: number;
+}
+
 export interface StudentHolisticAnalyticsResponse {
   meta: {
     scope: HolisticScope;
@@ -174,6 +198,7 @@ export interface StudentHolisticAnalyticsResponse {
   absence_mix: AbsenceMixSummary;
   quadrants: Record<StudentQuadrantCode, number>;
   ews: StudentEwsItem[];
+  ews_policy?: EwsPolicyConfig;
   trend: Array<{
     bucket: string;
     kbm_pct: number | null;
@@ -444,6 +469,21 @@ export const dashboardHolisticApi = {
     kkm?: number;
   }): Promise<{ success: boolean; data: TeacherMicroAnalyticsResponse }> => {
     const res = await api.get('/dashboard/analytics/teacher-micro', { params });
+    return res.data;
+  },
+
+  getEwsPolicy: async (): Promise<{
+    success: boolean;
+    data: { policy: EwsPolicyConfig; presets: Record<EwsPresetKey, EwsPolicyConfig> };
+  }> => {
+    const res = await api.get('/dashboard/analytics/holistic/ews-policy');
+    return res.data;
+  },
+
+  updateEwsPolicy: async (
+    payload: Partial<EwsPolicyConfig>
+  ): Promise<{ success: boolean; message?: string; data: EwsPolicyConfig }> => {
+    const res = await api.put('/dashboard/analytics/holistic/ews-policy', payload);
     return res.data;
   },
 };

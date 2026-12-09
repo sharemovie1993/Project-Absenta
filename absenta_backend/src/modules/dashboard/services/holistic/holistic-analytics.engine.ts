@@ -160,6 +160,131 @@ export const PELANGGARAN_POIN_TINGGI = 50;
 /** Jumlah mapel nilai merah (<75) yang dianggap berat (perlu remedial terstruktur). */
 export const MAPEL_MERAH_BERAT = 3;
 
+export type EwsPresetKey = 'STANDAR' | 'KETAT' | 'ADAPTIF';
+
+export interface EwsPolicyConfig {
+  preset: EwsPresetKey | 'CUSTOM';
+  min_kbm_sessions: number;
+  kbm_threshold_pct: number;
+  pelanggaran_poin_tinggi: number;
+  mapel_merah_berat: number;
+  weight_kbm_max: number;
+  weight_non_kbm_max: number;
+  weight_per_alpa: number;
+  weight_alpa_max: number;
+  weight_streak_2: number;
+  weight_streak_3: number;
+  weight_pelanggaran_max: number;
+  weight_bk_active: number;
+  weight_mapel_merah_max: number;
+  threshold_medium_score: number;
+  threshold_high_score: number;
+  threshold_panggil_ortu_score: number;
+  threshold_panggil_ortu_alpa: number;
+  threshold_panggil_ortu_streak: number;
+}
+
+export const EWS_PRESETS: Record<EwsPresetKey, EwsPolicyConfig> = {
+  STANDAR: {
+    preset: 'STANDAR',
+    min_kbm_sessions: 3,
+    kbm_threshold_pct: 85,
+    pelanggaran_poin_tinggi: 50,
+    mapel_merah_berat: 3,
+    weight_kbm_max: 30,
+    weight_non_kbm_max: 10,
+    weight_per_alpa: 2.5,
+    weight_alpa_max: 15,
+    weight_streak_2: 5,
+    weight_streak_3: 10,
+    weight_pelanggaran_max: 15,
+    weight_bk_active: 10,
+    weight_mapel_merah_max: 15,
+    threshold_medium_score: 25,
+    threshold_high_score: 50,
+    threshold_panggil_ortu_score: 65,
+    threshold_panggil_ortu_alpa: 5,
+    threshold_panggil_ortu_streak: 3,
+  },
+  KETAT: {
+    preset: 'KETAT',
+    min_kbm_sessions: 2,
+    kbm_threshold_pct: 90,
+    pelanggaran_poin_tinggi: 35,
+    mapel_merah_berat: 2,
+    weight_kbm_max: 30,
+    weight_non_kbm_max: 15,
+    weight_per_alpa: 4,
+    weight_alpa_max: 20,
+    weight_streak_2: 8,
+    weight_streak_3: 15,
+    weight_pelanggaran_max: 20,
+    weight_bk_active: 10,
+    weight_mapel_merah_max: 15,
+    threshold_medium_score: 20,
+    threshold_high_score: 45,
+    threshold_panggil_ortu_score: 55,
+    threshold_panggil_ortu_alpa: 3,
+    threshold_panggil_ortu_streak: 2,
+  },
+  ADAPTIF: {
+    preset: 'ADAPTIF',
+    min_kbm_sessions: 5,
+    kbm_threshold_pct: 75,
+    pelanggaran_poin_tinggi: 70,
+    mapel_merah_berat: 4,
+    weight_kbm_max: 25,
+    weight_non_kbm_max: 10,
+    weight_per_alpa: 2,
+    weight_alpa_max: 15,
+    weight_streak_2: 4,
+    weight_streak_3: 8,
+    weight_pelanggaran_max: 15,
+    weight_bk_active: 10,
+    weight_mapel_merah_max: 15,
+    threshold_medium_score: 30,
+    threshold_high_score: 55,
+    threshold_panggil_ortu_score: 75,
+    threshold_panggil_ortu_alpa: 7,
+    threshold_panggil_ortu_streak: 4,
+  },
+};
+
+export const DEFAULT_EWS_POLICY: EwsPolicyConfig = EWS_PRESETS.STANDAR;
+
+export function resolveEwsPolicy(raw?: Partial<EwsPolicyConfig> | null): EwsPolicyConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_EWS_POLICY };
+  const base =
+    raw.preset && raw.preset !== 'CUSTOM' && EWS_PRESETS[raw.preset]
+      ? EWS_PRESETS[raw.preset]
+      : DEFAULT_EWS_POLICY;
+  const num = (v: unknown, fallback: number, min = 0, max = 100) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  return {
+    preset: raw.preset === 'STANDAR' || raw.preset === 'KETAT' || raw.preset === 'ADAPTIF' || raw.preset === 'CUSTOM'
+      ? raw.preset
+      : 'CUSTOM',
+    min_kbm_sessions: Math.round(num(raw.min_kbm_sessions, base.min_kbm_sessions, 1, 30)),
+    kbm_threshold_pct: num(raw.kbm_threshold_pct, base.kbm_threshold_pct, 50, 99),
+    pelanggaran_poin_tinggi: num(raw.pelanggaran_poin_tinggi, base.pelanggaran_poin_tinggi, 5, 500),
+    mapel_merah_berat: Math.round(num(raw.mapel_merah_berat, base.mapel_merah_berat, 1, 20)),
+    weight_kbm_max: num(raw.weight_kbm_max, base.weight_kbm_max, 0, 60),
+    weight_non_kbm_max: num(raw.weight_non_kbm_max, base.weight_non_kbm_max, 0, 40),
+    weight_per_alpa: num(raw.weight_per_alpa, base.weight_per_alpa, 0, 20),
+    weight_alpa_max: num(raw.weight_alpa_max, base.weight_alpa_max, 0, 50),
+    weight_streak_2: num(raw.weight_streak_2, base.weight_streak_2, 0, 30),
+    weight_streak_3: num(raw.weight_streak_3, base.weight_streak_3, 0, 40),
+    weight_pelanggaran_max: num(raw.weight_pelanggaran_max, base.weight_pelanggaran_max, 0, 50),
+    weight_bk_active: num(raw.weight_bk_active, base.weight_bk_active, 0, 40),
+    weight_mapel_merah_max: num(raw.weight_mapel_merah_max, base.weight_mapel_merah_max, 0, 50),
+    threshold_medium_score: num(raw.threshold_medium_score, base.threshold_medium_score, 5, 90),
+    threshold_high_score: num(raw.threshold_high_score, base.threshold_high_score, 10, 95),
+    threshold_panggil_ortu_score: num(raw.threshold_panggil_ortu_score, base.threshold_panggil_ortu_score, 15, 100),
+    threshold_panggil_ortu_alpa: Math.round(num(raw.threshold_panggil_ortu_alpa, base.threshold_panggil_ortu_alpa, 1, 30)),
+    threshold_panggil_ortu_streak: Math.round(num(raw.threshold_panggil_ortu_streak, base.threshold_panggil_ortu_streak, 1, 15)),
+  };
+}
+
 /**
  * Hitung rentang waktu aktif dan rentang pembanding (previous period) untuk 1W / 1M / 1S / 1Y.
  */
@@ -372,7 +497,10 @@ export function computeMaxAlpaStreak(alpaDatesIso: string[]): number {
 /**
  * Evaluasi seluruh siswa -> hitung 4 Kuadran & daftar prioritas Early Warning System (EWS).
  */
-export function evaluateStudentsHolistic(rows: StudentAggregateRow[]): {
+export function evaluateStudentsHolistic(
+  rows: StudentAggregateRow[],
+  policy: EwsPolicyConfig = DEFAULT_EWS_POLICY
+): {
   quadrants: Record<StudentQuadrantCode, number>;
   ewsList: StudentEwsItem[];
   streakAlertCount: number;
@@ -389,9 +517,14 @@ export function evaluateStudentsHolistic(rows: StudentAggregateRow[]): {
   let streakAlertCount = 0;
 
   for (const r of rows) {
+    const kbmSessions =
+      (r.kbm.hadir || 0) + (r.kbm.sakit || 0) + (r.kbm.izin || 0) + (r.kbm.alpa || 0) + (r.kbm.dispen || 0);
     const kbmPct = computeAttendanceRate(r.kbm);
     const nonKbmPct = computeAttendanceRate(r.non_kbm);
-    const quadrant = classifyStudentQuadrant(kbmPct, nonKbmPct);
+    const hasEnoughKbmSample = kbmSessions >= policy.min_kbm_sessions;
+    const quadrant = hasEnoughKbmSample
+      ? classifyStudentQuadrant(kbmPct, nonKbmPct, policy.kbm_threshold_pct)
+      : classifyStudentQuadrant(null, nonKbmPct, policy.kbm_threshold_pct);
     quadrants[quadrant] += 1;
 
     const totalAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
@@ -399,25 +532,28 @@ export function evaluateStudentsHolistic(rows: StudentAggregateRow[]): {
     const totalIzin = (r.kbm.izin || 0) + (r.non_kbm.izin || 0);
     const streak = computeMaxAlpaStreak(r.alpa_dates);
 
-    if (streak >= 3) streakAlertCount += 1;
+    if (streak >= policy.threshold_panggil_ortu_streak) streakAlertCount += 1;
 
     const needsAttention =
       quadrant === 'Q4_AT_RISK' ||
       quadrant === 'Q3_INDIKASI_BOLOS' ||
       streak >= 2 ||
-      totalAlpa >= 3;
+      totalAlpa >= Math.max(2, policy.threshold_panggil_ortu_alpa - 2);
 
     if (needsAttention) {
       let riskLevel: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
       let action = 'Monitoring Wali Kelas';
 
-      if (streak >= 3 || totalAlpa >= 6 || quadrant === 'Q4_AT_RISK') {
+      if (streak >= policy.threshold_panggil_ortu_streak || totalAlpa >= policy.threshold_panggil_ortu_alpa) {
         riskLevel = 'HIGH';
-        action = streak >= 3 || totalAlpa >= 6 ? 'SP1 / Home Visit & BK' : 'Panggil Ortu & Konseling BK';
+        action = 'SP1 / Home Visit & BK';
+      } else if (quadrant === 'Q4_AT_RISK' && hasEnoughKbmSample) {
+        riskLevel = 'HIGH';
+        action = 'Panggil Ortu & Konseling BK';
       } else if (quadrant === 'Q3_INDIKASI_BOLOS') {
         riskLevel = 'MEDIUM';
         action = 'Sidak Piket (Indikasi Bolos KBM)';
-      } else if (streak >= 2 || totalAlpa >= 3) {
+      } else if (streak >= 2 || totalAlpa >= 2) {
         riskLevel = 'MEDIUM';
         action = 'Konfirmasi Ortu oleh Wali Kelas';
       }
@@ -460,79 +596,121 @@ const RISK_RANK: Record<'HIGH' | 'MEDIUM' | 'LOW', number> = { HIGH: 3, MEDIUM: 
  * Skor risiko holistik 0-100 gabungan 4 dimensi:
  * kehadiran (maks 65), pelanggaran (maks 15), BK aktif (maks 10), nilai merah (maks 15) -> dibatasi 100.
  */
-export function computeStudentRiskScore(p: {
-  kbmPct: number | null;
-  nonKbmPct: number | null;
-  totalAlpa: number;
-  alpaStreak: number;
-  signals?: Partial<StudentSignals360> | null;
-}): { score: number; factors: string[] } {
+export function computeStudentRiskScore(
+  p: {
+    kbmPct: number | null;
+    nonKbmPct: number | null;
+    totalAlpa: number;
+    alpaStreak: number;
+    kbmSessions?: number;
+    signals?: Partial<StudentSignals360> | null;
+  },
+  policy: EwsPolicyConfig = DEFAULT_EWS_POLICY
+): { score: number; factors: string[] } {
   const factors: string[] = [];
   let score = 0;
 
-  if (p.kbmPct !== null && p.kbmPct < STUDENT_QUADRANT_THRESHOLD) {
-    score += Math.min(30, STUDENT_QUADRANT_THRESHOLD - p.kbmPct);
+  const hasEnoughKbm = p.kbmSessions === undefined || p.kbmSessions >= policy.min_kbm_sessions;
+  if (hasEnoughKbm && p.kbmPct !== null && p.kbmPct < policy.kbm_threshold_pct) {
+    score += Math.min(policy.weight_kbm_max, policy.kbm_threshold_pct - p.kbmPct);
     factors.push(`KBM ${p.kbmPct}%`);
   }
-  if (p.nonKbmPct !== null && p.nonKbmPct < STUDENT_QUADRANT_THRESHOLD) {
-    score += Math.min(10, (STUDENT_QUADRANT_THRESHOLD - p.nonKbmPct) * 0.5);
+  if (p.nonKbmPct !== null && p.nonKbmPct < policy.kbm_threshold_pct) {
+    score += Math.min(policy.weight_non_kbm_max, (policy.kbm_threshold_pct - p.nonKbmPct) * 0.5);
   }
   if (p.totalAlpa > 0) {
-    score += Math.min(15, p.totalAlpa * 2.5);
-    if (p.totalAlpa >= 3) factors.push(`${p.totalAlpa} Alpa`);
+    score += Math.min(policy.weight_alpa_max, p.totalAlpa * policy.weight_per_alpa);
+    if (p.totalAlpa >= 2) factors.push(`${p.totalAlpa} Alpa`);
   }
-  if (p.alpaStreak >= 3) {
-    score += 10;
+  if (p.alpaStreak >= policy.threshold_panggil_ortu_streak) {
+    score += policy.weight_streak_3;
     factors.push(`Alpa beruntun ${p.alpaStreak} hari`);
-  } else if (p.alpaStreak === 2) {
-    score += 5;
+  } else if (p.alpaStreak >= 2) {
+    score += policy.weight_streak_2;
   }
 
   const poin = p.signals?.pelanggaran_poin || 0;
-  if (poin >= PELANGGARAN_POIN_TINGGI) {
-    score += 15;
+  if (poin >= policy.pelanggaran_poin_tinggi) {
+    score += policy.weight_pelanggaran_max;
     factors.push(`Pelanggaran ${poin} poin`);
-  } else if (poin >= 20) {
-    score += 10;
+  } else if (poin >= Math.round(policy.pelanggaran_poin_tinggi * 0.4)) {
+    score += Math.round(policy.weight_pelanggaran_max * 0.67);
     factors.push(`Pelanggaran ${poin} poin`);
   } else if (poin > 0) {
-    score += 5;
+    score += Math.round(policy.weight_pelanggaran_max * 0.33);
   }
 
   if ((p.signals?.bk_active_count || 0) > 0) {
-    score += 10;
+    score += policy.weight_bk_active;
     factors.push('Kasus BK aktif');
   }
 
   const merah = p.signals?.mapel_merah_count || 0;
-  if (merah >= MAPEL_MERAH_BERAT) {
-    score += 15;
+  if (merah >= policy.mapel_merah_berat) {
+    score += policy.weight_mapel_merah_max;
     factors.push(`${merah} mapel merah`);
   } else if (merah > 0) {
-    score += merah * 5;
+    const perMapel = policy.mapel_merah_berat > 0 ? policy.weight_mapel_merah_max / policy.mapel_merah_berat : 5;
+    score += Math.round(merah * perMapel);
     factors.push(`${merah} mapel merah`);
   }
 
   return { score: Math.min(100, Math.round(score)), factors };
 }
 
-function riskLevelFromScore(score: number): 'HIGH' | 'MEDIUM' | 'LOW' {
-  if (score >= 50) return 'HIGH';
-  if (score >= 25) return 'MEDIUM';
+function riskLevelFromScore(score: number, policy: EwsPolicyConfig = DEFAULT_EWS_POLICY): 'HIGH' | 'MEDIUM' | 'LOW' {
+  if (score >= policy.threshold_high_score) return 'HIGH';
+  if (score >= policy.threshold_medium_score) return 'MEDIUM';
   return 'LOW';
 }
 
-/**
- * Gabungkan sinyal lintas-modul (pelanggaran, BK, nilai) ke daftar EWS berbasis kehadiran:
- * - Siswa yang sudah ada di EWS: dieskalasi bila skor holistik lebih tinggi, ditambah risk_score & faktor.
- * - Siswa yang kehadirannya baik namun punya sinyal kuat (poin tinggi / BK aktif / mapel merah berat)
- *   ikut dimasukkan sebagai EWS baru (sebelumnya tidak terdeteksi sama sekali).
- * Mengembalikan juga ringkasan 360 untuk seluruh siswa yang dievaluasi.
- */
+export function resolveRecommendedAction(
+  params: {
+    score: number;
+    totalAlpa: number;
+    alpaStreak: number;
+    quadrant: StudentQuadrantCode;
+    merahBerat: boolean;
+    poinTinggi: boolean;
+    bkActive: boolean;
+  },
+  policy: EwsPolicyConfig = DEFAULT_EWS_POLICY
+): string {
+  if (
+    params.alpaStreak >= policy.threshold_panggil_ortu_streak ||
+    params.totalAlpa >= policy.threshold_panggil_ortu_alpa ||
+    params.score >= policy.threshold_panggil_ortu_score
+  ) {
+    return params.alpaStreak >= policy.threshold_panggil_ortu_streak || params.totalAlpa >= policy.threshold_panggil_ortu_alpa
+      ? 'SP1 / Home Visit & BK'
+      : 'Panggil Ortu & Konseling BK';
+  }
+  if (params.score >= policy.threshold_high_score) {
+    return 'Konseling Individu BK';
+  }
+  if (params.quadrant === 'Q3_INDIKASI_BOLOS') {
+    return 'Sidak Piket (Indikasi Bolos KBM)';
+  }
+  if (params.merahBerat) {
+    return 'Remedial & Pendampingan Wali Kelas';
+  }
+  if (params.poinTinggi) {
+    return 'Pembinaan Kedisiplinan (Tatib & BK)';
+  }
+  if (params.bkActive) {
+    return 'Koordinasi Guru BK (Kasus Aktif)';
+  }
+  if (params.score >= policy.threshold_medium_score) {
+    return 'Konfirmasi Ortu oleh Wali Kelas';
+  }
+  return 'Monitoring Wali Kelas';
+}
+
 export function mergeHolisticSignals(
   ewsList: StudentEwsItem[],
   rows: StudentAggregateRow[],
-  signalsMap: Map<string, StudentSignals360>
+  signalsMap: Map<string, StudentSignals360>,
+  policy: EwsPolicyConfig = DEFAULT_EWS_POLICY
 ): { ewsList: StudentEwsItem[]; summary: Holistic360Summary } {
   const summary: Holistic360Summary = {
     total_students: rows.length,
@@ -556,8 +734,8 @@ export function mergeHolisticSignals(
     const merah = sig?.mapel_merah_count || 0;
 
     const hasPelanggaran = poin > 0 || (sig?.pelanggaran_count || 0) > 0;
-    const poinTinggi = poin >= PELANGGARAN_POIN_TINGGI;
-    const merahBerat = merah >= MAPEL_MERAH_BERAT;
+    const poinTinggi = poin >= policy.pelanggaran_poin_tinggi;
+    const merahBerat = merah >= policy.mapel_merah_berat;
     if (hasPelanggaran) summary.pelanggaran_students += 1;
     if (poinTinggi) summary.pelanggaran_tinggi_students += 1;
     if (bkActive > 0) summary.bk_active_students += 1;
@@ -570,31 +748,61 @@ export function mergeHolisticSignals(
     const strongSignal = poinTinggi || bkActive > 0 || merahBerat;
     if (strongSignal) summary.attention_360_students += 1;
 
+    const kbmSessions =
+      (r.kbm.hadir || 0) + (r.kbm.sakit || 0) + (r.kbm.izin || 0) + (r.kbm.alpa || 0) + (r.kbm.dispen || 0);
     const kbmPct = computeAttendanceRate(r.kbm);
     const nonKbmPct = computeAttendanceRate(r.non_kbm);
     const totalAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
     const streak = computeMaxAlpaStreak(r.alpa_dates);
-    const { score, factors } = computeStudentRiskScore({
-      kbmPct,
-      nonKbmPct,
-      totalAlpa,
-      alpaStreak: streak,
-      signals: sig,
-    });
+    const { score, factors } = computeStudentRiskScore(
+      {
+        kbmPct,
+        nonKbmPct,
+        totalAlpa,
+        alpaStreak: streak,
+        kbmSessions,
+        signals: sig,
+      },
+      policy
+    );
 
     const existing = byId.get(r.siswa_id);
     if (existing) {
-      const scoreLevel = riskLevelFromScore(score);
+      const scoreLevel = riskLevelFromScore(score, policy);
       const level = RISK_RANK[scoreLevel] > RISK_RANK[existing.risk_level] ? scoreLevel : existing.risk_level;
-      merged.push({ ...existing, risk_level: level, risk_score: score, risk_factors: factors });
+      const action = resolveRecommendedAction(
+        {
+          score,
+          totalAlpa,
+          alpaStreak: streak,
+          quadrant: existing.quadrant,
+          merahBerat,
+          poinTinggi,
+          bkActive: bkActive > 0,
+        },
+        policy
+      );
+      merged.push({ ...existing, risk_level: level, risk_score: score, risk_factors: factors, recommended_action: action });
       seen.add(r.siswa_id);
-    } else if (strongSignal) {
-      const quadrant = classifyStudentQuadrant(kbmPct, nonKbmPct);
-      const action = merahBerat
-        ? 'Remedial & Pendampingan Wali Kelas'
-        : poinTinggi
-        ? 'Pembinaan Kedisiplinan (Tatib & BK)'
-        : 'Koordinasi Guru BK (Kasus Aktif)';
+    } else if (strongSignal || score >= policy.threshold_medium_score) {
+      const quadrant = classifyStudentQuadrant(
+        kbmSessions >= policy.min_kbm_sessions ? kbmPct : null,
+        nonKbmPct,
+        policy.kbm_threshold_pct
+      );
+      const action = resolveRecommendedAction(
+        {
+          score,
+          totalAlpa,
+          alpaStreak: streak,
+          quadrant,
+          merahBerat,
+          poinTinggi,
+          bkActive: bkActive > 0,
+        },
+        policy
+      );
+      const computedLevel = riskLevelFromScore(score, policy);
       merged.push({
         siswa_id: r.siswa_id,
         nama_siswa: r.nama_siswa,
@@ -608,7 +816,7 @@ export function mergeHolisticSignals(
         total_izin: (r.kbm.izin || 0) + (r.non_kbm.izin || 0),
         alpa_streak: streak,
         quadrant,
-        risk_level: riskLevelFromScore(score) === 'LOW' ? 'MEDIUM' : riskLevelFromScore(score),
+        risk_level: computedLevel === 'LOW' ? 'MEDIUM' : computedLevel,
         recommended_action: action,
         risk_score: score,
         risk_factors: factors,

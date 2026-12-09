@@ -20,6 +20,7 @@ import {
   Briefcase,
   Clock,
   Trophy,
+  Settings2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,6 +46,7 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/utils';
+import { EwsPolicyConfigModal } from './EwsPolicyConfigModal';
 
 export interface StudentHolisticAnalyticsViewProps {
   defaultScope?: HolisticScope;
@@ -104,6 +106,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   >('ALL');
   const [disparityMode, setDisparityMode] = useState<'kelas' | 'jurusan'>('kelas');
   const [ewsSearch, setEwsSearch] = useState('');
+  const [isEwsPolicyOpen, setIsEwsPolicyOpen] = useState(false);
 
   const handleQuickRujukBk = () => {
     setSearchParams(
@@ -1403,6 +1406,15 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                       className="w-40 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-7 pr-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEwsPolicyOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-[11px] font-bold cursor-pointer transition-colors"
+                    title="Atur Preset & Bobot Skor Prioritas Tindakan EWS Sekolah"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    <span>Bobot EWS ({analytics?.ews_policy?.preset || 'STANDAR'})</span>
+                  </button>
                 </div>
               ) : !isClassScoped ? (
                 <div className="flex items-center gap-1">
@@ -1737,6 +1749,13 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
           </div>
         </>
       )}
+      <EwsPolicyConfigModal
+        isOpen={isEwsPolicyOpen}
+        onClose={() => setIsEwsPolicyOpen(false)}
+        onSaved={() => {
+          refetch();
+        }}
+      />
     </div>
   );
 });

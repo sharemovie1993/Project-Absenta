@@ -4,6 +4,9 @@ import { getTenantTimezone } from '@/utils/timezone.utils';
 import type { DataScope } from '@/types/fastify';
 import {
   type AnalyticsScope,
+  type EwsPolicyConfig,
+  EWS_PRESETS,
+  resolveEwsPolicy,
   resolveAnalyticsWindow,
   computeAttendanceRate,
   calculateDelta,
@@ -27,6 +30,59 @@ function normalizeScope(raw?: string): AnalyticsScope {
 }
 
 export class DashboardHolisticAnalyticsService {
+  private static readonly EWS_POLICY_CONFIG_KEY = 'holistic_ews_policy';
+
+  /**
+   * Ambil kebijakan bobot & ambang tindakan EWS per tenant (zero-config: fallback ke preset STANDAR).
+   */
+  static async getEwsPolicy(tenantId: string): Promise<EwsPolicyConfig> {
+    const row = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: this.EWS_POLICY_CONFIG_KEY },
+      select: { value: true },
+    });
+    if (!row?.value) return resolveEwsPolicy(null);
+    try {
+      return resolveEwsPolicy(JSON.parse(row.value));
+    } catch {
+      return resolveEwsPolicy(null);
+    }
+  }
+
+  /**
+   * Simpan kebijakan bobot & ambang tindakan EWS per tenant + invalidasi cache analitik holistik.
+   */
+  static async updateEwsPolicy(tenantId: string, raw: Partial<EwsPolicyConfig>): Promise<EwsPolicyConfig> {
+    const normalized = resolveEwsPolicy(raw);
+    const serialized = JSON.stringify(normalized);
+    const existing = await prisma.config.findFirst({
+      where: { tenant_id: tenantId, key: this.EWS_POLICY_CONFIG_KEY },
+      select: { id: true },
+    });
+
+    if (existing) {
+      await prisma.config.update({
+        where: { id: existing.id },
+        data: { value: serialized },
+      });
+    } else {
+      await prisma.config.create({
+        data: {
+          tenant_id: tenantId,
+          key: this.EWS_POLICY_CONFIG_KEY,
+          value: serialized,
+          description: 'Kebijakan bobot & ambang tindakan EWS Analitik Holistik per sekolah',
+        },
+      });
+    }
+
+    await cacheService.deletePattern(`dashboard:holistic:student:*:${tenantId}:*`).catch(() => {});
+    return normalized;
+  }
+
+  static getEwsPresets() {
+    return EWS_PRESETS;
+  }
+
   /**
    * Executive Holistic Analytics — Objek Siswa (Akademik KBM + Non-Akademik Ketarunaan/Kegiatan)
    */
@@ -74,12 +130,13 @@ export class DashboardHolisticAnalyticsService {
           endDate: window.prevEndDate,
         };
 
-        const [currentSummary, prevSummary, studentRows, breakdowns, pillars] = await Promise.all([
+        const [currentSummary, prevSummary, studentRows, breakdowns, pillars, ewsPolicy] = await Promise.all([
           HolisticAnalyticsRepository.fetchStudentPeriodSummary(baseFilter),
           HolisticAnalyticsRepository.fetchStudentPeriodSummary(prevFilter),
           HolisticAnalyticsRepository.fetchStudentAggregates(baseFilter),
           HolisticAnalyticsRepository.fetchStudentBreakdowns(baseFilter, window.bucketGranularity),
           HolisticAnalyticsRepository.fetchHolisticThreePillars(baseFilter),
+          this.getEwsPolicy(tenantId),
         ]);
 
         const kbmRate = computeAttendanceRate(currentSummary.kbm);
@@ -103,7 +160,7 @@ export class DashboardHolisticAnalyticsService {
         });
 
         const absenceMix = computeAbsenceMix(combinedCounts);
-        const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows);
+        const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows, ewsPolicy);
         const signalsMap = await HolisticAnalyticsRepository.fetchStudentSignalsBulk(
           tenantId,
           studentRows.map((s) => s.siswa_id),
@@ -113,7 +170,8 @@ export class DashboardHolisticAnalyticsService {
         const { ewsList: mergedEws, summary: holistic360 } = mergeHolisticSignals(
           ewsList,
           studentRows,
-          signalsMap
+          signalsMap,
+          ewsPolicy
         );
         const topEws = mergedEws.slice(0, 100);
 
@@ -201,6 +259,7 @@ export class DashboardHolisticAnalyticsService {
           absence_mix: absenceMix,
           quadrants,
           ews: enrichedEws,
+          ews_policy: ewsPolicy,
           trend,
           disparity: {
             by_kelas: mapDisparity(breakdowns.byKelas),

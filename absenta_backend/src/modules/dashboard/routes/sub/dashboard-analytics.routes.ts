@@ -330,6 +330,35 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  fastify.get('/analytics/holistic/ews-policy', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const policy = await DashboardHolisticAnalyticsService.getEwsPolicy(tenantId);
+      const presets = DashboardHolisticAnalyticsService.getEwsPresets();
+      return reply.send({ success: true, data: { policy, presets } });
+    } catch (err: any) {
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat kebijakan EWS.' });
+    }
+  });
+
+  fastify.put('/analytics/holistic/ews-policy', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const policy = await DashboardHolisticAnalyticsService.updateEwsPolicy(tenantId, req.body || {});
+      return reply.send({ success: true, message: 'Kebijakan bobot & ambang EWS berhasil disimpan.', data: policy });
+    } catch (err: any) {
+      return reply.status(400).send({ success: false, message: err?.message || 'Gagal menyimpan kebijakan EWS.' });
+    }
+  });
+
   // Recent tenant registrations (SUPERADMIN only)
   // Hubin Stats
 }
