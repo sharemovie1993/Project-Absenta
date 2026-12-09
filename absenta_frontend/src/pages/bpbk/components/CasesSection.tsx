@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { Search, Plus, FolderOpen, Clock, CheckCircle2, ShieldAlert, RotateCcw } from 'lucide-react';
+import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 // Extracted Components
@@ -99,6 +100,8 @@ export const CasesSection: React.FC = React.memo(() => {
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closeCaseId, setCloseCaseId] = useState<string | null>(null);
   const [catatanSelesai, setCatatanSelesai] = useState('');
+  const [closeTtdPihak1, setCloseTtdPihak1] = useState<string | null>(null);
+  const [closeTtdPetugas, setCloseTtdPetugas] = useState<string | null>(null);
   const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
 
   const [formData, setFormData] = useState({
@@ -157,9 +160,9 @@ export const CasesSection: React.FC = React.memo(() => {
   }, []);
 
   const handlePrintBeritaAcara = useCallback((item: KasusBK) => {
-    const itemExt = item as KasusBK & { catatan_penyelesaian?: string | null };
     setPrintBaData({
       type: 'KASUS',
+      recordId: item.id,
       tanggal: String(item.tanggal_kasus || new Date().toISOString()),
       siswaNama: item.Siswa?.nama_siswa || 'Siswa',
       siswaNis: item.Siswa?.nis || null,
@@ -168,7 +171,11 @@ export const CasesSection: React.FC = React.memo(() => {
       kategori: `${item.kategori || '-'} • Prioritas ${item.prioritas || '-'}`,
       statusLabel: item.status || 'TERBUKA',
       alasanAtauMasalah: item.keterangan || item.judul || '-',
-      hasilAtauSolusi: itemExt.catatan_penyelesaian || null,
+      hasilAtauSolusi: item.catatan_selesai || null,
+      ttdPihak1: item.ttd_pihak_1 || null,
+      ttdPetugas: item.ttd_petugas || null,
+      signedAt: item.signed_at || null,
+      defaultIsPerjanjian: true,
     });
   }, []);
 
@@ -274,12 +281,17 @@ export const CasesSection: React.FC = React.memo(() => {
     }
 
     try {
-      const res = await bpbkApi.closeKasusBK(closeCaseId, catatanSelesai);
+      const res = await bpbkApi.closeKasusBK(closeCaseId, catatanSelesai, {
+        ttd_pihak_1: closeTtdPihak1,
+        ttd_petugas: closeTtdPetugas,
+      });
       if (res.success) {
         toast.success('Kasus BK berhasil diselesaikan');
         setCloseModalOpen(false);
         setCloseCaseId(null);
         setCatatanSelesai('');
+        setCloseTtdPihak1(null);
+        setCloseTtdPetugas(null);
         invalidateBpbkCache();
         refetch();
       } else {
@@ -288,7 +300,7 @@ export const CasesSection: React.FC = React.memo(() => {
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Gagal menutup kasus');
     }
-  }, [closeCaseId, catatanSelesai, invalidateBpbkCache, refetch]);
+  }, [closeCaseId, catatanSelesai, closeTtdPihak1, closeTtdPetugas, invalidateBpbkCache, refetch]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -534,7 +546,13 @@ export const CasesSection: React.FC = React.memo(() => {
           onDelete={handleDelete}
           onRestore={handleRestore}
           onReopen={handleReopen}
-          onCloseCase={(id) => { setCloseCaseId(id); setCatatanSelesai(''); setCloseModalOpen(true); }}
+          onCloseCase={(id) => {
+            setCloseCaseId(id);
+            setCatatanSelesai('');
+            setCloseTtdPihak1(null);
+            setCloseTtdPetugas(null);
+            setCloseModalOpen(true);
+          }}
           canRestore={can('bk.recyclebin.restore')}
           getKategoriColor={getKategoriColor}
           getStatusColor={getStatusColor}
@@ -576,12 +594,12 @@ export const CasesSection: React.FC = React.memo(() => {
         <Modal
           isOpen={closeModalOpen}
           onClose={() => { setCloseModalOpen(false); setCloseCaseId(null); }}
-          title="Selesaikan / Tutup Kasus BK"
-          size="md"
+          title="Selesaikan / Tutup Kasus BK & Perjanjian"
+          size="lg"
         >
           <form onSubmit={handleCloseSubmit} className="space-y-4 p-1">
             <div className="space-y-2">
-              <Label htmlFor="catatan-selesai" className="text-xs font-bold uppercase tracking-wider text-slate-500">Catatan Penyelesaian Kasus</Label>
+              <Label htmlFor="catatan-selesai" className="text-xs font-bold uppercase tracking-wider text-slate-500">Catatan Penyelesaian &amp; Kesepakatan Kasus</Label>
               <textarea
                 id="catatan-selesai"
                 rows={4}
@@ -591,6 +609,27 @@ export const CasesSection: React.FC = React.memo(() => {
                 className="w-full text-xs p-3 bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-1 focus:ring-slate-400"
               />
             </div>
+
+            <div className="space-y-2 p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-200">
+                Tanda Tangan Digital Perjanjian Penyelesaian
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <DigitalSignatureField
+                  label="TTD Siswa / Orang Tua"
+                  penName="Siswa / Orang Tua / Wali"
+                  value={closeTtdPihak1}
+                  onChange={setCloseTtdPihak1}
+                />
+                <DigitalSignatureField
+                  label="TTD Guru BK"
+                  penName="Guru BK / Konselor"
+                  value={closeTtdPetugas}
+                  onChange={setCloseTtdPetugas}
+                />
+              </div>
+            </div>
+
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={() => { setCloseModalOpen(false); setCloseCaseId(null); }} className="text-xs font-bold h-10 px-4 rounded-xl">
                 Batal
@@ -609,6 +648,20 @@ export const CasesSection: React.FC = React.memo(() => {
             isOpen={Boolean(printBaData)}
             onClose={() => setPrintBaData(null)}
             data={printBaData}
+            onSaveSignatures={
+              printBaData.recordId
+                ? async (sigs) => {
+                    await bpbkApi.updateKasusBK(printBaData.recordId!, sigs);
+                    setPrintBaData((prev) =>
+                      prev
+                        ? { ...prev, ttdPihak1: sigs.ttd_pihak_1, ttdPetugas: sigs.ttd_petugas, signedAt: new Date().toISOString() }
+                        : null
+                    );
+                    invalidateBpbkCache();
+                    refetch();
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}

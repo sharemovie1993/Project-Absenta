@@ -28,6 +28,8 @@ export const kasusBKSchema = z.object({
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('LIMITED'),
   tanggal_kasus: z.union([z.date(), z.string()]).transform((v) => new Date(v)),
   keterangan: optionalNullableString,
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 export const updateKasusBKSchema = kasusBKSchema.partial();
@@ -43,6 +45,8 @@ export const konselingSiswaSchema = z.object({
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('SENSITIVE'),
   kasus_bk_id: optionalNullableId,
   petugas_id: z.string().optional(),
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 export const updateKonselingSchema = konselingSiswaSchema.partial();
@@ -62,6 +66,8 @@ export const pemanggilanOrangTuaSchema = z.object({
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('LIMITED'),
   ortu_notified: z.boolean().default(false),
   status: pemanggilanStatusEnum.optional(),
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 // Partial update eksplisit tanpa .default() agar update hasil pertemuan tidak menimpa ortu_notified / visibility
@@ -78,6 +84,8 @@ export const updatePemanggilanSchema = z.object({
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).optional(),
   ortu_notified: z.boolean().optional(),
   status: pemanggilanStatusEnum.optional(),
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 export const homeVisitSchema = z.object({
@@ -89,6 +97,8 @@ export const homeVisitSchema = z.object({
   kasus_bk_id: optionalNullableId,
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('LIMITED'),
   ortu_notified: z.boolean().default(false),
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 export const updateHomeVisitSchema = homeVisitSchema.partial();
@@ -114,6 +124,8 @@ export const rujukanKasusSchema = z.object({
   status: z.enum(['DIUSULKAN', 'DISETUJUI', 'DITOLAK', 'SELESAI']).default('DIUSULKAN'),
   kasus_bk_id: optionalNullableId,
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('LIMITED'),
+  ttd_pihak_1: optionalNullableString,
+  ttd_petugas: optionalNullableString,
 });
 
 export const updateRujukanSchema = rujukanKasusSchema.partial();

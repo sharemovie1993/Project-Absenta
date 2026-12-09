@@ -364,14 +364,21 @@ export class BpbkPemanggilanService extends BpbkCommonHelper {
     kasus_bk_id?: string | null;
     visibility?: string;
     ortu_notified?: boolean;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
     await this.verifyOwner('pemanggilanOrangTua', id, tenantId);
     const existing = await prisma.pemanggilanOrangTua.findUnique({ where: { id } });
     if (!existing) throw new Error('Data tidak ditemukan');
 
+    const updatePayload: any = { ...data };
+    if (data.ttd_pihak_1 || data.ttd_petugas) {
+      updatePayload.signed_at = new Date();
+    }
+
     const updated = await prisma.pemanggilanOrangTua.update({
       where: { id },
-      data
+      data: updatePayload
     });
 
     activityLogService.logEvent({

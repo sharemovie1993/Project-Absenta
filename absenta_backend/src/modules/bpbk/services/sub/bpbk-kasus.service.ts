@@ -71,12 +71,18 @@ export class BpbkKasusService extends BpbkCommonHelper {
     visibility?: string;
     tanggal_kasus?: Date;
     keterangan?: string | null;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
     await this.verifyOwner('kasusBK', id, tenantId);
     const oldVal = await prisma.kasusBK.findUnique({ where: { id } });
+    const updatePayload: any = { ...data };
+    if (data.ttd_pihak_1 || data.ttd_petugas) {
+      updatePayload.signed_at = new Date();
+    }
     const res = await prisma.kasusBK.update({
       where: { id },
-      data
+      data: updatePayload
     });
     activityLogService.logEvent({
       event_type: 'CASE_UPDATE',
@@ -133,16 +139,20 @@ export class BpbkKasusService extends BpbkCommonHelper {
     return res;
   }
 
-  static async closeKasusBK(tenantId: string, id: string, userId: string, data: { catatan_selesai: string }) {
+  static async closeKasusBK(tenantId: string, id: string, userId: string, data: { catatan_selesai: string; ttd_pihak_1?: string | null; ttd_petugas?: string | null }) {
     await this.verifyOwner('kasusBK', id, tenantId);
     const oldVal = await prisma.kasusBK.findUnique({ where: { id } });
+    const hasSig = Boolean(data.ttd_pihak_1 || data.ttd_petugas);
     const res = await prisma.kasusBK.update({
       where: { id },
       data: {
         status: 'SELESAI',
         closed_at: new Date(),
         closed_by: userId,
-        catatan_selesai: data.catatan_selesai
+        catatan_selesai: data.catatan_selesai,
+        ...(data.ttd_pihak_1 !== undefined ? { ttd_pihak_1: data.ttd_pihak_1 } : {}),
+        ...(data.ttd_petugas !== undefined ? { ttd_petugas: data.ttd_petugas } : {}),
+        ...(hasSig ? { signed_at: new Date() } : {}),
       }
     });
 

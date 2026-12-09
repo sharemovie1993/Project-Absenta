@@ -17,6 +17,7 @@ import { formatDate } from '../../../utils/layoutUtils';
 import { Plus, Edit2, Trash2, Home, Paperclip, Eye, History, Download, Calendar, FileText, Image as ImageIcon, Printer } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
+import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -117,7 +118,9 @@ export const HomeVisitSection: React.FC = React.memo(() => {
     tanggal: new Date().toISOString().split('T')[0],
     alasan: '',
     hasil: '',
-    file: null as File | null
+    file: null as File | null,
+    ttd_pihak_1: null as string | null,
+    ttd_petugas: null as string | null,
   });
 
   const queryClient = useQueryClient();
@@ -163,7 +166,9 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       tanggal: new Date().toISOString().split('T')[0],
       alasan: '',
       hasil: '',
-      file: null
+      file: null,
+      ttd_pihak_1: null,
+      ttd_petugas: null,
     });
     setSelectedSiswa(null);
     setSelectedId(null);
@@ -172,6 +177,7 @@ export const HomeVisitSection: React.FC = React.memo(() => {
   const handlePrintBeritaAcara = useCallback((item: HomeVisit) => {
     setPrintBaData({
       type: 'HOME_VISIT',
+      recordId: item.id,
       tanggal: String(item.tanggal || new Date().toISOString()),
       siswaNama: item.Siswa?.nama_siswa || 'Siswa',
       siswaNis: item.Siswa?.nis || null,
@@ -179,6 +185,10 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       tempat: 'Kediaman Orang Tua / Wali Siswa',
       alasanAtauMasalah: item.alasan || '-',
       hasilAtauSolusi: item.hasil || null,
+      ttdPihak1: item.ttd_pihak_1 || null,
+      ttdPetugas: item.ttd_petugas || null,
+      signedAt: item.signed_at || null,
+      defaultIsPerjanjian: true,
     });
   }, []);
 
@@ -190,7 +200,9 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       tanggal: new Date(item.tanggal).toISOString().split('T')[0],
       alasan: item.alasan,
       hasil: item.hasil || '',
-      file: null
+      file: null,
+      ttd_pihak_1: item.ttd_pihak_1 || null,
+      ttd_petugas: item.ttd_petugas || null,
     });
     setModalOpen(true);
   }, []);
@@ -248,7 +260,9 @@ export const HomeVisitSection: React.FC = React.memo(() => {
         tanggal: new Date(formData.tanggal),
         alasan: formData.alasan,
         hasil: formData.hasil || undefined,
-        foto_dokumen_id: docId
+        foto_dokumen_id: docId,
+        ttd_pihak_1: formData.ttd_pihak_1,
+        ttd_petugas: formData.ttd_petugas,
       };
 
       if (selectedId) {
@@ -707,6 +721,26 @@ export const HomeVisitSection: React.FC = React.memo(() => {
               />
             </div>
 
+            <div className="space-y-2 p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/50">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-200">
+                Tanda Tangan Digital Berita Acara &amp; Kesepakatan (Langsung di Layar)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <DigitalSignatureField
+                  label="TTD Orang Tua / Wali"
+                  penName="Orang Tua / Wali Siswa"
+                  value={formData.ttd_pihak_1}
+                  onChange={(sig) => setFormData((prev) => ({ ...prev, ttd_pihak_1: sig }))}
+                />
+                <DigitalSignatureField
+                  label="TTD Guru BK"
+                  penName="Guru BK / Konselor"
+                  value={formData.ttd_petugas}
+                  onChange={(sig) => setFormData((prev) => ({ ...prev, ttd_petugas: sig }))}
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5 p-3.5 rounded-2xl bg-blue-50/50 dark:bg-blue-950/20 border border-dashed border-blue-300 dark:border-blue-800">
               <Label htmlFor="scan-dokumen" className="text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:text-blue-300 flex items-center gap-1.5">
                 <Paperclip size={13} />
@@ -867,6 +901,20 @@ export const HomeVisitSection: React.FC = React.memo(() => {
             isOpen={Boolean(printBaData)}
             onClose={() => setPrintBaData(null)}
             data={printBaData}
+            onSaveSignatures={
+              printBaData.recordId
+                ? async (sigs) => {
+                    await bpbkApi.updateHomeVisit(printBaData.recordId!, sigs);
+                    setPrintBaData((prev) =>
+                      prev
+                        ? { ...prev, ttdPihak1: sigs.ttd_pihak_1, ttdPetugas: sigs.ttd_petugas, signedAt: new Date().toISOString() }
+                        : null
+                    );
+                    queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+                    refetch();
+                  }
+                : undefined
+            }
           />
         )}
 

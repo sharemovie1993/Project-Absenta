@@ -50,6 +50,9 @@ export interface KonselingSiswa {
   };
   deleted_at?: string | null;
   deleted_by?: string | null;
+  ttd_pihak_1?: string | null;
+  ttd_petugas?: string | null;
+  signed_at?: string | null;
 }
 
 export interface PemanggilanOrangTua {
@@ -87,6 +90,9 @@ export interface PemanggilanOrangTua {
   deleted_by?: string | null;
   waktu_pertemuan?: string;
   tempat_pertemuan?: string;
+  ttd_pihak_1?: string | null;
+  ttd_petugas?: string | null;
+  signed_at?: string | null;
 }
 
 export interface HomeVisit {
@@ -113,6 +119,9 @@ export interface HomeVisit {
   };
   deleted_at?: string | null;
   deleted_by?: string | null;
+  ttd_pihak_1?: string | null;
+  ttd_petugas?: string | null;
+  signed_at?: string | null;
 }
 
 export interface AsesmenSiswa {
@@ -161,6 +170,9 @@ export interface RujukanKasus {
   };
   deleted_at?: string | null;
   deleted_by?: string | null;
+  ttd_pihak_1?: string | null;
+  ttd_petugas?: string | null;
+  signed_at?: string | null;
 }
 
 export interface KasusBK {
@@ -193,6 +205,9 @@ export interface KasusBK {
   closed_at?: string | null;
   closed_by?: string | null;
   catatan_selesai?: string | null;
+  ttd_pihak_1?: string | null;
+  ttd_petugas?: string | null;
+  signed_at?: string | null;
 }
 
 export interface BpbkDashboardStats {
@@ -338,8 +353,15 @@ export const bpbkApi = {
     const response = await api.delete(`/bpbk/cases/${id}`);
     return response.data;
   },
-  closeKasusBK: async (id: string, catatan_selesai: string): Promise<{ success: boolean; data: KasusBK }> => {
-    const response = await api.post(`/bpbk/cases/${id}/close`, { catatan_selesai });
+  closeKasusBK: async (
+    id: string,
+    catatan_selesai: string,
+    signatures?: { ttd_pihak_1?: string | null; ttd_petugas?: string | null }
+  ): Promise<{ success: boolean; data: KasusBK }> => {
+    const response = await api.post(`/bpbk/cases/${id}/close`, {
+      catatan_selesai,
+      ...(signatures || {}),
+    });
     return response.data;
   },
   reopenKasusBK: async (id: string): Promise<{ success: boolean; data: KasusBK }> => {

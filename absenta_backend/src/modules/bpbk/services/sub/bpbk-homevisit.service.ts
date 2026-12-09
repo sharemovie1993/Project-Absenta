@@ -31,7 +31,10 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
     kasus_bk_id?: string | null;
     visibility?: string;
     ortu_notified?: boolean;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
+    const hasSig = Boolean(data.ttd_pihak_1 || data.ttd_petugas);
     const res = await prisma.homeVisit.create({
       data: {
         tenant_id: tenantId,
@@ -42,7 +45,10 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
         foto_dokumen_id: data.foto_dokumen_id,
         kasus_bk_id: data.kasus_bk_id,
         visibility: data.visibility || 'LIMITED',
-        ortu_notified: data.ortu_notified || false
+        ortu_notified: data.ortu_notified || false,
+        ttd_pihak_1: data.ttd_pihak_1 ?? null,
+        ttd_petugas: data.ttd_petugas ?? null,
+        signed_at: hasSig ? new Date() : null,
       }
     });
 
@@ -70,12 +76,18 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
     kasus_bk_id?: string | null;
     visibility?: string;
     ortu_notified?: boolean;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
     await this.verifyOwner('homeVisit', id, tenantId);
     const oldVal = await prisma.homeVisit.findUnique({ where: { id } });
+    const updatePayload: any = { ...data };
+    if (data.ttd_pihak_1 || data.ttd_petugas) {
+      updatePayload.signed_at = new Date();
+    }
     const res = await prisma.homeVisit.update({
       where: { id },
-      data
+      data: updatePayload
     });
     activityLogService.logEvent({
       event_type: 'HOMEVISIT_UPDATE',

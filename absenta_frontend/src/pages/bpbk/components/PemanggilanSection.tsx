@@ -31,7 +31,7 @@ import { formatDate } from '@/utils/layoutUtils';
 import { PemanggilanCard } from '@/components/bpbk/pemanggilan/PemanggilanCard';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
-
+import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -83,6 +83,8 @@ export const PemanggilanSection: React.FC = React.memo(() => {
     status: 'HADIR' as 'HADIR' | 'TIDAK_HADIR',
     tanggal_pertemuan: new Date().toISOString().split('T')[0],
     keterangan_pertemuan: '',
+    ttd_pihak_1: null as string | null,
+    ttd_petugas: null as string | null,
   });
   const [savingOutcome, setSavingOutcome] = useState(false);
 
@@ -273,6 +275,8 @@ export const PemanggilanSection: React.FC = React.memo(() => {
         ? new Date((item as any).tanggal_pertemuan).toISOString().split('T')[0]
         : new Date().toISOString().split('T')[0],
       keterangan_pertemuan: item.keterangan_pertemuan || '',
+      ttd_pihak_1: item.ttd_pihak_1 || null,
+      ttd_petugas: item.ttd_petugas || null,
     });
   }, []);
 
@@ -285,6 +289,8 @@ export const PemanggilanSection: React.FC = React.memo(() => {
         status: outcomeForm.status,
         tanggal_pertemuan: new Date(outcomeForm.tanggal_pertemuan),
         keterangan_pertemuan: outcomeForm.keterangan_pertemuan.trim() || null,
+        ttd_pihak_1: outcomeForm.ttd_pihak_1,
+        ttd_petugas: outcomeForm.ttd_petugas,
       });
       toast.success(`Hasil pertemuan disimpan (${outcomeForm.status}).`);
       setOutcomeTarget(null);
@@ -335,6 +341,7 @@ export const PemanggilanSection: React.FC = React.memo(() => {
 
     setPrintBaData({
       type: 'PEMANGGILAN',
+      recordId: item.id,
       tanggal: String(itemExt.tanggal_pertemuan || item.tanggal_pemanggilan || new Date().toISOString()),
       siswaNama: siswaAny?.nama_siswa || 'Siswa',
       siswaNis: siswaAny?.nis || null,
@@ -345,6 +352,10 @@ export const PemanggilanSection: React.FC = React.memo(() => {
       tempat: itemExt.tempat_pertemuan || 'Ruang Bimbingan & Konseling (BP/BK)',
       alasanAtauMasalah: item.alasan || '-',
       hasilAtauSolusi: item.keterangan_pertemuan || null,
+      ttdPihak1: item.ttd_pihak_1 || null,
+      ttdPetugas: item.ttd_petugas || null,
+      signedAt: item.signed_at || null,
+      defaultIsPerjanjian: true,
     });
   }, []);
 
@@ -874,6 +885,26 @@ export const PemanggilanSection: React.FC = React.memo(() => {
                 />
               </div>
 
+              <div className="space-y-2 p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/70">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-200">
+                  Tanda Tangan Digital Berita Acara &amp; Perjanjian
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <DigitalSignatureField
+                    label="TTD Orang Tua / Wali"
+                    penName="Orang Tua / Wali Siswa"
+                    value={outcomeForm.ttd_pihak_1}
+                    onChange={(sig) => setOutcomeForm((prev) => ({ ...prev, ttd_pihak_1: sig }))}
+                  />
+                  <DigitalSignatureField
+                    label="TTD Guru BK"
+                    penName="Guru BK / Konselor"
+                    value={outcomeForm.ttd_petugas}
+                    onChange={(sig) => setOutcomeForm((prev) => ({ ...prev, ttd_petugas: sig }))}
+                  />
+                </div>
+              </div>
+
               <div className="flex justify-between items-center gap-2 pt-2">
                 <Button
                   type="button"
@@ -884,6 +915,8 @@ export const PemanggilanSection: React.FC = React.memo(() => {
                         ...outcomeTarget,
                         status: outcomeForm.status,
                         keterangan_pertemuan: outcomeForm.keterangan_pertemuan || outcomeTarget.keterangan_pertemuan,
+                        ttd_pihak_1: outcomeForm.ttd_pihak_1,
+                        ttd_petugas: outcomeForm.ttd_petugas,
                       });
                     }
                   }}
@@ -929,6 +962,19 @@ export const PemanggilanSection: React.FC = React.memo(() => {
             isOpen={Boolean(printBaData)}
             onClose={() => setPrintBaData(null)}
             data={printBaData}
+            onSaveSignatures={
+              printBaData.recordId
+                ? async (sigs) => {
+                    await bpbkApi.updatePemanggilan(printBaData.recordId!, sigs);
+                    setPrintBaData((prev) =>
+                      prev
+                        ? { ...prev, ttdPihak1: sigs.ttd_pihak_1, ttdPetugas: sigs.ttd_petugas, signedAt: new Date().toISOString() }
+                        : null
+                    );
+                    queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+                  }
+                : undefined
+            }
           />
         )}
 

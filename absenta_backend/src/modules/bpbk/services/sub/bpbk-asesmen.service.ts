@@ -204,7 +204,10 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
     status?: string;
     kasus_bk_id?: string | null;
     visibility?: string;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
+    const hasSig = Boolean(data.ttd_pihak_1 || data.ttd_petugas);
     const res = await prisma.rujukanKasus.create({
       data: {
         tenant_id: tenantId,
@@ -214,7 +217,10 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
         alasan: data.alasan,
         status: data.status || 'DIUSULKAN',
         kasus_bk_id: data.kasus_bk_id,
-        visibility: data.visibility || 'LIMITED'
+        visibility: data.visibility || 'LIMITED',
+        ttd_pihak_1: data.ttd_pihak_1 ?? null,
+        ttd_petugas: data.ttd_petugas ?? null,
+        signed_at: hasSig ? new Date() : null,
       }
     });
 
@@ -237,12 +243,18 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
     status?: string;
     kasus_bk_id?: string | null;
     visibility?: string;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
     await this.verifyOwner('rujukanKasus', id, tenantId);
     const oldVal = await prisma.rujukanKasus.findUnique({ where: { id } });
+    const updatePayload: any = { ...data };
+    if (data.ttd_pihak_1 || data.ttd_petugas) {
+      updatePayload.signed_at = new Date();
+    }
     const res = await prisma.rujukanKasus.update({
       where: { id },
-      data
+      data: updatePayload
     });
     activityLogService.logEvent({
       event_type: 'REFERRAL_UPDATE',

@@ -33,7 +33,10 @@ export class BpbkKonselingService extends BpbkCommonHelper {
     visibility?: string;
     kasus_bk_id?: string | null;
     petugas_id: string;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
+    const hasSig = Boolean(data.ttd_pihak_1 || data.ttd_petugas);
     const res = await prisma.konselingSiswa.create({
       data: {
         tenant_id: tenantId,
@@ -46,7 +49,10 @@ export class BpbkKonselingService extends BpbkCommonHelper {
         status: data.status,
         visibility: data.visibility || 'SENSITIVE',
         kasus_bk_id: data.kasus_bk_id?.trim() ? data.kasus_bk_id.trim() : null,
-        petugas_id: data.petugas_id
+        petugas_id: data.petugas_id,
+        ttd_pihak_1: data.ttd_pihak_1 ?? null,
+        ttd_petugas: data.ttd_petugas ?? null,
+        signed_at: hasSig ? new Date() : null,
       }
     });
 
@@ -76,10 +82,15 @@ export class BpbkKonselingService extends BpbkCommonHelper {
     status?: 'PROSES' | 'SELESAI';
     visibility?: string;
     kasus_bk_id?: string | null;
+    ttd_pihak_1?: string | null;
+    ttd_petugas?: string | null;
   }, userId?: string) {
     await this.verifyOwner('konselingSiswa', id, tenantId);
     const oldVal = await prisma.konselingSiswa.findUnique({ where: { id } });
     const updateData: any = { ...data };
+    if (data.ttd_pihak_1 || data.ttd_petugas) {
+      updateData.signed_at = new Date();
+    }
     if ('kasus_bk_id' in updateData) {
       updateData.kasus_bk_id = updateData.kasus_bk_id?.trim() ? updateData.kasus_bk_id.trim() : null;
     }

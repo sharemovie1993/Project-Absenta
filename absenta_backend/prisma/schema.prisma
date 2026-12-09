@@ -157,6 +157,7 @@ model Tenant {
   SuratMasuk               SuratMasuk[]
   SuratKeluar              SuratKeluar[]
   StrukturKurikulum        StrukturKurikulum[]
+  MapelPeriodeAlias        MapelPeriodeAlias[]
   ProgresMateri            ProgresMateri[]
   AbsensiPkl               AbsensiPkl[]
   AttendanceDevice         AttendanceDevice[]
@@ -1014,6 +1015,7 @@ model Mapel {
   SesiAbsensi            SesiAbsensi[]
   JadwalKBM              JadwalKBM[]
   StrukturKurikulum      StrukturKurikulum[]
+  MapelPeriodeAlias      MapelPeriodeAlias[]
   Kkmp                   Kkmp[]
   NilaiSiswa             NilaiSiswa[]
   PerangkatAjar          PerangkatAjar[]
@@ -1045,6 +1047,7 @@ model TahunPelajaran {
   JadwalPembinaUpacara   JadwalPembinaUpacara[]
   JadwalPiketGuru        JadwalPiketGuru[]
   StrukturKurikulum      StrukturKurikulum[]
+  MapelPeriodeAlias      MapelPeriodeAlias[]
   PeriodeOperasionalKbm  PeriodeOperasionalKbm[]
   NilaiSiswa             NilaiSiswa[]
   RaporSiswa             RaporSiswa[]
@@ -1110,6 +1113,7 @@ model Semester {
   JadwalKegiatan         JadwalKegiatan[]
   JadwalPembinaUpacara   JadwalPembinaUpacara[]
   StrukturKurikulum      StrukturKurikulum[]
+  MapelPeriodeAlias      MapelPeriodeAlias[]
   PelanggaranSiswa       PelanggaranSiswa[]
   SupervisiGuru          SupervisiGuru[]
   GuruTimeOff            GuruTimeOff[]
@@ -2972,6 +2976,28 @@ model StrukturKurikulum {
   @@index([tenant_id, tahun_pelajaran_id, mapel_id])
   @@index([tenant_id, tahun_pelajaran_id, tingkat])
   @@index([tenant_id, tahun_pelajaran_id, semester_id])
+}
+
+model MapelPeriodeAlias {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  mapel_id           String
+  tahun_pelajaran_id String
+  semester_id        String?
+  tingkat            Int?
+  nama_mapel         String
+  kode_mapel         String?
+  catatan            String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Mapel          Mapel          @relation(fields: [mapel_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  Semester       Semester?      @relation(fields: [semester_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, tahun_pelajaran_id, mapel_id])
+  @@index([tenant_id, mapel_id])
 }
 
 model ProgresMateri {

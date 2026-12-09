@@ -129,6 +129,7 @@ export const RujukanSection: React.FC = React.memo(() => {
   const handlePrintBeritaAcara = useCallback((item: RujukanKasus) => {
     setPrintBaData({
       type: 'RUJUKAN',
+      recordId: item.id,
       tanggal: String(item.tanggal || new Date().toISOString()),
       siswaNama: item.Siswa?.nama_siswa || 'Siswa',
       siswaNis: item.Siswa?.nis || null,
@@ -136,6 +137,10 @@ export const RujukanSection: React.FC = React.memo(() => {
       tujuanRujukan: item.rujukan_ke || '-',
       statusLabel: item.status || 'DIUSULKAN',
       alasanAtauMasalah: item.alasan || '-',
+      ttdPihak1: item.ttd_pihak_1 || null,
+      ttdPetugas: item.ttd_petugas || null,
+      signedAt: item.signed_at || null,
+      defaultIsPerjanjian: true,
     });
   }, []);
 
@@ -769,6 +774,20 @@ export const RujukanSection: React.FC = React.memo(() => {
             isOpen={Boolean(printBaData)}
             onClose={() => setPrintBaData(null)}
             data={printBaData}
+            onSaveSignatures={
+              printBaData.recordId
+                ? async (sigs) => {
+                    await bpbkApi.updateRujukan(printBaData.recordId!, sigs);
+                    setPrintBaData((prev) =>
+                      prev
+                        ? { ...prev, ttdPihak1: sigs.ttd_pihak_1, ttdPetugas: sigs.ttd_petugas, signedAt: new Date().toISOString() }
+                        : null
+                    );
+                    queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+                    refetch();
+                  }
+                : undefined
+            }
           />
         )}
 

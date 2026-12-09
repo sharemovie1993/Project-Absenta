@@ -20,6 +20,7 @@ import { useCapabilities } from '../../../hooks/useCapabilities';
 import { Search, Plus, Edit2, Trash2, Calendar, Clipboard, UserCheck, MessageSquare, RotateCcw, CheckCircle2, PlusCircle, MailOpen, ExternalLink, FolderPlus, Printer } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
+import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -100,7 +101,9 @@ export const KonselingSection: React.FC = React.memo(() => {
     solusi: '',
     status: 'PROSES',
     kasus_bk_id: '',
-    visibility: 'SENSITIVE'
+    visibility: 'SENSITIVE',
+    ttd_pihak_1: null as string | null,
+    ttd_petugas: null as string | null,
   });
 
   // ── useQuery: Konseling List ─────────────────────────────────────────────
@@ -139,7 +142,9 @@ export const KonselingSection: React.FC = React.memo(() => {
       solusi: '',
       status: 'PROSES',
       kasus_bk_id: '',
-      visibility: 'SENSITIVE'
+      visibility: 'SENSITIVE',
+      ttd_pihak_1: null,
+      ttd_petugas: null,
     });
     setSelectedSiswa(null);
     setSelectedId(null);
@@ -148,6 +153,7 @@ export const KonselingSection: React.FC = React.memo(() => {
   const handlePrintBeritaAcara = useCallback((item: KonselingSiswa & { Petugas?: { full_name?: string | null } | null }) => {
     setPrintBaData({
       type: 'KONSELING',
+      recordId: item.id,
       tanggal: String(item.tanggal || new Date().toISOString()),
       siswaNama: item.Siswa?.nama_siswa || 'Siswa',
       siswaNis: item.Siswa?.nis || null,
@@ -158,6 +164,9 @@ export const KonselingSection: React.FC = React.memo(() => {
       alasanAtauMasalah: item.masalah || '-',
       hasilAtauSolusi: item.solusi || null,
       guruBkNama: item.Petugas?.full_name || null,
+      ttdPihak1: item.ttd_pihak_1 || null,
+      ttdPetugas: item.ttd_petugas || null,
+      signedAt: item.signed_at || null,
     });
   }, []);
 
@@ -172,7 +181,9 @@ export const KonselingSection: React.FC = React.memo(() => {
       solusi: item.solusi || '',
       status: item.status,
       kasus_bk_id: item.kasus_bk_id || '',
-      visibility: item.visibility || 'SENSITIVE'
+      visibility: item.visibility || 'SENSITIVE',
+      ttd_pihak_1: item.ttd_pihak_1 || null,
+      ttd_petugas: item.ttd_petugas || null,
     });
     setModalOpen(true);
   }, []);
@@ -369,6 +380,8 @@ export const KonselingSection: React.FC = React.memo(() => {
       visibility: formData.visibility || 'SENSITIVE',
       kasus_bk_id: formData.kasus_bk_id?.trim() ? formData.kasus_bk_id.trim() : null,
       solusi: formData.solusi?.trim() ? formData.solusi.trim() : null,
+      ttd_pihak_1: formData.ttd_pihak_1,
+      ttd_petugas: formData.ttd_petugas,
     };
 
     try {
@@ -992,6 +1005,26 @@ export const KonselingSection: React.FC = React.memo(() => {
               />
             </div>
 
+            <div className="space-y-2 p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/50">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-200">
+                Tanda Tangan Digital Komitmen Konseling (Opsional)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <DigitalSignatureField
+                  label="TTD Siswa / Konseli"
+                  penName={selectedSiswa?.nama_siswa || 'Peserta Didik'}
+                  value={formData.ttd_pihak_1}
+                  onChange={(sig) => setFormData((prev) => ({ ...prev, ttd_pihak_1: sig }))}
+                />
+                <DigitalSignatureField
+                  label="TTD Guru BK / Konselor"
+                  penName="Guru BK / Konselor"
+                  value={formData.ttd_petugas}
+                  onChange={(sig) => setFormData((prev) => ({ ...prev, ttd_petugas: sig }))}
+                />
+              </div>
+            </div>
+
             <div className="space-y-3 p-3.5 rounded-2xl bg-slate-50/90 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
               <div className="space-y-1.5">
                 <Label htmlFor="status-pendampingan" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Status Pendampingan</Label>
@@ -1211,6 +1244,20 @@ export const KonselingSection: React.FC = React.memo(() => {
             isOpen={Boolean(printBaData)}
             onClose={() => setPrintBaData(null)}
             data={printBaData}
+            onSaveSignatures={
+              printBaData.recordId
+                ? async (sigs) => {
+                    await bpbkApi.updateKonseling(printBaData.recordId!, sigs);
+                    setPrintBaData((prev) =>
+                      prev
+                        ? { ...prev, ttdPihak1: sigs.ttd_pihak_1, ttdPetugas: sigs.ttd_petugas, signedAt: new Date().toISOString() }
+                        : null
+                    );
+                    invalidateBpbkCache();
+                    refetch();
+                  }
+                : undefined
+            }
           />
         </Suspense>
       )}
