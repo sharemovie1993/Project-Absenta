@@ -25,13 +25,17 @@ import {
   ShieldCheck,
   Laptop,
   Video,
-  Link2
+  Link2,
+  Scan,
+  ArrowRight
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { getJadwalKegiatan } from '@/api/attendance/jadwalKegiatan.api';
 import { tapSiswaKeSesi } from '@/api/attendanceGerbang.api';
 import { Button, PersonPhoto } from '@/components/ui';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { cn } from '@/lib/utils';
 import { 
   getSessionStatusMeta, 
@@ -110,6 +114,13 @@ const UniversalKbmCardComponent: React.FC<UniversalKbmCardProps> = ({
   expandedContent,
 }) => {
   // 1. Resolve Session Status & Teacher Status via SSOT
+  const navigate = useNavigate();
+  const { isAdmin, isKepsek, isKesiswaan, isKetarunaan, can } = useCapabilities();
+  // Hak akses Terminal Unified Kegiatan: hanya Pembina/Tim Ketarunaan, Waka/Staf Kesiswaan, & Admin (bukan Piket / Guru biasa)
+  const canOpenUnifiedTerminal = Boolean(
+    (isKetarunaan || isKesiswaan || (isAdmin && !isKepsek) || can('dashboard.view.kesiswaan')) &&
+    !isKepsek
+  );
   const queryClient = useQueryClient();
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
   const [isInlineDaringOpen, setIsInlineDaringOpen] = useState(false);
@@ -1280,6 +1291,24 @@ const UniversalKbmCardComponent: React.FC<UniversalKbmCardProps> = ({
                   <span>Bahan Ajar</span>
                 </Button>
               )}
+              {/* 0. Shortcut 1-Klik Terminal Unified Kegiatan (eksklusif Kesiswaan, Tim Ketarunaan, Admin — bukan Piket) */}
+              {isGuruKegiatanSelfieCard && canOpenUnifiedTerminal && !isFinished && !isOverdue && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/dashboard?tab=ketarunaan&subtab=terminal_absensi');
+                  }}
+                  title="Buka Terminal Unified Kegiatan untuk scan presensi siswa & guru"
+                  className="h-8 px-3.5 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-900/20 border-none flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                >
+                  <Scan size={13} />
+                  <span>Buka Terminal Unified Kegiatan</span>
+                  <ArrowRight size={13} />
+                </Button>
+              )}
+
               {/* 1. Guru BELUM HADIR: Tombol Selfie Kegiatan (hanya jika mode Selfie Mandiri) / Foto Masuk Guru / Mulai KBM */}
               {!isTeacherPresent && !isFinished && !isOverdue && onOpenPhotoModal && (!isGuruKegiatanSelfieCard || !wajibTapTerminalGuru) && (
                 <Button
