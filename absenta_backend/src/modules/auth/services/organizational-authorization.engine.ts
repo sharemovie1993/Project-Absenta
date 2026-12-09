@@ -99,7 +99,16 @@ export class OrganizationalAuthorizationEngine {
         if (a.kelas_id) kelasIds.add(String(a.kelas_id));
         if (a.unit_id) unitIds.add(String(a.unit_id));
 
-        if (!a.kelas_id && !a.unit_id) {
+        const posCode = String(p?.code || '').trim().toUpperCase();
+        const posName = String(p?.name || '').trim().toUpperCase();
+        const isBkStructural =
+          /^(BPBK|BK|GURU_BK|KOORDINATOR_BK|STAF_BK|KONSELOR|KONSELING)/.test(posCode) ||
+          posCode.includes('BPBK') ||
+          posName.includes('KONSELING') ||
+          posName.includes('BP/BK') ||
+          posName.includes('BPBK');
+
+        if ((!a.kelas_id && !a.unit_id) || (isBkStructural && !a.kelas_id)) {
           tenantWide = true;
         }
       }

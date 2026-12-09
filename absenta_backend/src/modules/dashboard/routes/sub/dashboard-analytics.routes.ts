@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { DashboardController } from '../../controllers/dashboard.controller';
 import { requireCapability } from '@/middlewares/requireCapability';
+import { organizationalScopeMiddleware } from '@/middlewares/organizationalScope';
 import { determineDataScope } from '@/middlewares/dataScope';
 
 export async function dashboardAnalyticsRoutes(fastify: any) {
@@ -168,7 +169,7 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
 
   // 🔟 Executive Holistic Analytics — Objek Siswa (Akademik KBM + Non-Akademik)
   fastify.get('/analytics/student-holistic', {
-    preHandler: [determineDataScope()],
+    preHandler: [organizationalScopeMiddleware, determineDataScope()],
   }, async (req: any, reply: any) => {
     try {
       const tenantId = req.tenantId || req.user?.tenant_id;

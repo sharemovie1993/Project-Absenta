@@ -45,8 +45,9 @@ export class DashboardHolisticAnalyticsService {
     const tingkat = query.tingkat ? Number(query.tingkat) : undefined;
     const jurusanId = query.jurusan_id || undefined;
     const kelasId = query.kelas_id || undefined;
+    const isTenantWide = Boolean(dataScope?.tenantWide);
     const allowedKelasIds =
-      dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
+      !isTenantWide && dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
         ? dataScope.kelasIds
         : null;
 
@@ -227,8 +228,9 @@ export class DashboardHolisticAnalyticsService {
     const scope = normalizeScope(query.scope);
     const window = resolveAnalyticsWindow(scope);
     const jurusanId = query.jurusan_id || undefined;
+    const isTenantWide = Boolean(dataScope?.tenantWide);
     const allowedKelasIds =
-      dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
+      !isTenantWide && dataScope && Array.isArray(dataScope.kelasIds) && dataScope.kelasIds.length > 0
         ? dataScope.kelasIds
         : null;
 
