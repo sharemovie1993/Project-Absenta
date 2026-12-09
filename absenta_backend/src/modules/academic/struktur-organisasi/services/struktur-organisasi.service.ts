@@ -34,6 +34,7 @@ export interface AssignGuruInput {
   is_leader?: boolean;
   assignment_flag?: string | null;
   custom_title?: string | null;
+  replace_assignment_id?: string | null;
   tahun_pelajaran_id?: string | null;
 }
 
@@ -121,51 +122,61 @@ export class StrukturOrganisasiService {
       },
     }) as any[];
 
-    // Self-healing: pastikan KETUA_PEMBINA_TARUNA selalu ada di database tenant
-    const hasTaruna = list.some(p => p.code === 'KETUA_PEMBINA_TARUNA');
-    if (!hasTaruna) {
-      try {
-        const newPos = await prisma.organizationalPosition.create({
-          data: {
-            tenant_id: tenantId,
-            code: 'KETUA_PEMBINA_TARUNA',
-            name: 'Ketua Pembina Taruna',
-            scope_type: 'global',
-            unit_type: 'student',
-            order: 50,
-            is_active: true,
-          },
-          include: {
-            organizationalAssigns: {
-              where: {
-                is_active: true,
-                ...(targetTpId
-                  ? {
-                      OR: [
-                        { tahun_pelajaran_id: targetTpId },
-                        { tahun_pelajaran_id: null },
-                      ],
-                    }
-                  : {}),
-              },
-              include: {
-                User: {
-                  include: {
-                    Guru: { select: { id: true, nama_guru: true, nip: true } },
-                    Siswa: { select: { id: true, nama_siswa: true, nis: true } },
-                  },
+    // Self-healing: pastikan posisi baru selalu ada di database tenant
+    const selfHealingDefs = [
+      { code: 'KETUA_PEMBINA_TARUNA', name: 'Ketua Pembina Taruna', scope_type: 'global', unit_type: 'student', order: 50 },
+      { code: 'TU_KESISWAAN', name: 'Staf Adm. Kesiswaan', scope_type: 'global', unit_type: 'student', order: 19 },
+      { code: 'TU_PERPUSTAKAAN', name: 'Staf Perpustakaan', scope_type: 'global', unit_type: 'facility', order: 19 },
+      { code: 'TU_KURIKULUM', name: 'Staf Adm. Kurikulum', scope_type: 'global', unit_type: 'academic', order: 19 },
+      { code: 'TU_HUMAS', name: 'Staf Humas & Front Office', scope_type: 'global', unit_type: 'admin', order: 19 },
+      { code: 'TU_IT', name: 'Teknisi IT & Operator CBT', scope_type: 'global', unit_type: 'facility', order: 19 },
+      { code: 'TU_LAYANAN_KHUSUS', name: 'Petugas Layanan Khusus', scope_type: 'global', unit_type: 'facility', order: 19 },
+    ];
+    for (const def of selfHealingDefs) {
+      if (!list.some(p => p.code === def.code)) {
+        try {
+          const newPos = await prisma.organizationalPosition.create({
+            data: {
+              tenant_id: tenantId,
+              code: def.code,
+              name: def.name,
+              scope_type: def.scope_type,
+              unit_type: def.unit_type,
+              order: def.order,
+              is_active: true,
+            },
+            include: {
+              organizationalAssigns: {
+                where: {
+                  is_active: true,
+                  ...(targetTpId
+                    ? {
+                        OR: [
+                          { tahun_pelajaran_id: targetTpId },
+                          { tahun_pelajaran_id: null },
+                        ],
+                      }
+                    : {}),
                 },
-                Unit: { select: { id: true, nama: true, singkatan: true, kode: true } },
-                Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-                TahunPelajaran: { select: { id: true, tahun: true } },
+                include: {
+                  User: {
+                    include: {
+                      Guru: { select: { id: true, nama_guru: true, nip: true } },
+                      Siswa: { select: { id: true, nama_siswa: true, nis: true } },
+                    },
+                  },
+                  Unit: { select: { id: true, nama: true, singkatan: true, kode: true } },
+                  Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+                  TahunPelajaran: { select: { id: true, tahun: true } },
+                },
               },
             },
-          },
-        });
-        await this.seedCapabilitiesForPosition(newPos.id, newPos.code);
-        list.push(newPos);
-      } catch (err) {
-        // Abaikan jika race condition terjadi
+          });
+          await this.seedCapabilitiesForPosition(newPos.id, newPos.code);
+          list.push(newPos);
+        } catch (err) {
+          // Abaikan jika race condition terjadi
+        }
       }
     }
 
@@ -311,7 +322,7 @@ export class StrukturOrganisasiService {
         }
       } else {
         // Regular positions (Kepsek, Waka, etc.)
-        const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS'].includes(pos.code);
+        const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'].includes(pos.code);
         let finalMembers = members;
         // For single-holder roles (like KEPALA_SEKOLAH), if there's an assignment for target TP, filter out legacy null assignments
         if (!isMultiStaffRole && targetTpId && members.some((m: any) => m.tahun_pelajaran_id === targetTpId)) {
@@ -568,20 +579,47 @@ export class StrukturOrganisasiService {
       tahunPelajaranId = activeTp?.id || null;
     }
 
-    const existing = await prisma.organizationalAssignment.findFirst({
-      where: {
-        tenant_id: tenantId,
-        position_id: input.struktur_id,
-        user_id: guru.user_id,
-        kelas_id: input.kelas_id || null,
-        unit_id: input.unit_id || null,
-        jenis_kegiatan_id: input.jenis_kegiatan_id || null,
-        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
-      },
-      select: { id: true },
-    });
+    let targetExistingId: string | null = null;
+    if (input.replace_assignment_id) {
+      const oldAssignment = await prisma.organizationalAssignment.findFirst({
+        where: {
+          id: input.replace_assignment_id,
+          tenant_id: tenantId,
+          position_id: input.struktur_id,
+          is_active: true,
+        },
+        select: { id: true, user_id: true },
+      });
 
-    const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_TARUNA'].includes(position.code);
+      if (oldAssignment) {
+        if (oldAssignment.user_id !== guru.user_id) {
+          await prisma.organizationalAssignment.update({
+            where: { id: oldAssignment.id },
+            data: { is_active: false, end_date: new Date(), updated_at: new Date() },
+          });
+          await cacheInvalidationService.invalidateStrukturTree(tenantId, String(oldAssignment.user_id));
+        } else {
+          targetExistingId = oldAssignment.id;
+        }
+      }
+    }
+
+    const existing = targetExistingId
+      ? { id: targetExistingId }
+      : await prisma.organizationalAssignment.findFirst({
+          where: {
+            tenant_id: tenantId,
+            position_id: input.struktur_id,
+            user_id: guru.user_id,
+            kelas_id: input.kelas_id || null,
+            unit_id: input.unit_id || null,
+            jenis_kegiatan_id: input.jenis_kegiatan_id || null,
+            ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+          },
+          select: { id: true },
+        });
+
+    const isMultiStaffRole = ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'BPBK', 'GERBANG', 'PETUGAS_ABSENSI', 'PEMBINA_ESKUL', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_TARUNA'].includes(position.code);
 
     const kelasId = input.kelas_id ? String(input.kelas_id) : null;
     const unitId = input.unit_id ? String(input.unit_id) : null;

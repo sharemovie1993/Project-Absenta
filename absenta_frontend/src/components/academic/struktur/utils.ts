@@ -408,14 +408,19 @@ export const transformDataToTree = (
         });
         const headMember = sortedMembers[0];
         
+        const isTuStaffCode = String(kode).startsWith('TU_') && kode !== 'TU_KEPALA';
         let displayLabel = node.nama;
         if (kode.includes('KOPERASI')) {
           displayLabel = displayLabel.replace(/\s*KOPERASI/gi, '').trim();
         }
+        const headFlagLabel = headMember?.assignment_flag ? getFlagLabel(kode, headMember.assignment_flag) : null;
+        const resolvedHeadLabel = isTuStaffCode && (headMember?.custom_title || headFlagLabel)
+          ? (headMember.custom_title || headFlagLabel)
+          : displayLabel;
 
         allRoots.push({
           id: `node-${kode}-${node.id}`,
-          label: shortenPosition(displayLabel),
+          label: shortenPosition(resolvedHeadLabel),
           subLabel: headMember ? headMember.name : 'Belum diisi',
           type: 'STRUCT' as any,
           data: { 
@@ -423,20 +428,48 @@ export const transformDataToTree = (
             realStrukturId: node.id, 
             realMemberId: headMember?.id, 
             isUnassigned: !headMember, 
+            isLeader: Boolean(headMember?.is_leader),
+            assignmentFlag: headMember?.assignment_flag,
+            customTitle: headMember?.custom_title,
             forceVertical: String(kode).startsWith('TU_') ? true : undefined 
           },
-          children: sortedMembers.slice(1).map((m: any) => ({
-             id: `member-${kode}-${node.id}-${m.id}`,
-             label: shortenPosition(displayLabel),
-             subLabel: m.name,
-             type: 'MEMBER' as any,
-             data: { 
-               roleCode: kode, 
-               realMemberId: m.id, 
-               realStrukturId: node.id,
-               details: cleanDetails(m.details)
-             }
-          }))
+          children: [
+            ...sortedMembers.slice(1).map((m: any) => {
+              const memberFlagLabel = m.assignment_flag ? getFlagLabel(kode, m.assignment_flag) : null;
+              const memberLabel = m.custom_title || memberFlagLabel || displayLabel;
+              return {
+                id: `member-${kode}-${node.id}-${m.id}`,
+                label: shortenPosition(memberLabel),
+                subLabel: m.name,
+                type: 'MEMBER' as any,
+                data: { 
+                  roleCode: kode, 
+                  realMemberId: m.id, 
+                  realStrukturId: node.id,
+                  isLeader: Boolean(m.is_leader),
+                  assignmentFlag: m.assignment_flag,
+                  customTitle: m.custom_title,
+                  details: cleanDetails(m.details)
+                }
+              };
+            }),
+            ...(isTuStaffCode && headMember
+              ? [
+                  {
+                    id: `add-new-${kode}-${node.id}`,
+                    label: '+ Tambah Anggota',
+                    subLabel: `Tambah ${shortenPosition(displayLabel)}`,
+                    type: 'ACTION' as any,
+                    actionType: 'MEMBER_ADD' as any,
+                    parentStrukturId: node.id,
+                    data: {
+                      roleCode: kode,
+                      realStrukturId: node.id,
+                    },
+                  },
+                ]
+              : []),
+          ]
         });
       });
     }
@@ -471,7 +504,7 @@ export const transformTuTabToTree = (
 
   if (!tuKepalaNode) {
     // Fallback jika database belum di-seed dengan TU_KEPALA
-    return transformDataToTree(['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS'], data, jurusans, tingkatList);
+    return transformDataToTree(['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'], data, jurusans, tingkatList);
   }
 
   const sortedMembers = [...(tuKepalaNode.members || [])].sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
@@ -493,7 +526,7 @@ export const transformTuTabToTree = (
   };
 
   // 3. Dapatkan 4 slot staf TU
-  const staffGroup = transformDataToTree(['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS'], data, jurusans, tingkatList);
+  const staffGroup = transformDataToTree(['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'], data, jurusans, tingkatList);
   if (staffGroup && staffGroup.children) {
     rootNode.children = staffGroup.children;
   }

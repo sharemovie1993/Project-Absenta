@@ -9,7 +9,7 @@ import { getUserPositions } from '../config/navigation.config';
  * 
  * 100% COVERAGE DENGAN 24 STRUKTUR_CODES + BASE ROLE ADMIN PADA BACKEND:
  * - Level 1: PETUGAS_KELAS, GERBANG, TOOLMAN
- * - Level 2: TU_PERSURATAN, TU_KEUANGAN, TU_KEPEGAWAIAN, TU_SARPRAS, MANAJER_TOKO_KOPERASI, BENDAHARA_KOPERASI, KETUA_KOPERASI, SEKRETARIS_KOPERASI, PENGAWAS_KOPERASI
+ * - Level 2: TU_PERSURATAN, TU_KEUANGAN, TU_KEPEGAWAIAN, TU_SARPRAS, TU_KESISWAAN, TU_PERPUSTAKAAN, TU_KURIKULUM, TU_HUMAS, TU_IT, TU_LAYANAN_KHUSUS, MANAJER_TOKO_KOPERASI, BENDAHARA_KOPERASI, KETUA_KOPERASI, SEKRETARIS_KOPERASI, PENGAWAS_KOPERASI
  * - Level 3: WALIKELAS, BPBK, PEMBINA_ESKUL, KAPROG, KABENG
  * - Level 4 & 5: KURIKULUM, KESISWAAN, HUBIN, BKK, SARPRAS, TU_KEPALA, KEPALA_SEKOLAH
  * - Base Role: ADMIN
@@ -120,12 +120,36 @@ export function useCapabilities() {
     const isTUSarpras =
       userPositions.includes('TU_SARPRAS');
 
+    const isTUKesiswaan =
+      userPositions.includes('TU_KESISWAAN');
+
+    const isTUPerpustakaan =
+      userPositions.includes('TU_PERPUSTAKAAN');
+
+    const isTUKurikulum =
+      userPositions.includes('TU_KURIKULUM');
+
+    const isTUHumas =
+      userPositions.includes('TU_HUMAS');
+
+    const isTUIt =
+      userPositions.includes('TU_IT');
+
+    const isTULayananKhusus =
+      userPositions.includes('TU_LAYANAN_KHUSUS');
+
     const isTU =
       isTUKepala ||
       isTUPersuratan ||
       isTUKeuangan ||
       isTUKepegawaian ||
       isTUSarpras ||
+      isTUKesiswaan ||
+      isTUPerpustakaan ||
+      isTUKurikulum ||
+      isTUHumas ||
+      isTUIt ||
+      isTULayananKhusus ||
       userPositions.includes('TU');
 
     // Koperasi: 5 Jabatan Kanonikal (Ketua, Bendahara, Sekretaris, Manajer/Kasir, Pengawas)
@@ -252,6 +276,12 @@ export function useCapabilities() {
       isTUKeuangan,
       isTUKepegawaian,
       isTUSarpras,
+      isTUKesiswaan,
+      isTUPerpustakaan,
+      isTUKurikulum,
+      isTUHumas,
+      isTUIt,
+      isTULayananKhusus,
       isKoperasiStore,
       isKoperasiFinance,
       isKoperasiHead,

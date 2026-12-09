@@ -29,7 +29,7 @@ import { TabSwitcher } from '../../../components/ui/TabSwitcher';
 
 const PUBLIC_STRUKTUR_TABS = [
   { id: 'PIMPINAN', label: 'Pimpinan', icon: Crown, codes: ['KEPALA_SEKOLAH', 'KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'BKK'] },
-  { id: 'TATA_USAHA', label: 'Tata Usaha', icon: Building2, codes: ['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS'] },
+  { id: 'TATA_USAHA', label: 'Tata Usaha', icon: Building2, codes: ['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'] },
   { id: 'KAPROG', label: 'Kaprog', icon: Briefcase, codes: ['KAPROG'] },
   { id: 'KABENG', label: 'Kabeng', icon: Wrench, codes: ['KABENG'] },
   { id: 'TOOLMAN', label: 'Toolman', icon: Laptop, codes: ['TOOLMAN'] },

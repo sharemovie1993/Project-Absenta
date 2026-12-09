@@ -204,6 +204,37 @@ export const DIVISION_ASSIGNMENT_FLAGS: Record<string, AssignmentFlagDef[]> = {
     },
   ],
 
+  TU_LAYANAN_KHUSUS: [
+    {
+      flag: 'LAYANAN_CARAKA',
+      label: 'Caraka / Pesuruh',
+      isLeader: false,
+      canSignDocument: false,
+      description: 'Pengantar surat/dokumen internal, penyiapan ruang rapat, dan dukungan operasional harian',
+    },
+    {
+      flag: 'LAYANAN_KEBERSIHAN',
+      label: 'Petugas Kebersihan / CS',
+      isLeader: false,
+      canSignDocument: false,
+      description: 'Pemeliharaan kebersihan ruang kelas, kantor, toilet, dan area gedung sekolah',
+    },
+    {
+      flag: 'LAYANAN_TAMAN',
+      label: 'Tukang Kebun / Taman',
+      isLeader: false,
+      canSignDocument: false,
+      description: 'Perawatan taman, penghijauan, dan kebersihan halaman lingkungan sekolah',
+    },
+    {
+      flag: 'LAYANAN_DRIVER',
+      label: 'Pengemudi / Kurir Sekolah',
+      isLeader: false,
+      canSignDocument: false,
+      description: 'Operasional kendaraan dinas sekolah dan pengiriman surat/dokumen ke instansi luar',
+    },
+  ],
+
   BPBK: [
     {
       flag: 'KOORDINATOR_BK',

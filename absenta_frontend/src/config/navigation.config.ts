@@ -588,6 +588,113 @@ export const ROLE_WORKSPACES: RoleWorkspaceConfig[] = [
       '/sarpras/loans',
       '/sarpras/maintenance'
     ]
+  },
+  {
+    id: 'TU_KESISWAAN_WORKSPACE',
+    label: 'TU Kesiswaan',
+    badge: 'TU',
+    icon: GraduationCap,
+    color: 'text-sky-600',
+    bg: 'bg-sky-50',
+    solidBg: 'bg-sky-600',
+    desc: 'Buku Induk, Mutasi & Kartu Pelajar',
+    requiredPositionCode: 'TU_KESISWAAN',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard',
+      '/academic/siswa',
+      '/academic/registrasi-siswa',
+      '/academic/buku-induk',
+      '/academic/transition',
+      '/academic/siswa-cards',
+      '/documents/member-docs',
+      '/correspondence/mutasi',
+      '/correspondence/bast-ijazah'
+    ]
+  },
+  {
+    id: 'TU_PERPUSTAKAAN_WORKSPACE',
+    label: 'TU Perpustakaan',
+    badge: 'TU',
+    icon: BookOpen,
+    color: 'text-teal-600',
+    bg: 'bg-teal-50',
+    solidBg: 'bg-teal-600',
+    desc: 'Layanan Pustaka & Bebas Pustaka',
+    requiredPositionCode: 'TU_PERPUSTAKAAN',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard',
+      '/correspondence/bast-ijazah',
+      '/academic/siswa',
+      '/documents/member-docs'
+    ]
+  },
+  {
+    id: 'TU_KURIKULUM_WORKSPACE',
+    label: 'TU Adm. Kurikulum',
+    badge: 'TU',
+    icon: FileText,
+    color: 'text-indigo-600',
+    bg: 'bg-indigo-50',
+    solidBg: 'bg-indigo-600',
+    desc: 'Jadwal, DKN, Leger & Ujian',
+    requiredPositionCode: 'TU_KURIKULUM',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard',
+      '/correspondence/dkn',
+      '/kurikulum/jadwal',
+      '/academic/mapel'
+    ]
+  },
+  {
+    id: 'TU_HUMAS_WORKSPACE',
+    label: 'TU Humas & Front Office',
+    badge: 'TU',
+    icon: Users,
+    color: 'text-cyan-600',
+    bg: 'bg-cyan-50',
+    solidBg: 'bg-cyan-600',
+    desc: 'Resepsionis, Buku Tamu & Informasi',
+    requiredPositionCode: 'TU_HUMAS',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard',
+      '/documents/member-docs'
+    ]
+  },
+  {
+    id: 'TU_IT_WORKSPACE',
+    label: 'Teknisi IT & CBT',
+    badge: 'TU',
+    icon: Laptop,
+    color: 'text-slate-700',
+    bg: 'bg-slate-100',
+    solidBg: 'bg-slate-700',
+    desc: 'Server, Jaringan & Operator CBT',
+    requiredPositionCode: 'TU_IT',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard',
+      '/cbt/jadwal',
+      '/cbt/analisis'
+    ]
+  },
+  {
+    id: 'TU_LAYANAN_KHUSUS_WORKSPACE',
+    label: 'Layanan Khusus TU',
+    badge: 'TU',
+    icon: Building2,
+    color: 'text-emerald-700',
+    bg: 'bg-emerald-50',
+    solidBg: 'bg-emerald-700',
+    desc: 'Caraka, Kebersihan, Taman & Driver',
+    requiredPositionCode: 'TU_LAYANAN_KHUSUS',
+    defaultPath: '/dashboard?tab=kepegawaian',
+    crossModulePaths: [
+      '/dashboard'
+    ]
   }
 ];
 
@@ -595,6 +702,12 @@ export const normalizePositionCode = (codeOrName: string): string => {
   if (!codeOrName) return '';
   const s = String(codeOrName).toUpperCase().trim();
   if (s.includes('TU_SARPRAS')) return 'TU_SARPRAS';
+  if (s.includes('TU_KESISWAAN')) return 'TU_KESISWAAN';
+  if (s.includes('TU_PERPUSTAKAAN') || s.includes('PUSTAKAWAN')) return 'TU_PERPUSTAKAAN';
+  if (s.includes('TU_KURIKULUM')) return 'TU_KURIKULUM';
+  if (s.includes('TU_HUMAS')) return 'TU_HUMAS';
+  if (s.includes('TU_IT')) return 'TU_IT';
+  if (s.includes('TU_LAYANAN_KHUSUS')) return 'TU_LAYANAN_KHUSUS';
   if (s.includes('TU_KEUANGAN')) return 'TU_KEUANGAN';
   if (s.includes('TU_PERSURATAN')) return 'TU_PERSURATAN';
   if (s.includes('TU_KEPEGAWAIAN')) return 'TU_KEPEGAWAIAN';

@@ -254,6 +254,78 @@ export function getUserStructuralActions(user: any): StructuralPositionAction[] 
     });
   }
 
+  // 15B. TU Administrasi Kesiswaan
+  if (positionCodes.includes('TU_KESISWAAN')) {
+    addAction({
+      id: 'tu_kesiswaan',
+      code: 'TU_KESISWAAN',
+      label: 'TU Kesiswaan',
+      tab: 'kepegawaian',
+      iconName: 'Users',
+      colorClass: 'bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/40 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 border-sky-200/80 dark:border-sky-800',
+    });
+  }
+
+  // 15C. TU Perpustakaan
+  if (positionCodes.includes('TU_PERPUSTAKAAN')) {
+    addAction({
+      id: 'tu_perpustakaan',
+      code: 'TU_PERPUSTAKAAN',
+      label: 'TU Perpustakaan',
+      tab: 'kepegawaian',
+      iconName: 'BookOpen',
+      colorClass: 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/40 dark:hover:bg-teal-900/50 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-800',
+    });
+  }
+
+  // 15D. TU Adm. Kurikulum
+  if (positionCodes.includes('TU_KURIKULUM')) {
+    addAction({
+      id: 'tu_kurikulum',
+      code: 'TU_KURIKULUM',
+      label: 'TU Adm. Kurikulum',
+      tab: 'kepegawaian',
+      iconName: 'FileText',
+      colorClass: 'bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800',
+    });
+  }
+
+  // 15E. TU Humas & Front Office
+  if (positionCodes.includes('TU_HUMAS')) {
+    addAction({
+      id: 'tu_humas',
+      code: 'TU_HUMAS',
+      label: 'TU Humas & Front Office',
+      tab: 'kepegawaian',
+      iconName: 'Users',
+      colorClass: 'bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/40 dark:hover:bg-cyan-900/50 text-cyan-700 dark:text-cyan-300 border-cyan-200/80 dark:border-cyan-800',
+    });
+  }
+
+  // 15F. Teknisi IT & CBT
+  if (positionCodes.includes('TU_IT')) {
+    addAction({
+      id: 'tu_it',
+      code: 'TU_IT',
+      label: 'Teknisi IT & CBT',
+      tab: 'kepegawaian',
+      iconName: 'Settings',
+      colorClass: 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border-slate-300/80 dark:border-slate-700',
+    });
+  }
+
+  // 15G. Petugas Layanan Khusus TU
+  if (positionCodes.includes('TU_LAYANAN_KHUSUS')) {
+    addAction({
+      id: 'tu_layanan_khusus',
+      code: 'TU_LAYANAN_KHUSUS',
+      label: 'Layanan Khusus TU',
+      tab: 'kepegawaian',
+      iconName: 'Building2',
+      colorClass: 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800',
+    });
+  }
+
   // 16. Pengurus & Pengelola Koperasi
   const isKoperasiLeader = positionCodes.some(p => [
     'KETUA_KOPERASI', 'BENDAHARA_KOPERASI', 'SEKRETARIS_KOPERASI', 'MANAJER_TOKO_KOPERASI', 'PENGAWAS_KOPERASI'
@@ -345,7 +417,7 @@ export function resolveUserDashboardTarget(user: any): UserDashboardTarget {
   }
 
   // 7. Staf Tata Usaha Fungsional Murni (tanpa mengajar)
-  const isTu = hasPos('TU_KEPALA', 'TU', 'TU_KEPEGAWAIAN', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_SARPRAS') ||
+  const isTu = hasPos('TU_KEPALA', 'TU', 'TU_KEPEGAWAIAN', 'TU_PERSURATAN', 'TU_KEUANGAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS') ||
     (user as any)?.guru_profile?.jenis_ptk === 'TENAGA_KEPENDIDIKAN';
   if (isTu && !isPendidik) {
     if (hasPos('TU_KEPALA', 'TU')) return { label: 'Dashboard Tata Usaha', tab: 'kepegawaian', badge: 'KOR TU' };
@@ -353,6 +425,12 @@ export function resolveUserDashboardTarget(user: any): UserDashboardTarget {
     if (hasPos('TU_PERSURATAN')) return { label: 'TU Persuratan', tab: 'kepegawaian', badge: 'SURAT' };
     if (hasPos('TU_KEUANGAN')) return { label: 'TU Keuangan & SPP', tab: 'kepegawaian', badge: 'SPP' };
     if (hasPos('TU_SARPRAS')) return { label: 'TU Sarpras & KIB', tab: 'kepegawaian', badge: 'KIB' };
+    if (hasPos('TU_KESISWAAN')) return { label: 'TU Kesiswaan', tab: 'kepegawaian', badge: 'SISWA' };
+    if (hasPos('TU_PERPUSTAKAAN')) return { label: 'TU Perpustakaan', tab: 'kepegawaian', badge: 'PUSTAKA' };
+    if (hasPos('TU_KURIKULUM')) return { label: 'TU Adm. Kurikulum', tab: 'kepegawaian', badge: 'ADM KUR' };
+    if (hasPos('TU_HUMAS')) return { label: 'TU Humas & Front Office', tab: 'kepegawaian', badge: 'HUMAS' };
+    if (hasPos('TU_IT')) return { label: 'Teknisi IT & CBT', tab: 'kepegawaian', badge: 'IT/CBT' };
+    if (hasPos('TU_LAYANAN_KHUSUS')) return { label: 'Layanan Khusus TU', tab: 'kepegawaian', badge: 'LAYANAN' };
     return { label: 'Tata Usaha', tab: 'kepegawaian', badge: 'TU' };
   }
 

@@ -37,6 +37,9 @@ const SuratMasukView = lazy(() =>
 const SuratKeluarView = lazy(() =>
   import('@/components/correspondence/surat-keluar/SuratKeluarView').then((m) => ({ default: m.SuratKeluarView }))
 );
+const SiswaView = lazy(() =>
+  import('@/components/academic/siswa/SiswaView').then((m) => ({ default: m.SiswaView }))
+);
 const BukuIndukView = lazy(() =>
   import('@/components/academic/buku-induk/BukuIndukView').then((m) => ({ default: m.BukuIndukView }))
 );
@@ -117,11 +120,21 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
     isTUKepegawaian,
     isTUKeuangan,
     isTUSarpras,
+    isTUKesiswaan,
+    isTUPerpustakaan,
+    isTUKurikulum,
+    isTUHumas,
+    isTUIt,
+    isTULayananKhusus,
   } = useCapabilities();
 
   const canTuCap = useCallback(
-    (capability: string) => isAdmin || can(capability),
-    [isAdmin, can]
+    (capability: string) =>
+      isAdmin ||
+      (capability === 'tu.library.clearance' && isTUPerpustakaan) ||
+      (capability === 'tu.kurikulum.dkn.view' && isTUKurikulum) ||
+      can(capability),
+    [isAdmin, isTUPerpustakaan, isTUKurikulum, can]
   );
 
   // Identitas Unit Kerja Dinamis sesuai Jabatan TU (Single Unified Shell)
@@ -132,6 +145,12 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
     if (isTUKepegawaian) activeRoles.push('Staf Kepegawaian & Dapodik');
     if (isTUKeuangan) activeRoles.push('Staf Keuangan & SPP');
     if (isTUSarpras) activeRoles.push('Staf Logistik & Aset');
+    if (isTUKesiswaan) activeRoles.push('Staf Administrasi Kesiswaan');
+    if (isTUPerpustakaan) activeRoles.push('Staf Perpustakaan');
+    if (isTUKurikulum) activeRoles.push('Staf Administrasi Kurikulum');
+    if (isTUHumas) activeRoles.push('Staf Humas & Front Office');
+    if (isTUIt) activeRoles.push('Teknisi IT & Operator CBT');
+    if (isTULayananKhusus) activeRoles.push('Petugas Layanan Khusus');
 
     if (isTUKepala) {
       return {
@@ -175,12 +194,54 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
         roleLabel: activeRoles[0],
       };
     }
+    if (isTUKesiswaan) {
+      return {
+        unitTitle: 'Unit Administrasi Kesiswaan',
+        sidebarCode: 'KESISWAAN TU',
+        roleLabel: activeRoles[0],
+      };
+    }
+    if (isTUPerpustakaan) {
+      return {
+        unitTitle: 'Unit Perpustakaan Sekolah',
+        sidebarCode: 'PERPUSTAKAAN',
+        roleLabel: activeRoles[0],
+      };
+    }
+    if (isTUKurikulum) {
+      return {
+        unitTitle: 'Unit Administrasi Kurikulum',
+        sidebarCode: 'ADM KURIKULUM',
+        roleLabel: activeRoles[0],
+      };
+    }
+    if (isTUHumas) {
+      return {
+        unitTitle: 'Unit Humas & Front Office',
+        sidebarCode: 'HUMAS TU',
+        roleLabel: activeRoles[0],
+      };
+    }
+    if (isTUIt) {
+      return {
+        unitTitle: 'Unit Infrastruktur IT & CBT',
+        sidebarCode: 'IT / CBT',
+        roleLabel: activeRoles[0],
+      };
+    }
+    if (isTULayananKhusus) {
+      return {
+        unitTitle: 'Unit Layanan Khusus TU',
+        sidebarCode: 'LAYANAN TU',
+        roleLabel: activeRoles[0],
+      };
+    }
     return {
       unitTitle: 'Unit Tata Usaha & Administrasi',
       sidebarCode: isAdmin ? 'ADMIN TU' : 'TATA USAHA',
       roleLabel: isAdmin ? 'Administrator Tata Usaha' : (currentUser?.jabatan || currentUser?.role?.name || 'Staf Tata Usaha'),
     };
-  }, [isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isAdmin, currentUser]);
+  }, [isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus, isAdmin, currentUser]);
 
   // Konteks Akademik Standard Platform (useAcademicFilter SSOT)
   const academicFilter = useAcademicFilter({
@@ -294,6 +355,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
       case 'mutasi': return 'Mutasi Siswa';
       case 'bast-ijazah': return 'BAST Ijazah & Clearance';
       case 'dkn': return 'Kumpulan Nilai (DKN)';
+      case 'data-siswa': return 'Master Data Siswa';
       case 'buku-induk': return 'Buku Induk & Klapper';
       case 'kepegawaian': return 'Data PTK & Kepegawaian';
       case 'dapodik': return 'Sinkronisasi Dapodik';
@@ -474,6 +536,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
                 stats={tuStats}
                 canAccess={canTuCap}
                 onSelectTab={handleTabSelect}
+                onNavigatePath={(path) => navigate(path)}
                 onOpenSuratKeterangan={() => setIsSuratKetModalOpen(true)}
                 onOpenMutasi={() => setIsMutasiModalOpen(true)}
                 onOpenBastIjazah={() => setIsBastModalOpen(true)}
@@ -526,6 +589,19 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
             <div className={activeTab === 'dkn' ? 'block animate-in fade-in duration-100' : 'hidden'}>
               <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
                 <DknView hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {allowedTabIds.has('data-siswa') && visitedTabs.has('data-siswa') && (
+            <div className={activeTab === 'data-siswa' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <SiswaView
+                  hideLayout={true}
+                  roleScope="global"
+                  tahunPelajaranId={activeTpId}
+                  semesterId={activeSemesterId}
+                />
               </Suspense>
             </div>
           )}
@@ -660,6 +736,7 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
               <DivisiStrukturOrganisasiView
                 divisionCode="TU_KEPALA"
                 divisionTitle="Struktur Organisasi Tata Usaha"
+                tahunPelajaranId={activeTpId}
                 hideLayout={true}
               />
             </div>

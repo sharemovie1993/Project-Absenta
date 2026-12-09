@@ -126,6 +126,7 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
           is_leader: (val as any).is_leader,
           assignment_flag: (val as any).assignment_flag,
           custom_title: (val as any).custom_title,
+          replace_assignment_id: !node.data?.isAddingNew && node.data?.realMemberId ? String(node.data.realMemberId) : undefined,
           tahun_pelajaran_id: tahunPelajaranId || undefined,
         });
       }

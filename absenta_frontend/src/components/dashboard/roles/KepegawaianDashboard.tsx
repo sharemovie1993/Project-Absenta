@@ -165,7 +165,7 @@ export const KepegawaianDashboard: React.FC<KepegawaianDashboardProps> = ({ user
   const navTabs: NavTabItem[] = [
     { id: 'beranda', label: 'Ringkasan', shortLabel: 'Ringkasan', icon: Users },
     { id: 'ptk', label: 'PTK', shortLabel: 'PTK', icon: FileText, badge: summary.totalPtk || undefined },
-    { id: 'dapodik', label: 'Dapodik', shortLabel: 'Dapodik', icon: Clock, badge: urgentAlerts.kurangJamCount > 0 ? `${urgentAlerts.kurangJamCount} Kurang` : undefined },
+    { id: 'dapodik', label: 'Beban Ajar (JJM)', shortLabel: 'JJM', icon: Clock, badge: urgentAlerts.kurangJamCount > 0 ? `${urgentAlerts.kurangJamCount} Kurang` : undefined },
     { id: 'karir', label: 'Karir', shortLabel: 'Karir', icon: Award, badge: urgentAlerts.mendekatiPensiunCount > 0 ? `${urgentAlerts.mendekatiPensiunCount} BUP` : undefined },
     { id: 'vokasi', label: 'Vokasi', shortLabel: 'Vokasi', icon: GraduationCap, badge: summary.asesorCount || undefined },
     { id: 'buku-induk', label: 'Induk', shortLabel: 'Induk', icon: BookOpen },

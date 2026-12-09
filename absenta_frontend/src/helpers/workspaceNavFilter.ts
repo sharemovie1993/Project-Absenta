@@ -294,6 +294,65 @@ export const filterNavByWorkspace = (
       return p === '/sarpras/inventory' || p === '/sarpras/loans' || p === '/sarpras/maintenance';
     });
   }
+  // 7B. Workspace TU Kesiswaan
+  else if (currentWs.id === 'TU_KESISWAAN_WORKSPACE') {
+    const tuKesiswaanPaths = new Set([
+      '/academic/siswa',
+      '/academic/registrasi-siswa',
+      '/academic/buku-induk',
+      '/academic/transition',
+      '/academic/siswa-cards',
+      '/documents/member-docs',
+      '/correspondence/mutasi',
+      '/correspondence/bast-ijazah',
+    ]);
+    primaryItems = validItems.filter((item) => {
+      const p = (item.path || '').toLowerCase();
+      return tuKesiswaanPaths.has(p);
+    });
+  }
+  // 7C. Workspace TU Perpustakaan
+  else if (currentWs.id === 'TU_PERPUSTAKAAN_WORKSPACE') {
+    const tuPerpusPaths = new Set([
+      '/correspondence/bast-ijazah',
+      '/academic/siswa',
+      '/documents/member-docs',
+    ]);
+    primaryItems = validItems.filter((item) => {
+      const p = (item.path || '').toLowerCase();
+      return tuPerpusPaths.has(p);
+    });
+  }
+  // 7D. Workspace TU Adm. Kurikulum
+  else if (currentWs.id === 'TU_KURIKULUM_WORKSPACE') {
+    const tuKurPaths = new Set([
+      '/correspondence/dkn',
+      '/kurikulum/jadwal',
+      '/academic/mapel',
+    ]);
+    primaryItems = validItems.filter((item) => {
+      const p = (item.path || '').toLowerCase();
+      return tuKurPaths.has(p);
+    });
+  }
+  // 7E. Workspace TU Humas & Front Office
+  else if (currentWs.id === 'TU_HUMAS_WORKSPACE') {
+    primaryItems = validItems.filter((item) => {
+      const p = (item.path || '').toLowerCase();
+      return p === '/documents/member-docs';
+    });
+  }
+  // 7F. Workspace Teknisi IT & CBT
+  else if (currentWs.id === 'TU_IT_WORKSPACE') {
+    primaryItems = validItems.filter((item) => {
+      const p = (item.path || '').toLowerCase();
+      return p === '/cbt/jadwal' || p === '/cbt/analisis';
+    });
+  }
+  // 7G. Workspace Layanan Khusus TU
+  else if (currentWs.id === 'TU_LAYANAN_KHUSUS_WORKSPACE') {
+    primaryItems = [];
+  }
   // 8. Workspace Siswa
   else if (currentWs.id === 'STUDENT_WORKSPACE' || String(user?.role?.name || '').toUpperCase() === 'SISWA') {
     const userCaps = Array.isArray(user?.capabilities) ? user.capabilities : [];

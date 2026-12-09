@@ -15,6 +15,7 @@ import {
   Map,
   Network,
   Calendar,
+  GraduationCap,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -91,7 +92,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Inbox,
     targetPath: '/dashboard?tab=kepegawaian&subtab=surat-masuk',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
-    anyOfCapabilities: ['correspondence.inbox.view', 'correspondence.inbox.manage'],
+    anyOfCapabilities: ['correspondence.inbox.manage'],
   },
   {
     id: 'surat-keluar',
@@ -101,7 +102,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Send,
     targetPath: '/dashboard?tab=kepegawaian&subtab=surat-keluar',
     color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
-    anyOfCapabilities: ['correspondence.outbox.view', 'correspondence.outbox.manage', 'correspondence.outbox.sign'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign'],
   },
   {
     id: 'surat-keterangan',
@@ -111,7 +112,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: FileText,
     targetPath: '/dashboard?tab=kepegawaian&subtab=surat-keterangan',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
-    anyOfCapabilities: ['correspondence.outbox.view', 'correspondence.outbox.manage'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign'],
   },
   {
     id: 'mutasi',
@@ -121,7 +122,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: ArrowLeftRight,
     targetPath: '/dashboard?tab=kepegawaian&subtab=mutasi',
     color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400',
-    anyOfCapabilities: ['correspondence.outbox.view', 'academic.transitions.manage'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign', 'academic.transitions.manage'],
   },
   {
     id: 'bast-ijazah',
@@ -131,7 +132,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Award,
     targetPath: '/dashboard?tab=kepegawaian&subtab=bast-ijazah',
     color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
-    anyOfCapabilities: ['correspondence.outbox.view'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign', 'tu.finance.invoices.view.list', 'academic.transitions.manage', 'tu.library.clearance'],
   },
 
   // 📂 KATEGORI 2: ADMINISTRASI & KEPEGAWAIAN
@@ -143,7 +144,17 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: FileSpreadsheet,
     targetPath: '/dashboard?tab=kepegawaian&subtab=dkn',
     color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400',
-    anyOfCapabilities: ['correspondence.outbox.view', 'academic.dapodik.view'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign', 'academic.dapodik.view', 'tu.kurikulum.dkn.view'],
+  },
+  {
+    id: 'data-siswa',
+    label: 'Data Siswa',
+    shortLabel: 'Siswa',
+    category: 'administrasi',
+    icon: GraduationCap,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=data-siswa',
+    color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
+    anyOfCapabilities: ['academic.students.manage', 'academic.dapodik.view'],
   },
   {
     id: 'buku-induk',
@@ -167,7 +178,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
   },
   {
     id: 'dapodik',
-    label: 'Dapodik',
+    label: 'Integrasi Dapodik',
     shortLabel: 'Dapodik',
     category: 'administrasi',
     icon: Database,
@@ -183,7 +194,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Calendar,
     targetPath: '/dashboard?tab=kepegawaian&subtab=rapat',
     color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
-    anyOfCapabilities: ['academic.teachers.manage', 'tu.staff.view.list', 'correspondence.outbox.view'],
+    anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign', 'tu.staff.manage'],
   },
 
   // 💰 KATEGORI 3: KEUANGAN & SPP SEKOLAH
@@ -217,7 +228,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: ArrowLeftRight,
     targetPath: '/dashboard?tab=kepegawaian&subtab=sarpras-peminjaman',
     color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
-    anyOfCapabilities: ['sarpras.loans.view.list', 'sarpras.loans.manage'],
+    anyOfCapabilities: ['sarpras.loans.manage', 'sarpras.inventory.view.list'],
   },
   {
     id: 'sarpras-perbaikan',
@@ -237,7 +248,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Map,
     targetPath: '/dashboard?tab=kepegawaian&subtab=sarpras-denah',
     color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400',
-    anyOfCapabilities: ['sarpras.denah.view', 'sarpras.denah.manage'],
+    anyOfCapabilities: ['sarpras.denah.manage'],
   },
 
   {
@@ -248,7 +259,7 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     icon: Network,
     targetPath: '/dashboard?tab=kepegawaian&subtab=struktur_organisasi',
     color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400',
-    anyOfCapabilities: ['academic.structures.view.list', 'academic.structure.manage'],
+    anyOfCapabilities: ['academic.structure.manage', 'tu.staff.manage'],
   },
 ];
 
@@ -294,7 +305,7 @@ export function getTuNavTabs(
     if (tab.id === 'bast-ijazah' && badges?.sisaIjazah && badges.sisaIjazah > 0) {
       badge = badges.sisaIjazah;
     }
-    if (tab.id === 'buku-induk' && badges?.totalSiswaAktif !== undefined) {
+    if ((tab.id === 'buku-induk' || tab.id === 'data-siswa') && badges?.totalSiswaAktif !== undefined) {
       badge = badges.totalSiswaAktif;
     }
     if (tab.id === 'kepegawaian' && badges?.totalPtk && badges.totalPtk > 0) {

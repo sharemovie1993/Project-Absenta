@@ -266,7 +266,7 @@ export class WaOnboardingService {
       const items = await this.fetchStructuralRoleUsers(tenantId, { code: STRUKTUR_CODES.TOOLMAN }, commMap, 'Toolman Bengkel / Lab', 'GURU', 'toolman');
       allUsers.push(...items);
     } else if (roleFilter === 'TU') {
-      const items = await this.fetchStructuralRoleUsers(tenantId, { OR: [{ code: { in: [STRUKTUR_CODES.TU, STRUKTUR_CODES.TU_KEPALA, STRUKTUR_CODES.TU_PERSURATAN, STRUKTUR_CODES.TU_KEUANGAN, STRUKTUR_CODES.TU_KEPEGAWAIAN, STRUKTUR_CODES.TU_SARPRAS] } }, { code: { startsWith: 'TU_' } }] }, commMap, 'Tata Usaha', 'GURU', 'tu');
+      const items = await this.fetchStructuralRoleUsers(tenantId, { OR: [{ code: { in: [STRUKTUR_CODES.TU, STRUKTUR_CODES.TU_KEPALA, STRUKTUR_CODES.TU_PERSURATAN, STRUKTUR_CODES.TU_KEUANGAN, STRUKTUR_CODES.TU_KEPEGAWAIAN, STRUKTUR_CODES.TU_SARPRAS, STRUKTUR_CODES.TU_KESISWAAN, STRUKTUR_CODES.TU_PERPUSTAKAAN, STRUKTUR_CODES.TU_KURIKULUM, STRUKTUR_CODES.TU_HUMAS, STRUKTUR_CODES.TU_IT, STRUKTUR_CODES.TU_LAYANAN_KHUSUS] } }, { code: { startsWith: 'TU_' } }] }, commMap, 'Tata Usaha', 'GURU', 'tu');
       allUsers.push(...items);
     } else if (roleFilter === 'BPBK') {
       const items = await this.fetchStructuralRoleUsers(

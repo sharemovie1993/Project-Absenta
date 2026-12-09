@@ -307,8 +307,18 @@ export type SystemAndDashboardCapability =
   | 'tu.finance.payments.create'
   | 'tu.finance.payments.view.history'
   | 'tu.finance.reports.view'
+  | 'tu.humas.guestbook.manage'
+  | 'tu.humas.guestbook.view'
+  | 'tu.it.ops.manage'
+  | 'tu.it.ops.view'
+  | 'tu.kurikulum.archive.manage'
+  | 'tu.kurikulum.dkn.view'
+  | 'tu.library.clearance'
+  | 'tu.library.manage'
+  | 'tu.library.view'
   | 'tu.staff.manage'
-  | 'tu.staff.view.list';
+  | 'tu.staff.view.list'
+  | 'tu.support.tasks.view';
 
 /**
  * Union of all canonical capability codes supported by Absenta.

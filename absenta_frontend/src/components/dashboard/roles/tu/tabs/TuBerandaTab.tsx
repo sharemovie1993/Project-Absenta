@@ -15,6 +15,13 @@ import {
   Package,
   Wrench,
   UserCheck,
+  GraduationCap,
+  UserCog,
+  UserPlus,
+  Shuffle,
+  Layers,
+  CreditCard,
+  School,
 } from 'lucide-react';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
 import { ShopeeQuickActionSlider } from '@/components/common/ShopeeQuickActionSlider';
@@ -23,6 +30,7 @@ import type { TuTabId, TuStatsData } from '../types';
 interface TuBerandaTabProps {
   stats?: TuStatsData;
   onSelectTab?: (tabId: TuTabId) => void;
+  onNavigatePath?: (path: string) => void;
   onOpenSuratKeterangan?: () => void;
   onOpenMutasi?: () => void;
   onOpenBastIjazah?: () => void;
@@ -33,6 +41,7 @@ interface TuBerandaTabProps {
 export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
   stats,
   onSelectTab,
+  onNavigatePath,
   onOpenSuratKeterangan,
   onOpenMutasi,
   onOpenBastIjazah,
@@ -41,10 +50,18 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
 }) => {
   const recentActivities = stats?.recentActivities || [];
 
-  const hasPersuratan = canAccess('correspondence.inbox.view') || canAccess('correspondence.outbox.view');
+  const hasPersuratan =
+    canAccess('correspondence.inbox.manage') ||
+    canAccess('correspondence.outbox.manage') ||
+    canAccess('correspondence.outbox.sign');
   const hasKepegawaian = canAccess('academic.teachers.manage') || canAccess('tu.staff.view.list') || canAccess('academic.dapodik.view');
   const hasKeuangan = canAccess('tu.finance.invoices.view.list') || canAccess('tu.finance.payments.view.history');
-  const hasSarpras = canAccess('sarpras.inventory.view.list') || canAccess('sarpras.loans.view.list');
+  const hasSarpras =
+    canAccess('sarpras.inventory.view.list') ||
+    canAccess('sarpras.inventory.manage') ||
+    canAccess('sarpras.loans.manage') ||
+    canAccess('sarpras.repairs.manage') ||
+    canAccess('sarpras.denah.manage');
 
   const kpiCards = useMemo(() => {
     const cards: Array<{
@@ -56,7 +73,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       gradient: string;
     }> = [];
 
-    if (canAccess('academic.students.view.list') || canAccess('academic.dapodik.view')) {
+    if (canAccess('academic.students.manage') || canAccess('academic.dapodik.view')) {
       cards.push({
         id: 'siswa-induk',
         title: 'SISWA AKTIF BUKU INDUK',
@@ -67,7 +84,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.inbox.view') || canAccess('correspondence.outbox.view')) {
+    if (hasPersuratan) {
       cards.push({
         id: 'surat-masuk',
         title: 'SURAT MASUK BARU',
@@ -78,7 +95,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.outbox.view') || canAccess('academic.transitions.manage')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign') || canAccess('academic.transitions.manage')) {
       cards.push({
         id: 'mutasi',
         title: 'MUTASI SEMESTER INI',
@@ -89,7 +106,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.outbox.view')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign')) {
       cards.push({
         id: 'ijazah',
         title: 'BLANGKO IJAZAH DI BRANKAS',
@@ -134,12 +151,12 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
     }
 
     return cards.slice(0, 4);
-  }, [stats, canAccess, hasKepegawaian, hasKeuangan, hasSarpras]);
+  }, [stats, canAccess, hasPersuratan, hasKepegawaian, hasKeuangan, hasSarpras]);
 
   const quickActions = useMemo(() => {
     const items = [];
 
-    if (canAccess('correspondence.outbox.view') || canAccess('correspondence.outbox.manage')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign')) {
       items.push({
         id: 'surat-keterangan',
         title: 'Surat Keterangan',
@@ -152,7 +169,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.outbox.view') || canAccess('academic.transitions.manage')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign') || canAccess('academic.transitions.manage')) {
       items.push({
         id: 'mutasi',
         title: 'Mutasi Siswa',
@@ -165,7 +182,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.outbox.view')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign') || canAccess('academic.transitions.manage') || canAccess('tu.library.clearance') || hasKeuangan) {
       items.push({
         id: 'bast',
         title: 'Clearance & BAST',
@@ -178,7 +195,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.outbox.view') || canAccess('academic.dapodik.view')) {
+    if (canAccess('correspondence.outbox.manage') || canAccess('correspondence.outbox.sign') || canAccess('academic.dapodik.view') || canAccess('tu.kurikulum.dkn.view')) {
       items.push({
         id: 'dkn',
         title: 'Matriks DKN',
@@ -193,6 +210,13 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
 
     if (canAccess('academic.students.manage') || canAccess('academic.dapodik.view')) {
       items.push({
+        id: 'data-siswa',
+        title: 'Master Data Siswa',
+        icon: GraduationCap,
+        color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400',
+        onClick: () => onSelectTab?.('data-siswa'),
+      });
+      items.push({
         id: 'buku-induk',
         title: 'Buku Induk',
         icon: BookOpen,
@@ -201,7 +225,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('correspondence.inbox.view')) {
+    if (canAccess('correspondence.inbox.manage')) {
       items.push({
         id: 'surat-masuk',
         title: 'Surat Masuk',
@@ -231,6 +255,63 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
+    if (onNavigatePath) {
+      if (canAccess('core.users.view.list')) {
+        items.push({
+          id: 'users',
+          title: 'Kelola Akun User',
+          icon: UserCog,
+          color: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+          onClick: () => onNavigatePath('/users'),
+        });
+      }
+      if (canAccess('academic.students.manage')) {
+        items.push({
+          id: 'registrasi-siswa',
+          title: 'Registrasi Siswa',
+          icon: UserPlus,
+          color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
+          onClick: () => onNavigatePath('/academic/registrasi-siswa'),
+        });
+      }
+      if (canAccess('academic.promotions.manage') || canAccess('academic.transitions.manage')) {
+        items.push({
+          id: 'kenaikan-transisi',
+          title: 'Kenaikan & Transisi',
+          icon: Shuffle,
+          color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400',
+          onClick: () => onNavigatePath('/academic/transition'),
+        });
+      }
+      if (canAccess('academic.structure.manage')) {
+        items.push({
+          id: 'master-kelas',
+          title: 'Master Rombel',
+          icon: Layers,
+          color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400',
+          onClick: () => onNavigatePath('/academic/kelas'),
+        });
+      }
+      if (canAccess('academic.student.card.update.config')) {
+        items.push({
+          id: 'kartu-pelajar',
+          title: 'Kartu Pelajar',
+          icon: CreditCard,
+          color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400',
+          onClick: () => onNavigatePath('/academic/siswa-cards'),
+        });
+      }
+      if (canAccess('core.sekolah.update.profile')) {
+        items.push({
+          id: 'profil-sekolah',
+          title: 'Profil Sekolah',
+          icon: School,
+          color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400',
+          onClick: () => onNavigatePath('/settings'),
+        });
+      }
+    }
+
     if (hasKeuangan) {
       items.push({
         id: 'keuangan-spp',
@@ -251,7 +332,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
       });
     }
 
-    if (canAccess('sarpras.loans.view.list')) {
+    if (canAccess('sarpras.loans.manage') || canAccess('sarpras.inventory.view.list')) {
       items.push({
         id: 'sarpras-peminjaman',
         title: 'Peminjaman Aset',
@@ -272,7 +353,7 @@ export const TuBerandaTab: React.FC<TuBerandaTabProps> = React.memo(({
     }
 
     return items;
-  }, [canAccess, hasKeuangan, onOpenSuratKeterangan, onOpenMutasi, onOpenBastIjazah, onOpenDknPrint, onSelectTab]);
+  }, [canAccess, hasKeuangan, onNavigatePath, onOpenSuratKeterangan, onOpenMutasi, onOpenBastIjazah, onOpenDknPrint, onSelectTab]);
 
   const kpiGridColsClass =
     kpiCards.length <= 1

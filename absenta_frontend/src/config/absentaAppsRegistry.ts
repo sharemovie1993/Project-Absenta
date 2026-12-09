@@ -348,7 +348,7 @@ export function getVisibleApps(
       case 'academic':
         return normalizedRole === 'GURU' || normalizedRole === 'SISWA' ||
           hasCap('academic.') ||
-          hasPos('KEPALA_SEKOLAH', 'TU_KEPALA', 'TU_KEPEGAWAIAN', 'KURIKULUM', 'WALIKELAS');
+          hasPos('KEPALA_SEKOLAH', 'TU_KEPALA', 'TU_KEPEGAWAIAN', 'TU_KESISWAAN', 'KURIKULUM', 'WALIKELAS');
 
       // Presensi Kehadiran
       case 'attendance':

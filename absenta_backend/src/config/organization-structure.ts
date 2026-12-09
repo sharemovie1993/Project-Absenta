@@ -15,6 +15,12 @@ export const STRUKTUR_CODES = {
   TU_KEUANGAN: 'TU_KEUANGAN',         // Staf Keuangan & SPP/Invoicing
   TU_KEPEGAWAIAN: 'TU_KEPEGAWAIAN',   // Staf Kepegawaian & Data Induk/Dapodik
   TU_SARPRAS: 'TU_SARPRAS',           // Staf Logistik & Aset Sekolah
+  TU_KESISWAAN: 'TU_KESISWAAN',       // Staf Administrasi Kesiswaan (Buku Induk, Mutasi, Kartu Pelajar, Clearance)
+  TU_PERPUSTAKAAN: 'TU_PERPUSTAKAAN', // Staf Perpustakaan & Layanan Pustaka
+  TU_KURIKULUM: 'TU_KURIKULUM',             // Staf Administrasi Kurikulum (Jadwal, DKN, Leger, Ujian)
+  TU_HUMAS: 'TU_HUMAS',                     // Staf Humas & Front Office (Resepsionis, Buku Tamu, Informasi)
+  TU_IT: 'TU_IT',                           // Teknisi IT, Jaringan & Operator CBT/ANBK
+  TU_LAYANAN_KHUSUS: 'TU_LAYANAN_KHUSUS',   // Petugas Layanan Khusus (Caraka, Kebersihan, Taman, Driver)
   KAPROG: 'KAPROG',
   GERBANG: 'GERBANG',
   PETUGAS_KELAS: 'PETUGAS_KELAS',
@@ -122,6 +128,54 @@ export const DEFAULT_STRUKTUR_ORGANISASI: StrukturOrganisasiDef[] = [
     scope_type: 'global',
     deskripsi: 'Mengelola pengarsipan aset, inventaris barang, dan logistik instansi',
     order: 18
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_KESISWAAN, 
+    nama: 'Staf Adm. Kesiswaan', 
+    scope: 'student', 
+    scope_type: 'global',
+    deskripsi: 'Mengelola data induk siswa, buku induk/klapper, mutasi siswa, kartu pelajar, dan clearance ijazah',
+    order: 19
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_PERPUSTAKAAN, 
+    nama: 'Staf Perpustakaan', 
+    scope: 'facility', 
+    scope_type: 'global',
+    deskripsi: 'Mengelola layanan perpustakaan, sirkulasi buku, dan verifikasi bebas pustaka (clearance)',
+    order: 19
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_KURIKULUM, 
+    nama: 'Staf Adm. Kurikulum', 
+    scope: 'academic', 
+    scope_type: 'global',
+    deskripsi: 'Membantu administrasi jadwal, arsip nilai/DKN, leger, rapor, dan berkas ujian',
+    order: 19
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_HUMAS, 
+    nama: 'Staf Humas & Front Office', 
+    scope: 'admin', 
+    scope_type: 'global',
+    deskripsi: 'Mengelola resepsionis, buku tamu, layanan informasi publik/PPDB, dan administrasi kemitraan',
+    order: 19
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_IT, 
+    nama: 'Teknisi IT & Operator CBT', 
+    scope: 'facility', 
+    scope_type: 'global',
+    deskripsi: 'Mengelola server lokal, jaringan sekolah, perangkat lab, dan teknis pelaksanaan CBT/ANBK',
+    order: 19
+  },
+  { 
+    kode: STRUKTUR_CODES.TU_LAYANAN_KHUSUS, 
+    nama: 'Petugas Layanan Khusus', 
+    scope: 'facility', 
+    scope_type: 'global',
+    deskripsi: 'Tenaga pendukung operasional sekolah: caraka, kebersihan, tukang kebun, dan driver/kurir',
+    order: 19
   },
   { 
     kode: STRUKTUR_CODES.KAPROG, 

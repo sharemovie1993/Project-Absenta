@@ -27,7 +27,14 @@ export async function bastIjazahRoutes(fastify: any) {
     '/update-clearance',
     {
       preHandler: [
-        requireCapability(['academic.transitions.manage', 'academic.students.manage']),
+        requireCapability([
+          'academic.transitions.manage',
+          'academic.students.manage',
+          'correspondence.outbox.manage',
+          'tu.finance.invoices.view.list',
+          'tu.library.clearance',
+          'dashboard.view.tu',
+        ]),
         organizationalScopeMiddleware,
       ],
     },

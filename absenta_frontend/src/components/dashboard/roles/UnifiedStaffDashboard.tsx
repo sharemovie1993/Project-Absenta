@@ -178,6 +178,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isTUPersuratan,
     isTUKeuangan,
     isTUSarpras,
+    isTUKesiswaan,
+    isTUPerpustakaan,
+    isTUKurikulum,
+    isTUHumas,
+    isTUIt,
+    isTULayananKhusus,
     isKepsek,
     isWaliKelas: isWaliKelasFromCaps,
     isKesiswaan,
@@ -871,6 +877,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
     else if (isTUPersuratan)  parts.push('TU Persuratan & Agenda');
     else if (isTUKeuangan)    parts.push('TU Keuangan & SPP');
     else if (isTUSarpras)     parts.push('TU Sarpras & Pengurus KIB');
+    else if (isTUKesiswaan)   parts.push('TU Administrasi Kesiswaan');
+    else if (isTUPerpustakaan) parts.push('TU Perpustakaan');
+    else if (isTUKurikulum)    parts.push('TU Administrasi Kurikulum');
+    else if (isTUHumas)        parts.push('TU Humas & Front Office');
+    else if (isTUIt)           parts.push('Teknisi IT & Operator CBT');
+    else if (isTULayananKhusus) parts.push('Petugas Layanan Khusus TU');
     else if (isTU)            parts.push('Staf Tata Usaha');
     if (parts.length > 0) {
       return parts.join(' & ');
@@ -881,7 +893,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     jabatan, isKepsek, isWaliKelas, waliKelasNama, isKurikulum, isKesiswaan, isSarpras,
     isHubin, isPembimbingPkl, isToolman, isPembinaEskul, isKaprog, isKabeng, isBpbk, isBkk, isGerbang,
     isKoperasi, isKoperasiHead, isKoperasiFinance, isKoperasiSecretary, isKoperasiAuditor, isKoperasiStore,
-    isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTU, isTuStaff
+    isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus, isTU, isTuStaff
   ]);
 
   const peranBadges = useMemo(() => {
@@ -1007,6 +1019,18 @@ export const UnifiedStaffDashboard: React.FC = () => {
       badges.push({ label: 'TU Keuangan & SPP', icon: Wallet, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
     } else if (isTUSarpras) {
       badges.push({ label: 'TU Sarpras & KIB', icon: Building, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTUKesiswaan) {
+      badges.push({ label: 'TU Adm. Kesiswaan', icon: Users, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTUPerpustakaan) {
+      badges.push({ label: 'TU Perpustakaan', icon: FileText, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTUKurikulum) {
+      badges.push({ label: 'TU Adm. Kurikulum', icon: FileText, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTUHumas) {
+      badges.push({ label: 'TU Humas & Front Office', icon: Users, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTUIt) {
+      badges.push({ label: 'Teknisi IT & CBT', icon: FileText, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
+    } else if (isTULayananKhusus) {
+      badges.push({ label: 'Layanan Khusus TU', icon: Building, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
     } else if (isTU) {
       badges.push({ label: 'Staf Tata Usaha', icon: FileText, color: 'bg-violet-500/25 text-violet-100 border-violet-400/30' });
     }
@@ -1035,7 +1059,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isKepsek, isWaliKelas, waliKelasNama, isPembimbingPkl, isFasilitatorP5Actual, p5ProjectCount,
     isKoperasi, isKoperasiHead, isKoperasiFinance, isKoperasiSecretary, isKoperasiAuditor, isKoperasiStore,
     isKurikulum, isKesiswaan, isPembinaEskul, isSarpras, isHubin, isKaprog, isKabeng, isToolman, isBpbk, isBkk,
-    isGerbang, isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTU,
+    isGerbang, isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus, isTU,
     jabatan, isTuStaff,
   ]);
 
@@ -1049,8 +1073,14 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (isTUPersuratan) return { label: 'TU Persuratan', badge: 'SURAT' };
     if (isTUKeuangan) return { label: 'TU Keuangan', badge: 'SPP' };
     if (isTUSarpras) return { label: 'TU Sarpras & Logistik', badge: 'KIB' };
+    if (isTUKesiswaan) return { label: 'TU Kesiswaan', badge: 'SISWA' };
+    if (isTUPerpustakaan) return { label: 'TU Perpustakaan', badge: 'PUSTAKA' };
+    if (isTUKurikulum) return { label: 'TU Adm. Kurikulum', badge: 'ADM KUR' };
+    if (isTUHumas) return { label: 'TU Humas & Front Office', badge: 'HUMAS' };
+    if (isTUIt) return { label: 'Teknisi IT & CBT', badge: 'IT/CBT' };
+    if (isTULayananKhusus) return { label: 'Layanan Khusus TU', badge: 'LAYANAN' };
     return { label: 'Tata Usaha', badge: 'TU' };
-  }, [isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras]);
+  }, [isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus]);
 
   // Navigation Tabs Definition STRICTLY based on SK/Position Codes (Jabatan Nyata)
   const tabs = useMemo(() => {
@@ -1255,7 +1285,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     }
 
     // 10. Tab Tata Usaha Terpadu (1 Shell Capability-Driven untuk seluruh jabatan TU termasuk Staf TU dasar)
-    if ((isTuStaff || isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || (isAdminRole && !isKepsek)) && !isKepsek) {
+    if ((isTuStaff || isTU || isTUKepala || isTUPersuratan || isTUKepegawaian || isTUKeuangan || isTUSarpras || isTUKesiswaan || isTUPerpustakaan || isTUKurikulum || isTUHumas || isTUIt || isTULayananKhusus || (isAdminRole && !isKepsek)) && !isKepsek) {
       list.push({ id: 'kepegawaian', label: tuTabMeta.label || 'Dashboard TU', icon: Building });
     }
 
@@ -1300,6 +1330,12 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isTUKepegawaian,
     isTUKeuangan,
     isTUSarpras,
+    isTUKesiswaan,
+    isTUPerpustakaan,
+    isTUKurikulum,
+    isTUHumas,
+    isTUIt,
+    isTULayananKhusus,
     isTU,
     tuTabMeta,
     isPiketGuruActual,

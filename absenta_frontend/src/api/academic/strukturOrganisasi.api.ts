@@ -97,6 +97,7 @@ export interface AssignGuruInput {
   is_leader?: boolean;
   assignment_flag?: string | null;
   custom_title?: string | null;
+  replace_assignment_id?: string | null;
   tahun_pelajaran_id?: string | null;
 }
 

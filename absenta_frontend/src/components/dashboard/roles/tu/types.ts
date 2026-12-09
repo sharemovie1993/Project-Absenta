@@ -9,6 +9,7 @@ export type TuTabId =
   | 'mutasi'
   | 'bast-ijazah'
   | 'dkn'
+  | 'data-siswa'
   | 'kepegawaian'
   | 'dapodik'
   | 'rapat'

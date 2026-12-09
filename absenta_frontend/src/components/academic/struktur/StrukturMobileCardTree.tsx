@@ -222,7 +222,7 @@ const MobileCardNode: React.FC<MobileCardNodeProps> = React.memo(({
   const isCoordinatorCard = Boolean(
     node.data?.realStrukturId && 
     roleCode !== 'KEPALA_SEKOLAH' && 
-    !['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS'].includes(roleCode || '') &&
+    !['TU_PERSURATAN', 'TU_KEUANGAN', 'TU_KEPEGAWAIAN', 'TU_SARPRAS', 'TU_KESISWAAN', 'TU_PERPUSTAKAAN', 'TU_KURIKULUM', 'TU_HUMAS', 'TU_IT', 'TU_LAYANAN_KHUSUS'].includes(roleCode || '') &&
     !node.data?.kelas_id && 
     node.type !== 'MEMBER' &&
     !node.id?.startsWith('staff-') &&

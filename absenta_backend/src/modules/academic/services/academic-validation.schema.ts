@@ -55,6 +55,7 @@ export const assignGuruSchema = z.object({
   is_leader: z.boolean().optional().default(false),
   assignment_flag: z.string().nullable().optional().transform(v => v === null ? undefined : v),
   custom_title: z.string().nullable().optional().transform(v => v === null ? undefined : v),
+  replace_assignment_id: z.string().uuid({ message: 'replace_assignment_id harus berupa UUID yang valid' }).nullable().optional().transform(v => v === null ? undefined : v),
   tahun_pelajaran_id: z.preprocess(
     (val) => (val === '' || val === null ? undefined : val),
     z.string().uuid({ message: 'tahun_pelajaran_id harus berupa UUID yang valid' }).optional()

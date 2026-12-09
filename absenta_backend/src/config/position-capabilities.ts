@@ -1,4 +1,7 @@
 import { STRUKTUR_CODES } from './organization-structure';
+import { CAPABILITY_DOMAIN_MAP } from './capability-domains.generated';
+
+export type CanonicalCapabilityKey = keyof typeof CAPABILITY_DOMAIN_MAP;
 
 /**
  * STRUKTUR_CAPABILITIES
@@ -12,7 +15,7 @@ import { STRUKTUR_CODES } from './organization-structure';
  *    - Modul SPP internal sekolah menggunakan namespace tu.finance.* (membedakan dari billing.* SaaS platform).
  * 3. 100% Kanonikal: Bebas dari string legacy Bahasa Indonesia atau titik dua (:).
  */
-export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
+export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
   // ═══════════════════════════════════════════════════════════════════
   // LEVEL 1: OPERASIONAL LAPANGAN & KELAS
   // ═══════════════════════════════════════════════════════════════════
@@ -254,6 +257,125 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'sarpras.loans.manage',
     'sarpras.repairs.view.list',
     'sarpras.repairs.manage',
+  ],
+
+  // Staf TU Administrasi Kesiswaan (Data Induk Siswa, Buku Induk, Mutasi, Kartu Pelajar, Clearance)
+  [STRUKTUR_CODES.TU_KESISWAAN]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+
+    // Master Data Induk Siswa, Buku Induk, Mutasi, Transisi & Kartu Pelajar
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.students.create',
+    'academic.students.update',
+    'academic.students.delete',
+    'academic.students.manage',
+    'academic.students.send.access.token',
+    'academic.promotions.manage',
+    'academic.transitions.manage',
+    'academic.student.card.view.config',
+    'academic.student.card.update.config',
+
+    // Referensi Struktur & Tahun Ajaran
+    'academic.structures.view.list',
+    'academic.years.view.list',
+    'academic.semesters.view.list',
+
+    // Arsip Dokumen Siswa
+    'documents.view.list',
+    'documents.view.detail',
+    'documents.upload',
+    'documents.delete',
+  ],
+
+  // Staf TU Perpustakaan (Layanan Pustaka & Clearance Bebas Pustaka)
+  [STRUKTUR_CODES.TU_PERPUSTAKAAN]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+
+    // Referensi Siswa, PTK & Struktur
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'academic.years.view.list',
+    'academic.semesters.view.list',
+
+    // Arsip Dokumen Perpustakaan
+    'documents.view.list',
+    'documents.view.detail',
+    'documents.upload',
+    'documents.delete',
+
+    // Layanan Perpustakaan & Bebas Pustaka
+    'tu.library.view',
+    'tu.library.manage',
+    'tu.library.clearance',
+  ],
+
+  // Staf TU Administrasi Kurikulum (Jadwal, DKN, Leger, Arsip Ujian)
+  [STRUKTUR_CODES.TU_KURIKULUM]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+    'academic.students.view.list',
+    'academic.students.view.detail',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'academic.years.view.list',
+    'academic.semesters.view.list',
+    'academic.subjects.view.list',
+    'academic.schedules.view.list',
+    'documents.view.list',
+    'documents.view.detail',
+    'documents.upload',
+    'documents.delete',
+    'tu.kurikulum.dkn.view',
+    'tu.kurikulum.archive.manage',
+  ],
+
+  // Staf TU Humas & Front Office (Resepsionis, Buku Tamu, Layanan Informasi)
+  [STRUKTUR_CODES.TU_HUMAS]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+    'academic.students.view.list',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'documents.view.list',
+    'documents.view.detail',
+    'documents.upload',
+    'documents.delete',
+    'tu.humas.guestbook.view',
+    'tu.humas.guestbook.manage',
+  ],
+
+  // Teknisi IT & Operator CBT/ANBK
+  [STRUKTUR_CODES.TU_IT]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+    'academic.students.view.list',
+    'academic.teachers.view.list',
+    'academic.structures.view.list',
+    'cbt.jadwal.view',
+    'cbt.analisis.view',
+    'documents.view.list',
+    'documents.view.detail',
+    'documents.upload',
+    'tu.it.ops.view',
+    'tu.it.ops.manage',
+  ],
+
+  // Petugas Layanan Khusus TU (Caraka, Kebersihan, Tukang Kebun, Driver)
+  [STRUKTUR_CODES.TU_LAYANAN_KHUSUS]: [
+    'organization.scope.tenant_wide',
+    'dashboard.view.tu',
+    'core.tenants.view.detail',
+    'tu.support.tasks.view',
   ],
 
   // Manajer Toko Koperasi (Pengelola Usaha Toko, Kasir POS & Stok)
@@ -774,6 +896,12 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     // Supervisi Staf TU
     'tu.staff.view.list',
     'tu.staff.manage',
+    'tu.library.view',
+    'tu.library.clearance',
+    'tu.kurikulum.dkn.view',
+    'tu.humas.guestbook.view',
+    'tu.it.ops.view',
+    'tu.support.tasks.view',
 
     // Persuratan & TTD Resmi
     'correspondence.inbox.view',

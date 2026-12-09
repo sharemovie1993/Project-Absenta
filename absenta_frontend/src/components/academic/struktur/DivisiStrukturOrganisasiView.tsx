@@ -11,7 +11,7 @@ import { StrukturMobileCardTree } from './StrukturMobileCardTree';
 import { LiveNodeEditor } from './LiveNodeEditor';
 import { TreeErrorBoundary } from './TreeErrorBoundary';
 import { TreeSkeleton } from './NodeSkeleton';
-import { transformManagementToTree } from './utils';
+import { transformManagementToTree, transformTuTabToTree } from './utils';
 import type { TopologyNodeData } from './types';
 import { useConfirm } from '@/providers/ConfirmProvider';
 import { syncStrukturCache } from '@/helpers/strukturQuerySync';
@@ -159,6 +159,9 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
   // 3. Transform Tree for Specific Division
   const divisionTreeData = useMemo(() => {
     if (!treeRes?.data) return null;
+    if (divisionCode === 'TU_KEPALA') {
+      return transformTuTabToTree(treeRes.data, jurusans);
+    }
     const tree = transformManagementToTree([divisionCode], treeRes.data, jurusans, { includeEmptySlots: true, horizontalSubSlots: true });
     // Jika tree memiliki children (kategori divisi), ambil langsung kategori divisinya sebagai root tampilan
     if (tree && tree.children && tree.children.length === 1) {
@@ -194,6 +197,7 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
         is_leader: val.is_leader ?? node.data?.isLeader,
         assignment_flag: val.assignment_flag ?? node.data?.assignmentFlag,
         custom_title: val.custom_title ?? node.data?.customTitle,
+        replace_assignment_id: !node.data?.isAddingNew && node.data?.realMemberId ? String(node.data.realMemberId) : undefined,
         tahun_pelajaran_id: effectiveTpId,
       });
     },
