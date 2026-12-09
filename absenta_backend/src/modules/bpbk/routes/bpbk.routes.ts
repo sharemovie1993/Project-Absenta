@@ -3,6 +3,7 @@ import { BullyingReportController } from '../controllers/bullying-report.control
 import { BkKonsultasiController } from '../controllers/bk-konsultasi.controller';
 import { BkAsesmenDigitalController } from '../controllers/bk-asesmen-digital.controller';
 import { BpbkSnbpController } from '../controllers/bpbk-snbp.controller';
+import { BpbkPlotingController } from '../controllers/bpbk-ploting.controller';
 import { requireCapability } from '../../../middlewares/requireCapability';
 import { organizationalScopeMiddleware, elevatedScopeMiddleware } from '@/middlewares/organizationalScope';
 import { determineDataScope } from '@/middlewares/dataScope';
@@ -559,5 +560,46 @@ export async function bpbkRoutes(fastify: any) {
       determineDataScope(),
     ],
   }, BpbkSnbpController.toggleLock);
+
+  // === Ploting Guru BK ke Kelas Binaan & Delegasi Antar Guru BK (Saat Cuti) ===
+  fastify.get('/ploting', {
+    preHandler: [
+      requireCapability('bk.cases.view.list'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkPlotingController.getOverview);
+
+  fastify.post('/ploting/assign', {
+    preHandler: [
+      requireCapability('bk.cases.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkPlotingController.assignClasses);
+
+  fastify.delete('/ploting/:kelasId', {
+    preHandler: [
+      requireCapability('bk.cases.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkPlotingController.unassignClass);
+
+  fastify.post('/delegasi', {
+    preHandler: [
+      requireCapability('bk.cases.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkPlotingController.createDelegasi);
+
+  fastify.patch('/delegasi/:id/revoke', {
+    preHandler: [
+      requireCapability('bk.cases.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkPlotingController.revokeDelegasi);
 }
 

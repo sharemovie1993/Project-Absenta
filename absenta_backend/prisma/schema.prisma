@@ -139,6 +139,8 @@ model Tenant {
   BullyingReport      BullyingReport[]
   BkSnbpConfig        BkSnbpConfig[]
   BkSnbpCandidate     BkSnbpCandidate[]
+  BkPlotingKelas      BkPlotingKelas[]
+  BkDelegasi          BkDelegasi[]
 
   // Sarpras
   SarprasCategory    SarprasCategory[]
@@ -904,6 +906,7 @@ model Kelas {
   EkologiAksiLog            EkologiAksiLog[]
   EkologiRekapSemester      EkologiRekapSemester[]
   BkSnbpCandidate           BkSnbpCandidate[]
+  BkPlotingKelas            BkPlotingKelas[]
 
   @@index([tenant_id])
 }
@@ -983,6 +986,9 @@ model Guru {
   P5Fasilitator          P5Fasilitator[]
   pembinaUtamaUpacara    JadwalPembinaUpacara[]     @relation("PembinaUtamaUpacara")
   pembinaPenggantiUpacara JadwalPembinaUpacara[]    @relation("PembinaPenggantiUpacara")
+  BkPlotingKelas         BkPlotingKelas[]
+  BkDelegasiUtama        BkDelegasi[]               @relation("BkDelegasiUtama")
+  BkDelegasiPengganti    BkDelegasi[]               @relation("BkDelegasiPengganti")
   CbtBankSoal             CbtBankSoal[]
   UnitPengajaran          UnitPengajaran[]
   CbtBankSoalKontributor  CbtBankSoalKontributor[]
@@ -1068,6 +1074,8 @@ model TahunPelajaran {
   CbtEvent               CbtEvent[]
   EkologiConfig          EkologiConfig[]
   BkSnbpConfig           BkSnbpConfig[]
+  BkPlotingKelas         BkPlotingKelas[]
+  BkDelegasi             BkDelegasi[]
   EkologiKader           EkologiKader[]
   EkologiRekapSemester   EkologiRekapSemester[]
   RapatMaster            RapatMaster[]
@@ -5090,6 +5098,56 @@ model BkSnbpCandidate {
   @@index([tenant_id, config_id, jurusan_id, peringkat_jurusan])
   @@index([tenant_id, config_id, status])
   @@index([tenant_id, config_id, peringkat_angkatan, peringkat_jurusan], map: "idx_snbp_cand_tenant_cfg_rank")
+}
+
+// Ploting Guru BK ke Kelas Binaan per Tahun Pelajaran (1 Kelas = 1 Guru BK Utama)
+model BkPlotingKelas {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  guru_id            String
+  kelas_id           String
+  catatan            String?  @db.VarChar(255)
+  created_by         String?
+  created_at         DateTime @default(now()) @db.Timestamptz
+  updated_at         DateTime @updatedAt @db.Timestamptz
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  Guru           Guru           @relation(fields: [guru_id], references: [id], onDelete: Cascade)
+  Kelas          Kelas          @relation(fields: [kelas_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, tahun_pelajaran_id, kelas_id])
+  @@index([tenant_id, tahun_pelajaran_id, guru_id], map: "idx_bk_ploting_tenant_tp_guru")
+  @@index([tenant_id, kelas_id])
+}
+
+// Delegasi Penanganan Siswa Antar Guru BK (Saat Guru BK Utama Cuti / Dinas / Berhalangan)
+model BkDelegasi {
+  id                String    @id @default(uuid())
+  tenant_id         String
+  tahun_pelajaran_id String
+  guru_utama_id     String
+  guru_pengganti_id String
+  kelas_ids_json    Json?     // Null/kosong = seluruh kelas binaan guru_utama; atau array kelas_id spesifik
+  tanggal_mulai     DateTime  @db.Date
+  tanggal_selesai   DateTime  @db.Date
+  alasan            String?   @db.Text
+  status            String    @default("ACTIVE") // ACTIVE | REVOKED | EXPIRED
+  created_by        String?
+  revoked_by        String?
+  revoked_at        DateTime? @db.Timestamptz
+  created_at        DateTime  @default(now()) @db.Timestamptz
+  updated_at        DateTime  @updatedAt @db.Timestamptz
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  GuruUtama      Guru           @relation("BkDelegasiUtama", fields: [guru_utama_id], references: [id], onDelete: Cascade)
+  GuruPengganti  Guru           @relation("BkDelegasiPengganti", fields: [guru_pengganti_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, status, tanggal_mulai, tanggal_selesai], map: "idx_bk_delegasi_tenant_active_range")
+  @@index([tenant_id, guru_pengganti_id, status], map: "idx_bk_delegasi_tenant_pengganti_status")
+  @@index([tenant_id, guru_utama_id, status])
 }
 
 // Rujukan Kasus ke Pihak Eksternal

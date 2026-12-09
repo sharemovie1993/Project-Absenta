@@ -14,6 +14,7 @@ export type BpbkTabId =
   | 'pelanggaran'
   | 'prestasi'
   | 'rekap'
+  | 'ploting'
   | 'struktur_organisasi'
   | 'langganan';
 

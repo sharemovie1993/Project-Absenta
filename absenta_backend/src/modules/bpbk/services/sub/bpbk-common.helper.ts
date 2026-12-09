@@ -2,6 +2,7 @@
 import { prisma } from '../../../../utils/prisma';
 import { parentNotificationService } from '../../../parent-app/services/parent-notification.service';
 import { ParentEventType } from '../../../parent-app/constants/parent-event-matrix';
+import { BpbkPlotingService } from './bpbk-ploting.service';
 
 export class BpbkCommonHelper {
   static async triggerParentNotification(
@@ -76,7 +77,21 @@ export class BpbkCommonHelper {
                                 userContext?.capabilities?.includes('bk.counseling.view.list');
                                 
     if (hasSensitiveAccess) {
-      return {}; 
+      // Hormati Ploting Kelas Binaan BK + Delegasi Aktif saat Guru BK utama cuti
+      // (Admin / Kepsek / Koordinator BK / Guru BK belum diploting otomatis UNRESTRICTED)
+      if (userContext?.id) {
+        const bkScope = await BpbkPlotingService.resolveEffectiveBkScope(
+          tenantId,
+          userContext.id,
+          userContext.capabilities || []
+        );
+        if (bkScope.mode === 'SCOPED' && Array.isArray(bkScope.effectiveKelasIds) && bkScope.effectiveKelasIds.length > 0) {
+          return {
+            Siswa: { kelas_id: { in: bkScope.effectiveKelasIds } },
+          };
+        }
+      }
+      return {};
     }
 
     const waliKelasClassIds = await this.getWaliKelasClassIds(tenantId, userContext.id);

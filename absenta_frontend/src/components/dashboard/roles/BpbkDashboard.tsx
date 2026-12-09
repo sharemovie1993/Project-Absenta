@@ -64,6 +64,9 @@ const ServiceCenterView = lazy(() =>
 const SnbpEligibleView = lazy(() =>
   import('@/components/bpbk/snbp/SnbpEligibleView').then((m) => ({ default: m.SnbpEligibleView }))
 );
+const BpbkPlotingTab = lazy(() =>
+  import('./bpbk/tabs/BpbkPlotingTab').then((m) => ({ default: m.BpbkPlotingTab }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -92,6 +95,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
     'pelanggaran',
     'prestasi',
     'rekap',
+    'ploting',
     'struktur_organisasi',
     'langganan',
   ];
@@ -238,6 +242,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
       case 'cases': return 'Kasus Siswa';
       case 'konseling': return 'Layanan Konseling';
       case 'pemanggilan': return 'Pemanggilan Ortu';
+      case 'ploting': return 'Ploting & Delegasi BK';
       case 'homevisit':
       case 'home_visit': return 'Kunjungan Rumah';
       case 'rujukan': return 'Alih Tangan (Rujukan)';
@@ -577,6 +582,19 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                       })
                     }
                   />
+                </Suspense>
+              </div>
+            )}
+
+            {/* TAB: PLOTING KELAS BINAAN & DELEGASI ANTAR GURU BK */}
+            {visitedTabs.has('ploting') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'ploting'}
+                className={cn('w-full min-w-0', activeTab === 'ploting' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                  <BpbkPlotingTab />
                 </Suspense>
               </div>
             )}

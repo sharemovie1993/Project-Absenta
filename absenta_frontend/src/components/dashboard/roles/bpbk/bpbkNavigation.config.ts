@@ -10,6 +10,7 @@ import {
   Award,
   Printer,
   Network,
+  Users,
   CreditCard,
   GraduationCap,
   type LucideIcon,
@@ -69,6 +70,7 @@ export const BPBK_SUBTABS_BASE: BpbkTabDefinition[] = [
   { id: 'pelanggaran', label: 'Pelanggaran', shortLabel: 'Pelanggaran', category: 'intervensi', icon: ShieldAlert, targetPath: '/dashboard?tab=bpbk&subtab=pelanggaran', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
   { id: 'prestasi', label: 'Prestasi', shortLabel: 'Prestasi', category: 'intervensi', icon: Award, targetPath: '/dashboard?tab=bpbk&subtab=prestasi', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', category: 'intervensi', icon: Printer, targetPath: '/dashboard?tab=bpbk&subtab=rekap', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
+  { id: 'ploting', label: 'Ploting & Delegasi', shortLabel: 'Ploting BK', category: 'intervensi', icon: Users, targetPath: '/dashboard?tab=bpbk&subtab=ploting', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'intervensi', icon: Network, targetPath: '/dashboard?tab=bpbk&subtab=struktur_organisasi', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'intervensi', icon: CreditCard, targetPath: '/dashboard?tab=bpbk&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
