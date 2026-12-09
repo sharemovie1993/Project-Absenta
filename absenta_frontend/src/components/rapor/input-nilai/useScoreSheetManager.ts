@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { StudentScoreItem, ClassItem, SubjectItem } from '../../../types/inputNilai.types';
 import { KkmThresholdSchema } from '../../../schemas/inputNilai.schema';
-import { raporApi } from '../../../api/rapor.api';
+import { raporApi, type TeamTeachingContext, type TeamTeachingSlotField } from '../../../api/rapor.api';
 import { generateStyledExcelTemplate } from '../../../utils/excel-advanced.utils';
 import { AcademicYear, Semester } from '../../../types/cetakRapor.types';
 
@@ -49,6 +49,7 @@ export interface UseScoreSheetManagerProps {
   subjects: SubjectItem[];
   isReadOnly: boolean;
   readOnlyReason?: string;
+  teamTeachingContext?: TeamTeachingContext | null;
   studentList: ApiSiswaRecord[] | null | undefined;
   existingGrades: ApiGradeRecord[] | null | undefined;
 }
@@ -64,6 +65,7 @@ export function useScoreSheetManager({
   subjects,
   isReadOnly,
   readOnlyReason,
+  teamTeachingContext,
   studentList,
   existingGrades,
 }: UseScoreSheetManagerProps) {
@@ -259,10 +261,27 @@ export function useScoreSheetManager({
     }
   }, [selectedKelas, selectedMapel, studentList, existingGrades, draftStorageKey, isReadOnly]);
 
+  const isSlotLocked = useCallback(
+    (field: string): boolean => {
+      if (!teamTeachingContext?.is_team_teaching || teamTeachingContext.is_full_access) {
+        return false;
+      }
+      if (!['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'].includes(field)) {
+        return false;
+      }
+      return !(teamTeachingContext.editable_slots || []).includes(field as TeamTeachingSlotField);
+    },
+    [teamTeachingContext]
+  );
+
   // Score Input Change Handler with Range Checks
   const handleScoreChange = useCallback((index: number, field: keyof StudentScoreItem, val: string | number | null) => {
     if (isReadOnly) {
       toast.error('Tidak dapat mengubah nilai: Anda berada dalam Mode Hanya Baca (Read-Only).');
+      return;
+    }
+    if (isSlotLocked(field as string)) {
+      toast.error('Kolom ini dikunci karena merupakan slot penilaian rekan Team Teaching Anda.');
       return;
     }
     setScores((prev) => {
@@ -284,7 +303,7 @@ export function useScoreSheetManager({
       return updated;
     });
     markDirty();
-  }, [isReadOnly, markDirty]);
+  }, [isReadOnly, isSlotLocked, markDirty]);
 
   // 1-Click Copy CP to All
   const handleCopyCpToAll = useCallback((sourceCp: string) => {
@@ -482,6 +501,7 @@ export function useScoreSheetManager({
 
           const field = editableFields[targetColIndex];
           if (!field) return;
+          if (isSlotLocked(field as string)) return;
 
           // Numeric fields: parse and validate
           if (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_akhir', 'nilai'].includes(field as string)) {
@@ -531,7 +551,7 @@ export function useScoreSheetManager({
     }
 
     return false;
-  }, [isReadOnly, entryMode]);
+  }, [isReadOnly, isSlotLocked, entryMode, markDirty]);
 
   // Color Coding Helper based on subject KKM threshold
   const getScoreInputStyle = useCallback((scoreVal: string | number | null) => {

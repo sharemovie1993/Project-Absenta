@@ -11,6 +11,22 @@ import { activityLogService } from '@/modules/activity/services/activity-log.ser
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 
+export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+
+function parseSumatifSlotNumber(raw: unknown): 1 | 2 | 3 | 4 | null {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().toUpperCase();
+  if (!s) return null;
+  const match = s.match(/([1-4])/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  return num >= 1 && num <= 4 ? (num as 1 | 2 | 3 | 4) : null;
+}
+
+function slotNumberToField(n: 1 | 2 | 3 | 4): SumatifSlotField {
+  return `sumatif_${n}` as SumatifSlotField;
+}
+
 export class NilaiCrudService {
   static async getNilai(
     tenantId: string,
@@ -361,6 +377,176 @@ export class NilaiCrudService {
   }
 
   /**
+   * 🤝 KONTEKS TEAM TEACHING (UnitPengajaran + target_sumatif_slot)
+   * Memetakan unit pengajaran & slot sumatif_1..4 milik guru pengampu pada mapel & rombel tertentu.
+   */
+  static async getTeamTeachingContext(
+    tenantId: string,
+    params: {
+      kelas_id: string;
+      mapel_id: string;
+      tahun_pelajaran_id: string;
+      semester_id: string;
+    },
+    user?: { id?: string; roleName?: string }
+  ) {
+    let currentGuruId: string | null = null;
+    if (user?.id) {
+      const guru = await prisma.guru.findFirst({
+        where: { tenant_id: tenantId, user_id: user.id },
+        select: { id: true },
+      });
+      currentGuruId = guru?.id || null;
+    }
+
+    const kelasInfo = await prisma.kelas.findUnique({
+      where: { id: params.kelas_id },
+      select: { jurusan_id: true },
+    });
+
+    const baseUnitWhere = {
+      tenant_id: tenantId,
+      mapel_id: params.mapel_id,
+      tahun_pelajaran_id: params.tahun_pelajaran_id,
+      is_active: true,
+      OR: [{ kelas_id: params.kelas_id }, { kelas_id: null }],
+    };
+
+    let rawUnits = await prisma.unitPengajaran.findMany({
+      where: {
+        ...baseUnitWhere,
+        semester_id: params.semester_id,
+      },
+      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
+      include: {
+        Guru: { select: { id: true, nama_guru: true } },
+        GuruMapel: { select: { guru_id: true, teaching_mode: true } },
+      },
+    });
+
+    if (rawUnits.length === 0) {
+      rawUnits = await prisma.unitPengajaran.findMany({
+        where: baseUnitWhere,
+        orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
+        include: {
+          Guru: { select: { id: true, nama_guru: true } },
+          GuruMapel: { select: { guru_id: true, teaching_mode: true } },
+        },
+      });
+    }
+
+    const classSpecificUnits = rawUnits.filter((u) => u.kelas_id === params.kelas_id);
+    let effectiveUnits = classSpecificUnits;
+    if (effectiveUnits.length === 0) {
+      const sharedUnits = rawUnits.filter((u) => !u.kelas_id);
+      if (kelasInfo?.jurusan_id) {
+        const jurusanUnits = sharedUnits.filter((u) => u.jurusan_id === kelasInfo.jurusan_id);
+        if (jurusanUnits.length > 0) {
+          effectiveUnits = jurusanUnits;
+        } else {
+          const generalUnits = sharedUnits.filter((u) => !u.jurusan_id);
+          effectiveUnits = generalUnits.length > 0 ? generalUnits : sharedUnits;
+        }
+      } else {
+        effectiveUnits = sharedUnits;
+      }
+    }
+
+    const isTeamTeaching =
+      effectiveUnits.length > 1 ||
+      effectiveUnits.some((u) => u.GuruMapel?.teaching_mode === 'TEAM_TEACHING');
+
+    const slotMap: Record<
+      SumatifSlotField,
+      {
+        unit_id: string;
+        nama_unit: string;
+        guru_id: string;
+        nama_guru: string;
+        is_mine: boolean;
+      } | null
+    > = {
+      sumatif_1: null,
+      sumatif_2: null,
+      sumatif_3: null,
+      sumatif_4: null,
+    };
+
+    const assignedUnits: Array<{
+      id: string;
+      nama_unit: string;
+      guru_id: string;
+      nama_guru: string;
+      slot_field: SumatifSlotField | null;
+      is_mine: boolean;
+    }> = [];
+
+    for (const u of effectiveUnits) {
+      let slotNum = parseSumatifSlotNumber(u.target_sumatif_slot);
+      if (!slotNum && u.urutan >= 1 && u.urutan <= 4) {
+        const fallbackField = slotNumberToField(u.urutan as 1 | 2 | 3 | 4);
+        if (!slotMap[fallbackField]) {
+          slotNum = u.urutan as 1 | 2 | 3 | 4;
+        }
+      }
+
+      const slotField = slotNum ? slotNumberToField(slotNum) : null;
+      const isMine = Boolean(currentGuruId && u.guru_id === currentGuruId);
+      const unitInfo = {
+        unit_id: u.id,
+        nama_unit: u.nama_unit || `Unit ${u.urutan}`,
+        guru_id: u.guru_id,
+        nama_guru: u.Guru?.nama_guru || 'Guru Pengampu',
+        is_mine: isMine,
+      };
+
+      if (slotField && !slotMap[slotField]) {
+        slotMap[slotField] = unitInfo;
+      }
+
+      assignedUnits.push({
+        id: u.id,
+        nama_unit: unitInfo.nama_unit,
+        guru_id: u.guru_id,
+        nama_guru: unitInfo.nama_guru,
+        slot_field: slotField,
+        is_mine: isMine,
+      });
+    }
+
+    const roleUpper = String(user?.roleName || '').toUpperCase();
+    const isAdminUser = roleUpper === 'ADMIN' || roleUpper === 'SUPERADMIN';
+    const isFullAccess = !isTeamTeaching || isAdminUser;
+
+    const allSlots: SumatifSlotField[] = ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'];
+    let editableSlots: SumatifSlotField[] = [];
+
+    if (isFullAccess) {
+      editableSlots = allSlots;
+    } else {
+      editableSlots = allSlots.filter((sf) => slotMap[sf]?.is_mine);
+
+      // Jika guru adalah Guru SK utama (GuruMapel.guru_id) tanpa unit khusus, berikan slot yang belum diklaim
+      const isPrimarySkTeacher = Boolean(
+        currentGuruId && effectiveUnits.some((u) => u.GuruMapel?.guru_id === currentGuruId)
+      );
+      if (editableSlots.length === 0 && isPrimarySkTeacher) {
+        const unclaimed = allSlots.filter((sf) => !slotMap[sf]);
+        editableSlots = unclaimed.length > 0 ? unclaimed : allSlots;
+      }
+    }
+
+    return {
+      is_team_teaching: isTeamTeaching,
+      is_full_access: isFullAccess,
+      current_guru_id: currentGuruId,
+      editable_slots: editableSlots,
+      units: assignedUnits,
+      slot_map: slotMap,
+    };
+  }
+
+  /**
    * 📊 BATCH UPSERT SUMATIF (S1, S2, S3, NILAI AKHIR, CP NARASI)
    * Formula: Nilai Rapor Final = (Rata-rata(S1, S2, S3) + Nilai Akhir) / 2
    */
@@ -386,7 +572,8 @@ export class NilaiCrudService {
         nilai?: number | null;
       }>;
     },
-    userId?: string
+    userId?: string,
+    userRoleName?: string
   ) {
     await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
 
@@ -442,11 +629,46 @@ export class NilaiCrudService {
       saRecords.forEach((sa) => saMap.set(sa.siswa_id, sa.id));
     }
 
+    // ── 2B. Konteks Team Teaching (Anti-Overwrite Slot Rekan Tim) ──
+    const ttCtx = await this.getTeamTeachingContext(
+      tenantId,
+      {
+        kelas_id: data.kelas_id,
+        mapel_id: data.mapel_id,
+        tahun_pelajaran_id: data.tahun_pelajaran_id,
+        semester_id: data.semester_id,
+      },
+      userId ? { id: userId, roleName: userRoleName } : undefined
+    );
+    const shouldMergeTeamSlots = ttCtx.is_team_teaching && !ttCtx.is_full_access;
+    const editableSlotSet = new Set<string>(ttCtx.editable_slots || []);
+    const existingNilaiMap = new Map<string, any>();
+
+    if (shouldMergeTeamSlots && uniqueSiswaIds.length > 0) {
+      const existingRows = await prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          mapel_id: data.mapel_id,
+          tahun_pelajaran_id: data.tahun_pelajaran_id,
+          semester_id: data.semester_id,
+          siswa_id: { in: uniqueSiswaIds },
+        },
+      });
+      existingRows.forEach((row) => existingNilaiMap.set(row.siswa_id, row));
+    }
+
     // ── 3. Upsert NilaiSiswa dengan Relasi Eksplisit siswa_akademik_id ──
     const operations = data.scores.map((item) => {
       const saId = saMap.get(item.siswa_id) || null;
+      const existingRow = shouldMergeTeamSlots ? existingNilaiMap.get(item.siswa_id) : null;
+
+      const effS1 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_1') ? (existingRow?.sumatif_1 ?? null) : (item.sumatif_1 ?? null);
+      const effS2 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_2') ? (existingRow?.sumatif_2 ?? null) : (item.sumatif_2 ?? null);
+      const effS3 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_3') ? (existingRow?.sumatif_3 ?? null) : (item.sumatif_3 ?? null);
+      const effS4 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_4') ? (existingRow?.sumatif_4 ?? null) : (item.sumatif_4 ?? null);
+
       // Calculate Rata-rata Sumatif
-      const sumatifList = [item.sumatif_1, item.sumatif_2, item.sumatif_3, item.sumatif_4].filter(
+      const sumatifList = [effS1, effS2, effS3, effS4].filter(
         (v): v is number => v !== undefined && v !== null && !isNaN(v)
       );
 
@@ -457,10 +679,16 @@ export class NilaiCrudService {
       }
 
       // Read Nilai Akhir Sumatif (support aliases)
-      const nilaiAkhir = item.nilai_akhir_sumatif ?? item.sumatif_akhir ?? null;
+      const incomingNilaiAkhir = item.nilai_akhir_sumatif ?? item.sumatif_akhir;
+      const nilaiAkhir = shouldMergeTeamSlots
+        ? (incomingNilaiAkhir !== undefined && incomingNilaiAkhir !== null ? incomingNilaiAkhir : (existingRow?.nilai_akhir_sumatif ?? null))
+        : (incomingNilaiAkhir ?? null);
 
       // Read Capaian Kompetensi / CP Text (support aliases)
-      const cpText = item.capaian_kompetensi ?? item.deskripsi_cp ?? item.catatan_deskripsi ?? undefined;
+      const incomingCp = item.capaian_kompetensi ?? item.deskripsi_cp ?? item.catatan_deskripsi;
+      const cpText = shouldMergeTeamSlots
+        ? (incomingCp && String(incomingCp).trim() ? incomingCp : (existingRow?.capaian_kompetensi ?? undefined))
+        : (incomingCp ?? undefined);
 
       // Hitung Nilai Rapor Final sesuai Otoritas Pengaturan Rapor
       let nilaiRaporFinal: number | null = null;
@@ -491,10 +719,10 @@ export class NilaiCrudService {
           },
         },
         update: {
-          sumatif_1: item.sumatif_1 ?? null,
-          sumatif_2: item.sumatif_2 ?? null,
-          sumatif_3: item.sumatif_3 ?? null,
-          sumatif_4: item.sumatif_4 ?? null,
+          sumatif_1: effS1,
+          sumatif_2: effS2,
+          sumatif_3: effS3,
+          sumatif_4: effS4,
           rata_rata_sumatif: rataRataSumatif,
           nilai_akhir_sumatif: nilaiAkhir,
           ...(saId ? { siswa_akademik_id: saId } : {}),
@@ -512,10 +740,10 @@ export class NilaiCrudService {
           mapel_id: data.mapel_id,
           tahun_pelajaran_id: data.tahun_pelajaran_id,
           semester_id: data.semester_id,
-          sumatif_1: item.sumatif_1 ?? null,
-          sumatif_2: item.sumatif_2 ?? null,
-          sumatif_3: item.sumatif_3 ?? null,
-          sumatif_4: item.sumatif_4 ?? null,
+          sumatif_1: effS1,
+          sumatif_2: effS2,
+          sumatif_3: effS3,
+          sumatif_4: effS4,
           rata_rata_sumatif: rataRataSumatif,
           nilai_akhir_sumatif: nilaiAkhir,
           nilai_rapor_final: nilaiRaporFinal,
@@ -601,7 +829,11 @@ export class NilaiCrudService {
       semester_id: sem.id,
     };
     if (guruId) {
-      whereJadwal.guru_id = guruId;
+      whereJadwal.OR = [
+        { guru_id: guruId },
+        { guru_pelaksana_id: guruId },
+        { UnitPengajaran: { is: { guru_id: guruId, is_active: true } } },
+      ];
     }
 
     let schedules = await prisma.jadwalKBM.findMany({
@@ -618,7 +850,15 @@ export class NilaiCrudService {
         where: {
           tenant_id: tenantId,
           tahun_pelajaran_id: tp.id,
-          ...(guruId ? { guru_id: guruId } : {}),
+          ...(guruId
+            ? {
+                OR: [
+                  { guru_id: guruId },
+                  { guru_pelaksana_id: guruId },
+                  { UnitPengajaran: { is: { guru_id: guruId, is_active: true } } },
+                ],
+              }
+            : {}),
         },
         include: {
           Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
@@ -626,6 +866,23 @@ export class NilaiCrudService {
         }
       });
     }
+
+    const teacherUnits = guruId
+      ? await prisma.unitPengajaran.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tp.id,
+            semester_id: sem.id,
+            guru_id: guruId,
+            is_active: true,
+          },
+          include: {
+            Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+            Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+          },
+          orderBy: [{ urutan: 'asc' }],
+        })
+      : [];
 
     let excludedKelasIds = new Set<string>();
     if (params.exclude_non_kbm && schedules.length > 0) {
@@ -644,7 +901,19 @@ export class NilaiCrudService {
       }
     }
 
-    const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; tingkat: number; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>();
+    const taskMap = new Map<
+      string,
+      {
+        kelas_id: string;
+        nama_kelas: string;
+        tingkat: number;
+        mapel_id: string;
+        nama_mapel: string;
+        kode_mapel: string | null;
+        unit_nama?: string | null;
+        target_sumatif_slot?: string | null;
+      }
+    >();
     schedules.forEach((s) => {
       if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
         if (excludedKelasIds.has(s.kelas_id)) {
@@ -660,6 +929,29 @@ export class NilaiCrudService {
             nama_mapel: s.Mapel.nama_mapel,
             kode_mapel: s.Mapel.kode_mapel
           });
+        }
+      }
+    });
+
+    teacherUnits.forEach((u) => {
+      if (u.kelas_id && u.mapel_id && u.Kelas && u.Mapel) {
+        if (excludedKelasIds.has(u.kelas_id)) return;
+        const key = `${u.kelas_id}_${u.mapel_id}`;
+        const existingTask = taskMap.get(key);
+        if (!existingTask) {
+          taskMap.set(key, {
+            kelas_id: u.kelas_id,
+            nama_kelas: u.Kelas.nama_kelas,
+            tingkat: Number(u.Kelas.tingkat) || 10,
+            mapel_id: u.mapel_id,
+            nama_mapel: u.Mapel.nama_mapel,
+            kode_mapel: u.Mapel.kode_mapel,
+            unit_nama: u.nama_unit || null,
+            target_sumatif_slot: u.target_sumatif_slot || null,
+          });
+        } else if (!existingTask.unit_nama && u.nama_unit) {
+          existingTask.unit_nama = u.nama_unit;
+          existingTask.target_sumatif_slot = u.target_sumatif_slot || existingTask.target_sumatif_slot || null;
         }
       }
     });

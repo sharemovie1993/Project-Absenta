@@ -22,7 +22,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { AcademicPageLayout } from '../../../components/academic/AcademicPageLayout';
 import { SearchableSelectOption } from '../../../components/ui/SearchableSelect';
 import { AcademicFilterToolbar, useAcademicFilter } from '../../../components/common/academic-filter';
-import { raporApi } from '../../../api/rapor.api';
+import { raporApi, type TeamTeachingContext } from '../../../api/rapor.api';
 import { useKelasOptions } from '../../../hooks/useKelasOptions';
 import { useMapelOptions } from '../../../hooks/useMapelOptions';
 import { useSiswaOptions } from '../../../hooks/useSiswaOptions';
@@ -244,6 +244,31 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
   const progressInfo = useMemo(() => teacherProgressData?.data, [teacherProgressData]);
 
+  const { data: teamTeachingRes } = useQuery({
+    queryKey: ['team-teaching-context', selectedKelas, selectedMapel, effectiveTpId, effectiveSemId],
+    queryFn: async () => {
+      if (!selectedKelas || !selectedMapel || !effectiveTpId || !effectiveSemId) return null;
+      try {
+        return await raporApi.getTeamTeachingContext({
+          kelas_id: selectedKelas,
+          mapel_id: selectedMapel,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        });
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(selectedKelas && selectedMapel && effectiveTpId && effectiveSemId),
+    staleTime: 60 * 1000,
+  });
+
+  const teamTeachingContext = useMemo<TeamTeachingContext | null>(() => {
+    if (!teamTeachingRes) return null;
+    const raw = (teamTeachingRes as { data?: TeamTeachingContext } & TeamTeachingContext);
+    return raw.data || raw || null;
+  }, [teamTeachingRes]);
+
   const targetClassForSubjects = selectedKelas;
 
   const { data: classSubjectProgressRes, isLoading: isLoadingClassSubjects } = useQuery({
@@ -347,11 +372,14 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       (t: TeacherTaskItem) => t.kelas_id === selectedKelas && t.mapel_id === selectedMapel
     );
     if (hasInPersonalTasks) return true;
+    if (teamTeachingContext?.is_team_teaching && (teamTeachingContext.editable_slots?.length ?? 0) > 0) {
+      return true;
+    }
     if (activeGuruId && currentClassSubjectDetail?.guru_id) {
       return activeGuruId === currentClassSubjectDetail.guru_id;
     }
     return false;
-  }, [selectedKelas, selectedMapel, teachingTasks, activeGuruId, currentClassSubjectDetail]);
+  }, [selectedKelas, selectedMapel, teachingTasks, teamTeachingContext, activeGuruId, currentClassSubjectDetail]);
 
   const isArchivedAcademic = !isCurrentTpActive;
   const isReadOnly = explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic);
@@ -515,6 +543,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     subjects,
     isReadOnly,
     readOnlyReason,
+    teamTeachingContext,
     studentList: memoizedStudentList,
     existingGrades: memoizedExistingGrades,
   });
@@ -747,6 +776,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             isLoading={isLoadingStudents || isLoadingGrades}
             isReadOnly={isReadOnly}
             readOnlyReason={readOnlyReason}
+            teamTeachingContext={teamTeachingContext}
           />
         </div>
       )}

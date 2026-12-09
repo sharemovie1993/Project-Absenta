@@ -150,18 +150,50 @@ export class NilaiController {
         });
       }
 
+      const roleName = req.user?.role?.name || req.user?.roleName || '';
       const result = await NilaiService.upsertBatchSumatifNilai(tenant_id, {
         kelas_id,
         mapel_id,
         tahun_pelajaran_id,
         semester_id,
         scores,
-      }, req.user?.id);
+      }, req.user?.id, roleName);
 
       return sendResponse(reply, 200, true, 'Batch nilai sumatif berhasil disimpan & dikalkulasi', result);
     } catch (error: any) {
       appLogger.error({ err: error }, 'Rapor controller error');
       return sendError(reply, 500, error.message || 'Gagal menyimpan batch nilai sumatif', error);
+    }
+  }
+
+  static async getTeamTeachingContext(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id } = req.query as {
+        kelas_id?: string;
+        mapel_id?: string;
+        tahun_pelajaran_id?: string;
+        semester_id?: string;
+      };
+
+      if (!kelas_id || !mapel_id || !tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'kelas_id, mapel_id, tahun_pelajaran_id, dan semester_id wajib diisi',
+        });
+      }
+
+      const roleName = req.user?.role?.name || req.user?.roleName || '';
+      const data = await NilaiService.getTeamTeachingContext(
+        tenant_id,
+        { kelas_id, mapel_id, tahun_pelajaran_id, semester_id },
+        { id: req.user?.id, roleName }
+      );
+
+      return sendResponse(reply, 200, true, 'Konteks Team Teaching berhasil diambil', data);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Rapor controller error');
+      return sendError(reply, 500, error.message || 'Gagal mengambil konteks Team Teaching', error);
     }
   }
 

@@ -1,6 +1,32 @@
 import api, { resolvePublicApiBaseUrl } from '../lib/axiosInstance';
 import { useAuthStore } from '../store/authStore';
 
+export type TeamTeachingSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+
+export interface TeamTeachingSlotInfo {
+  unit_id: string;
+  nama_unit: string;
+  guru_id: string;
+  nama_guru: string;
+  is_mine: boolean;
+}
+
+export interface TeamTeachingContext {
+  is_team_teaching: boolean;
+  is_full_access: boolean;
+  current_guru_id: string | null;
+  editable_slots: TeamTeachingSlotField[];
+  units: Array<{
+    id: string;
+    nama_unit: string;
+    guru_id: string;
+    nama_guru: string;
+    slot_field: TeamTeachingSlotField | null;
+    is_mine: boolean;
+  }>;
+  slot_map: Record<TeamTeachingSlotField, TeamTeachingSlotInfo | null>;
+}
+
 const getAuthToken = () => {
   try {
     const fromStore = useAuthStore.getState().token;
@@ -76,6 +102,10 @@ export const raporApi = {
   },
   getTeacherProgress: async (params?: { tahun_pelajaran_id?: string; semester_id?: string }) => {
     const response = await api.get('/rapor/nilai/progress', { params });
+    return response.data;
+  },
+  getTeamTeachingContext: async (params: { kelas_id: string; mapel_id: string; tahun_pelajaran_id: string; semester_id: string }) => {
+    const response = await api.get('/rapor/nilai/team-teaching-context', { params });
     return response.data;
   },
   getMonitoringProgressGuru: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }) => {

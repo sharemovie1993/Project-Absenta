@@ -22,6 +22,7 @@ import { StudentScoreItem } from '../../../types/inputNilai.types';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { ExcelCompareNilaiModal } from './ExcelCompareNilaiModal';
+import type { TeamTeachingContext, TeamTeachingSlotField } from '../../../api/rapor.api';
 
 interface ScoreGridTableProps {
   scores: StudentScoreItem[];
@@ -54,6 +55,7 @@ interface ScoreGridTableProps {
   isUploading?: boolean;
   isReadOnly?: boolean;
   readOnlyReason?: string;
+  teamTeachingContext?: TeamTeachingContext | null;
 }
 
 export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
@@ -83,7 +85,20 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   isUploading,
   isReadOnly = false,
   readOnlyReason,
+  teamTeachingContext,
 }) => {
+  const isSlotLocked = useCallback(
+    (field: string): boolean => {
+      if (!teamTeachingContext?.is_team_teaching || teamTeachingContext.is_full_access) {
+        return false;
+      }
+      if (!['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'].includes(field)) {
+        return false;
+      }
+      return !(teamTeachingContext.editable_slots || []).includes(field as TeamTeachingSlotField);
+    },
+    [teamTeachingContext]
+  );
   const [isExcelMenuOpen, setIsExcelMenuOpen] = useState(false);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [pendingClearSlot, setPendingClearSlot] = useState<{
@@ -567,6 +582,41 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
         </div>
       )}
 
+      {teamTeachingContext?.is_team_teaching && (
+        <div className="p-3 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-indigo-900 dark:text-indigo-200 animate-in fade-in duration-200 shadow-2xs">
+          <div className="space-y-0.5">
+            <div className="font-bold flex items-center gap-1.5">
+              <span>Mode Kolaborasi Team Teaching Aktif</span>
+              {!teamTeachingContext.is_full_access && (
+                <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/70 text-[10px] font-semibold">
+                  Slot Rekan Tim Terkunci Otomatis
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-indigo-700/90 dark:text-indigo-300/90">
+              Setiap guru mengisi slot sumatif sesuai unit pengajarannya; rata-rata &amp; nilai rapor terhitung gabungan otomatis tanpa saling menimpa.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5 shrink-0">
+            {teamTeachingContext.units?.map((u) => (
+              <span
+                key={u.id}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                  u.is_mine
+                    ? 'bg-emerald-100/80 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700'
+                    : 'bg-white/80 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 border-indigo-200 dark:border-indigo-800'
+                )}
+              >
+                <span>{u.slot_field ? u.slot_field.replace('sumatif_', 'SUM ') : 'UNIT'}:</span>
+                <span className="font-bold">{u.nama_unit}</span>
+                <span className="opacity-75">({u.nama_guru})</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* EXCEL FORMULA & SPREADSHEET TOOLBAR */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-2 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono shadow-2xs">
         {/* Active Cell Box & Formula Bar */}
@@ -690,16 +740,24 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                       ] as const
                     ).map((col) => {
                       const filledCount = countFilledSlot(col.field);
+                      const slotInfo = teamTeachingContext?.slot_map?.[col.field] || null;
+                      const slotLocked = isSlotLocked(col.field);
                       return (
                         <th
                           key={col.field}
-                          className="py-2 px-1 text-center w-20 min-w-[70px] border-r border-slate-300 dark:border-slate-700"
+                          title={slotInfo ? `${col.label}: ${slotInfo.nama_unit} — ${slotInfo.nama_guru}` : col.label}
+                          className={cn(
+                            'py-2 px-1.5 text-center w-24 min-w-[84px] border-r border-slate-300 dark:border-slate-700',
+                            slotInfo?.is_mine && 'bg-emerald-50/70 dark:bg-emerald-950/30',
+                            slotLocked && 'bg-slate-100/90 dark:bg-slate-800/80'
+                          )}
                         >
                           <div className="flex items-center justify-center gap-1 text-[10px] font-mono text-slate-400 mb-0.5">
                             <span className="bg-slate-200 dark:bg-slate-700 px-1 rounded text-[9px] font-bold">
                               {col.letter}
                             </span>
-                            {!isReadOnly && onBatchScoresChange && filledCount > 0 && (
+                            {slotLocked && <Lock size={10} className="text-amber-500" />}
+                            {!isReadOnly && !slotLocked && onBatchScoresChange && filledCount > 0 && (
                               <button
                                 type="button"
                                 onClick={() => setPendingClearSlot({ field: col.field, label: col.label })}
@@ -710,7 +768,26 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                               </button>
                             )}
                           </div>
-                          <span className="text-slate-800 dark:text-slate-100 font-bold">{col.label}</span>
+                          <span className="text-slate-800 dark:text-slate-100 font-bold block leading-tight">
+                            {col.label}
+                          </span>
+                          {slotInfo && (
+                            <div className="mt-0.5 space-y-0.5 leading-tight">
+                              <div
+                                className={cn(
+                                  'text-[9px] font-semibold truncate max-w-[96px] mx-auto',
+                                  slotInfo.is_mine
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-slate-500 dark:text-slate-400'
+                                )}
+                              >
+                                {slotInfo.nama_unit}
+                              </div>
+                              <div className="text-[8px] font-normal text-slate-400 dark:text-slate-500 truncate max-w-[96px] mx-auto">
+                                {slotInfo.nama_guru}
+                              </div>
+                            </div>
+                          )}
                         </th>
                       );
                     })}
@@ -883,6 +960,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                         <td
                           className={cn(
                             'p-0 relative h-9 border border-slate-200 dark:border-slate-700/80 transition-none',
+                            isSlotLocked('sumatif_1') && 'bg-slate-50/80 dark:bg-slate-800/50',
                             isCellActive(idx, 0) &&
                               'ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10 bg-emerald-50/30 dark:bg-emerald-950/30'
                           )}
@@ -892,8 +970,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Sumatif 1 untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isReadOnly || isSlotLocked('sumatif_1')}
+                            readOnly={isReadOnly || isSlotLocked('sumatif_1')}
                             value={sc.sumatif_1 ?? ''}
                             onChange={(e) => onScoreChange(idx, 'sumatif_1', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, 0)}
@@ -904,9 +982,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.sumatif_1),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isSlotLocked('sumatif_1') && !isReadOnly
+                                ? 'bg-slate-50/80 dark:bg-slate-800/40 text-slate-400 cursor-not-allowed'
+                                : isReadOnly
+                                ? 'cursor-default select-text'
+                                : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isReadOnly || isSlotLocked('sumatif_1') ? '-' : ''}
                           />
                           {isCellActive(idx, 0) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -917,6 +999,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                         <td
                           className={cn(
                             'p-0 relative h-9 border border-slate-200 dark:border-slate-700/80 transition-none',
+                            isSlotLocked('sumatif_2') && 'bg-slate-50/80 dark:bg-slate-800/50',
                             isCellActive(idx, 1) &&
                               'ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10 bg-emerald-50/30 dark:bg-emerald-950/30'
                           )}
@@ -926,8 +1009,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Sumatif 2 untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isReadOnly || isSlotLocked('sumatif_2')}
+                            readOnly={isReadOnly || isSlotLocked('sumatif_2')}
                             value={sc.sumatif_2 ?? ''}
                             onChange={(e) => onScoreChange(idx, 'sumatif_2', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, 1)}
@@ -938,9 +1021,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.sumatif_2),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isSlotLocked('sumatif_2') && !isReadOnly
+                                ? 'bg-slate-50/80 dark:bg-slate-800/40 text-slate-400 cursor-not-allowed'
+                                : isReadOnly
+                                ? 'cursor-default select-text'
+                                : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isReadOnly || isSlotLocked('sumatif_2') ? '-' : ''}
                           />
                           {isCellActive(idx, 1) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -951,6 +1038,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                         <td
                           className={cn(
                             'p-0 relative h-9 border border-slate-200 dark:border-slate-700/80 transition-none',
+                            isSlotLocked('sumatif_3') && 'bg-slate-50/80 dark:bg-slate-800/50',
                             isCellActive(idx, 2) &&
                               'ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10 bg-emerald-50/30 dark:bg-emerald-950/30'
                           )}
@@ -960,8 +1048,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Sumatif 3 untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isReadOnly || isSlotLocked('sumatif_3')}
+                            readOnly={isReadOnly || isSlotLocked('sumatif_3')}
                             value={sc.sumatif_3 ?? ''}
                             onChange={(e) => onScoreChange(idx, 'sumatif_3', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, 2)}
@@ -972,9 +1060,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.sumatif_3),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isSlotLocked('sumatif_3') && !isReadOnly
+                                ? 'bg-slate-50/80 dark:bg-slate-800/40 text-slate-400 cursor-not-allowed'
+                                : isReadOnly
+                                ? 'cursor-default select-text'
+                                : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isReadOnly || isSlotLocked('sumatif_3') ? '-' : ''}
                           />
                           {isCellActive(idx, 2) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -985,6 +1077,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                         <td
                           className={cn(
                             'p-0 relative h-9 border border-slate-200 dark:border-slate-700/80 transition-none',
+                            isSlotLocked('sumatif_4') && 'bg-slate-50/80 dark:bg-slate-800/50',
                             isCellActive(idx, 3) &&
                               'ring-2 ring-emerald-600 dark:ring-emerald-400 ring-inset z-10 bg-emerald-50/30 dark:bg-emerald-950/30'
                           )}
@@ -994,8 +1087,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Sumatif 4 untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isReadOnly || isSlotLocked('sumatif_4')}
+                            readOnly={isReadOnly || isSlotLocked('sumatif_4')}
                             value={sc.sumatif_4 ?? ''}
                             onChange={(e) => onScoreChange(idx, 'sumatif_4', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, 3)}
@@ -1006,9 +1099,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.sumatif_4),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isSlotLocked('sumatif_4') && !isReadOnly
+                                ? 'bg-slate-50/80 dark:bg-slate-800/40 text-slate-400 cursor-not-allowed'
+                                : isReadOnly
+                                ? 'cursor-default select-text'
+                                : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isReadOnly || isSlotLocked('sumatif_4') ? '-' : ''}
                           />
                           {isCellActive(idx, 3) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />

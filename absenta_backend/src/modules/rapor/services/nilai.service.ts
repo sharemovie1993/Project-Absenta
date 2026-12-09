@@ -16,6 +16,7 @@ export class NilaiService {
   static async upsertNilai(...args: any[]) { return NilaiCrudService.upsertNilai(...args); }
   static async upsertBulkNilai(...args: any[]) { return NilaiCrudService.upsertBulkNilai(...args); }
   static async upsertBatchSumatifNilai(...args: any[]) { return NilaiCrudService.upsertBatchSumatifNilai(...args); }
+  static async getTeamTeachingContext(...args: any[]) { return NilaiCrudService.getTeamTeachingContext(...args); }
   static async getTeacherProgress(...args: any[]) { return NilaiCrudService.getTeacherProgress(...args); }
   static async getSchoolWideTeacherProgress(...args: any[]) { return NilaiMonitoringService.getSchoolWideTeacherProgress(...args); }
   static async getClassSubjectProgress(...args: any[]) { return NilaiMonitoringService.getClassSubjectProgress(...args); }
