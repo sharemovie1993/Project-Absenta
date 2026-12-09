@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, Button, Badge, Modal, Input } from '@/components/ui';
+import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { Label } from '@/components/ui/Label';
 import {
@@ -10,7 +11,6 @@ import {
   CheckCircle2,
   XCircle,
   Calendar,
-  Search,
   ShieldCheck,
   AlertCircle,
   UserCheck,
@@ -30,8 +30,14 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
+  const filter = useAcademicFilter({
+    enableTp: true,
+    enableSearch: true,
+    searchDebounceMs: 300,
+  });
+  const effectiveTpId = filter.values.tahunPelajaranId || undefined;
+
   const [subTab, setSubTab] = useState<'ploting' | 'delegasi'>('ploting');
-  const [searchKelas, setSearchKelas] = useState('');
 
   // Modal Ploting Kelas Binaan
   const [plotingModalOpen, setPlotingModalOpen] = useState(false);
@@ -55,8 +61,8 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   const [alasanDelegasi, setAlasanDelegasi] = useState('');
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: bpbkPlotingQueryKeys.overview(),
-    queryFn: () => bpbkPlotingApi.getOverview(),
+    queryKey: bpbkPlotingQueryKeys.overview(effectiveTpId),
+    queryFn: () => bpbkPlotingApi.getOverview({ tahun_pelajaran_id: effectiveTpId }),
     staleTime: 60 * 1000,
     retry: 1,
   });
@@ -71,7 +77,7 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   const assignMutation = useMutation({
     mutationFn: () =>
       bpbkPlotingApi.assignClasses({
-        tahun_pelajaran_id: data?.tahun_pelajaran?.id,
+        tahun_pelajaran_id: effectiveTpId || data?.tahun_pelajaran?.id,
         guru_id: selectedGuruId,
         kelas_ids: selectedKelasIds,
         replace_for_guru: replaceForGuru,
@@ -90,7 +96,7 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   });
 
   const unassignMutation = useMutation({
-    mutationFn: (kelasId: string) => bpbkPlotingApi.unassignClass(kelasId, data?.tahun_pelajaran?.id),
+    mutationFn: (kelasId: string) => bpbkPlotingApi.unassignClass(kelasId, effectiveTpId || data?.tahun_pelajaran?.id),
     onSuccess: async () => {
       toast.success('Ploting kelas berhasil dilepas.');
       await invalidateAll();
@@ -101,7 +107,7 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   const createDelegasiMutation = useMutation({
     mutationFn: () =>
       bpbkPlotingApi.createDelegasi({
-        tahun_pelajaran_id: data?.tahun_pelajaran?.id,
+        tahun_pelajaran_id: effectiveTpId || data?.tahun_pelajaran?.id,
         guru_utama_id: guruUtamaId,
         guru_pengganti_id: guruPenggantiId,
         kelas_ids: delegasiAllClasses ? [] : delegasiKelasIds,
@@ -140,14 +146,14 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   const teacherChoices = bkTeachers;
 
   const filteredClasses = useMemo(() => {
-    const q = searchKelas.trim().toLowerCase();
+    const q = String(filter.debouncedSearchQuery || '').trim().toLowerCase();
     if (!q) return classes;
     return classes.filter((c) =>
       c.nama_kelas.toLowerCase().includes(q) ||
       String(c.jurusan_nama || '').toLowerCase().includes(q) ||
       String(c.ploting?.guru_nama || '').toLowerCase().includes(q)
     );
-  }, [classes, searchKelas]);
+  }, [classes, filter.debouncedSearchQuery]);
 
   const guruUtamaKelasBinaan = useMemo(() => {
     const found = bkTeachers.find((t) => t.id === guruUtamaId);
@@ -239,6 +245,12 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
           </Button>
         </div>
       </div>
+
+      {/* Toolbar Filter Akademik Terpadu (Tahun Pelajaran + Pencarian) */}
+      <AcademicFilterToolbar
+        {...filter.toolbarProps}
+        className="shadow-2xs"
+      />
 
       {isError && (
         <div className="p-3.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
@@ -411,15 +423,11 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
               <div className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
                 Daftar Pemetaan Seluruh Rombel ({filteredClasses.length})
               </div>
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <Input
-                  value={searchKelas}
-                  onChange={(e) => setSearchKelas(e.target.value)}
-                  placeholder="Cari kelas / jurusan / guru BK..."
-                  className="pl-8 h-8 text-xs"
-                />
-              </div>
+              {data?.tahun_pelajaran?.tahun && (
+                <Badge variant="outline" className="text-[10px] font-bold self-start sm:self-center">
+                  TP {data.tahun_pelajaran.tahun}
+                </Badge>
+              )}
             </div>
 
             <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
