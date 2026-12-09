@@ -864,11 +864,13 @@ export async function seedPolicies() {
 
 if (require.main === module) {
   seedPolicies()
-    .catch((e) => {
-      console.error(e);
-      process.exit(1);
-    })
-    .finally(async () => {
+    .then(async () => {
       await prisma.$disconnect();
+      process.exit(0);
+    })
+    .catch(async (e) => {
+      console.error(e);
+      await prisma.$disconnect();
+      process.exit(1);
     });
 }
