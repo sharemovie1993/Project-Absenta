@@ -52,27 +52,32 @@ describe('NilaiMonitoringService.getClassSubjectProgress — Mutlak Berbasis map
     mockPrisma.siswa.findMany.mockResolvedValue([{ id: 'siswa-1' }, { id: 'siswa-2' }]);
   });
 
-  test('kelas X TO 2 (TKR) tidak menjaring DDPK TAV (kejuruan jurusan_id=null) dan mengutamakan mapel_id dari JadwalKBM TKR', async () => {
+  test('kelas X TO 2 (TKR) tidak menjaring DDPK TAV (bahkan jika kelompok=UMUM/PRODUKTIF di StrukturKurikulum) saat kelas sudah punya JadwalKBM TKR', async () => {
     mockPrisma.jadwalKBM.findMany.mockResolvedValue([
       {
         mapel_id: 'mapel-ddpk-tkr',
         Mapel: { id: 'mapel-ddpk-tkr', nama_mapel: 'DDPK TKR', kode_mapel: 'DDPK-TKR' },
         Guru: { id: 'guru-tkr', nama_guru: 'Guru Otomotif', nip: '111', no_hp: '0812' },
       },
+      {
+        mapel_id: 'mapel-bind',
+        Mapel: { id: 'mapel-bind', nama_mapel: 'Bahasa Indonesia', kode_mapel: 'BIND' },
+        Guru: { id: 'guru-bind', nama_guru: 'Guru Bind', nip: '112', no_hp: '0813' },
+      },
     ]);
 
     mockPrisma.strukturKurikulum.findMany.mockResolvedValue([
-      // Baris nyasar jurusan_id=null untuk mapel kejuruan TAV
+      // Baris nyasar dengan kelompok UMUM/PRODUKTIF untuk mapel TAV
       {
         id: 'sk-tav',
         mapel_id: 'mapel-ddpk-tav',
         jurusan_id: null,
         semester_id: null,
-        kelompok: 'KEJURUAN',
+        kelompok: 'UMUM',
         is_active: true,
-        Mapel: { id: 'mapel-ddpk-tav', nama_mapel: 'DDPK TAV', kode_mapel: 'DDPK-TAV', kelompok_mapel: 'KEJURUAN' },
+        Mapel: { id: 'mapel-ddpk-tav', nama_mapel: 'DDPK TAV', kode_mapel: 'DDPK-TAV', kelompok_mapel: 'UMUM' },
       },
-      // Mapel umum berlaku untuk semua jurusan
+      // Mapel umum yang memang dijadwalkan di kelas
       {
         id: 'sk-bind',
         mapel_id: 'mapel-bind',

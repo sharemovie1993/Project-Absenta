@@ -327,7 +327,7 @@ export class NilaiMonitoringService {
     kelasId: string,
     params: { tahun_pelajaran_id?: string; semester_id?: string }
   ) {
-    const cacheKey = `rapor:${tenantId}:progress:kelas:v2-mapelid:${kelasId}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}`;
+    const cacheKey = `rapor:${tenantId}:progress:kelas:v3-jadwal-ssot:${kelasId}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}`;
 
     return await cacheService.getOrSet(
       cacheKey,
@@ -537,6 +537,8 @@ export class NilaiMonitoringService {
     );
     const deactivatedMapelIds = new Set<string>();
 
+    const hasClassScheduleOrGrades = scheduledMapelIds.size > 0 || gradedMapelIds.size > 0;
+
     if (kurikulumList.length > 0) {
       // Resolusi 2-pass mutlak berbasis mapel_id: spesifik jurusan > global, spesifik semester > tahunan, is_active=false disembunyikan
       const byMapelId = new Map<string, typeof kurikulumList>();
@@ -564,20 +566,19 @@ export class NilaiMonitoringService {
           return;
         }
 
-        // Guard lintas jurusan: mapel kejuruan/konsentrasi yang tersimpan dengan jurusan_id=null tidak boleh bocor ke kelas jurusan lain
-        // kecuali memang ada di JadwalKBM atau NilaiSiswa kelas ini berdasarkan mapel_id.
+        // Jika kelas sudah memiliki JadwalKBM / NilaiSiswa, hanya mapel yang benar-benar ada di kelas ini (by mapel_id) yang masuk,
+        // agar mapel jurusan lain yang nyasar di StrukturKurikulum (mis. DDPK TAV di kelas TKR) tidak ikut terjaring.
+        if (hasClassScheduleOrGrades && !scheduledMapelIds.has(mapelId) && !gradedMapelIds.has(mapelId)) {
+          return;
+        }
+
+        // Guard lintas jurusan saat fallback StrukturKurikulum (kelas belum punya jadwal sama sekali)
         const kelompokUpper = String(chosen.kelompok || (chosen.Mapel as any)?.kelompok_mapel || '').toUpperCase();
         const isVocational =
           kelompokUpper.includes('KEJURUAN') ||
           kelompokUpper.includes('KONSENTRASI') ||
           kelompokUpper.includes('DASAR PROGRAM');
-        if (
-          kelas.jurusan_id &&
-          !chosen.jurusan_id &&
-          isVocational &&
-          !scheduledMapelIds.has(mapelId) &&
-          !gradedMapelIds.has(mapelId)
-        ) {
+        if (kelas.jurusan_id && !chosen.jurusan_id && isVocational) {
           return;
         }
 
