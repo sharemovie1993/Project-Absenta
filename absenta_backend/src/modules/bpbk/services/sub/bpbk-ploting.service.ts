@@ -338,7 +338,11 @@ export class BpbkPlotingService {
       const guru = oa.User?.Guru;
       if (!guru?.id) continue;
 
-      const jabatanLabel = [oa.Position?.name, (oa as any).sub_role_name || (oa as any).jabatan_label].filter(Boolean).join(' • ') || 'Guru BK';
+      const jabatanLabel = oa.custom_title
+        ? `${oa.Position?.name || 'BP/BK'} • ${oa.custom_title}`
+        : oa.is_leader
+          ? (oa.Position?.name || 'Koordinator BP/BK')
+          : 'Guru BK / Konselor';
       if (!bkGuruMap.has(guru.id)) {
         bkGuruMap.set(guru.id, {
           id: guru.id,

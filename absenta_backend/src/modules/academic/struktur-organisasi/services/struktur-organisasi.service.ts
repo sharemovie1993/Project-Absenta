@@ -748,6 +748,10 @@ export class StrukturOrganisasiService {
     });
 
     await cacheInvalidationService.invalidateStrukturTree(tenantId, String(guru.user_id));
+    if (position.code === 'BPBK') {
+      const { BpbkPlotingService } = await import('@/modules/bpbk/services/sub/bpbk-ploting.service');
+      await BpbkPlotingService.invalidateScopeCache(tenantId);
+    }
     return created;
   }
 
@@ -769,6 +773,10 @@ export class StrukturOrganisasiService {
       });
 
       await cacheInvalidationService.invalidateStrukturTree(tenantId, String(directAssignment.user_id));
+      if (directAssignment.Position?.code === 'BPBK') {
+        const { BpbkPlotingService } = await import('@/modules/bpbk/services/sub/bpbk-ploting.service');
+        await BpbkPlotingService.invalidateScopeCache(tenantId);
+      }
       return;
     }
 

@@ -16,6 +16,8 @@ export const syncStrukturCache = async (queryClient: QueryClient): Promise<void>
     ['guru-options-list'],
     ['jurusans'],
     ['eskul-members-pembinas-global'],
+    ['bpbk-ploting'],
+    ['bpbk'],
   ];
 
   // Invalidate and refetch primary queries concurrently
