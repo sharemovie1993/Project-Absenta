@@ -643,7 +643,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               </span>
             </div>
           )}
-          <div className="w-full h-full flex flex-col justify-between text-black font-sans">
+          <div className={`w-full h-full flex flex-col ${isLegacyEra ? 'justify-start' : 'justify-between'} text-black font-sans`}>
             <div>
               {/* Header Metadata Reusable Subkomponen (Page 2) */}
               <RaporHeaderMetadata
@@ -814,7 +814,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
             </div>
 
             {/* Blok Tanda Tangan 3 Pihak Menggunakan Universal Signature Engine */}
-            <div className="mt-[4mm] pt-[2mm] w-full">
+            <div className={`${isLegacyEra ? 'mt-[10mm]' : 'mt-[4mm] pb-[3mm]'} pt-[2mm] w-full`}>
               <UniversalDocumentSignatures
                 layout="triangle_rapor"
                 skipFetch={hasExternalData}
