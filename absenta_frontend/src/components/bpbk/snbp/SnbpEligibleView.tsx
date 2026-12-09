@@ -102,7 +102,7 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
 
   // Lazy-load instrumen Asesmen BK hanya saat modal target asesmen dibuka
   const { data: instrumenRes } = useQuery({
-    queryKey: bkAsesmenDigitalQueryKeys.instrumenList(),
+    queryKey: bkAsesmenDigitalQueryKeys.instrumen(),
     queryFn: () => bkAsesmenDigitalApi.listInstrumen(),
     enabled: Boolean(isAsesmenTargetPickerOpen || asesmenModalTarget),
     staleTime: 5 * 60 * 1000,
