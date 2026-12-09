@@ -619,6 +619,7 @@ function buildRoleBaselines(allPermissionIds: string[]): Record<string, string[]
         id === 'documents.upload' ||
         id === 'documents.view.list' ||
         id === 'documents.view.detail' ||
+        id === 'billing.my.subscription.view' ||
         id === 'academic.student.card.view.config'
       )) return false;
       return domainOf(id) === 'ORGANIZATIONAL';
