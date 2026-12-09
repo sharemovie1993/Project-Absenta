@@ -86,7 +86,7 @@ export const getJadwalKBM = async (filters?: JadwalKBMFilters) => {
   });
 };
 
-export const getMyJadwalKBM = async (params?: { tanggal?: string; hari?: string }) => {
+export const getMyJadwalKBM = async (params?: { tanggal?: string; hari?: string; tahun_pelajaran_id?: string }) => {
   console.log('🔍 [FRONTEND API] Calling getMyJadwalKBM with params:', params);
   const res = await requestWithFallback<{ success: boolean; message?: string; data: JadwalKBM[] }>('get', '/kurikulum/jadwal-kbm/my', {
     params,

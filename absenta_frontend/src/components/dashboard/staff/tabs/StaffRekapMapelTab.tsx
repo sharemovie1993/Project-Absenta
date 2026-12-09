@@ -31,6 +31,7 @@ import { getRekapBulananMapel, getRekapSemesterMapel } from '@/api/attendanceGer
 import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { guruApi } from '@/api/academic.api';
 import { listGuruMapel } from '@/api/kurikulum/guru-mapel.api';
+import { getJadwalKBM, getMyJadwalKBM } from '@/api/attendance/jadwalKBM.api';
 import { toLocalMonth } from '@/utils/attendance/time';
 import { exportDataToExcel } from '@/utils/export.utils';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -186,13 +187,36 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
     }
   }, [dropdownsQuery.data, tahunPelajaranId]);
 
-  // 3. Penugasan Guru Mapel (Strictly Scoped ke Guru yang Sedang Login)
+  // 3. Penugasan Guru Mapel + Jadwal KBM Aktif (termasuk Jadwal Manual yang belum tersinkron ke tabel Ploting GuruMapel)
   const { data: assignmentsData, isLoading: loadingAssignments } = useQuery({
-    queryKey: ['my-assigned-mapel-kelas', myGuruId, tahunPelajaranId],
-    queryFn: () => listGuruMapel({ 
-      guru_id: myGuruId,
-      ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {})
-    }),
+    queryKey: ['my-assigned-mapel-kelas', myGuruId, tahunPelajaranId, isAdmin],
+    queryFn: async () => {
+      const [gmRes, myJadwalRes, adminJadwalRes] = await Promise.all([
+        listGuruMapel({
+          guru_id: myGuruId,
+          ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        }).catch(() => ({ data: [] })),
+        getMyJadwalKBM({
+          hari: 'ALL',
+          ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        }).catch(() => ({ data: [] })),
+        isAdmin
+          ? getJadwalKBM({
+              guru_id: myGuruId,
+              ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+            }).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const gmRows = Array.isArray(gmRes?.data) ? gmRes.data : [];
+      const myJadwalRows = Array.isArray(myJadwalRes?.data) ? myJadwalRes.data : [];
+      const adminJadwalRows = Array.isArray(adminJadwalRes?.data) ? adminJadwalRes.data : [];
+
+      return {
+        guruMapel: gmRows,
+        jadwalKbm: [...myJadwalRows, ...adminJadwalRows],
+      };
+    },
     enabled: !!myGuruId,
     staleTime: 5 * 60 * 1000,
   });
@@ -201,15 +225,27 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
     const list: MapelClassCard[] = [];
     const seen = new Set<string>();
 
-    const raw = Array.isArray(assignmentsData?.data) ? assignmentsData.data : [];
     const rawMapel = dropdownsQuery.data?.mapel || [];
     const rawKelas = dropdownsQuery.data?.kelas || [];
 
-    raw.forEach((a: any) => {
-      const mId = a.mapel_id || a.Mapel?.id || a.mapel?.id;
-      const kId = a.kelas_id || a.Kelas?.id || a.kelas?.id;
-      const mName = a.Mapel?.nama_mapel || a.mapel?.nama_mapel || rawMapel.find(m => m.value === mId)?.label || 'Mapel';
-      const kName = a.Kelas?.nama_kelas || a.kelas?.nama_kelas || rawKelas.find(k => k.value === kId)?.label || 'Kelas';
+    type AssignmentRowLike = {
+      mapel_id?: string | null;
+      kelas_id?: string | null;
+      jenis_kegiatan?: string | null;
+      Mapel?: { id?: string; nama_mapel?: string } | null;
+      mapel?: { id?: string; nama_mapel?: string } | null;
+      Kelas?: { id?: string; nama_kelas?: string } | null;
+      kelas?: { id?: string; nama_kelas?: string } | null;
+    };
+
+    const appendCard = (row: AssignmentRowLike, requireKbm: boolean) => {
+      if (requireKbm && row.jenis_kegiatan && String(row.jenis_kegiatan).toUpperCase() !== 'KBM') {
+        return;
+      }
+      const mId = row.mapel_id || row.Mapel?.id || row.mapel?.id;
+      const kId = row.kelas_id || row.Kelas?.id || row.kelas?.id;
+      const mName = row.Mapel?.nama_mapel || row.mapel?.nama_mapel || rawMapel.find(m => m.value === mId)?.label || 'Mapel';
+      const kName = row.Kelas?.nama_kelas || row.kelas?.nama_kelas || rawKelas.find(k => k.value === kId)?.label || 'Kelas';
 
       if (mId && kId) {
         const key = `${mId}___${kId}`;
@@ -218,7 +254,13 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
           list.push({ id: key, mapelId: mId, mapelName: mName, kelasId: kId, kelasName: kName });
         }
       }
-    });
+    };
+
+    const gmRows = (assignmentsData?.guruMapel || []) as AssignmentRowLike[];
+    const jadwalRows = (assignmentsData?.jadwalKbm || []) as AssignmentRowLike[];
+
+    gmRows.forEach((a) => appendCard(a, false));
+    jadwalRows.forEach((j) => appendCard(j, true));
 
     return list;
   }, [assignmentsData, dropdownsQuery.data]);
