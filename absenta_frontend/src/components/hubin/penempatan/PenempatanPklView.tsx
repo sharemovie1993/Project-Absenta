@@ -173,7 +173,7 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
     allowAllMitra: true,
     enableSearch: true,
     enableCohort: false,
-    searchPlaceholder: 'Cari siswa atau mitra...',
+    searchPlaceholder: 'Cari siswa, mitra, atau pembimbing...',
     jurusanId: effectiveJurusanId,
     initialTpId: propTpId || initialTpId || '',
     initialKelasId: isWaliKelasRestricted ? walikelasKelas!.id : (propKelasId || initialKelasId || ''),
@@ -381,9 +381,13 @@ export const PenempatanPklView: React.FC<UniversalPenempatanPklViewProps> = Reac
         return kId === selectedKelasFilter;
       });
     }
-    return result.filter((p: SiswaPkl) => 
-      p.Siswa?.nama_siswa?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.Mitra?.nama?.toLowerCase().includes(searchTerm.toLowerCase())
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return result;
+    return result.filter((p: SiswaPkl) =>
+      p.Siswa?.nama_siswa?.toLowerCase().includes(q) ||
+      p.Siswa?.nis?.toLowerCase().includes(q) ||
+      p.Mitra?.nama?.toLowerCase().includes(q) ||
+      p.Pembimbing?.nama_guru?.toLowerCase().includes(q)
     );
   }, [rawPenempatan, searchTerm, activeTab, activeGuruId, selectedMitraFilter, selectedKelasFilter, propGuruId]);
 
