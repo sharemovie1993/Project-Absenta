@@ -33,6 +33,7 @@ import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicL
 
 const Modal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.Modal })));
 const SmartStudentPicker = lazy(() => import('@/components/common/SmartStudentPicker').then(m => ({ default: m.SmartStudentPicker })));
+const UniversalSendWaModal = lazy(() => import('@/components/ui/UniversalSendWaModal').then(m => ({ default: m.UniversalSendWaModal })));
 const ConfirmModal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.ConfirmModal })));
 const BpbkSiswaHistoryView = lazy(() => import('./BpbkSiswaHistoryView').then(m => ({ default: m.BpbkSiswaHistoryView })));
 
@@ -61,6 +62,13 @@ export const PemanggilanSection: React.FC = React.memo(() => {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [historySiswaId, setHistorySiswaId] = useState<string | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
+  const [waModalTarget, setWaModalTarget] = useState<{
+    item: PemanggilanOrangTua;
+    isResend: boolean;
+    phone: string;
+    recipientLabel: string;
+    message: string;
+  } | null>(null);
 
   // Modal Catat Hasil Pertemuan (HADIR / TIDAK_HADIR + Berita Acara)
   const [outcomeTarget, setOutcomeTarget] = useState<PemanggilanOrangTua | null>(null);
@@ -158,36 +166,97 @@ export const PemanggilanSection: React.FC = React.memo(() => {
     setModalOpen(true);
   }, []);
 
-  const handleSendToParent = useCallback(async (item: PemanggilanOrangTua, isResend = false) => {
-    setSendingId(item.id);
-    try {
-      if (!isResend && item.status === 'BARU') {
+  const handleSendToParent = useCallback((item: PemanggilanOrangTua, isResend = false) => {
+    const siswaAny = item.Siswa as {
+      nama_siswa?: string;
+      no_hp?: string | null;
+      no_hp_ortu?: string | null;
+      no_hp_ayah?: string | null;
+      no_hp_ibu?: string | null;
+      no_hp_wali?: string | null;
+      nama_ayah?: string | null;
+      nama_ibu?: string | null;
+      nama_wali?: string | null;
+      Kelas?: { nama_kelas?: string } | null;
+      OrangTuaSiswa?: Array<{ OrangTua?: { nama?: string | null; no_hp?: string | null } | null }>;
+    } | undefined;
+
+    const linkedParent = siswaAny?.OrangTuaSiswa?.find((l) => l?.OrangTua?.no_hp)?.OrangTua;
+    const phone = String(
+      linkedParent?.no_hp ||
+      siswaAny?.no_hp_ortu ||
+      siswaAny?.no_hp_ayah ||
+      siswaAny?.no_hp_ibu ||
+      siswaAny?.no_hp_wali ||
+      siswaAny?.no_hp ||
+      ''
+    ).trim();
+
+    const parentName =
+      linkedParent?.nama ||
+      siswaAny?.nama_ayah ||
+      siswaAny?.nama_ibu ||
+      siswaAny?.nama_wali ||
+      `Orang Tua / Wali ${siswaAny?.nama_siswa || 'Siswa'}`;
+
+    const studentName = siswaAny?.nama_siswa || 'Siswa';
+    const kelasName = siswaAny?.Kelas?.nama_kelas || '-';
+    const tanggalStr = item.tanggal_pemanggilan
+      ? formatDate(String(item.tanggal_pemanggilan), { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+      : '-';
+    const itemExt = item as PemanggilanOrangTua & { waktu_pertemuan?: string | null; tempat_pertemuan?: string | null };
+    const waktuStr = itemExt.waktu_pertemuan || '09:00 WIB';
+    const tempatStr = itemExt.tempat_pertemuan || 'Ruang Bimbingan Konseling (BP/BK)';
+
+    const headerLine = isResend
+      ? '*PENGINGAT PANGGILAN ORANG TUA / WALI SISWA (BP/BK)*'
+      : '*SURAT PANGGILAN ORANG TUA / WALI SISWA (BP/BK)*';
+
+    const defaultMsg = [
+      headerLine,
+      '',
+      `Yth. Bapak/Ibu ${parentName},`,
+      `Orang Tua/Wali dari *${studentName}* (Kelas *${kelasName}*).`,
+      '',
+      'Dengan hormat, kami mengundang kehadiran Bapak/Ibu untuk berkoordinasi bersama Guru Bimbingan & Konseling (BP/BK) terkait perkembangan ananda pada:',
+      `• Hari/Tanggal : *${tanggalStr}*`,
+      `• Waktu        : *${waktuStr}*`,
+      `• Tempat       : *${tempatStr}*`,
+      `• Keperluan    : ${item.alasan || '-'}`,
+      '',
+      'Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.',
+      '',
+      '_Hormat kami,_',
+      '_Tim Bimbingan & Konseling (BP/BK)_',
+    ].join('\n');
+
+    setWaModalTarget({
+      item,
+      isResend,
+      phone,
+      recipientLabel: `${parentName} (${studentName})`,
+      message: defaultMsg,
+    });
+  }, []);
+
+  const handleWaModalSuccess = useCallback(async () => {
+    if (!waModalTarget) return;
+    const { item, isResend } = waModalTarget;
+    if (!isResend && item.status === 'BARU') {
+      try {
+        setSendingId(item.id);
         await bpbkApi.updatePemanggilan(item.id, {
           status: 'DIKIRIM',
           ortu_notified: true,
         });
-      }
-      try {
-        await bpbkApi.sendWhatsappParent(item.id);
-        toast.success(
-          isResend
-            ? 'Pengingat WhatsApp berhasil dikirim ulang ke Orang Tua.'
-            : 'Panggilan diterbitkan & dikirim ke Orang Tua (App & WhatsApp).'
-        );
       } catch {
-        toast.success(
-          isResend
-            ? 'WA Gateway tidak aktif; notifikasi aplikasi tetap aktif.'
-            : 'Status diubah ke DIKIRIM (notifikasi aplikasi aktif; WA Gateway belum terhubung).'
-        );
+        // Non-fatal: WA sudah terkirim
+      } finally {
+        setSendingId(null);
       }
-      queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
-    } catch {
-      toast.error('Gagal memproses pengiriman panggilan.');
-    } finally {
-      setSendingId(null);
     }
-  }, [queryClient]);
+    queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+  }, [waModalTarget, queryClient]);
 
   const handleOpenOutcomeModal = useCallback((item: PemanggilanOrangTua) => {
     setOutcomeTarget(item);
@@ -761,6 +830,26 @@ export const PemanggilanSection: React.FC = React.memo(() => {
               </div>
             </form>
           </Modal>
+        )}
+
+        {/* Modal Universal Send WA Panggilan Orang Tua (Preview, Gateway, Forward WA & Copy Paste) */}
+        {waModalTarget && (
+          <UniversalSendWaModal
+            isOpen={Boolean(waModalTarget)}
+            onClose={() => setWaModalTarget(null)}
+            title={
+              waModalTarget.isResend
+                ? 'Kirim Ulang Pengingat Panggilan Orang Tua'
+                : 'Kirim Surat Panggilan Orang Tua via WhatsApp'
+            }
+            subtitle="Tinjau/edit pesan, kirim via WA Gateway, teruskan (Forward WA), atau salin (Copy Paste)"
+            defaultMessage={waModalTarget.message}
+            defaultRecipientType="MANUAL"
+            defaultRecipientTarget={waModalTarget.phone}
+            defaultRecipientLabel={waModalTarget.recipientLabel}
+            mode="GATEWAY"
+            onSuccess={handleWaModalSuccess}
+          />
         )}
 
         {/* Modal Riwayat & Rekam Jejak BP/BK Siswa */}
