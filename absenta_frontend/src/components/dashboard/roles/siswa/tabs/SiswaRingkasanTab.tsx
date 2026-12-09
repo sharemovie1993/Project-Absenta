@@ -229,28 +229,34 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
           )}
         </div>
       ) : isGerbangEnabled ? (
-        /* STATUS PRESENSI SEKOLAH HARI INI (GERBANG AKTIF) */
+        /* STATUS KEHADIRAN SEKOLAH HARI INI (GABUNGAN GERBANG, KEGIATAN & KBM) */
         <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-blue-600/10 via-indigo-600/5 to-blue-600/10 dark:from-slate-900 dark:via-blue-950/30 dark:to-slate-900 border border-blue-500/20 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
           <div className="space-y-3 max-w-2xl min-w-0">
             <div className="space-y-1">
               <span className="inline-block px-3 py-1 rounded-full text-[10px] font-black tracking-wider bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                STATUS PRESENSI GERBANG • {todayFormattedDate}
+                STATUS KEHADIRAN HARI INI • {todayFormattedDate}
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 flex-wrap">
-                <span>Gerbang Hari Ini:</span>
+                <span>Kehadiran Hari Ini:</span>
                 <span
                   className={cn(
                     'underline underline-offset-4 font-mono font-black',
                     isHolidayToday
                       ? 'text-sky-600 dark:text-sky-400 decoration-sky-500'
-                      : dailyRecap?.jam_masuk
+                      : dailyRecap?.status === 'HADIR' || (!dailyRecap?.status && dailyRecap?.jam_masuk)
                       ? 'text-emerald-600 dark:text-emerald-400 decoration-emerald-500'
+                      : dailyRecap?.status === 'TERLAMBAT' || dailyRecap?.status === 'SAKIT' || dailyRecap?.status === 'IZIN' || dailyRecap?.status === 'DISPEN'
+                      ? 'text-amber-600 dark:text-amber-400 decoration-amber-500'
                       : 'text-rose-600 dark:text-rose-400 decoration-rose-500'
                   )}
                 >
                   {isHolidayToday
                     ? 'LIBUR SEKOLAH'
-                    : dailyRecap?.status || (dailyRecap?.jam_masuk ? 'HADIR' : 'BELUM SCAN TAP')}
+                    : dailyRecap?.status && dailyRecap.status !== 'ALPA'
+                    ? dailyRecap.status
+                    : dailyRecap?.jam_masuk
+                    ? 'HADIR'
+                    : 'BELUM TERCATAT'}
                 </span>
               </h2>
             </div>
@@ -258,11 +264,11 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             <div className="flex items-center gap-4 flex-wrap text-xs text-slate-600 dark:text-slate-300">
               <span className="flex items-center gap-1.5 font-semibold">
                 <Clock size={14} className="text-emerald-500" />
-                <span>Tap Masuk: <strong>{dailyRecap?.jam_masuk ? dailyRecap.jam_masuk.substring(0, 5) : '–'}</strong></span>
+                <span>Masuk / Tap Awal: <strong>{dailyRecap?.jam_masuk ? dailyRecap.jam_masuk.substring(0, 5) : '–'}</strong></span>
               </span>
               <span className="flex items-center gap-1.5 font-semibold">
                 <Clock size={14} className="text-blue-500" />
-                <span>Tap Pulang: <strong>{dailyRecap?.jam_pulang ? dailyRecap.jam_pulang.substring(0, 5) : '–'}</strong></span>
+                <span>Pulang: <strong>{dailyRecap?.jam_pulang ? dailyRecap.jam_pulang.substring(0, 5) : '–'}</strong></span>
               </span>
               <span className="flex items-center gap-1.5 font-semibold">
                 <Sparkles size={14} className="text-amber-500" />
