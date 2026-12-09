@@ -204,7 +204,7 @@ export const bpbkSnbpApi = {
   },
 
   // === Direktori Master Perguruan Tinggi & Program Studi ===
-  listPtnCatalog: async (params?: { search?: string; jenis?: string }): Promise<BkPerguruanTinggi[]> => {
+  listPtnCatalog: async (params?: { search?: string; jenis?: string; limit?: number }): Promise<BkPerguruanTinggi[]> => {
     const res = await api.get('/bpbk/snbp/ptn', { params, timeout: 45000 });
     const raw = res.data?.data ?? res.data;
     return Array.isArray(raw) ? raw : [];

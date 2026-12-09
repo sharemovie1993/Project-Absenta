@@ -607,10 +607,9 @@ export async function bpbkRoutes(fastify: any) {
   fastify.get('/my-signature', BpbkController.getMySignature);
   fastify.put('/my-signature', BpbkController.updateMySignature);
 
-  // === Direktori Master Perguruan Tinggi & Program Studi (SNBP & Peminatan) ===
-  fastify.get('/snbp/ptn', {
-    preHandler: [requireCapability('bk.cases.view.list')],
-  }, BpbkPtnController.listCatalog);
+  // === Direktori Master Perguruan Tinggi & Program Studi (SNBP, Peminatan & Tracer Study) ===
+  // Read-only reference catalog: dapat diakses seluruh role terautentikasi di tenant (BK, Hubin, BKK, Walas, Siswa/Alumni)
+  fastify.get('/snbp/ptn', BpbkPtnController.listCatalog);
 
   fastify.post('/snbp/ptn/seed-national', {
     preHandler: [requireCapability('bk.cases.manage')],

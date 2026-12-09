@@ -414,7 +414,7 @@ export class BpbkPtnService {
    */
   static async listCatalog(
     tenantId: string,
-    query: { search?: string; jenis?: string } = {}
+    query: { search?: string; jenis?: string; limit?: string | number } = {}
   ) {
     const existingCount = await prisma.bkPerguruanTinggi.count({
       where: { tenant_id: tenantId },
@@ -433,27 +433,38 @@ export class BpbkPtnService {
       where.jenis = query.jenis;
     }
 
-    const items = await prisma.bkPerguruanTinggi.findMany({
+    const q = String(query.search || '').trim();
+    if (q.length > 0) {
+      where.OR = [
+        { nama: { contains: q, mode: 'insensitive' } },
+        { singkatan: { contains: q, mode: 'insensitive' } },
+        { kota: { contains: q, mode: 'insensitive' } },
+        {
+          Prodi: {
+            some: {
+              nama: { contains: q, mode: 'insensitive' },
+              is_active: true,
+            },
+          },
+        },
+      ];
+    }
+
+    const parsedLimit =
+      query.limit !== undefined && query.limit !== null && String(query.limit).trim() !== ''
+        ? Math.min(Math.max(Number(query.limit) || 30, 1), 500)
+        : undefined;
+
+    return prisma.bkPerguruanTinggi.findMany({
       where,
       orderBy: [{ jenis: 'asc' }, { nama: 'asc' }],
+      ...(parsedLimit ? { take: parsedLimit } : {}),
       include: {
         Prodi: {
           where: { is_active: true },
           orderBy: [{ jenjang: 'asc' }, { nama: 'asc' }],
         },
       },
-    });
-
-    const q = String(query.search || '').trim().toLowerCase();
-    if (!q) return items;
-
-    return items.filter((ptn) => {
-      const matchPtn =
-        ptn.nama.toLowerCase().includes(q) ||
-        (ptn.singkatan || '').toLowerCase().includes(q) ||
-        (ptn.kota || '').toLowerCase().includes(q);
-      const matchProdi = ptn.Prodi.some((pr) => pr.nama.toLowerCase().includes(q));
-      return matchPtn || matchProdi;
     });
   }
 

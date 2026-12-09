@@ -2,6 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { z } from 'zod';
 import { Input } from '../../../../components/ui/Input';
 import { SearchableSelect } from '../../../../components/ui/SearchableSelect';
+import { PtnProdiPicker } from '@/components/common/PtnProdiPicker';
 
 // Noop validation schema to pass Zod Validation Guard (Pillar 25)
 const noopValidationSchema = z.object({
@@ -113,31 +114,20 @@ export const TracerFormSubfields: React.FC<TracerFormSubfieldsProps> = React.mem
       {/* Subfields: KULIAH */}
       {statusAlumni === 'KULIAH' && (
         <div className="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800 space-y-4">
-          <p className="font-black text-[10px] text-slate-400 uppercase tracking-widest border-b pb-1">Detail Pendidikan</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label htmlFor="university" className="font-bold text-slate-600 dark:text-slate-400">Nama Universitas / Perguruan Tinggi *</label>
-              <Input
-                id="university"
-                type="text"
-                value={university}
-                onChange={(e) => setUniversity(e.target.value)}
-                placeholder="e.g. Universitas Indonesia"
-                required
-              />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="major" className="font-bold text-slate-600 dark:text-slate-400">Program Studi / Jurusan *</label>
-              <Input
-                id="major"
-                type="text"
-                value={major}
-                onChange={(e) => setMajor(e.target.value)}
-                placeholder="e.g. S1 Teknik Informatika"
-                required
-              />
-            </div>
-          </div>
+          <p className="font-black text-[10px] text-slate-400 uppercase tracking-widest border-b pb-1">Detail Pendidikan (Terintegrasi Direktori PTN/PTS)</p>
+          <PtnProdiPicker
+            idPrefix="tracer-kuliah"
+            ptnLabel="Nama Universitas / Perguruan Tinggi *"
+            prodiLabel="Program Studi / Jurusan *"
+            ptnValue={university}
+            onPtnChange={setUniversity}
+            prodiValue={major}
+            onProdiChange={setMajor}
+            ptnPlaceholder="Cari kampus (mis. Universitas Indonesia, ITB, POLBAN)..."
+            prodiPlaceholder="Pilih atau ketik Program Studi (mis. S1 - Teknik Informatika)"
+            required
+            layout="grid"
+          />
         </div>
       )}
 

@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useState, useEffect } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal, Button, Badge } from '@/components/ui';
-import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { PtnProdiPicker } from '@/components/common/PtnProdiPicker';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import {
   Award,
@@ -50,45 +50,6 @@ export const SnbpCandidateModal: React.FC<SnbpCandidateModalProps> = ({
   const [alasanMundur, setAlasanMundur] = useState('');
   const [catatanKonseling, setCatatanKonseling] = useState('');
   const [prestasi, setPrestasi] = useState<Array<{ judul: string; tingkat?: string; tahun?: string }>>([]);
-
-  // Muat direktori PTN & Prodi agar penamaan 100% seragam & deteksi bentrok akurat
-  const { data: ptnCatalog = [] } = useQuery({
-    queryKey: bpbkSnbpQueryKeys.ptnCatalog({}),
-    queryFn: () => bpbkSnbpApi.listPtnCatalog(),
-    enabled: isOpen,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const ptnOptions = useMemo(
-    () =>
-      ptnCatalog?.map((ptn) => ({
-        value: ptn.singkatan ? `${ptn.nama} (${ptn.singkatan})` : ptn.nama,
-        label: ptn.singkatan ? `${ptn.singkatan} — ${ptn.nama}` : ptn.nama,
-      })) || [],
-    [ptnCatalog]
-  );
-
-  const findProdiOptions = (selectedPtnValue: string) => {
-    if (!selectedPtnValue) return [];
-    const norm = selectedPtnValue.trim().toLowerCase();
-    const matched = ptnCatalog.find((ptn) => {
-      const fullLabel = ptn.singkatan ? `${ptn.nama} (${ptn.singkatan})` : ptn.nama;
-      return (
-        fullLabel.toLowerCase() === norm ||
-        ptn.nama.toLowerCase() === norm ||
-        (ptn.singkatan && ptn.singkatan.toLowerCase() === norm)
-      );
-    });
-    return (
-      matched?.Prodi?.map((pr) => ({
-        value: `${pr.jenjang} - ${pr.nama}`,
-        label: `[${pr.jenjang}] ${pr.nama}`,
-      })) || []
-    );
-  };
-
-  const prodi1Options = useMemo(() => findProdiOptions(ptn1), [ptnCatalog, ptn1]);
-  const prodi2Options = useMemo(() => findProdiOptions(ptn2), [ptnCatalog, ptn2]);
 
   useEffect(() => {
     if (isOpen && candidate) {
@@ -262,42 +223,18 @@ export const SnbpCandidateModal: React.FC<SnbpCandidateModalProps> = ({
               <GraduationCap size={14} />
               <span>{isSmpMode ? 'Target Sekolah Pilihan 1' : 'Pilihan 1 (PTN & Prodi)'}</span>
             </div>
-            {ptnOptions.length > 0 && !readOnly ? (
-              <SearchableSelect
-                options={[{ value: '', label: '-- Pilih dari Direktori PTN --' }, ...ptnOptions]}
-                value={ptnOptions.some((o) => o.value === ptn1) ? ptn1 : ''}
-                onValueChange={(val) => {
-                  setPtn1(val);
-                  if (val) setProdi1('');
-                }}
-                placeholder={isSmpMode ? 'Cari Sekolah Tujuan 1...' : 'Cari PTN / Politeknik 1...'}
-                className="h-8 text-xs"
-              />
-            ) : null}
-            <input
-              type="text"
+            <PtnProdiPicker
+              idPrefix="snbp-pilihan-1"
+              ptnValue={ptn1}
+              onPtnChange={(val) => {
+                setPtn1(val);
+              }}
+              prodiValue={prodi1}
+              onProdiChange={setProdi1}
+              ptnPlaceholder={isSmpMode ? 'Cari / ketik Sekolah Tujuan 1...' : 'Cari PTN / Politeknik / PTS 1...'}
+              prodiPlaceholder={isSmpMode ? 'Jalur / Jurusan (mis. IPA / RPL)' : 'Pilih atau ketik Program Studi 1'}
               disabled={readOnly}
-              value={ptn1}
-              onChange={(e) => setPtn1(e.target.value)}
-              placeholder={isSmpMode ? 'Atau ketik nama sekolah tujuan 1' : 'Atau ketik manual nama PTN / Politeknik'}
-              className="w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-            />
-            {prodi1Options.length > 0 && !readOnly ? (
-              <SearchableSelect
-                options={[{ value: '', label: '-- Pilih Prodi Terdaftar --' }, ...prodi1Options]}
-                value={prodi1Options.some((o) => o.value === prodi1) ? prodi1 : ''}
-                onValueChange={(val) => setProdi1(val)}
-                placeholder="Pilih Program Studi..."
-                className="h-8 text-xs"
-              />
-            ) : null}
-            <input
-              type="text"
-              disabled={readOnly}
-              value={prodi1}
-              onChange={(e) => setProdi1(e.target.value)}
-              placeholder={isSmpMode ? 'Jalur / Jurusan (mis. IPA / RPL)' : 'Atau ketik manual Program Studi'}
-              className="w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              layout="stack"
             />
           </div>
 
@@ -306,42 +243,18 @@ export const SnbpCandidateModal: React.FC<SnbpCandidateModalProps> = ({
               <GraduationCap size={14} />
               <span>{isSmpMode ? 'Target Sekolah Pilihan 2' : 'Pilihan 2 (PTN & Prodi)'}</span>
             </div>
-            {ptnOptions.length > 0 && !readOnly ? (
-              <SearchableSelect
-                options={[{ value: '', label: '-- Pilih dari Direktori PTN --' }, ...ptnOptions]}
-                value={ptnOptions.some((o) => o.value === ptn2) ? ptn2 : ''}
-                onValueChange={(val) => {
-                  setPtn2(val);
-                  if (val) setProdi2('');
-                }}
-                placeholder={isSmpMode ? 'Cari Sekolah Tujuan 2...' : 'Cari PTN / Politeknik 2...'}
-                className="h-8 text-xs"
-              />
-            ) : null}
-            <input
-              type="text"
+            <PtnProdiPicker
+              idPrefix="snbp-pilihan-2"
+              ptnValue={ptn2}
+              onPtnChange={(val) => {
+                setPtn2(val);
+              }}
+              prodiValue={prodi2}
+              onProdiChange={setProdi2}
+              ptnPlaceholder={isSmpMode ? 'Cari / ketik Sekolah Tujuan 2...' : 'Cari PTN / Politeknik / PTS 2...'}
+              prodiPlaceholder={isSmpMode ? 'Jalur / Jurusan' : 'Pilih atau ketik Program Studi 2'}
               disabled={readOnly}
-              value={ptn2}
-              onChange={(e) => setPtn2(e.target.value)}
-              placeholder={isSmpMode ? 'Atau ketik nama sekolah tujuan 2' : 'Atau ketik manual nama PTN / Politeknik'}
-              className="w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
-            />
-            {prodi2Options.length > 0 && !readOnly ? (
-              <SearchableSelect
-                options={[{ value: '', label: '-- Pilih Prodi Terdaftar --' }, ...prodi2Options]}
-                value={prodi2Options.some((o) => o.value === prodi2) ? prodi2 : ''}
-                onValueChange={(val) => setProdi2(val)}
-                placeholder="Pilih Program Studi..."
-                className="h-8 text-xs"
-              />
-            ) : null}
-            <input
-              type="text"
-              disabled={readOnly}
-              value={prodi2}
-              onChange={(e) => setProdi2(e.target.value)}
-              placeholder={isSmpMode ? 'Jalur / Jurusan' : 'Atau ketik manual Program Studi'}
-              className="w-full h-8 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              layout="stack"
             />
           </div>
         </div>
