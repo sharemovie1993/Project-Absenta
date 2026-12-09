@@ -4,7 +4,7 @@ jest.mock('@/utils/prisma', () => ({
     sekolah: { findFirst: jest.fn() },
     tahunPelajaran: { findFirst: jest.fn(), findMany: jest.fn() },
     bkSnbpConfig: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
-    bkSnbpCandidate: { findMany: jest.fn(), findFirst: jest.fn(), upsert: jest.fn(), update: jest.fn() },
+    bkSnbpCandidate: { findMany: jest.fn(), findFirst: jest.fn(), createMany: jest.fn(), upsert: jest.fn(), update: jest.fn() },
     siswa: { findMany: jest.fn() },
     nilaiSiswa: { findMany: jest.fn() },
     siswaPkl: { findMany: jest.fn() },
@@ -139,17 +139,19 @@ describe('BpbkSnbpService — Multi-Jenjang Policy, PKL Sem 5 & Auto-Promosi Cad
     ]);
     (prisma.kasusBK.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.bkSnbpCandidate.findMany as jest.Mock).mockResolvedValue([]);
-    (prisma.bkSnbpCandidate.upsert as jest.Mock).mockImplementation((args) => args);
+    (prisma.bkSnbpCandidate.createMany as jest.Mock).mockResolvedValue({ count: 2 });
 
     const res = await BpbkSnbpService.calculateAndSync('t-1', 'tp-5');
 
     expect(res.calculated_count).toBe(2);
-    const upsertCalls = (prisma.bkSnbpCandidate.upsert as jest.Mock).mock.calls;
-    const andiCall = upsertCalls.find((c) => c[0].create.siswa_id === 's-1')[0].create;
-    expect(andiCall.semester_scores_json.pkl_score).toBe(95);
-    expect(andiCall.rata_rata_akhir).toBe(90); // (85 + 95) / 2
-    expect(andiCall.minat_asesmen).toBe('KULIAH');
-    expect(andiCall.status).toBe('ELIGIBLE');
+    const createManyCalls = (prisma.bkSnbpCandidate.createMany as jest.Mock).mock.calls;
+    expect(createManyCalls).toHaveLength(1);
+    const createdRows: any[] = createManyCalls[0][0].data;
+    const andiRow = createdRows.find((r) => r.siswa_id === 's-1');
+    expect(andiRow.semester_scores_json.pkl_score).toBe(95);
+    expect(andiRow.rata_rata_akhir).toBe(90); // (85 + 95) / 2
+    expect(andiRow.minat_asesmen).toBe('KULIAH');
+    expect(andiRow.status).toBe('ELIGIBLE');
   });
 
   it('mempromosikan siswa CADANGAN ke ELIGIBLE secara otomatis ketika siswa ELIGIBLE mengundurkan diri', async () => {

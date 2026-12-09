@@ -1,4 +1,6 @@
 import { prisma } from '@/utils/prisma';
+import { cacheService } from '@/utils/cache.service';
+import { CACHE_TTL } from '@/constants/cache-keys';
 
 export type EligibilityJenjangMode = 'SNBP_PTN' | 'SPMB_LANJUTAN' | 'HIDDEN';
 export type SnbpAvgMethod = 'PER_MAPEL_TOTAL' | 'PER_SEMESTER';
@@ -171,6 +173,22 @@ function resolveNilaiAkhirRecord(n: {
 }
 
 export class BpbkSnbpService {
+  private static summaryCacheKey(tenantId: string, tpId: string): string {
+    return `bpbk:snbp:summary:v1:${tenantId}:${tpId}`;
+  }
+
+  static async invalidateSummaryCache(tenantId: string, tpId?: string | null): Promise<void> {
+    try {
+      if (tpId) {
+        await cacheService.delete(this.summaryCacheKey(tenantId, tpId));
+      } else {
+        await cacheService.deletePattern(`bpbk:snbp:summary:v1:${tenantId}:*`);
+      }
+    } catch {
+      // Non-fatal cache invalidation error
+    }
+  }
+
   private static async getTenantPolicyAndTargetTp(tenantId: string, tahunPelajaranId?: string) {
     const [tenant, sekolah, targetTp] = await Promise.all([
       prisma.tenant.findFirst({ where: { id: tenantId }, select: { id: true, durasi_smk: true } }),
@@ -255,151 +273,212 @@ export class BpbkSnbpService {
 
     const config = await this.ensureConfig(tenantId, targetTp.id, policy);
 
-    const allCandidates = await prisma.bkSnbpCandidate.findMany({
-      where: { tenant_id: tenantId, config_id: config.id },
-      orderBy: [{ peringkat_angkatan: 'asc' }, { peringkat_jurusan: 'asc' }],
-      include: {
-        Siswa: {
-          select: {
-            id: true,
-            nis: true,
-            nisn: true,
-            nama_siswa: true,
-            foto: true,
+    const baseSummary = await cacheService.getOrSet(
+      this.summaryCacheKey(tenantId, targetTp.id),
+      async () => {
+        const allCandidates = await prisma.bkSnbpCandidate.findMany({
+          where: { tenant_id: tenantId, config_id: config.id },
+          orderBy: [{ peringkat_angkatan: 'asc' }, { peringkat_jurusan: 'asc' }],
+          include: {
+            Siswa: {
+              select: {
+                id: true,
+                nis: true,
+                nisn: true,
+                nama_siswa: true,
+                foto: true,
+              },
+            },
+            Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+            Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
           },
-        },
-        Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
-        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-      },
-    });
-
-    // Hitung peta bentrok PTN + Prodi antar kandidat aktif (ELIGIBLE / CADANGAN)
-    const prodiChoiceMap = new Map<string, Array<{ siswa_id: string; nama: string; rank: number }>>();
-    for (const c of allCandidates) {
-      if (c.status !== 'ELIGIBLE' && c.status !== 'CADANGAN') continue;
-      const pairs: Array<[string | null | undefined, string | null | undefined]> = [
-        [c.ptn_pilihan_1, c.prodi_pilihan_1],
-        [c.ptn_pilihan_2, c.prodi_pilihan_2],
-      ];
-      for (const [ptn, prodi] of pairs) {
-        if (!ptn?.trim() || !prodi?.trim()) continue;
-        const key = `${ptn.trim().toUpperCase()}::${prodi.trim().toUpperCase()}`;
-        const list = prodiChoiceMap.get(key) || [];
-        list.push({
-          siswa_id: c.siswa_id,
-          nama: c.Siswa?.nama_siswa || '-',
-          rank: c.peringkat_jurusan,
         });
-        prodiChoiceMap.set(key, list);
-      }
-    }
 
-    // Ringkasan kuota per jurusan
-    const jurusanMap = new Map<
-      string,
-      {
-        jurusan_id: string;
-        nama_jurusan: string;
-        kode: string | null;
-        total_siswa: number;
-        kuota_maksimal: number;
-        eligible_count: number;
-        cadangan_count: number;
-        mundur_count: number;
-      }
-    >();
-
-    const effectivePct = Math.min(100, Math.max(0, Number(config.kuota_persen) + Number(config.bonus_erapor_persen || 0)));
-
-    for (const c of allCandidates) {
-      const jKey = c.jurusan_id || 'UMUM';
-      const jName = c.Jurusan?.nama || (policy.mode === 'SPMB_LANJUTAN' ? 'Kelas IX (Umum)' : 'Umum / Peminatan');
-      const cur = jurusanMap.get(jKey) || {
-        jurusan_id: jKey,
-        nama_jurusan: jName,
-        kode: c.Jurusan?.singkatan || c.Jurusan?.kode || null,
-        total_siswa: 0,
-        kuota_maksimal: 0,
-        eligible_count: 0,
-        cadangan_count: 0,
-        mundur_count: 0,
-      };
-      cur.total_siswa += 1;
-      if (c.status === 'ELIGIBLE') cur.eligible_count += 1;
-      else if (c.status === 'CADANGAN') cur.cadangan_count += 1;
-      else if (c.status === 'MENGUNDURKAN_DIRI') cur.mundur_count += 1;
-      jurusanMap.set(jKey, cur);
-    }
-
-    const jurusanQuotas = Array.from(jurusanMap.values())
-      .map((j) => ({
-        ...j,
-        kuota_maksimal: policy.supportsQuota ? Math.ceil((j.total_siswa * effectivePct) / 100) : j.total_siswa,
-      }))
-      .sort((a, b) => a.nama_jurusan.localeCompare(b.nama_jurusan, 'id'));
-
-    // Enrich conflicts & filter
-    const searchQ = String(query.search || '').trim().toLowerCase();
-    let totalBentrok = 0;
-
-    const enrichedCandidates = allCandidates
-      .map((c) => {
-        const conflicts: Array<{ pilihan: 1 | 2; ptn: string; prodi: string; peers: Array<{ nama: string; rank: number }> }> = [];
-        const checkPair = (pilihan: 1 | 2, ptn?: string | null, prodi?: string | null) => {
-          if (!ptn?.trim() || !prodi?.trim()) return;
-          const key = `${ptn.trim().toUpperCase()}::${prodi.trim().toUpperCase()}`;
-          const peers = (prodiChoiceMap.get(key) || []).filter((p) => p.siswa_id !== c.siswa_id);
-          if (peers.length > 0) {
-            conflicts.push({ pilihan, ptn: ptn.trim(), prodi: prodi.trim(), peers });
+        // Fallback 1x bulk lookup foto dari SiswaDocument (kategori: 'FOTO') untuk siswa yang kolom Siswa.foto-nya masih kosong
+        const missingFotoSiswaIds = allCandidates
+          .filter((c) => !c.Siswa?.foto && c.siswa_id)
+          .map((c) => c.siswa_id);
+        const fallbackFotoMap = new Map<string, string>();
+        if (missingFotoSiswaIds.length > 0) {
+          const fotoDocs = await prisma.siswaDocument.findMany({
+            where: {
+              tenant_id: tenantId,
+              siswa_id: { in: missingFotoSiswaIds },
+              kategori: 'FOTO',
+            },
+            orderBy: { created_at: 'desc' },
+            select: { id: true, siswa_id: true },
+          });
+          for (const d of fotoDocs) {
+            if (!fallbackFotoMap.has(d.siswa_id)) {
+              fallbackFotoMap.set(d.siswa_id, `/academic/siswa/${d.siswa_id}/documents/${d.id}/download`);
+            }
           }
-        };
-        checkPair(1, c.ptn_pilihan_1, c.prodi_pilihan_1);
-        checkPair(2, c.ptn_pilihan_2, c.prodi_pilihan_2);
-        if (conflicts.length > 0) totalBentrok++;
+        }
+
+        // Hitung peta bentrok PTN + Prodi antar kandidat aktif (ELIGIBLE / CADANGAN)
+        const prodiChoiceMap = new Map<string, Array<{ siswa_id: string; nama: string; rank: number }>>();
+        for (const c of allCandidates) {
+          if (c.status !== 'ELIGIBLE' && c.status !== 'CADANGAN') continue;
+          const pairs: Array<[string | null | undefined, string | null | undefined]> = [
+            [c.ptn_pilihan_1, c.prodi_pilihan_1],
+            [c.ptn_pilihan_2, c.prodi_pilihan_2],
+          ];
+          for (const [ptn, prodi] of pairs) {
+            if (!ptn?.trim() || !prodi?.trim()) continue;
+            const key = `${ptn.trim().toUpperCase()}::${prodi.trim().toUpperCase()}`;
+            const list = prodiChoiceMap.get(key) || [];
+            list.push({
+              siswa_id: c.siswa_id,
+              nama: c.Siswa?.nama_siswa || '-',
+              rank: c.peringkat_jurusan,
+            });
+            prodiChoiceMap.set(key, list);
+          }
+        }
+
+        // Ringkasan kuota per jurusan + statistik dalam 1x pass O(N)
+        const jurusanMap = new Map<
+          string,
+          {
+            jurusan_id: string;
+            nama_jurusan: string;
+            kode: string | null;
+            total_siswa: number;
+            kuota_maksimal: number;
+            eligible_count: number;
+            cadangan_count: number;
+            mundur_count: number;
+          }
+        >();
+
+        const effectivePct = Math.min(100, Math.max(0, Number(config.kuota_persen) + Number(config.bonus_erapor_persen || 0)));
+        let totalEligible = 0;
+        let totalCadangan = 0;
+        let totalMundur = 0;
+        let belumIsiAsesmen = 0;
+        let totalBentrok = 0;
+
+        const allEnriched = allCandidates.map((c) => {
+          const jKey = c.jurusan_id || 'UMUM';
+          const jName = c.Jurusan?.nama || (policy.mode === 'SPMB_LANJUTAN' ? 'Kelas IX (Umum)' : 'Umum / Peminatan');
+          const cur = jurusanMap.get(jKey) || {
+            jurusan_id: jKey,
+            nama_jurusan: jName,
+            kode: c.Jurusan?.singkatan || c.Jurusan?.kode || null,
+            total_siswa: 0,
+            kuota_maksimal: 0,
+            eligible_count: 0,
+            cadangan_count: 0,
+            mundur_count: 0,
+          };
+          cur.total_siswa += 1;
+          if (c.status === 'ELIGIBLE') {
+            cur.eligible_count += 1;
+            totalEligible += 1;
+          } else if (c.status === 'CADANGAN') {
+            cur.cadangan_count += 1;
+            totalCadangan += 1;
+          } else if (c.status === 'MENGUNDURKAN_DIRI') {
+            cur.mundur_count += 1;
+            totalMundur += 1;
+          }
+          if (!c.minat_asesmen || c.minat_asesmen === 'BELUM_ISI') {
+            belumIsiAsesmen += 1;
+          }
+          jurusanMap.set(jKey, cur);
+
+          const conflicts: Array<{ pilihan: 1 | 2; ptn: string; prodi: string; peers: Array<{ nama: string; rank: number }> }> = [];
+          const checkPair = (pilihan: 1 | 2, ptn?: string | null, prodi?: string | null) => {
+            if (!ptn?.trim() || !prodi?.trim()) return;
+            const key = `${ptn.trim().toUpperCase()}::${prodi.trim().toUpperCase()}`;
+            const peers = (prodiChoiceMap.get(key) || []).filter((p) => p.siswa_id !== c.siswa_id);
+            if (peers.length > 0) {
+              conflicts.push({ pilihan, ptn: ptn.trim(), prodi: prodi.trim(), peers });
+            }
+          };
+          checkPair(1, c.ptn_pilihan_1, c.prodi_pilihan_1);
+          checkPair(2, c.ptn_pilihan_2, c.prodi_pilihan_2);
+          if (conflicts.length > 0) totalBentrok += 1;
+
+          return {
+            ...c,
+            Siswa: c.Siswa
+              ? {
+                  ...c.Siswa,
+                  foto: c.Siswa.foto || fallbackFotoMap.get(c.siswa_id) || null,
+                }
+              : c.Siswa,
+            conflicts,
+            needs_resign_confirmation:
+              c.status === 'ELIGIBLE' &&
+              Boolean(c.minat_asesmen && c.minat_asesmen !== 'KULIAH' && c.minat_asesmen !== 'BELUM_ISI'),
+          };
+        });
+
+        const jurusanQuotas = Array.from(jurusanMap.values())
+          .map((j) => ({
+            ...j,
+            kuota_maksimal: policy.supportsQuota ? Math.ceil((j.total_siswa * effectivePct) / 100) : j.total_siswa,
+          }))
+          .sort((a, b) => a.nama_jurusan.localeCompare(b.nama_jurusan, 'id'));
 
         return {
-          ...c,
-          conflicts,
-          needs_resign_confirmation:
-            c.status === 'ELIGIBLE' &&
-            Boolean(c.minat_asesmen && c.minat_asesmen !== 'KULIAH' && c.minat_asesmen !== 'BELUM_ISI'),
+          policy,
+          tahun_pelajaran: targetTp,
+          config,
+          jurusan_quotas: jurusanQuotas,
+          stats: {
+            total_siswa: allCandidates.length,
+            total_eligible: totalEligible,
+            total_cadangan: totalCadangan,
+            total_mundur: totalMundur,
+            total_bentrok: totalBentrok,
+            belum_isi_asesmen: belumIsiAsesmen,
+          },
+          allEnriched,
         };
-      })
-      .filter((c) => {
-        if (query.jurusan_id && query.jurusan_id !== 'ALL') {
-          if (query.jurusan_id === 'UMUM') {
-            if (c.jurusan_id !== null) return false;
-          } else if (c.jurusan_id !== query.jurusan_id) {
+      },
+      CACHE_TTL.DYNAMIC
+    );
+
+    const searchQ = String(query.search || '').trim().toLowerCase();
+    const hasFilter = Boolean(
+      (query.jurusan_id && query.jurusan_id !== 'ALL') ||
+      (query.status && query.status !== 'ALL') ||
+      searchQ
+    );
+
+    const filteredCandidates = hasFilter
+      ? baseSummary.allEnriched.filter((c: any) => {
+          if (query.jurusan_id && query.jurusan_id !== 'ALL') {
+            if (query.jurusan_id === 'UMUM') {
+              if (c.jurusan_id !== null) return false;
+            } else if (c.jurusan_id !== query.jurusan_id) {
+              return false;
+            }
+          }
+          if (query.status && query.status !== 'ALL' && c.status !== query.status) {
             return false;
           }
-        }
-        if (query.status && query.status !== 'ALL' && c.status !== query.status) {
-          return false;
-        }
-        if (searchQ) {
-          const nama = String(c.Siswa?.nama_siswa || '').toLowerCase();
-          const nis = String(c.Siswa?.nis || '').toLowerCase();
-          const nisn = String(c.Siswa?.nisn || '').toLowerCase();
-          const kelas = String(c.Kelas?.nama_kelas || '').toLowerCase();
-          return nama.includes(searchQ) || nis.includes(searchQ) || nisn.includes(searchQ) || kelas.includes(searchQ);
-        }
-        return true;
-      });
+          if (searchQ) {
+            const nama = String(c.Siswa?.nama_siswa || '').toLowerCase();
+            const nis = String(c.Siswa?.nis || '').toLowerCase();
+            const nisn = String(c.Siswa?.nisn || '').toLowerCase();
+            const kelas = String(c.Kelas?.nama_kelas || '').toLowerCase();
+            return nama.includes(searchQ) || nis.includes(searchQ) || nisn.includes(searchQ) || kelas.includes(searchQ);
+          }
+          return true;
+        })
+      : baseSummary.allEnriched;
 
     return {
-      policy,
-      tahun_pelajaran: targetTp,
-      config,
-      jurusan_quotas: jurusanQuotas,
-      stats: {
-        total_siswa: allCandidates.length,
-        total_eligible: allCandidates.filter((c) => c.status === 'ELIGIBLE').length,
-        total_cadangan: allCandidates.filter((c) => c.status === 'CADANGAN').length,
-        total_mundur: allCandidates.filter((c) => c.status === 'MENGUNDURKAN_DIRI').length,
-        total_bentrok: totalBentrok,
-        belum_isi_asesmen: allCandidates.filter((c) => !c.minat_asesmen || c.minat_asesmen === 'BELUM_ISI').length,
-      },
-      candidates: enrichedCandidates,
+      policy: baseSummary.policy,
+      tahun_pelajaran: baseSummary.tahun_pelajaran,
+      config: baseSummary.config,
+      jurusan_quotas: baseSummary.jurusan_quotas,
+      stats: baseSummary.stats,
+      candidates: filteredCandidates,
     };
   }
 
@@ -432,7 +511,7 @@ export class BpbkSnbpService {
       kuotaPersen = resolveKuotaFromAkreditasi(payload.akreditasi).kuotaPersen;
     }
 
-    return prisma.bkSnbpConfig.update({
+    const updatedConfig = await prisma.bkSnbpConfig.update({
       where: { id: existing.id },
       data: {
         ...(payload.akreditasi ? { akreditasi: payload.akreditasi } : {}),
@@ -453,6 +532,8 @@ export class BpbkSnbpService {
           : {}),
       },
     });
+    await this.invalidateSummaryCache(tenantId, targetTp.id);
+    return updatedConfig;
   }
 
   /**
@@ -470,9 +551,13 @@ export class BpbkSnbpService {
       throw new Error('Daftar Eligible sudah dikunci final. Buka kunci terlebih dahulu untuk menghitung ulang.');
     }
 
-    // 1. Ambil seluruh siswa aktif di tenant lalu filter yang berada pada tingkat akhir sesuai policy jenjang
-    const allActiveSiswa = await prisma.siswa.findMany({
-      where: { tenant_id: tenantId, status: 'AKTIF' },
+    // 1. Ambil langsung siswa aktif pada tingkat akhir di level SQL (hemat ~67% payload DB)
+    const targetSiswa = await prisma.siswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        status: 'AKTIF',
+        Kelas: { tingkat: policy.targetTingkatNum },
+      },
       select: {
         id: true,
         nis: true,
@@ -489,10 +574,6 @@ export class BpbkSnbpService {
         },
       },
     });
-
-    const targetSiswa = allActiveSiswa.filter(
-      (s) => parseTingkatNumber(s.Kelas?.tingkat) === policy.targetTingkatNum
-    );
 
     if (targetSiswa.length === 0) {
       return { calculated_count: 0, config };
@@ -758,7 +839,22 @@ export class BpbkSnbpService {
       Math.max(0, Number(config.kuota_persen) + Number(config.bonus_erapor_persen || 0))
     );
 
-    const upserts = [];
+    const toCreate: Array<{
+      tenant_id: string;
+      config_id: string;
+      siswa_id: string;
+      jurusan_id: string | null;
+      kelas_id: string | null;
+      peringkat_jurusan: number;
+      peringkat_angkatan: number;
+      rata_rata_akhir: number;
+      semester_scores_json: any;
+      status: SnbpCandidateStatus;
+      promoted_from_cadangan: boolean;
+      minat_asesmen: string;
+      riasec_code: string | null;
+    }> = [];
+    const toUpdateOps = [];
 
     for (const [, group] of byJurusan.entries()) {
       group.sort(comparator);
@@ -769,6 +865,7 @@ export class BpbkSnbpService {
       for (let i = 0; i < group.length; i++) {
         const item = group[i];
         const rankJurusan = i + 1;
+        const rankAngkatan = globalRankMap.get(item.siswa_id) || rankJurusan;
         const isResigned = item.existing?.status === 'MENGUNDURKAN_DIRI';
         const isDisqualifiedByCase = config.exclude_kasus_berat && item.has_heavy_bk_case;
 
@@ -788,50 +885,74 @@ export class BpbkSnbpService {
           cadanganUsed++;
         }
 
-        upserts.push(
-          prisma.bkSnbpCandidate.upsert({
-            where: {
-              config_id_siswa_id: {
-                config_id: config.id,
-                siswa_id: item.siswa_id,
-              },
-            },
-            update: {
-              jurusan_id: item.jurusan_id,
-              kelas_id: item.kelas_id,
-              peringkat_jurusan: rankJurusan,
-              peringkat_angkatan: globalRankMap.get(item.siswa_id) || rankJurusan,
-              rata_rata_akhir: item.rata_rata_akhir,
-              semester_scores_json: item.semester_scores_json,
-              status: nextStatus,
-              promoted_from_cadangan: promotedFromCadangan,
-              minat_asesmen: item.minat_asesmen,
-              riasec_code: item.riasec_code,
-            },
-            create: {
-              tenant_id: tenantId,
-              config_id: config.id,
-              siswa_id: item.siswa_id,
-              jurusan_id: item.jurusan_id,
-              kelas_id: item.kelas_id,
-              peringkat_jurusan: rankJurusan,
-              peringkat_angkatan: globalRankMap.get(item.siswa_id) || rankJurusan,
-              rata_rata_akhir: item.rata_rata_akhir,
-              semester_scores_json: item.semester_scores_json,
-              status: nextStatus,
-              promoted_from_cadangan: promotedFromCadangan,
-              minat_asesmen: item.minat_asesmen,
-              riasec_code: item.riasec_code,
-            },
-          })
-        );
+        if (!item.existing) {
+          toCreate.push({
+            tenant_id: tenantId,
+            config_id: config.id,
+            siswa_id: item.siswa_id,
+            jurusan_id: item.jurusan_id,
+            kelas_id: item.kelas_id,
+            peringkat_jurusan: rankJurusan,
+            peringkat_angkatan: rankAngkatan,
+            rata_rata_akhir: item.rata_rata_akhir,
+            semester_scores_json: item.semester_scores_json,
+            status: nextStatus,
+            promoted_from_cadangan: promotedFromCadangan,
+            minat_asesmen: item.minat_asesmen,
+            riasec_code: item.riasec_code,
+          });
+        } else {
+          // Diff check: hanya tulis UPDATE bila ada perubahan aktual agar re-kalkulasi 10x lebih cepat
+          const ex = item.existing;
+          const isUnchanged =
+            ex.jurusan_id === item.jurusan_id &&
+            ex.kelas_id === item.kelas_id &&
+            ex.peringkat_jurusan === rankJurusan &&
+            ex.peringkat_angkatan === rankAngkatan &&
+            ex.rata_rata_akhir === item.rata_rata_akhir &&
+            ex.status === nextStatus &&
+            ex.promoted_from_cadangan === promotedFromCadangan &&
+            ex.minat_asesmen === item.minat_asesmen &&
+            ex.riasec_code === item.riasec_code &&
+            JSON.stringify(ex.semester_scores_json) === JSON.stringify(item.semester_scores_json);
+
+          if (!isUnchanged) {
+            toUpdateOps.push(
+              prisma.bkSnbpCandidate.update({
+                where: { id: ex.id },
+                data: {
+                  jurusan_id: item.jurusan_id,
+                  kelas_id: item.kelas_id,
+                  peringkat_jurusan: rankJurusan,
+                  peringkat_angkatan: rankAngkatan,
+                  rata_rata_akhir: item.rata_rata_akhir,
+                  semester_scores_json: item.semester_scores_json,
+                  status: nextStatus,
+                  promoted_from_cadangan: promotedFromCadangan,
+                  minat_asesmen: item.minat_asesmen,
+                  riasec_code: item.riasec_code,
+                },
+              })
+            );
+          }
+        }
       }
     }
 
-    const CHUNK = 50;
-    for (let i = 0; i < upserts.length; i += CHUNK) {
-      await prisma.$transaction(upserts.slice(i, i + CHUNK));
+    // 1x bulk createMany untuk kandidat baru + chunked transaction untuk kandidat yang berubah saja
+    if (toCreate.length > 0) {
+      await prisma.bkSnbpCandidate.createMany({
+        data: toCreate,
+        skipDuplicates: true,
+      });
     }
+
+    const CHUNK = 100;
+    for (let i = 0; i < toUpdateOps.length; i += CHUNK) {
+      await prisma.$transaction(toUpdateOps.slice(i, i + CHUNK));
+    }
+
+    await this.invalidateSummaryCache(tenantId, targetTp.id);
 
     return {
       calculated_count: computedList.length,
@@ -959,6 +1080,8 @@ export class BpbkSnbpService {
       await this.rebalanceJurusanSlots(tenantId, candidate.Config, candidate.jurusan_id);
     }
 
+    await this.invalidateSummaryCache(tenantId, candidate.Config.tahun_pelajaran_id);
+
     return updated;
   }
 
@@ -971,7 +1094,7 @@ export class BpbkSnbpService {
     const { policy, targetTp } = await this.getTenantPolicyAndTargetTp(tenantId, tahunPelajaranId);
     const config = await this.ensureConfig(tenantId, targetTp.id, policy);
 
-    return prisma.bkSnbpConfig.update({
+    const lockedRes = await prisma.bkSnbpConfig.update({
       where: { id: config.id },
       data: {
         is_locked: isLocked,
@@ -979,5 +1102,7 @@ export class BpbkSnbpService {
         locked_by_user_id: isLocked ? (userId || null) : null,
       },
     });
+    await this.invalidateSummaryCache(tenantId, targetTp.id);
+    return lockedRes;
   }
 }

@@ -25,6 +25,10 @@ interface BkSessionFormModalProps {
   classes: KelasOption[];
   editingSesi?: BkAsesmenSesi | null;
   defaultInstrumenId?: string | null;
+  defaultJudul?: string | null;
+  defaultTargetType?: 'ALL' | 'KELAS' | 'SISWA';
+  defaultSelectedStudents?: Array<{ id: string; nama: string; kelas?: string }>;
+  defaultTargetLabel?: string | null;
 }
 
 function toDatetimeLocalValue(iso?: string | null): string {
@@ -52,6 +56,10 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
   classes,
   editingSesi = null,
   defaultInstrumenId = null,
+  defaultJudul = null,
+  defaultTargetType = 'ALL',
+  defaultSelectedStudents = [],
+  defaultTargetLabel = null,
 }) => {
   const [instrumenId, setInstrumenId] = useState('');
   const [judul, setJudul] = useState('');
@@ -98,11 +106,11 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
       const pickedId = defaultInstrumenId || instruments[0]?.id || '';
       const pickedInst = instruments.find((i) => i.id === pickedId);
       setInstrumenId(pickedId);
-      setJudul(pickedInst ? `${pickedInst.nama} - Gelombang 1` : '');
+      setJudul(defaultJudul || (pickedInst ? `${pickedInst.nama} - Gelombang 1` : ''));
       setInstruksi('Jawablah setiap pernyataan dengan jujur sesuai kondisi diri Anda. Tidak ada jawaban benar atau salah.');
-      setTargetType('ALL');
+      setTargetType(defaultTargetType || 'ALL');
       setTargetKelasIds([]);
-      setSelectedStudents([]);
+      setSelectedStudents(defaultSelectedStudents || []);
       setStatus('ACTIVE');
       setWaktuMulai('');
       setWaktuSelesai('');
@@ -114,7 +122,7 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
       setShowResultToStudent(true);
       setVisibilityHasil('LIMITED');
     }
-  }, [isOpen, editingSesi, defaultInstrumenId, instruments]);
+  }, [isOpen, editingSesi, defaultInstrumenId, defaultJudul, defaultTargetType, defaultSelectedStudents, instruments]);
 
   const handleInstrumenChange = (newId: string) => {
     setInstrumenId(newId);
@@ -189,6 +197,7 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      closeOnOutsideClick={false}
       size="3xl"
       title={editingSesi ? 'Edit Sesi Asesmen Digital BK' : 'Jadwalkan Sesi Asesmen Digital (CBT BK)'}
     >
@@ -312,19 +321,39 @@ export const BkSessionFormModal: React.FC<BkSessionFormModalProps> = ({
                 />
               </Suspense>
               {selectedStudents.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {selectedStudents.map((st) => (
-                    <Badge key={st.id} variant="outline" className="text-xs flex items-center gap-1 pr-1">
-                      <span>{st.nama}{st.kelas ? ` (${st.kelas})` : ''}</span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedStudents((prev) => prev.filter((p) => p.id !== st.id))}
-                        className="p-0.5 hover:text-rose-600 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </Badge>
-                  ))}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70">
+                    <div className="text-[11px] font-bold text-indigo-800 dark:text-indigo-200">
+                      {selectedStudents.length} siswa sasaran terpilih
+                      {defaultTargetLabel ? ` • ${defaultTargetLabel}` : ''}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStudents([])}
+                      className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Kosongkan
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedStudents.slice(0, 15)?.map((st) => (
+                      <Badge key={st.id} variant="outline" className="text-xs flex items-center gap-1 pr-1">
+                        <span>{st.nama}{st.kelas ? ` (${st.kelas})` : ''}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStudents((prev) => prev.filter((p) => p.id !== st.id))}
+                          className="p-0.5 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </Badge>
+                    ))}
+                    {selectedStudents.length > 15 && (
+                      <Badge variant="outline" className="text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        +{selectedStudents.length - 15} siswa lainnya
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

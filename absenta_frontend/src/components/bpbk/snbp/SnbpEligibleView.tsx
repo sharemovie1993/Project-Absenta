@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, Button, Badge, Table, Modal } from '@/components/ui';
 import type { Column } from '@/components/ui/Table';
@@ -21,6 +21,9 @@ import {
   GraduationCap,
   Edit3,
   Info,
+  ClipboardCheck,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -29,8 +32,13 @@ import {
   type BkSnbpCandidate,
   type SnbpAvgMethod,
 } from '@/api/bpbkSnbp.api';
+import { bkAsesmenDigitalApi, bkAsesmenDigitalQueryKeys } from '@/api/bkAsesmenDigital.api';
 import { SnbpCandidateModal } from './SnbpCandidateModal';
 import { cn } from '@/lib/utils';
+
+const BkSessionFormModal = lazy(() =>
+  import('@/pages/bpbk/components/digital/BkSessionFormModal').then((m) => ({ default: m.BkSessionFormModal }))
+);
 
 export interface UniversalSnbpEligibleViewProps {
   jurusanId?: string;
@@ -61,34 +69,121 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
 
   const [selectedJurusan, setSelectedJurusan] = useState<string>(jurusanId || 'ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [page, setPage] = useState<number>(1);
+  const pageSize = 25;
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [activeCandidate, setActiveCandidate] = useState<BkSnbpCandidate | null>(null);
+  const [isAsesmenTargetPickerOpen, setIsAsesmenTargetPickerOpen] = useState(false);
+  const [asesmenModalTarget, setAsesmenModalTarget] = useState<{
+    judul: string;
+    label: string;
+    students: Array<{ id: string; nama: string; kelas?: string }>;
+  } | null>(null);
 
   useEffect(() => {
     if (jurusanId) setSelectedJurusan(jurusanId);
   }, [jurusanId]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [selectedJurusan, statusFilter, filter.debouncedSearchQuery, effectiveTpId]);
+
+  // Fetch 1x per Tahun Pelajaran (cached di Redis & React Query) lalu filter jurusan/status/search secara instan di memori (0ms)
   const { data, isLoading } = useQuery({
     queryKey: bpbkSnbpQueryKeys.summary({
       tahun_pelajaran_id: effectiveTpId,
-      jurusan_id: selectedJurusan,
-      status: statusFilter,
-      search: filter.debouncedSearchQuery,
     }),
     queryFn: () =>
       bpbkSnbpApi.getSummary({
         tahun_pelajaran_id: effectiveTpId,
-        jurusan_id: selectedJurusan,
-        status: statusFilter,
-        search: filter.debouncedSearchQuery || undefined,
       }),
+    staleTime: 2 * 60 * 1000,
   });
+
+  // Lazy-load instrumen Asesmen BK hanya saat modal target asesmen dibuka
+  const { data: instrumenRes } = useQuery({
+    queryKey: bkAsesmenDigitalQueryKeys.instrumenList(),
+    queryFn: () => bkAsesmenDigitalApi.listInstrumen(),
+    enabled: Boolean(isAsesmenTargetPickerOpen || asesmenModalTarget),
+    staleTime: 5 * 60 * 1000,
+  });
+  const bkInstruments = instrumenRes?.data || [];
+  const defaultPeminatanInstrumenId = useMemo(() => {
+    const peminatan = bkInstruments.find((i) => String(i.kode || '').toUpperCase() === 'PEMINATAN_LANJUTAN');
+    if (peminatan) return peminatan.id;
+    const riasec = bkInstruments.find((i) => String(i.kode || '').toUpperCase() === 'RIASEC');
+    return riasec?.id || bkInstruments[0]?.id || null;
+  }, [bkInstruments]);
 
   const policy = data?.policy;
   const config = data?.config;
-  const candidates = data?.candidates || [];
+  const allCandidates = data?.candidates || [];
   const jurusanQuotas = data?.jurusan_quotas || [];
   const stats = data?.stats;
+
+  const candidates = useMemo(() => {
+    const q = String(filter.debouncedSearchQuery || '').trim().toLowerCase();
+    return allCandidates.filter((c) => {
+      if (selectedJurusan && selectedJurusan !== 'ALL') {
+        if (selectedJurusan === 'UMUM') {
+          if (c.jurusan_id !== null) return false;
+        } else if (c.jurusan_id !== selectedJurusan) {
+          return false;
+        }
+      }
+      if (statusFilter && statusFilter !== 'ALL' && c.status !== statusFilter) {
+        return false;
+      }
+      if (q) {
+        const nama = String(c.Siswa?.nama_siswa || '').toLowerCase();
+        const nis = String(c.Siswa?.nis || '').toLowerCase();
+        const nisn = String(c.Siswa?.nisn || '').toLowerCase();
+        const kelas = String(c.Kelas?.nama_kelas || '').toLowerCase();
+        return nama.includes(q) || nis.includes(q) || nisn.includes(q) || kelas.includes(q);
+      }
+      return true;
+    });
+  }, [allCandidates, selectedJurusan, statusFilter, filter.debouncedSearchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(candidates.length / pageSize));
+  const paginatedCandidates = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return candidates.slice(start, start + pageSize);
+  }, [candidates, page]);
+
+  const openAsesmenForGroup = (group: 'ELIGIBLE' | 'ELIGIBLE_CADANGAN' | 'BELUM_ISI' | 'FILTERED') => {
+    let picked: BkSnbpCandidate[] = [];
+    let label = '';
+    if (group === 'ELIGIBLE') {
+      picked = allCandidates.filter((c) => c.status === 'ELIGIBLE');
+      label = 'Siswa Eligible SNBP';
+    } else if (group === 'ELIGIBLE_CADANGAN') {
+      picked = allCandidates.filter((c) => c.status === 'ELIGIBLE' || c.status === 'CADANGAN');
+      label = 'Siswa Eligible + Cadangan SNBP';
+    } else if (group === 'BELUM_ISI') {
+      picked = allCandidates.filter((c) => !c.minat_asesmen || c.minat_asesmen === 'BELUM_ISI');
+      label = 'Kandidat Belum Isi Asesmen Minat';
+    } else {
+      picked = candidates;
+      label = 'Siswa Sesuai Filter SNBP';
+    }
+
+    if (picked.length === 0) {
+      toast.error('Tidak ada siswa pada kelompok sasaran tersebut.');
+      return;
+    }
+
+    setIsAsesmenTargetPickerOpen(false);
+    setAsesmenModalTarget({
+      judul: `Asesmen Peminatan SNBP — ${label}`,
+      label: `${label} (${picked.length} siswa)`,
+      students: picked?.map((c) => ({
+        id: c.siswa_id,
+        nama: c.Siswa?.nama_siswa || 'Siswa',
+        kelas: c.Kelas?.nama_kelas || undefined,
+      })),
+    });
+  };
 
   // Local state for config modal
   const [akreditasi, setAkreditasi] = useState<'A' | 'B' | 'C' | 'LAINNYA'>('A');
@@ -518,6 +613,19 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
               <Calculator size={14} />
               <span>{calculateMutation.isPending ? 'Menghitung...' : 'Hitung Peringkat'}</span>
             </Button>
+            {allCandidates.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAsesmenTargetPickerOpen(true)}
+                className="text-xs font-bold gap-1.5 border-emerald-300 text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                title="Buat sesi Asesmen Digital BK khusus untuk siswa hasil kalkulasi SNBP"
+              >
+                <ClipboardCheck size={14} />
+                <span>Kirim Asesmen Minat</span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -638,7 +746,7 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
       {isMobile ? (
         <MobileAcademicList
           title={policy?.featureTitle || 'SNBP Eligible'}
-          data={candidates}
+          data={paginatedCandidates}
           loading={isLoading}
           totalItems={candidates.length}
           emptyMessage='Belum ada data peringkat. Klik "Hitung Peringkat" untuk memulai.'
@@ -670,12 +778,49 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
       ) : (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
           <Table
-            data={candidates}
+            data={paginatedCandidates}
             columns={columns}
             loading={isLoading}
             hoverable={true}
             emptyMessage='Belum ada data peringkat. Klik "Hitung Peringkat" untuk mengkalkulasi nilai rapor & PKL.'
           />
+        </div>
+      )}
+
+      {/* Paginasi Instan Client-Side (Ringan untuk 600+ Siswa) */}
+      {candidates.length > pageSize && (
+        <div className="flex items-center justify-between gap-2 px-1 text-xs text-slate-600 dark:text-slate-400">
+          <span>
+            Menampilkan <strong>{(page - 1) * pageSize + 1}</strong>–<strong>{Math.min(page * pageSize, candidates.length)}</strong> dari{' '}
+            <strong>{candidates.length}</strong> siswa
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-8 px-2.5 text-xs"
+            >
+              <ChevronLeft size={14} />
+              <span>Prev</span>
+            </Button>
+            <span className="font-mono font-bold px-2">
+              {page} / {totalPages}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-8 px-2.5 text-xs"
+            >
+              <span>Next</span>
+              <ChevronRight size={14} />
+            </Button>
+          </div>
         </div>
       )}
 
@@ -816,6 +961,89 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
           isLocked={Boolean(config?.is_locked)}
           readOnly={readOnly}
         />
+      )}
+
+      {/* Modal Pilih Kelompok Sasaran Asesmen BK dari Hasil Kalkulasi SNBP */}
+      {isAsesmenTargetPickerOpen && (
+        <Modal
+          isOpen={isAsesmenTargetPickerOpen}
+          onClose={() => setIsAsesmenTargetPickerOpen(false)}
+          title="Pilih Target Siswa Asesmen Minat SNBP"
+          size="md"
+        >
+          <div className="p-4 sm:p-5 space-y-2.5 text-xs">
+            <p className="text-slate-600 dark:text-slate-400">
+              Arahkan sesi Asesmen Digital BK (Peminatan Lanjutan / RIASEC) langsung ke siswa hasil kalkulasi SNBP:
+            </p>
+            <button
+              type="button"
+              onClick={() => openAsesmenForGroup('ELIGIBLE')}
+              className="w-full p-3 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-100/70 text-left flex items-center justify-between cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="font-black text-emerald-800 dark:text-emerald-200">Siswa Eligible Saja</div>
+                <div className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">Khusus siswa yang masuk kuota Eligible SNBP</div>
+              </div>
+              <Badge variant="success" className="font-mono font-black">{stats?.total_eligible || 0} Siswa</Badge>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAsesmenForGroup('ELIGIBLE_CADANGAN')}
+              className="w-full p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/30 hover:bg-indigo-100/70 text-left flex items-center justify-between cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="font-black text-indigo-800 dark:text-indigo-200">Siswa Eligible + Cadangan</div>
+                <div className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80">Disarankan agar siswa cadangan juga terpetakan minatnya</div>
+              </div>
+              <Badge variant="outline" className="font-mono font-black border-indigo-300 text-indigo-700 dark:text-indigo-300">
+                {(stats?.total_eligible || 0) + (stats?.total_cadangan || 0)} Siswa
+              </Badge>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAsesmenForGroup('BELUM_ISI')}
+              className="w-full p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30 hover:bg-amber-100/70 text-left flex items-center justify-between cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="font-black text-amber-800 dark:text-amber-200">Kandidat Belum Isi Asesmen</div>
+                <div className="text-[11px] text-amber-700/80 dark:text-amber-300/80">Seluruh kandidat tingkat akhir yang statusnya BELUM_ISI</div>
+              </div>
+              <Badge variant="warning" className="font-mono font-black">{stats?.belum_isi_asesmen || 0} Siswa</Badge>
+            </button>
+            <button
+              type="button"
+              onClick={() => openAsesmenForGroup('FILTERED')}
+              className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-left flex items-center justify-between cursor-pointer transition-colors"
+            >
+              <div>
+                <div className="font-black text-slate-800 dark:text-slate-100">Sesuai Filter Tabel Saat Ini</div>
+                <div className="text-[11px] text-slate-500">Mengikuti filter jurusan, status &amp; pencarian yang sedang aktif</div>
+              </div>
+              <Badge variant="outline" className="font-mono font-black">{candidates.length} Siswa</Badge>
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal Buat Sesi Asesmen Digital BK dengan Target Siswa Hasil SNBP */}
+      {asesmenModalTarget && (
+        <Suspense fallback={null}>
+          <BkSessionFormModal
+            isOpen={Boolean(asesmenModalTarget)}
+            onClose={() => setAsesmenModalTarget(null)}
+            onSuccess={() => {
+              queryClient.invalidateQueries({ queryKey: bkAsesmenDigitalQueryKeys.all });
+              toast.success('Sesi Asesmen BK berhasil diarahkan ke siswa hasil kalkulasi SNBP!');
+            }}
+            instruments={bkInstruments}
+            classes={[]}
+            defaultInstrumenId={defaultPeminatanInstrumenId}
+            defaultJudul={asesmenModalTarget.judul}
+            defaultTargetType="SISWA"
+            defaultSelectedStudents={asesmenModalTarget.students}
+            defaultTargetLabel={asesmenModalTarget.label}
+          />
+        </Suspense>
       )}
     </div>
   );

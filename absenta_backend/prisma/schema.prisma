@@ -5022,6 +5022,7 @@ model BkAsesmenAttempt {
   @@unique([sesi_id, siswa_id])
   @@index([tenant_id, sesi_id, status])
   @@index([tenant_id, siswa_id])
+  @@index([tenant_id, status, siswa_id, submitted_at], map: "idx_bk_attempt_tenant_status_siswa_sub")
 }
 
 // Konfigurasi Seleksi Kelayakan SNBP & Peminatan Lanjutan (Multi-Jenjang)
@@ -5088,6 +5089,7 @@ model BkSnbpCandidate {
   @@unique([config_id, siswa_id])
   @@index([tenant_id, config_id, jurusan_id, peringkat_jurusan])
   @@index([tenant_id, config_id, status])
+  @@index([tenant_id, config_id, peringkat_angkatan, peringkat_jurusan], map: "idx_snbp_cand_tenant_cfg_rank")
 }
 
 // Rujukan Kasus ke Pihak Eksternal
