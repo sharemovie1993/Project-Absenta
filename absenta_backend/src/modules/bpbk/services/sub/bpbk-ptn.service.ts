@@ -1,4 +1,5 @@
 import { prisma } from '../../../../utils/prisma';
+import { fetchCloudPtnKatalog } from '../../../../services/licenseClient';
 
 export type PtnJenis = 'PTN' | 'POLITEKNIK' | 'PTKIN' | 'KEDINASAN' | 'PTS' | 'SEKOLAH_LANJUTAN';
 
@@ -311,15 +312,32 @@ export const NATIONAL_PTN_CATALOG: PresetPtn[] = [
 
 export class BpbkPtnService {
   /**
-   * Seed katalog nasional secara idempoten untuk tenant (aman dijalankan berkali-kali).
+   * Sinkronisasi katalog nasional secara idempoten untuk tenant:
+   * 1. Menarik master terbaru dari Server Lisensi (LICENSE_SERVER_URL/api/catalog/ptn).
+   * 2. Jika Server Lisensi belum terjangkau / kosong, otomatis fallback ke NATIONAL_PTN_CATALOG lokal.
    */
   static async seedNationalCatalog(tenantId: string) {
+    const cloudItems = await fetchCloudPtnKatalog();
+    const useCloud = cloudItems.length > 0;
+    const sourceList: Array<{
+      nama: string;
+      singkatan?: string | null;
+      jenis?: string;
+      kota?: string | null;
+      akreditasi?: string | null;
+      catatan?: string | null;
+      prodi?: Array<{ nama: string; jenjang?: string; akreditasi?: string | null; dayaTampung?: number | null }>;
+    }> = useCloud ? cloudItems : NATIONAL_PTN_CATALOG;
+
     let createdPtn = 0;
     let createdProdi = 0;
 
-    for (const preset of NATIONAL_PTN_CATALOG) {
+    for (const preset of sourceList) {
+      const nama = String(preset.nama || '').trim();
+      if (!nama) continue;
+
       let ptn = await prisma.bkPerguruanTinggi.findFirst({
-        where: { tenant_id: tenantId, nama: preset.nama },
+        where: { tenant_id: tenantId, nama },
         select: { id: true },
       });
 
@@ -327,32 +345,41 @@ export class BpbkPtnService {
         ptn = await prisma.bkPerguruanTinggi.create({
           data: {
             tenant_id: tenantId,
-            nama: preset.nama,
-            singkatan: preset.singkatan,
-            jenis: preset.jenis,
-            kota: preset.kota,
-            akreditasi: preset.akreditasi,
+            nama,
+            singkatan: preset.singkatan || null,
+            jenis: preset.jenis || 'PTN',
+            kota: preset.kota || null,
+            akreditasi: preset.akreditasi || null,
+            catatan: preset.catatan || null,
           },
           select: { id: true },
         });
         createdPtn += 1;
       }
 
-      if (preset.prodi.length > 0) {
+      if (Array.isArray(preset.prodi) && preset.prodi.length > 0) {
         const res = await prisma.bkProdi.createMany({
-          data: preset.prodi.map((pr) => ({
-            tenant_id: tenantId,
-            ptn_id: ptn!.id,
-            nama: pr.nama,
-            jenjang: pr.jenjang,
-          })),
+          data: preset.prodi
+            .filter((pr) => pr?.nama && String(pr.nama).trim().length > 0)
+            .map((pr) => ({
+              tenant_id: tenantId,
+              ptn_id: ptn!.id,
+              nama: String(pr.nama).trim(),
+              jenjang: pr.jenjang || 'S1',
+              akreditasi: pr.akreditasi || null,
+              daya_tampung: typeof pr.dayaTampung === 'number' ? pr.dayaTampung : null,
+            })),
           skipDuplicates: true,
         });
         createdProdi += res.count;
       }
     }
 
-    return { created_ptn: createdPtn, created_prodi: createdProdi };
+    return {
+      source: useCloud ? 'LICENSE_SERVER' : 'LOCAL_PRESET',
+      created_ptn: createdPtn,
+      created_prodi: createdProdi,
+    };
   }
 
   /**

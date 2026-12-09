@@ -620,3 +620,52 @@ export async function fetchCloudSkkniRumpun(): Promise<string[]> {
   }
 }
 
+export interface CloudPtnProdiItem {
+  id?: string;
+  nama: string;
+  jenjang?: string;
+  akreditasi?: string | null;
+  dayaTampung?: number | null;
+}
+
+export interface CloudPtnKatalogItem {
+  id?: string;
+  nama: string;
+  singkatan?: string | null;
+  jenis?: string;
+  kota?: string | null;
+  provinsi?: string | null;
+  akreditasi?: string | null;
+  catatan?: string | null;
+  prodi?: CloudPtnProdiItem[];
+}
+
+/** Mengambil master katalog Perguruan Tinggi (PTN/Politeknik/PTKIN/Kedinasan/PTS) & Prodi dari Server Lisensi */
+export async function fetchCloudPtnKatalog(params?: {
+  search?: string;
+  jenis?: string;
+}): Promise<CloudPtnKatalogItem[]> {
+  try {
+    const query = new URLSearchParams({ include_prodi: 'true' });
+    if (params?.search) query.append('search', params.search);
+    if (params?.jenis && params.jenis !== 'ALL') query.append('jenis', params.jenis);
+
+    const res = await fetch(`${LICENSE_SERVER_URL}/api/catalog/ptn?${query.toString()}`, {
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!res.ok) {
+      console.warn(`[licenseClient] fetchCloudPtnKatalog HTTP ${res.status}`);
+      return [];
+    }
+
+    const data = (await res.json()) as any;
+    if (!data?.success) return [];
+    return Array.isArray(data.data) ? data.data : [];
+  } catch (err: any) {
+    console.warn('[licenseClient] fetchCloudPtnKatalog offline/error:', err?.message);
+    return [];
+  }
+}
+
+
