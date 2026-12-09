@@ -3,6 +3,18 @@ import { createMapelSchema, updateMapelSchema } from '../services/mapel.schema';
 import { smartReadSheet } from '@/utils/excel-import.utils';
 import * as XLSX from 'xlsx-js-style';
 import { prisma } from '../../../../utils/prisma';
+import { z } from 'zod';
+import { MapelPeriodeAliasService } from '../services/mapel-periode-alias.service';
+
+const upsertAliasSchema = z.object({
+  mapel_id: z.string().uuid(),
+  tahun_pelajaran_id: z.string().uuid(),
+  semester_id: z.string().uuid().nullable().optional(),
+  tingkat: z.number().int().min(1).max(13).nullable().optional(),
+  nama_mapel: z.string().trim().min(1, 'Nama mapel tampilan wajib diisi').max(200),
+  kode_mapel: z.string().trim().max(50).nullable().optional(),
+  catatan: z.string().trim().max(500).nullable().optional(),
+});
 
 export const mapelController = {
   async getAllMapel(request: any, reply: any) {
@@ -517,5 +529,78 @@ export const mapelController = {
       console.error('Error deleting global mapel preset:', error);
       return reply.status(500).send({ success: false, message: 'Failed to delete global mapel preset', error: error.message });
     }
-  }
+  },
+
+  // GET /mapel/aliases - Daftar alias nama mapel per periode akademik
+  async listPeriodeAliases(request: any, reply: any) {
+    try {
+      const tenantId = request.tenantId || request.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant ID is required' });
+      }
+      const { mapel_id, tahun_pelajaran_id } = (request.query || {}) as {
+        mapel_id?: string;
+        tahun_pelajaran_id?: string;
+      };
+      const data = await MapelPeriodeAliasService.listAliases(prisma, tenantId, {
+        mapel_id,
+        tahun_pelajaran_id,
+      });
+      return reply.status(200).send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(500).send({
+        success: false,
+        message: error.message || 'Gagal memuat alias mapel periode',
+      });
+    }
+  },
+
+  // PUT /mapel/aliases - Simpan/ubah alias nama mapel per periode
+  async upsertPeriodeAlias(request: any, reply: any) {
+    try {
+      const tenantId = request.tenantId || request.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant ID is required' });
+      }
+      const parsed = upsertAliasSchema.safeParse(request.body || {});
+      if (!parsed.success) {
+        return reply.status(400).send({
+          success: false,
+          message: parsed.error.issues[0]?.message || 'Data alias mapel tidak valid',
+        });
+      }
+      const data = await MapelPeriodeAliasService.upsertAlias(prisma, tenantId, parsed.data);
+      return reply.status(200).send({
+        success: true,
+        message: 'Nama mapel periode berhasil disimpan dan diterapkan di seluruh sistem.',
+        data,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({
+        success: false,
+        message: error.message || 'Gagal menyimpan alias mapel periode',
+      });
+    }
+  },
+
+  // DELETE /mapel/aliases/:id - Hapus alias nama mapel periode
+  async deletePeriodeAlias(request: any, reply: any) {
+    try {
+      const tenantId = request.tenantId || request.user?.tenant_id;
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant ID is required' });
+      }
+      const { id } = request.params || {};
+      await MapelPeriodeAliasService.deleteAlias(prisma, tenantId, id);
+      return reply.status(200).send({
+        success: true,
+        message: 'Alias mapel periode berhasil dihapus.',
+      });
+    } catch (error: any) {
+      return reply.status(400).send({
+        success: false,
+        message: error.message || 'Gagal menghapus alias mapel periode',
+      });
+    }
+  },
 };

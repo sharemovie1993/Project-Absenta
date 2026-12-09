@@ -1,6 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import * as os from 'os';
 import { appLogger } from './app-logger';
+import {
+  applyMapelAliasesToQueryResult,
+  invalidateMapelPeriodeAliasCache,
+} from '@/modules/academic/mapel/services/mapel-periode-alias.service';
 
 declare global {
   var __prisma: PrismaClient | undefined;
@@ -190,6 +194,35 @@ prisma.$use(async (params, next) => {
   }
 
   return next(params);
+});
+
+const MAPEL_ALIAS_READ_ACTIONS = new Set([
+  'findMany',
+  'findFirst',
+  'findUnique',
+  'findFirstOrThrow',
+  'findUniqueOrThrow',
+]);
+const MUTATION_ACTIONS = new Set(['create', 'createMany', 'update', 'updateMany', 'upsert', 'delete', 'deleteMany']);
+
+// Middleware SSOT: Resolusi nama/kode Mapel sesuai periode (Tahun Pelajaran / Semester / Tingkat) di seluruh sistem
+prisma.$use(async (params, next) => {
+  const result = await next(params);
+
+  if ((params.model === 'TahunPelajaran' || params.model === 'MapelPeriodeAlias') && MUTATION_ACTIONS.has(params.action)) {
+    invalidateMapelPeriodeAliasCache();
+    return result;
+  }
+
+  if (result && MAPEL_ALIAS_READ_ACTIONS.has(params.action)) {
+    try {
+      return await applyMapelAliasesToQueryResult(prisma, params.model, params.args, result);
+    } catch {
+      return result;
+    }
+  }
+
+  return result;
 });
 
 if (slowQueryMs) {

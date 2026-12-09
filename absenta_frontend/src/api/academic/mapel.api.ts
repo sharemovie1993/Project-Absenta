@@ -165,3 +165,52 @@ export const updateGlobalPreset = async (
 export const deleteGlobalPreset = async (id: string): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback<{ success: boolean; message: string }>('delete', `/academic/mapel/presets/${id}`);
 };
+
+export interface MapelPeriodeAliasItem {
+  id: string;
+  tenant_id: string;
+  mapel_id: string;
+  tahun_pelajaran_id: string;
+  semester_id: string | null;
+  tingkat: number | null;
+  nama_mapel: string;
+  kode_mapel: string | null;
+  catatan: string | null;
+  Mapel?: { id: string; nama_mapel: string; kode_mapel: string | null; kelompok_mapel?: string | null };
+  TahunPelajaran?: { id: string; tahun: string; is_active: boolean };
+  Semester?: { id: string; nama_semester: string; is_active: boolean } | null;
+}
+
+export const getMapelAliases = async (params?: {
+  mapel_id?: string;
+  tahun_pelajaran_id?: string;
+}): Promise<{ success: boolean; data: MapelPeriodeAliasItem[] }> => {
+  const query = new URLSearchParams();
+  if (params?.mapel_id) query.set('mapel_id', params.mapel_id);
+  if (params?.tahun_pelajaran_id) query.set('tahun_pelajaran_id', params.tahun_pelajaran_id);
+  const qs = query.toString() ? `?${query.toString()}` : '';
+  return requestWithFallback<{ success: boolean; data: MapelPeriodeAliasItem[] }>(
+    'get',
+    `/academic/mapel/aliases${qs}`
+  );
+};
+
+export const upsertMapelAlias = async (payload: {
+  mapel_id: string;
+  tahun_pelajaran_id: string;
+  semester_id?: string | null;
+  tingkat?: number | null;
+  nama_mapel: string;
+  kode_mapel?: string | null;
+  catatan?: string | null;
+}): Promise<{ success: boolean; message: string; data: MapelPeriodeAliasItem }> => {
+  return requestWithFallback<{ success: boolean; message: string; data: MapelPeriodeAliasItem }>(
+    'put',
+    '/academic/mapel/aliases',
+    { data: payload }
+  );
+};
+
+export const deleteMapelAlias = async (id: string): Promise<{ success: boolean; message: string }> => {
+  return requestWithFallback<{ success: boolean; message: string }>('delete', `/academic/mapel/aliases/${id}`);
+};

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from
 import { useQuery } from '@tanstack/react-query';
 import {
   Layers, Target, BarChart3, ChevronRight,
-  BookOpen, Settings, Search, Printer, Loader2, Copy,
+  BookOpen, Settings, Search, Printer, Loader2, Copy, CalendarRange,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -30,6 +30,9 @@ import type { Jurusan } from '@/components/kurikulum/strukturKurikulum.theme';
 
 // Lazy-loaded heavy UI
 const CloneStrukturModal = lazy(() => import('@/components/kurikulum/CloneStrukturModal'));
+const MapelPeriodeAliasModal = lazy(() =>
+  import('@/components/academic/mapel/MapelPeriodeAliasModal').then(m => ({ default: m.MapelPeriodeAliasModal }))
+);
 const SearchableSelect = lazy(() =>
   import('@/components/ui/SearchableSelect').then(m => ({ default: m.SearchableSelect }))
 );
@@ -82,6 +85,7 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
   const [selectedJurusanId, setSelectedJurusanId] = useState<string>(propJurusanId || '');
   const [isPrinting, setIsPrinting] = useState(false);
   const [isCloneModalOpen, setIsCloneModalOpen] = useState(false);
+  const [isAliasModalOpen, setIsAliasModalOpen] = useState(false);
 
   // ── Konteks Akademik SSOT (AcademicFilterToolbar) ──
   const academicFilter = useAcademicFilter({
@@ -257,6 +261,17 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
                     <Button
                       variant="outline"
                       size="sm"
+                      onClick={() => setIsAliasModalOpen(true)}
+                      className="flex items-center gap-1.5 rounded-xl text-xs px-3 h-9"
+                    >
+                      <CalendarRange size={13} />
+                      <span>Nama Mapel Periode</span>
+                    </Button>
+                  )}
+                  {canManage && (
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => setIsCloneModalOpen(true)}
                       className="flex items-center gap-1.5 rounded-xl text-xs px-3 h-9"
                     >
@@ -310,6 +325,17 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
               {isPrinting ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
               <span>Cetak Struktur</span>
             </Button>
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAliasModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl text-xs px-3"
+              >
+                <CalendarRange size={13} />
+                <span>Nama Mapel Periode</span>
+              </Button>
+            )}
             {canManage && (
               <Button
                 variant="outline"
@@ -569,7 +595,7 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
         </div>
       )}
 
-      {/* Modal Clone Struktur */}
+      {/* Modal Clone Struktur & Nama Mapel Periode */}
       <Suspense fallback={null}>
         {isCloneModalOpen && (
           <CloneStrukturModal
@@ -577,6 +603,13 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
             onClose={() => setIsCloneModalOpen(false)}
             years={years?.data || []}
             currentTargetTahunId={activeYear?.id}
+          />
+        )}
+        {isAliasModalOpen && (
+          <MapelPeriodeAliasModal
+            isOpen={isAliasModalOpen}
+            onClose={() => setIsAliasModalOpen(false)}
+            defaultTahunPelajaranId={effectiveTpId || activeYear?.id}
           />
         )}
       </Suspense>
@@ -632,6 +665,15 @@ export const StrukturKurikulumView: React.FC<UniversalStrukturKurikulumViewProps
           </Button>
           {canManage && (
             <>
+              <Button
+                variant="toolbarOutline"
+                size="toolbar"
+                onClick={() => setIsAliasModalOpen(true)}
+                className="flex items-center gap-1.5"
+              >
+                <CalendarRange size={13} />
+                Nama Mapel Periode
+              </Button>
               <Button
                 variant="toolbarOutline"
                 size="toolbar"

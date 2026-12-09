@@ -62,6 +62,45 @@ export default async function mapelRoutes(fastify: any) {
   );
 
   fastify.get(
+    '/aliases',
+    {
+      preHandler: [
+        requireCapability('academic.subjects.view.list', { exemptRoles: [RoleName.SISWA] }),
+        determineDataScope()
+      ]
+    },
+    async (request: any, reply: any) => {
+      return mapelController.listPeriodeAliases(request, reply);
+    }
+  );
+
+  fastify.put(
+    '/aliases',
+    {
+      preHandler: [
+        requireCapability('academic.subjects.update'),
+        determineDataScope()
+      ]
+    },
+    async (request: any, reply: any) => {
+      return mapelController.upsertPeriodeAlias(request, reply);
+    }
+  );
+
+  fastify.delete(
+    '/aliases/:id',
+    {
+      preHandler: [
+        requireCapability('academic.subjects.update'),
+        determineDataScope()
+      ]
+    },
+    async (request: any, reply: any) => {
+      return mapelController.deletePeriodeAlias(request, reply);
+    }
+  );
+
+  fastify.get(
     '/:id',
     {
       preHandler: [

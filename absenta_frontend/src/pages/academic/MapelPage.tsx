@@ -10,7 +10,8 @@ import { useJenjang } from '../../hooks/useJenjang';
 import toast from 'react-hot-toast';
 import type { Mapel } from '../../types/academic';
 import { getAcademicStats, type AcademicStats } from '../../api/academic-stats.api';
-import { BookOpen, Target, FileText, Sparkles, ChevronRight } from 'lucide-react';
+import { BookOpen, Target, FileText, Sparkles, ChevronRight, CalendarRange } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
 import { PresetWizardModal } from '../../components/academic/mapel/PresetWizardModal';
 import { 
   importMapelFromExcel, 
@@ -25,6 +26,9 @@ import { generateAdvancedTemplate } from '../../utils/excel-advanced.utils';
 
 const MapelForm = lazy(() => import('../../components/academic/mapel/MapelForm').then(m => ({ default: m.MapelForm })));
 const ExcelImportModal = lazy(() => import('../../components/academic/shared/ExcelImportModal').then(m => ({ default: m.ExcelImportModal })));
+const MapelPeriodeAliasModal = lazy(() =>
+  import('../../components/academic/mapel/MapelPeriodeAliasModal').then(m => ({ default: m.MapelPeriodeAliasModal }))
+);
 
 type ModalMode = 'create' | 'edit' | 'view' | null;
 
@@ -48,6 +52,7 @@ export const MapelPage: React.FC = () => {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [aliasOpen, setAliasOpen] = useState(false);
 
   // Permissions
   const canCreate = isAdmin || isKurikulum || can('academic.subjects.create');
@@ -185,7 +190,26 @@ export const MapelPage: React.FC = () => {
       permissionMessage="Anda tidak memiliki izin untuk mengakses data mata pelajaran."
       hardeningModuleKey="mapelpage"
     >
-      <div className="space-y-6">
+      <div className="space-y-4">
+        {canEdit && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/70 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 px-4 py-3">
+            <div className="text-xs text-indigo-950 dark:text-indigo-200">
+              <span className="font-bold">Ganti Nama Mapel di Tahun Ajaran Tertentu?</span>{' '}
+              <span className="text-indigo-800/80 dark:text-indigo-300/80">
+                Gunakan penyesuaian nama per periode agar arsip rapor lama tidak ikut berubah dan riwayat nilai tetap tersambung.
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setAliasOpen(true)}
+              className="flex items-center gap-1.5 rounded-xl text-xs bg-white dark:bg-slate-900 shrink-0"
+            >
+              <CalendarRange className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              <span>Atur Nama Mapel per Periode</span>
+            </Button>
+          </div>
+        )}
         <SectionCard
           fullWidth
           noPadding
@@ -212,6 +236,12 @@ export const MapelPage: React.FC = () => {
           onSuccess={() => setRefreshTrigger(prev => prev + 1)}
           sampleDataHint="Pastikan nama mapel dan tingkat kelas sudah sesuai dengan standar kurikulum."
         />
+        {aliasOpen && (
+          <MapelPeriodeAliasModal
+            isOpen={aliasOpen}
+            onClose={() => setAliasOpen(false)}
+          />
+        )}
       </Suspense>
 
       <MethodPickerModal
