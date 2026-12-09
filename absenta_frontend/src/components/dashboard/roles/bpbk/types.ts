@@ -10,6 +10,7 @@ export type BpbkTabId =
   | 'homevisit'
   | 'rujukan'
   | 'asesmen'
+  | 'snbp'
   | 'pelanggaran'
   | 'prestasi'
   | 'rekap'

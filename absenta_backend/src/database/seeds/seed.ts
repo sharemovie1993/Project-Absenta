@@ -358,6 +358,7 @@ async function main() {
         { label: 'Panggilan Ortu', icon: 'Mail', path: '/bpbk/pemanggilan', required_capability: 'bk.summons.view.list, bk.summons.manage' },
         { label: 'Home Visit', icon: 'Home', path: '/bpbk/homevisit', required_capability: 'bk.homevisit.view.list, bk.homevisit.manage' },
         { label: 'Minat & Bakat', icon: 'ClipboardList', path: '/bpbk/asesmen', required_capability: 'bk.assessment.view.list' },
+        { label: 'SNBP & Peminatan', icon: 'GraduationCap', path: '/bpbk/snbp-eligible', required_capability: 'bk.snbp.view' },
         // Divider 2
         { label: 'divider', icon: null, path: null },
         // Klaster 3: Laporan & Dokumentasi

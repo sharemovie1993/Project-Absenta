@@ -237,6 +237,8 @@ Source: seed_policies.ts + capabilities.ts + seed.ts
 - bk.referrals.view.detail
 - bk.referrals.view.list
 - bk.reports.view
+- bk.snbp.manage
+- bk.snbp.view
 - bk.summons.manage
 - bk.summons.view.detail
 - bk.summons.view.list

@@ -137,6 +137,8 @@ model Tenant {
   KasusBK             KasusBK[]
   EwsSnapshot         EwsSnapshot[]
   BullyingReport      BullyingReport[]
+  BkSnbpConfig        BkSnbpConfig[]
+  BkSnbpCandidate     BkSnbpCandidate[]
 
   // Sarpras
   SarprasCategory    SarprasCategory[]
@@ -829,6 +831,7 @@ model Jurusan {
   KetarunaanSkemaConfig KetarunaanSkemaConfig[]
   CbtBankSoal           CbtBankSoal[]
   JenisKegiatanMaster   JenisKegiatanMaster[]
+  BkSnbpCandidate       BkSnbpCandidate[]
 
   @@unique([tenant_id, kode])
   @@index([tenant_id])
@@ -900,6 +903,7 @@ model Kelas {
   EkologiBankSampahLog      EkologiBankSampahLog[]
   EkologiAksiLog            EkologiAksiLog[]
   EkologiRekapSemester      EkologiRekapSemester[]
+  BkSnbpCandidate           BkSnbpCandidate[]
 
   @@index([tenant_id])
 }
@@ -1063,6 +1067,7 @@ model TahunPelajaran {
   HubinSetting           HubinSetting[]
   CbtEvent               CbtEvent[]
   EkologiConfig          EkologiConfig[]
+  BkSnbpConfig           BkSnbpConfig[]
   EkologiKader           EkologiKader[]
   EkologiRekapSemester   EkologiRekapSemester[]
   RapatMaster            RapatMaster[]
@@ -1253,6 +1258,7 @@ model Siswa {
   AcademicPlenoDecision AcademicPlenoDecision[]
   CbtPesertaUjian     CbtPesertaUjian[]
   KetarunaanNilaiSiswa KetarunaanNilaiSiswa[]
+  BkSnbpCandidate     BkSnbpCandidate[]
   KaihJurnalHarian     KaihJurnalHarian[]
   KaihRekapSemester    KaihRekapSemester[]
   EkologiKader         EkologiKader[]
@@ -5016,6 +5022,72 @@ model BkAsesmenAttempt {
   @@unique([sesi_id, siswa_id])
   @@index([tenant_id, sesi_id, status])
   @@index([tenant_id, siswa_id])
+}
+
+// Konfigurasi Seleksi Kelayakan SNBP & Peminatan Lanjutan (Multi-Jenjang)
+model BkSnbpConfig {
+  id                  String    @id @default(uuid())
+  tenant_id           String
+  tahun_pelajaran_id  String
+  jenjang_mode        String    @default("SNBP_PTN") // SNBP_PTN | SPMB_LANJUTAN
+  akreditasi          String    @default("A") // A | B | C | LAINNYA
+  kuota_persen        Float     @default(40)
+  bonus_erapor_persen Float     @default(0)
+  rentang_semester    Int       @default(5) // 4 | 5 | 7
+  include_pkl         Boolean   @default(true)
+  avg_method          String    @default("PER_MAPEL_TOTAL") // PER_MAPEL_TOTAL | PER_SEMESTER
+  cadangan_buffer     Int       @default(10)
+  exclude_kasus_berat Boolean   @default(false)
+  is_locked           Boolean   @default(false)
+  locked_at           DateTime? @db.Timestamptz
+  locked_by_user_id   String?
+  created_at          DateTime  @default(now()) @db.Timestamptz
+  updated_at          DateTime  @updatedAt @db.Timestamptz
+
+  Tenant         Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran    @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  Candidates     BkSnbpCandidate[]
+
+  @@unique([tenant_id, tahun_pelajaran_id])
+  @@index([tenant_id])
+}
+
+// Snapshot Peringkat & Keputusan Konseling SNBP / Peminatan Lanjutan per Siswa
+model BkSnbpCandidate {
+  id                    String   @id @default(uuid())
+  tenant_id             String
+  config_id             String
+  siswa_id              String
+  jurusan_id            String?
+  kelas_id              String?
+  peringkat_jurusan     Int
+  peringkat_angkatan    Int?
+  rata_rata_akhir       Float
+  semester_scores_json  Json     @default("{}")
+  status                String   @default("TIDAK_ELIGIBLE") // ELIGIBLE | CADANGAN | TIDAK_ELIGIBLE | MENGUNDURKAN_DIRI
+  promoted_from_cadangan Boolean @default(false)
+  minat_asesmen         String?  // KULIAH | KEDINASAN | BEKERJA | WIRAUSAHA | BELUM_ISI
+  riasec_code           String?
+  ptn_pilihan_1         String?
+  prodi_pilihan_1       String?
+  ptn_pilihan_2         String?
+  prodi_pilihan_2       String?
+  prestasi_json         Json?
+  alasan_mundur         String?
+  catatan_konseling     String?  @db.Text
+  updated_by_user_id    String?
+  created_at            DateTime @default(now()) @db.Timestamptz
+  updated_at            DateTime @updatedAt @db.Timestamptz
+
+  Tenant  Tenant       @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Config  BkSnbpConfig @relation(fields: [config_id], references: [id], onDelete: Cascade)
+  Siswa   Siswa        @relation(fields: [siswa_id], references: [id], onDelete: Cascade)
+  Jurusan Jurusan?     @relation(fields: [jurusan_id], references: [id], onDelete: SetNull)
+  Kelas   Kelas?       @relation(fields: [kelas_id], references: [id], onDelete: SetNull)
+
+  @@unique([config_id, siswa_id])
+  @@index([tenant_id, config_id, jurusan_id, peringkat_jurusan])
+  @@index([tenant_id, config_id, status])
 }
 
 // Rujukan Kasus ke Pihak Eksternal

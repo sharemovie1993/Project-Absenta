@@ -235,6 +235,7 @@ const BpbkKonselingPage = lazy(() => import('./pages/bpbk/KonselingPage'));
 const BpbkPemanggilanPage = lazy(() => import('./pages/bpbk/PemanggilanPage'));
 const BpbkHomeVisitPage = lazy(() => import('./pages/bpbk/HomeVisitPage'));
 const BpbkAsesmenPage = lazy(() => import('./pages/bpbk/AsesmenPage'));
+const BpbkSnbpEligiblePage = lazy(() => import('./pages/bpbk/SnbpEligiblePage'));
 const BpbkRujukanPage = lazy(() => import('./pages/bpbk/RujukanPage'));
 const BpbkReportsPage = lazy(() => import('./pages/bpbk/ReportsPage'));
 const BpbkAuditPage = lazy(() => import('./pages/bpbk/AuditPage'));
@@ -887,6 +888,13 @@ function App() {
                       <ProtectedRoute requiredCapability="bk.cases.view.list">
                         <Suspense fallback={<div className="p-8"><Loader /></div>}>
                           <BpbkAsesmenPage />
+                        </Suspense>
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/bpbk/snbp-eligible" element={
+                      <ProtectedRoute requiredCapability="bk.snbp.view">
+                        <Suspense fallback={<div className="p-8"><Loader /></div>}>
+                          <BpbkSnbpEligiblePage />
                         </Suspense>
                       </ProtectedRoute>
                     } />

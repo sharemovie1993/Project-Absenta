@@ -2,6 +2,7 @@ import { BpbkController } from '../controllers/bpbk.controller';
 import { BullyingReportController } from '../controllers/bullying-report.controller';
 import { BkKonsultasiController } from '../controllers/bk-konsultasi.controller';
 import { BkAsesmenDigitalController } from '../controllers/bk-asesmen-digital.controller';
+import { BpbkSnbpController } from '../controllers/bpbk-snbp.controller';
 import { requireCapability } from '../../../middlewares/requireCapability';
 import { organizationalScopeMiddleware, elevatedScopeMiddleware } from '@/middlewares/organizationalScope';
 import { determineDataScope } from '@/middlewares/dataScope';
@@ -517,5 +518,46 @@ export async function bpbkRoutes(fastify: any) {
       determineDataScope(),
   ]
   }, BkKonsultasiController.updateStatus);
+
+  // === Seleksi Siswa Eligible SNBP & Peminatan Lanjutan (Multi-Jenjang) ===
+  fastify.get('/snbp/summary', {
+    preHandler: [
+      requireCapability('bk.snbp.view'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkSnbpController.getSummary);
+
+  fastify.put('/snbp/config', {
+    preHandler: [
+      requireCapability('bk.snbp.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkSnbpController.updateConfig);
+
+  fastify.post('/snbp/calculate', {
+    preHandler: [
+      requireCapability('bk.snbp.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkSnbpController.calculate);
+
+  fastify.patch('/snbp/candidates/:id', {
+    preHandler: [
+      requireCapability('bk.snbp.manage'),
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkSnbpController.updateCandidate);
+
+  fastify.post('/snbp/lock', {
+    preHandler: [
+      requireCapability('bk.snbp.manage'),
+      elevatedScopeMiddleware,
+      determineDataScope(),
+    ],
+  }, BpbkSnbpController.toggleLock);
 }
 

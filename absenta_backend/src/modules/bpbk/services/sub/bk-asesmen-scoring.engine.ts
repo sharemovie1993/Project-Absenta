@@ -301,6 +301,8 @@ export function computeBkAsesmenScore(
     hasilSkor = `Dominan ${dominantNames} (V:${v}%, A:${a}%, K:${k}%)`;
   } else if (kodeUpper === 'AKPD') {
     hasilSkor = `Kebutuhan Terbesar: ${dominantNames}`;
+  } else if (kodeUpper === 'PEMINATAN_LANJUTAN') {
+    hasilSkor = `Rencana Dominan: ${dominantNames} (${primaryDim?.pct ?? 0}%)`;
   }
 
   return {

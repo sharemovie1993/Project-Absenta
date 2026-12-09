@@ -400,4 +400,55 @@ export const BK_ASESMEN_DEFAULT_PRESETS: BkInstrumenPresetDef[] = [
       { id: 'dcm_20', nomor: 20, teks: 'Memiliki keinginan bekerja sambil sekolah karena kebutuhan mendesak sehingga waktu terbagi.', tipe: 'YES_NO', dimensi: 'MASA_DEPAN' },
     ],
   },
+  {
+    kode: 'PEMINATAN_LANJUTAN',
+    nama: 'Angket Peminatan Melanjutkan (Kuliah / Kerja / Wirausaha)',
+    singkatan: 'BMW / Peminatan',
+    deskripsi:
+      'Instrumen pemetaan rencana pasca-kelulusan siswa (Kuliah/PTN, Sekolah Kedinasan, Bekerja di Industri, atau Wirausaha) untuk mendukung seleksi SNBP Eligible dan konseling karir BK.',
+    tipe_scoring: 'DOMINANT_CATEGORY',
+    kategori_config: [
+      {
+        kode: 'KULIAH',
+        label: 'Melanjutkan Kuliah (PTN / PTS)',
+        deskripsi: 'Siswa memiliki motivasi kuat untuk melanjutkan pendidikan ke Perguruan Tinggi melalui jalur SNBP, SNBT, atau Mandiri.',
+        rekomendasi: 'Prioritaskan pendampingan pemilihan PTN/Prodi yang selaras dengan nilai rapor dan profil RIASEC.',
+      },
+      {
+        kode: 'KEDINASAN',
+        label: 'Sekolah Kedinasan / Abdi Negara',
+        deskripsi: 'Siswa berminat melanjutkan ke perguruan tinggi kedinasan, TNI/Polri, atau jalur ikatan dinas.',
+        rekomendasi: 'Konfirmasi apakah tetap mengikuti SNBP atau fokus persiapan tes kedinasan; siapkan pembinaan fisik dan akademik.',
+      },
+      {
+        kode: 'BEKERJA',
+        label: 'Langsung Bekerja (DUDI)',
+        deskripsi: 'Siswa berencana langsung memasuki dunia usaha/industri setelah lulus sekolah.',
+        rekomendasi: 'Apabila masuk kuota Eligible SNBP, segera lakukan konseling konfirmasi minat atau pengunduran diri agar kuota dapat dialihkan.',
+      },
+      {
+        kode: 'WIRAUSAHA',
+        label: 'Wirausaha Mandiri',
+        deskripsi: 'Siswa berencana merintis atau mengembangkan usaha mandiri setelah lulus sekolah.',
+        rekomendasi: 'Arahkan ke program inkubasi kewirausahaan/BKK serta konfirmasi kesediaan mengikuti SNBP bila masuk kuota.',
+      },
+    ],
+    questions_json: [
+      { id: 'pmn_1', nomor: 1, teks: 'Saya menargetkan untuk langsung kuliah di Perguruan Tinggi (PTN/PTS) setelah lulus.', tipe: 'LIKERT_4', dimensi: 'KULIAH' },
+      { id: 'pmn_2', nomor: 2, teks: 'Orang tua/keluarga mendukung penuh biaya dan rencana saya untuk melanjutkan kuliah.', tipe: 'LIKERT_4', dimensi: 'KULIAH' },
+      { id: 'pmn_3', nomor: 3, teks: 'Saya bersedia mengikuti seleksi SNBP/SNBT dan menjaga konsistensi nilai rapor serta portofolio.', tipe: 'LIKERT_4', dimensi: 'KULIAH' },
+
+      { id: 'pmn_4', nomor: 4, teks: 'Saya tertarik mendaftar ke Sekolah Kedinasan (STAN, IPDN, STIS, Poltek, atau TNI/Polri) setelah lulus.', tipe: 'LIKERT_4', dimensi: 'KEDINASAN' },
+      { id: 'pmn_5', nomor: 5, teks: 'Saya rutin mempersiapkan diri untuk tes seleksi kedinasan (SKD, kesamaptaan, atau psikotes).', tipe: 'LIKERT_4', dimensi: 'KEDINASAN' },
+      { id: 'pmn_6', nomor: 6, teks: 'Karier dengan ikatan dinas atau pengabdian negara merupakan pilihan utama saya dibanding kuliah reguler.', tipe: 'LIKERT_4', dimensi: 'KEDINASAN' },
+
+      { id: 'pmn_7', nomor: 7, teks: 'Saya berencana langsung bekerja di perusahaan/industri segera setelah lulus sekolah.', tipe: 'LIKERT_4', dimensi: 'BEKERJA' },
+      { id: 'pmn_8', nomor: 8, teks: 'Saya lebih memprioritaskan memperoleh penghasilan sendiri melalui kerja dibanding kuliah penuh waktu.', tipe: 'LIKERT_4', dimensi: 'BEKERJA' },
+      { id: 'pmn_9', nomor: 9, teks: 'Pengalaman praktik/kompetensi keahlian saya sudah siap digunakan untuk melamar kerja melalui BKK/DUDI.', tipe: 'LIKERT_4', dimensi: 'BEKERJA' },
+
+      { id: 'pmn_10', nomor: 10, teks: 'Saya memiliki rencana konkret untuk membuka atau melanjutkan usaha/bisnis sendiri setelah lulus.', tipe: 'LIKERT_4', dimensi: 'WIRAUSAHA' },
+      { id: 'pmn_11', nomor: 11, teks: 'Saya lebih tertarik membangun usaha mandiri atau proyek kreatif daripada bekerja sebagai karyawan.', tipe: 'LIKERT_4', dimensi: 'WIRAUSAHA' },
+      { id: 'pmn_12', nomor: 12, teks: 'Saya sudah memiliki gambaran produk/jasa dan modal/jaringan awal untuk berwirausaha.', tipe: 'LIKERT_4', dimensi: 'WIRAUSAHA' },
+    ],
+  },
 ];

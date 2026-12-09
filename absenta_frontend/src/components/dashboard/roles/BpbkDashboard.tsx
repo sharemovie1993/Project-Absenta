@@ -61,6 +61,9 @@ const StudentHolisticAnalyticsView = lazy(() =>
 const ServiceCenterView = lazy(() =>
   import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView }))
 );
+const SnbpEligibleView = lazy(() =>
+  import('@/components/bpbk/snbp/SnbpEligibleView').then((m) => ({ default: m.SnbpEligibleView }))
+);
 
 export interface BpbkDashboardProps {
   user?: {
@@ -85,6 +88,7 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
     'homevisit',
     'rujukan',
     'asesmen',
+    'snbp',
     'pelanggaran',
     'prestasi',
     'rekap',
@@ -495,6 +499,19 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'asesmen' ? 'block' : 'hidden')}
               >
                 <BpbkAsesmenTab />
+              </div>
+            )}
+
+            {/* TAB 7A: SNBP ELIGIBLE & PEMINATAN LANJUTAN (MULTI-JENJANG) */}
+            {visitedTabs.has('snbp') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'snbp'}
+                className={cn('w-full min-w-0', activeTab === 'snbp' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<BpbkDashboardSkeleton />}>
+                  <SnbpEligibleView hideLayout={true} />
+                </Suspense>
               </div>
             )}
 

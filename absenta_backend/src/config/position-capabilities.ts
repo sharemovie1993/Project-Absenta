@@ -404,6 +404,8 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'bk.assessment.manage',
     'bk.assessment.view.list',
     'bk.assessment.view.detail',
+    'bk.snbp.view',
+    'bk.snbp.manage',
     'bk.referrals.manage',
     'bk.referrals.view.list',
     'bk.referrals.view.detail',
@@ -497,6 +499,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'affairs.achievements.view.list',
     'affairs.achievements.create',
     'bk.cases.view.list',
+    'bk.snbp.view',
     'bk.referrals.create',
     'curriculum.supervision.view.report',
   ],
@@ -587,7 +590,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'hubin.pkl.view.list',
     'affairs.violations.view.list',
     'affairs.violation.types.view.list',
-    'bk.cases.view.list', 'bk.cases.view.detail', 'bk.assessment.view.list',
+    'bk.cases.view.list', 'bk.cases.view.detail', 'bk.assessment.view.list', 'bk.snbp.view',
   ],
 
   // Waka Kesiswaan & Tim Kesiswaan
@@ -824,7 +827,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, string[]> = {
     'sarpras.denah.manage', 'sarpras.denah.view',
     'billing.subscriptions.view.active',
     'hubin.pkl.view.list', 'hubin.absensi.view.history', 'hubin.absensi.recap', 'hubin.mou.view.list', 'hubin.tracer.view',
-    'bk.cases.view.list', 'bk.cases.view.detail', 'bk.reports.view', 'bk.audit.view',
+    'bk.cases.view.list', 'bk.cases.view.detail', 'bk.reports.view', 'bk.audit.view', 'bk.snbp.view',
 
     // Persurat & TTD Elektronik Dokumen Resmi
     'correspondence.inbox.view',
