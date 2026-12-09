@@ -3,6 +3,7 @@ import { prisma } from '../../../../utils/prisma';
 import { CacheService } from '../../../../utils/cache.service';
 import { CACHE_KEYS } from '../../../../constants/cache-keys';
 import { formatTenantTime, getTenantTimezone, getTenantDayRange } from '../../../../utils/timezone.utils';
+import { formatRecordMapelUnitLabel } from '../../../../utils/mapel-unit-label.utils';
 
 const cacheService = CacheService.getInstance();
 
@@ -43,6 +44,7 @@ export class GuruRekapService {
           select: {
             jenis_kegiatan: true,
             Mapel: { select: { nama_mapel: true } },
+            UnitPengajaran: { select: { nama_unit: true } },
             Kelas: { select: { nama_kelas: true } }
           }
         }
@@ -58,7 +60,8 @@ export class GuruRekapService {
       status: absen.status,
       waktu_tap: absen.waktu_tap ? formatTenantTime(absen.waktu_tap, tenantTimezone) : null,
       waktu_tap_iso: absen.waktu_tap ? absen.waktu_tap.toISOString() : null,
-      kegiatan: absen.SesiAbsensi?.Mapel?.nama_mapel || absen.SesiAbsensi?.jenis_kegiatan || 'Sesi Mengajar',
+      kegiatan: formatRecordMapelUnitLabel(absen.SesiAbsensi, 'Sesi Mengajar'),
+      unit_nama: absen.SesiAbsensi?.UnitPengajaran?.nama_unit || null,
       kelas: absen.SesiAbsensi?.Kelas?.nama_kelas || '-',
       catatan: absen.catatan
     }));
@@ -119,6 +122,7 @@ export class GuruRekapService {
             id: true,
             jenis_kegiatan: true,
             Mapel: { select: { nama_mapel: true } },
+            UnitPengajaran: { select: { nama_unit: true } },
             Kelas: { select: { nama_kelas: true } }
           }
         }
@@ -145,7 +149,7 @@ export class GuruRekapService {
       if (cls.waktu_tap) {
         timeline.push({
           type: 'KELAS',
-          title: cls.SesiAbsensi?.Mapel?.nama_mapel || cls.SesiAbsensi?.jenis_kegiatan || 'Sesi Mengajar',
+          title: formatRecordMapelUnitLabel(cls.SesiAbsensi, 'Sesi Mengajar'),
           subtitle: `Kelas: ${cls.SesiAbsensi?.Kelas?.nama_kelas || '-'}`,
           status: cls.status,
           waktu: formatTenantTime(cls.waktu_tap, tenantTimezone),
@@ -208,6 +212,7 @@ export class GuruRekapService {
                 waktu_mulai: true,
                 jenis_kegiatan: true,
                 Mapel: { select: { nama_mapel: true } },
+                UnitPengajaran: { select: { nama_unit: true } },
                 Kelas: { select: { nama_kelas: true } }
               }
             }
@@ -270,7 +275,8 @@ export class GuruRekapService {
           sesi_id: absen.SesiAbsensi?.id,
           status: absen.status,
           waktu_tap: absen.waktu_tap ? absen.waktu_tap.toISOString() : null,
-          mapel: absen.SesiAbsensi?.Mapel?.nama_mapel || absen.SesiAbsensi?.jenis_kegiatan || 'Mengajar',
+          mapel: formatRecordMapelUnitLabel(absen.SesiAbsensi, 'Mengajar'),
+          unit_nama: absen.SesiAbsensi?.UnitPengajaran?.nama_unit || null,
           kelas: absen.SesiAbsensi?.Kelas?.nama_kelas || '-'
         };
 

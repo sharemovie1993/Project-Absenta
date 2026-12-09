@@ -16,6 +16,7 @@ import {
   getTenantNowParts,
   parseTimeOnDateInTimezone,
 } from '@/utils/timezone.utils';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 import type { Hari } from '@prisma/client';
 
 const JS_DAY_TO_HARI: Hari[] = [
@@ -35,6 +36,7 @@ export interface KbmAssignmentOption {
   tingkat: number;
   mapel_id: string;
   mapel_nama: string;
+  unit_nama?: string | null;
   guru_id: string | null;
   guru_nama: string | null;
   hari_list: Hari[];
@@ -213,6 +215,7 @@ export class KbmManualBackfillService {
         Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
         Mapel: { select: { id: true, nama_mapel: true } },
         Guru: { select: { id: true, nama_guru: true } },
+        UnitPengajaran: { select: { id: true, nama_unit: true, guru_id: true } },
       },
       orderBy: [{ Kelas: { tingkat: 'asc' } }, { Kelas: { nama_kelas: 'asc' } }],
     });
@@ -222,6 +225,7 @@ export class KbmManualBackfillService {
       if (!j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
       const key = `${j.kelas_id}::${j.mapel_id}`;
       const existing = map.get(key);
+      const unitNama = j.UnitPengajaran?.nama_unit || null;
       if (!existing) {
         map.set(key, {
           key,
@@ -229,13 +233,18 @@ export class KbmManualBackfillService {
           kelas_nama: j.Kelas.nama_kelas,
           tingkat: j.Kelas.tingkat,
           mapel_id: j.mapel_id,
-          mapel_nama: j.Mapel.nama_mapel,
+          mapel_nama: formatMapelUnitLabel(j.Mapel.nama_mapel, unitNama),
+          unit_nama: unitNama,
           guru_id: j.guru_pelaksana_id || j.guru_id || actorGuruId || null,
           guru_nama: j.Guru?.nama_guru || null,
           hari_list: [j.hari],
           total_slot_per_minggu: 1,
         });
       } else {
+        if (!existing.unit_nama && unitNama) {
+          existing.unit_nama = unitNama;
+          existing.mapel_nama = formatMapelUnitLabel(j.Mapel.nama_mapel, unitNama);
+        }
         existing.total_slot_per_minggu += 1;
         if (!existing.hari_list.includes(j.hari)) {
           existing.hari_list.push(j.hari);
@@ -1021,7 +1030,7 @@ export class KbmManualBackfillService {
             Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
             Mapel: { select: { id: true, nama_mapel: true } },
             Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
-            UnitPengajaran: { select: { guru_id: true } },
+            UnitPengajaran: { select: { guru_id: true, nama_unit: true } },
           },
         }),
         prisma.sesiAbsensi.findMany({
@@ -1040,7 +1049,7 @@ export class KbmManualBackfillService {
             sumber_sesi: true,
             keterangan: true,
             created_at: true,
-            UnitPengajaran: { select: { guru_id: true } },
+            UnitPengajaran: { select: { guru_id: true, nama_unit: true } },
           },
         }),
         prisma.kalenderAkademik.findMany({
@@ -1130,6 +1139,7 @@ export class KbmManualBackfillService {
         tingkat: number;
         mapel_id: string;
         mapel_nama: string;
+        unit_nama: string | null;
         hariSet: Set<Hari>;
       };
 
@@ -1160,6 +1170,7 @@ export class KbmManualBackfillService {
         dayTeachers.add(effGuruId);
 
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
+        const unitNama = j.UnitPengajaran?.nama_unit || null;
         let acc = assignmentMap.get(aKey);
         if (!acc) {
           acc = {
@@ -1171,10 +1182,14 @@ export class KbmManualBackfillService {
             kelas_nama: j.Kelas.nama_kelas,
             tingkat: j.Kelas.tingkat,
             mapel_id: j.mapel_id,
-            mapel_nama: j.Mapel.nama_mapel,
+            mapel_nama: formatMapelUnitLabel(j.Mapel.nama_mapel, unitNama),
+            unit_nama: unitNama,
             hariSet: new Set<Hari>(),
           };
           assignmentMap.set(aKey, acc);
+        } else if (!acc.unit_nama && unitNama) {
+          acc.unit_nama = unitNama;
+          acc.mapel_nama = formatMapelUnitLabel(j.Mapel.nama_mapel, unitNama);
         }
         acc.hariSet.add(j.hari);
       }
@@ -1197,6 +1212,7 @@ export class KbmManualBackfillService {
           tingkat: number;
           mapel_id: string;
           mapel_nama: string;
+          unit_nama: string | null;
           expected_sessions: number;
           filled_sessions: number;
           live_sessions: number;
@@ -1287,6 +1303,7 @@ export class KbmManualBackfillService {
           tingkat: acc.tingkat,
           mapel_id: acc.mapel_id,
           mapel_nama: acc.mapel_nama,
+          unit_nama: acc.unit_nama,
           expected_sessions: expectedSessions,
           filled_sessions: filledSessions,
           live_sessions: liveSessions,
@@ -1386,7 +1403,7 @@ export class KbmManualBackfillService {
     };
 
     if (isLeaderboard) {
-      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v4:${startDateStr}:${endDateStr}`;
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v5:${startDateStr}:${endDateStr}`;
       return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
     }
 

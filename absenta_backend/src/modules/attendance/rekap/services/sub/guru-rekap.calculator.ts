@@ -7,6 +7,7 @@ import { DataScope } from '@/types/fastify';
 import { CacheService } from '@/utils/cache.service';
 import { CACHE_KEYS } from '@/constants/cache-keys';
 import { formatTenantTime, getTenantTimezone, getTenantOffsetString } from '@/utils/timezone.utils';
+import { formatRecordMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 const cacheService = CacheService.getInstance();
 
@@ -309,7 +310,11 @@ export class GuruRekapCalculator {
       where: whereClause,
       include: {
         SesiAbsensi: {
-          include: { Mapel: true, Kelas: true }
+          include: {
+            Mapel: true,
+            Kelas: true,
+            UnitPengajaran: { select: { nama_unit: true } },
+          }
         },
         Guru: true
       },
@@ -318,7 +323,7 @@ export class GuruRekapCalculator {
 
     return absenGuru.map(absen => ({
       nama_guru: absen.Guru.nama_guru,
-      mapel: absen.SesiAbsensi?.Mapel?.nama_mapel || 'Unknown',
+      mapel: formatRecordMapelUnitLabel(absen.SesiAbsensi, 'Unknown'),
       kelas: absen.SesiAbsensi?.Kelas?.nama_kelas || 'Unknown',
       status: (absen.status === 'HADIR' && absen.is_terlambat) ? 'TERLAMBAT' : absen.status,
     }));
@@ -400,7 +405,7 @@ export class GuruRekapCalculator {
 
     kegiatan = kegiatan.concat(sessionTaps.map(tap => {
       const effectiveTime = tap.waktu_tap || tap.SesiAbsensi?.waktu_mulai;
-      const mapelName = tap.SesiAbsensi?.Mapel?.nama_mapel || tap.SesiAbsensi?.jenis_kegiatan || 'KBM';
+      const mapelName = formatRecordMapelUnitLabel(tap.SesiAbsensi, 'KBM');
       const kelasName = tap.SesiAbsensi?.Kelas?.nama_kelas ? ` (${tap.SesiAbsensi.Kelas.nama_kelas})` : '';
       const activityName = `KBM – ${mapelName}${kelasName}`;
 

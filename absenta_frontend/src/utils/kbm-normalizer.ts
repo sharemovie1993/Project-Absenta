@@ -10,6 +10,26 @@
  * bukan raw response dari masing-masing endpoint.
  */
 
+/**
+ * Single Source of Truth (SSOT) untuk label tampilan Mapel + Unit Pengajaran (Team Teaching).
+ * Format kanonik: "<Nama Mapel> — <Nama Unit>" (mis. "DDPK TM — PDTM").
+ */
+export function formatMapelUnitLabel(
+  mapelNama?: string | null,
+  unitNama?: string | null,
+  fallback = '-'
+): string {
+  const cleanMapel = String(mapelNama || '').trim();
+  const cleanUnit = String(unitNama || '').trim();
+  if (!cleanMapel && !cleanUnit) return fallback;
+  if (!cleanMapel) return cleanUnit;
+  if (!cleanUnit) return cleanMapel;
+  if (cleanMapel.toLowerCase().includes(cleanUnit.toLowerCase())) {
+    return cleanMapel;
+  }
+  return `${cleanMapel} — ${cleanUnit}`;
+}
+
 export interface KbmStatus {
   isLive: boolean;
   isFinished: boolean;

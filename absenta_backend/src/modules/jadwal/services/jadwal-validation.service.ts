@@ -1,5 +1,6 @@
 import { Hari } from '@prisma/client';
 import { prisma } from '@/utils/prisma';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export type ValidationContext = 'TEMPLATE' | 'MANUAL';
 
@@ -251,9 +252,11 @@ export class JadwalValidationService {
         source: 'TEMPLATE',
         id: templateConflict.id,
         kelas: templateConflict.Kelas.nama_kelas,
-        mapel: templateConflict.UnitPengajaran?.nama_unit
-          ? `${templateConflict.Mapel?.nama_mapel || 'N/A'} — ${templateConflict.UnitPengajaran.nama_unit}`
-          : templateConflict.Mapel?.nama_mapel || 'N/A',
+        mapel: formatMapelUnitLabel(
+          templateConflict.Mapel?.nama_mapel,
+          templateConflict.UnitPengajaran?.nama_unit,
+          'N/A'
+        ),
         ruangan: templateConflict.MasterRuangan?.nama_ruangan || 'N/A',
         waktu: `${templateConflict.jam_mulai} - ${templateConflict.jam_selesai}`,
       };
