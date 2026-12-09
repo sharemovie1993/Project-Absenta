@@ -244,6 +244,8 @@ export const attendanceStagingApi = {
     data: {
       tahun_pelajaran: { id: string; tahun: string; tanggal_mulai?: string | null; tanggal_selesai?: string | null } | null;
       semester: { id: string; nama_semester: string } | null;
+      default_start_date?: string;
+      default_end_date?: string;
       assignments: KbmAssignmentOption[];
     };
   }> => {

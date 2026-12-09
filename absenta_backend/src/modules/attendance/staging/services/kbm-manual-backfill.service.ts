@@ -108,6 +108,18 @@ async function resolveActorGuruId(tenantId: string, user: any): Promise<string |
   return guru?.id || null;
 }
 
+function resolveDefaultSemesterStartDate(todayLocal: string, semesterName?: string | null): string {
+  const [yStr, mStr] = todayLocal.split('-');
+  const y = Number(yStr) || new Date().getFullYear();
+  const m = Number(mStr) || 7;
+  const isGenap = Boolean(semesterName && /genap/i.test(semesterName));
+  if (isGenap && m <= 6) {
+    return `${y}-01-05`;
+  }
+  const startYear = m >= 7 ? y : y - 1;
+  return `${startYear}-07-14`;
+}
+
 export class KbmManualBackfillService {
   // Write serialization lock per (tenantId:kelas_id:mapel_id) untuk menjamin idempotensi penuh
   // terhadap double-click / concurrent retry agar mustahil tercipta SesiAbsensi ganda.
@@ -137,9 +149,11 @@ export class KbmManualBackfillService {
   static async getAssignments(tenantId: string, user: any): Promise<{
     tahun_pelajaran: { id: string; tahun: string; tanggal_mulai?: Date | null; tanggal_selesai?: Date | null } | null;
     semester: { id: string; nama_semester: string } | null;
+    default_start_date: string;
+    default_end_date: string;
     assignments: KbmAssignmentOption[];
   }> {
-    const [activeTp, activeSem] = await Promise.all([
+    const [activeTp, activeSem, tenantTz] = await Promise.all([
       prisma.tahunPelajaran.findFirst({
         where: { tenant_id: tenantId, is_active: true },
         select: { id: true, tahun: true },
@@ -148,17 +162,33 @@ export class KbmManualBackfillService {
         where: { tenant_id: tenantId, is_active: true },
         select: { id: true, nama_semester: true },
       }),
+      getTenantTimezone(tenantId),
     ]);
 
+    const todayLocal = getTenantNowParts(tenantTz).dateStr;
+    const defaultStartDate = resolveDefaultSemesterStartDate(todayLocal, activeSem?.nama_semester);
+
     if (!activeTp || !activeSem) {
-      return { tahun_pelajaran: activeTp, semester: activeSem, assignments: [] };
+      return {
+        tahun_pelajaran: activeTp,
+        semester: activeSem,
+        default_start_date: defaultStartDate,
+        default_end_date: todayLocal,
+        assignments: [],
+      };
     }
 
     const isPrivileged = isPrivilegedBackfillRole(user);
     const actorGuruId = await resolveActorGuruId(tenantId, user);
 
     if (!isPrivileged && !actorGuruId) {
-      return { tahun_pelajaran: activeTp, semester: activeSem, assignments: [] };
+      return {
+        tahun_pelajaran: activeTp,
+        semester: activeSem,
+        default_start_date: defaultStartDate,
+        default_end_date: todayLocal,
+        assignments: [],
+      };
     }
 
     const where: any = {
@@ -212,6 +242,8 @@ export class KbmManualBackfillService {
     return {
       tahun_pelajaran: activeTp,
       semester: activeSem,
+      default_start_date: defaultStartDate,
+      default_end_date: todayLocal,
       assignments: Array.from(map.values()),
     };
   }
@@ -323,19 +355,17 @@ export class KbmManualBackfillService {
           },
         },
       }),
-      (prisma as any).kalenderPendidikan
-        ? (prisma as any).kalenderPendidikan
-            .findMany({
-              where: {
-                tenant_id: tenantId,
-                is_libur: true,
-                tanggal_mulai: { lte: endInclusive },
-                tanggal_selesai: { gte: startUtc },
-              },
-              select: { tanggal_mulai: true, tanggal_selesai: true },
-            })
-            .catch(() => [])
-        : Promise.resolve([]),
+      prisma.kalenderAkademik
+        .findMany({
+          where: {
+            tenant_id: tenantId,
+            jenis: { contains: 'LIBUR', mode: 'insensitive' },
+            tanggal_mulai: { lte: endInclusive },
+            tanggal_selesai: { gte: startUtc },
+          },
+          select: { tanggal_mulai: true, tanggal_selesai: true },
+        })
+        .catch(() => []),
     ]);
 
     const existingByDate = new Map<string, string>();
@@ -841,13 +871,15 @@ export class KbmManualBackfillService {
     user: any,
     params: { start_date?: string; end_date?: string; mine_only?: boolean; leaderboard?: boolean } = {}
   ) {
-    const tenantTz = await getTenantTimezone(tenantId);
+    const [tenantTz, activeSemForRange] = await Promise.all([
+      getTenantTimezone(tenantId),
+      prisma.semester.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { nama_semester: true },
+      }),
+    ]);
     const todayLocal = getTenantNowParts(tenantTz).dateStr;
-    const defaultStartDate = (() => {
-      const d = new Date(`${todayLocal}T00:00:00.000Z`);
-      d.setUTCDate(d.getUTCDate() - 150); // ~5 bulan (1 semester efektif)
-      return d.toISOString().slice(0, 10);
-    })();
+    const defaultStartDate = resolveDefaultSemesterStartDate(todayLocal, activeSemForRange?.nama_semester);
 
     const startDateStr = (params.start_date || defaultStartDate).slice(0, 10);
     const endDateStr = (params.end_date || todayLocal).slice(0, 10);

@@ -131,7 +131,8 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
     const year = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
     return `${year}-07-14`;
   });
-  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [hasCustomDateRange, setHasCustomDateRange] = useState<boolean>(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
   const [step2Mode, setStep2Mode] = useState<'per_date' | 'full_matrix'>('per_date');
@@ -157,6 +158,19 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
     enabled: isOpen,
     staleTime: 60_000,
   });
+
+  // Sinkronkan rentang default tanggal persis dengan SSoT backend (getBackfillProgress)
+  useEffect(() => {
+    if (!isOpen) {
+      setHasCustomDateRange(false);
+      return;
+    }
+    if (hasCustomDateRange) return;
+    const defStart = assignRes?.data?.default_start_date;
+    const defEnd = assignRes?.data?.default_end_date;
+    if (defStart) setStartDate(defStart);
+    if (defEnd) setEndDate(defEnd);
+  }, [isOpen, hasCustomDateRange, assignRes?.data?.default_start_date, assignRes?.data?.default_end_date]);
 
   const assignments: KbmAssignmentOption[] = assignRes?.data?.assignments || [];
 
@@ -508,7 +522,10 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    setHasCustomDateRange(true);
+                    setStartDate(e.target.value);
+                  }}
                   className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
                 />
               </div>
@@ -519,7 +536,10 @@ export const KbmExceptionBackfillModal: React.FC<KbmExceptionBackfillModalProps>
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => {
+                    setHasCustomDateRange(true);
+                    setEndDate(e.target.value);
+                  }}
                   className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
                 />
               </div>
