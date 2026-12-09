@@ -1045,6 +1045,7 @@ export class KbmManualBackfillService {
             mapel_id: true,
             guru_id: true,
             guru_pelaksana_id: true,
+            is_delegasi: true,
             tanggal: true,
             sumber_sesi: true,
             keterangan: true,
@@ -1093,29 +1094,17 @@ export class KbmManualBackfillService {
         datesByHari.set(hari, list);
       }
 
-      // Index sesi eksisting per (guru_id::kelas_id::mapel_id) dan fallback per (kelas_id::mapel_id)
+      // Index sesi eksisting per (guru_id::kelas_id::mapel_id); fallback hanya untuk sesi legacy tanpa guru
       const sessionIndexByTeacher = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
-      const sessionIndexByKelasMapel = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
+      const sessionIndexUnattributed = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
       for (const s of sessions) {
         if (!s.kelas_id || !s.mapel_id) continue;
         const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
         const isBackfill =
           s.sumber_sesi === 'MANUAL' || String(s.keterangan || '').toLowerCase().includes('backfill');
 
-        const kmKey = `${s.kelas_id}::${s.mapel_id}`;
-        let byDateKm = sessionIndexByKelasMapel.get(kmKey);
-        if (!byDateKm) {
-          byDateKm = new Map();
-          sessionIndexByKelasMapel.set(kmKey, byDateKm);
-        }
-        const prevKm = byDateKm.get(localDate);
-        if (!prevKm || s.created_at > prevKm.createdAt) {
-          byDateKm.set(localDate, { isBackfill, createdAt: s.created_at });
-        }
-
-        const effSesiGuruId = s.guru_pelaksana_id || s.UnitPengajaran?.guru_id || s.guru_id;
-        if (effSesiGuruId) {
-          const tKey = `${effSesiGuruId}::${s.kelas_id}::${s.mapel_id}`;
+        const recordTeacherSession = (guruId: string) => {
+          const tKey = `${guruId}::${s.kelas_id}::${s.mapel_id}`;
           let byDateT = sessionIndexByTeacher.get(tKey);
           if (!byDateT) {
             byDateT = new Map();
@@ -1124,6 +1113,26 @@ export class KbmManualBackfillService {
           const prevT = byDateT.get(localDate);
           if (!prevT || s.created_at > prevT.createdAt) {
             byDateT.set(localDate, { isBackfill, createdAt: s.created_at });
+          }
+        };
+
+        const effSesiGuruId = s.guru_pelaksana_id || s.UnitPengajaran?.guru_id || s.guru_id;
+        if (effSesiGuruId) {
+          recordTeacherSession(effSesiGuruId);
+        }
+        if (s.is_delegasi && s.guru_id && s.guru_id !== effSesiGuruId) {
+          recordTeacherSession(s.guru_id);
+        }
+        if (!effSesiGuruId && !s.guru_id) {
+          const kmKey = `${s.kelas_id}::${s.mapel_id}`;
+          let byDateKm = sessionIndexUnattributed.get(kmKey);
+          if (!byDateKm) {
+            byDateKm = new Map();
+            sessionIndexUnattributed.set(kmKey, byDateKm);
+          }
+          const prevKm = byDateKm.get(localDate);
+          if (!prevKm || s.created_at > prevKm.createdAt) {
+            byDateKm.set(localDate, { isBackfill, createdAt: s.created_at });
           }
         }
       }
@@ -1154,20 +1163,12 @@ export class KbmManualBackfillService {
           : excludedPklNonKbm.excludedKelasIds;
 
       const assignmentMap = new Map<string, AssignmentAcc>();
-      const sameDayTeachersMap = new Map<string, Set<string>>();
       for (const j of jadwals) {
         const effGuruId = j.guru_pelaksana_id || j.UnitPengajaran?.guru_id || j.guru_id;
         if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
         if (shouldExcludeNonKbm && effectiveExcludedKelasIds.has(j.kelas_id)) {
           continue;
         }
-        const dayKey = `${j.kelas_id}::${j.mapel_id}::${j.hari}`;
-        let dayTeachers = sameDayTeachersMap.get(dayKey);
-        if (!dayTeachers) {
-          dayTeachers = new Set<string>();
-          sameDayTeachersMap.set(dayKey, dayTeachers);
-        }
-        dayTeachers.add(effGuruId);
 
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
         const unitNama = j.UnitPengajaran?.nama_unit || null;
@@ -1229,7 +1230,7 @@ export class KbmManualBackfillService {
         const kmKey = `${acc.kelas_id}::${acc.mapel_id}`;
         const tKey = `${acc.guru_id}::${acc.kelas_id}::${acc.mapel_id}`;
         const existingByDateTeacher = sessionIndexByTeacher.get(tKey);
-        const existingByDateKm = sessionIndexByKelasMapel.get(kmKey);
+        const existingByDateUnattributed = sessionIndexUnattributed.get(kmKey);
 
         let expectedSessions = 0;
         let filledSessions = 0;
@@ -1238,8 +1239,6 @@ export class KbmManualBackfillService {
         let lastFilledAt: Date | null = null;
 
         for (const hari of acc.hariSet) {
-          const isSameDayTeamTeaching =
-            (sameDayTeachersMap.get(`${acc.kelas_id}::${acc.mapel_id}::${hari}`)?.size || 0) > 1;
           const candidateDates = datesByHari.get(hari) || [];
           for (const dateStr of candidateDates) {
             const opCheck = opRangeFilter.checkScheduleOnDate(dateStr, {
@@ -1249,9 +1248,7 @@ export class KbmManualBackfillService {
             if (opCheck.suspended) continue;
 
             expectedSessions += 1;
-            const hit = isSameDayTeamTeaching
-              ? existingByDateTeacher?.get(dateStr)
-              : existingByDateTeacher?.get(dateStr) || existingByDateKm?.get(dateStr);
+            const hit = existingByDateTeacher?.get(dateStr) || existingByDateUnattributed?.get(dateStr);
             if (hit) {
               filledSessions += 1;
               if (hit.isBackfill) backfillSessions += 1;
@@ -1403,7 +1400,7 @@ export class KbmManualBackfillService {
     };
 
     if (isLeaderboard) {
-      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v5:${startDateStr}:${endDateStr}`;
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v6:${startDateStr}:${endDateStr}`;
       return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
     }
 
