@@ -218,11 +218,15 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
         status: data.status || 'DIUSULKAN',
         kasus_bk_id: data.kasus_bk_id,
         visibility: data.visibility || 'LIMITED',
+        petugas_id: userId || null,
         ttd_pihak_1: data.ttd_pihak_1 ?? null,
         ttd_petugas: data.ttd_petugas ?? null,
         signed_at: hasSig ? new Date() : null,
       }
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
 
     activityLogService.logEvent({
       event_type: 'REFERRAL_CREATE',
@@ -252,10 +256,16 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
     if (data.ttd_pihak_1 || data.ttd_petugas) {
       updatePayload.signed_at = new Date();
     }
+    if (!oldVal?.petugas_id && userId) {
+      updatePayload.petugas_id = userId;
+    }
     const res = await prisma.rujukanKasus.update({
       where: { id },
       data: updatePayload
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
     activityLogService.logEvent({
       event_type: 'REFERRAL_UPDATE',
       tenant_id: tenantId,
@@ -357,6 +367,13 @@ export class BpbkAsesmenService extends BpbkCommonHelper {
               nama_siswa: true,
               nis: true,
               Kelas: { select: { nama_kelas: true } }
+            }
+          },
+          Petugas: {
+            select: {
+              id: true,
+              full_name: true,
+              Guru: { select: { nama_guru: true, nip: true } }
             }
           }
         }

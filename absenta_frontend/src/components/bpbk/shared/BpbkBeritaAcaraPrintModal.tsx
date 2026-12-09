@@ -11,6 +11,8 @@ import {
 import { Button } from '@/components/ui/Button';
 import { useAuthStore } from '@/store/authStore';
 import { useDigitalSignaturePad } from '@/hooks/useDigitalSignaturePad';
+import { useMyDigitalSignature, MY_SIGNATURE_QUERY_KEY } from '@/hooks/useMyDigitalSignature';
+import { useQueryClient } from '@tanstack/react-query';
 
 export type BpbkBeritaAcaraType =
   | 'PEMANGGILAN'
@@ -163,6 +165,8 @@ export const BpbkBeritaAcaraPrintModal: React.FC<BpbkBeritaAcaraPrintModalProps>
   const [isPerjanjian, setIsPerjanjian] = useState(true);
 
   const { requestSignature, SignaturePadElement } = useDigitalSignaturePad();
+  const { mySignature } = useMyDigitalSignature();
+  const queryClient = useQueryClient();
   const headerData = usePrintHeaderData();
   const user = useAuthStore((s) => s.user);
 
@@ -187,6 +191,7 @@ export const BpbkBeritaAcaraPrintModal: React.FC<BpbkBeritaAcaraPrintModalProps>
         ttd_pihak_1: ttdPihak1,
         ttd_petugas: ttdPetugas,
       });
+      queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
       setHasUnsavedSig(false);
       toast.success('Tanda tangan digital berhasil disimpan permanen ke arsip BK.');
     } catch (err: unknown) {
@@ -361,7 +366,7 @@ export const BpbkBeritaAcaraPrintModal: React.FC<BpbkBeritaAcaraPrintModalProps>
             {ttdPetugas ? <CheckCircle2 size={12} className="mr-1" /> : <PenTool size={12} className="mr-1" />}
             TTD Guru BK
           </Button>
-          {ttdPetugas && (
+          {ttdPetugas ? (
             <button
               type="button"
               onClick={() => {
@@ -373,7 +378,21 @@ export const BpbkBeritaAcaraPrintModal: React.FC<BpbkBeritaAcaraPrintModalProps>
             >
               <Trash2 size={12} />
             </button>
-          )}
+          ) : mySignature ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setTtdPetugas(mySignature);
+                setHasUnsavedSig(true);
+              }}
+              className="h-7 px-2 text-[10px] font-bold bg-emerald-50/70 border-emerald-300 text-emerald-700 hover:bg-emerald-100"
+              title="Tempel TTD Digital Default milik Anda yang tersimpan di profil"
+            >
+              Pakai TTD Default
+            </Button>
+          ) : null}
         </div>
 
         {onSaveSignatures && hasUnsavedSig && (

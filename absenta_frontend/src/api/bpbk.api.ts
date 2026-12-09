@@ -24,6 +24,15 @@ export const bpbkQueryKeys = {
 
 
 
+export interface BpbkPetugasInfo {
+  id: string;
+  full_name: string;
+  Guru?: {
+    nama_guru?: string | null;
+    nip?: string | null;
+  } | null;
+}
+
 export interface KonselingSiswa {
   id: string;
   siswa_id: string;
@@ -44,10 +53,7 @@ export interface KonselingSiswa {
       nama_kelas: string;
     };
   };
-  Petugas?: {
-    id: string;
-    full_name: string;
-  };
+  Petugas?: BpbkPetugasInfo | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
   ttd_pihak_1?: string | null;
@@ -90,6 +96,8 @@ export interface PemanggilanOrangTua {
   deleted_by?: string | null;
   waktu_pertemuan?: string;
   tempat_pertemuan?: string;
+  petugas_id?: string | null;
+  Petugas?: BpbkPetugasInfo | null;
   ttd_pihak_1?: string | null;
   ttd_petugas?: string | null;
   signed_at?: string | null;
@@ -119,6 +127,8 @@ export interface HomeVisit {
   };
   deleted_at?: string | null;
   deleted_by?: string | null;
+  petugas_id?: string | null;
+  Petugas?: BpbkPetugasInfo | null;
   ttd_pihak_1?: string | null;
   ttd_petugas?: string | null;
   signed_at?: string | null;
@@ -170,6 +180,8 @@ export interface RujukanKasus {
   };
   deleted_at?: string | null;
   deleted_by?: string | null;
+  petugas_id?: string | null;
+  Petugas?: BpbkPetugasInfo | null;
   ttd_pihak_1?: string | null;
   ttd_petugas?: string | null;
   signed_at?: string | null;
@@ -205,6 +217,8 @@ export interface KasusBK {
   closed_at?: string | null;
   closed_by?: string | null;
   catatan_selesai?: string | null;
+  petugas_id?: string | null;
+  Petugas?: BpbkPetugasInfo | null;
   ttd_pihak_1?: string | null;
   ttd_petugas?: string | null;
   signed_at?: string | null;
@@ -370,6 +384,20 @@ export const bpbkApi = {
   },
   restoreKasusBK: async (id: string): Promise<{ success: boolean; data: KasusBK }> => {
     const response = await api.post(`/bpbk/cases/${id}/restore`);
+    return response.data;
+  },
+  getMySignature: async (): Promise<{
+    success: boolean;
+    data: { ttd_digital: string | null; nama: string | null; nip: string | null };
+  }> => {
+    const response = await api.get('/bpbk/my-signature');
+    return response.data;
+  },
+  updateMySignature: async (ttd_digital: string | null): Promise<{
+    success: boolean;
+    data: { ttd_digital: string | null };
+  }> => {
+    const response = await api.put('/bpbk/my-signature', { ttd_digital });
     return response.data;
   },
   restoreKonseling: async (id: string): Promise<{ success: boolean }> => {

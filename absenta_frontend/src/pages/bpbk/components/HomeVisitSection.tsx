@@ -18,6 +18,7 @@ import { Plus, Edit2, Trash2, Home, Paperclip, Eye, History, Download, Calendar,
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
 import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
+import { useMyDigitalSignature, MY_SIGNATURE_QUERY_KEY } from '@/hooks/useMyDigitalSignature';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -124,6 +125,7 @@ export const HomeVisitSection: React.FC = React.memo(() => {
   });
 
   const queryClient = useQueryClient();
+  const { mySignature } = useMyDigitalSignature();
 
   // ── useQuery: Home Visit List ─────────────────────────────────────────────
   const { data: homeVisitRes, isLoading: loading, refetch } = useQuery({
@@ -168,11 +170,11 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       hasil: '',
       file: null,
       ttd_pihak_1: null,
-      ttd_petugas: null,
+      ttd_petugas: mySignature,
     });
     setSelectedSiswa(null);
     setSelectedId(null);
-  }, []);
+  }, [mySignature]);
 
   const handlePrintBeritaAcara = useCallback((item: HomeVisit) => {
     setPrintBaData({
@@ -185,6 +187,8 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       tempat: 'Kediaman Orang Tua / Wali Siswa',
       alasanAtauMasalah: item.alasan || '-',
       hasilAtauSolusi: item.hasil || null,
+      guruBkNama: item.Petugas?.Guru?.nama_guru || item.Petugas?.full_name || null,
+      guruBkNip: item.Petugas?.Guru?.nip || null,
       ttdPihak1: item.ttd_pihak_1 || null,
       ttdPetugas: item.ttd_petugas || null,
       signedAt: item.signed_at || null,
@@ -202,10 +206,10 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       hasil: item.hasil || '',
       file: null,
       ttd_pihak_1: item.ttd_pihak_1 || null,
-      ttd_petugas: item.ttd_petugas || null,
+      ttd_petugas: item.ttd_petugas || mySignature,
     });
     setModalOpen(true);
-  }, []);
+  }, [mySignature]);
 
   const handleDelete = useCallback(async (id: string) => {
     const ok = await confirm({
@@ -276,6 +280,7 @@ export const HomeVisitSection: React.FC = React.memo(() => {
       setModalOpen(false);
       resetForm();
       queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
       refetch();
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Gagal menyimpan kunjungan rumah';

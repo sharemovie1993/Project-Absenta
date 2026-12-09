@@ -42,7 +42,8 @@ export class BpbkKasusService extends BpbkCommonHelper {
         prioritas: data.prioritas,
         visibility: data.visibility,
         tanggal_kasus: data.tanggal_kasus,
-        keterangan: data.keterangan
+        keterangan: data.keterangan,
+        petugas_id: userId || null,
       }
     });
 
@@ -80,10 +81,16 @@ export class BpbkKasusService extends BpbkCommonHelper {
     if (data.ttd_pihak_1 || data.ttd_petugas) {
       updatePayload.signed_at = new Date();
     }
+    if (!oldVal?.petugas_id && userId) {
+      updatePayload.petugas_id = userId;
+    }
     const res = await prisma.kasusBK.update({
       where: { id },
       data: updatePayload
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
     activityLogService.logEvent({
       event_type: 'CASE_UPDATE',
       tenant_id: tenantId,
@@ -152,9 +159,13 @@ export class BpbkKasusService extends BpbkCommonHelper {
         catatan_selesai: data.catatan_selesai,
         ...(data.ttd_pihak_1 !== undefined ? { ttd_pihak_1: data.ttd_pihak_1 } : {}),
         ...(data.ttd_petugas !== undefined ? { ttd_petugas: data.ttd_petugas } : {}),
+        ...(!oldVal?.petugas_id && userId ? { petugas_id: userId } : {}),
         ...(hasSig ? { signed_at: new Date() } : {}),
       }
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
 
     // Automatically complete connected counseling sessions that are still PROSES
     await prisma.konselingSiswa.updateMany({
@@ -353,6 +364,13 @@ export class BpbkKasusService extends BpbkCommonHelper {
               nama_siswa: true,
               nis: true,
               Kelas: { select: { nama_kelas: true } }
+            }
+          },
+          Petugas: {
+            select: {
+              id: true,
+              full_name: true,
+              Guru: { select: { nama_guru: true, nip: true } }
             }
           }
         }

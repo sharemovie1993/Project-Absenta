@@ -13,6 +13,7 @@ import useConfirm from '../../../hooks/useConfirm';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { Search, Plus, FolderOpen, Clock, CheckCircle2, ShieldAlert, RotateCcw } from 'lucide-react';
 import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
+import { useMyDigitalSignature, MY_SIGNATURE_QUERY_KEY } from '@/hooks/useMyDigitalSignature';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 // Extracted Components
@@ -84,6 +85,7 @@ export const CasesSection: React.FC = React.memo(() => {
   const confirm = useConfirm();
   const { can } = useCapabilities();
   const queryClient = useQueryClient();
+  const { mySignature } = useMyDigitalSignature();
   const invalidateBpbkCache = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
     queryClient.invalidateQueries({ queryKey: ['ews-risk-students'] });
@@ -172,6 +174,8 @@ export const CasesSection: React.FC = React.memo(() => {
       statusLabel: item.status || 'TERBUKA',
       alasanAtauMasalah: item.keterangan || item.judul || '-',
       hasilAtauSolusi: item.catatan_selesai || null,
+      guruBkNama: item.Petugas?.Guru?.nama_guru || item.Petugas?.full_name || null,
+      guruBkNip: item.Petugas?.Guru?.nip || null,
       ttdPihak1: item.ttd_pihak_1 || null,
       ttdPetugas: item.ttd_petugas || null,
       signedAt: item.signed_at || null,
@@ -224,6 +228,7 @@ export const CasesSection: React.FC = React.memo(() => {
       if (res.success) {
         toast.success('Kasus BK berhasil diarsipkan');
         invalidateBpbkCache();
+        queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
         refetch();
       } else {
         toast.error('Gagal menghapus kasus BK');
@@ -239,6 +244,7 @@ export const CasesSection: React.FC = React.memo(() => {
       if (res.success) {
         toast.success('Kasus BK berhasil dipulihkan dari keranjang sampah');
         invalidateBpbkCache();
+        queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
         refetch();
       } else {
         toast.error('Gagal memulihkan kasus');
@@ -263,6 +269,7 @@ export const CasesSection: React.FC = React.memo(() => {
       if (res.success) {
         toast.success('Kasus BK berhasil dibuka kembali');
         invalidateBpbkCache();
+        queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
         refetch();
       } else {
         toast.error('Gagal membuka kembali kasus');
@@ -293,6 +300,7 @@ export const CasesSection: React.FC = React.memo(() => {
         setCloseTtdPihak1(null);
         setCloseTtdPetugas(null);
         invalidateBpbkCache();
+        queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
         refetch();
       } else {
         toast.error('Gagal menyelesaikan kasus');
@@ -550,7 +558,7 @@ export const CasesSection: React.FC = React.memo(() => {
             setCloseCaseId(id);
             setCatatanSelesai('');
             setCloseTtdPihak1(null);
-            setCloseTtdPetugas(null);
+            setCloseTtdPetugas(mySignature);
             setCloseModalOpen(true);
           }}
           canRestore={can('bk.recyclebin.restore')}

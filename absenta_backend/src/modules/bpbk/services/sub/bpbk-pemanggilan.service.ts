@@ -266,7 +266,8 @@ export class BpbkPemanggilanService extends BpbkCommonHelper {
         status: finalStatus,
         kasus_bk_id: data.kasus_bk_id,
         visibility: data.visibility || 'LIMITED',
-        ortu_notified: data.ortu_notified || false
+        ortu_notified: data.ortu_notified || false,
+        petugas_id: userId || null,
       }
     });
 
@@ -376,10 +377,16 @@ export class BpbkPemanggilanService extends BpbkCommonHelper {
       updatePayload.signed_at = new Date();
     }
 
+    if (!existing.petugas_id && userId) {
+      updatePayload.petugas_id = userId;
+    }
     const updated = await prisma.pemanggilanOrangTua.update({
       where: { id },
       data: updatePayload
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
 
     activityLogService.logEvent({
       event_type: 'SUMMONS_UPDATE',
@@ -515,7 +522,14 @@ export class BpbkPemanggilanService extends BpbkCommonHelper {
               }
             }
           },
-          Dokumen: true
+          Dokumen: true,
+          Petugas: {
+            select: {
+              id: true,
+              full_name: true,
+              Guru: { select: { nama_guru: true, nip: true } }
+            }
+          }
         }
       })
     ]);

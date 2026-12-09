@@ -55,6 +55,9 @@ export class BpbkKonselingService extends BpbkCommonHelper {
         signed_at: hasSig ? new Date() : null,
       }
     });
+    if (data.ttd_petugas && (userId || data.petugas_id)) {
+      await prisma.user.update({ where: { id: userId || data.petugas_id }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
 
     if (res.kasus_bk_id) {
       await prisma.kasusBK.updateMany({ where: { id: res.kasus_bk_id, tenant_id: tenantId, status: 'TERBUKA', deleted_at: null }, data: { status: 'PROSES' } });
@@ -104,6 +107,9 @@ export class BpbkKonselingService extends BpbkCommonHelper {
       where: { id },
       data: updateData
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
     if (res.kasus_bk_id) {
       await prisma.kasusBK.updateMany({ where: { id: res.kasus_bk_id, tenant_id: tenantId, status: 'TERBUKA', deleted_at: null }, data: { status: 'PROSES' } });
     }
@@ -228,7 +234,8 @@ export class BpbkKonselingService extends BpbkCommonHelper {
           Petugas: {
             select: {
               id: true,
-              full_name: true
+              full_name: true,
+              Guru: { select: { nama_guru: true, nip: true } }
             }
           },
           KasusBK: {

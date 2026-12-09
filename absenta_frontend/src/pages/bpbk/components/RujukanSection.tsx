@@ -137,6 +137,8 @@ export const RujukanSection: React.FC = React.memo(() => {
       tujuanRujukan: item.rujukan_ke || '-',
       statusLabel: item.status || 'DIUSULKAN',
       alasanAtauMasalah: item.alasan || '-',
+      guruBkNama: item.Petugas?.Guru?.nama_guru || item.Petugas?.full_name || null,
+      guruBkNip: item.Petugas?.Guru?.nip || null,
       ttdPihak1: item.ttd_pihak_1 || null,
       ttdPetugas: item.ttd_petugas || null,
       signedAt: item.signed_at || null,

@@ -32,6 +32,7 @@ import { PemanggilanCard } from '@/components/bpbk/pemanggilan/PemanggilanCard';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
+import { useMyDigitalSignature, MY_SIGNATURE_QUERY_KEY } from '@/hooks/useMyDigitalSignature';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -55,6 +56,7 @@ const pemanggilanFormSchema = z.object({
 export const PemanggilanSection: React.FC = React.memo(() => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { mySignature } = useMyDigitalSignature();
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 500);
@@ -276,9 +278,9 @@ export const PemanggilanSection: React.FC = React.memo(() => {
         : new Date().toISOString().split('T')[0],
       keterangan_pertemuan: item.keterangan_pertemuan || '',
       ttd_pihak_1: item.ttd_pihak_1 || null,
-      ttd_petugas: item.ttd_petugas || null,
+      ttd_petugas: item.ttd_petugas || mySignature,
     });
-  }, []);
+  }, [mySignature]);
 
   const handleSaveOutcome = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -295,6 +297,7 @@ export const PemanggilanSection: React.FC = React.memo(() => {
       toast.success(`Hasil pertemuan disimpan (${outcomeForm.status}).`);
       setOutcomeTarget(null);
       queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
+      queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
         || (err instanceof Error ? err.message : 'Gagal menyimpan hasil pertemuan.');
@@ -352,6 +355,8 @@ export const PemanggilanSection: React.FC = React.memo(() => {
       tempat: itemExt.tempat_pertemuan || 'Ruang Bimbingan & Konseling (BP/BK)',
       alasanAtauMasalah: item.alasan || '-',
       hasilAtauSolusi: item.keterangan_pertemuan || null,
+      guruBkNama: item.Petugas?.Guru?.nama_guru || item.Petugas?.full_name || null,
+      guruBkNip: item.Petugas?.Guru?.nip || null,
       ttdPihak1: item.ttd_pihak_1 || null,
       ttdPetugas: item.ttd_petugas || null,
       signedAt: item.signed_at || null,

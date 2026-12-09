@@ -21,6 +21,7 @@ import { Search, Plus, Edit2, Trash2, Calendar, Clipboard, UserCheck, MessageSqu
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
 import { DigitalSignatureField } from '@/components/ui/DigitalSignatureField';
+import { useMyDigitalSignature, MY_SIGNATURE_QUERY_KEY } from '@/hooks/useMyDigitalSignature';
 import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
@@ -66,6 +67,7 @@ export const KonselingSection: React.FC = React.memo(() => {
   const confirm = useConfirm();
   const { can } = useCapabilities();
   const queryClient = useQueryClient();
+  const { mySignature } = useMyDigitalSignature();
   const invalidateBpbkCache = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
     queryClient.invalidateQueries({ queryKey: ['bpbk-cases-list'] });
@@ -144,13 +146,13 @@ export const KonselingSection: React.FC = React.memo(() => {
       kasus_bk_id: '',
       visibility: 'SENSITIVE',
       ttd_pihak_1: null,
-      ttd_petugas: null,
+      ttd_petugas: mySignature,
     });
     setSelectedSiswa(null);
     setSelectedId(null);
-  }, []);
+  }, [mySignature]);
 
-  const handlePrintBeritaAcara = useCallback((item: KonselingSiswa & { Petugas?: { full_name?: string | null } | null }) => {
+  const handlePrintBeritaAcara = useCallback((item: KonselingSiswa) => {
     setPrintBaData({
       type: 'KONSELING',
       recordId: item.id,
@@ -163,7 +165,8 @@ export const KonselingSection: React.FC = React.memo(() => {
       tempat: 'Ruang Bimbingan & Konseling (BP/BK)',
       alasanAtauMasalah: item.masalah || '-',
       hasilAtauSolusi: item.solusi || null,
-      guruBkNama: item.Petugas?.full_name || null,
+      guruBkNama: item.Petugas?.Guru?.nama_guru || item.Petugas?.full_name || null,
+      guruBkNip: item.Petugas?.Guru?.nip || null,
       ttdPihak1: item.ttd_pihak_1 || null,
       ttdPetugas: item.ttd_petugas || null,
       signedAt: item.signed_at || null,
@@ -183,10 +186,10 @@ export const KonselingSection: React.FC = React.memo(() => {
       kasus_bk_id: item.kasus_bk_id || '',
       visibility: item.visibility || 'SENSITIVE',
       ttd_pihak_1: item.ttd_pihak_1 || null,
-      ttd_petugas: item.ttd_petugas || null,
+      ttd_petugas: item.ttd_petugas || mySignature,
     });
     setModalOpen(true);
-  }, []);
+  }, [mySignature]);
 
   const handleMarkComplete = useCallback(async (item: KonselingSiswa & { KasusBK?: { judul?: string; status?: string } | null }) => {
     const hasOpenCase = Boolean(item.KasusBK && item.KasusBK.status !== 'SELESAI');
@@ -395,6 +398,7 @@ export const KonselingSection: React.FC = React.memo(() => {
       setModalOpen(false);
       resetForm();
       invalidateBpbkCache();
+      queryClient.invalidateQueries({ queryKey: MY_SIGNATURE_QUERY_KEY });
       refetch();
     } catch (err: unknown) {
       const errorMsg = err instanceof Error ? err.message : 'Gagal menyimpan catatan konseling';

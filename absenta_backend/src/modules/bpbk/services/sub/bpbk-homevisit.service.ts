@@ -46,11 +46,15 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
         kasus_bk_id: data.kasus_bk_id,
         visibility: data.visibility || 'LIMITED',
         ortu_notified: data.ortu_notified || false,
+        petugas_id: userId || null,
         ttd_pihak_1: data.ttd_pihak_1 ?? null,
         ttd_petugas: data.ttd_petugas ?? null,
         signed_at: hasSig ? new Date() : null,
       }
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
 
     activityLogService.logEvent({
       event_type: 'HOMEVISIT_CREATE',
@@ -85,10 +89,16 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
     if (data.ttd_pihak_1 || data.ttd_petugas) {
       updatePayload.signed_at = new Date();
     }
+    if (!oldVal?.petugas_id && userId) {
+      updatePayload.petugas_id = userId;
+    }
     const res = await prisma.homeVisit.update({
       where: { id },
       data: updatePayload
     });
+    if (data.ttd_petugas && userId) {
+      await prisma.user.update({ where: { id: userId }, data: { ttd_digital: data.ttd_petugas } }).catch(() => {});
+    }
     activityLogService.logEvent({
       event_type: 'HOMEVISIT_UPDATE',
       tenant_id: tenantId,
@@ -188,7 +198,14 @@ export class BpbkHomeVisitService extends BpbkCommonHelper {
               Kelas: { select: { nama_kelas: true } }
             }
           },
-          Dokumen: true
+          Dokumen: true,
+          Petugas: {
+            select: {
+              id: true,
+              full_name: true,
+              Guru: { select: { nama_guru: true, nip: true } }
+            }
+          }
         }
       })
     ]);

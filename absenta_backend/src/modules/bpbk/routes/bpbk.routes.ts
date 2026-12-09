@@ -601,5 +601,9 @@ export async function bpbkRoutes(fastify: any) {
       determineDataScope(),
     ],
   }, BpbkPlotingController.revokeDelegasi);
+
+  // === TTD Digital Default Konselor ===
+  fastify.get('/my-signature', BpbkController.getMySignature);
+  fastify.put('/my-signature', BpbkController.updateMySignature);
 }
 

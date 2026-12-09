@@ -491,5 +491,47 @@ export class BpbkController {
       return sendError(reply, 500, 'Gagal memperbarui bobot parameter EWS', error);
     }
   }
+
+  // === TTD Digital Default Konselor (User.ttd_digital) ===
+  static async getMySignature(req: any, reply: any) {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) return sendError(reply, 401, 'Tidak terautentikasi');
+      const { prisma } = await import('../../../utils/prisma');
+      const u = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          full_name: true,
+          ttd_digital: true,
+          Guru: { select: { nama_guru: true, nip: true } },
+        },
+      });
+      return sendResponse(reply, 200, true, 'TTD digital berhasil diambil', {
+        ttd_digital: u?.ttd_digital || null,
+        nama: u?.Guru?.nama_guru || u?.full_name || null,
+        nip: u?.Guru?.nip || null,
+      });
+    } catch (error) {
+      return sendError(reply, 500, 'Gagal mengambil TTD digital', error);
+    }
+  }
+
+  static async updateMySignature(req: any, reply: any) {
+    try {
+      const userId = req.user?.id || req.user?.userId;
+      if (!userId) return sendError(reply, 401, 'Tidak terautentikasi');
+      const raw = req.body?.ttd_digital;
+      const ttd_digital = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+      const { prisma } = await import('../../../utils/prisma');
+      await prisma.user.update({
+        where: { id: userId },
+        data: { ttd_digital },
+      });
+      return sendResponse(reply, 200, true, 'TTD digital default berhasil disimpan', { ttd_digital });
+    } catch (error) {
+      return sendError(reply, 500, 'Gagal menyimpan TTD digital default', error);
+    }
+  }
 }
 
