@@ -12,11 +12,15 @@ import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
 import { useCapabilities } from '../../../hooks/useCapabilities';
 import { Search, Plus, FolderOpen, Clock, CheckCircle2, ShieldAlert, RotateCcw } from 'lucide-react';
+import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 // Extracted Components
 const CaseTable = lazy(() => import('./cases/CaseTable').then(m => ({ default: m.CaseTable })));
 const CaseFormModal = lazy(() => import('./cases/CaseFormModal').then(m => ({ default: m.CaseFormModal })));
 const CaseDetailModal = lazy(() => import('./cases/CaseDetailModal').then(m => ({ default: m.CaseDetailModal })));
+const BpbkBeritaAcaraPrintModal = lazy(() =>
+  import('@/components/bpbk/shared/BpbkBeritaAcaraPrintModal').then((m) => ({ default: m.BpbkBeritaAcaraPrintModal }))
+);
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
 
@@ -95,6 +99,7 @@ export const CasesSection: React.FC = React.memo(() => {
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [closeCaseId, setCloseCaseId] = useState<string | null>(null);
   const [catatanSelesai, setCatatanSelesai] = useState('');
+  const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
 
   const [formData, setFormData] = useState({
     siswa_id: '',
@@ -149,6 +154,22 @@ export const CasesSection: React.FC = React.memo(() => {
     });
     setSelectedSiswa(null);
     setSelectedId(null);
+  }, []);
+
+  const handlePrintBeritaAcara = useCallback((item: KasusBK) => {
+    const itemExt = item as KasusBK & { catatan_penyelesaian?: string | null };
+    setPrintBaData({
+      type: 'KASUS',
+      tanggal: String(item.tanggal_kasus || new Date().toISOString()),
+      siswaNama: item.Siswa?.nama_siswa || 'Siswa',
+      siswaNis: item.Siswa?.nis || null,
+      siswaKelas: item.Siswa?.Kelas?.nama_kelas || null,
+      judulRingkas: item.judul || null,
+      kategori: `${item.kategori || '-'} • Prioritas ${item.prioritas || '-'}`,
+      statusLabel: item.status || 'TERBUKA',
+      alasanAtauMasalah: item.keterangan || item.judul || '-',
+      hasilAtauSolusi: itemExt.catatan_penyelesaian || null,
+    });
   }, []);
 
   const handleEdit = useCallback((item: KasusBK) => {
@@ -508,6 +529,7 @@ export const CasesSection: React.FC = React.memo(() => {
           onLimitChange={(l) => { setLimit(l); setPage(1); }}
           onSort={handleSort}
           onViewDetail={handleViewDetail}
+          onPrintBeritaAcara={handlePrintBeritaAcara}
           onEdit={handleEdit}
           onDelete={handleDelete}
           onRestore={handleRestore}
@@ -580,6 +602,16 @@ export const CasesSection: React.FC = React.memo(() => {
           </form>
         </Modal>
       </Suspense>
+      {/* Modal Cetak Berita Acara Penanganan Kasus BK (Universal Document Printing) */}
+      {printBaData && (
+        <Suspense fallback={null}>
+          <BpbkBeritaAcaraPrintModal
+            isOpen={Boolean(printBaData)}
+            onClose={() => setPrintBaData(null)}
+            data={printBaData}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

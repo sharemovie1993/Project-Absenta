@@ -15,13 +15,17 @@ import { Label } from '../../../components/ui/Label';
 import { DebouncedSearchInput } from '../../../components/ui';
 import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
-import { Plus, Edit2, Trash2, Share2, CheckCircle2, Clock, Eye, History, Building2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Share2, CheckCircle2, Clock, Eye, History, Building2, Printer } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
+import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
 const SmartStudentPicker = lazy(() => import('../../../components/common/SmartStudentPicker').then(m => ({ default: m.SmartStudentPicker })));
 const BpbkSiswaHistoryView = lazy(() => import('./BpbkSiswaHistoryView').then(m => ({ default: m.BpbkSiswaHistoryView })));
+const BpbkBeritaAcaraPrintModal = lazy(() =>
+  import('@/components/bpbk/shared/BpbkBeritaAcaraPrintModal').then((m) => ({ default: m.BpbkBeritaAcaraPrintModal }))
+);
 
 const rujukanFormSchema = z.object({
   kasus_bk_id: z.string().min(1, 'Kasus wajib dipilih'),
@@ -54,6 +58,7 @@ export const RujukanSection: React.FC = React.memo(() => {
   const [selectedSiswa, setSelectedSiswa] = useState<any>(null);
   const [detailTarget, setDetailTarget] = useState<RujukanKasus | null>(null);
   const [historySiswaId, setHistorySiswaId] = useState<string | null>(null);
+  const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
   const [formData, setFormData] = useState({
     siswa_id: '',
     tanggal: new Date().toISOString().split('T')[0],
@@ -119,6 +124,19 @@ export const RujukanSection: React.FC = React.memo(() => {
     });
     setSelectedSiswa(null);
     setSelectedId(null);
+  }, []);
+
+  const handlePrintBeritaAcara = useCallback((item: RujukanKasus) => {
+    setPrintBaData({
+      type: 'RUJUKAN',
+      tanggal: String(item.tanggal || new Date().toISOString()),
+      siswaNama: item.Siswa?.nama_siswa || 'Siswa',
+      siswaNis: item.Siswa?.nis || null,
+      siswaKelas: item.Siswa?.Kelas?.nama_kelas || null,
+      tujuanRujukan: item.rujukan_ke || '-',
+      statusLabel: item.status || 'DIUSULKAN',
+      alasanAtauMasalah: item.alasan || '-',
+    });
   }, []);
 
   const handleEdit = useCallback((item: RujukanKasus) => {
@@ -262,6 +280,15 @@ export const RujukanSection: React.FC = React.memo(() => {
           <Button
             variant="ghost"
             size="icon"
+            onClick={() => handlePrintBeritaAcara(item)}
+            className="w-7 h-7 text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg"
+            title="Cetak Berita Acara / Surat Rujukan"
+          >
+            <Printer size={13} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setDetailTarget(item)}
             className="w-7 h-7 text-blue-600 bg-blue-50/80 hover:bg-blue-100 rounded-lg"
             title="Lihat Detail Rujukan"
@@ -298,7 +325,7 @@ export const RujukanSection: React.FC = React.memo(() => {
         </div>
       )
     }
-  ], [handleEdit, handleDelete, handleMarkComplete]);
+  ], [handleEdit, handleDelete, handleMarkComplete, handlePrintBeritaAcara]);
 
   const isMobile = useIsMobile();
 
@@ -350,6 +377,14 @@ export const RujukanSection: React.FC = React.memo(() => {
                 <CheckCircle2 size={13} className="mr-1" /> Tuntas
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => handlePrintBeritaAcara(item)}
+              className="h-8 px-2.5 text-sky-700 bg-sky-50 hover:bg-sky-100 text-[11px] font-bold rounded-lg"
+            >
+              <Printer size={13} className="mr-1" /> Cetak BA
+            </Button>
             <Button
               variant="ghost"
               size="sm"
@@ -694,6 +729,17 @@ export const RujukanSection: React.FC = React.memo(() => {
                   type="button"
                   variant="outline"
                   onClick={() => {
+                    const target = detailTarget;
+                    setDetailTarget(null);
+                    handlePrintBeritaAcara(target);
+                  }}
+                >
+                  <Printer size={13} className="mr-1.5" /> Cetak Berita Acara
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
                     const sid = detailTarget.siswa_id;
                     setDetailTarget(null);
                     if (sid) setHistorySiswaId(sid);
@@ -715,6 +761,15 @@ export const RujukanSection: React.FC = React.memo(() => {
               </div>
             </div>
           </Modal>
+        )}
+
+        {/* Modal Cetak Berita Acara / Surat Rujukan (Universal Document Printing) */}
+        {printBaData && (
+          <BpbkBeritaAcaraPrintModal
+            isOpen={Boolean(printBaData)}
+            onClose={() => setPrintBaData(null)}
+            data={printBaData}
+          />
         )}
 
         {/* Modal Riwayat BP/BK Siswa */}

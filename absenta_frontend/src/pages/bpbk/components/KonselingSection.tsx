@@ -17,13 +17,17 @@ import { DebouncedSearchInput } from '../../../components/ui';
 import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
 import { useCapabilities } from '../../../hooks/useCapabilities';
-import { Search, Plus, Edit2, Trash2, Calendar, Clipboard, UserCheck, MessageSquare, RotateCcw, CheckCircle2, PlusCircle, MailOpen, ExternalLink, FolderPlus } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Calendar, Clipboard, UserCheck, MessageSquare, RotateCcw, CheckCircle2, PlusCircle, MailOpen, ExternalLink, FolderPlus, Printer } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
+import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
 const SmartStudentPicker = lazy(() => import('../../../components/common/SmartStudentPicker').then(m => ({ default: m.SmartStudentPicker })));
 const BpbkSiswaHistoryView = lazy(() => import('./BpbkSiswaHistoryView').then(m => ({ default: m.BpbkSiswaHistoryView })));
+const BpbkBeritaAcaraPrintModal = lazy(() =>
+  import('@/components/bpbk/shared/BpbkBeritaAcaraPrintModal').then((m) => ({ default: m.BpbkBeritaAcaraPrintModal }))
+);
 
 const konselingFormSchema = z.object({
   siswa_id: z.string().min(1, 'Siswa wajib dipilih'),
@@ -87,6 +91,7 @@ export const KonselingSection: React.FC = React.memo(() => {
   const [pemanggilanOrtuNotified, setPemanggilanOrtuNotified] = useState(false);
   const [savingPemanggilan, setSavingPemanggilan] = useState(false);
   const [historySiswaId, setHistorySiswaId] = useState<string | null>(null);
+  const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
   const [formData, setFormData] = useState({
     siswa_id: '',
     tanggal: new Date().toISOString().split('T')[0],
@@ -138,6 +143,22 @@ export const KonselingSection: React.FC = React.memo(() => {
     });
     setSelectedSiswa(null);
     setSelectedId(null);
+  }, []);
+
+  const handlePrintBeritaAcara = useCallback((item: KonselingSiswa & { Petugas?: { full_name?: string | null } | null }) => {
+    setPrintBaData({
+      type: 'KONSELING',
+      tanggal: String(item.tanggal || new Date().toISOString()),
+      siswaNama: item.Siswa?.nama_siswa || 'Siswa',
+      siswaNis: item.Siswa?.nis || null,
+      siswaKelas: item.Siswa?.Kelas?.nama_kelas || null,
+      tipeLayanan: item.tipe || 'INDIVIDU',
+      statusLabel: item.status || 'PROSES',
+      tempat: 'Ruang Bimbingan & Konseling (BP/BK)',
+      alasanAtauMasalah: item.masalah || '-',
+      hasilAtauSolusi: item.solusi || null,
+      guruBkNama: item.Petugas?.full_name || null,
+    });
   }, []);
 
   const handleEdit = useCallback((item: KonselingSiswa) => {
@@ -502,6 +523,15 @@ export const KonselingSection: React.FC = React.memo(() => {
               <Button
                 variant="ghost"
                 size="icon"
+                onClick={() => handlePrintBeritaAcara(item)}
+                className="w-7 h-7 text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg"
+                title="Cetak Berita Acara Konseling"
+              >
+                <Printer size={13} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
                 onClick={() => setHistorySiswaId(item.siswa_id)}
                 className="w-7 h-7 text-slate-600 bg-slate-100/80 hover:bg-slate-200 rounded-lg"
                 title="Lihat Riwayat & Kasus Siswa"
@@ -531,7 +561,7 @@ export const KonselingSection: React.FC = React.memo(() => {
         </div>
       )
     }
-  ], [showDeleted, can, handleRestore, handleMarkComplete, handleFollowUp, handleOpenEscalate, handleOpenPemanggilan, handleEdit, handleDelete]);
+  ], [showDeleted, can, handleRestore, handleMarkComplete, handleFollowUp, handleOpenEscalate, handleOpenPemanggilan, handleEdit, handleDelete, handlePrintBeritaAcara]);
 
   const isMobile = useIsMobile();
 
@@ -1174,6 +1204,16 @@ export const KonselingSection: React.FC = React.memo(() => {
           )}
         </Modal>
       </Suspense>
+      {/* Modal Cetak Berita Acara Layanan Konseling (Universal Document Printing) */}
+      {printBaData && (
+        <Suspense fallback={null}>
+          <BpbkBeritaAcaraPrintModal
+            isOpen={Boolean(printBaData)}
+            onClose={() => setPrintBaData(null)}
+            data={printBaData}
+          />
+        </Suspense>
+      )}
       {/* Modal Riwayat & Rekam Jejak BP/BK Siswa In-Place */}
       <Suspense fallback={null}>
         <Modal

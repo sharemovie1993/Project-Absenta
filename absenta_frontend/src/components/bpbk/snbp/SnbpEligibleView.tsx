@@ -39,6 +39,9 @@ import { cn } from '@/lib/utils';
 const BkSessionFormModal = lazy(() =>
   import('@/pages/bpbk/components/digital/BkSessionFormModal').then((m) => ({ default: m.BkSessionFormModal }))
 );
+const SnbpSkPrintModal = lazy(() =>
+  import('./SnbpSkPrintModal').then((m) => ({ default: m.SnbpSkPrintModal }))
+);
 
 export interface UniversalSnbpEligibleViewProps {
   jurusanId?: string;
@@ -72,6 +75,7 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
   const [page, setPage] = useState<number>(1);
   const pageSize = 25;
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const [isSkPrintOpen, setIsSkPrintOpen] = useState(false);
   const [activeCandidate, setActiveCandidate] = useState<BkSnbpCandidate | null>(null);
   const [isAsesmenTargetPickerOpen, setIsAsesmenTargetPickerOpen] = useState(false);
   const [asesmenModalTarget, setAsesmenModalTarget] = useState<{
@@ -295,59 +299,14 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
     toast.success('File Excel berhasil diunduh.');
   };
 
-  // True WYSIWYG Print SK / Berita Acara
+  // True WYSIWYG Print SK / Berita Acara (Universal Document Printing Standard)
   const handlePrintSk = () => {
     const eligibleRows = candidates.filter((c) => c.status === 'ELIGIBLE');
     if (eligibleRows.length === 0) {
       toast.error('Belum ada siswa berstatus ELIGIBLE untuk dicetak.');
       return;
     }
-    const win = window.open('', '_blank', 'width=960,height=720');
-    if (!win) return;
-    const rowsHtml = eligibleRows
-      .map(
-        (c, i) => `
-      <tr>
-        <td style="text-align:center">${i + 1}</td>
-        <td style="text-align:center">${c.peringkat_jurusan}</td>
-        <td>${c.Siswa.nisn || '-'}</td>
-        <td><strong>${c.Siswa.nama_siswa}</strong></td>
-        <td>${c.Kelas?.nama_kelas || '-'}</td>
-        <td>${c.Jurusan?.nama || 'Umum'}</td>
-        <td style="text-align:center"><strong>${c.rata_rata_akhir.toFixed(2)}</strong></td>
-        <td>${c.ptn_pilihan_1 ? `${c.ptn_pilihan_1} (${c.prodi_pilihan_1 || '-'})` : '-'}</td>
-      </tr>`
-      )
-      .join('');
-    win.document.write(`
-      <html>
-        <head>
-          <title>Daftar Siswa Eligible ${policy?.mode === 'SPMB_LANJUTAN' ? 'Jalur Prestasi' : 'SNBP'}</title>
-          <style>
-            @page { size: A4 portrait; margin: 15mm; }
-            body { font-family: Arial, sans-serif; font-size: 11px; color: #111; }
-            h2, p { margin: 0 0 6px 0; text-align: center; }
-            table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-            th, td { border: 1px solid #333; padding: 5px 6px; text-align: left; }
-            th { background: #f1f5f9; text-align: center; }
-          </style>
-        </head>
-        <body>
-          <h2>DAFTAR PENETAPAN SISWA ELIGIBLE (${policy?.jenjang || ''})</h2>
-          <p>Tahun Pelajaran ${data?.tahun_pelajaran?.tahun || ''} • Akreditasi ${config?.akreditasi || '-'} (Kuota ${config?.kuota_persen || 0}%)</p>
-          <table>
-            <thead>
-              <tr>
-                <th>No</th><th>Rank</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Jurusan</th><th>Rata²</th><th>Target Prodi 1</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-          <script>window.onload = function(){ window.print(); }</script>
-        </body>
-      </html>
-    `);
-    win.document.close();
+    setIsSkPrintOpen(true);
   };
 
   const renderStatusBadge = (row: BkSnbpCandidate) => {
@@ -1042,6 +1001,19 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
             defaultTargetType="SISWA"
             defaultSelectedStudents={asesmenModalTarget.students}
             defaultTargetLabel={asesmenModalTarget.label}
+          />
+        </Suspense>
+      )}
+      {/* Modal Pratinjau & Cetak SK SNBP True WYSIWYG */}
+      {isSkPrintOpen && (
+        <Suspense fallback={null}>
+          <SnbpSkPrintModal
+            isOpen={isSkPrintOpen}
+            onClose={() => setIsSkPrintOpen(false)}
+            candidates={candidates}
+            policy={policy}
+            config={config}
+            tahunPelajaran={data?.tahun_pelajaran?.tahun}
           />
         </Suspense>
       )}

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Eye, Edit2, RotateCcw, RefreshCw, CheckCircle, Trash2 } from 'lucide-react';
+import { Eye, Edit2, RotateCcw, RefreshCw, CheckCircle, Trash2, Printer } from 'lucide-react';
 import { Table, Button, Badge } from '@/components/ui';
 import type { Column } from '@/components/ui/Table';
 import { type KasusBK } from '@/api/bpbk.api';
@@ -22,6 +22,7 @@ interface CaseTableProps {
   onLimitChange: (limit: number) => void;
   onSort: (key: string, order: 'asc' | 'desc') => void;
   onViewDetail: (item: KasusBK) => void;
+  onPrintBeritaAcara?: (item: KasusBK) => void;
   onEdit: (item: KasusBK) => void;
   onDelete: (id: string) => void;
   onRestore: (id: string) => void;
@@ -48,6 +49,7 @@ export const CaseTable: React.FC<CaseTableProps> = React.memo(({
   onLimitChange,
   onSort,
   onViewDetail,
+  onPrintBeritaAcara,
   onEdit,
   onDelete,
   onRestore,
@@ -143,6 +145,17 @@ export const CaseTable: React.FC<CaseTableProps> = React.memo(({
           >
             <Eye size={13} />
           </Button>
+          {onPrintBeritaAcara && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onPrintBeritaAcara(item)}
+              className="w-8 h-8 text-sky-700 hover:text-sky-800 hover:bg-sky-50"
+              title="Cetak Berita Acara Penanganan Kasus"
+            >
+              <Printer size={13} />
+            </Button>
+          )}
           {showDeleted ? (
             canRestore && (
               <Button
@@ -201,7 +214,7 @@ export const CaseTable: React.FC<CaseTableProps> = React.memo(({
         </div>
       )
     }
-  ], [showDeleted, canRestore, onViewDetail, onRestore, onEdit, onReopen, onDelete, onCloseCase, getKategoriColor, getStatusColor, getPrioritasColor, getVisibilityColor]);
+  ], [showDeleted, canRestore, onViewDetail, onPrintBeritaAcara, onRestore, onEdit, onReopen, onDelete, onCloseCase, getKategoriColor, getStatusColor, getPrioritasColor, getVisibilityColor]);
 
   const isMobile = useIsMobile();
 
@@ -261,6 +274,16 @@ export const CaseTable: React.FC<CaseTableProps> = React.memo(({
           >
             <Eye size={13} className="mr-1" /> Detail
           </Button>
+          {onPrintBeritaAcara && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onPrintBeritaAcara(item)}
+              className="h-8 px-2.5 text-sky-700 hover:text-sky-800 hover:bg-sky-50 text-[11px] font-bold"
+            >
+              <Printer size={13} className="mr-1" /> Cetak BA
+            </Button>
+          )}
 
           {showDeleted ? (
             canRestore && (

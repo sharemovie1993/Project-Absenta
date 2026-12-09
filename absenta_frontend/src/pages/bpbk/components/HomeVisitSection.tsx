@@ -14,13 +14,17 @@ import { DebouncedSearchInput } from '../../../components/ui';
 import toast from 'react-hot-toast';
 import useConfirm from '../../../hooks/useConfirm';
 import { formatDate } from '../../../utils/layoutUtils';
-import { Plus, Edit2, Trash2, Home, Paperclip, Eye, History, Download, Calendar, FileText, Image as ImageIcon } from 'lucide-react';
+import { Plus, Edit2, Trash2, Home, Paperclip, Eye, History, Download, Calendar, FileText, Image as ImageIcon, Printer } from 'lucide-react';
 import { useIsMobile } from '../../../hooks/useIsMobile';
 import { MobileAcademicList } from '../../../components/academic/shared/MobileAcademicList';
+import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
 
 const Modal = lazy(() => import('../../../components/ui/Modal').then(m => ({ default: m.Modal })));
 const SmartStudentPicker = lazy(() => import('../../../components/common/SmartStudentPicker').then(m => ({ default: m.SmartStudentPicker })));
 const BpbkSiswaHistoryView = lazy(() => import('./BpbkSiswaHistoryView').then(m => ({ default: m.BpbkSiswaHistoryView })));
+const BpbkBeritaAcaraPrintModal = lazy(() =>
+  import('@/components/bpbk/shared/BpbkBeritaAcaraPrintModal').then((m) => ({ default: m.BpbkBeritaAcaraPrintModal }))
+);
 
 const homeVisitSchema = z.object({
   siswa_id: z.string().min(1, 'Harap pilih siswa terlebih dahulu'),
@@ -51,6 +55,7 @@ export const HomeVisitSection: React.FC = React.memo(() => {
   const [saving, setSaving] = useState(false);
   const [historySiswaId, setHistorySiswaId] = useState<string | null>(null);
   const [detailTarget, setDetailTarget] = useState<HomeVisit | null>(null);
+  const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
 
   // Documentation Preview Modal state
   const [previewTarget, setPreviewTarget] = useState<(HomeVisit & { Dokumen?: { id?: string; file_original_name?: string; mime_type?: string } }) | null>(null);
@@ -162,6 +167,19 @@ export const HomeVisitSection: React.FC = React.memo(() => {
     });
     setSelectedSiswa(null);
     setSelectedId(null);
+  }, []);
+
+  const handlePrintBeritaAcara = useCallback((item: HomeVisit) => {
+    setPrintBaData({
+      type: 'HOME_VISIT',
+      tanggal: String(item.tanggal || new Date().toISOString()),
+      siswaNama: item.Siswa?.nama_siswa || 'Siswa',
+      siswaNis: item.Siswa?.nis || null,
+      siswaKelas: item.Siswa?.Kelas?.nama_kelas || null,
+      tempat: 'Kediaman Orang Tua / Wali Siswa',
+      alasanAtauMasalah: item.alasan || '-',
+      hasilAtauSolusi: item.hasil || null,
+    });
   }, []);
 
   const handleEdit = useCallback((item: HomeVisit) => {
@@ -339,6 +357,15 @@ export const HomeVisitSection: React.FC = React.memo(() => {
             <Button
               variant="ghost"
               size="icon"
+              onClick={() => handlePrintBeritaAcara(row)}
+              className="w-7 h-7 text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg"
+              title="Cetak Berita Acara Home Visit"
+            >
+              <Printer size={13} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => row.siswa_id && setHistorySiswaId(row.siswa_id)}
               className="w-7 h-7 text-slate-600 bg-slate-100/80 hover:bg-slate-200 rounded-lg"
               title="Riwayat BP/BK Siswa"
@@ -367,7 +394,7 @@ export const HomeVisitSection: React.FC = React.memo(() => {
         );
       }
     }
-  ], [handleEdit, handleDelete, handleOpenPreview]);
+  ], [handleEdit, handleDelete, handleOpenPreview, handlePrintBeritaAcara]);
 
   const isMobile = useIsMobile();
 
@@ -425,6 +452,14 @@ export const HomeVisitSection: React.FC = React.memo(() => {
               className="h-8 px-2.5 text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 text-[11px] font-bold rounded-lg"
             >
               <Eye size={13} className="mr-1" /> Detail
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => handlePrintBeritaAcara(item)}
+              className="h-8 px-2.5 text-sky-700 bg-sky-50/90 hover:bg-sky-100 text-[11px] font-bold rounded-lg"
+            >
+              <Printer size={13} className="mr-1" /> Cetak BA
             </Button>
             <Button
               variant="ghost"
@@ -824,6 +859,15 @@ export const HomeVisitSection: React.FC = React.memo(() => {
               )}
             </div>
           </Modal>
+        )}
+
+        {/* Modal Cetak Berita Acara Home Visit (Universal Document Printing) */}
+        {printBaData && (
+          <BpbkBeritaAcaraPrintModal
+            isOpen={Boolean(printBaData)}
+            onClose={() => setPrintBaData(null)}
+            data={printBaData}
+          />
         )}
 
         {/* Modal Riwayat BP/BK Siswa */}

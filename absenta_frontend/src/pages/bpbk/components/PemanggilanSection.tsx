@@ -24,6 +24,7 @@ import {
   MessageSquare,
   MailOpen,
   Clock,
+  Printer,
 } from 'lucide-react';
 import { useDebounce } from '@/hooks/useDebounce';
 import { formatDate } from '@/utils/layoutUtils';
@@ -31,11 +32,16 @@ import { PemanggilanCard } from '@/components/bpbk/pemanggilan/PemanggilanCard';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 
+import type { BpbkBeritaAcaraData } from '@/components/bpbk/shared/BpbkBeritaAcaraPrintModal';
+
 const Modal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.Modal })));
 const SmartStudentPicker = lazy(() => import('@/components/common/SmartStudentPicker').then(m => ({ default: m.SmartStudentPicker })));
 const UniversalSendWaModal = lazy(() => import('@/components/ui/UniversalSendWaModal').then(m => ({ default: m.UniversalSendWaModal })));
 const ConfirmModal = lazy(() => import('@/components/ui/Modal').then(m => ({ default: m.ConfirmModal })));
 const BpbkSiswaHistoryView = lazy(() => import('./BpbkSiswaHistoryView').then(m => ({ default: m.BpbkSiswaHistoryView })));
+const BpbkBeritaAcaraPrintModal = lazy(() =>
+  import('@/components/bpbk/shared/BpbkBeritaAcaraPrintModal').then((m) => ({ default: m.BpbkBeritaAcaraPrintModal }))
+);
 
 // Zod Schema Validation Guard (Pilar 25)
 const pemanggilanFormSchema = z.object({
@@ -61,6 +67,7 @@ export const PemanggilanSection: React.FC = React.memo(() => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [historySiswaId, setHistorySiswaId] = useState<string | null>(null);
+  const [printBaData, setPrintBaData] = useState<BpbkBeritaAcaraData | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [waModalTarget, setWaModalTarget] = useState<{
     item: PemanggilanOrangTua;
@@ -304,6 +311,43 @@ export const PemanggilanSection: React.FC = React.memo(() => {
     setModalOpen(true);
   }, []);
 
+  const handlePrintBeritaAcara = useCallback((item: PemanggilanOrangTua) => {
+    const siswaAny = item.Siswa as {
+      nama_siswa?: string;
+      nis?: string | null;
+      nama_ayah?: string | null;
+      nama_ibu?: string | null;
+      nama_wali?: string | null;
+      Kelas?: { nama_kelas?: string } | null;
+      OrangTuaSiswa?: Array<{ OrangTua?: { nama?: string | null } | null }>;
+    } | undefined;
+    const itemExt = item as PemanggilanOrangTua & {
+      waktu_pertemuan?: string | null;
+      tempat_pertemuan?: string | null;
+      tanggal_pertemuan?: string | null;
+    };
+    const parentName =
+      siswaAny?.OrangTuaSiswa?.find((l) => l?.OrangTua?.nama)?.OrangTua?.nama ||
+      siswaAny?.nama_ayah ||
+      siswaAny?.nama_ibu ||
+      siswaAny?.nama_wali ||
+      null;
+
+    setPrintBaData({
+      type: 'PEMANGGILAN',
+      tanggal: String(itemExt.tanggal_pertemuan || item.tanggal_pemanggilan || new Date().toISOString()),
+      siswaNama: siswaAny?.nama_siswa || 'Siswa',
+      siswaNis: siswaAny?.nis || null,
+      siswaKelas: siswaAny?.Kelas?.nama_kelas || null,
+      orangTuaNama: parentName,
+      statusLabel: item.status,
+      waktu: itemExt.waktu_pertemuan || '09:00 WIB',
+      tempat: itemExt.tempat_pertemuan || 'Ruang Bimbingan & Konseling (BP/BK)',
+      alasanAtauMasalah: item.alasan || '-',
+      hasilAtauSolusi: item.keterangan_pertemuan || null,
+    });
+  }, []);
+
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteId) return;
     try {
@@ -461,6 +505,16 @@ export const PemanggilanSection: React.FC = React.memo(() => {
 
             <Button
               variant="ghost"
+              size="icon"
+              onClick={() => handlePrintBeritaAcara(item)}
+              className="w-7 h-7 text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg"
+              title="Cetak Berita Acara Pertemuan (PDF / Print)"
+            >
+              <Printer size={13} />
+            </Button>
+
+            <Button
+              variant="ghost"
               size="sm"
               onClick={() => setHistorySiswaId(item.siswa_id)}
               className="h-7 px-2 text-[10px] font-bold text-slate-700 bg-slate-100/80 hover:bg-slate-200 rounded-lg"
@@ -482,7 +536,7 @@ export const PemanggilanSection: React.FC = React.memo(() => {
         );
       }
     }
-  ], [sendingId, handleSendToParent, handleOpenEdit, handleOpenOutcomeModal, handleReSummon]);
+  ], [sendingId, handleSendToParent, handleOpenEdit, handleOpenOutcomeModal, handleReSummon, handlePrintBeritaAcara]);
 
   const isMobile = useIsMobile();
 
@@ -820,13 +874,30 @@ export const PemanggilanSection: React.FC = React.memo(() => {
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setOutcomeTarget(null)}>
-                  Batal
+              <div className="flex justify-between items-center gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (outcomeTarget) {
+                      handlePrintBeritaAcara({
+                        ...outcomeTarget,
+                        status: outcomeForm.status,
+                        keterangan_pertemuan: outcomeForm.keterangan_pertemuan || outcomeTarget.keterangan_pertemuan,
+                      });
+                    }
+                  }}
+                >
+                  <Printer size={13} className="mr-1.5" /> Cetak Berita Acara
                 </Button>
-                <Button type="submit" variant="primary" disabled={savingOutcome}>
-                  {savingOutcome ? 'Menyimpan...' : 'Simpan Hasil Pertemuan'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="outline" onClick={() => setOutcomeTarget(null)}>
+                    Batal
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={savingOutcome}>
+                    {savingOutcome ? 'Menyimpan...' : 'Simpan Hasil Pertemuan'}
+                  </Button>
+                </div>
               </div>
             </form>
           </Modal>
@@ -849,6 +920,15 @@ export const PemanggilanSection: React.FC = React.memo(() => {
             defaultRecipientLabel={waModalTarget.recipientLabel}
             mode="GATEWAY"
             onSuccess={handleWaModalSuccess}
+          />
+        )}
+
+        {/* Modal Cetak Berita Acara Pertemuan Orang Tua (Universal Document Printing) */}
+        {printBaData && (
+          <BpbkBeritaAcaraPrintModal
+            isOpen={Boolean(printBaData)}
+            onClose={() => setPrintBaData(null)}
+            data={printBaData}
           />
         )}
 
