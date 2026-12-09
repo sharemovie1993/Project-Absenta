@@ -47,7 +47,7 @@ export const renderBpbkPdf = (
 
     doc.setFontSize(11);
     doc.setFont('Helvetica', 'bold');
-    doc.text('SURAT PANGGILAN ORANG TUA / WALI SISWA (BK)', pageWidth / 2, headerEndY + 6, { align: 'center' });
+    doc.text('SURAT PANGGILAN ORANG TUA', pageWidth / 2, headerEndY + 6, { align: 'center' });
     
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(9.5);
@@ -134,7 +134,7 @@ export const renderBpbkPdf = (
 
     doc.setFontSize(11);
     doc.setFont('Helvetica', 'bold');
-    doc.text('BERITA ACARA PERTEMUAN WALI SISWA (BK)', pageWidth / 2, headerEndY + 6, { align: 'center' });
+    doc.text('BERITA ACARA PERTEMUAN', pageWidth / 2, headerEndY + 6, { align: 'center' });
     
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(9.5);
@@ -188,7 +188,7 @@ export const renderBpbkPdf = (
 
     doc.setFontSize(11);
     doc.setFont('Helvetica', 'bold');
-    doc.text('SURAT PERNYATAAN / PERJANJIAN ORANG TUA SISWA (BK)', pageWidth / 2, headerEndY + 6, { align: 'center' });
+    doc.text('SURAT PERNYATAAN ORANG TUA', pageWidth / 2, headerEndY + 6, { align: 'center' });
     
     doc.setFont('Helvetica', 'normal');
     doc.setFontSize(9.5);
@@ -232,7 +232,7 @@ export const renderBpbkPdf = (
 
     const tableStartY = drawClassHeaderInfo(
       doc,
-      'KARTU KONTROL KEHADIRAN SISWA TERBINA (BK)',
+      'KARTU KONTROL KEHADIRAN',
       selectedClassObj,
       headerEndY,
       pageWidth,
@@ -262,7 +262,7 @@ export const renderBpbkPdf = (
 
     const tableStartY = drawClassHeaderInfo(
       doc,
-      'KARTU KONSULTASI & LAYANAN BK',
+      'KARTU LAYANAN KONSELING',
       selectedClassObj,
       headerEndY,
       pageWidth,

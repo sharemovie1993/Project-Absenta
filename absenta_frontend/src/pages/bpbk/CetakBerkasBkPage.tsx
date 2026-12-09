@@ -12,11 +12,11 @@ import { formatDate } from '../../utils/layoutUtils';
 export const CetakBerkasBkPage: React.FC<{ hideLayout?: boolean }> = React.memo(({ hideLayout = false }) => {
   const { isBpbk, isAdmin, can } = useCapabilities();
   const docOptions: DocOption[] = useMemo(() => [
-    { value: 'bk_consult', label: '1. KARTU KONSULTASI & LAYANAN BK SISWA', requireClass: true },
-    { value: 'letter_bk_call', label: '2. SURAT PANGGILAN ORANG TUA / WALI SISWA (BK)', requireClass: true },
-    { value: 'student_attendance_card', label: '3. KARTU KONTROL KEHADIRAN SISWA TERBINA (BK)', requireClass: true },
-    { value: 'bk_minutes', label: '4. BERITA ACARA PERTEMUAN WALI SISWA (BK)', requireClass: true },
-    { value: 'bk_statement', label: '5. SURAT PERNYATAAN / PERJANJIAN WALI SISWA (BK)', requireClass: true }
+    { value: 'bk_consult', label: '1. KARTU LAYANAN KONSELING', requireClass: true },
+    { value: 'letter_bk_call', label: '2. SURAT PANGGILAN ORANG TUA', requireClass: true },
+    { value: 'student_attendance_card', label: '3. KARTU KONTROL KEHADIRAN', requireClass: true },
+    { value: 'bk_minutes', label: '4. BERITA ACARA PERTEMUAN', requireClass: true },
+    { value: 'bk_statement', label: '5. SURAT PERNYATAAN ORANG TUA', requireClass: true }
   ], []);
 
   const breadcrumbs = useMemo(() => [

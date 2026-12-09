@@ -53,7 +53,7 @@ export function printAsesmenBlankSheet(
   // Title
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text(`INSTRUMEN EVALUASI CETAK: ${printPreset.toUpperCase()}`, pageWidth / 2, currentY, { align: 'center' });
+  doc.text(`INSTRUMEN ASESMEN: ${printPreset.toUpperCase()}`, pageWidth / 2, currentY, { align: 'center' });
   currentY += 8;
 
   // Profile Table
@@ -383,7 +383,7 @@ export function printAsesmenResult(
   // Title
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('LAPORAN HASIL ASESMEN BK SISWA', pageWidth / 2, currentY, { align: 'center' });
+  doc.text('HASIL ASESMEN BK', pageWidth / 2, currentY, { align: 'center' });
   currentY += 8;
 
   // Profile Table

@@ -110,8 +110,8 @@ export const SnbpSkPrintModal: React.FC<SnbpSkPrintModalProps> = React.memo(({
   const yearNow = new Date().getFullYear();
   const isSmpMode = policy?.mode === 'SPMB_LANJUTAN';
   const docTitle = isSmpMode
-    ? 'SURAT KEPUTUSAN PENETAPAN SISWA JALUR PRESTASI'
-    : 'SURAT KEPUTUSAN PENETAPAN SISWA ELIGIBLE SNBP';
+    ? 'SK PENETAPAN SISWA JALUR PRESTASI'
+    : 'SK PENETAPAN SISWA ELIGIBLE SNBP';
   const nomorSk = `421.5 / ___ / ${isSmpMode ? 'SPMB' : 'SNBP'} / ${yearNow}`;
 
   const koordinatorNama =
