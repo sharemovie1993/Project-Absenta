@@ -72,9 +72,10 @@ export const generateBundelRaporKelasBatchPdf = async (options: PrintRaporBatchO
       const data = raporRes.status === 'fulfilled' ? (raporRes.value?.data?.data || raporRes.value?.data || raporRes.value) : null;
       const siswaDirect = siswaRes.status === 'fulfilled' ? (siswaRes.value?.data || siswaRes.value) : null;
       const siswa = {
-        ...(siswaDirect || {}),
-        ...(data?.siswa || {}),
         ...student,
+        ...(data?.siswa || {}),
+        ...(siswaDirect || {}),
+        ...(data?.siswa?.kelas_awal ? { kelas_awal: data.siswa.kelas_awal } : {}),
       };
 
       const { jenjangLine1, jenjangLine2 } = resolveJenjangLines(sekolah, tenantInfo, siswa);

@@ -51,10 +51,12 @@ export const renderOfficialBiodataPage = (
     siswa.kabupaten
   );
 
-  const hasOwnAlamatOrtu = Boolean(siswa.alamat_ortu && String(siswa.alamat_ortu).trim());
+  const rawAlamatSiswa = String(siswa.alamat || '').trim().toLowerCase();
+  const rawAlamatOrtu = String(siswa.alamat_ortu || '').trim();
+  const hasOwnAlamatOrtu = Boolean(rawAlamatOrtu && rawAlamatOrtu.toLowerCase() !== rawAlamatSiswa);
   const alamatOrtuDuaBaris = hasOwnAlamatOrtu
     ? formatAlamatDuaBaris(
-        siswa.alamat_ortu,
+        rawAlamatOrtu,
         siswa.dusun_ortu,
         siswa.rt_ortu,
         siswa.rw_ortu,
@@ -67,16 +69,19 @@ export const renderOfficialBiodataPage = (
   const identity = normalizeStudentIdentity(siswa);
   const hasWali = identity.namaWali !== '-';
 
+  const rawAlamatWali = String(siswa.alamat_wali || '').trim();
   const alamatWaliDuaBaris = hasWali
-    ? formatAlamatDuaBaris(
-        siswa.alamat_wali || siswa.alamat_ortu || siswa.alamat,
-        siswa.dusun_wali,
-        siswa.rt_wali,
-        siswa.rw_wali,
-        siswa.kelurahan_wali,
-        siswa.kecamatan_wali,
-        siswa.kabupaten_wali
-      )
+    ? rawAlamatWali
+      ? formatAlamatDuaBaris(
+          rawAlamatWali,
+          siswa.dusun_wali,
+          siswa.rt_wali,
+          siswa.rw_wali,
+          siswa.kelurahan_wali,
+          siswa.kecamatan_wali,
+          siswa.kabupaten_wali
+        )
+      : alamatOrtuDuaBaris
     : '-';
 
   const jk = identity.jenisKelaminLabel;
@@ -105,7 +110,7 @@ export const renderOfficialBiodataPage = (
     ['6.', 'Status dalam Keluarga', ':', siswa.status_dalam_keluarga || 'Anak Kandung'],
     ['7.', 'Anak ke', ':', formatAnakKe(siswa.anak_ke)],
     ['8.', 'Alamat Peserta Didik', ':', alamatSiswaDuaBaris],
-    ['9.', 'Nomor Telepon Rumah', ':', siswa.no_telepon || identity.kontakOrtu],
+    ['9.', 'Nomor Telepon Rumah', ':', siswa.no_telepon || siswa.no_hp || identity.kontakOrtu],
     ['10.', 'Sekolah Asal', ':', identity.sekolahAsal],
     ['11.', 'Diterima di sekolah ini', '', ''],
     ['', 'Di kelas', ':', resolvedKelasAwal],
@@ -145,6 +150,13 @@ export const renderOfficialBiodataPage = (
     didParseCell: (data) => {
       if (data.section === 'body' && data.row.index === 0 && data.column.index === 3) {
         data.cell.styles.fontStyle = 'bold';
+      }
+      // Indent sub-item label (Di kelas, Pada tanggal, a. Ayah, b. Ibu, Nomor Telepon Rumah) agar True WYSIWYG dengan Modal
+      if (data.section === 'body' && data.column.index === 1) {
+        const noCol = tableBody[data.row.index]?.[0];
+        if (noCol === '') {
+          data.cell.styles.cellPadding = { top: 1.8, bottom: 1.8, left: 5, right: 0.8 };
+        }
       }
     },
   });
@@ -273,8 +285,9 @@ export const generateBiodataSiswaPdf = async (options: {
   };
 
   const siswa = {
-    ...(siswaDirect || {}),
     ...(raporRaw?.siswa || {}),
+    ...(siswaDirect || {}),
+    ...(raporRaw?.siswa?.kelas_awal ? { kelas_awal: raporRaw.siswa.kelas_awal } : {}),
   };
   const kota = sekolah?.kota || tenantInfo?.city || 'Purwakarta';
 
@@ -384,9 +397,10 @@ export const generateBiodataKelasBatchPdf = async (
       const raporRaw = raporRes.status === 'fulfilled' ? (raporRes.value?.data || raporRes.value) : null;
       const siswaDirect = siswaRes.status === 'fulfilled' ? (siswaRes.value?.data || siswaRes.value) : null;
       const siswa = {
-        ...(siswaDirect || {}),
-        ...(raporRaw?.siswa || {}),
         ...student,
+        ...(raporRaw?.siswa || {}),
+        ...(siswaDirect || {}),
+        ...(raporRaw?.siswa?.kelas_awal ? { kelas_awal: raporRaw.siswa.kelas_awal } : {}),
       };
 
       const { jenjangLine1, jenjangLine2 } = resolveJenjangLines(sekolah, tenantInfo, siswa);

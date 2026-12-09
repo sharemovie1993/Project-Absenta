@@ -876,7 +876,7 @@ export class RaporService {
         nama_ibu: (siswa as any).nama_ibu || null,
         pekerjaan_ayah: (siswa as any).pekerjaan_ayah || null,
         pekerjaan_ibu: (siswa as any).pekerjaan_ibu || null,
-        alamat_ortu: (siswa as any).alamat_ortu || (siswa as any).alamat || null,
+        alamat_ortu: (siswa as any).alamat_ortu || null,
         nama_wali: (siswa as any).nama_wali || null,
         pekerjaan_wali: (siswa as any).pekerjaan_wali || null,
         alamat_wali: (siswa as any).alamat_wali || null,

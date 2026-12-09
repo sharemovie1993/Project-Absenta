@@ -298,10 +298,12 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     siswa.kabupaten
   );
 
-  const hasOwnAlamatOrtu = Boolean(siswa.alamat_ortu && String(siswa.alamat_ortu).trim());
+  const rawAlamatSiswa = String(siswa.alamat || '').trim().toLowerCase();
+  const rawAlamatOrtu = String(siswa.alamat_ortu || '').trim();
+  const hasOwnAlamatOrtu = Boolean(rawAlamatOrtu && rawAlamatOrtu.toLowerCase() !== rawAlamatSiswa);
   const alamatOrtuDuaBaris = hasOwnAlamatOrtu
     ? formatAlamatDuaBaris(
-        siswa.alamat_ortu,
+        rawAlamatOrtu,
         siswa.dusun_ortu,
         siswa.rt_ortu,
         siswa.rw_ortu,
@@ -313,16 +315,19 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
 
   const hasWali = studentIdentity.namaWali !== '-';
 
+  const rawAlamatWali = String(siswa.alamat_wali || '').trim();
   const alamatWaliDuaBaris = hasWali
-    ? formatAlamatDuaBaris(
-        siswa.alamat_wali || siswa.alamat_ortu || siswa.alamat,
-        siswa.dusun_wali,
-        siswa.rt_wali,
-        siswa.rw_wali,
-        siswa.kelurahan_wali,
-        siswa.kecamatan_wali,
-        siswa.kabupaten_wali
-      )
+    ? rawAlamatWali
+      ? formatAlamatDuaBaris(
+          rawAlamatWali,
+          siswa.dusun_wali,
+          siswa.rt_wali,
+          siswa.rw_wali,
+          siswa.kelurahan_wali,
+          siswa.kecamatan_wali,
+          siswa.kabupaten_wali
+        )
+      : alamatOrtuDuaBaris
     : '-';
 
   // Tabel 17 Butir (Identik dengan renderBiodata.ts)
