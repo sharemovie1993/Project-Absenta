@@ -3,6 +3,8 @@ import {
   calculateDelta,
   computeLivePunctuality,
   computeAbsenceMix,
+  computeAttendanceRate,
+  resolveDailyAndSessionAlpa,
   classifyStudentQuadrant,
   computeMaxAlpaStreak,
   evaluateStudentsHolistic,
@@ -362,6 +364,42 @@ describe('HolisticAnalyticsEngine — Unit Tests Hasil Dapur Perhitungan', () =>
       expect(cleanedDaily[3].non_kbm_pct).toBeNull();
       expect(cleanedDaily[4].non_kbm_pct).toBeNull();
       expect(cleanedDaily[5].non_kbm_pct).toBeNull();
+    });
+
+    it('menghitung total_alpa berbasis hari unik (bukan inflasi sesi) & tidak menghukum DISPEN pada persentase hadir', () => {
+      const rateWithDispen = computeAttendanceRate({
+        hadir: 18,
+        sakit: 0,
+        izin: 0,
+        alpa: 0,
+        dispen: 2,
+      });
+      expect(rateWithDispen).toBe(100);
+
+      const { ewsList } = evaluateStudentsHolistic([
+        {
+          siswa_id: 's-multi-sesi',
+          nama_siswa: 'Siswa Uji',
+          nis: '999',
+          kelas_id: 'k1',
+          kelas_nama: 'X TJK 1',
+          tingkat: 10,
+          jurusan_id: 'j1',
+          jurusan_nama: 'TJKT',
+          kbm: { hadir: 40, sakit: 0, izin: 0, alpa: 32, dispen: 0 },
+          non_kbm: { hadir: 8, sakit: 0, izin: 0, alpa: 8, dispen: 0 },
+          alpa_dates: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'],
+        },
+      ]);
+
+      expect(ewsList).toHaveLength(1);
+      expect(ewsList[0].total_alpa).toBe(5);
+      expect(ewsList[0].alpa_sessions).toBe(40);
+      expect(resolveDailyAndSessionAlpa({
+        kbm: { hadir: 0, sakit: 0, izin: 0, alpa: 12, dispen: 0 },
+        non_kbm: { hadir: 0, sakit: 0, izin: 0, alpa: 3, dispen: 0 },
+        alpa_dates: ['2026-12-01', '2026-12-02'],
+      })).toEqual({ dailyAlpa: 2, sessionAlpa: 15 });
     });
   });
 });

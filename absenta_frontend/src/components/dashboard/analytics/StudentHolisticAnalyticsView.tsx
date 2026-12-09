@@ -1478,7 +1478,12 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                           </td>
                           <td className="py-2 px-2 font-bold">{s.kbm_pct != null ? `${s.kbm_pct}%` : '—'}</td>
                           <td className="py-2 px-2 font-bold">{s.non_kbm_pct != null ? `${s.non_kbm_pct}%` : '—'}</td>
-                          <td className="py-2 px-2 font-black text-rose-600">{s.total_alpa}×</td>
+                          <td className="py-2 px-2">
+                            <div className="font-black text-rose-600">{s.total_alpa} hr</div>
+                            {typeof s.alpa_sessions === 'number' && s.alpa_sessions > s.total_alpa && (
+                              <div className="text-[10px] text-slate-400 font-medium">{s.alpa_sessions} sesi</div>
+                            )}
+                          </td>
                           <td className="py-2 px-2">
                             {s.alpa_streak >= 2 ? (
                               <span className="rounded bg-rose-100 dark:bg-rose-950 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">

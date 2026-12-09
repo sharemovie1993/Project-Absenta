@@ -79,6 +79,7 @@ export interface StudentEwsItem {
   kbm_pct: number | null;
   non_kbm_pct: number | null;
   total_alpa: number;
+  alpa_sessions?: number;
   total_sakit: number;
   total_izin: number;
   alpa_streak: number;
@@ -147,6 +148,7 @@ export interface TeacherAnalyticsRow {
   kbm_hadir_pct: number;
   gerbang_hadir_pct: number | null;
   total_alpa: number;
+  alpa_sessions?: number;
   total_sakit: number;
   total_izin: number;
   total_dispen: number;
@@ -359,7 +361,24 @@ export function round1(val: number): number {
 export function computeAttendanceRate(c: AttendanceStatusCounts): number | null {
   const total = sumCounts(c);
   if (total <= 0) return null;
-  return round1((c.hadir / total) * 100);
+  // Standar sekolah: DISPEN (tugas sekolah/lomba) tidak menurunkan persentase kehadiran
+  const effectiveHadir = (c.hadir || 0) + (c.dispen || 0);
+  return round1((effectiveHadir / total) * 100);
+}
+
+/**
+ * Standar industri SIS: bedakan Alpa Harian (jumlah hari unik tidak masuk, dasar SP1/Home Visit)
+ * dengan Alpa Sesi (akumulasi seluruh jam/mapel alpa).
+ */
+export function resolveDailyAndSessionAlpa(
+  r: Pick<StudentAggregateRow, 'kbm' | 'non_kbm' | 'alpa_dates'>
+): { dailyAlpa: number; sessionAlpa: number } {
+  const sessionAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
+  const uniqueDays = Array.isArray(r.alpa_dates) ? new Set(r.alpa_dates.filter(Boolean)).size : 0;
+  return {
+    dailyAlpa: uniqueDays > 0 ? uniqueDays : sessionAlpa,
+    sessionAlpa,
+  };
 }
 
 /**
@@ -527,7 +546,7 @@ export function evaluateStudentsHolistic(
       : classifyStudentQuadrant(null, nonKbmPct, policy.kbm_threshold_pct);
     quadrants[quadrant] += 1;
 
-    const totalAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
+    const { dailyAlpa: totalAlpa, sessionAlpa } = resolveDailyAndSessionAlpa(r);
     const totalSakit = (r.kbm.sakit || 0) + (r.non_kbm.sakit || 0);
     const totalIzin = (r.kbm.izin || 0) + (r.non_kbm.izin || 0);
     const streak = computeMaxAlpaStreak(r.alpa_dates);
@@ -567,6 +586,7 @@ export function evaluateStudentsHolistic(
         kbm_pct: kbmPct,
         non_kbm_pct: nonKbmPct,
         total_alpa: totalAlpa,
+        alpa_sessions: sessionAlpa,
         total_sakit: totalSakit,
         total_izin: totalIzin,
         alpa_streak: streak,
@@ -620,7 +640,7 @@ export function computeStudentRiskScore(
   }
   if (p.totalAlpa > 0) {
     score += Math.min(policy.weight_alpa_max, p.totalAlpa * policy.weight_per_alpa);
-    if (p.totalAlpa >= 2) factors.push(`${p.totalAlpa} Alpa`);
+    if (p.totalAlpa >= 2) factors.push(`${p.totalAlpa} hr Alpa`);
   }
   if (p.alpaStreak >= policy.threshold_panggil_ortu_streak) {
     score += policy.weight_streak_3;
@@ -752,7 +772,7 @@ export function mergeHolisticSignals(
       (r.kbm.hadir || 0) + (r.kbm.sakit || 0) + (r.kbm.izin || 0) + (r.kbm.alpa || 0) + (r.kbm.dispen || 0);
     const kbmPct = computeAttendanceRate(r.kbm);
     const nonKbmPct = computeAttendanceRate(r.non_kbm);
-    const totalAlpa = (r.kbm.alpa || 0) + (r.non_kbm.alpa || 0);
+    const { dailyAlpa: totalAlpa, sessionAlpa } = resolveDailyAndSessionAlpa(r);
     const streak = computeMaxAlpaStreak(r.alpa_dates);
     const { score, factors } = computeStudentRiskScore(
       {
@@ -812,6 +832,7 @@ export function mergeHolisticSignals(
         kbm_pct: kbmPct,
         non_kbm_pct: nonKbmPct,
         total_alpa: totalAlpa,
+        alpa_sessions: sessionAlpa,
         total_sakit: (r.kbm.sakit || 0) + (r.non_kbm.sakit || 0),
         total_izin: (r.kbm.izin || 0) + (r.non_kbm.izin || 0),
         alpa_streak: streak,

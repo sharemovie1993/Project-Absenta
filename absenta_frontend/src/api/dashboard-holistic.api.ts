@@ -43,6 +43,7 @@ export interface StudentEwsItem {
   kbm_pct: number | null;
   non_kbm_pct: number | null;
   total_alpa: number;
+  alpa_sessions?: number;
   total_sakit: number;
   total_izin: number;
   alpa_streak: number;
