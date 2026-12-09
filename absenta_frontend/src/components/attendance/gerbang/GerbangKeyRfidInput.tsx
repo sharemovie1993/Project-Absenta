@@ -19,15 +19,24 @@ const GerbangKeyRfidInputComponent: React.FC<GerbangKeyRfidInputProps> = ({
   const bufferRef = useRef<string>('');
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Global RFID & Barcode Keydown Listener for Express Hardware Ingestion
+  // Global RFID & Barcode Keydown Listener (ONLY aktif jika fokus berada di luar elemen input/textarea/select)
   useEffect(() => {
     const handleGlobalRfidKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target && target.tagName === 'INPUT' && target.id !== 'hid-input-field') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
       if (e.key === 'Enter') {
         e.preventDefault();
-        const scanned = bufferRef.current.trim() || hidToken.trim();
+        const scanned = bufferRef.current.trim();
         if (scanned) {
           bufferRef.current = '';
           onHidTokenChange('');
@@ -48,7 +57,7 @@ const GerbangKeyRfidInputComponent: React.FC<GerbangKeyRfidInputProps> = ({
       window.removeEventListener('keydown', handleGlobalRfidKey);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [hidToken, onHidTokenChange, onSubmit]);
+  }, [onHidTokenChange, onSubmit]);
 
   // Always ensure input is focused on mount, window focus, or outside click
   useEffect(() => {

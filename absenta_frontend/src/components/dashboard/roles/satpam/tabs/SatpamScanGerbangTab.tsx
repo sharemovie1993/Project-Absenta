@@ -188,18 +188,25 @@ export const SatpamScanGerbangTab: React.FC<SatpamScanGerbangTabProps> = ({
     focusScannerInput();
   }, [focusScannerInput, arah]);
 
-  // Global RFID & Barcode Scanner Keyboard Listener
+  // Global RFID & Barcode Scanner Keyboard Listener (ONLY aktif jika fokus berada di luar input/textarea/select)
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
       if (inputSubTab !== 'SCANNER') return;
-      const target = e.target as HTMLElement;
-      if (target && target.tagName === 'INPUT' && target.id !== 'satpam-scanner-input') {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
       }
 
       if (e.key === 'Enter') {
         e.preventDefault();
-        const scanned = bufferRef.current.trim() || scannerInput.trim();
+        const scanned = bufferRef.current.trim();
         if (scanned) {
           bufferRef.current = '';
           setScannerInput('');
