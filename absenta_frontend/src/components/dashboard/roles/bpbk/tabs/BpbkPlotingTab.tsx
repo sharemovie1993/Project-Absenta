@@ -54,10 +54,11 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   });
   const [alasanDelegasi, setAlasanDelegasi] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: bpbkPlotingQueryKeys.overview(),
     queryFn: () => bpbkPlotingApi.getOverview(),
     staleTime: 60 * 1000,
+    retry: 1,
   });
 
   const invalidateAll = async () => {
@@ -132,21 +133,11 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   });
 
   const bkTeachers = data?.bk_teachers || [];
-  const allTeachers = data?.all_teachers || [];
   const classes = data?.classes || [];
   const delegations = data?.delegations || [];
   const myScope = data?.my_scope;
 
-  const teacherChoices = useMemo(() => {
-    return bkTeachers.length > 0 ? bkTeachers : allTeachers?.map((t) => ({
-      ...t,
-      jabatan_bk: 'Guru',
-      is_bk_structural: false,
-      kelas_binaan: [],
-      kelas_count: 0,
-      siswa_count: 0,
-    }));
-  }, [bkTeachers, allTeachers]);
+  const teacherChoices = bkTeachers;
 
   const filteredClasses = useMemo(() => {
     const q = searchKelas.trim().toLowerCase();
@@ -180,8 +171,8 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
   };
 
   const openDelegasiModal = (preselectedGuruUtama?: string) => {
-    const utama = preselectedGuruUtama || bkTeachers[0]?.id || teacherChoices[0]?.id || '';
-    const pengganti = bkTeachers.find((t) => t.id !== utama)?.id || allTeachers.find((t) => t.id !== utama)?.id || '';
+    const utama = preselectedGuruUtama || bkTeachers[0]?.id || '';
+    const pengganti = bkTeachers.find((t) => t.id !== utama)?.id || '';
     setGuruUtamaId(utama);
     setGuruPenggantiId(pengganti);
     setDelegasiAllClasses(true);
@@ -248,6 +239,17 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
           </Button>
         </div>
       </div>
+
+      {isError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <strong>Gagal memuat data Ploting &amp; Delegasi BK:</strong>{' '}
+            {(error as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+              (error instanceof Error ? error.message : 'Pastikan backend sudah di-deploy & tabel database sudah disinkronkan.')}
+          </div>
+        </div>
+      )}
 
       {/* Banner Cakupan Delegasi Aktif untuk User Login */}
       {myScope && myScope.activeDelegationsIn.length > 0 && (
@@ -619,13 +621,18 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
               }}
               className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
             >
-              <option value="">-- Pilih Guru BK --</option>
-              {allTeachers?.map((t) => (
+              <option value="">-- Pilih Guru BK (Struktur Organisasi BP/BK) --</option>
+              {bkTeachers?.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.nama_guru}{t.nip ? ` (${t.nip})` : ''}
+                  {t.nama_guru} — {t.jabatan_bk}
                 </option>
               ))}
             </select>
+            {bkTeachers.length === 0 && (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                Belum ada guru yang terdaftar di Struktur Organisasi BP/BK. Tambahkan anggota di tab <strong>Organisasi</strong> terlebih dahulu.
+              </p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -718,8 +725,8 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
                 className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
               >
                 <option value="">-- Pilih Guru BK Utama --</option>
-                {allTeachers?.map((t) => (
-                  <option key={t.id} value={t.id}>{t.nama_guru}</option>
+                {bkTeachers?.map((t) => (
+                  <option key={t.id} value={t.id}>{t.nama_guru} ({t.kelas_count} kelas)</option>
                 ))}
               </select>
             </div>
@@ -731,10 +738,10 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
                 className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
               >
                 <option value="">-- Pilih Guru BK Pengganti --</option>
-                {allTeachers
+                {bkTeachers
                   .filter((t) => t.id !== guruUtamaId)
                   ?.map((t) => (
-                    <option key={t.id} value={t.id}>{t.nama_guru}</option>
+                    <option key={t.id} value={t.id}>{t.nama_guru} ({t.jabatan_bk})</option>
                   ))}
               </select>
             </div>

@@ -140,24 +140,28 @@ export class BpbkPlotingService {
 
         // 2. Ambil seluruh ploting kelas di TP aktif & delegasi aktif hari ini yang melibatkan guru ini
         const [allPlotings, activeDelegations] = await Promise.all([
-          prisma.bkPlotingKelas.findMany({
-            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id },
-            select: { guru_id: true, kelas_id: true },
-          }),
-          prisma.bkDelegasi.findMany({
-            where: {
-              tenant_id: tenantId,
-              tahun_pelajaran_id: activeTp.id,
-              status: 'ACTIVE',
-              tanggal_mulai: { lte: todayUtc },
-              tanggal_selesai: { gte: todayUtc },
-              OR: [{ guru_pengganti_id: guruRecord.id }, { guru_utama_id: guruRecord.id }],
-            },
-            include: {
-              GuruUtama: { select: { id: true, nama_guru: true } },
-              GuruPengganti: { select: { id: true, nama_guru: true } },
-            },
-          }),
+          prisma.bkPlotingKelas
+            .findMany({
+              where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id },
+              select: { guru_id: true, kelas_id: true },
+            })
+            .catch(() => []),
+          prisma.bkDelegasi
+            .findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: activeTp.id,
+                status: 'ACTIVE',
+                tanggal_mulai: { lte: todayUtc },
+                tanggal_selesai: { gte: todayUtc },
+                OR: [{ guru_pengganti_id: guruRecord.id }, { guru_utama_id: guruRecord.id }],
+              },
+              include: {
+                GuruUtama: { select: { id: true, nama_guru: true } },
+                GuruPengganti: { select: { id: true, nama_guru: true } },
+              },
+            })
+            .catch(() => []),
         ]);
 
         const plotingByGuru = new Map<string, string[]>();
@@ -236,7 +240,7 @@ export class BpbkPlotingService {
     const tenantTz = await getTenantTimezone(tenantId);
     const todayStr = getTenantNowParts(tenantTz).dateStr;
 
-    const [allKelas, allPlotings, allDelegations, bkOrgUsers, allActiveGurus, studentCounts, myScope] = await Promise.all([
+    const [allKelas, allPlotings, allDelegations, allPositions, bkOrgUsers, studentCounts, myScope] = await Promise.all([
       prisma.kelas.findMany({
         where: { tenant_id: tenantId },
         orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
@@ -247,31 +251,44 @@ export class BpbkPlotingService {
           Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
         },
       }),
-      prisma.bkPlotingKelas.findMany({
-        where: { tenant_id: tenantId, tahun_pelajaran_id: targetTp.id },
-        include: {
-          Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
-        },
-      }),
-      prisma.bkDelegasi.findMany({
-        where: { tenant_id: tenantId, tahun_pelajaran_id: targetTp.id },
-        orderBy: [{ created_at: 'desc' }],
-        include: {
-          GuruUtama: { select: { id: true, nama_guru: true, nip: true, foto: true } },
-          GuruPengganti: { select: { id: true, nama_guru: true, nip: true, foto: true } },
-        },
+      prisma.bkPlotingKelas
+        .findMany({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: targetTp.id },
+          include: {
+            Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+          },
+        })
+        .catch(() => []),
+      prisma.bkDelegasi
+        .findMany({
+          where: { tenant_id: tenantId, tahun_pelajaran_id: targetTp.id },
+          orderBy: [{ created_at: 'desc' }],
+          include: {
+            GuruUtama: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+            GuruPengganti: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+          },
+        })
+        .catch(() => []),
+      prisma.organizationalPosition.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, code: true, name: true },
       }),
       prisma.organizationalAssignment.findMany({
-        where: { tenant_id: tenantId, is_active: true },
-        select: {
-          user_id: true,
-          Position: { select: { code: true, name: true } },
+        where: {
+          tenant_id: tenantId,
+          is_active: true,
+          OR: [{ tahun_pelajaran_id: targetTp.id }, { tahun_pelajaran_id: null }],
         },
-      }),
-      prisma.guru.findMany({
-        where: { tenant_id: tenantId },
-        orderBy: { nama_guru: 'asc' },
-        select: { id: true, user_id: true, nama_guru: true, nip: true, foto: true },
+        include: {
+          Position: { select: { id: true, code: true, name: true } },
+          User: {
+            select: {
+              id: true,
+              full_name: true,
+              Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+            },
+          },
+        },
       }),
       prisma.siswa.groupBy({
         by: ['kelas_id'],
@@ -286,25 +303,69 @@ export class BpbkPlotingService {
       if (row.kelas_id) siswaCountByKelas.set(row.kelas_id, row._count.id);
     }
 
-    const bkUserIdSet = new Set<string>();
-    const bkPositionNameByUser = new Map<string, string>();
+    // Kumpulkan seluruh position_id di lingkungan BP/BK
+    const isBkPosMeta = (code?: string | null, name?: string | null) => {
+      const c = String(code || '').toUpperCase();
+      const n = String(name || '').toUpperCase();
+      return (
+        /^(BPBK|BK|GURU_BK|KOORDINATOR_BK|STAF_BK|KONSELOR|KONSELING)/.test(c) ||
+        c.includes('BPBK') ||
+        n.includes('KONSELING') ||
+        n.includes('BP/BK') ||
+        n.includes('BPBK')
+      );
+    };
+
+    const bkPositionIds = new Set<string>();
+    for (const pos of allPositions) {
+      if (isBkPosMeta(pos.code, pos.name)) {
+        bkPositionIds.add(pos.id);
+      }
+    }
+
+    // Ekstrak daftar guru eksklusif dari OrganizationalAssignment lingkungan BP/BK
+    const bkGuruMap = new Map<
+      string,
+      { id: string; nama_guru: string; nip: string | null; foto: string | null; jabatan_bk: string; is_bk_structural: boolean }
+    >();
+
     for (const oa of bkOrgUsers) {
-      const code = String(oa.Position?.code || '').toUpperCase();
-      const name = String(oa.Position?.name || '').toUpperCase();
-      if (
-        /^(BPBK|BK|GURU_BK|KOORDINATOR_BK|STAF_BK|KONSELOR|KONSELING)/.test(code) ||
-        code.includes('BPBK') ||
-        name.includes('KONSELING') ||
-        name.includes('BP/BK') ||
-        name.includes('BPBK')
-      ) {
-        bkUserIdSet.add(oa.user_id);
-        bkPositionNameByUser.set(oa.user_id, oa.Position?.name || 'Guru BK');
+      const isBkMember =
+        bkPositionIds.has(oa.position_id) ||
+        isBkPosMeta(oa.Position?.code, oa.Position?.name);
+      if (!isBkMember) continue;
+
+      const guru = oa.User?.Guru;
+      if (!guru?.id) continue;
+
+      const jabatanLabel = [oa.Position?.name, (oa as any).sub_role_name || (oa as any).jabatan_label].filter(Boolean).join(' • ') || 'Guru BK';
+      if (!bkGuruMap.has(guru.id)) {
+        bkGuruMap.set(guru.id, {
+          id: guru.id,
+          nama_guru: guru.nama_guru || oa.User?.full_name || 'Guru BK',
+          nip: guru.nip || null,
+          foto: guru.foto || null,
+          jabatan_bk: jabatanLabel,
+          is_bk_structural: true,
+        });
+      }
+    }
+
+    // Pastikan guru yang sudah terlanjur terploting juga tetap muncul di daftar
+    for (const pl of allPlotings) {
+      if (pl.Guru?.id && !bkGuruMap.has(pl.Guru.id)) {
+        bkGuruMap.set(pl.Guru.id, {
+          id: pl.Guru.id,
+          nama_guru: pl.Guru.nama_guru,
+          nip: pl.Guru.nip || null,
+          foto: pl.Guru.foto || null,
+          jabatan_bk: 'Guru BK',
+          is_bk_structural: false,
+        });
       }
     }
 
     const plotingByKelas = new Map(allPlotings.map((p) => [p.kelas_id, p]));
-    const plottedGuruIdSet = new Set(allPlotings.map((p) => p.guru_id));
     const kelasNameById = new Map(allKelas.map((k) => [k.id, k.nama_kelas]));
 
     // Daftar kelas beserta status plotingnya
@@ -329,7 +390,6 @@ export class BpbkPlotingService {
       };
     });
 
-    // Daftar Guru BK (prioritaskan struktur organisasi BK + yang sudah diploting; sertakan opsi seluruh guru)
     const kelasByGuru = new Map<string, Array<{ id: string; nama_kelas: string; siswa_count: number }>>();
     for (const c of classes) {
       if (c.ploting?.guru_id) {
@@ -339,17 +399,12 @@ export class BpbkPlotingService {
       }
     }
 
-    const bkTeachers = allActiveGurus
-      .filter((g) => bkUserIdSet.has(g.user_id) || plottedGuruIdSet.has(g.id))
+    const bkTeachers = Array.from(bkGuruMap.values())
+      .sort((a, b) => a.nama_guru.localeCompare(b.nama_guru, 'id'))
       .map((g) => {
         const assigned = kelasByGuru.get(g.id) || [];
         return {
-          id: g.id,
-          nama_guru: g.nama_guru,
-          nip: g.nip || null,
-          foto: g.foto || null,
-          jabatan_bk: bkPositionNameByUser.get(g.user_id) || 'Guru BK',
-          is_bk_structural: bkUserIdSet.has(g.user_id),
+          ...g,
           kelas_binaan: assigned,
           kelas_count: assigned.length,
           siswa_count: assigned.reduce((acc, item) => acc + item.siswa_count, 0),
@@ -406,7 +461,7 @@ export class BpbkPlotingService {
         active_delegations: delegations.filter((d) => d.effective_status === 'ACTIVE').length,
       },
       bk_teachers: bkTeachers,
-      all_teachers: allActiveGurus.map((g) => ({
+      all_teachers: bkTeachers.map((g) => ({
         id: g.id,
         nama_guru: g.nama_guru,
         nip: g.nip || null,
