@@ -319,8 +319,29 @@ export const formatAlamatDuaBaris = (
   const kecClean = cleanStr(kecamatan);
   const kabClean = cleanStr(kabupaten);
 
+  const alamatLower = alamat.toLowerCase();
+  const kelBase = kelClean.replace(/^(desa\/kel\.?|desa|kel\.?|kelurahan)\s+/i, '').trim();
+  const kecBase = kecClean.replace(/^kec(amatan)?\.?\s*/i, '').trim();
+  const kabBase = kabClean.replace(/^(kota|kab\.?|kabupaten)\s+/i, '').trim();
+
+  const alreadyHasRtRw = Boolean(alamat && /\bRT\.?\s*\d/i.test(alamat));
+  const alreadyHasKel = Boolean(kelBase && alamatLower.includes(kelBase.toLowerCase()));
+  const alreadyHasKec = Boolean(kecBase && alamatLower.includes(kecBase.toLowerCase()));
+  const alreadyHasKab = Boolean(kabBase && alamatLower.includes(kabBase.toLowerCase()));
+
+  // Jika rawAlamat sudah memuat wilayah lengkap (misal dari tombol "Sama Dengan Siswa" tanpa prefiks Kec./Kab.),
+  // jangan tempel ulang RT/RW/Desa/Kec/Kab; cukup rapikan menjadi 2 baris.
+  if (alamat && ((alreadyHasKel && (alreadyHasKec || alreadyHasKab)) || (alreadyHasKec && alreadyHasKab))) {
+    if (alamat.length > 48 && alamat.includes(', ')) {
+      const parts = alamat.split(', ');
+      const half = Math.ceil(parts.length / 2);
+      return `${parts.slice(0, half).join(', ')}\n${parts.slice(half).join(', ')}`;
+    }
+    return alamat;
+  }
+
   const rtRwFormatted =
-    rtClean || rwClean
+    !alreadyHasRtRw && (rtClean || rwClean)
       ? rtClean && rwClean
         ? `RT ${rtClean} / RW ${rwClean}`
         : rtClean
@@ -328,19 +349,22 @@ export const formatAlamatDuaBaris = (
         : `RW ${rwClean}`
       : '';
 
-  const kelFormatted = kelClean
-    ? `Desa ${kelClean.replace(/^(desa\/kel\.?|desa|kel\.?|kelurahan)\s+/i, '').trim()}`
-    : '';
+  const kelFormatted =
+    !alreadyHasKel && kelBase
+      ? `Desa ${kelBase}`
+      : '';
 
-  const kecFormatted = kecClean
-    ? `Kec. ${kecClean.replace(/^kec(amatan)?\.?\s*/i, '').trim()}`
-    : '';
+  const kecFormatted =
+    !alreadyHasKec && kecBase
+      ? `Kec. ${kecBase}`
+      : '';
 
-  const kabFormatted = kabClean
-    ? /^(kota|kab\.?|kabupaten)\b/i.test(kabClean)
-      ? kabClean.replace(/^kabupaten\s+/i, 'Kab. ')
-      : `Kab. ${kabClean}`
-    : '';
+  const kabFormatted =
+    !alreadyHasKab && kabClean
+      ? /^(kota|kab\.?|kabupaten)\b/i.test(kabClean)
+        ? kabClean.replace(/^kabupaten\s+/i, 'Kab. ')
+        : `Kab. ${kabClean}`
+      : '';
 
   const p1 = [alamat, rtRwFormatted].filter(Boolean);
   const p2 = [kelFormatted, kecFormatted, kabFormatted].filter(Boolean);

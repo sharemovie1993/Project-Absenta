@@ -298,15 +298,18 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     siswa.kabupaten
   );
 
-  const alamatOrtuDuaBaris = formatAlamatDuaBaris(
-    siswa.alamat_ortu || siswa.alamat,
-    siswa.dusun_ortu || siswa.dusun,
-    siswa.rt_ortu || siswa.rt,
-    siswa.rw_ortu || siswa.rw,
-    siswa.kelurahan_ortu || siswa.kelurahan,
-    siswa.kecamatan_ortu || siswa.kecamatan,
-    siswa.kabupaten_ortu || siswa.kabupaten
-  );
+  const hasOwnAlamatOrtu = Boolean(siswa.alamat_ortu && String(siswa.alamat_ortu).trim());
+  const alamatOrtuDuaBaris = hasOwnAlamatOrtu
+    ? formatAlamatDuaBaris(
+        siswa.alamat_ortu,
+        siswa.dusun_ortu,
+        siswa.rt_ortu,
+        siswa.rw_ortu,
+        siswa.kelurahan_ortu,
+        siswa.kecamatan_ortu,
+        siswa.kabupaten_ortu
+      )
+    : alamatSiswaDuaBaris;
 
   const hasWali = studentIdentity.namaWali !== '-';
 
