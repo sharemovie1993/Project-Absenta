@@ -89,8 +89,9 @@ export const HomeVisitSection: React.FC = React.memo(() => {
         return url;
       });
       setPreviewMime(blob.type || item.Dokumen?.mime_type || '');
-    } catch {
-      toast.error('Gagal memuat file dokumentasi');
+    } catch (err: unknown) {
+      const msg = err instanceof Error && err.message ? err.message : 'Gagal memuat file dokumentasi';
+      toast.error(msg);
       setPreviewTarget(null);
     } finally {
       setLoadingPreview(false);

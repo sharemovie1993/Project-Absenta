@@ -465,8 +465,16 @@ export default async function siswaRoutes(fastify: any) {
       if (doc && (doc.kategori === 'FOTO' || doc.mime_type?.startsWith('image/'))) {
         return;
       }
-      // Dokumen privat siswa tetap melewati verifikasi keamanan ketat
-      await requireCapability(['academic.students.view.detail', 'documents.view.detail'], { exemptRoles: [RoleName.SISWA] })(request, reply);
+      // Dokumen privat siswa tetap melewati verifikasi keamanan ketat (termasuk akses Guru BK untuk dokumentasi Home Visit / Asesmen)
+      await requireCapability([
+        'academic.students.view.detail',
+        'documents.view.detail',
+        'bk.cases.view.list',
+        'bk.cases.view.detail',
+        'bk.cases.manage',
+        'bk.counseling.view.list',
+        'affairs.violations.report',
+      ], { exemptRoles: [RoleName.SISWA] })(request, reply);
       if (reply.sent) return;
       await validateSiswaSelfOrAdmin(request, reply);
     }

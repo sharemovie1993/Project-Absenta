@@ -242,11 +242,14 @@ export async function downloadBlob(
   }
 
   const contentType = response.headers.get('Content-Type') || '';
-  const isBinary = 
-    contentType.includes('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') ||
+  const isBinary =
+    contentType.startsWith('image/') ||
+    contentType.includes('application/vnd.openxmlformats-officedocument.') ||
     contentType.includes('application/octet-stream') ||
     contentType.includes('application/vnd.ms-excel') ||
+    contentType.includes('application/msword') ||
     contentType.includes('application/pdf') ||
+    contentType.includes('application/zip') ||
     contentType.includes('application/json') ||
     contentType.includes('application/gzip') ||
     contentType.includes('text/csv') ||
