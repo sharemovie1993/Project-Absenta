@@ -382,26 +382,41 @@ export const transformDataToTree = (
             },
             children: [
               ...[...(n.members || [])]
+                .filter((m: any) => m.id !== headMember?.id)
                 .sort((a: any, b: any) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime())
-                .slice(1)
                 .map((m: any) => {
                   const isBPBK = kode === 'BPBK';
                   const isGerbang = kode === 'GERBANG';
                   const isStruct = isBPBK || isGerbang || isEskul;
+                  const staffLabel = m.custom_title
+                    || (isBPBK ? 'GURU BK / KONSELOR' : isGerbang ? 'PETUGAS GERBANG' : isEskul ? 'PEMBINA PENDAMPING' : m.name);
                   return {
                     id: isStruct ? `staff-${kode}-${n.id}-${m.id}` : `member-${kode}-${n.id}-${m.id}`,
-                    label: isBPBK ? 'STAF BP/BK' : isGerbang ? 'PETUGAS GERBANG' : isEskul ? 'PEMBINA PENDAMPING' : m.name,
+                    label: staffLabel,
                     subLabel: isStruct ? m.name : cleanDetails(m.details),
                     type: (isStruct ? 'STRUCT' : 'MEMBER') as any,
-                    data: { roleCode: kode, realMemberId: m.id, realStrukturId: n.id, unit_id: n.unit_id, jenis_kegiatan_id: n.jenis_kegiatan_id }
+                    data: {
+                      roleCode: kode,
+                      realMemberId: m.id,
+                      realStrukturId: n.id,
+                      unit_id: n.unit_id,
+                      jenis_kegiatan_id: n.jenis_kegiatan_id,
+                      isLeader: Boolean(m.is_leader),
+                      assignmentFlag: m.assignment_flag,
+                      customTitle: m.custom_title,
+                    }
                   };
                 }),
-              ...(isEskul && headMember
+              ...((isEskul || kode === 'BPBK') && headMember
                 ? [
                     {
-                      id: `add-new-PEMBINA_ESKUL-${n.id}-${n.jenis_kegiatan_id || 'eskul'}`,
-                      label: '+ Tambah Pembina',
-                      subLabel: eskulLabel ? `Tambah Pembina ${eskulLabel}` : 'Tambah Pembina Pendamping',
+                      id: `add-new-${kode}-${n.id}-${n.jenis_kegiatan_id || 'staff'}`,
+                      label: kode === 'BPBK' ? '+ Tambah Konselor BK' : '+ Tambah Pembina',
+                      subLabel: kode === 'BPBK'
+                        ? 'Tambah Guru BK / Konselor Siswa'
+                        : eskulLabel
+                          ? `Tambah Pembina ${eskulLabel}`
+                          : 'Tambah Pembina Pendamping',
                       type: 'ACTION' as any,
                       actionType: 'MEMBER_ADD' as any,
                       parentStrukturId: n.id,

@@ -27,6 +27,7 @@ import {
 import { StrukturDivisiPrintModal } from './StrukturDivisiPrintModal';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
+import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import toast from 'react-hot-toast';
 
 export interface UniversalDivisiStrukturViewProps {
@@ -104,6 +105,13 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
   const [refreshKey, setRefreshKey] = useState(0);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
 
+  // Konteks Akademik SSOT (Tahun Pelajaran) untuk READ & CRUD StrukturOrganisasiAssignment
+  const academicFilter = useAcademicFilter({
+    enableTp: true,
+    initialTpId: tahunPelajaranId,
+  });
+  const effectiveTpId = tahunPelajaranId || academicFilter.values.tahunPelajaranId || undefined;
+
   // Screen detection: Mobile vs Desktop
   const [isMobile, setIsMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
@@ -124,10 +132,10 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
   const effectiveTitle = divisionTitle || meta.title;
   const effectiveDesc = description || meta.defaultDesc;
 
-  // 1. Fetch Struktur Tree
+  // 1. Fetch Struktur Tree (berkonteks Tahun Pelajaran aktif/terpilih)
   const { data: treeRes, isLoading: isTreeLoading, refetch } = useQuery({
-    queryKey: ['strukturTree', divisionCode, tahunPelajaranId, refreshKey],
-    queryFn: () => getStrukturTree(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : undefined),
+    queryKey: ['strukturTree', divisionCode, effectiveTpId, refreshKey],
+    queryFn: () => getStrukturTree(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : undefined),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -186,7 +194,7 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
         is_leader: val.is_leader ?? node.data?.isLeader,
         assignment_flag: val.assignment_flag ?? node.data?.assignmentFlag,
         custom_title: val.custom_title ?? node.data?.customTitle,
-        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        tahun_pelajaran_id: effectiveTpId,
       });
     },
     onSuccess: async (_, { node }) => {
@@ -328,7 +336,16 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
         </div>
       )}
 
-      {/* 2. Informational Banner for Waka / Koordinator */}
+      {/* 2. Filter Periode Akademik & Banner Formasi Mandiri Tim Divisi */}
+      {!tahunPelajaranId && (
+        <AcademicFilterToolbar
+          filter={academicFilter}
+          showSearch={false}
+          className="bg-white dark:bg-slate-900/70 rounded-2xl border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5"
+        />
+      )}
+
+      {/* Informational Banner for Waka / Koordinator */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 sm:p-3.5 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/70 dark:border-blue-900/50 rounded-xl text-blue-900 dark:text-blue-200 text-xs">
         <div className="flex items-start gap-2.5">
           <Info size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />

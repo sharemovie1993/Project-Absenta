@@ -487,7 +487,11 @@ export const BkkDashboard: React.FC<BkkDashboardProps> = () => {
                 aria-hidden={activeTab !== 'struktur_organisasi'}
                 className={cn('w-full min-w-0', activeTab === 'struktur_organisasi' ? 'block' : 'hidden')}
               >
-                <DivisiStrukturOrganisasiView divisiKey="BKK" divisiNama="Bursa Kerja Khusus" />
+                <DivisiStrukturOrganisasiView
+                  divisionCode="BKK"
+                  divisionTitle="Struktur Organisasi Bursa Kerja Khusus (BKK)"
+                  hideLayout={true}
+                />
               </div>
             )}
 

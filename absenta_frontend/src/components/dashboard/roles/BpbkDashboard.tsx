@@ -606,7 +606,11 @@ export const BpbkDashboard: React.FC<BpbkDashboardProps> = () => {
                 aria-hidden={activeTab !== 'struktur_organisasi'}
                 className={cn('w-full min-w-0', activeTab === 'struktur_organisasi' ? 'block' : 'hidden')}
               >
-                <DivisiStrukturOrganisasiView divisiKey="BK" divisiNama="Bimbingan Konseling" />
+                <DivisiStrukturOrganisasiView
+                  divisionCode="BPBK"
+                  divisionTitle="Struktur Organisasi Bimbingan & Konseling (BP/BK)"
+                  hideLayout={true}
+                />
               </div>
             )}
 
