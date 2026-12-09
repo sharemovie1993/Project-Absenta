@@ -242,7 +242,7 @@ export class BpbkPlotingService {
 
     const [allKelas, allPlotings, allDelegations, allPositions, bkOrgUsers, studentCounts, myScope] = await Promise.all([
       prisma.kelas.findMany({
-        where: { tenant_id: tenantId },
+        where: { tenant_id: tenantId, is_active: true },
         orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
         select: {
           id: true,
