@@ -15,7 +15,7 @@ import { AttendanceErrorBoundary } from '../../../../components/attendance/Atten
 import PremiumFeatureGate from '../../../../components/auth/PremiumFeatureGate';
 import { useAudioFeedback } from '../../../../hooks/useAudioFeedback';
 import { useGateLogic } from '../../../../hooks/useGateLogic';
-import { PageLoader, Card } from '../../../../components/ui';
+import { PageLoader, Card, PersonPhoto } from '../../../../components/ui';
 
 import { GerbangStatusHero } from '../../../../components/attendance/gerbang/GerbangStatusHero';
 import { GerbangKeyRfidInput } from '../../../../components/attendance/gerbang/GerbangKeyRfidInput';
@@ -83,7 +83,15 @@ const GateInputModuleComponent: React.FC<GateInputModuleProps> = ({
   const lastSubmittedTokenRef = useRef<string>('');
   const lastSubmittedTimeRef = useRef<number>(0);
   
-  const [tapHistory, setTapHistory] = useState<{ id: string; type: 'success' | 'error'; message: string; time: string }[]>([]);
+  const [tapHistory, setTapHistory] = useState<{
+    id: string;
+    type: 'success' | 'error';
+    message: string;
+    time: string;
+    personName?: string;
+    personFoto?: string | null;
+    personRole?: string;
+  }[]>([]);
 
   // Helper to focus input field
   const focusScanInput = useCallback(() => {
@@ -100,15 +108,26 @@ const GateInputModuleComponent: React.FC<GateInputModuleProps> = ({
     focusScanInput();
   }, [inputDirection, focusScanInput]);
 
-  const addTapFeedback = useCallback((type: 'success' | 'error', message: string, time: string) => {
-    const newItem = {
-      id: `${Date.now()}-${Math.random()}`,
-      type,
-      message,
-      time
-    };
-    setTapHistory(prev => [newItem, ...prev.slice(0, 4)]);
-  }, []);
+  const addTapFeedback = useCallback(
+    (
+      type: 'success' | 'error',
+      message: string,
+      time: string,
+      person?: { name?: string; foto?: string | null; role?: string }
+    ) => {
+      const newItem = {
+        id: `${Date.now()}-${Math.random()}`,
+        type,
+        message,
+        time,
+        personName: person?.name,
+        personFoto: person?.foto,
+        personRole: person?.role,
+      };
+      setTapHistory(prev => [newItem, ...prev.slice(0, 4)]);
+    },
+    []
+  );
 
   const handleScanToken = useCallback(async (tokenRaw: string, directStudentData: Student | null = null) => {
     const t = String(tokenRaw || '').trim();
@@ -171,26 +190,33 @@ const GateInputModuleComponent: React.FC<GateInputModuleProps> = ({
         
         let successMsg = '';
         let personName = '';
+        let personFoto: string | null = null;
+        let personRole = 'Siswa';
         if (sInfo?.nama) {
           personName = sInfo.nama;
+          personFoto = sInfo.foto_url || sInfo.foto || directStudentData?.foto || directStudentData?.foto_url || null;
+          personRole = 'Siswa';
           const kelasLabel = sInfo.nama_kelas ? ` - ${sInfo.nama_kelas}` : '';
           successMsg = isAudit
             ? `AUDIT KEAMANAN: ${sInfo.nama}${kelasLabel} (${(tapRes as any).data?.arah || 'MASUK'})`
             : `PRESENSI BERHASIL: ${sInfo.nama}${kelasLabel}`;
         } else if (gInfo?.nama) {
           personName = gInfo.nama;
+          personFoto = gInfo.foto_url || gInfo.foto || directStudentData?.foto || directStudentData?.foto_url || null;
+          personRole = 'Guru';
           successMsg = isAudit
             ? `AUDIT KEAMANAN: ${gInfo.nama} (${(tapRes as any).data?.arah || 'MASUK'})`
             : `PRESENSI BERHASIL: ${gInfo.nama} (${gInfo.jenis_ptk || 'Pegawai'})`;
         } else {
           personName = targetName || 'Siswa/Guru';
+          personFoto = directStudentData?.foto || directStudentData?.foto_url || null;
           successMsg = isAudit
             ? `AUDIT KEAMANAN: ${personName}`
             : (tapRes as Record<string, unknown>).message || `PRESENSI BERHASIL: ${personName}`;
         }
 
         toast.success(successMsg, { id: 'gate-tap-toast', duration: 1500, position: 'bottom-center', icon: isAudit ? '🔒' : undefined });
-        addTapFeedback('success', successMsg, timeStr);
+        addTapFeedback('success', successMsg, timeStr, { name: personName, foto: personFoto, role: personRole });
         playBeep('success').catch(() => {});
         // Fire-and-forget: refreshStats dijalankan async agar scanner langsung siap menerima tap berikutnya (<50ms)
         refreshStats().catch(() => {});
@@ -237,11 +263,21 @@ const GateInputModuleComponent: React.FC<GateInputModuleProps> = ({
         }`}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-sm shrink-0 ${
-            item.type === 'success' ? 'bg-emerald-500 text-white shadow-xs' : 'bg-rose-500 text-white shadow-xs'
-          }`}>
-            {item.type === 'success' ? '✓' : '✕'}
-          </div>
+          {item.type === 'success' && item.personName ? (
+            <PersonPhoto
+              name={item.personName}
+              foto={item.personFoto}
+              variant={idx === 0 ? 'portrait' : 'circle'}
+              size="sm"
+              badgeLabel={idx === 0 ? item.personRole : undefined}
+            />
+          ) : (
+            <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-black text-sm shrink-0 ${
+              item.type === 'success' ? 'bg-emerald-500 text-white shadow-xs' : 'bg-rose-500 text-white shadow-xs'
+            }`}>
+              {item.type === 'success' ? '✓' : '✕'}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="font-black text-xs sm:text-sm uppercase tracking-tight truncate">{item.message}</span>
