@@ -200,7 +200,11 @@ export class KbmManualBackfillService {
     };
 
     if (!isPrivileged && actorGuruId) {
-      where.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+      where.OR = [
+        { guru_id: actorGuruId },
+        { guru_pelaksana_id: actorGuruId },
+        { UnitPengajaran: { guru_id: actorGuruId } },
+      ];
     }
 
     const jadwals = await prisma.jadwalKBM.findMany({
@@ -294,7 +298,11 @@ export class KbmManualBackfillService {
       ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
     };
     if (!isPrivileged && actorGuruId) {
-      jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+      jadwalWhere.OR = [
+        { guru_id: actorGuruId },
+        { guru_pelaksana_id: actorGuruId },
+        { UnitPengajaran: { guru_id: actorGuruId } },
+      ];
     }
 
     const jadwals = await prisma.jadwalKBM.findMany({
@@ -307,6 +315,7 @@ export class KbmManualBackfillService {
         jam_selesai: true,
         kelas_id: true,
         mapel_id: true,
+        unit_pengajaran_id: true,
       },
     });
 
@@ -315,14 +324,25 @@ export class KbmManualBackfillService {
     }
 
     // Kelompokkan 1 sesi gabungan per hari (jam mulai terawal -> jam selesai terakhir)
-    const dayScheduleMap = new Map<Hari, { id: string; jam_mulai: string; jam_selesai: string }>();
+    const dayScheduleMap = new Map<
+      Hari,
+      { id: string; jam_mulai: string; jam_selesai: string; unit_pengajaran_id: string | null }
+    >();
     for (const j of jadwals) {
       const cur = dayScheduleMap.get(j.hari);
       if (!cur) {
-        dayScheduleMap.set(j.hari, { id: j.id, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai });
+        dayScheduleMap.set(j.hari, {
+          id: j.id,
+          jam_mulai: j.jam_mulai,
+          jam_selesai: j.jam_selesai,
+          unit_pengajaran_id: j.unit_pengajaran_id || null,
+        });
       } else {
         if (j.jam_mulai < cur.jam_mulai) cur.jam_mulai = j.jam_mulai;
         if (j.jam_selesai > cur.jam_selesai) cur.jam_selesai = j.jam_selesai;
+        if (!cur.unit_pengajaran_id && j.unit_pengajaran_id) {
+          cur.unit_pengajaran_id = j.unit_pengajaran_id;
+        }
       }
     }
 
@@ -336,6 +356,15 @@ export class KbmManualBackfillService {
           mapel_id,
           jenis_kegiatan: 'KBM',
           tanggal: { gte: startUtc, lte: endInclusive },
+          ...(!isPrivileged && actorGuruId
+            ? {
+                OR: [
+                  { guru_id: actorGuruId },
+                  { guru_pelaksana_id: actorGuruId },
+                  { UnitPengajaran: { guru_id: actorGuruId } },
+                ],
+              }
+            : {}),
           // Hanya anggap "Sudah ada sesi" jika benar-benar sudah memiliki rekaman kehadiran siswa.
           // Cangkang sesi kosong (0/0 siswa, misal bekas GURU ALPA / sesi virtual tanpa absen siswa)
           // harus tetap terbuka agar guru dapat melakukan backfill kehadiran siswa.
@@ -458,7 +487,8 @@ export class KbmManualBackfillService {
       throw new Error('kelas_id, mapel_id, dan minimal 1 tanggal pertemuan wajib diisi.');
     }
 
-    const lockKey = `${tenantId}:${kelas_id}:${mapel_id}`;
+    const actorScope = payload.guru_id || String(user?.id || 'anon');
+    const lockKey = `${tenantId}:${kelas_id}:${mapel_id}:${actorScope}`;
     return this.withCommitLock(lockKey, async () => {
 
     const [activeTp, activeSem, kelasRecord] = await Promise.all([
@@ -484,7 +514,11 @@ export class KbmManualBackfillService {
       semester_id: activeSem.id,
     };
     if (!isPrivileged && actorGuruId) {
-      jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+      jadwalWhere.OR = [
+        { guru_id: actorGuruId },
+        { guru_pelaksana_id: actorGuruId },
+        { UnitPengajaran: { guru_id: actorGuruId } },
+      ];
     }
 
     const jadwals = await prisma.jadwalKBM.findMany({
@@ -567,14 +601,25 @@ export class KbmManualBackfillService {
       }
     }
 
-    const dayScheduleMap = new Map<Hari, { id: string; jam_mulai: string; jam_selesai: string }>();
+    const dayScheduleMap = new Map<
+      Hari,
+      { id: string; jam_mulai: string; jam_selesai: string; unit_pengajaran_id: string | null }
+    >();
     for (const j of jadwals) {
       const cur = dayScheduleMap.get(j.hari);
       if (!cur) {
-        dayScheduleMap.set(j.hari, { id: j.id, jam_mulai: j.jam_mulai, jam_selesai: j.jam_selesai });
+        dayScheduleMap.set(j.hari, {
+          id: j.id,
+          jam_mulai: j.jam_mulai,
+          jam_selesai: j.jam_selesai,
+          unit_pengajaran_id: j.unit_pengajaran_id || null,
+        });
       } else {
         if (j.jam_mulai < cur.jam_mulai) cur.jam_mulai = j.jam_mulai;
         if (j.jam_selesai > cur.jam_selesai) cur.jam_selesai = j.jam_selesai;
+        if (!cur.unit_pengajaran_id && j.unit_pengajaran_id) {
+          cur.unit_pengajaran_id = j.unit_pengajaran_id;
+        }
       }
     }
 
@@ -600,6 +645,15 @@ export class KbmManualBackfillService {
         mapel_id,
         jenis_kegiatan: 'KBM',
         tanggal: { gte: rangeStart, lte: rangeEnd },
+        ...(effectiveGuruId
+          ? {
+              OR: [
+                { guru_id: effectiveGuruId },
+                { guru_pelaksana_id: effectiveGuruId },
+                { UnitPengajaran: { guru_id: effectiveGuruId } },
+              ],
+            }
+          : {}),
       },
       select: {
         id: true,
@@ -638,6 +692,7 @@ export class KbmManualBackfillService {
       waktuMulai: Date;
       waktuSelesai: Date;
       jadwalKbmId: string | null;
+      unitPengajaranId: string | null;
     }> = [];
     const allNewAbsenRows: any[] = [];
     // Kelompokkan update koreksi berdasarkan status (maksimal 5 query batch updateMany!)
@@ -718,6 +773,7 @@ export class KbmManualBackfillService {
           waktuMulai,
           waktuSelesai,
           jadwalKbmId: sched?.id || null,
+          unitPengajaranId: sched?.unit_pengajaran_id || null,
         });
       } else {
         targetSesiId = randomUUID();
@@ -726,6 +782,7 @@ export class KbmManualBackfillService {
           tenant_id: tenantId,
           guru_id: effectiveGuruId,
           guru_pelaksana_id: effectiveGuruId,
+          unit_pengajaran_id: sched?.unit_pengajaran_id || null,
           kelas_id,
           mapel_id,
           semester_id: activeSem.id,
@@ -781,6 +838,7 @@ export class KbmManualBackfillService {
             data: {
               guru_id: effectiveGuruId,
               guru_pelaksana_id: effectiveGuruId,
+              unit_pengajaran_id: shell.unitPengajaranId,
               waktu_mulai: shell.waktuMulai,
               waktu_selesai: shell.waktuSelesai,
               status: 'SELESAI',
@@ -942,7 +1000,11 @@ export class KbmManualBackfillService {
         mapel_id: { not: null },
       };
       if (!includeAllTeachers && actorGuruId) {
-        jadwalWhere.OR = [{ guru_id: actorGuruId }, { guru_pelaksana_id: actorGuruId }];
+        jadwalWhere.OR = [
+          { guru_id: actorGuruId },
+          { guru_pelaksana_id: actorGuruId },
+          { UnitPengajaran: { guru_id: actorGuruId } },
+        ];
       }
 
       const endInclusive = new Date(`${endDateStr}T23:59:59.999Z`);
@@ -959,6 +1021,7 @@ export class KbmManualBackfillService {
             Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
             Mapel: { select: { id: true, nama_mapel: true } },
             Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+            UnitPengajaran: { select: { guru_id: true } },
           },
         }),
         prisma.sesiAbsensi.findMany({
@@ -971,10 +1034,13 @@ export class KbmManualBackfillService {
           select: {
             kelas_id: true,
             mapel_id: true,
+            guru_id: true,
+            guru_pelaksana_id: true,
             tanggal: true,
             sumber_sesi: true,
             keterangan: true,
             created_at: true,
+            UnitPengajaran: { select: { guru_id: true } },
           },
         }),
         prisma.kalenderAkademik.findMany({
@@ -1018,22 +1084,38 @@ export class KbmManualBackfillService {
         datesByHari.set(hari, list);
       }
 
-      // Index sesi eksisting per (kelas_id::mapel_id) -> Map<dateStr, { isBackfill, createdAt }>
-      const sessionIndex = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
+      // Index sesi eksisting per (guru_id::kelas_id::mapel_id) dan fallback per (kelas_id::mapel_id)
+      const sessionIndexByTeacher = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
+      const sessionIndexByKelasMapel = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
       for (const s of sessions) {
         if (!s.kelas_id || !s.mapel_id) continue;
-        const key = `${s.kelas_id}::${s.mapel_id}`;
         const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
         const isBackfill =
           s.sumber_sesi === 'MANUAL' || String(s.keterangan || '').toLowerCase().includes('backfill');
-        let byDate = sessionIndex.get(key);
-        if (!byDate) {
-          byDate = new Map();
-          sessionIndex.set(key, byDate);
+
+        const kmKey = `${s.kelas_id}::${s.mapel_id}`;
+        let byDateKm = sessionIndexByKelasMapel.get(kmKey);
+        if (!byDateKm) {
+          byDateKm = new Map();
+          sessionIndexByKelasMapel.set(kmKey, byDateKm);
         }
-        const prev = byDate.get(localDate);
-        if (!prev || s.created_at > prev.createdAt) {
-          byDate.set(localDate, { isBackfill, createdAt: s.created_at });
+        const prevKm = byDateKm.get(localDate);
+        if (!prevKm || s.created_at > prevKm.createdAt) {
+          byDateKm.set(localDate, { isBackfill, createdAt: s.created_at });
+        }
+
+        const effSesiGuruId = s.guru_pelaksana_id || s.UnitPengajaran?.guru_id || s.guru_id;
+        if (effSesiGuruId) {
+          const tKey = `${effSesiGuruId}::${s.kelas_id}::${s.mapel_id}`;
+          let byDateT = sessionIndexByTeacher.get(tKey);
+          if (!byDateT) {
+            byDateT = new Map();
+            sessionIndexByTeacher.set(tKey, byDateT);
+          }
+          const prevT = byDateT.get(localDate);
+          if (!prevT || s.created_at > prevT.createdAt) {
+            byDateT.set(localDate, { isBackfill, createdAt: s.created_at });
+          }
         }
       }
 
@@ -1062,12 +1144,21 @@ export class KbmManualBackfillService {
           : excludedPklNonKbm.excludedKelasIds;
 
       const assignmentMap = new Map<string, AssignmentAcc>();
+      const sameDayTeachersMap = new Map<string, Set<string>>();
       for (const j of jadwals) {
-        const effGuruId = j.guru_pelaksana_id || j.guru_id;
+        const effGuruId = j.guru_pelaksana_id || j.UnitPengajaran?.guru_id || j.guru_id;
         if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
         if (shouldExcludeNonKbm && effectiveExcludedKelasIds.has(j.kelas_id)) {
           continue;
         }
+        const dayKey = `${j.kelas_id}::${j.mapel_id}::${j.hari}`;
+        let dayTeachers = sameDayTeachersMap.get(dayKey);
+        if (!dayTeachers) {
+          dayTeachers = new Set<string>();
+          sameDayTeachersMap.set(dayKey, dayTeachers);
+        }
+        dayTeachers.add(effGuruId);
+
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;
         let acc = assignmentMap.get(aKey);
         if (!acc) {
@@ -1120,7 +1211,9 @@ export class KbmManualBackfillService {
 
       for (const acc of assignmentMap.values()) {
         const kmKey = `${acc.kelas_id}::${acc.mapel_id}`;
-        const existingByDate = sessionIndex.get(kmKey);
+        const tKey = `${acc.guru_id}::${acc.kelas_id}::${acc.mapel_id}`;
+        const existingByDateTeacher = sessionIndexByTeacher.get(tKey);
+        const existingByDateKm = sessionIndexByKelasMapel.get(kmKey);
 
         let expectedSessions = 0;
         let filledSessions = 0;
@@ -1129,6 +1222,8 @@ export class KbmManualBackfillService {
         let lastFilledAt: Date | null = null;
 
         for (const hari of acc.hariSet) {
+          const isSameDayTeamTeaching =
+            (sameDayTeachersMap.get(`${acc.kelas_id}::${acc.mapel_id}::${hari}`)?.size || 0) > 1;
           const candidateDates = datesByHari.get(hari) || [];
           for (const dateStr of candidateDates) {
             const opCheck = opRangeFilter.checkScheduleOnDate(dateStr, {
@@ -1138,7 +1233,9 @@ export class KbmManualBackfillService {
             if (opCheck.suspended) continue;
 
             expectedSessions += 1;
-            const hit = existingByDate?.get(dateStr);
+            const hit = isSameDayTeamTeaching
+              ? existingByDateTeacher?.get(dateStr)
+              : existingByDateTeacher?.get(dateStr) || existingByDateKm?.get(dateStr);
             if (hit) {
               filledSessions += 1;
               if (hit.isBackfill) backfillSessions += 1;
@@ -1289,7 +1386,7 @@ export class KbmManualBackfillService {
     };
 
     if (isLeaderboard) {
-      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v3:${startDateStr}:${endDateStr}`;
+      const cacheKey = `attendance:${tenantId}:kbm-backfill-leaderboard:v4:${startDateStr}:${endDateStr}`;
       return await cacheService.getOrSet(cacheKey, computeResult, CACHE_TTL.DYNAMIC);
     }
 
