@@ -24,6 +24,7 @@ import {
   ClipboardCheck,
   ChevronLeft,
   ChevronRight,
+  Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -41,6 +42,9 @@ const BkSessionFormModal = lazy(() =>
 );
 const SnbpSkPrintModal = lazy(() =>
   import('./SnbpSkPrintModal').then((m) => ({ default: m.SnbpSkPrintModal }))
+);
+const SnbpPtnDirectoryModal = lazy(() =>
+  import('./SnbpPtnDirectoryModal').then((m) => ({ default: m.SnbpPtnDirectoryModal }))
 );
 
 export interface UniversalSnbpEligibleViewProps {
@@ -75,6 +79,7 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
   const [page, setPage] = useState<number>(1);
   const pageSize = 25;
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const [isPtnDirOpen, setIsPtnDirOpen] = useState(false);
   const [isSkPrintOpen, setIsSkPrintOpen] = useState(false);
   const [activeCandidate, setActiveCandidate] = useState<BkSnbpCandidate | null>(null);
   const [isAsesmenTargetPickerOpen, setIsAsesmenTargetPickerOpen] = useState(false);
@@ -555,6 +560,17 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
               type="button"
               variant="outline"
               size="sm"
+              onClick={() => setIsPtnDirOpen(true)}
+              className="text-xs font-bold gap-1.5"
+              title="Kelola Master Perguruan Tinggi & Program Studi (SNBP)"
+            >
+              <Building2 size={14} />
+              <span>{policy?.mode === 'SPMB_LANJUTAN' ? 'Direktori Sekolah' : 'Direktori PTN & Prodi'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setIsConfigOpen(true)}
               className="text-xs font-bold gap-1.5"
             >
@@ -1004,6 +1020,17 @@ export const SnbpEligibleView: React.FC<UniversalSnbpEligibleViewProps> = React.
           />
         </Suspense>
       )}
+      {/* Modal Direktori Master Perguruan Tinggi & Program Studi */}
+      {isPtnDirOpen && (
+        <Suspense fallback={null}>
+          <SnbpPtnDirectoryModal
+            isOpen={isPtnDirOpen}
+            onClose={() => setIsPtnDirOpen(false)}
+            isSmpMode={policy?.mode === 'SPMB_LANJUTAN'}
+          />
+        </Suspense>
+      )}
+
       {/* Modal Pratinjau & Cetak SK SNBP True WYSIWYG */}
       {isSkPrintOpen && (
         <Suspense fallback={null}>

@@ -117,9 +117,37 @@ export interface SnbpSummaryResponse {
   candidates: BkSnbpCandidate[];
 }
 
+export type PtnJenis = 'PTN' | 'POLITEKNIK' | 'PTKIN' | 'KEDINASAN' | 'PTS' | 'SEKOLAH_LANJUTAN';
+
+export interface BkProdi {
+  id: string;
+  tenant_id: string;
+  ptn_id: string;
+  nama: string;
+  jenjang: string;
+  akreditasi?: string | null;
+  daya_tampung?: number | null;
+  alumni_diterima: number;
+  is_active: boolean;
+}
+
+export interface BkPerguruanTinggi {
+  id: string;
+  tenant_id: string;
+  nama: string;
+  singkatan?: string | null;
+  jenis: PtnJenis;
+  kota?: string | null;
+  akreditasi?: string | null;
+  catatan?: string | null;
+  is_active: boolean;
+  Prodi: BkProdi[];
+}
+
 export const bpbkSnbpQueryKeys = {
   all: ['bpbk-snbp'] as const,
   summary: (params: Record<string, unknown>) => ['bpbk-snbp', 'summary', params] as const,
+  ptnCatalog: (params?: Record<string, unknown>) => ['bpbk-snbp', 'ptn-catalog', params || {}] as const,
 };
 
 export const bpbkSnbpApi = {
@@ -172,6 +200,69 @@ export const bpbkSnbpApi = {
 
   toggleLock: async (payload: { tahun_pelajaran_id?: string; is_locked: boolean }) => {
     const res = await api.post('/bpbk/snbp/lock', payload);
+    return res.data?.data ?? res.data;
+  },
+
+  // === Direktori Master Perguruan Tinggi & Program Studi ===
+  listPtnCatalog: async (params?: { search?: string; jenis?: string }): Promise<BkPerguruanTinggi[]> => {
+    const res = await api.get('/bpbk/snbp/ptn', { params });
+    const raw = res.data?.data ?? res.data;
+    return Array.isArray(raw) ? raw : [];
+  },
+
+  seedNationalPtn: async (): Promise<{ created_ptn: number; created_prodi: number }> => {
+    const res = await api.post('/bpbk/snbp/ptn/seed-national');
+    return res.data?.data ?? res.data;
+  },
+
+  createPtn: async (payload: {
+    nama: string;
+    singkatan?: string | null;
+    jenis?: PtnJenis;
+    kota?: string | null;
+    akreditasi?: string | null;
+    catatan?: string | null;
+  }): Promise<BkPerguruanTinggi> => {
+    const res = await api.post('/bpbk/snbp/ptn', payload);
+    return res.data?.data ?? res.data;
+  },
+
+  updatePtn: async (
+    id: string,
+    payload: {
+      nama?: string;
+      singkatan?: string | null;
+      jenis?: PtnJenis;
+      kota?: string | null;
+      akreditasi?: string | null;
+      catatan?: string | null;
+    }
+  ): Promise<BkPerguruanTinggi> => {
+    const res = await api.put(`/bpbk/snbp/ptn/${id}`, payload);
+    return res.data?.data ?? res.data;
+  },
+
+  deletePtn: async (id: string) => {
+    const res = await api.delete(`/bpbk/snbp/ptn/${id}`);
+    return res.data?.data ?? res.data;
+  },
+
+  createProdi: async (
+    ptnId: string,
+    payload: {
+      nama: string;
+      jenjang?: string;
+      akreditasi?: string | null;
+      daya_tampung?: number | null;
+      alumni_diterima?: number;
+    }
+  ): Promise<BkProdi> => {
+    const res = await api.post(`/bpbk/snbp/ptn/${ptnId}/prodi`, payload);
+    return res.data?.data ?? res.data;
+  },
+
+  deleteProdi: async (prodiId: string) => {
+    const res = await api.delete(`/bpbk/snbp/prodi/${prodiId}`);
     return res.data?.data ?? res.data;
   },
 };

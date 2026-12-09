@@ -3,6 +3,7 @@ import { BullyingReportController } from '../controllers/bullying-report.control
 import { BkKonsultasiController } from '../controllers/bk-konsultasi.controller';
 import { BkAsesmenDigitalController } from '../controllers/bk-asesmen-digital.controller';
 import { BpbkSnbpController } from '../controllers/bpbk-snbp.controller';
+import { BpbkPtnController } from '../controllers/bpbk-ptn.controller';
 import { BpbkPlotingController } from '../controllers/bpbk-ploting.controller';
 import { requireCapability } from '../../../middlewares/requireCapability';
 import { organizationalScopeMiddleware, elevatedScopeMiddleware } from '@/middlewares/organizationalScope';
@@ -605,5 +606,38 @@ export async function bpbkRoutes(fastify: any) {
   // === TTD Digital Default Konselor ===
   fastify.get('/my-signature', BpbkController.getMySignature);
   fastify.put('/my-signature', BpbkController.updateMySignature);
+
+  // === Direktori Master Perguruan Tinggi & Program Studi (SNBP & Peminatan) ===
+  fastify.get('/snbp/ptn', {
+    preHandler: [requireCapability('bk.cases.view.list')],
+  }, BpbkPtnController.listCatalog);
+
+  fastify.post('/snbp/ptn/seed-national', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.seedNational);
+
+  fastify.post('/snbp/ptn', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.createPtn);
+
+  fastify.put('/snbp/ptn/:id', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.updatePtn);
+
+  fastify.delete('/snbp/ptn/:id', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.deletePtn);
+
+  fastify.post('/snbp/ptn/:ptnId/prodi', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.createProdi);
+
+  fastify.put('/snbp/prodi/:id', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.updateProdi);
+
+  fastify.delete('/snbp/prodi/:id', {
+    preHandler: [requireCapability('bk.cases.manage')],
+  }, BpbkPtnController.deleteProdi);
 }
 

@@ -139,6 +139,8 @@ model Tenant {
   BullyingReport      BullyingReport[]
   BkSnbpConfig        BkSnbpConfig[]
   BkSnbpCandidate     BkSnbpCandidate[]
+  BkPerguruanTinggi   BkPerguruanTinggi[]
+  BkProdi             BkProdi[]
   BkPlotingKelas      BkPlotingKelas[]
   BkDelegasi          BkDelegasi[]
 
@@ -5075,6 +5077,47 @@ model BkAsesmenAttempt {
   @@index([tenant_id, sesi_id, status])
   @@index([tenant_id, siswa_id])
   @@index([tenant_id, status, siswa_id, submitted_at], map: "idx_bk_attempt_tenant_status_siswa_sub")
+}
+
+// Direktori Master Perguruan Tinggi / Sekolah Lanjutan & Prodi (SNBP & Peminatan BK)
+model BkPerguruanTinggi {
+  id         String   @id @default(uuid())
+  tenant_id  String
+  nama       String
+  singkatan  String?
+  jenis      String   @default("PTN") // PTN | POLITEKNIK | PTKIN | KEDINASAN | PTS | SEKOLAH_LANJUTAN
+  kota       String?
+  akreditasi String?  // UNGGUL | A | BAIK_SEKALI | B
+  catatan    String?  @db.Text
+  is_active  Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  Tenant Tenant    @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Prodi  BkProdi[]
+
+  @@unique([tenant_id, nama])
+  @@index([tenant_id, is_active, jenis])
+}
+
+model BkProdi {
+  id              String   @id @default(uuid())
+  tenant_id       String
+  ptn_id          String
+  nama            String
+  jenjang         String   @default("S1") // S1 | D4 | D3 | D2 | SMA | SMK
+  akreditasi      String?
+  daya_tampung    Int?
+  alumni_diterima Int      @default(0)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  PerguruanTinggi BkPerguruanTinggi @relation(fields: [ptn_id], references: [id], onDelete: Cascade)
+  Tenant          Tenant            @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@unique([ptn_id, nama, jenjang])
+  @@index([tenant_id, ptn_id])
 }
 
 // Konfigurasi Seleksi Kelayakan SNBP & Peminatan Lanjutan (Multi-Jenjang)
