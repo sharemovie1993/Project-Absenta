@@ -359,58 +359,72 @@ export const BpbkPlotingTab: React.FC = React.memo(() => {
               </Card>
             ) : (
               bkTeachers?.map((t) => (
-                <Card key={t.id} className="p-4 flex flex-col justify-between gap-3">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <PersonPhoto name={t.nama_guru} foto={t.foto} variant="circle" size="sm" />
+                <Card
+                  key={t.id}
+                  className="p-0 overflow-hidden flex items-stretch min-h-[124px] hover:border-indigo-300 dark:hover:border-indigo-700 shadow-2xs hover:shadow-sm transition-all"
+                >
+                  {/* Kolom 1: Foto Guru Full Height (Bergaya Classroom) */}
+                  <PersonPhoto
+                    name={t.nama_guru}
+                    foto={t.foto}
+                    variant="portrait"
+                    size="md"
+                    badgeLabel={`${t.kelas_count} Kelas`}
+                    className="w-24 sm:w-28 h-auto self-stretch rounded-none border-0 border-r border-slate-200/80 dark:border-slate-800 shadow-none shrink-0"
+                    imgClassName="absolute inset-0 w-full h-full object-cover object-top"
+                  />
+
+                  {/* Kolom 2: Deskripsi, Kelas Binaan, & Aksi */}
+                  <div className="min-w-0 flex-1 p-3.5 flex flex-col justify-between gap-2.5">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="text-xs font-black text-slate-900 dark:text-white truncate">{t.nama_guru}</div>
-                          <div className="text-[10px] text-slate-500 font-semibold">{t.jabatan_bk}</div>
+                          <div className="text-[10px] text-slate-500 font-semibold truncate">{t.jabatan_bk}</div>
                         </div>
+                        <Badge variant="outline" className="text-[10px] font-mono font-bold shrink-0">
+                          {t.siswa_count} Siswa
+                        </Badge>
                       </div>
-                      <Badge variant="outline" className="text-[10px] font-mono font-bold shrink-0">
-                        {t.kelas_count} Kelas • {t.siswa_count} Siswa
-                      </Badge>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {t.kelas_binaan.length === 0 ? (
+                          <span className="text-[11px] italic text-slate-400">Belum ada kelas binaan</span>
+                        ) : (
+                          t.kelas_binaan?.map((k) => (
+                            <span
+                              key={k.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold"
+                            >
+                              {k.nama_kelas}
+                            </span>
+                          ))
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-1.5">
-                      {t.kelas_binaan.length === 0 ? (
-                        <span className="text-[11px] italic text-slate-400">Belum ada kelas binaan</span>
-                      ) : (
-                        t.kelas_binaan?.map((k) => (
-                          <span
-                            key={k.id}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 text-[11px] font-bold"
-                          >
-                            {k.nama_kelas}
-                          </span>
-                        ))
-                      )}
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openPlotingModal(t)}
+                        className="flex-1 h-7 text-[11px] font-bold"
+                      >
+                        Atur Kelas
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => openDelegasiModal(t.id)}
+                        className="h-7 px-2.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                        title="Delegasikan kelas binaan guru ini saat cuti"
+                      >
+                        <ArrowLeftRight size={12} className="mr-1" />
+                        Delegasikan
+                      </Button>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openPlotingModal(t)}
-                      className="flex-1 h-7 text-[11px] font-bold"
-                    >
-                      Atur Kelas
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => openDelegasiModal(t.id)}
-                      className="h-7 px-2.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
-                      title="Delegasikan kelas binaan guru ini saat cuti"
-                    >
-                      <ArrowLeftRight size={12} className="mr-1" />
-                      Delegasikan
-                    </Button>
                   </div>
                 </Card>
               ))
