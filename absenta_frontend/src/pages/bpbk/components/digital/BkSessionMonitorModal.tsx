@@ -15,12 +15,16 @@ import {
   Eye,
   BarChart3,
   Search,
+  MessageSquarePlus,
+  Send,
 } from 'lucide-react';
 import {
   bkAsesmenDigitalApi,
   bkAsesmenDigitalQueryKeys,
   type BkMonitoringParticipant,
 } from '@/api/bkAsesmenDigital.api';
+import { bpbkApi, bpbkQueryKeys } from '@/api/bpbk.api';
+import { Label } from '@/components/ui/Label';
 
 interface BkSessionMonitorModalProps {
   isOpen: boolean;
@@ -36,6 +40,14 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUBMITTED' | 'IN_PROGRESS' | 'NOT_STARTED'>('ALL');
   const [search, setSearch] = useState('');
   const [selectedParticipant, setSelectedParticipant] = useState<BkMonitoringParticipant | null>(null);
+  const [konselingTarget, setKonselingTarget] = useState<BkMonitoringParticipant | null>(null);
+  const [konselingTanggal, setKonselingTanggal] = useState(() => new Date().toISOString().split('T')[0]);
+  const [konselingTipe, setKonselingTipe] = useState<'INDIVIDU' | 'KELOMPOK' | 'KARIR'>('INDIVIDU');
+  const [konselingStatus, setKonselingStatus] = useState<'PROSES' | 'SELESAI'>('PROSES');
+  const [konselingVisibility, setKonselingVisibility] = useState<'SENSITIVE' | 'LIMITED' | 'PUBLIC'>('SENSITIVE');
+  const [konselingMasalah, setKonselingMasalah] = useState('');
+  const [konselingSolusi, setKonselingSolusi] = useState('');
+  const [savingKonseling, setSavingKonseling] = useState(false);
   const confirm = useConfirm();
   const queryClient = useQueryClient();
 
@@ -81,8 +93,71 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
       toast.success(`Pengerjaan ${p.nama_siswa} berhasil direset`);
       refetch();
       queryClient.invalidateQueries({ queryKey: ['bpbk'] });
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Gagal mereset pengerjaan');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+        || (err instanceof Error ? err.message : 'Gagal mereset pengerjaan');
+      toast.error(msg);
+    }
+  };
+
+  const openKonselingModal = (p: BkMonitoringParticipant) => {
+    const instrumenNama = monitor?.sesi?.Instrumen?.nama || monitor?.sesi?.judul || 'Asesmen BK';
+    const isKarir = /karir|karier|riasec|holland|minat|bakat|jurusan/i.test(instrumenNama);
+    const topDims = (p.skor_detail_json?.dimensions || [])
+      .slice()
+      .sort((a, b) => b.pct - a.pct)
+      .slice(0, 3)
+      ?.map((d) => `${d.label} (${d.pct}%)`)
+      .join(', ');
+
+    const masalahLines = [
+      `Tindak lanjut ${instrumenNama}: ${p.hasil_ringkas || 'Perlu pendampingan konseling BK'}.`,
+      topDims ? `Dimensi menonjol: ${topDims}.` : '',
+    ].filter(Boolean);
+
+    setKonselingTarget(p);
+    setKonselingTanggal(new Date().toISOString().split('T')[0]);
+    setKonselingTipe(isKarir ? 'KARIR' : 'INDIVIDU');
+    setKonselingStatus('PROSES');
+    setKonselingVisibility('SENSITIVE');
+    setKonselingMasalah(masalahLines.join('\n'));
+    setKonselingSolusi(p.skor_detail_json?.recommendation || '');
+  };
+
+  const handleSubmitKonseling = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!konselingTarget) return;
+    if (!konselingMasalah.trim()) {
+      toast.error('Uraian masalah wajib diisi');
+      return;
+    }
+
+    setSavingKonseling(true);
+    try {
+      await bpbkApi.createKonseling({
+        siswa_id: konselingTarget.siswa_id,
+        tanggal: konselingTanggal,
+        tipe: konselingTipe,
+        masalah: konselingMasalah.trim(),
+        solusi: konselingSolusi.trim() ? konselingSolusi.trim() : null,
+        status: konselingStatus,
+        visibility: konselingVisibility,
+        kasus_bk_id: null,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['bpbk'] }),
+        queryClient.invalidateQueries({ queryKey: ['bpbk-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['konseling-history'] }),
+      ]);
+      toast.success(`Tindakan konseling untuk ${konselingTarget.nama_siswa} berhasil dicatat`);
+      setKonselingTarget(null);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+        || (err instanceof Error ? err.message : 'Gagal mencatat tindakan konseling');
+      toast.error(msg);
+    } finally {
+      setSavingKonseling(false);
     }
   };
 
@@ -288,6 +363,17 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
                                   <Eye className="w-3.5 h-3.5" />
                                 </Button>
                               )}
+                              {p.status === 'SUBMITTED' && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => openKonselingModal(p)}
+                                  className="h-7 px-2 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                                  title="Tindak lanjut ke Tindakan Konseling BK"
+                                >
+                                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                                </Button>
+                              )}
                               {p.status !== 'NOT_STARTED' && (
                                 <Button
                                   size="sm"
@@ -347,10 +433,140 @@ export const BkSessionMonitorModal: React.FC<BkSessionMonitorModalProps> = ({
               {selectedParticipant.skor_detail_json.recommendation}
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-end gap-2">
               <Button variant="outline" onClick={() => setSelectedParticipant(null)}>Tutup</Button>
+              <Button
+                onClick={() => {
+                  const target = selectedParticipant;
+                  setSelectedParticipant(null);
+                  if (target) openKonselingModal(target);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <MessageSquarePlus className="w-4 h-4 mr-1.5" />
+                Tindak Lanjut Konseling
+              </Button>
             </div>
           </div>
+        )}
+      </Modal>
+
+      {/* Modal Catat Tindakan Konseling (Tersambung langsung dari Hasil Asesmen BK) */}
+      <Modal
+        isOpen={Boolean(konselingTarget)}
+        onClose={() => !savingKonseling && setKonselingTarget(null)}
+        closeOnOutsideClick={false}
+        size="lg"
+        title={konselingTarget ? `Tindakan Konseling: ${konselingTarget.nama_siswa}` : 'Tindakan Konseling'}
+      >
+        {konselingTarget && (
+          <form onSubmit={handleSubmitKonseling} className="p-4 sm:p-6 space-y-4">
+            <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-emerald-950 dark:text-emerald-100">
+                  {konselingTarget.nama_siswa}
+                </div>
+                <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                  {konselingTarget.nama_kelas} • {konselingTarget.nis}
+                </div>
+              </div>
+              {konselingTarget.hasil_ringkas && (
+                <Badge variant="outline" className="text-[10px] font-bold bg-white/80 dark:bg-slate-900 border-emerald-300 text-emerald-800 dark:text-emerald-200 self-start sm:self-center">
+                  {konselingTarget.hasil_ringkas}
+                </Badge>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Tanggal Konseling</Label>
+                <Input
+                  type="date"
+                  value={konselingTanggal}
+                  onChange={(e) => setKonselingTanggal(e.target.value)}
+                  required
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Tipe Layanan</Label>
+                <select
+                  value={konselingTipe}
+                  onChange={(e) => setKonselingTipe(e.target.value as 'INDIVIDU' | 'KELOMPOK' | 'KARIR')}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="INDIVIDU">Konseling Individu</option>
+                  <option value="KELOMPOK">Konseling Kelompok</option>
+                  <option value="KARIR">Konseling Karir</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Status Tindakan</Label>
+                <select
+                  value={konselingStatus}
+                  onChange={(e) => setKonselingStatus(e.target.value as 'PROSES' | 'SELESAI')}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="PROSES">Dalam Proses</option>
+                  <option value="SELESAI">Selesai</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs font-bold">Kerahasiaan</Label>
+                <select
+                  value={konselingVisibility}
+                  onChange={(e) => setKonselingVisibility(e.target.value as 'SENSITIVE' | 'LIMITED' | 'PUBLIC')}
+                  className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="SENSITIVE">Sensitif (Hanya Guru BK)</option>
+                  <option value="LIMITED">Terbatas (BK + Wali Kelas)</option>
+                  <option value="PUBLIC">Publik (Seluruh Guru)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-bold">Uraian Masalah / Hasil Asesmen</Label>
+              <textarea
+                rows={3}
+                value={konselingMasalah}
+                onChange={(e) => setKonselingMasalah(e.target.value)}
+                required
+                placeholder="Tuliskan permasalahan atau temuan asesmen yang ditindaklanjuti..."
+                className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs font-bold">Rencana Tindakan / Solusi BK</Label>
+              <textarea
+                rows={3}
+                value={konselingSolusi}
+                onChange={(e) => setKonselingSolusi(e.target.value)}
+                placeholder="Rencana pendampingan, intervensi, atau tindak lanjut konseling..."
+                className="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setKonselingTarget(null)}
+                disabled={savingKonseling}
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                disabled={savingKonseling}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <Send className="w-3.5 h-3.5 mr-1.5" />
+                {savingKonseling ? 'Menyimpan...' : 'Simpan Tindakan Konseling'}
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
     </>
