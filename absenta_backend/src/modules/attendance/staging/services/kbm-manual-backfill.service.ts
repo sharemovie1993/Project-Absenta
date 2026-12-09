@@ -869,7 +869,7 @@ export class KbmManualBackfillService {
   static async getBackfillProgress(
     tenantId: string,
     user: any,
-    params: { start_date?: string; end_date?: string; mine_only?: boolean; leaderboard?: boolean } = {}
+    params: { start_date?: string; end_date?: string; mine_only?: boolean; leaderboard?: boolean; exclude_non_kbm?: boolean } = {}
   ) {
     const [tenantTz, activeSemForRange] = await Promise.all([
       getTenantTimezone(tenantId),
@@ -895,6 +895,7 @@ export class KbmManualBackfillService {
     }
 
     const isLeaderboard = Boolean(params.leaderboard);
+    const shouldExcludeNonKbm = isLeaderboard || Boolean(params.exclude_non_kbm);
 
     const computeResult = async () => {
       const [activeTp, activeSem] = await Promise.all([
@@ -986,7 +987,7 @@ export class KbmManualBackfillService {
           select: { tanggal_mulai: true, tanggal_selesai: true },
         }),
         resolveKbmOperationalFilterRange(tenantId, startDateStr, endDateStr),
-        isLeaderboard
+        shouldExcludeNonKbm
           ? resolveExcludedPklNonKbmKelas(tenantId, todayLocal)
           : Promise.resolve({
               excludeAll: false,
@@ -1054,15 +1055,17 @@ export class KbmManualBackfillService {
       for (const j of jadwals) {
         if (j.kelas_id) scheduledKelasIds.add(j.kelas_id);
       }
-      const effectiveExcludedKelasIds = isLeaderboard
-        ? resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm)
-        : new Set<string>();
+      const effectiveExcludedKelasIds = !shouldExcludeNonKbm
+        ? new Set<string>()
+        : includeAllTeachers
+          ? resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm)
+          : excludedPklNonKbm.excludedKelasIds;
 
       const assignmentMap = new Map<string, AssignmentAcc>();
       for (const j of jadwals) {
         const effGuruId = j.guru_pelaksana_id || j.guru_id;
         if (!effGuruId || !j.kelas_id || !j.mapel_id || !j.Kelas || !j.Mapel) continue;
-        if (isLeaderboard && effectiveExcludedKelasIds.has(j.kelas_id)) {
+        if (shouldExcludeNonKbm && effectiveExcludedKelasIds.has(j.kelas_id)) {
           continue;
         }
         const aKey = `${effGuruId}::${j.kelas_id}::${j.mapel_id}`;

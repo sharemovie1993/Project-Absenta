@@ -1,5 +1,9 @@
 // @ts-nocheck
-import { getTenantTimezone } from '@/utils/timezone.utils';
+import { getTenantNowParts, getTenantTimezone } from '@/utils/timezone.utils';
+import {
+  resolveEffectiveExcludedKelasSet,
+  resolveExcludedPklNonKbmKelas,
+} from '@/modules/attendance/helpers/kbm-operational-period.helper';
 import { appLogger } from '@/utils/app-logger';
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
@@ -558,9 +562,10 @@ export class NilaiCrudService {
   static async getTeacherProgress(
     tenantId: string,
     user: { id: string; roleName: string },
-    params: { tahun_pelajaran_id?: string; semester_id?: string }
+    params: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }
   ) {
-    const cacheKey = `rapor:${tenantId}:progress:guru:${user.id}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}`;
+    const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm' : '';
+    const cacheKey = `rapor:${tenantId}:progress:guru:${user.id}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
 
     return await cacheService.getOrSet(
       cacheKey,
@@ -622,9 +627,29 @@ export class NilaiCrudService {
       });
     }
 
+    let excludedKelasIds = new Set<string>();
+    if (params.exclude_non_kbm && schedules.length > 0) {
+      const tenantTz = await getTenantTimezone(tenantId);
+      const todayLocal = getTenantNowParts(tenantTz).dateStr;
+      const excludedPklNonKbm = await resolveExcludedPklNonKbmKelas(tenantId, todayLocal);
+      if (guruId) {
+        // Pada scope individu guru, seluruh kelas PKL/Non-KBM milik guru dikecualikan walau 100% jadwal guru tsb adalah kelas PKL.
+        excludedKelasIds = excludedPklNonKbm.excludedKelasIds;
+      } else {
+        const scheduledKelasIds = new Set<string>();
+        schedules.forEach((s) => {
+          if (s.kelas_id) scheduledKelasIds.add(s.kelas_id);
+        });
+        excludedKelasIds = resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm);
+      }
+    }
+
     const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; tingkat: number; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>();
     schedules.forEach((s) => {
       if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
+        if (excludedKelasIds.has(s.kelas_id)) {
+          return;
+        }
         const key = `${s.kelas_id}_${s.mapel_id}`;
         if (!taskMap.has(key)) {
           taskMap.set(key, {

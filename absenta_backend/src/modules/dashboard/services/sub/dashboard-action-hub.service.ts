@@ -200,7 +200,7 @@ export class DashboardActionHubService {
       const progress = await KbmManualBackfillService.getBackfillProgress(
         tenantId,
         { id: userId, guru_id: guruId },
-        { mine_only: true }
+        { mine_only: true, exclude_non_kbm: true }
       );
 
       const teacher = progress?.teachers?.[0];
@@ -1389,11 +1389,11 @@ export class DashboardActionHubService {
   // --- DETECTOR 5: Rapor & Penginputan Nilai (Modul Rapor) ---
   private async detectRaporTasks(tenantId: string, userId: string, guruId?: string): Promise<UnifiedActionItem[]> {
     try {
-      // Panggil engine resmi yang sama persis dengan halaman /rapor/input-nilai
+      // Panggil engine resmi yang sama persis dengan halaman /rapor/input-nilai (kecualikan kelas PKL/Non-KBM aktif)
       const progress = await NilaiService.getTeacherProgress(
         tenantId,
         { id: userId, roleName: 'GURU' },
-        {}
+        { exclude_non_kbm: true }
       );
 
       if (progress && progress.tasks && progress.total_tasks > 0) {
