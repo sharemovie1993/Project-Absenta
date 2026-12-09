@@ -329,50 +329,76 @@ export class BpbkPtnService {
       prodi?: Array<{ nama: string; jenjang?: string; akreditasi?: string | null; dayaTampung?: number | null }>;
     }> = useCloud ? cloudItems : NATIONAL_PTN_CATALOG;
 
-    let createdPtn = 0;
-    let createdProdi = 0;
-
+    const dedupMap = new Map<string, (typeof sourceList)[number]>();
     for (const preset of sourceList) {
       const nama = String(preset.nama || '').trim();
       if (!nama) continue;
+      if (!dedupMap.has(nama)) {
+        dedupMap.set(nama, { ...preset, nama });
+      }
+    }
 
-      let ptn = await prisma.bkPerguruanTinggi.findFirst({
-        where: { tenant_id: tenantId, nama },
-        select: { id: true },
+    const ptnRows = Array.from(dedupMap.values()).map((preset) => ({
+      tenant_id: tenantId,
+      nama: preset.nama,
+      singkatan: preset.singkatan ? String(preset.singkatan).trim() : null,
+      jenis: preset.jenis || 'PTN',
+      kota: preset.kota ? String(preset.kota).trim() : null,
+      akreditasi: preset.akreditasi ? String(preset.akreditasi).trim() : null,
+      catatan: preset.catatan ? String(preset.catatan).trim() : null,
+      is_active: true,
+    }));
+
+    let createdPtn = 0;
+    const CHUNK_PTN = 1000;
+    for (let i = 0; i < ptnRows.length; i += CHUNK_PTN) {
+      const res = await prisma.bkPerguruanTinggi.createMany({
+        data: ptnRows.slice(i, i + CHUNK_PTN),
+        skipDuplicates: true,
       });
+      createdPtn += res.count;
+    }
 
-      if (!ptn) {
-        ptn = await prisma.bkPerguruanTinggi.create({
-          data: {
-            tenant_id: tenantId,
-            nama,
-            singkatan: preset.singkatan || null,
-            jenis: preset.jenis || 'PTN',
-            kota: preset.kota || null,
-            akreditasi: preset.akreditasi || null,
-            catatan: preset.catatan || null,
-          },
-          select: { id: true },
-        });
-        createdPtn += 1;
-      }
+    const allTenantPtn = await prisma.bkPerguruanTinggi.findMany({
+      where: { tenant_id: tenantId },
+      select: { id: true, nama: true },
+    });
+    const idByNama = new Map(allTenantPtn.map((p) => [p.nama, p.id]));
 
-      if (Array.isArray(preset.prodi) && preset.prodi.length > 0) {
-        const res = await prisma.bkProdi.createMany({
-          data: preset.prodi
-            .filter((pr) => pr?.nama && String(pr.nama).trim().length > 0)
-            .map((pr) => ({
-              tenant_id: tenantId,
-              ptn_id: ptn!.id,
-              nama: String(pr.nama).trim(),
-              jenjang: pr.jenjang || 'S1',
-              akreditasi: pr.akreditasi || null,
-              daya_tampung: typeof pr.dayaTampung === 'number' ? pr.dayaTampung : null,
-            })),
-          skipDuplicates: true,
+    const prodiRows: Array<{
+      tenant_id: string;
+      ptn_id: string;
+      nama: string;
+      jenjang: string;
+      akreditasi: string | null;
+      daya_tampung: number | null;
+    }> = [];
+
+    for (const preset of dedupMap.values()) {
+      const ptnId = idByNama.get(preset.nama);
+      if (!ptnId || !Array.isArray(preset.prodi) || preset.prodi.length === 0) continue;
+      for (const pr of preset.prodi) {
+        const pNama = String(pr?.nama || '').trim();
+        if (!pNama) continue;
+        prodiRows.push({
+          tenant_id: tenantId,
+          ptn_id: ptnId,
+          nama: pNama,
+          jenjang: String(pr.jenjang || 'S1').trim().toUpperCase(),
+          akreditasi: pr.akreditasi ? String(pr.akreditasi).trim() : null,
+          daya_tampung: typeof pr.dayaTampung === 'number' ? pr.dayaTampung : null,
         });
-        createdProdi += res.count;
       }
+    }
+
+    let createdProdi = 0;
+    const CHUNK_PRODI = 2000;
+    for (let i = 0; i < prodiRows.length; i += CHUNK_PRODI) {
+      const res = await prisma.bkProdi.createMany({
+        data: prodiRows.slice(i, i + CHUNK_PRODI),
+        skipDuplicates: true,
+      });
+      createdProdi += res.count;
     }
 
     return {

@@ -46,6 +46,7 @@ export const SnbpPtnDirectoryModal: React.FC<SnbpPtnDirectoryModalProps> = React
   const [search, setSearch] = useState('');
   const [jenisFilter, setJenisFilter] = useState<'ALL' | PtnJenis>('ALL');
   const [expandedPtnId, setExpandedPtnId] = useState<string | null>(null);
+  const [visibleLimit, setVisibleLimit] = useState(50);
 
   // Add Kampus state
   const [showAddPtn, setShowAddPtn] = useState(false);
@@ -81,16 +82,24 @@ export const SnbpPtnDirectoryModal: React.FC<SnbpPtnDirectoryModalProps> = React
     });
   }, [catalog, jenisFilter, search]);
 
+  const visibleItems = useMemo(() => filtered.slice(0, visibleLimit), [filtered, visibleLimit]);
+
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: bpbkSnbpQueryKeys.ptnCatalog({}), exact: false });
 
   const seedMutation = useMutation({
     mutationFn: () => bpbkSnbpApi.seedNationalPtn(),
     onSuccess: async (res) => {
-      toast.success(`Katalog Nasional disinkronkan (+${res.created_ptn} kampus, +${res.created_prodi} prodi).`);
+      const srcLabel = res.source === 'LICENSE_SERVER' ? 'Server Lisensi' : 'Preset Lokal';
+      toast.success(`Katalog Nasional (${srcLabel}) disinkronkan (+${res.created_ptn} kampus, +${res.created_prodi} prodi).`);
       await invalidate();
     },
-    onError: () => toast.error('Gagal memuat katalog nasional.'),
+    onError: (err: unknown) => {
+      const msg =
+        (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ||
+        'Gagal memuat katalog nasional.';
+      toast.error(msg);
+    },
   });
 
   const createPtnMutation = useMutation({
@@ -296,7 +305,7 @@ export const SnbpPtnDirectoryModal: React.FC<SnbpPtnDirectoryModalProps> = React
           </div>
         ) : (
           <div className="space-y-2">
-            {filtered?.map((ptn: BkPerguruanTinggi) => {
+            {visibleItems?.map((ptn: BkPerguruanTinggi) => {
               const isOpenRow = expandedPtnId === ptn.id;
               return (
                 <div
@@ -429,6 +438,23 @@ export const SnbpPtnDirectoryModal: React.FC<SnbpPtnDirectoryModalProps> = React
                 </div>
               );
             })}
+
+            {filtered.length > visibleLimit && (
+              <div className="pt-2 flex flex-col items-center gap-1.5">
+                <p className="text-[11px] text-slate-500">
+                  Menampilkan {visibleItems.length.toLocaleString('id-ID')} dari {filtered.length.toLocaleString('id-ID')} kampus
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setVisibleLimit((prev) => prev + 50)}
+                  className="text-xs font-bold"
+                >
+                  Tampilkan 50 Kampus Berikutnya
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>

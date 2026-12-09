@@ -205,13 +205,13 @@ export const bpbkSnbpApi = {
 
   // === Direktori Master Perguruan Tinggi & Program Studi ===
   listPtnCatalog: async (params?: { search?: string; jenis?: string }): Promise<BkPerguruanTinggi[]> => {
-    const res = await api.get('/bpbk/snbp/ptn', { params });
+    const res = await api.get('/bpbk/snbp/ptn', { params, timeout: 45000 });
     const raw = res.data?.data ?? res.data;
     return Array.isArray(raw) ? raw : [];
   },
 
-  seedNationalPtn: async (): Promise<{ created_ptn: number; created_prodi: number }> => {
-    const res = await api.post('/bpbk/snbp/ptn/seed-national');
+  seedNationalPtn: async (): Promise<{ source?: string; created_ptn: number; created_prodi: number }> => {
+    const res = await api.post('/bpbk/snbp/ptn/seed-national', {}, { timeout: 60000 });
     return res.data?.data ?? res.data;
   },
 

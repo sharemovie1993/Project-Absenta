@@ -651,7 +651,7 @@ export async function fetchCloudPtnKatalog(params?: {
     if (params?.jenis && params.jenis !== 'ALL') query.append('jenis', params.jenis);
 
     const res = await fetch(`${LICENSE_SERVER_URL}/api/catalog/ptn?${query.toString()}`, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!res.ok) {
