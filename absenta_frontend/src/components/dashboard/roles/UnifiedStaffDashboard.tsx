@@ -1204,8 +1204,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 4.10b Tim Ketarunaan (Pembina Taruna, Kesiswaan & Admin)
-    if ((isKetarunaan || isKesiswaan || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
+    // 4.10b Tim Ketarunaan (Pembina Taruna, Kesiswaan, Petugas Piket & Admin)
+    if ((isKetarunaan || isKesiswaan || isPiketGuruActual || (isAdminRole && !isKepsek) || can('dashboard.view.kesiswaan')) && !isKepsek) {
       list.push({
         id: 'ketarunaan',
         label: 'Dashboard Ketarunaan',

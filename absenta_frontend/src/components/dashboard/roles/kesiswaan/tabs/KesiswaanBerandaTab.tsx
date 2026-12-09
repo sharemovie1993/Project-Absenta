@@ -13,8 +13,9 @@ import {
   CheckCircle2,
   ChevronRight,
   Activity,
+  Scan,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
   HubCard,
@@ -74,6 +75,7 @@ export const KesiswaanBerandaTab: React.FC<KesiswaanBerandaTabProps> = React.mem
   const [spotlightTab, setSpotlightTab] = useState<'violations' | 'achievements'>('violations');
   const [catatModalOpen, setCatatModalOpen] = useState(false);
   const [tindakMasalModalOpen, setTindakMasalModalOpen] = useState(false);
+  const navigate = useNavigate();
 
   const recentViolations = useMemo((): Pelanggaran[] => {
     return violationsRaw?.data?.list?.slice(0, 5) || [];
@@ -200,6 +202,13 @@ export const KesiswaanBerandaTab: React.FC<KesiswaanBerandaTabProps> = React.mem
         icon: Award,
         iconColorClass: 'text-blue-600 dark:text-blue-400',
         onClick: () => onTabSelect('ketarunaan'),
+      },
+      {
+        id: 'terminal_kegiatan',
+        label: 'Terminal Kegiatan',
+        icon: Scan,
+        iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+        onClick: () => navigate('/dashboard?tab=ketarunaan'),
       },
       {
         id: 'tatib',

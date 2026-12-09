@@ -532,6 +532,17 @@ export const StaffPiketOperasionalTab: React.FC<StaffPiketOperasionalTabProps> =
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  onClick={() => navigate('/dashboard?tab=ketarunaan')}
+                  className="h-9 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white border-none flex items-center gap-1.5 cursor-pointer shadow-md shadow-indigo-950/20 shrink-0"
+                  title="Buka Terminal Scan Presensi Unified Kegiatan (Ketarunaan, Apel, Upacara)"
+                >
+                  <Scan size={14} />
+                  <span>Terminal Scan Kegiatan</span>
+                  <ArrowRight size={13} />
+                </Button>
+
                 {isGerbangEnabled && hasGerbangDuty && (
                   <Button
                     type="button"
