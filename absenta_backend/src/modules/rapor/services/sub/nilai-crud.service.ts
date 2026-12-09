@@ -420,7 +420,7 @@ export class NilaiCrudService {
       },
       orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
       include: {
-        Guru: { select: { id: true, nama_guru: true } },
+        Guru: { select: { id: true, nama_guru: true, foto: true } },
         GuruMapel: { select: { guru_id: true, teaching_mode: true } },
       },
     });
@@ -430,7 +430,7 @@ export class NilaiCrudService {
         where: baseUnitWhere,
         orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
         include: {
-          Guru: { select: { id: true, nama_guru: true } },
+          Guru: { select: { id: true, nama_guru: true, foto: true } },
           GuruMapel: { select: { guru_id: true, teaching_mode: true } },
         },
       });
@@ -464,6 +464,7 @@ export class NilaiCrudService {
         nama_unit: string;
         guru_id: string;
         nama_guru: string;
+        foto_guru: string | null;
         is_mine: boolean;
       } | null
     > = {
@@ -478,6 +479,7 @@ export class NilaiCrudService {
       nama_unit: string;
       guru_id: string;
       nama_guru: string;
+      foto_guru: string | null;
       slot_field: SumatifSlotField | null;
       is_mine: boolean;
     }> = [];
@@ -498,6 +500,7 @@ export class NilaiCrudService {
         nama_unit: u.nama_unit || `Unit ${u.urutan}`,
         guru_id: u.guru_id,
         nama_guru: u.Guru?.nama_guru || 'Guru Pengampu',
+        foto_guru: u.Guru?.foto || null,
         is_mine: isMine,
       };
 
@@ -510,6 +513,7 @@ export class NilaiCrudService {
         nama_unit: unitInfo.nama_unit,
         guru_id: u.guru_id,
         nama_guru: unitInfo.nama_guru,
+        foto_guru: unitInfo.foto_guru,
         slot_field: slotField,
         is_mine: isMine,
       });

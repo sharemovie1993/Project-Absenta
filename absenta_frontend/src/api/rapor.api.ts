@@ -8,6 +8,7 @@ export interface TeamTeachingSlotInfo {
   nama_unit: string;
   guru_id: string;
   nama_guru: string;
+  foto_guru?: string | null;
   is_mine: boolean;
 }
 
@@ -21,6 +22,7 @@ export interface TeamTeachingContext {
     nama_unit: string;
     guru_id: string;
     nama_guru: string;
+    foto_guru?: string | null;
     slot_field: TeamTeachingSlotField | null;
     is_mine: boolean;
   }>;

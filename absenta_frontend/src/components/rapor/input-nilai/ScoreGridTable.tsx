@@ -22,6 +22,7 @@ import { StudentScoreItem } from '../../../types/inputNilai.types';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { ExcelCompareNilaiModal } from './ExcelCompareNilaiModal';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import type { TeamTeachingContext, TeamTeachingSlotField } from '../../../api/rapor.api';
 
 interface ScoreGridTableProps {
@@ -772,7 +773,21 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             {col.label}
                           </span>
                           {slotInfo && (
-                            <div className="mt-0.5 space-y-0.5 leading-tight">
+                            <div className="mt-1 space-y-0.5 leading-tight">
+                              <div className="hidden md:flex justify-center mb-0.5">
+                                <PersonPhoto
+                                  name={slotInfo.nama_guru}
+                                  foto={slotInfo.foto_guru}
+                                  variant="circle"
+                                  size="sm"
+                                  className={cn(
+                                    'w-7 h-7 text-[10px]',
+                                    slotInfo.is_mine
+                                      ? 'border-emerald-400 ring-2 ring-emerald-300/60 dark:ring-emerald-700/60'
+                                      : 'border-slate-300 dark:border-slate-600'
+                                  )}
+                                />
+                              </div>
                               <div
                                 className={cn(
                                   'text-[9px] font-semibold truncate max-w-[96px] mx-auto',
