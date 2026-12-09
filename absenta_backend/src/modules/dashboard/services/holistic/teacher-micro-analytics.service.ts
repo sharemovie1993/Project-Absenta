@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/utils/prisma';
 import { cacheService } from '@/utils/cache.service';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export type TeacherMicroDiagnosis =
   | 'BUTUH_REMEDIAL_MATERI'
@@ -91,25 +92,27 @@ export class TeacherMicroAnalyticsService {
       if (!semId) semId = activeTp?.Semester?.[0]?.id || '';
     }
 
-    const cacheKey = `dashboard:holistic:teacher-micro:v1:${tenantId}:${guruId}:${tpId}:${semId}:${kkm}`;
+    const cacheKey = `dashboard:holistic:teacher-micro:v2:${tenantId}:${guruId}:${tpId}:${semId}:${kkm}`;
 
     return cacheService.getOrSet(
       cacheKey,
       async () => {
         // 1. Ambil pasangan (kelas_id, mapel_id) yang diampu guru ini pada TP aktif
         const assignments = await prisma.$queryRaw<any[]>(Prisma.sql`
-          SELECT DISTINCT
+          SELECT DISTINCT ON (jk.kelas_id, jk.mapel_id)
             jk.kelas_id,
             k.nama_kelas,
             jk.mapel_id,
-            m.nama_mapel
+            m.nama_mapel,
+            up.nama_unit AS unit_nama
           FROM "JadwalKBM" jk
           INNER JOIN "Kelas" k ON k.id = jk.kelas_id
           INNER JOIN "Mapel" m ON m.id = jk.mapel_id
+          LEFT JOIN "UnitPengajaran" up ON up.id = jk.unit_pengajaran_id
           WHERE jk.tenant_id = ${tenantId}
-            AND jk.guru_id = ${guruId}
+            AND (jk.guru_id = ${guruId} OR jk.guru_pelaksana_id = ${guruId} OR up.guru_id = ${guruId})
             ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
-          ORDER BY k.nama_kelas ASC, m.nama_mapel ASC
+          ORDER BY jk.kelas_id, jk.mapel_id, (CASE WHEN up.nama_unit IS NOT NULL THEN 0 ELSE 1 END), jk.created_at DESC
         `);
 
         if (assignments.length === 0) {
@@ -226,7 +229,7 @@ export class TeacherMicroAnalyticsService {
             kelas_id: String(a.kelas_id),
             nama_kelas: String(a.nama_kelas),
             mapel_id: String(a.mapel_id),
-            nama_mapel: String(a.nama_mapel),
+            nama_mapel: formatMapelUnitLabel(String(a.nama_mapel), a.unit_nama ? String(a.unit_nama) : null),
             total_siswa: 0,
             hadir_pct_sum: 0,
             hadir_pct_count: 0,
@@ -302,7 +305,7 @@ export class TeacherMicroAnalyticsService {
                 kelas_id: kId,
                 nama_kelas: String(a.nama_kelas),
                 mapel_id: mId,
-                nama_mapel: String(a.nama_mapel),
+                nama_mapel: formatMapelUnitLabel(String(a.nama_mapel), a.unit_nama ? String(a.unit_nama) : null),
                 hadir_pct: hadirPct,
                 alpa_count: alpaCount,
                 nilai,

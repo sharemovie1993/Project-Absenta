@@ -1094,9 +1094,8 @@ export class KbmManualBackfillService {
         datesByHari.set(hari, list);
       }
 
-      // Index sesi eksisting per (guru_id::kelas_id::mapel_id); fallback hanya untuk sesi legacy tanpa guru
+      // Index sesi eksisting secara ketat per (guru_id::kelas_id::mapel_id)
       const sessionIndexByTeacher = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
-      const sessionIndexUnattributed = new Map<string, Map<string, { isBackfill: boolean; createdAt: Date }>>();
       for (const s of sessions) {
         if (!s.kelas_id || !s.mapel_id) continue;
         const localDate = formatDateInTenantTimezone(s.tanggal, tenantTz);
@@ -1122,18 +1121,6 @@ export class KbmManualBackfillService {
         }
         if (s.is_delegasi && s.guru_id && s.guru_id !== effSesiGuruId) {
           recordTeacherSession(s.guru_id);
-        }
-        if (!effSesiGuruId && !s.guru_id) {
-          const kmKey = `${s.kelas_id}::${s.mapel_id}`;
-          let byDateKm = sessionIndexUnattributed.get(kmKey);
-          if (!byDateKm) {
-            byDateKm = new Map();
-            sessionIndexUnattributed.set(kmKey, byDateKm);
-          }
-          const prevKm = byDateKm.get(localDate);
-          if (!prevKm || s.created_at > prevKm.createdAt) {
-            byDateKm.set(localDate, { isBackfill, createdAt: s.created_at });
-          }
         }
       }
 
@@ -1227,10 +1214,8 @@ export class KbmManualBackfillService {
       const teacherMap = new Map<string, TeacherAcc>();
 
       for (const acc of assignmentMap.values()) {
-        const kmKey = `${acc.kelas_id}::${acc.mapel_id}`;
         const tKey = `${acc.guru_id}::${acc.kelas_id}::${acc.mapel_id}`;
         const existingByDateTeacher = sessionIndexByTeacher.get(tKey);
-        const existingByDateUnattributed = sessionIndexUnattributed.get(kmKey);
 
         let expectedSessions = 0;
         let filledSessions = 0;
@@ -1248,7 +1233,7 @@ export class KbmManualBackfillService {
             if (opCheck.suspended) continue;
 
             expectedSessions += 1;
-            const hit = existingByDateTeacher?.get(dateStr) || existingByDateUnattributed?.get(dateStr);
+            const hit = existingByDateTeacher?.get(dateStr);
             if (hit) {
               filledSessions += 1;
               if (hit.isBackfill) backfillSessions += 1;

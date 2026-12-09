@@ -7,6 +7,7 @@ import { CbtSettingsService } from '@/modules/cbt/services/cbt-settings.service'
 import { CbtJadwalService } from '@/modules/cbt/services/cbt-jadwal.service';
 import { HubinPenilaianService } from '@/modules/hubin/services/sub/hubin-penilaian.service';
 import { STRUKTUR_CODES } from '@/config/organization-structure';
+import { formatRecordMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export interface UnifiedActionItem {
   id: string;
@@ -272,7 +273,8 @@ export class DashboardActionHubService {
         },
         include: {
           Kelas: { select: { id: true, nama_kelas: true } },
-          Mapel: { select: { id: true, nama_mapel: true } }
+          Mapel: { select: { id: true, nama_mapel: true } },
+          UnitPengajaran: { select: { nama_unit: true } }
         },
         orderBy: { tanggal: 'desc' },
         take: 5
@@ -299,7 +301,7 @@ export class DashboardActionHubService {
           timeLabel = ` • Slot ${sesi.slot_kbm}`;
         }
 
-        const mapelName = sesi.Mapel?.nama_mapel || 'KBM';
+        const mapelName = formatRecordMapelUnitLabel(sesi, 'KBM');
         const kelasName = sesi.Kelas?.nama_kelas || 'Kelas';
 
         return {
@@ -316,7 +318,7 @@ export class DashboardActionHubService {
             payload: {
               id: sesi.id,
               kelas_nama: sesi.Kelas?.nama_kelas,
-              mapel_nama: sesi.Mapel?.nama_mapel,
+              mapel_nama: mapelName,
               kegiatan: `${mapelName} di ${kelasName} (${tglStr})`
             }
           },
@@ -374,6 +376,7 @@ export class DashboardActionHubService {
           where: kbmWhere,
           include: {
             Mapel: { select: { id: true, nama_mapel: true, kelompok_mapel: true } },
+            UnitPengajaran: { select: { nama_unit: true } },
             Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
           },
           orderBy: { jam_mulai: 'asc' },
@@ -437,7 +440,7 @@ export class DashboardActionHubService {
 
         if (alreadyTapped) continue;
 
-        const mapelName = overlappingKbm.Mapel?.nama_mapel || 'KBM';
+        const mapelName = formatRecordMapelUnitLabel(overlappingKbm, 'KBM');
         const kelasName = overlappingKbm.Kelas?.nama_kelas || '';
 
         items.push({

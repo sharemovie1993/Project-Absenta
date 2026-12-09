@@ -3,6 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export class NilaiRemedialService {
   /**
@@ -71,7 +72,13 @@ export class NilaiRemedialService {
       tahun_pelajaran_id: tp.id,
       semester_id: sem.id,
     };
-    if (guruId) whereJadwal.guru_id = guruId;
+    if (guruId) {
+      whereJadwal.OR = [
+        { guru_id: guruId },
+        { guru_pelaksana_id: guruId },
+        { UnitPengajaran: { guru_id: guruId } },
+      ];
+    }
     if (params.kelas_id) whereJadwal.kelas_id = params.kelas_id;
     if (params.mapel_id) whereJadwal.mapel_id = params.mapel_id;
 
@@ -81,6 +88,7 @@ export class NilaiRemedialService {
         Kelas: { select: { id: true, nama_kelas: true } },
         Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
         Guru: { select: { id: true, nama_guru: true } },
+        UnitPengajaran: { select: { nama_unit: true } },
       },
     });
 
@@ -89,30 +97,45 @@ export class NilaiRemedialService {
         where: {
           tenant_id: tenantId,
           tahun_pelajaran_id: tp.id,
-          ...(guruId ? { guru_id: guruId } : {}),
+          ...(guruId
+            ? {
+                OR: [
+                  { guru_id: guruId },
+                  { guru_pelaksana_id: guruId },
+                  { UnitPengajaran: { guru_id: guruId } },
+                ],
+              }
+            : {}),
         },
         include: {
           Kelas: { select: { id: true, nama_kelas: true } },
           Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
           Guru: { select: { id: true, nama_guru: true } },
+          UnitPengajaran: { select: { nama_unit: true } },
         },
       });
     }
 
     // Map unique tasks
-    const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; guru_id?: string; nama_guru?: string }>();
+    const taskMap = new Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; unit_nama?: string | null; guru_id?: string; nama_guru?: string }>();
     schedules.forEach((s) => {
       if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
         const key = `${s.kelas_id}_${s.mapel_id}`;
-        if (!taskMap.has(key)) {
+        const unitNama = s.UnitPengajaran?.nama_unit || null;
+        const existing = taskMap.get(key);
+        if (!existing) {
           taskMap.set(key, {
             kelas_id: s.kelas_id,
             nama_kelas: s.Kelas.nama_kelas,
             mapel_id: s.mapel_id,
-            nama_mapel: s.Mapel.nama_mapel,
+            nama_mapel: formatMapelUnitLabel(s.Mapel.nama_mapel, unitNama),
+            unit_nama: unitNama,
             guru_id: s.guru_id || undefined,
             nama_guru: s.Guru?.nama_guru || undefined,
           });
+        } else if (!existing.unit_nama && unitNama) {
+          existing.unit_nama = unitNama;
+          existing.nama_mapel = formatMapelUnitLabel(s.Mapel.nama_mapel, unitNama);
         }
       }
     });

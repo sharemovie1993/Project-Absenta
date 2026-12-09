@@ -8,6 +8,7 @@ import {
   getTenantOffsetString,
   getTenantTimezone,
 } from '@/utils/timezone.utils';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 const DAY_OF_WEEK_TO_HARI = [
   'MINGGU',
@@ -383,7 +384,7 @@ export class ClassroomService {
     // ── MODE GURU ──
     if (guru) {
       const scheduleRows = await prisma.$queryRaw<any[]>(Prisma.sql`
-        SELECT DISTINCT
+        SELECT DISTINCT ON (jk.kelas_id, jk.mapel_id)
           jk.kelas_id,
           k.nama_kelas,
           k.tingkat,
@@ -393,16 +394,18 @@ export class ClassroomService {
           j.logo_url AS jurusan_logo_url,
           jk.mapel_id,
           m.nama_mapel,
-          m.kode_mapel
+          m.kode_mapel,
+          up.nama_unit AS unit_nama
         FROM "JadwalKBM" jk
         INNER JOIN "Kelas" k ON k.id = jk.kelas_id
         LEFT JOIN "Jurusan" j ON j.id = k.jurusan_id
         INNER JOIN "Mapel" m ON m.id = jk.mapel_id
+        LEFT JOIN "UnitPengajaran" up ON up.id = jk.unit_pengajaran_id
         WHERE jk.tenant_id = ${tenantId}
-          AND jk.guru_id = ${guru.id}
+          AND (jk.guru_id = ${guru.id} OR jk.guru_pelaksana_id = ${guru.id} OR up.guru_id = ${guru.id})
           ${tpId ? Prisma.sql`AND jk.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
           ${semId ? Prisma.sql`AND jk.semester_id = ${semId}` : Prisma.empty}
-        ORDER BY k.nama_kelas ASC, m.nama_mapel ASC
+        ORDER BY jk.kelas_id, jk.mapel_id, (CASE WHEN up.nama_unit IS NOT NULL THEN 0 ELSE 1 END), jk.created_at DESC
       `);
 
       const kelasIds = Array.from(new Set(scheduleRows.map((r) => String(r.kelas_id))));
@@ -431,8 +434,10 @@ export class ClassroomService {
           ? prisma.$queryRaw<any[]>(Prisma.sql`
               SELECT s.kelas_id, s.mapel_id, COUNT(*)::int AS total_meetings
               FROM "SesiAbsensi" s
+              LEFT JOIN "UnitPengajaran" up ON up.id = s.unit_pengajaran_id
               WHERE s.tenant_id = ${tenantId}
                 AND s.kelas_id IN (${Prisma.join(kelasIds)})
+                AND (s.guru_id = ${guru.id} OR s.guru_pelaksana_id = ${guru.id} OR up.guru_id = ${guru.id})
                 AND s.jenis_kegiatan = 'KBM'
                 AND s.status <> 'MENDATANG'
                 ${tpId ? Prisma.sql`AND s.tahun_pelajaran_id = ${tpId}` : Prisma.empty}
@@ -466,7 +471,8 @@ export class ClassroomService {
           jurusan_warna: r.jurusan_warna ? String(r.jurusan_warna) : null,
           jurusan_logo_url: r.jurusan_logo_url ? String(r.jurusan_logo_url) : null,
           mapel_id: mId,
-          nama_mapel: String(r.nama_mapel),
+          nama_mapel: formatMapelUnitLabel(String(r.nama_mapel), r.unit_nama ? String(r.unit_nama) : null),
+          unit_nama: r.unit_nama ? String(r.unit_nama) : null,
           kode_mapel: r.kode_mapel ? String(r.kode_mapel) : null,
           guru_id: guru.id,
           nama_guru: guru.nama_guru,
@@ -481,7 +487,7 @@ export class ClassroomService {
           last_material: courseItems[0]?.judul || null,
           total_meetings: guruMeetingMap.get(`${kId}::${mId}`) || 0,
         };
-      });
+      }).sort((a, b) => a.nama_kelas.localeCompare(b.nama_kelas) || a.nama_mapel.localeCompare(b.nama_mapel));
 
       return {
         role_mode: 'guru' as const,

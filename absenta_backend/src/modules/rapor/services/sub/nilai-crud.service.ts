@@ -10,6 +10,7 @@ import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
+import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
 
@@ -944,13 +945,14 @@ export class NilaiCrudService {
             nama_kelas: u.Kelas.nama_kelas,
             tingkat: Number(u.Kelas.tingkat) || 10,
             mapel_id: u.mapel_id,
-            nama_mapel: u.Mapel.nama_mapel,
+            nama_mapel: formatMapelUnitLabel(u.Mapel.nama_mapel, u.nama_unit),
             kode_mapel: u.Mapel.kode_mapel,
             unit_nama: u.nama_unit || null,
             target_sumatif_slot: u.target_sumatif_slot || null,
           });
         } else if (!existingTask.unit_nama && u.nama_unit) {
           existingTask.unit_nama = u.nama_unit;
+          existingTask.nama_mapel = formatMapelUnitLabel(existingTask.nama_mapel, u.nama_unit);
           existingTask.target_sumatif_slot = u.target_sumatif_slot || existingTask.target_sumatif_slot || null;
         }
       }
