@@ -19,7 +19,9 @@ import {
   Users,
   Check,
   Clock,
-  Sparkles
+  Sparkles,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { Button } from '@/components/ui/Button';
@@ -119,6 +121,10 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
   const [scannerInput, setScannerInput] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
+  const [focusClock, setFocusClock] = useState<string>(() =>
+    new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  );
 
   // Buffer Refs untuk Hardware RFID/Barcode Keyboard Emulation
   const inputRef = useRef<HTMLInputElement>(null);
@@ -189,7 +195,25 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
 
   useEffect(() => {
     focusScannerInput();
-  }, [focusScannerInput, inputSubTab]);
+  }, [focusScannerInput, inputSubTab, isFocusMode]);
+
+  // Jam realtime & tombol ESC untuk keluar dari Mode Fokus
+  useEffect(() => {
+    if (!isFocusMode) return;
+    const tick = setInterval(() => {
+      setFocusClock(
+        new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+    }, 1000);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFocusMode(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      clearInterval(tick);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [isFocusMode]);
 
   // Eksekusi Tap ke Backend Unified Kegiatan
   const handleProcessScan = useCallback(
@@ -501,15 +525,59 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
   return (
     <div
       className={cn(
-        "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden flex flex-col space-y-3 p-3 sm:p-4",
-        className
+        isFocusMode
+          ? "fixed inset-0 z-[120] bg-slate-50 dark:bg-slate-950 overflow-y-auto p-4 sm:p-8 flex flex-col"
+          : "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden flex flex-col space-y-3 p-3 sm:p-4",
+        !isFocusMode && className
       )}
       onClick={() => {
         if (inputSubTab === 'SCANNER') focusScannerInput();
       }}
     >
-      {/* ── TOP CONTROL BAR (RINGKAS & FOKUS INPUT) ────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+      <div className={cn("w-full flex flex-col space-y-3", isFocusMode && "max-w-4xl mx-auto space-y-5")}>
+        {/* ── HEADER KHUSUS MODE FOKUS (GAYA TERMINAL GERBANG LEBAR) ── */}
+        {isFocusMode && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="text-left">
+                <div className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-white font-mono">
+                  {focusClock}
+                  <span className="text-xs sm:text-sm font-bold text-slate-400 ml-1.5">WIB</span>
+                </div>
+                <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  {panelTitle}
+                </p>
+              </div>
+              <div className="hidden sm:flex flex-col px-4 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border-l-4 border-emerald-500">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700/80 dark:text-emerald-300/80">
+                  Status Terminal
+                </span>
+                <span className="text-sm font-black text-emerald-700 dark:text-emerald-300">
+                  SIAGA SCAN • {miniStats.hadir} HADIR
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsFocusMode(false);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition cursor-pointer shrink-0"
+            >
+              <Minimize2 size={14} />
+              <span>Keluar Mode Fokus (ESC)</span>
+            </button>
+          </div>
+        )}
+
+        {/* ── TOP CONTROL BAR (RINGKAS & FOKUS INPUT) ────────── */}
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800",
+            isFocusMode && "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl px-4 py-2.5 shadow-xs"
+          )}
+        >
         {/* Sub-Tab Selector: Scan RFID vs Scan QR vs Lupa Kartu */}
         <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl">
           <button
@@ -594,13 +662,31 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
               <Volume2 size={15} className="text-emerald-600 dark:text-emerald-400" />
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsFocusMode((prev) => !prev);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer",
+              isFocusMode
+                ? "bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700"
+                : "bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60"
+            )}
+            title={isFocusMode ? 'Keluar Mode Fokus (ESC)' : 'Buka Mode Fokus Layar Penuh seperti Terminal Gerbang'}
+          >
+            {isFocusMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+            <span>{isFocusMode ? 'Normal' : 'Mode Fokus'}</span>
+          </button>
         </div>
       </div>
 
-      {/* ── MAIN WORKSPACE GRID: 7 COLS (TERMINAL) & 5 COLS (FEED) ──────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
-        {/* ── LEFT COLUMN: INPUT MODES & LAST RESULT CARD (7 COLS) ───────── */}
-        <div className="lg:col-span-7 space-y-3">
+      {/* ── MAIN WORKSPACE GRID: NORMAL (7+5 COLS) vs MODE FOKUS (1 KOLOM LEBAR TENGAH) ──────── */}
+      <div className={cn(isFocusMode ? "flex flex-col space-y-4" : "grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start")}>
+        {/* ── LEFT / TOP COLUMN: INPUT MODES & LAST RESULT CARD ───────── */}
+        <div className={cn("space-y-3", !isFocusMode && "lg:col-span-7")}>
           <div className="bg-slate-50/70 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 space-y-3">
             {/* ── SUB-PANEL 1: SCANNER INPUT (FOKUS UTAMA) ── */}
             {inputSubTab === 'SCANNER' && (
@@ -878,8 +964,11 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
           </AnimatePresence>
         </div>
 
-        {/* ── RIGHT COLUMN: LIVE RECENT TAP FEED (5 COLS - GAYA GERBANG) ── */}
-        <div className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col min-h-[220px]">
+        {/* ── RIGHT / BOTTOM COLUMN: LIVE RECENT TAP FEED ── */}
+        <div className={cn(
+          "bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xs flex flex-col min-h-[220px]",
+          !isFocusMode && "lg:col-span-5"
+        )}>
           <div className="space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
@@ -989,6 +1078,7 @@ export const UnifiedKegiatanTerminalPanel: React.FC<UnifiedKegiatanTerminalPanel
             )}
           </div>
         </div>
+      </div>
       </div>
     </div>
   );
