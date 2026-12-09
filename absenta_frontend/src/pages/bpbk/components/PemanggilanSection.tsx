@@ -213,8 +213,10 @@ export const PemanggilanSection: React.FC = React.memo(() => {
       toast.success(`Hasil pertemuan disimpan (${outcomeForm.status}).`);
       setOutcomeTarget(null);
       queryClient.invalidateQueries({ queryKey: bpbkQueryKeys.all });
-    } catch {
-      toast.error('Gagal menyimpan hasil pertemuan.');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+        || (err instanceof Error ? err.message : 'Gagal menyimpan hasil pertemuan.');
+      toast.error(msg);
     } finally {
       setSavingOutcome(false);
     }
@@ -701,6 +703,7 @@ export const PemanggilanSection: React.FC = React.memo(() => {
           <Modal
             isOpen={Boolean(outcomeTarget)}
             onClose={() => setOutcomeTarget(null)}
+            closeOnOutsideClick={false}
             title={`Berita Acara Pertemuan: ${outcomeTarget.Siswa?.nama_siswa || 'Siswa'}`}
           >
             <form onSubmit={handleSaveOutcome} className="space-y-4 p-2 text-xs">

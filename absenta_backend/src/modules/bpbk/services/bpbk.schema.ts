@@ -1,7 +1,23 @@
 import { z } from 'zod';
 
-const optionalNullableId = z.string().optional().nullable().transform((v) => (v && v.trim()) ? v.trim() : null);
-const optionalNullableString = z.string().optional().nullable().transform((v) => (v && v.trim()) ? v.trim() : null);
+const optionalNullableId = z.string().optional().nullable().transform((v) => {
+  if (v === undefined) return undefined;
+  return (v && v.trim()) ? v.trim() : null;
+});
+const optionalNullableString = z.string().optional().nullable().transform((v) => {
+  if (v === undefined) return undefined;
+  return (v && v.trim()) ? v.trim() : null;
+});
+const optionalNullableDate = z
+  .union([z.date(), z.string()])
+  .optional()
+  .nullable()
+  .transform((v) => {
+    if (v === undefined) return undefined;
+    if (v === null || v === '') return null;
+    const d = v instanceof Date ? v : new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d;
+  });
 
 export const kasusBKSchema = z.object({
   siswa_id: z.string().min(1, 'Siswa ID wajib diisi'),
@@ -31,20 +47,38 @@ export const konselingSiswaSchema = z.object({
 
 export const updateKonselingSchema = konselingSiswaSchema.partial();
 
+const pemanggilanStatusEnum = z.enum(['BARU', 'DIKIRIM', 'HADIR', 'TIDAK_HADIR', 'SELESAI', 'BATAL']);
+
 export const pemanggilanOrangTuaSchema = z.object({
   siswa_id: z.string().min(1, 'Siswa ID wajib diisi'),
   tanggal_pemanggilan: z.union([z.date(), z.string()]).transform((v) => new Date(v)),
+  tanggal_pertemuan: optionalNullableDate,
   alasan: z.string().min(1, 'Alasan pemanggilan wajib diisi'),
+  keterangan_pertemuan: optionalNullableString,
   waktu_pertemuan: optionalNullableString,
   tempat_pertemuan: optionalNullableString,
   surat_dokumen_id: optionalNullableId,
   kasus_bk_id: optionalNullableId,
   visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).default('LIMITED'),
   ortu_notified: z.boolean().default(false),
-  status: z.enum(['BARU', 'DIKIRIM', 'SELESAI', 'BATAL']).optional(),
+  status: pemanggilanStatusEnum.optional(),
 });
 
-export const updatePemanggilanSchema = pemanggilanOrangTuaSchema.partial();
+// Partial update eksplisit tanpa .default() agar update hasil pertemuan tidak menimpa ortu_notified / visibility
+export const updatePemanggilanSchema = z.object({
+  siswa_id: z.string().min(1).optional(),
+  tanggal_pemanggilan: z.union([z.date(), z.string()]).transform((v) => new Date(v)).optional(),
+  tanggal_pertemuan: optionalNullableDate,
+  alasan: z.string().min(1).optional(),
+  keterangan_pertemuan: optionalNullableString,
+  waktu_pertemuan: optionalNullableString,
+  tempat_pertemuan: optionalNullableString,
+  surat_dokumen_id: optionalNullableId,
+  kasus_bk_id: optionalNullableId,
+  visibility: z.enum(['PUBLIC', 'LIMITED', 'SENSITIVE']).optional(),
+  ortu_notified: z.boolean().optional(),
+  status: pemanggilanStatusEnum.optional(),
+});
 
 export const homeVisitSchema = z.object({
   siswa_id: z.string().min(1, 'Siswa ID wajib diisi'),
