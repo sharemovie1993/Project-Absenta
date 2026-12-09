@@ -565,9 +565,48 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
             {isLoadingSchedule ? (
               <div className="text-xs text-slate-400 text-center py-6 animate-pulse">Memuat jadwal KBM...</div>
             ) : todayKbmSchedule.length > 0 ? (
-              todayKbmSchedule.map((sesi: any, idx: number) => {
+              todayKbmSchedule?.map((sesi: any, idx: number) => {
                 const targetId = sesi.id || `sesi-${idx}`;
                 const raw = sesi._raw || sesi;
+                const rincianList: any[] = Array.isArray(dailyRecap?.rincian) ? dailyRecap.rincian : [];
+                const schLabel = String(
+                  sesi.mapel || raw.mapel_nama || raw.jenis_kegiatan || ''
+                )
+                  .replace(/^KBM\s*-\s*/i, '')
+                  .trim()
+                  .toLowerCase();
+
+                const matchedTap = rincianList.find((r: any) => {
+                  const rSesiId = r.sesi_absensi_id || r.sesi_id || r.id;
+                  if (rSesiId && targetId && String(rSesiId) === String(targetId)) return true;
+                  const rNama = String(r.nama_mapel || r.jenis_kegiatan || r.sesi_nama || '')
+                    .replace(/^KBM\s*-\s*/i, '')
+                    .trim()
+                    .toLowerCase();
+                  return Boolean(schLabel && rNama && (rNama === schLabel || rNama.includes(schLabel) || schLabel.includes(rNama)));
+                });
+
+                const rawTapTime = matchedTap?.waktu_tap || matchedTap?.waktu || null;
+                let formattedTapTime: string | null = null;
+                if (rawTapTime) {
+                  const s = String(rawTapTime);
+                  if (s.includes('T') || s.includes('Z')) {
+                    const dt = new Date(s);
+                    if (!Number.isNaN(dt.getTime())) {
+                      formattedTapTime =
+                        dt
+                          .toLocaleTimeString('id-ID', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false,
+                          })
+                          .replace('.', ':') + ' WIB';
+                    }
+                  } else {
+                    formattedTapTime = s.includes('WIB') ? s : `${s.slice(0, 5)} WIB`;
+                  }
+                }
+
                 return (
                   <UniversalKbmCard
                     key={targetId}
@@ -584,6 +623,9 @@ export const SiswaRingkasanTab: React.FC<SiswaRingkasanTabProps> = ({
                       jamLabel: sesi.jamLabel || raw.jamLabel || raw.jam_label || null,
                       status: raw.status || sesi.status || 'MENDATANG',
                     }}
+                    studentStatus={matchedTap?.status}
+                    studentWaktuTap={formattedTapTime}
+                    studentMetode={matchedTap ? (matchedTap.metode || matchedTap.metode_absen || 'RFID') : undefined}
                     hideKelas={true}
                     canManage={false}
                     canFinish={false}

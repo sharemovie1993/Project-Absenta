@@ -611,12 +611,19 @@ export class SiswaRekapCalculator {
           is_tap_gantung: isTapGantung,
         };
 
-        // 2. Pembiasaan
+        // 2. Pembiasaan & Kegiatan Terpadu (Ketarunaan, Dhuha, Upacara, Apel, Literasi, Ekologi, non-KBM tanpa mapel)
         const pembiasaanItems = classTaps.filter(c => {
           const jk = (c.SesiAbsensi?.jenis_kegiatan || '').toUpperCase();
           const nm = (c.SesiAbsensi?.Mapel?.nama_mapel || '').toUpperCase();
-          return jk.includes('PEMBIASAAN') || jk.includes('DHUHA') || jk.includes('UPACARA') || jk.includes('APEL') || jk.includes('LITERASI') ||
-                 nm.includes('PEMBIASAAN') || nm.includes('DHUHA') || nm.includes('UPACARA') || nm.includes('APEL');
+          const isExplicitKegiatan =
+            jk.includes('PEMBIASAAN') || jk.includes('DHUHA') || jk.includes('DUHA') ||
+            jk.includes('UPACARA') || jk.includes('APEL') || jk.includes('LITERASI') ||
+            jk.includes('KETARUNAAN') || jk.includes('TARUNA') || jk.includes('SENAM') ||
+            jk.includes('SHALAT') || jk.includes('SHOLAT') || jk.includes('EKOLOGI') ||
+            nm.includes('PEMBIASAAN') || nm.includes('DHUHA') || nm.includes('DUHA') ||
+            nm.includes('UPACARA') || nm.includes('APEL') || nm.includes('KETARUNAAN') || nm.includes('TARUNA');
+          const isNonKbmWithoutMapel = Boolean(jk && jk !== 'KBM' && !nm);
+          return isExplicitKegiatan || isNonKbmWithoutMapel;
         });
 
         let channelPembiasaan: { status: string; nama?: string | null } = { status: 'TIDAK_ADA', nama: null };

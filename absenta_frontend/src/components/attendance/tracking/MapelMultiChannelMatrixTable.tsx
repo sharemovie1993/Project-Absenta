@@ -453,14 +453,14 @@ export const MapelMultiChannelMatrixTable: React.FC<MapelMultiChannelMatrixTable
                   colSpan={records.length + 2}
                   className="px-3 py-1 uppercase tracking-widest border-l-4 border-emerald-500"
                 >
-                  Pembiasaan Pagi (Dhuha / Upacara / Apel)
+                  Pembiasaan &amp; Kegiatan (Ketarunaan / Dhuha / Upacara / Apel)
                 </td>
               </tr>
 
               <tr className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                 <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-1.5 font-semibold text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] flex items-center gap-1.5 truncate">
                   <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                  <span className="truncate">Sesi Pembiasaan</span>
+                  <span className="truncate">Sesi Kegiatan / Pembiasaan</span>
                 </td>
 
                 {records.map((r) => {
