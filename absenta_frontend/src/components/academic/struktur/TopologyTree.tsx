@@ -262,6 +262,10 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
           ['BPBK', 'GERBANG'].includes(node.data?.roleCode) && 
           node.type === 'STRUCT' &&
           node.data?.isCoordinator === true
+        ) || (
+          node.type === 'STRUCT' &&
+          node.data?.isLeader === true &&
+          node.data?.forceVertical === false
         )))) && isExpanded && (
           <div className="relative w-full flex flex-col items-center">
             {/* Parent vertical stem (The Magnet Stem) */}
@@ -319,11 +323,11 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                 </div>
               ))}
 
-              {/* Add Button for both Vertical and Horizontal */}
+              {/* Add Button for both Vertical and Horizontal (hindari duplikat pada CATEGORY jika child Leader sudah merender tombol horizontal) */}
               {!isReadOnly && (
                 node.data?.roleCode?.includes('WAKIL') || 
                 ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA'].includes(node.data?.roleCode)
-              ) && !isEditing && (
+              ) && !(node.type === 'CATEGORY' && node.children?.[0]?.data?.forceVertical === false) && !isEditing && (
                 shouldBeVertical ? (
                   <div className="relative flex flex-col w-full items-center pt-4 group">
                     <div className={cn("w-[2px] h-8 mb-0", connectorColor, "opacity-50")}></div>

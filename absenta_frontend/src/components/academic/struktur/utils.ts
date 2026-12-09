@@ -117,78 +117,36 @@ export const transformManagementToTree = (
             };
           }
 
-          // 2. Petakan Sub-Bidang Resmi sebagai Slot (Slot Kosong & Terisi SELALU aktif di Pusat dan Sub-Tab)
+          // 2. Petakan SELURUH personil anggota secara dinamis (tanpa slot kosong statis & tanpa menyembunyikan anggota)
           const remainingMembers = members.filter((m: any) => m.id !== leaderMember?.id);
-          const subSlots: TopologyNodeData[] = [];
-          const legacyUnflaggedMembers = remainingMembers.filter((m: any) => !m.assignment_flag);
-          const assignedMembers = new Set<string>();
+          const subFlagOrder = new Map<string, number>(subFlags.map((sf, idx) => [sf.flag, idx]));
+          const defaultSubLabel = subFlags.length === 1 ? subFlags[0].label : `STAF ${area}`;
 
-          subFlags.forEach(subFlag => {
-            let matched = remainingMembers.find((m: any) => m.assignment_flag === subFlag.flag && !assignedMembers.has(m.id));
-            
-            if (!matched && legacyUnflaggedMembers.length > 0) {
-              matched = legacyUnflaggedMembers.shift();
-            }
-
-            if (matched) {
-              assignedMembers.add(matched.id);
-              const rawLabel = matched.custom_title || subFlag.label;
-              subSlots.push({
-                id: `slot-${kode}-${n.id}-${subFlag.flag}-${matched.id}`,
-                label: shortenPosition(rawLabel),
-                subLabel: matched.name,
-                type: 'STRUCT' as any,
-                data: {
-                  roleCode: kode,
-                  realMemberId: matched.id,
-                  realStrukturId: n.id,
-                  unit_id: n.unit_id,
-                  isLeader: false,
-                  assignmentFlag: subFlag.flag,
-                  customTitle: matched.custom_title,
-                  isSlot: true,
-                }
-              });
-            } else if (!options.hideEmptySubSlots) {
-              // SLOT KOSONG: Siap diklik langsung untuk penugasan (+ Klik Isi Slot)
-              subSlots.push({
-                id: `slot-empty-${kode}-${n.id}-${subFlag.flag}`,
-                label: shortenPosition(subFlag.label),
-                subLabel: 'Belum Diisi',
-                type: 'STRUCT' as any,
-                data: {
-                  roleCode: kode,
-                  realStrukturId: n.id,
-                  unit_id: n.unit_id,
-                  isLeader: false,
-                  assignmentFlag: subFlag.flag,
-                  customTitle: subFlag.label,
-                  isUnassigned: true,
-                  isSlot: true,
-                }
-              });
-            }
+          const sortedRemaining = [...remainingMembers].sort((a: any, b: any) => {
+            const oa = a.assignment_flag && subFlagOrder.has(a.assignment_flag) ? subFlagOrder.get(a.assignment_flag)! : 999;
+            const ob = b.assignment_flag && subFlagOrder.has(b.assignment_flag) ? subFlagOrder.get(b.assignment_flag)! : 999;
+            if (oa !== ob) return oa - ob;
+            return new Date(a.updated_at || 0).getTime() - new Date(b.updated_at || 0).getTime();
           });
 
-          // Tambahan personil non-slot jika melebihi kuota standar
-          const leftoverMembers = remainingMembers.filter((m: any) => !assignedMembers.has(m.id) && !legacyUnflaggedMembers.includes(m));
-          leftoverMembers.forEach((extra: any) => {
-            const rawLabel = extra.custom_title || (extra.assignment_flag ? getFlagLabel(kode, extra.assignment_flag) : `STAF ${area}`);
-            subSlots.push({
-              id: `staff-extra-${kode}-${n.id}-${extra.id}`,
+          const subSlots: TopologyNodeData[] = sortedRemaining.map((member: any) => {
+            const flagLabel = member.assignment_flag ? getFlagLabel(kode, member.assignment_flag) : null;
+            const rawLabel = member.custom_title || flagLabel || defaultSubLabel;
+            return {
+              id: `staff-${kode}-${n.id}-${member.id}`,
               label: shortenPosition(rawLabel),
-              subLabel: extra.name,
+              subLabel: member.name,
               type: 'STRUCT' as any,
               data: {
                 roleCode: kode,
-                realMemberId: extra.id,
+                realMemberId: member.id,
                 realStrukturId: n.id,
                 unit_id: n.unit_id,
                 isLeader: false,
-                assignmentFlag: extra.assignment_flag,
-                customTitle: extra.custom_title,
-              }
-            });
+                assignmentFlag: member.assignment_flag || (subFlags.length === 1 ? subFlags[0].flag : undefined),
+                customTitle: member.custom_title,
+              },
+            };
           });
 
           if (options.horizontalSubSlots) {
