@@ -763,6 +763,10 @@ export class PdfRaporService {
       </tr>
     `;
 
+    const fmtAbsence = (val: unknown, unit: 'hari' | 'Hari') => {
+      const n = Number(val);
+      return Number.isFinite(n) && n > 0 ? `${n} ${unit}` : '-';
+    };
     const presensiTitle = `${showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN`;
     const presensiTableHtml = `
       <div style="margin-bottom: 14px;">
@@ -777,18 +781,18 @@ export class PdfRaporService {
           <tbody>
             <tr>
               <td style="width: 24%; padding: 6px 8px; vertical-align: middle;">Sakit</td>
-              <td style="width: 12%; text-align: center; font-weight: bold; vertical-align: middle;">${data.absensi.sakit ?? 0} Hari</td>
+              <td style="width: 12%; text-align: center; font-weight: bold; vertical-align: middle;">${fmtAbsence(data.absensi.sakit, 'Hari')}</td>
               <td rowspan="3" style="vertical-align: middle; padding: 8px 12px; font-size: 10.5px; text-align: left; line-height: 1.45;">
                 ${data.catatan_wali || 'Pertahankan prestasi akademik dan terus kembangkan potensi diri dengan penuh disiplin serta semangat pantang menyerah.'}
               </td>
             </tr>
             <tr>
               <td style="padding: 6px 8px; vertical-align: middle;">Izin</td>
-              <td style="text-align: center; font-weight: bold; vertical-align: middle;">${data.absensi.izin ?? 0} Hari</td>
+              <td style="text-align: center; font-weight: bold; vertical-align: middle;">${fmtAbsence(data.absensi.izin, 'Hari')}</td>
             </tr>
             <tr>
               <td style="padding: 6px 8px; vertical-align: middle;">Tanpa Keterangan</td>
-              <td style="text-align: center; font-weight: bold; vertical-align: middle;">${data.absensi.alpa ?? 0} Hari</td>
+              <td style="text-align: center; font-weight: bold; vertical-align: middle;">${fmtAbsence(data.absensi.alpa, 'Hari')}</td>
             </tr>
           </tbody>
         </table>
@@ -1027,17 +1031,17 @@ export class PdfRaporService {
           <tr>
             <td style="border: 1px solid #111; padding: 3px 6px; width: 45%;">Sakit</td>
             <td style="border: 1px solid #111; padding: 3px 6px; width: 10%; text-align: center;">:</td>
-            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${data.absensi.sakit || '-'} hari</td>
+            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${Number(data.absensi.sakit) > 0 ? `${Number(data.absensi.sakit)} hari` : '-'}</td>
           </tr>
           <tr>
             <td style="border: 1px solid #111; padding: 3px 6px;">Izin</td>
             <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">:</td>
-            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${data.absensi.izin || '-'} hari</td>
+            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${Number(data.absensi.izin) > 0 ? `${Number(data.absensi.izin)} hari` : '-'}</td>
           </tr>
           <tr>
             <td style="border: 1px solid #111; padding: 3px 6px;">Tanpa Keterangan</td>
             <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">:</td>
-            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${data.absensi.alpa || '-'} hari</td>
+            <td style="border: 1px solid #111; padding: 3px 6px; text-align: center;">${Number(data.absensi.alpa) > 0 ? `${Number(data.absensi.alpa)} hari` : '-'}</td>
           </tr>
         </table>
 

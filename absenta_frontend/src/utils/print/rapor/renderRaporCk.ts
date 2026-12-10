@@ -553,6 +553,10 @@ export const renderStudentRaporPages = (
   const romanNumerals = ['I', 'II', 'III', 'IV', 'V', 'VI'];
   const presensiNumeral = romanNumerals[sectionIdx - 1] || 'IV';
   const absensi = data?.absensi || {};
+  const fmtHari = (v: unknown, unit: 'hari' | 'Hari' = 'Hari') => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? `${n} ${unit}` : '-';
+  };
   const catatanWali = data?.catatan_wali ||
     'Pertahankan prestasi akademik dan terus kembangkan potensi diri dengan penuh disiplin serta semangat pantang menyerah.';
 
@@ -561,9 +565,9 @@ export const renderStudentRaporPages = (
     autoTable(doc, {
       startY: y,
       body: [
-        ['Sakit', ':', `${absensi.sakit ?? 0}`, 'hari'],
-        ['Izin', ':', `${absensi.izin ?? 0}`, 'hari'],
-        ['Tanpa Keterangan', ':', `${absensi.alpa ?? 0}`, 'hari'],
+        ['Sakit', ':', (absensi.sakit ?? 0) > 0 ? String(absensi.sakit) : '-', (absensi.sakit ?? 0) > 0 ? 'hari' : ''],
+        ['Izin', ':', (absensi.izin ?? 0) > 0 ? String(absensi.izin) : '-', (absensi.izin ?? 0) > 0 ? 'hari' : ''],
+        ['Tanpa Keterangan', ':', (absensi.alpa ?? 0) > 0 ? String(absensi.alpa) : '-', (absensi.alpa ?? 0) > 0 ? 'hari' : ''],
       ],
       theme: 'plain',
       styles: { font, fontSize: 8.5, textColor: 0, cellPadding: 2.5, valign: 'middle', lineColor: [0, 0, 0], lineWidth: 0 },
@@ -623,16 +627,16 @@ export const renderStudentRaporPages = (
       body: [
         [
           { content: 'Sakit', styles: { valign: 'middle' } },
-          { content: `${absensi.sakit ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+          { content: fmtHari(absensi.sakit, 'Hari'), styles: { halign: 'center', valign: 'middle' } },
           { content: catatanWali, rowSpan: 3, styles: { valign: 'middle', halign: 'left', cellPadding: 4 } },
         ],
         [
           { content: 'Izin', styles: { valign: 'middle' } },
-          { content: `${absensi.izin ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+          { content: fmtHari(absensi.izin, 'Hari'), styles: { halign: 'center', valign: 'middle' } },
         ],
         [
           { content: 'Tanpa Keterangan', styles: { valign: 'middle' } },
-          { content: `${absensi.alpa ?? 0} Hari`, styles: { halign: 'center', valign: 'middle' } },
+          { content: fmtHari(absensi.alpa, 'Hari'), styles: { halign: 'center', valign: 'middle' } },
         ],
       ],
       theme: 'grid',

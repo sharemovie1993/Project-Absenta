@@ -302,9 +302,9 @@ export const renderRaporPklPage2 = (doc: jsPDF, data: RaporPklItemData) => {
     startY: y,
     head: [[{ content: 'Ketidakhadiran', colSpan: 3, styles: { halign: 'center' } }]],
     body: [
-      ['Sakit', ':', `${sakitVal ? `${sakitVal}  ` : ''}hari`],
-      ['Izin', ':', `${izinVal ? `${izinVal}  ` : ''}hari`],
-      ['Tanpa Keterangan', ':', `${alpaVal ? `${alpaVal}  ` : ''}hari`],
+      ['Sakit', ':', sakitVal ? `${sakitVal} hari` : '-'],
+      ['Izin', ':', izinVal ? `${izinVal} hari` : '-'],
+      ['Tanpa Keterangan', ':', alpaVal ? `${alpaVal} hari` : '-'],
     ],
     theme: 'grid',
     headStyles: {

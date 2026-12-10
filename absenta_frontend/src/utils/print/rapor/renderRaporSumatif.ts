@@ -258,9 +258,13 @@ export const renderOfficialSumatifPage = (
 
   // 5. Presensi / Ketidakhadiran Table (Lebar ~80mm rata kiri sesuai Gambar 2)
   const absensi = raporData.absensi || {};
-  const sakitVal = absensi.sakit !== undefined && absensi.sakit !== null ? `${absensi.sakit} hari` : '- hari';
-  const izinVal = absensi.izin !== undefined && absensi.izin !== null ? `${absensi.izin} hari` : '- hari';
-  const alpaVal = absensi.alpa !== undefined && absensi.alpa !== null ? `${absensi.alpa} hari` : '- hari';
+  const fmtHari = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? `${n} hari` : '-';
+  };
+  const sakitVal = fmtHari(absensi.sakit);
+  const izinVal = fmtHari(absensi.izin);
+  const alpaVal = fmtHari(absensi.alpa);
 
   const presensiRows = [
     ['Sakit', ':', sakitVal],

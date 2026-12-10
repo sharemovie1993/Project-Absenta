@@ -729,21 +729,21 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
                       <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Sakit</td>
                       <td className="py-[1.8mm] text-center border-r border-black">:</td>
                       <td className="py-[1.8mm] text-center font-bold">
-                        {raporItem?.pkl.sakit_pkl ? `${raporItem.pkl.sakit_pkl} hari` : '- hari'}
+                        {(raporItem?.pkl.sakit_pkl ?? 0) > 0 ? `${raporItem?.pkl.sakit_pkl} hari` : '-'}
                       </td>
                     </tr>
                     <tr className="border-b border-black">
                       <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Izin</td>
                       <td className="py-[1.8mm] text-center border-r border-black">:</td>
                       <td className="py-[1.8mm] text-center font-bold">
-                        {raporItem?.pkl.izin_pkl ? `${raporItem.pkl.izin_pkl} hari` : '- hari'}
+                        {(raporItem?.pkl.izin_pkl ?? 0) > 0 ? `${raporItem?.pkl.izin_pkl} hari` : '-'}
                       </td>
                     </tr>
                     <tr className="border-b border-black">
                       <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Tanpa Keterangan</td>
                       <td className="py-[1.8mm] text-center border-r border-black">:</td>
                       <td className="py-[1.8mm] text-center font-bold">
-                        {raporItem?.pkl.alpa_pkl ? `${raporItem.pkl.alpa_pkl} hari` : '- hari'}
+                        {(raporItem?.pkl.alpa_pkl ?? 0) > 0 ? `${raporItem?.pkl.alpa_pkl} hari` : '-'}
                       </td>
                     </tr>
                   </tbody>
