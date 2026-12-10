@@ -31,6 +31,7 @@ import {
   PieChart,
   Pie,
   Cell,
+  LabelList,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -834,23 +835,36 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     {/* 3 Tinted Mini KPI Tiles */}
                     <div className="grid grid-cols-3 gap-2">
                       <div className="rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-100/80 dark:border-amber-900/40 px-2.5 py-2">
-                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 block">Disiplin</span>
+                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                          <ShieldAlert className="w-2.5 h-2.5" /> Disiplin
+                        </span>
                         <span
                           className={cn(
-                            'text-lg font-black leading-tight block',
-                            ch.pelanggaran_cases === 0 ? 'text-emerald-600' : 'text-amber-600'
+                            'text-lg font-black leading-tight block tabular-nums',
+                            ch.pelanggaran_cases === 0
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : 'text-amber-600 dark:text-amber-400'
                           )}
                         >
                           {ch.pelanggaran_cases}
                         </span>
                         <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
-                          {ch.pelanggaran_students} siswa &bull; {ch.pelanggaran_total_poin}pt
+                          {ch.pelanggaran_students} siswa &bull; {ch.pelanggaran_total_poin} poin
                         </span>
                       </div>
 
                       <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-100/80 dark:border-blue-900/40 px-2.5 py-2">
-                        <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 block">Konseling BK</span>
-                        <span className="text-lg font-black text-blue-600 dark:text-blue-400 leading-tight block">
+                        <span className="text-[10px] font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1">
+                          <HeartHandshake className="w-2.5 h-2.5" /> Konseling BK
+                        </span>
+                        <span
+                          className={cn(
+                            'text-lg font-black leading-tight block tabular-nums',
+                            ch.bk_total_sessions === 0
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : 'text-blue-600 dark:text-blue-400'
+                          )}
+                        >
                           {ch.bk_total_sessions}
                         </span>
                         <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
@@ -862,7 +876,14 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                           <Trophy className="w-2.5 h-2.5" /> Prestasi
                         </span>
-                        <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 leading-tight block">
+                        <span
+                          className={cn(
+                            'text-lg font-black leading-tight block tabular-nums',
+                            ch.prestasi_count === 0
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          )}
+                        >
                           {ch.prestasi_count}
                         </span>
                         <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">
@@ -887,9 +908,10 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                             setDetailTab('ews');
                             setEwsFilter('AT_RISK');
                           }}
-                          className="font-bold text-rose-600 hover:underline shrink-0 cursor-pointer"
+                          title="Lihat siswa High-Risk yang belum ditangani BK"
+                          className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 border border-rose-200/70 dark:border-rose-800/60 font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 transition-colors shrink-0 cursor-pointer"
                         >
-                          {highlights.unhandledHighRiskBk} High-Risk Belum BK
+                          {highlights.unhandledHighRiskBk} Belum BK
                         </button>
                       ) : ch.bk_resolution_pct != null ? (
                         <span className="font-bold text-emerald-600 shrink-0">
@@ -924,9 +946,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         </ResponsiveContainer>
                       </div>
                     ) : dayRiskChartData.length > 0 ? (
-                      <div className="h-24 w-full">
+                      <div className="h-28 w-full">
                         <ResponsiveContainer minWidth={0} width="100%" height="100%">
-                          <BarChart data={dayRiskChartData} margin={{ top: 4, right: 4, left: -26, bottom: 0 }}>
+                          <BarChart data={dayRiskChartData} margin={{ top: 16, right: 4, left: -26, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.5} />
                             <XAxis
                               dataKey="short_day"
@@ -948,6 +970,12 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                               contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
                             />
                             <Bar dataKey="alpa_pct" radius={[5, 5, 0, 0]} maxBarSize={24}>
+                              <LabelList
+                                dataKey="alpa_pct"
+                                position="top"
+                                formatter={(v: unknown) => `${String(v)}%`}
+                                style={{ fontSize: 9, fontWeight: 700, fill: '#64748b' }}
+                              />
                               {dayRiskChartData?.map((entry) => (
                                 <Cell key={entry.day_of_week} fill={entry.fill} />
                               ))}
