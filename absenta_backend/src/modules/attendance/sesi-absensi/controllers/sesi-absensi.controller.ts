@@ -5,6 +5,7 @@ import { systemConfigService } from '@/modules/system-config/services/system-con
 import { getTenantLocalTime, generateSessionsForTenant, generateSessionsForTenantDirect } from '@/jobs/attendanceAutoSession.job';
 import { sesiReminderService } from '../services/sesi-reminder.service';
 import { TeacherLocatorService } from '../services/teacher-locator.service';
+import { KbmAttendanceAnomalyService } from '../services/kbm-attendance-anomaly.service';
 
 export const sesiAbsensiController = {
   async create(request: any, reply: any) {
@@ -495,6 +496,64 @@ export const sesiAbsensiController = {
       return {
         success: false,
         message: error.message || 'Gagal mencari posisi guru'
+      };
+    }
+  },
+
+  async getAttendanceAnomalies(request: any, reply: any) {
+    try {
+      const tenantId = request.tenantId;
+      const userId = request.user?.id;
+      const userRole = request.user?.role || 'GURU';
+
+      if (!tenantId) {
+        reply.status(401);
+        return { success: false, message: 'Unauthorized: tenant_id not found' };
+      }
+
+      const { guru_id, kelas_id, days_back, limit, mine_only } = request.query || {};
+      const scopeLevel = request.dataScope?.level;
+
+      let resolvedGuruId: string | undefined = typeof guru_id === 'string' && guru_id ? guru_id : undefined;
+      const isPlainGuru = userRole === 'GURU' && scopeLevel !== 'TENANT_WIDE';
+
+      if ((mine_only === 'true' || isPlainGuru) && userId) {
+        const guru = await prisma.guru.findFirst({
+          where: { user_id: userId, tenant_id: tenantId },
+          select: { id: true },
+        });
+        resolvedGuruId = guru?.id;
+        if (!resolvedGuruId) {
+          reply.status(200);
+          return {
+            success: true,
+            data: {
+              summary: { total: 0, mass_alpa: 0, empty_student_log: 0, cross_check_conflict: 0, days_back: 14 },
+              items: [],
+            },
+          };
+        }
+      }
+
+      const config = await systemConfigService.getActive(tenantId).catch(() => null);
+      const timeZone = (config as any)?.timezone || 'Asia/Jakarta';
+
+      const data = await KbmAttendanceAnomalyService.detectAnomalies(tenantId, {
+        guruId: resolvedGuruId,
+        kelasId: typeof kelas_id === 'string' && kelas_id ? kelas_id : undefined,
+        daysBack: days_back ? Number(days_back) : undefined,
+        limit: limit ? Number(limit) : undefined,
+        timeZone,
+      });
+
+      reply.status(200);
+      return { success: true, data };
+    } catch (error: any) {
+      console.error('[getAttendanceAnomalies] error:', error);
+      reply.status(500);
+      return {
+        success: false,
+        message: error.message || 'Gagal mendeteksi anomali presensi KBM',
       };
     }
   },

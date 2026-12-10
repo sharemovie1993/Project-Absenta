@@ -6,11 +6,13 @@ import { TeacherActionHubWidget } from '../beranda/TeacherActionHubWidget';
 
 interface StaffActionHubTabProps {
   onOpenJournal?: (sesi: any) => void;
+  onOpenSesiAttendance?: (sesi: any) => void;
   onNavigateTab?: (tabId: string) => void;
 }
 
 export const StaffActionHubTab: React.FC<StaffActionHubTabProps> = React.memo(({
   onOpenJournal,
+  onOpenSesiAttendance,
   onNavigateTab,
 }) => {
   const queryClient = useQueryClient();
@@ -53,6 +55,7 @@ export const StaffActionHubTab: React.FC<StaffActionHubTabProps> = React.memo(({
         isRefreshing={isFetching}
         onRefresh={handleRefresh}
         onOpenJournal={onOpenJournal}
+        onOpenSesiAttendance={onOpenSesiAttendance}
         onNavigateTab={onNavigateTab}
       />
     </motion.div>

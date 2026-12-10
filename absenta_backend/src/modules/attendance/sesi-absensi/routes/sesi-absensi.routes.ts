@@ -180,4 +180,15 @@ export async function sesiAbsensiRoutes(fastify: any) {
     ],
     handler: sesiAbsensiController.locateTeachers,
   });
+
+  // 12. KBM Student Attendance Anomalies (Guru lupa absen siswa / Alpa massal)
+  fastify.get('/anomalies', {
+    preHandler: [
+        requireMultiSesiMode,
+        requireCapability(['attendance.sessions.view.list', 'academic.monitoring.view'], { exemptRoles: [RoleName.GURU, RoleName.ADMIN] }),
+        organizationalScopeMiddleware,
+        determineDataScope()
+    ],
+    handler: sesiAbsensiController.getAttendanceAnomalies,
+  });
 }

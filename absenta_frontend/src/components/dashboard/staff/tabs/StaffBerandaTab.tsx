@@ -1209,6 +1209,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
                   summary={actionHubData.summary || { total: 0, critical: 0, today: 0, upcoming: 0 }}
                   isLoading={loadingActionHub}
                   onOpenJournal={handleOpenJournal}
+                  onOpenSesiAttendance={onOpenAttendance}
                   onNavigateTab={onNavigateTab}
                 />
               </div>
@@ -1501,6 +1502,9 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
             summary={actionHubData.summary}
             actions={actionHubData.actions}
             isLoading={false}
+            onOpenJournal={handleOpenJournal}
+            onOpenSesiAttendance={onOpenAttendance}
+            onNavigateTab={onNavigateTab}
           />
         </div>
       )}

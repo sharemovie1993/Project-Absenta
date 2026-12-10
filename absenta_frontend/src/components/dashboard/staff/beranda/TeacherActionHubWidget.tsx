@@ -34,6 +34,7 @@ interface TeacherActionHubWidgetProps {
   isRefreshing?: boolean;
   onRefresh?: () => void;
   onOpenJournal?: (payload: any) => void;
+  onOpenSesiAttendance?: (payload: any) => void;
   onNavigateTab?: (tabId: string) => void;
   className?: string;
   title?: string;
@@ -72,6 +73,7 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
   isRefreshing = false,
   onRefresh,
   onOpenJournal,
+  onOpenSesiAttendance,
   onNavigateTab,
   className,
   title = 'Tugas Saya',
@@ -202,6 +204,15 @@ export const TeacherActionHubWidget: React.FC<TeacherActionHubWidgetProps> = Rea
         onOpenJournal(item.action.payload || { id: item.sourceModule.entityId });
       } else {
         navigate('/dashboard?tab=ringkasan&subtab=jadwal');
+      }
+      return;
+    }
+
+    if (item.action.type === 'MODAL' && item.action.target === 'SESI_ATTENDANCE_MODAL') {
+      if (onOpenSesiAttendance) {
+        onOpenSesiAttendance(item.action.payload || { id: item.sourceModule.entityId });
+      } else {
+        navigate('/attendance/ops?tab=sesi');
       }
       return;
     }

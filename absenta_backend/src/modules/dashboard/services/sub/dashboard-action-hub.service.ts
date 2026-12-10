@@ -8,6 +8,7 @@ import { CbtJadwalService } from '@/modules/cbt/services/cbt-jadwal.service';
 import { HubinPenilaianService } from '@/modules/hubin/services/sub/hubin-penilaian.service';
 import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { formatRecordMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
+import { KbmAttendanceAnomalyService } from '@/modules/attendance/sesi-absensi/services/kbm-attendance-anomaly.service';
 
 export interface UnifiedActionItem {
   id: string;
@@ -50,7 +51,7 @@ export interface ActionRoleGroup {
  * (mis. KURIKULUM, WALIKELAS, KESISWAAN).
  */
 const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = [
-  { prefixes: ['kbm_journal_', 'kbm_backfill_', 'perangkat_', 'rapor_task_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
+  { prefixes: ['kbm_anomaly_', 'kbm_journal_', 'kbm_backfill_', 'perangkat_', 'rapor_task_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
   { prefixes: ['kaprog_'], group: { key: 'KAPROG', label: 'Sebagai Kajur', order: 2 } },
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
@@ -127,6 +128,7 @@ export class DashboardActionHubService {
 
     // 2. Query seluruh modul secara paralel (Promise.allSettled)
     const results = await Promise.allSettled([
+      guruId ? this.detectKbmAttendanceAnomalies(tenantId, guruId, timeZone) : Promise.resolve([]),
       guruId ? this.detectKbmJournalDebts(tenantId, guruId, startOfDay, endOfDay, timeZone) : Promise.resolve([]),
       guruId ? this.detectKbmBackfillTasks(tenantId, guruId, userId) : Promise.resolve([]),
       guruId ? this.detectOverlappingPembiasaanTasks(tenantId, guruId, startOfDay, endOfDay, timeZone) : Promise.resolve([]),
@@ -329,6 +331,84 @@ export class DashboardActionHubService {
         };
       });
     } catch (e) {
+      return [];
+    }
+  }
+
+  // --- DETECTOR 1C: Anomali Presensi Siswa Sesi KBM (Guru Hadir/Buka Sesi, Siswa Terlewat Diabsensi) ---
+  private async detectKbmAttendanceAnomalies(
+    tenantId: string,
+    guruId: string,
+    timeZone?: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const tz = timeZone || 'Asia/Jakarta';
+      const result = await KbmAttendanceAnomalyService.detectAnomalies(tenantId, {
+        guruId,
+        daysBack: 14,
+        limit: 5,
+        timeZone: tz,
+      });
+
+      return (result.items || []).map(item => {
+        const tgl = new Date(item.tanggal);
+        const tglStr = tgl.toLocaleDateString('id-ID', {
+          timeZone: tz,
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+        });
+
+        let timeLabel = '';
+        if (item.waktu_mulai) {
+          const wMulai = new Date(item.waktu_mulai).toLocaleTimeString('id-ID', {
+            timeZone: tz,
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          timeLabel = ` • ${wMulai} WIB`;
+        } else if (item.slot_kbm) {
+          timeLabel = ` • Slot ${item.slot_kbm}`;
+        }
+
+        const badgeText =
+          item.anomaly_type === 'EMPTY_STUDENT_LOG'
+            ? '0 Log Siswa'
+            : item.anomaly_type === 'CROSS_CHECK_CONFLICT'
+            ? 'Konflik Gerbang'
+            : 'Cek Alpa Massal';
+
+        const title =
+          item.anomaly_type === 'EMPTY_STUDENT_LOG'
+            ? 'Presensi Siswa Belum Diisi'
+            : 'Anomali Presensi Siswa';
+
+        return {
+          id: `kbm_anomaly_${item.sesi_id}`,
+          division: 'KURIKULUM',
+          urgency: 'CRITICAL',
+          title,
+          subtitle: `${item.mapel_label} • ${item.kelas_nama} (${tglStr}${timeLabel}) — ${item.reason_short}`,
+          badgeText,
+          action: {
+            label: 'Koreksi Presensi ➔',
+            type: 'MODAL',
+            target: 'SESI_ATTENDANCE_MODAL',
+            payload: {
+              id: item.sesi_id,
+              kelas_nama: item.kelas_nama,
+              mapel_nama: item.mapel_label,
+              tanggal: item.tanggal,
+            },
+          },
+          sourceModule: {
+            table: 'SesiAbsensi',
+            entityId: item.sesi_id,
+          },
+        };
+      });
+    } catch (err) {
+      console.error('[ActionHub] Error detectKbmAttendanceAnomalies:', err);
       return [];
     }
   }
