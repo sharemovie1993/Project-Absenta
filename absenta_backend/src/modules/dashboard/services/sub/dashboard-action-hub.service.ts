@@ -130,7 +130,7 @@ export class DashboardActionHubService {
     const [userRow, guru] = await Promise.all([
       prisma.user.findFirst({
         where: { id: userId, tenant_id: tenantId },
-        select: { role: true },
+        select: { Role: { select: { name: true } } },
       }),
       prisma.guru.findFirst({
         where: { user_id: userId, tenant_id: tenantId },
@@ -138,7 +138,7 @@ export class DashboardActionHubService {
       }),
     ]);
     const guruId = guru?.id;
-    const isSiswaAccount = String(userRow?.role || '').toUpperCase() === 'SISWA';
+    const isSiswaAccount = String(userRow?.Role?.name || '').toUpperCase() === 'SISWA';
 
     const { startOfDay, endOfDay, dateStr, timeZone } = await this.helper.resolveDayRange(tenantId);
 
@@ -449,7 +449,7 @@ export class DashboardActionHubService {
       const [userRecord, strukturRecord, piketRecord] = await Promise.all([
         prisma.user.findFirst({
           where: { id: userId, tenant_id: tenantId },
-          select: { role: true },
+          select: { Role: { select: { name: true } } },
         }),
         prisma.organizationalAssignment.findFirst({
           where: {
@@ -483,7 +483,7 @@ export class DashboardActionHubService {
           : Promise.resolve(null),
       ]);
 
-      const role = String(userRecord?.role || '').toUpperCase();
+      const role = String(userRecord?.Role?.name || '').toUpperCase();
       const isPrivileged =
         role === 'ADMIN' ||
         role === 'KEPALA_SEKOLAH' ||
@@ -2951,7 +2951,7 @@ export class DashboardActionHubService {
       const [userRecord, strukturRecord] = await Promise.all([
         prisma.user.findFirst({
           where: { id: userId, tenant_id: tenantId },
-          select: { role: true },
+          select: { Role: { select: { name: true } } },
         }),
         prisma.organizationalAssignment.findFirst({
           where: {
@@ -2979,7 +2979,7 @@ export class DashboardActionHubService {
         }),
       ]);
 
-      const role = String(userRecord?.role || '').toUpperCase();
+      const role = String(userRecord?.Role?.name || '').toUpperCase();
       const isManager =
         role === 'ADMIN' ||
         role === 'SUPERADMIN' ||

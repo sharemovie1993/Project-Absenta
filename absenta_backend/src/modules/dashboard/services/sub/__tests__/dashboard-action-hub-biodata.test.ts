@@ -117,7 +117,7 @@ describe('Biodata Completeness Engine & Action Hub Integration', () => {
   });
 
   it('emits siswa_biodata task in getMyActionHub ONLY for SISWA account with incomplete biodata', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue({ role: 'SISWA' });
+    mockPrisma.user.findFirst.mockResolvedValue({ Role: { name: 'SISWA' } });
     mockPrisma.guru.findFirst.mockResolvedValue(null);
     mockPrisma.siswa.findFirst.mockResolvedValue({
       id: 'siswa-1',
@@ -149,7 +149,7 @@ describe('Biodata Completeness Engine & Action Hub Integration', () => {
   });
 
   it('emits kurikulum_biodata_siswa for ADMIN/KURIKULUM and walas_biodata_siswa for Wali Kelas', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue({ role: 'ADMIN' });
+    mockPrisma.user.findFirst.mockResolvedValue({ Role: { name: 'ADMIN' } });
     mockPrisma.organizationalAssignment.findFirst.mockResolvedValue(null);
     mockPrisma.siswa.findMany.mockResolvedValue([
       { id: 's1', nama_siswa: 'Budi', nik: '' },
