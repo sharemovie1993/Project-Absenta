@@ -5,6 +5,9 @@ import { appLogger } from '@/utils/app-logger';
 export const addPembinaSchema = z.object({
   guru_ids: z.array(z.string()).min(1, 'guru_ids harus berupa array yang tidak kosong.'),
   tahun_pelajaran_id: z.string().uuid().optional(),
+  assignment_flag: z.string().max(100).optional(),
+  custom_title: z.string().max(120).optional(),
+  is_leader: z.boolean().optional(),
 });
 
 export const pembinaKegiatanEskulController = {
@@ -38,9 +41,15 @@ export const pembinaKegiatanEskulController = {
       const tenantId = request.tenantId as string;
       const { jenisKegiatanId } = request.params as { jenisKegiatanId: string };
       const parsedBody = addPembinaSchema.parse(request.body || {});
-      const { guru_ids, tahun_pelajaran_id } = parsedBody;
+      const { guru_ids, tahun_pelajaran_id, assignment_flag, custom_title, is_leader } = parsedBody;
 
-      const result = await pembinaKegiatanEskulService.addPembinas(tenantId, jenisKegiatanId, guru_ids, tahun_pelajaran_id);
+      const result = await pembinaKegiatanEskulService.addPembinas(
+        tenantId,
+        jenisKegiatanId,
+        guru_ids,
+        tahun_pelajaran_id,
+        { assignment_flag, custom_title, is_leader }
+      );
       appLogger.info({ count: result.added, tenantId }, 'Pembina added');
       return reply.status(200).send({ success: true, message: `${result.added} pembina berhasil ditambahkan.`, data: result });
     } catch (err: any) {

@@ -122,15 +122,20 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
   const hasChildren = node.children && node.children.length > 0;
   const isUnassigned = node.data?.isUnassigned || node.subLabel === 'Belum diisi' || node.id?.startsWith('unassigned-');
   const isStructuralNode = node.type === 'STRUCT' || node.type === 'ROOT' || node.type === 'GROUP' || node.type === 'LEADER' || node.type === 'CATEGORY';
-  const isActionable = !isReadOnly && (node.type === 'MEMBER' || node.type === 'STRUCT' || isUnassigned) && node.type !== 'CATEGORY';
+  const isActionNode = node.type === 'ACTION' || node.actionType === 'MEMBER_ADD';
+  const isActionable = !isReadOnly && (node.type === 'MEMBER' || node.type === 'STRUCT' || isActionNode || isUnassigned) && node.type !== 'CATEGORY';
 
   const handleToggle = React.useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
     if (isReadOnly) return;
+    if (isActionNode && onAction) {
+      onAction(node, node.actionType || 'MEMBER_ADD', nodeRef.current);
+      return;
+    }
     if (isActionable || hasChildren) {
       if (onAction) onAction(node, 'EDIT', nodeRef.current);
     }
-  }, [node, isActionable, hasChildren, onAction, isReadOnly]);
+  }, [node, isActionNode, isActionable, hasChildren, onAction, isReadOnly]);
 
   const handleKeyDown = React.useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -259,9 +264,10 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
           ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK'].includes(node.data?.roleCode) && 
           node.type === 'CATEGORY'
         ) || (
-          ['BPBK', 'GERBANG'].includes(node.data?.roleCode) && 
+          ['BPBK', 'GERBANG', 'PEMBINA_ESKUL'].includes(node.data?.roleCode) && 
           node.type === 'STRUCT' &&
-          node.data?.isCoordinator === true
+          node.data?.isCoordinator === true &&
+          !isUnassigned
         ) || (
           node.type === 'STRUCT' &&
           node.data?.isLeader === true &&
@@ -300,7 +306,7 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                         (idx === (node.children || []).length - 1 && (
                         isReadOnly ||
                         !(node.data?.roleCode?.includes('WAKIL') || 
-                          ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA'].includes(node.data?.roleCode)
+                          ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_ESKUL'].includes(node.data?.roleCode)
                         ) || isEditing
                       )) ? "bg-transparent" : connectorColor,
                         idx !== (node.children || []).length - 1 && "mr-[-16px]" // Sambungkan ke kanan melewati gap
@@ -326,8 +332,8 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
               {/* Add Button for both Vertical and Horizontal (hindari duplikat pada CATEGORY jika child Leader sudah merender tombol horizontal) */}
               {!isReadOnly && (
                 node.data?.roleCode?.includes('WAKIL') || 
-                ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA'].includes(node.data?.roleCode)
-              ) && !(node.type === 'CATEGORY' && node.children?.[0]?.data?.forceVertical === false) && !isEditing && (
+                ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_ESKUL'].includes(node.data?.roleCode)
+              ) && !(node.data?.roleCode === 'PEMBINA_ESKUL' && isUnassigned) && !(node.type === 'CATEGORY' && node.children?.[0]?.data?.forceVertical === false) && !isEditing && (
                 shouldBeVertical ? (
                   <div className="relative flex flex-col w-full items-center pt-4 group">
                     <div className={cn("w-[2px] h-8 mb-0", connectorColor, "opacity-50")}></div>
@@ -344,13 +350,13 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                         }, 'MEMBER_ADD', e.currentTarget as HTMLElement);
                       }}
                       className="flex items-center gap-2 px-4 py-1.5 rounded-full bg-white dark:bg-slate-800 border-2 border-blue-600 dark:border-blue-500 cursor-pointer shadow-md hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all"
-                      aria-label={`Tambah anggota baru ke bidang ${node.label}`}
+                      aria-label={node.data?.roleCode === 'PEMBINA_ESKUL' ? `Tambah pembina baru ke ${node.label}` : `Tambah anggota baru ke bidang ${node.label}`}
                     >
                       <div className="w-5 h-5 rounded-full bg-blue-600 flex items-center justify-center text-white">
                         <Plus size={14} strokeWidth={3} />
                       </div>
                       <span className="text-[11px] font-black text-blue-700 dark:text-blue-400 uppercase tracking-tight">
-                        Tambah Anggota
+                        {node.data?.roleCode === 'PEMBINA_ESKUL' ? 'Tambah Pembina' : 'Tambah Anggota'}
                       </span>
                     </motion.div>
                   </div>

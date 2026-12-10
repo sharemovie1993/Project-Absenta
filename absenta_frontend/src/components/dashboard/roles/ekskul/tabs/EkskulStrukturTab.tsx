@@ -28,7 +28,14 @@ import {
   type JenisKegiatanMaster,
   type EskulPengurusPosition,
 } from '@/api/academic/jenisKegiatanMaster.api';
-import { getGuruPickerList } from '@/api/attendance/pembinaKegiatanEskul.api';
+import {
+  getGuruPickerList,
+  addPembinaKegiatanEskul,
+  removePembinaKegiatanEskul,
+  type PembinaKegiatanEskulItem,
+} from '@/api/attendance/pembinaKegiatanEskul.api';
+import { getAssignmentFlagsForPosition, getFlagLabel } from '@/config/assignmentFlags';
+import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 import { Badge, Button, Input, Modal, SearchableSelect } from '@/components/ui';
 import { useAuthStore } from '@/store/authStore';
 import { cn } from '@/lib/utils';
@@ -60,10 +67,10 @@ const DEFAULT_ESKUL_POSITIONS: EskulPengurusPosition[] = [
     roleTitle: 'Ketua Umum',
     roleCode: 'KETUA',
     category: 'PIMPINAN',
-    description: 'Penanggung jawab utama organisasi & koordinator seluruh kegiatan eskul',
+    description: 'Penanggung jawab utama organisasi & koordinator seluruh kegiatan eskul (bisa 2 untuk Ketua Putra & Putri)',
     assignedStudentIds: [],
     assignedStudentNames: ['(Belum Ditentukan)'],
-    maxPersons: 1,
+    maxPersons: 2,
   },
   {
     id: 'wakil_ketua',
@@ -203,11 +210,24 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   const [selectedIdsDraft, setSelectedIdsDraft] = useState<string[]>([]);
   const [pelatihNamesDraft, setPelatihNamesDraft] = useState<string[]>(['']);
   const [isPrintOpen, setIsPrintOpen] = useState(false);
+  const [isPembinaModalOpen, setIsPembinaModalOpen] = useState(false);
+  const [pembinaGuruIdDraft, setPembinaGuruIdDraft] = useState('');
+  const [pembinaFlagDraft, setPembinaFlagDraft] = useState('');
+  const [pembinaCustomTitleDraft, setPembinaCustomTitleDraft] = useState('');
+
+  const pembinaFlags = useMemo(() => getAssignmentFlagsForPosition('PEMBINA_ESKUL'), []);
+
+  const getPembinaRoleLabel = useCallback((pb: PembinaKegiatanEskulItem): string => {
+    if (pb.custom_title?.trim()) return pb.custom_title.trim();
+    const flagLabel = pb.assignment_flag ? getFlagLabel('PEMBINA_ESKUL', pb.assignment_flag) : null;
+    if (flagLabel) return flagLabel;
+    return pb.is_leader ? 'Pembina Utama' : 'Pembina Ekstrakurikuler';
+  }, []);
 
   const { data: guruPickerList = [] } = useQuery({
     queryKey: ['eskul-struktur-guru-picker'],
     queryFn: () => getGuruPickerList(),
-    enabled: editingPos?.category === 'PELATIH',
+    enabled: editingPos?.category === 'PELATIH' || isPembinaModalOpen,
     staleTime: 5 * 60 * 1000,
   });
 
@@ -271,6 +291,63 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
       toast.error(err?.response?.data?.message || err?.message || 'Gagal menyimpan struktur organisasi');
     },
   });
+
+  const addPembinaMutation = useMutation({
+    mutationFn: (payload: { guruId: string; flag?: string; customTitle?: string }) => {
+      if (!activeEskul) throw new Error('Ekstrakurikuler belum dipilih');
+      return addPembinaKegiatanEskul(activeEskul.id, [payload.guruId], tahunPelajaranId, {
+        assignment_flag: payload.flag || '',
+        custom_title: payload.customTitle?.trim() || '',
+        is_leader: payload.flag === 'PEMBINA_UTAMA',
+      });
+    },
+    onSuccess: async () => {
+      toast.success(`Pembina ${activeEskul?.nama || 'eskul'} berhasil disimpan`);
+      setPembinaGuruIdDraft('');
+      setPembinaFlagDraft('');
+      setPembinaCustomTitleDraft('');
+      await syncStrukturCache(queryClient);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan pembina eskul';
+      toast.error(msg);
+    },
+  });
+
+  const removePembinaMutation = useMutation({
+    mutationFn: (pembinaId: string) => removePembinaKegiatanEskul(pembinaId),
+    onSuccess: async () => {
+      toast.success('Pembina berhasil dihapus dari formasi');
+      await syncStrukturCache(queryClient);
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : 'Gagal menghapus pembina eskul';
+      toast.error(msg);
+    },
+  });
+
+  const openPembinaModal = useCallback(() => {
+    if (!canEditActiveEskul) {
+      toast.error('Anda hanya dapat mengubah struktur pada eskul yang Anda bina.');
+      return;
+    }
+    setPembinaGuruIdDraft('');
+    setPembinaFlagDraft('');
+    setPembinaCustomTitleDraft('');
+    setIsPembinaModalOpen(true);
+  }, [canEditActiveEskul]);
+
+  const handleSavePembina = useCallback(() => {
+    if (!pembinaGuruIdDraft) {
+      toast.error('Silakan pilih guru pembina terlebih dahulu');
+      return;
+    }
+    addPembinaMutation.mutate({
+      guruId: pembinaGuruIdDraft,
+      flag: pembinaFlagDraft || undefined,
+      customTitle: pembinaCustomTitleDraft || undefined,
+    });
+  }, [pembinaGuruIdDraft, pembinaFlagDraft, pembinaCustomTitleDraft, addPembinaMutation]);
 
   const memberOptions = useMemo(() => {
     return activeMembers.map((m: any) => {
@@ -440,7 +517,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
                 className="px-2.5 py-1.5 rounded-lg bg-white/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between gap-1.5"
               >
                 <span className="truncate">{name}</span>
-                {pos.maxPersons > 1 && (
+                {pos.assignedStudentNames.length > 1 && (
                   <span className="text-[9px] font-black text-indigo-500 shrink-0">#{i + 1}</span>
                 )}
               </div>
@@ -592,26 +669,60 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
               </p>
             </div>
 
-            {/* LEVEL 1: PEMBINA EKSTRAKURIKULER (Otomatis dari Struktur Organisasi Sekolah) */}
+            {/* LEVEL 1: PEMBINA EKSTRAKURIKULER (Otomatis & Sinkron dengan Struktur Organisasi Sekolah) */}
             <div className="flex flex-col items-center">
-              <div className="w-full max-w-md rounded-2xl border-2 border-rose-200 dark:border-rose-800/80 bg-gradient-to-br from-rose-50 via-white to-indigo-50/40 dark:from-rose-950/40 dark:via-slate-900 dark:to-indigo-950/20 p-4 shadow-xs text-center">
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white mb-2">
-                  Pembina Ekstrakurikuler
-                </span>
+              <div
+                onClick={() => canEditActiveEskul && openPembinaModal()}
+                className={cn(
+                  'w-full max-w-2xl rounded-2xl border-2 border-rose-200 dark:border-rose-800/80 bg-gradient-to-br from-rose-50 via-white to-indigo-50/40 dark:from-rose-950/40 dark:via-slate-900 dark:to-indigo-950/20 p-4 shadow-xs text-center transition-all group',
+                  canEditActiveEskul && 'cursor-pointer hover:shadow-md hover:border-rose-400 dark:hover:border-rose-600'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <div className="w-6 shrink-0" />
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-600 text-white">
+                    Pembina Ekstrakurikuler {activePembinas.length > 1 ? `(${activePembinas.length})` : ''}
+                  </span>
+                  {canEditActiveEskul ? (
+                    <span className="p-1 rounded-lg text-rose-500/80 group-hover:text-rose-700 group-hover:bg-rose-100/70 dark:group-hover:bg-rose-950/60 transition-colors shrink-0">
+                      <Edit3 size={13} />
+                    </span>
+                  ) : (
+                    <div className="w-6 shrink-0" />
+                  )}
+                </div>
+
                 {activePembinas.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {activePembinas.map((pb: any, idx: number) => (
-                      <div key={pb.id || idx}>
-                        <p className="text-sm font-black text-slate-900 dark:text-white">{pb.nama_guru}</p>
+                  <div className={cn(
+                    'grid gap-2.5',
+                    activePembinas.length === 1 ? 'grid-cols-1 max-w-sm mx-auto' : 'grid-cols-1 sm:grid-cols-2'
+                  )}>
+                    {(activePembinas as PembinaKegiatanEskulItem[])?.map((pb, idx) => (
+                      <div
+                        key={pb.id || idx}
+                        className="px-3 py-2.5 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-rose-200/70 dark:border-rose-800/60 shadow-2xs"
+                      >
+                        <span className="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 mb-1">
+                          {getPembinaRoleLabel(pb)}
+                        </span>
+                        <p className="text-sm font-black text-slate-900 dark:text-white leading-snug">{pb.nama_guru}</p>
                         {pb.nip && pb.nip !== '-' && (
-                          <p className="text-[11px] font-mono text-slate-500">NIP. {pb.nip}</p>
+                          <p className="text-[11px] font-mono text-slate-500 mt-0.5">NIP. {pb.nip}</p>
                         )}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs font-medium text-slate-400 italic">
-                    Belum ada Pembina terdaftar pada Struktur Organisasi Sekolah
+                  <div className="px-3 py-2 rounded-xl border border-dashed border-rose-300 dark:border-rose-800 text-xs font-medium text-rose-500/90">
+                    {canEditActiveEskul
+                      ? '+ Klik untuk menambahkan Pembina Putra / Putri'
+                      : 'Belum ada Pembina terdaftar pada Struktur Organisasi Sekolah'}
+                  </div>
+                )}
+
+                {canEditActiveEskul && activePembinas.length > 0 && (
+                  <p className="mt-2.5 text-[10px] font-semibold text-rose-600/80 dark:text-rose-400/80">
+                    Klik kartu untuk menambah Pembina Putra/Putri atau mengubah label peran (tersinkron ke SK Struktur)
                   </p>
                 )}
               </div>
@@ -660,15 +771,23 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
           /* LIST VIEW */
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             <div className="py-3 flex items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase text-rose-600">Pembina Ekstrakurikuler</p>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
                   {activePembinas.length > 0
-                    ? activePembinas.map((p: any) => p.nama_guru).join(' • ')
+                    ? (activePembinas as PembinaKegiatanEskulItem[])?.map((p) => `${p.nama_guru} (${getPembinaRoleLabel(p)})`).join(' • ')
                     : '(Belum ada Pembina terdaftar)'}
                 </p>
               </div>
-              <Badge variant="outline" className="text-[10px]">Otomatis dari SK Struktur</Badge>
+              <div className="flex items-center gap-2 shrink-0">
+                <Badge variant="outline" className="text-[10px] hidden sm:inline-flex">Sinkron SK Struktur</Badge>
+                {canEditActiveEskul && (
+                  <Button type="button" variant="outline" size="sm" onClick={openPembinaModal} className="h-7 text-xs">
+                    <Edit3 size={12} className="mr-1" />
+                    Atur
+                  </Button>
+                )}
+              </div>
             </div>
             {positions.map((pos) => (
               <div key={pos.id} className="py-3 flex items-center justify-between gap-3">
@@ -855,6 +974,147 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
         )}
       </Modal>
 
+      {/* 3B. Modal Atur Multi-Pembina Ekstrakurikuler (Putra / Putri / Utama / Pendamping) */}
+      <Modal
+        isOpen={isPembinaModalOpen}
+        onClose={() => setIsPembinaModalOpen(false)}
+        title={`Atur Pembina — ${activeEskul?.nama || ''}`}
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Daftar Pembina Aktif ({activePembinas.length})
+              </span>
+              <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                Tersinkron ke Struktur Organisasi Sekolah
+              </span>
+            </div>
+
+            {activePembinas.length === 0 ? (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-200 dark:border-slate-700 text-xs text-slate-500 text-center">
+                Belum ada pembina terdaftar. Tambahkan Pembina Putra, Pembina Putri, atau Pembina Utama di bawah.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                {(activePembinas as PembinaKegiatanEskulItem[])?.map((pb) => (
+                  <div
+                    key={pb.id}
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {pb.nama_guru}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300 text-[9.5px] font-bold">
+                          {getPembinaRoleLabel(pb)}
+                        </span>
+                      </div>
+                      {pb.nip && pb.nip !== '-' && (
+                        <p className="text-[10px] font-mono text-slate-500">NIP. {pb.nip}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPembinaGuruIdDraft(pb.guru_id);
+                          setPembinaFlagDraft(pb.assignment_flag || '');
+                          setPembinaCustomTitleDraft(pb.custom_title || '');
+                        }}
+                        className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 cursor-pointer"
+                        title="Ubah peran pembina ini"
+                      >
+                        <Edit3 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={removePembinaMutation.isPending}
+                        onClick={() => removePembinaMutation.mutate(pb.id)}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer disabled:opacity-50"
+                        title="Hapus pembina dari eskul"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <p className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Tambah Pembina Baru / Ubah Peran
+            </p>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Pilih Guru Pembina
+              </label>
+              <SearchableSelect
+                value={pembinaGuruIdDraft}
+                onValueChange={setPembinaGuruIdDraft}
+                options={guruPickerList?.map((g: { id: string; nama_guru: string; nip: string }) => ({
+                  value: g.id,
+                  label: `${g.nama_guru}${g.nip && g.nip !== '-' ? ` (${g.nip})` : ''}`,
+                })) ?? []}
+                placeholder="Cari & pilih guru pembina..."
+                triggerClassName="h-9 text-xs font-semibold rounded-xl"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Peran / Satuan (mis. Pembina Putra / Putri)
+              </label>
+              <select
+                value={pembinaFlagDraft}
+                onChange={(e) => setPembinaFlagDraft(e.target.value)}
+                className="w-full h-9 px-2.5 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+              >
+                <option value="">— Standar (Pembina Ekstrakurikuler) —</option>
+                {pembinaFlags?.map((f) => (
+                  <option key={f.flag} value={f.flag}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Label Khusus (Opsional)
+              </label>
+              <Input
+                value={pembinaCustomTitleDraft}
+                onChange={(e) => setPembinaCustomTitleDraft(e.target.value)}
+                placeholder="Contoh: Pembina Ambalan Putra / Gudep 01"
+                className="h-9 text-xs font-semibold rounded-xl"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsPembinaModalOpen(false)}>
+              Tutup
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleSavePembina}
+              disabled={addPembinaMutation.isPending || !pembinaGuruIdDraft}
+            >
+              {addPembinaMutation.isPending ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Plus size={14} className="mr-1.5" />}
+              Simpan Pembina
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {/* 4. Modal Pratinjau Cetak Bagan Struktur Organisasi Eskul */}
       <Modal
         isOpen={isPrintOpen}
@@ -873,11 +1133,20 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
               </p>
             </div>
 
-            <div className="text-center p-3 rounded-lg border-2 border-slate-800 max-w-md mx-auto">
+            <div className="text-center p-3 rounded-lg border-2 border-slate-800 max-w-lg mx-auto">
               <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Pembina Ekstrakurikuler</p>
-              <p className="text-sm font-black mt-0.5">
-                {activePembinas.length > 0 ? activePembinas.map((p: any) => p.nama_guru).join(' / ') : '-'}
-              </p>
+              <div className="text-sm font-black mt-1 space-y-0.5">
+                {activePembinas.length > 0 ? (
+                  (activePembinas as PembinaKegiatanEskulItem[])?.map((p, idx) => (
+                    <p key={p.id || idx}>
+                      {p.nama_guru}
+                      {(p.custom_title || p.assignment_flag) ? ` — ${getPembinaRoleLabel(p)}` : ''}
+                    </p>
+                  ))
+                ) : (
+                  <p>-</p>
+                )}
+              </div>
             </div>
 
             {pelatihPos && (

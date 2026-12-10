@@ -2,7 +2,7 @@ export type TopologyNodeData = {
   id: string;
   label: string;
   subLabel?: string;
-  type: 'ROOT' | 'GROUP' | 'STRUCT' | 'MEMBER' | 'LEADER' | 'CATEGORY';
+  type: 'ROOT' | 'GROUP' | 'STRUCT' | 'MEMBER' | 'LEADER' | 'CATEGORY' | 'ACTION';
   data?: any;
   children?: TopologyNodeData[];
   actionType?: string;

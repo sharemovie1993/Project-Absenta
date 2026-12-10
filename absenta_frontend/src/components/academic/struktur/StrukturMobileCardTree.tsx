@@ -389,14 +389,18 @@ const MobileCardNode: React.FC<MobileCardNodeProps> = React.memo(({
               ))}
 
               {/* Tombol Tambah Anggota TEPAT 1 KALI di bawah Koordinator / Posisi Utama */}
-              {!isReadOnly && isCoordinatorCard && (
+              {!isReadOnly && isCoordinatorCard && !(roleCode === 'PEMBINA_ESKUL' && isUnassigned) && (
                 <div className="pl-3.5 sm:pl-5 ml-2.5 sm:ml-4 pt-1">
                   <button
                     onClick={handleAddMember}
                     className="w-full py-2.5 px-4 rounded-2xl border-2 border-dashed border-indigo-200 hover:border-indigo-400 dark:border-slate-700 dark:hover:border-indigo-600 bg-indigo-50/40 hover:bg-indigo-100/60 dark:bg-slate-800/40 text-indigo-700 dark:text-indigo-300 flex items-center justify-center gap-2 text-xs font-extrabold uppercase tracking-tight transition-all active:scale-98 shadow-xs cursor-pointer"
                   >
                     <Plus className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>Tambah Staf / Anggota {node.label.replace(/^KOORDINATOR\s+/i, '')}</span>
+                    <span>
+                      {roleCode === 'PEMBINA_ESKUL'
+                        ? `Tambah Pembina ${node.data?.eskulName || ''}`.trim()
+                        : `Tambah Staf / Anggota ${node.label.replace(/^KOORDINATOR\s+/i, '')}`}
+                    </span>
                   </button>
                 </div>
               )}

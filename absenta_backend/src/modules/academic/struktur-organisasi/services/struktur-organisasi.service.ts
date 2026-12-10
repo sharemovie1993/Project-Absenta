@@ -729,7 +729,7 @@ export class StrukturOrganisasiService {
       });
     }
 
-    // [IDEMPOTENSI LEADER / KOORDINATOR] Jika guru ini diset sebagai is_leader: true, reset leader lain pada posisi yang sama
+    // [IDEMPOTENSI LEADER / KOORDINATOR] Jika guru ini diset sebagai is_leader: true, reset leader lain pada posisi & unit/eskul yang sama
     if (input.is_leader) {
       await prisma.organizationalAssignment.updateMany({
         where: {
@@ -737,6 +737,7 @@ export class StrukturOrganisasiService {
           position_id: input.struktur_id,
           unit_id: input.unit_id || null,
           kelas_id: input.kelas_id || null,
+          jenis_kegiatan_id: input.jenis_kegiatan_id || null,
           ...(tahunPelajaranId ? { OR: [{ tahun_pelajaran_id: tahunPelajaranId }, { tahun_pelajaran_id: null }] } : {}),
           is_leader: true,
           NOT: { user_id: guru.user_id },

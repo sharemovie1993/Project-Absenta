@@ -251,6 +251,37 @@ export const DIVISION_ASSIGNMENT_FLAGS: Record<string, AssignmentFlagDef[]> = {
       description: 'Pelaksanaan konseling individual, bimbingan kelompok, dan pembinaan karakter',
     },
   ],
+
+  PEMBINA_ESKUL: [
+    {
+      flag: 'PEMBINA_UTAMA',
+      label: 'Pembina Utama / Koordinator',
+      isLeader: true,
+      canSignDocument: true,
+      description: 'Koordinator utama kegiatan ekstrakurikuler',
+    },
+    {
+      flag: 'PEMBINA_PUTRA',
+      label: 'Pembina Putra',
+      isLeader: false,
+      canSignDocument: true,
+      description: 'Pembina khusus satuan / anggota putra (mis. Ambalan Putra Pramuka)',
+    },
+    {
+      flag: 'PEMBINA_PUTRI',
+      label: 'Pembina Putri',
+      isLeader: false,
+      canSignDocument: true,
+      description: 'Pembina khusus satuan / anggota putri (mis. Ambalan Putri Pramuka)',
+    },
+    {
+      flag: 'PEMBINA_PENDAMPING',
+      label: 'Pembina Pendamping',
+      isLeader: false,
+      canSignDocument: false,
+      description: 'Pembina pendamping / asisten operasional kegiatan ekstrakurikuler',
+    },
+  ],
 };
 
 export const getAssignmentFlagsForPosition = (positionCode: string): AssignmentFlagDef[] => {

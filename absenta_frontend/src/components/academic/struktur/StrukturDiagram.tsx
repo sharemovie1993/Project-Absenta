@@ -279,11 +279,17 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
       const virtualNode: TopologyNodeData = {
         id: `virtual-add-${Date.now()}`,
         type: 'MEMBER',
-        label: 'Tambah Personel Baru',
+        label: node.data?.roleCode === 'PEMBINA_ESKUL' && node.data?.eskulName
+          ? `Tambah Pembina ${node.data.eskulName}`
+          : 'Tambah Personel Baru',
         data: {
           ...node.data,
           realMemberId: undefined, // Penting: Jangan bawa ID orang lama
           realStrukturId: node.parentStrukturId || node.data?.realStrukturId, // Target struktur induk
+          isLeader: false,
+          assignmentFlag: undefined,
+          customTitle: undefined,
+          isCoordinator: false,
           isAddingNew: true // Sinyal ke Drawer untuk CREATE bukan UPDATE
         }
       };
@@ -436,6 +442,7 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
       {/* RENDER THE EDITOR ONLY ONCE (SINGLETON PATTERN) */}
       {editingNode && (
         <LiveNodeEditor 
+          key={editingNode.node.id}
           node={editingNode.node}
           anchorEl={editingNode.element}
           onSave={async (val) => await handleLiveSave(editingNode.node, val)}

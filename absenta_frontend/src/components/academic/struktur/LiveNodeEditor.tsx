@@ -81,9 +81,12 @@ export const LiveNodeEditor: React.FC<LiveNodeEditorProps> = React.memo(({ node,
     if (anchorEl) {
       const updatePosition = () => {
         const rect = anchorEl.getBoundingClientRect();
+        const popoverWidth = Math.max(rect.width + 80, 360);
+        const maxLeft = typeof window !== 'undefined' ? Math.max(12, window.innerWidth - popoverWidth - 16) : rect.left;
+        const maxTop = typeof window !== 'undefined' ? Math.max(12, window.innerHeight - 420) : rect.bottom + 4;
         setPosition({
-          top: rect.bottom + 4,
-          left: rect.left,
+          top: Math.max(12, Math.min(rect.bottom + 4, maxTop)),
+          left: Math.max(12, Math.min(rect.left, maxLeft)),
           width: Math.max(rect.width, 240)
         });
       };

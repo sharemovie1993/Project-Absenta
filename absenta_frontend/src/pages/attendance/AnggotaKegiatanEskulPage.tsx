@@ -28,6 +28,7 @@ import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { syncStrukturCache } from '@/helpers/strukturQuerySync';
+import { getFlagLabel } from '@/config/assignmentFlags';
 import { useAuthStore } from '@/store/authStore';
 
 // Modular Lazy Loaded Modals
@@ -91,6 +92,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   // Teacher single form states
   const [selectedFormGuruId, setSelectedFormGuruId] = useState('');
   const [selectedFormEskulId, setSelectedFormEskulId] = useState('');
+  const [selectedFormFlag, setSelectedFormFlag] = useState('');
+  const [selectedFormCustomTitle, setSelectedFormCustomTitle] = useState('');
 
   // -- Master data eskul Query
   const eskulQuery = useQuery({
@@ -245,8 +248,12 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   });
 
   const addPembinaMutation = useMutation({
-    mutationFn: (payload: { guru_id: string; jenis_kegiatan_id: string }) =>
-      addPembinaKegiatanEskul(payload.jenis_kegiatan_id, [payload.guru_id], tahunPelajaranId),
+    mutationFn: (payload: { guru_id: string; jenis_kegiatan_id: string; assignment_flag?: string; custom_title?: string }) =>
+      addPembinaKegiatanEskul(payload.jenis_kegiatan_id, [payload.guru_id], tahunPelajaranId, {
+        assignment_flag: payload.assignment_flag || undefined,
+        custom_title: payload.custom_title || undefined,
+        is_leader: payload.assignment_flag === 'PEMBINA_UTAMA' ? true : undefined,
+      }),
     onSuccess: async () => {
       await syncStrukturCache(queryClient);
       toast.success('Pembina eskul berhasil ditambahkan');
@@ -282,6 +289,8 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   const resetPembinaForm = useCallback(() => {
     setSelectedFormGuruId('');
     setSelectedFormEskulId('');
+    setSelectedFormFlag('');
+    setSelectedFormCustomTitle('');
   }, []);
 
   const handleOpenMethodChoice = useCallback((type: 'ANGGOTA' | 'PEMBINA') => {
@@ -349,9 +358,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     }
     await addPembinaMutation.mutateAsync({
       guru_id: selectedFormGuruId,
-      jenis_kegiatan_id: selectedFormEskulId
+      jenis_kegiatan_id: selectedFormEskulId,
+      assignment_flag: selectedFormFlag || undefined,
+      custom_title: selectedFormCustomTitle.trim() || undefined,
     });
-  }, [selectedFormGuruId, selectedFormEskulId, addPembinaMutation]);
+  }, [selectedFormGuruId, selectedFormEskulId, selectedFormFlag, selectedFormCustomTitle, addPembinaMutation]);
 
   const handleDeleteAnggota = useCallback(async (item: AnggotaKegiatanEskulItem) => {
     const ok = await confirm({
@@ -722,9 +733,16 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                               {group.items.map((item) => (
                                 <div key={item.id} className="p-3 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                                   <div className="space-y-0.5 min-w-0">
-                                    <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100 block truncate">
-                                      {item.nama_guru}
-                                    </span>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100 truncate">
+                                        {item.nama_guru}
+                                      </span>
+                                      {(item.custom_title || item.assignment_flag) && (
+                                        <span className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[9px] font-bold border border-rose-200/70 dark:border-rose-800">
+                                          {item.custom_title || getFlagLabel('PEMBINA_ESKUL', item.assignment_flag)}
+                                        </span>
+                                      )}
+                                    </div>
                                     <span className="text-[10px] font-mono text-slate-400">NIP: {item.nip || '-'}</span>
                                   </div>
                                   <button
@@ -755,7 +773,16 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors">
                                       <td className="px-5 py-2.5 text-center text-slate-400 font-bold">{idx + 1}</td>
                                       <td className="px-5 py-2.5 font-mono text-slate-500">{item.nip || '-'}</td>
-                                      <td className="px-5 py-2.5 font-bold text-slate-800 dark:text-slate-100">{item.nama_guru}</td>
+                                      <td className="px-5 py-2.5 font-bold text-slate-800 dark:text-slate-100">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span>{item.nama_guru}</span>
+                                          {(item.custom_title || item.assignment_flag) && (
+                                            <span className="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10px] font-bold border border-rose-200/70 dark:border-rose-800">
+                                              {item.custom_title || getFlagLabel('PEMBINA_ESKUL', item.assignment_flag)}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </td>
                                       <td className="px-5 py-2.5 text-right">
                                         <button
                                           type="button"
@@ -827,6 +854,10 @@ export default React.memo(function AnggotaKegiatanEskulPage({
               setSelectedFormGuruId={setSelectedFormGuruId}
               selectedFormEskulId={selectedFormEskulId}
               setSelectedFormEskulId={setSelectedFormEskulId}
+              selectedFormFlag={selectedFormFlag}
+              setSelectedFormFlag={setSelectedFormFlag}
+              selectedFormCustomTitle={selectedFormCustomTitle}
+              setSelectedFormCustomTitle={setSelectedFormCustomTitle}
               guruPickerList={guruPickerList}
               eskulList={eskulList}
               loadingPicker={loadingPicker}

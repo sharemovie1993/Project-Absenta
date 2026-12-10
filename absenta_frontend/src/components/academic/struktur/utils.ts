@@ -319,24 +319,34 @@ export const transformDataToTree = (
           const isEskul = kode === 'PEMBINA_ESKUL';
           const eskulLabel = isEskul ? n.eskul_name : null;
           const unitLabel = (n.unit_id ? jurusans[n.unit_id] : null) || n.unit_kode || '';
-          
-          const displayLabel = isEskul 
+          const headFlagLabel = headMember?.assignment_flag ? getFlagLabel(kode, headMember.assignment_flag) : null;
+          const headRoleTitle = headMember?.custom_title || headFlagLabel;
+
+          const baseDisplayLabel = isEskul
             ? `${n.nama} ${eskulLabel || ''}`
             : (unitLabel ? `${n.nama} ${unitLabel}` : n.nama);
+          const displayLabel = isEskul && headRoleTitle
+            ? `${baseDisplayLabel} • ${headRoleTitle}`
+            : baseDisplayLabel;
 
           return {
             id: `node-${kode}-${n.id}-${isEskul ? (n.jenis_kegiatan_id || 'no-eskul') : (n.unit_id || 'no-unit')}`,
             label: shortenPosition(displayLabel),
             subLabel: headMember ? headMember.name : 'Belum diisi',
             type: 'STRUCT' as any,
-            data: { 
-              roleCode: kode, 
-              realMemberId: headMember?.id, 
-              realStrukturId: n.id, 
-              unit_id: n.unit_id, 
+            data: {
+              roleCode: kode,
+              realMemberId: headMember?.id,
+              realStrukturId: n.id,
+              unit_id: n.unit_id,
               jenis_kegiatan_id: n.jenis_kegiatan_id,
-              forceVertical: true, 
-              isCoordinator: true 
+              eskulName: n.eskul_name,
+              isLeader: Boolean(headMember?.is_leader),
+              assignmentFlag: headMember?.assignment_flag,
+              customTitle: headMember?.custom_title,
+              forceVertical: true,
+              isCoordinator: true,
+              isUnassigned: !headMember,
             },
             children: [
               ...[...(n.members || [])]
@@ -346,7 +356,9 @@ export const transformDataToTree = (
                   const isBPBK = kode === 'BPBK';
                   const isGerbang = kode === 'GERBANG';
                   const isStruct = isBPBK || isGerbang || isEskul;
+                  const flagLabel = m.assignment_flag ? getFlagLabel(kode, m.assignment_flag) : null;
                   const staffLabel = m.custom_title
+                    || flagLabel
                     || (isBPBK ? 'GURU BK / KONSELOR' : isGerbang ? 'PETUGAS GERBANG' : isEskul ? 'PEMBINA PENDAMPING' : m.name);
                   return {
                     id: isStruct ? `staff-${kode}-${n.id}-${m.id}` : `member-${kode}-${n.id}-${m.id}`,
@@ -359,33 +371,13 @@ export const transformDataToTree = (
                       realStrukturId: n.id,
                       unit_id: n.unit_id,
                       jenis_kegiatan_id: n.jenis_kegiatan_id,
+                      eskulName: n.eskul_name,
                       isLeader: Boolean(m.is_leader),
                       assignmentFlag: m.assignment_flag,
                       customTitle: m.custom_title,
                     }
                   };
                 }),
-              ...((isEskul || kode === 'BPBK') && headMember
-                ? [
-                    {
-                      id: `add-new-${kode}-${n.id}-${n.jenis_kegiatan_id || 'staff'}`,
-                      label: kode === 'BPBK' ? '+ Tambah Konselor BK' : '+ Tambah Pembina',
-                      subLabel: kode === 'BPBK'
-                        ? 'Tambah Guru BK / Konselor Siswa'
-                        : eskulLabel
-                          ? `Tambah Pembina ${eskulLabel}`
-                          : 'Tambah Pembina Pendamping',
-                      type: 'ACTION' as any,
-                      actionType: 'MEMBER_ADD' as any,
-                      parentStrukturId: n.id,
-                      data: {
-                        roleCode: kode,
-                        realStrukturId: n.id,
-                        jenis_kegiatan_id: n.jenis_kegiatan_id,
-                      },
-                    },
-                  ]
-                : []),
             ]
           };
         });

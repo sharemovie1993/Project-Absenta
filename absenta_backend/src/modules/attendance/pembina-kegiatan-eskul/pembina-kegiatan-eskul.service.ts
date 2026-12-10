@@ -73,15 +73,29 @@ export const pembinaKegiatanEskulService = {
         eskul_id: a.jenis_kegiatan_id,
         nama_kegiatan: a.JenisKegiatanMaster?.nama || '-',
         eskul_nama: a.JenisKegiatanMaster?.nama || '-',
+        is_leader: Boolean(a.is_leader),
+        assignment_flag: a.assignment_flag || null,
+        custom_title: a.custom_title || null,
         joined_at: a.start_date || a.created_at || new Date(),
-      }));
+      }))
+      .sort((a: any, b: any) => {
+        if (a.is_leader && !b.is_leader) return -1;
+        if (!a.is_leader && b.is_leader) return 1;
+        return String(a.nama_guru || '').localeCompare(String(b.nama_guru || ''), 'id');
+      });
   },
 
   /**
    * Tambah pembina ke eskul (bulk)
    * Menyimpan langsung ke tabel OrganizationalAssignment
    */
-  async addPembinas(tenantId: string, jenisKegiatanId: string, guruIds: string[], tahunPelajaranId?: string) {
+  async addPembinas(
+    tenantId: string,
+    jenisKegiatanId: string,
+    guruIds: string[],
+    tahunPelajaranId?: string,
+    meta?: { assignment_flag?: string; custom_title?: string; is_leader?: boolean }
+  ) {
     const position = await prisma.organizationalPosition.findFirst({
       where: { tenant_id: tenantId, code: 'PEMBINA_ESKUL' },
       select: { id: true }
@@ -99,6 +113,12 @@ export const pembinaKegiatanEskulService = {
       });
       activeTpId = activeTp?.id || null;
     }
+
+    const normalizedFlag = meta?.assignment_flag?.trim() || undefined;
+    const normalizedTitle = meta?.custom_title?.trim() || undefined;
+    const hasExplicitLeader = meta?.is_leader !== undefined || normalizedFlag === 'PEMBINA_UTAMA';
+    const nextIsLeader = meta?.is_leader !== undefined ? Boolean(meta.is_leader) : normalizedFlag === 'PEMBINA_UTAMA';
+
     const affectedUserIds: string[] = [];
 
     const results = await Promise.allSettled(
@@ -109,6 +129,20 @@ export const pembinaKegiatanEskulService = {
         });
         if (!guru?.user_id) {
           throw new Error('User Guru tidak ditemukan.');
+        }
+
+        if (nextIsLeader) {
+          await prisma.organizationalAssignment.updateMany({
+            where: {
+              tenant_id: tenantId,
+              position_id: position.id,
+              jenis_kegiatan_id: jenisKegiatanId,
+              ...(activeTpId ? { OR: [{ tahun_pelajaran_id: activeTpId }, { tahun_pelajaran_id: null }] } : {}),
+              is_leader: true,
+              NOT: { user_id: guru.user_id },
+            },
+            data: { is_leader: false, updated_at: new Date() },
+          });
         }
 
         const res = await prisma.organizationalAssignment.upsert({
@@ -125,6 +159,9 @@ export const pembinaKegiatanEskulService = {
             user_id: guru.user_id,
             jenis_kegiatan_id: jenisKegiatanId,
             ...(activeTpId ? { tahun_pelajaran_id: activeTpId } : {}),
+            ...(normalizedFlag ? { assignment_flag: normalizedFlag } : {}),
+            ...(normalizedTitle ? { custom_title: normalizedTitle } : {}),
+            ...(hasExplicitLeader ? { is_leader: nextIsLeader } : {}),
             is_active: true,
             start_date: new Date()
           },
@@ -132,6 +169,9 @@ export const pembinaKegiatanEskulService = {
             is_active: true,
             end_date: null,
             ...(activeTpId ? { tahun_pelajaran_id: activeTpId } : {}),
+            ...(meta?.assignment_flag !== undefined ? { assignment_flag: normalizedFlag || null } : {}),
+            ...(meta?.custom_title !== undefined ? { custom_title: normalizedTitle || null } : {}),
+            ...(hasExplicitLeader ? { is_leader: nextIsLeader } : {}),
             updated_at: new Date()
           }
         });

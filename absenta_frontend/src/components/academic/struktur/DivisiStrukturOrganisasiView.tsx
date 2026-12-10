@@ -274,6 +274,10 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
             ...node.data,
             realMemberId: undefined,
             realStrukturId: node.parentStrukturId || node.data?.realStrukturId,
+            isLeader: false,
+            assignmentFlag: undefined,
+            customTitle: undefined,
+            isCoordinator: false,
             isAddingNew: true,
           },
         };
@@ -425,6 +429,7 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
       {/* 4. Live Node Editor (Singleton Drawer) */}
       {editingNode && (
         <LiveNodeEditor
+          key={editingNode.node.id}
           node={editingNode.node}
           anchorEl={editingNode.element}
           onSave={async (val) => {

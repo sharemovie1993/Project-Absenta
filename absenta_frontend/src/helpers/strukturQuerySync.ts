@@ -16,6 +16,8 @@ export const syncStrukturCache = async (queryClient: QueryClient): Promise<void>
     ['guru-options-list'],
     ['jurusans'],
     ['eskul-members-pembinas-global'],
+    ['pembina-kegiatan-eskul-summary'],
+    ['eskul-struktur-organisasi'],
     ['bpbk-ploting'],
     ['bpbk'],
     ['ketarunaan-kepanitiaan-structure'],

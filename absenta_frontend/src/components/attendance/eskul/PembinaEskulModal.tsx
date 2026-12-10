@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { Label } from '@/components/ui/Label';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { getAssignmentFlagsForPosition } from '@/config/assignmentFlags';
 import type { GuruPickerItem } from '@/api/attendance/pembinaKegiatanEskul.api';
 import type { JenisKegiatanMaster } from '@/api/academic/jenisKegiatanMaster.api';
 
@@ -13,6 +14,10 @@ interface PembinaEskulModalProps {
   setSelectedFormGuruId: (id: string) => void;
   selectedFormEskulId: string;
   setSelectedFormEskulId: (id: string) => void;
+  selectedFormFlag?: string;
+  setSelectedFormFlag?: (flag: string) => void;
+  selectedFormCustomTitle?: string;
+  setSelectedFormCustomTitle?: (title: string) => void;
   guruPickerList: GuruPickerItem[];
   eskulList: JenisKegiatanMaster[];
   loadingPicker: boolean;
@@ -27,6 +32,10 @@ export const PembinaEskulModal: React.FC<PembinaEskulModalProps> = React.memo(({
   setSelectedFormGuruId,
   selectedFormEskulId,
   setSelectedFormEskulId,
+  selectedFormFlag = '',
+  setSelectedFormFlag,
+  selectedFormCustomTitle = '',
+  setSelectedFormCustomTitle,
   guruPickerList,
   eskulList,
   loadingPicker,
@@ -34,6 +43,7 @@ export const PembinaEskulModal: React.FC<PembinaEskulModalProps> = React.memo(({
   handleSavePembinaForm
 }) => {
   if (!isOpen) return null;
+  const pembinaFlags = getAssignmentFlagsForPosition('PEMBINA_ESKUL');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in zoom-in-95 duration-200">
@@ -44,7 +54,7 @@ export const PembinaEskulModal: React.FC<PembinaEskulModalProps> = React.memo(({
             <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
               Tambah Pembina Eskul
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">Petakan guru pembina untuk kegiatan ekstrakurikuler</p>
+            <p className="text-xs text-slate-500 mt-0.5">Petakan guru pembina (Putra, Putri, Utama, atau Pendamping)</p>
           </div>
           <button 
             type="button"
@@ -67,7 +77,7 @@ export const PembinaEskulModal: React.FC<PembinaEskulModalProps> = React.memo(({
               id="form-guru-select"
               value={selectedFormGuruId}
               onValueChange={setSelectedFormGuruId}
-              options={(guruPickerList ?? []).map(g => ({ label: g.nama_guru, value: g.id }))}
+              options={guruPickerList?.map(g => ({ label: g.nama_guru, value: g.id })) ?? []}
               placeholder={loadingPicker ? "Memuat guru..." : "Cari nama guru..."}
               searchPlaceholder="Cari nama guru..."
               disabled={loadingPicker || submittingForm}
@@ -84,13 +94,52 @@ export const PembinaEskulModal: React.FC<PembinaEskulModalProps> = React.memo(({
               id="form-eskul-select-pembina"
               value={selectedFormEskulId}
               onValueChange={setSelectedFormEskulId}
-              options={(eskulList ?? []).map(e => ({ label: e.nama, value: e.id }))}
+              options={eskulList?.map(e => ({ label: e.nama, value: e.id })) ?? []}
               placeholder="Pilih kegiatan eskul..."
               searchPlaceholder="Cari eskul..."
               disabled={submittingForm}
               triggerClassName="h-10 text-[13px] font-medium bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl w-full"
             />
           </div>
+
+          {setSelectedFormFlag && pembinaFlags.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="form-pembina-flag-select" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                Peran / Satuan Pembina (Opsional)
+              </Label>
+              <select
+                id="form-pembina-flag-select"
+                value={selectedFormFlag}
+                onChange={(e) => setSelectedFormFlag(e.target.value)}
+                disabled={submittingForm}
+                className="w-full h-10 px-3 text-[13px] font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              >
+                <option value="">— Standar (Pembina Ekstrakurikuler) —</option>
+                {pembinaFlags?.map((f) => (
+                  <option key={f.flag} value={f.flag}>
+                    {f.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {setSelectedFormCustomTitle && (
+            <div className="space-y-2">
+              <Label htmlFor="form-pembina-custom-title" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                Gelar / Nama Tugas Khusus (Opsional)
+              </Label>
+              <input
+                id="form-pembina-custom-title"
+                type="text"
+                value={selectedFormCustomTitle}
+                onChange={(e) => setSelectedFormCustomTitle(e.target.value)}
+                placeholder="Mis. Pembina Ambalan Putra / Gudep 01"
+                disabled={submittingForm}
+                className="w-full h-10 px-3 text-[13px] font-medium bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              />
+            </div>
+          )}
         </div>
 
         {/* Footer */}
