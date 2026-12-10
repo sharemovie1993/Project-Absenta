@@ -176,6 +176,7 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
   const byJurusan = useMemo(() => stats?.by_jurusan ?? [], [stats?.by_jurusan]);
   const polaHari = useMemo(() => stats?.pola_hari ?? [], [stats?.pola_hari]);
   const atRiskStudents = useMemo(() => stats?.at_risk_students ?? [], [stats?.at_risk_students]);
+  const atRiskTotal = stats?.at_risk_total ?? atRiskStudents.length;
   const barometer = stats?.barometer_sertifikasi;
   const availableMonths = useMemo(() => stats?.available_months ?? [], [stats?.available_months]);
   const tarunaRanking = stats?.taruna_ranking;
@@ -945,12 +946,12 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                   Radar Alpa
                   <span
                     className={`px-1.5 py-0.2 rounded text-[10px] font-black ${
-                      atRiskStudents.length > 0
+                      atRiskTotal > 0
                         ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
                         : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    {atRiskStudents.length}
+                    {atRiskTotal}
                   </span>
                 </button>
                 <button
@@ -1084,21 +1085,6 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                         </select>
                       )}
                     </div>
-
-                    {rankingMeta &&
-                      rankingMeta.is_backfill_dominant &&
-                      rankingTab === 'global' &&
-                      rankingMeta.total_kandidat_sempurna > 20 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllTiedGlobal((prev) => !prev)}
-                          className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline"
-                        >
-                          {showAllTiedGlobal
-                            ? 'Tampilkan 20 Perwakilan'
-                            : `Buka Semua ${rankingMeta.total_kandidat_sempurna} Kandidat #1`}
-                        </button>
-                      )}
                   </div>
                 )}
 
@@ -1228,26 +1214,41 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                   </table>
                 </div>
 
-                {!rankingSearch.trim() && activeRankingRows.length > 5 && (
-                  <div className="text-center">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setShowAllRankingRows((prev) => !prev)}
-                      className="text-xs font-bold text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                    >
-                      {showAllRankingRows ? (
-                        <>
-                          <ChevronUp className="w-3.5 h-3.5 mr-1" /> Ciutkan (Top 5)
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="w-3.5 h-3.5 mr-1" /> Tampilkan Semua ({activeRankingRows.length})
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                )}
+                {!rankingSearch.trim() && activeRankingRows.length > 5 && (() => {
+                  const fullExpandCount =
+                    rankingTab === 'global' &&
+                    rankingMeta?.is_backfill_dominant &&
+                    (rankingMeta.total_kandidat_sempurna || 0) > activeRankingRows.length
+                      ? rankingMeta.total_kandidat_sempurna
+                      : activeRankingRows.length;
+
+                  return (
+                    <div className="text-center">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          const next = !showAllRankingRows;
+                          setShowAllRankingRows(next);
+                          if (rankingTab === 'global' && rankingMeta?.is_backfill_dominant) {
+                            setShowAllTiedGlobal(next);
+                          }
+                        }}
+                        className="text-xs font-bold text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                      >
+                        {showAllRankingRows ? (
+                          <>
+                            <ChevronUp className="w-3.5 h-3.5 mr-1" /> Ciutkan (Top 5)
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-3.5 h-3.5 mr-1" /> Tampilkan Semua ({fullExpandCount})
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
