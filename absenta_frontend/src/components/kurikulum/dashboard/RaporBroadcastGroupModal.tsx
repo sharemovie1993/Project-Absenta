@@ -86,7 +86,8 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
     const urlDisplay = publicUrl || 'https://.../public/rapor-progres/...';
 
     return [
-      `📊 *PROGRES INPUT NILAI RAPOR*`,
+      `🤖 *[ABSENTA BOT • INFO OTOMATIS]*`,
+      `📊 *Update Progres Nilai Rapor*`,
       periodLabel ? `_${periodLabel}_` : '',
       opening ? '' : '',
       opening,
@@ -96,8 +97,10 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
       `🟡 Dalam Proses: *${proses} Guru*`,
       `🔴 Belum Sama Sekali: *${belum} Guru*`,
       '',
-      `Detail Lengkap Klik Link:`,
+      `Detail lengkap klik link:`,
       `🔗 ${urlDisplay}`,
+      '',
+      `_Pesan ini dikirim otomatis oleh sistem._`,
     ]
       .filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === '')))
       .join('\n');

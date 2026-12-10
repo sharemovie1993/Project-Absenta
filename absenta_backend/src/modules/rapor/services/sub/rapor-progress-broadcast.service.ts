@@ -336,7 +336,8 @@ export class RaporProgressBroadcastService {
     const opening = (params.customOpening || '').trim();
 
     const lines = [
-      `📊 *PROGRES INPUT NILAI RAPOR*`,
+      `🤖 *[ABSENTA BOT • INFO OTOMATIS]*`,
+      `📊 *Update Progres Nilai Rapor*`,
       periodLabel ? `_${periodLabel}_` : '',
       opening ? `` : '',
       opening,
@@ -346,8 +347,10 @@ export class RaporProgressBroadcastService {
       `🟡 Dalam Proses: *${guruProses} Guru*`,
       `🔴 Belum Sama Sekali: *${guruBelum} Guru*`,
       ``,
-      `Detail Lengkap Klik Link:`,
+      `Detail lengkap klik link:`,
       `🔗 ${params.url}`,
+      ``,
+      `_Pesan ini dikirim otomatis oleh sistem._`,
     ];
 
     const messageText = lines
