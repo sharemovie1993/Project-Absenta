@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  FileText,
   User,
   Send,
   RotateCw,
@@ -19,6 +18,8 @@ import {
   type PreviewBastResponse,
 } from '@/api/correspondence/bastIjazah.api';
 import { BastIjazahSheet } from './BastIjazahSheet';
+import { capturePrintSheetsToPdfBlob, sanitizePdfFileName } from '@/utils/print/capturePrintSheetsToPdf';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 
 interface BastIjazahModalProps {
   isOpen: boolean;
@@ -45,6 +46,8 @@ export const BastIjazahModal: React.FC<BastIjazahModalProps> = ({
   const [tanggalSerahTerima, setTanggalSerahTerima] = useState(
     new Date().toISOString().slice(0, 10)
   );
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   // 1. Fetch Clearance Status Check
   const { data: clearanceRes } = useQuery({
@@ -169,6 +172,42 @@ export const BastIjazahModal: React.FC<BastIjazahModalProps> = ({
     }
   };
 
+  const handlePrintPdf = useCallback(async () => {
+    if (!previewData || isPrinting) return;
+    setIsPrinting(true);
+    try {
+      const containerEl = document.getElementById('print-desk-canvas-area');
+      const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+        orientation: 'portrait',
+        fileName: sanitizePdfFileName(`BAST_Ijazah_${clearanceData?.siswa?.nama_siswa || 'Siswa'}`),
+      });
+      printPdfBlobUrl(URL.createObjectURL(captured.blob), { fileName: captured.fileName });
+    } catch (err) {
+      console.error('[BastIjazah] Print PDF failed:', err);
+      toast.error('Gagal menyiapkan PDF BAST untuk dicetak.');
+    } finally {
+      setIsPrinting(false);
+    }
+  }, [previewData, isPrinting, clearanceData?.siswa?.nama_siswa]);
+
+  const handleDownloadPdf = useCallback(async () => {
+    if (!previewData || isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const containerEl = document.getElementById('print-desk-canvas-area');
+      const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+        orientation: 'portrait',
+        fileName: sanitizePdfFileName(`BAST_Ijazah_${clearanceData?.siswa?.nama_siswa || 'Siswa'}`),
+      });
+      downloadPdfBlobUrl(URL.createObjectURL(captured.blob), captured.fileName);
+    } catch (err) {
+      console.error('[BastIjazah] Download PDF failed:', err);
+      toast.error('Gagal mengunduh PDF BAST.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [previewData, isDownloading, clearanceData?.siswa?.nama_siswa]);
+
   return (
     <UniversalDocumentModal
       isOpen={isOpen}
@@ -177,6 +216,10 @@ export const BastIjazahModal: React.FC<BastIjazahModalProps> = ({
       subtitle={clearanceData?.siswa ? `${clearanceData.siswa.nama_siswa} (NIS: ${clearanceData.siswa.nis} | Kelas: ${clearanceData.siswa.kelas})` : 'Penerbitan BAST'}
       allowLogoToggles={true}
       orientation="portrait"
+      onPrint={previewData ? handlePrintPdf : undefined}
+      printButtonText={isPrinting ? 'Menyiapkan...' : 'Cetak'}
+      onDownloadPdf={previewData ? handleDownloadPdf : undefined}
+      downloadPdfText={isDownloading ? 'Menyusun PDF...' : 'Unduh PDF'}
     >
       <div className="flex flex-col gap-6">
         {/* Form Input Serah Terima */}

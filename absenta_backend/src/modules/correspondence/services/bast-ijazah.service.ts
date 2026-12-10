@@ -69,6 +69,7 @@ export class BastIjazahService {
         alamat: true,
         kota: true,
         kepala_sekolah: true,
+        nip_kepala: true,
       },
     });
 
@@ -84,7 +85,7 @@ export class BastIjazahService {
     });
 
     const namaKepsek = guruKepsek?.nama_guru || sekolah?.kepala_sekolah || 'Kepala Sekolah';
-    const nipKepsek = guruKepsek?.nip || '-';
+    const nipKepsek = guruKepsek?.nip || sekolah?.nip_kepala || '-';
 
     return {
       nama_sekolah: sekolah?.nama || 'SMK Negeri',

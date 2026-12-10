@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   XCircle,
-  Building,
   RotateCw,
   Edit2,
   Save,
-  Printer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -21,6 +19,8 @@ import {
   type PosClearanceKey,
 } from '@/api/correspondence/bastIjazah.api';
 import { SuratBebasAdministrasiSheet } from './SuratBebasAdministrasiSheet';
+import { capturePrintSheetsToPdfBlob, sanitizePdfFileName } from '@/utils/print/capturePrintSheetsToPdf';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 
 interface BebasAdministrasiModalProps {
   isOpen: boolean;
@@ -64,6 +64,8 @@ export const BebasAdministrasiModal: React.FC<BebasAdministrasiModalProps> = ({
   const [activeEditingPos, setActiveEditingPos] = useState<PosClearanceKey | null>(null);
   const [editingPetugas, setEditingPetugas] = useState('');
   const [editingCatatan, setEditingCatatan] = useState('');
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   // 1. Fetch Clearance Status
   const {
@@ -153,6 +155,42 @@ export const BebasAdministrasiModal: React.FC<BebasAdministrasiModalProps> = ({
     });
   };
 
+  const handlePrintPdf = useCallback(async () => {
+    if (!previewData || isPrinting) return;
+    setIsPrinting(true);
+    try {
+      const containerEl = document.getElementById('print-desk-canvas-area');
+      const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+        orientation: 'portrait',
+        fileName: sanitizePdfFileName(`Bebas_Administrasi_${clearanceData?.siswa?.nama_siswa || 'Siswa'}`),
+      });
+      printPdfBlobUrl(URL.createObjectURL(captured.blob), { fileName: captured.fileName });
+    } catch (err) {
+      console.error('[BebasAdministrasi] Print PDF failed:', err);
+      toast.error('Gagal menyiapkan PDF surat untuk dicetak.');
+    } finally {
+      setIsPrinting(false);
+    }
+  }, [previewData, isPrinting, clearanceData?.siswa?.nama_siswa]);
+
+  const handleDownloadPdf = useCallback(async () => {
+    if (!previewData || isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const containerEl = document.getElementById('print-desk-canvas-area');
+      const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+        orientation: 'portrait',
+        fileName: sanitizePdfFileName(`Bebas_Administrasi_${clearanceData?.siswa?.nama_siswa || 'Siswa'}`),
+      });
+      downloadPdfBlobUrl(URL.createObjectURL(captured.blob), captured.fileName);
+    } catch (err) {
+      console.error('[BebasAdministrasi] Download PDF failed:', err);
+      toast.error('Gagal mengunduh PDF surat.');
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [previewData, isDownloading, clearanceData?.siswa?.nama_siswa]);
+
   return (
     <UniversalDocumentModal
       isOpen={isOpen}
@@ -161,6 +199,10 @@ export const BebasAdministrasiModal: React.FC<BebasAdministrasiModalProps> = ({
       subtitle={clearanceData?.siswa ? `${clearanceData.siswa.nama_siswa} (NIS: ${clearanceData.siswa.nis} | Kelas: ${clearanceData.siswa.kelas})` : 'Pelepasan Siswa'}
       allowLogoToggles={true}
       orientation="portrait"
+      onPrint={previewData ? handlePrintPdf : undefined}
+      printButtonText={isPrinting ? 'Menyiapkan...' : 'Cetak'}
+      onDownloadPdf={previewData ? handleDownloadPdf : undefined}
+      downloadPdfText={isDownloading ? 'Menyusun PDF...' : 'Unduh PDF'}
     >
       <div className="flex flex-col gap-6">
         {/* Panel Checklist 5 Pos */}

@@ -152,7 +152,7 @@ export const bastIjazahApi = {
     return requestWithFallback<{ success: boolean; data: any }>(
       'post',
       '/correspondence/clearance-bast/update-clearance',
-      payload
+      { data: payload }
     );
   },
 
@@ -164,7 +164,7 @@ export const bastIjazahApi = {
     return requestWithFallback<{ success: boolean; data: PreviewBebasAdministrasiResponse }>(
       'post',
       '/correspondence/clearance-bast/preview-bebas-administrasi',
-      payload
+      { data: payload }
     );
   },
 
@@ -184,7 +184,7 @@ export const bastIjazahApi = {
     return requestWithFallback<{ success: boolean; data: PreviewBastResponse }>(
       'post',
       '/correspondence/clearance-bast/preview-bast',
-      payload
+      { data: payload }
     );
   },
 
@@ -206,7 +206,7 @@ export const bastIjazahApi = {
     return requestWithFallback<{ success: boolean; message: string; data: any }>(
       'post',
       '/correspondence/clearance-bast/issue-bast',
-      payload
+      { data: payload }
     );
   },
 

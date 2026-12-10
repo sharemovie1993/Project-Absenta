@@ -161,7 +161,7 @@ export const mutasiApi = {
     return requestWithFallback<{ success: boolean; data: PreviewMutasiKeluarResponse }>(
       'post',
       '/correspondence/mutasi/preview-keluar',
-      payload
+      { data: payload }
     );
   },
 
@@ -169,7 +169,7 @@ export const mutasiApi = {
     return requestWithFallback<{ success: boolean; message: string; data: any }>(
       'post',
       '/correspondence/mutasi/issue-keluar',
-      payload
+      { data: payload }
     );
   },
 
@@ -177,7 +177,7 @@ export const mutasiApi = {
     return requestWithFallback<{ success: boolean; data: PreviewMutasiMasukResponse }>(
       'post',
       '/correspondence/mutasi/preview-masuk',
-      payload
+      { data: payload }
     );
   },
 
@@ -185,7 +185,7 @@ export const mutasiApi = {
     return requestWithFallback<{ success: boolean; message: string; data: any }>(
       'post',
       '/correspondence/mutasi/issue-masuk',
-      payload
+      { data: payload }
     );
   },
 

@@ -163,12 +163,12 @@ export const dknApi = {
     return requestWithFallback<PreviewSuratPengantarResponse>(
       'post',
       '/correspondence/dkn/preview-pengantar',
-      payload
+      { data: payload }
     );
   },
 
   issueSuratPengantar: async (payload: IssueSuratPengantarPayload): Promise<any> => {
-    return requestWithFallback('post', '/correspondence/dkn/issue-pengantar', payload);
+    return requestWithFallback('post', '/correspondence/dkn/issue-pengantar', { data: payload });
   },
 
   getArsip: async (params?: {
