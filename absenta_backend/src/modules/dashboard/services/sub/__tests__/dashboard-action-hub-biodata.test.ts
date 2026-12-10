@@ -206,6 +206,8 @@ describe('Biodata Completeness Engine & Action Hub Integration', () => {
     const walasBio = walasItems.find((i: any) => i.id === 'walas_biodata_siswa_kelas-10a');
     expect(walasBio).toBeDefined();
     expect(walasBio.title).toContain('X TO 1');
+    expect(walasBio.title).toContain('Belum Tuntas');
+    expect(walasBio.urgency).toBe('TODAY');
     expect(walasBio.action.target).toBe('/dashboard?tab=binaan&subtab=siswa');
   });
 

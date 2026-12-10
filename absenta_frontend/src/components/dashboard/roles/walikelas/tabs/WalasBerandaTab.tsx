@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getMyActionHub, type UnifiedActionItem } from '@/api/dashboard.api';
 import {
   Users,
   UserCheck,
@@ -114,6 +116,29 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
   const navigate = useNavigate();
   const { phase } = useSchoolPhase();
   const { activeEvent, eventName } = useCbtOperationMode();
+
+  const activeKelasId = data?.kelasInfo?.id;
+  const { data: actionHubRes } = useQuery({
+    queryKey: ['my-action-hub-dashboard'],
+    queryFn: () =>
+      getMyActionHub().catch(() => ({
+        success: true,
+        data: { summary: { total: 0, critical: 0, today: 0, upcoming: 0 }, actions: [] },
+      })),
+    staleTime: 30_000,
+    enabled: !data?.academicContext?.isHistoricalPeriod,
+  });
+
+  const walasBiodataAction = useMemo<UnifiedActionItem | null>(() => {
+    const items: UnifiedActionItem[] = actionHubRes?.data?.actions || [];
+    const biodataItems = items.filter((a) => a.id.startsWith('walas_biodata_siswa_'));
+    if (biodataItems.length === 0) return null;
+    if (activeKelasId) {
+      const exact = biodataItems.find((a) => a.sourceModule?.entityId === activeKelasId);
+      if (exact) return exact;
+    }
+    return biodataItems[0];
+  }, [actionHubRes, activeKelasId]);
 
   const phaseCode = phase?.primary_phase || 'NORMAL_KBM';
   const isCbtPhase = Boolean(activeEvent) && !isCbtEventExpired(activeEvent) && phaseCode !== 'LIBUR_RESMI';
@@ -1000,6 +1025,71 @@ export const WalasBerandaTab: React.FC<WalasBerandaTabProps> = React.memo(({
           <Badge variant="outline" className="bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 border-amber-300 shrink-0 text-[10px]">
             Read-Only
           </Badge>
+        </div>
+      )}
+
+      {/* Action Hub Wali Kelas: Siswa Binaan Belum Tuntas Biodata */}
+      {!isHistorical && walasBiodataAction && (
+        <div
+          className={cn(
+            'rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs',
+            walasBiodataAction.urgency === 'CRITICAL'
+              ? 'border-rose-200 dark:border-rose-800/80 bg-rose-50/70 dark:bg-rose-950/30'
+              : 'border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/30'
+          )}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={cn(
+                'w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5',
+                walasBiodataAction.urgency === 'CRITICAL'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-amber-500 text-white'
+              )}
+            >
+              <AlertTriangle size={18} />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/70 border border-amber-200/80 dark:border-amber-800 text-amber-700 dark:text-amber-300">
+                  Action Hub Wali Kelas
+                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300">
+                  {walasBiodataAction.badgeText}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100 leading-snug">
+                {walasBiodataAction.title}
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                {walasBiodataAction.subtitle}
+              </p>
+              {walasBiodataAction.progress && (
+                <div className="flex items-center gap-2 pt-0.5 max-w-xs">
+                  <div className="h-1.5 flex-1 rounded-full bg-white/80 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full rounded-full transition-all',
+                        walasBiodataAction.urgency === 'CRITICAL' ? 'bg-rose-500' : 'bg-amber-500'
+                      )}
+                      style={{ width: `${walasBiodataAction.progress.percent}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300">
+                    {walasBiodataAction.progress.label}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab('siswa')}
+            className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold transition-colors cursor-pointer shrink-0 shadow-xs"
+          >
+            <span>Lihat Siswa Binaan</span>
+            <ChevronRight size={14} />
+          </button>
         </div>
       )}
 
