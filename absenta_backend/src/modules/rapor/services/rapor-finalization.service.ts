@@ -42,6 +42,26 @@ export interface SetModuleLockPayload extends ModuleLockQuery {
   jenis_kegiatan_id?: string | null;
   note?: string | null;
   force_by_kurikulum?: boolean;
+  /** Menyimpan meskipun ada peringatan SOP (butir belum lengkap) — tercatat pada jejak audit. */
+  force_soft_lock?: boolean;
+  /** Alasan buka kunci (wajib untuk buka kunci mandiri oleh guru pengampu). */
+  unlock_reason?: string | null;
+}
+
+export interface ModuleLockCheckItem {
+  key: string;
+  label: string;
+  status: 'OK' | 'PENDING';
+  detail: string;
+}
+
+export interface ModuleLockCheckResult {
+  module_key: RaporModuleKey;
+  scope_key: string;
+  ok: boolean;
+  hard_block: string | null;
+  warnings: string[];
+  items: ModuleLockCheckItem[];
 }
 
 export interface ReadinessGateItem {
@@ -230,6 +250,8 @@ export class RaporFinalizationService {
       jenis_kegiatan_id,
       note,
       force_by_kurikulum,
+      force_soft_lock,
+      unlock_reason,
     } = payload;
 
     const { tp, sem, isHistoricalArchive } = await this.resolvePeriodContext(
@@ -246,15 +268,50 @@ export class RaporFinalizationService {
       );
     }
 
+    // ── Otorisasi Buka Kunci ──
+    // Kurikulum/Admin bebas; Guru Pengampu mapel boleh membuka kunci miliknya sendiri
+    // (atau modul yang ia kunci) dengan alasan yang tercatat pada jejak audit.
+    let isSelfUnlockByPengampu = false;
     if (!is_locked && module_key !== 'WALAS' && !canKurikulumOverride) {
-      throw new Error(
-        'Modul yang sudah ditandai Tuntas & Terkunci hanya dapat dibuka kembali oleh Waka Kurikulum atau Admin.'
-      );
+      if (module_key === 'NILAI_MAPEL') {
+        const [parsedKelasId, parsedMapelId] = String(scope_key || '').split('::');
+        const existing = await prisma.raporModuleFinalization.findUnique({
+          where: {
+            unique_rapor_module_finalization: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: tp.id,
+              semester_id: sem.id,
+              module_key,
+              scope_key,
+            },
+          },
+          select: { locked_by_user_id: true },
+        });
+        const lockedByActor =
+          Boolean(actor.userId) && existing?.locked_by_user_id === actor.userId;
+        const isPengampu = await this.isActorSubjectTeacherForScope(tenantId, actor, {
+          kelas_id: kelas_id || parsedKelasId,
+          mapel_id: mapel_id || parsedMapelId,
+          tahun_pelajaran_id: tp.id,
+          semester_id: sem.id,
+        });
+        isSelfUnlockByPengampu = lockedByActor || isPengampu;
+      }
+
+      if (!isSelfUnlockByPengampu) {
+        throw new Error(
+          'Modul yang sudah ditandai Tuntas & Terkunci hanya dapat dibuka kembali oleh Guru Pengampu mata pelajaran terkait, Waka Kurikulum, atau Admin.'
+        );
+      }
+      if (!String(unlock_reason || note || '').trim()) {
+        throw new Error('Alasan buka kunci wajib diisi agar revisi tercatat pada jejak audit.');
+      }
     }
 
-    // Validasi kelengkapan sebelum mengunci (kecuali override Kurikulum/Admin)
+    // ── SOP Pengecekan Butir sebelum mengunci (kecuali override Kurikulum/Admin) ──
+    let auditWarnings: string[] = [];
     if (is_locked && !(force_by_kurikulum && canKurikulumOverride)) {
-      await this.validateCompletenessBeforeLock(tenantId, {
+      const check = await this.checkModuleLockReadiness(tenantId, {
         module_key,
         scope_key,
         tahun_pelajaran_id: tp.id,
@@ -263,9 +320,36 @@ export class RaporFinalizationService {
         mapel_id: mapel_id || undefined,
         jenis_kegiatan_id: jenis_kegiatan_id || undefined,
       });
+      if (check.hard_block) {
+        throw new Error(check.hard_block);
+      }
+      if (check.warnings.length > 0) {
+        if (!force_soft_lock) {
+          const softErr: any = new Error('Pengecekan butir belum lengkap.');
+          softErr.code = 'SOFT_WARNINGS';
+          softErr.warnings = check.warnings;
+          softErr.items = check.items;
+          throw softErr;
+        }
+        auditWarnings = check.warnings;
+      }
     }
 
     const now = new Date();
+    const composedNote = (() => {
+      const parts: string[] = [];
+      const base = String(note || '').trim();
+      if (base) parts.push(base);
+      if (!is_locked && isSelfUnlockByPengampu) {
+        parts.push(`Buka kunci mandiri oleh guru pengampu. Alasan: ${String(unlock_reason || note || '').trim()}`);
+      }
+      if (is_locked && auditWarnings.length > 0) {
+        parts.push(`Dikunci dengan peringatan SOP: ${auditWarnings.join(' | ')}`);
+      }
+      const merged = parts.join(' || ').trim();
+      return merged ? merged.slice(0, 500) : null;
+    })();
+
     const saved = await prisma.raporModuleFinalization.upsert({
       where: {
         unique_rapor_module_finalization: {
@@ -284,7 +368,7 @@ export class RaporFinalizationService {
         locked_at: now,
         locked_by_user_id: actor.userId || null,
         locked_by_name: actor.userName || (is_locked ? 'Petugas Modul' : null),
-        note: note ?? null,
+        note: composedNote,
       },
       create: {
         tenant_id: tenantId,
@@ -299,7 +383,7 @@ export class RaporFinalizationService {
         locked_at: now,
         locked_by_user_id: actor.userId || null,
         locked_by_name: actor.userName || (is_locked ? 'Petugas Modul' : null),
-        note: note ?? null,
+        note: composedNote,
       },
     });
 
@@ -339,9 +423,12 @@ export class RaporFinalizationService {
   }
 
   /**
-   * Validasi minimum kelengkapan data sebelum mengizinkan tombol "Tuntas & Kunci".
+   * SOP Pengecekan Butir sebelum "Tuntas & Kunci".
+   * Mengembalikan daftar butir (checklist) + peringatan rinci. Butir yang belum lengkap
+   * bersifat peringatan (boleh dipaksa dengan jejak audit), kecuali `hard_block`
+   * (mis. belum ada nilai sama sekali) yang tetap memblokir.
    */
-  private static async validateCompletenessBeforeLock(
+  static async checkModuleLockReadiness(
     tenantId: string,
     params: {
       module_key: RaporModuleKey;
@@ -352,73 +439,27 @@ export class RaporFinalizationService {
       mapel_id?: string;
       jenis_kegiatan_id?: string;
     }
-  ) {
+  ): Promise<ModuleLockCheckResult> {
     const { module_key, scope_key, tahun_pelajaran_id, semester_id } = params;
+    const result: ModuleLockCheckResult = {
+      module_key,
+      scope_key,
+      ok: true,
+      hard_block: null,
+      warnings: [],
+      items: [],
+    };
 
-    if (module_key === 'NILAI_MAPEL') {
-      const [parsedKelasId, parsedMapelId] = scope_key.split('::');
-      const kelasId = params.kelas_id || parsedKelasId;
-      const mapelId = params.mapel_id || parsedMapelId;
-      if (!kelasId || !mapelId) {
-        throw new Error('Scope kelas_id dan mapel_id wajib diisi untuk mengunci Nilai Mapel.');
-      }
-
-      const activeStudents = await prisma.siswaAkademik.count({
-        where: {
-          kelas_id: kelasId,
-          tahun_pelajaran_id,
-          semester_id,
-          status: { not: 'PINDAH' },
-          siswa: { tenant_id: tenantId, status: { notIn: ['PINDAH', 'KELUAR', 'DO', 'DROPOUT', 'MENGUNDURKAN_DIRI', 'NONAKTIF'] } },
-        },
-      });
-      const fallbackActiveCount =
-        activeStudents > 0
-          ? activeStudents
-          : await prisma.siswa.count({
-              where: { tenant_id: tenantId, kelas_id: kelasId, status: 'AKTIF' },
-            });
-
-      const savedCount = await prisma.nilaiSiswa.count({
-        where: {
-          tenant_id: tenantId,
-          tahun_pelajaran_id,
-          semester_id,
-          mapel_id: mapelId,
-          Siswa: { kelas_id: kelasId },
-          OR: [
-            { nilai: { gt: 0 } },
-            { nilai_rapor_final: { gt: 0 } },
-            { nilai_akhir_sumatif: { gt: 0 } },
-            { sumatif_1: { not: null } },
-            { sumatif_2: { not: null } },
-            { sumatif_3: { not: null } },
-            { sumatif_4: { not: null } },
-          ],
-        },
-      });
-
-      if (savedCount === 0) {
-        throw new Error('Belum ada nilai siswa yang tersimpan untuk mata pelajaran dan kelas ini.');
-      }
-      if (fallbackActiveCount > 0 && savedCount < fallbackActiveCount) {
-        throw new Error(
-          `Baru ${savedCount} dari ${fallbackActiveCount} siswa memiliki nilai tersimpan. Lengkapi seluruh siswa atau simpan nilai terlebih dahulu sebelum mengunci.`
-        );
-      }
-    } else if (module_key === 'ESKUL') {
+    if (module_key === 'ESKUL') {
+      // Aturan lama dipertahankan: anggota eskul yang belum dinilai memblokir penguncian.
       const eskulId = params.jenis_kegiatan_id || scope_key;
       const members = await prisma.anggotaKegiatanEskul.findMany({
         where: {
           tenant_id: tenantId,
           jenis_kegiatan_id: eskulId,
-          SiswaAkademik: {
-            siswa: { status: 'AKTIF' },
-          },
+          SiswaAkademik: { siswa: { status: 'AKTIF' } },
         },
-        select: {
-          SiswaAkademik: { select: { siswa_id: true } },
-        },
+        select: { SiswaAkademik: { select: { siswa_id: true } } },
       });
       const memberSiswaIds = Array.from(
         new Set(members.map((m) => m.SiswaAkademik?.siswa_id).filter(Boolean) as string[])
@@ -433,13 +474,184 @@ export class RaporFinalizationService {
             siswa_id: { in: memberSiswaIds },
           },
         });
-        if (gradedCount < memberSiswaIds.length) {
-          throw new Error(
-            `Baru ${gradedCount} dari ${memberSiswaIds.length} anggota eskul yang sudah disimpan nilainya. Simpan seluruh anggota terlebih dahulu sebelum mengunci.`
-          );
+        const ok = gradedCount >= memberSiswaIds.length;
+        result.ok = ok;
+        result.items = [
+          {
+            key: 'nilai_eskul',
+            label: 'Nilai seluruh anggota eskul tersimpan',
+            status: ok ? 'OK' : 'PENDING',
+            detail: `${gradedCount}/${memberSiswaIds.length} anggota`,
+          },
+        ];
+        if (!ok) {
+          result.hard_block = `Baru ${gradedCount} dari ${memberSiswaIds.length} anggota eskul yang sudah disimpan nilainya. Simpan seluruh anggota terlebih dahulu sebelum mengunci.`;
         }
       }
+      return result;
     }
+
+    if (module_key !== 'NILAI_MAPEL') return result;
+
+    const [parsedKelasId, parsedMapelId] = String(scope_key || '').split('::');
+    const kelasId = params.kelas_id || parsedKelasId;
+    const mapelId = params.mapel_id || parsedMapelId;
+    if (!kelasId || !mapelId) {
+      result.ok = false;
+      result.hard_block = 'Scope kelas_id dan mapel_id wajib diisi untuk mengunci Nilai Mapel.';
+      return result;
+    }
+
+    const targetIds = await this.resolveClassStudentIds(
+      tenantId,
+      kelasId,
+      tahun_pelajaran_id,
+      semester_id
+    );
+
+    const rows = await prisma.nilaiSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id,
+        semester_id,
+        mapel_id: mapelId,
+        Siswa: { kelas_id: kelasId },
+      },
+      select: {
+        siswa_id: true,
+        nilai: true,
+        sumatif_1: true,
+        sumatif_2: true,
+        sumatif_3: true,
+        sumatif_4: true,
+        sumatif_5: true,
+        sumatif_6: true,
+        nilai_akhir_sumatif: true,
+        nilai_rapor_final: true,
+        capaian_kompetensi: true,
+      },
+    });
+
+    const targetSet = new Set(targetIds);
+    const relevantRows = targetSet.size > 0 ? rows.filter((r) => targetSet.has(r.siswa_id)) : rows;
+    const target = targetSet.size > 0 ? targetSet.size : relevantRows.length;
+
+    const hasScore = (r: (typeof relevantRows)[number]) =>
+      Number(r.nilai || 0) > 0 ||
+      Number(r.nilai_rapor_final || 0) > 0 ||
+      Number(r.nilai_akhir_sumatif || 0) > 0 ||
+      [r.sumatif_1, r.sumatif_2, r.sumatif_3, r.sumatif_4, r.sumatif_5, r.sumatif_6].some(
+        (v) => v !== null && v !== undefined
+      );
+    const hasCp = (r: (typeof relevantRows)[number]) =>
+      String(r.capaian_kompetensi || '').trim().length > 0;
+    const hasFinal = (r: (typeof relevantRows)[number]) =>
+      (r.nilai_rapor_final !== null && r.nilai_rapor_final !== undefined) ||
+      (r.nilai_akhir_sumatif !== null && r.nilai_akhir_sumatif !== undefined);
+
+    const savedCount = relevantRows.filter(hasScore).length;
+    const cpCount = relevantRows.filter(hasCp).length;
+    const finalCount = relevantRows.filter(hasFinal).length;
+
+    result.items = [
+      {
+        key: 'nilai_siswa',
+        label: 'Nilai seluruh siswa tersimpan',
+        status: savedCount >= target ? 'OK' : 'PENDING',
+        detail: `${savedCount}/${target} siswa`,
+      },
+      {
+        key: 'cp',
+        label: 'Kolom CP (Capaian Kompetensi) terisi',
+        status: cpCount >= target ? 'OK' : 'PENDING',
+        detail: `${cpCount}/${target} siswa`,
+      },
+      {
+        key: 'nilai_akhir',
+        label: 'Nilai akhir/rapor final terhitung',
+        status: finalCount >= target ? 'OK' : 'PENDING',
+        detail: `${finalCount}/${target} siswa`,
+      },
+    ];
+
+    if (savedCount === 0) {
+      result.ok = false;
+      result.hard_block = 'Belum ada nilai siswa yang tersimpan untuk mata pelajaran dan kelas ini.';
+      return result;
+    }
+
+    if (savedCount < target) {
+      result.warnings.push(`Baru ${savedCount} dari ${target} siswa memiliki nilai tersimpan.`);
+    }
+    if (cpCount < target) {
+      result.warnings.push(
+        `Baru ${cpCount} dari ${target} siswa memiliki kolom CP (Capaian Kompetensi) terisi.`
+      );
+    }
+    if (finalCount < target) {
+      result.warnings.push(
+        `Baru ${finalCount} dari ${target} siswa memiliki nilai akhir/rapor final terhitung.`
+      );
+    }
+    result.ok = result.warnings.length === 0;
+    return result;
+  }
+
+  /**
+   * Memeriksa apakah aktor adalah Guru Pengampu untuk scope kelas + mapel tertentu.
+   */
+  private static async isActorSubjectTeacherForScope(
+    tenantId: string,
+    actor: ModuleLockActor,
+    scope: {
+      kelas_id?: string | null;
+      mapel_id?: string | null;
+      tahun_pelajaran_id: string;
+      semester_id: string;
+    }
+  ): Promise<boolean> {
+    if (!actor.userId || !scope.kelas_id || !scope.mapel_id) return false;
+
+    const guru = await prisma.guru.findFirst({
+      where: { tenant_id: tenantId, user_id: String(actor.userId) },
+      select: { id: true },
+    });
+    if (!guru) return false;
+    const guruId = guru.id;
+
+    const findSchedule = (withSemester: boolean) =>
+      prisma.jadwalKBM.findFirst({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: scope.tahun_pelajaran_id,
+          ...(withSemester ? { semester_id: scope.semester_id } : {}),
+          kelas_id: scope.kelas_id!,
+          mapel_id: scope.mapel_id!,
+          OR: [
+            { guru_id: guruId },
+            { guru_pelaksana_id: guruId },
+            { UnitPengajaran: { is_active: true, guru_id: guruId } },
+          ],
+        },
+        select: { id: true },
+      });
+
+    const schedule = (await findSchedule(true)) || (await findSchedule(false));
+    if (schedule) return true;
+
+    const unit = await prisma.unitPengajaran.findFirst({
+      where: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id: scope.tahun_pelajaran_id,
+        semester_id: scope.semester_id,
+        kelas_id: scope.kelas_id,
+        mapel_id: scope.mapel_id,
+        is_active: true,
+        guru_id: guruId,
+      },
+      select: { id: true },
+    });
+    return Boolean(unit);
   }
 
   /**

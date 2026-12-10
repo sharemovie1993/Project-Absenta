@@ -18,6 +18,8 @@ const moduleLockSchema = z.object({
   jenis_kegiatan_id: z.string().optional().nullable(),
   note: z.string().max(500).optional().nullable(),
   force_by_kurikulum: z.boolean().optional(),
+  force_soft_lock: z.boolean().optional(),
+  unlock_reason: z.string().max(500).optional().nullable(),
 });
 
 const bulkLockClassSchema = z.object({
@@ -370,6 +372,16 @@ export class RaporController {
         : 'Kunci modul berhasil dibuka kembali';
       return sendResponse(reply, 200, true, msg, result);
     } catch (error: any) {
+      if (error?.code === 'SOFT_WARNINGS') {
+        appLogger.warn({ scope_key: req.body?.scope_key }, 'Rapor setModuleLockStatus: butir belum lengkap (soft warning)');
+        return reply.status(409).send({
+          success: false,
+          code: 'SOFT_WARNINGS',
+          message: 'Pengecekan butir belum lengkap. Periksa peringatan sebelum mengunci.',
+          warnings: Array.isArray(error?.warnings) ? error.warnings : [],
+          items: Array.isArray(error?.items) ? error.items : [],
+        });
+      }
       appLogger.error({ err: error }, 'Rapor setModuleLockStatus error');
       if (error instanceof z.ZodError) {
         return reply.status(400).send({
@@ -379,7 +391,14 @@ export class RaporController {
         });
       }
       const message = error?.message || 'Gagal memperbarui status kunci modul';
-      if (message.includes('Hanya') || message.includes('Baru ') || message.includes('Belum ada nilai')) {
+      if (
+        message.includes('Hanya') ||
+        message.includes('hanya dapat dibuka') ||
+        message.includes('Alasan buka kunci') ||
+        message.includes('Scope kelas_id') ||
+        message.includes('Baru ') ||
+        message.includes('Belum ada nilai')
+      ) {
         return reply.status(400).send({ success: false, message });
       }
       return sendError(reply, 500, message, error);

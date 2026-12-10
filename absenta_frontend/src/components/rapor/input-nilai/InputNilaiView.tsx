@@ -450,7 +450,10 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       return `Mode Arsip Akademik (Tutup Buku): ${namaTp} berstatus Non-Aktif. Pengisian nilai dikunci permanen.`;
     }
     if (isModuleFinalLocked) {
-      return `Nilai mata pelajaran ini sudah ditandai Tuntas & Dikunci untuk Rapor${moduleLockedByName ? ` oleh ${moduleLockedByName}` : ''}. Hubungi Waka Kurikulum jika perlu membuka kunci untuk revisi.`;
+      const selfHint = isSubjectTeacher
+        ? ' Gunakan tombol "Buka Kunci" untuk merevisi, dengan menuliskan alasan yang akan tercatat.'
+        : ' Hubungi Guru Pengampu mata pelajaran ini atau Waka Kurikulum untuk membuka kunci revisi.';
+      return `Nilai mata pelajaran ini sudah ditandai Tuntas & Dikunci untuk Rapor${moduleLockedByName ? ` oleh ${moduleLockedByName}` : ''}.${selfHint}`;
     }
     const guruPengampu = currentClassSubjectDetail?.nama_guru;
     const guruLabel = guruPengampu ? `Guru Pengampu (${guruPengampu})` : 'Guru Pengampu mata pelajaran ini';
@@ -458,7 +461,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       return `Mode Supervisi (Hanya Baca): Pengisian nilai merupakan kewenangan ${guruLabel}.`;
     }
     return `Mode Hanya Baca (Read-Only): Anda tidak terdaftar sebagai Guru Pengampu mata pelajaran ini.`;
-  }, [isReadOnly, isArchivedAcademic, isModuleFinalLocked, moduleLockedByName, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru]);
+  }, [isReadOnly, isArchivedAcademic, isModuleFinalLocked, moduleLockedByName, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru, isSubjectTeacher]);
 
   const tabOptions: TabOption[] = useMemo(() => {
     if (isModal) return [];
@@ -853,6 +856,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
                   mapelId={selectedMapel}
                   entityLabel={`${currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel || 'Mapel'} (${selectedKelasNama || 'Kelas'})`}
                   disabled={isSaving || isLoadingStudents || isLoadingGrades || (!isSubjectTeacher && !canSupervise)}
+                  canSelfUnlock={isSubjectTeacher}
                   onLockStatusChange={(locked, byName) => {
                     setIsModuleFinalLocked(locked);
                     setModuleLockedByName(byName || null);

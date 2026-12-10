@@ -606,6 +606,8 @@ export const raporApi = {
     jenis_kegiatan_id?: string | null;
     note?: string | null;
     force_by_kurikulum?: boolean;
+    force_soft_lock?: boolean;
+    unlock_reason?: string | null;
   }) => {
     const response = await api.post('/rapor/finalization/lock', data);
     return response.data;

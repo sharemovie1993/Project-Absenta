@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Lock, Unlock, Loader2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Lock, Unlock, Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { raporApi, type RaporModuleKey } from '@/api/rapor.api';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { Button } from '@/components/ui/Button';
+import { Modal, ModalFooter } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 
 export interface ModuleFinalizationBarProps {
@@ -17,10 +18,24 @@ export interface ModuleFinalizationBarProps {
   jenisKegiatanId?: string | null;
   entityLabel?: string;
   disabled?: boolean;
+  canSelfUnlock?: boolean;
   onBeforeLock?: () => Promise<boolean> | boolean;
   onLockStatusChange?: (locked: boolean, lockedByName?: string | null) => void;
   compact?: boolean;
   className?: string;
+}
+
+interface SoftCheckItem {
+  key: string;
+  label: string;
+  status: 'OK' | 'PENDING';
+  detail: string;
+}
+
+interface LockMutationVars {
+  nextLocked: boolean;
+  force?: boolean;
+  reason?: string | null;
 }
 
 export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
@@ -33,6 +48,7 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
   jenisKegiatanId,
   entityLabel = 'Modul ini',
   disabled = false,
+  canSelfUnlock = false,
   onBeforeLock,
   onLockStatusChange,
   compact = false,
@@ -40,7 +56,12 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
 }) => {
   const queryClient = useQueryClient();
   const { isAdmin, isKepalaSekolah, hasCapability } = useCapabilities();
+  const [softWarnings, setSoftWarnings] = useState<{
+    warnings: string[];
+    items: SoftCheckItem[];
+  } | null>(null);
   const canUnlock =
+    canSelfUnlock ||
     isAdmin ||
     isKepalaSekolah ||
     hasCapability('academic.manage.academic') ||
@@ -71,20 +92,22 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
   }, [isLocked, lockState?.locked_by_name, onLockStatusChange]);
 
   const mutation = useMutation({
-    mutationFn: (nextLocked: boolean) =>
+    mutationFn: (vars: LockMutationVars) =>
       raporApi.setModuleFinalizationLock({
         module_key: moduleKey,
         scope_key: scopeKey!,
         tahun_pelajaran_id: tahunPelajaranId!,
         semester_id: semesterId!,
-        is_locked: nextLocked,
+        is_locked: vars.nextLocked,
         kelas_id: kelasId ?? undefined,
         mapel_id: mapelId ?? undefined,
         jenis_kegiatan_id: jenisKegiatanId ?? undefined,
+        force_soft_lock: vars.force,
+        unlock_reason: vars.reason ?? undefined,
       }),
-    onSuccess: (_res, nextLocked) => {
+    onSuccess: (_res, vars) => {
       toast.success(
-        nextLocked
+        vars.nextLocked
           ? `${entityLabel} ditandai Tuntas & Dikunci untuk Cetak Rapor.`
           : `Kunci ${entityLabel} dibuka kembali.`
       );
@@ -95,7 +118,15 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
       queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
     },
     onError: (err: any) => {
-      toast.error(err?.response?.data?.message || err?.message || 'Gagal memperbarui status kunci modul');
+      const data = err?.response?.data;
+      if (data?.code === 'SOFT_WARNINGS') {
+        setSoftWarnings({
+          warnings: Array.isArray(data.warnings) ? data.warnings : [],
+          items: Array.isArray(data.items) ? data.items : [],
+        });
+        return;
+      }
+      toast.error(data?.message || err?.message || 'Gagal memperbarui status kunci modul');
     },
   });
 
@@ -107,18 +138,108 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
       const ok = await onBeforeLock();
       if (!ok) return;
     }
-    const confirmed = window.confirm(
-      targetLock
-        ? `Tandai ${entityLabel} Tuntas & Kunci ke Rapor?\n\nSetelah dikunci, nilai tidak dapat diubah kecuali dibuka kembali oleh Waka Kurikulum/Admin, dan indikator modul ini akan menjadi Siap Cetak di halaman Rapor.`
-        : `Buka kembali kunci ${entityLabel}?`
+    if (targetLock) {
+      const confirmed = window.confirm(
+        `Tandai ${entityLabel} Tuntas & Kunci ke Rapor?\n\nSistem akan menjalankan SOP pengecekan butir (nilai seluruh siswa, kolom CP, dan nilai akhir/rapor final) sebelum mengunci.`
+      );
+      if (!confirmed) return;
+      mutation.mutate({ nextLocked: true });
+      return;
+    }
+    const reason = window.prompt(
+      `Buka kembali kunci ${entityLabel}?\n\nTuliskan alasan buka kunci (wajib, akan tercatat pada jejak audit):`,
+      ''
     );
-    if (!confirmed) return;
-    mutation.mutate(targetLock);
+    if (reason === null) return;
+    if (!reason.trim()) {
+      toast.error('Alasan buka kunci wajib diisi.');
+      return;
+    }
+    mutation.mutate({ nextLocked: false, reason: reason.trim() });
   };
+
+  const handleForceLock = () => {
+    setSoftWarnings(null);
+    mutation.mutate({ nextLocked: true, force: true });
+  };
+
+  const softWarningModal = (
+    <Modal
+      isOpen={Boolean(softWarnings)}
+      onClose={() => setSoftWarnings(null)}
+      title="Pengecekan Butir Belum Lengkap"
+      size="md"
+      zIndex={300}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start gap-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800">
+          <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-sm text-amber-900 dark:text-amber-200">
+            Sistem menemukan butir yang belum lengkap pada {entityLabel}. Anda tetap dapat mengunci modul ini, namun
+            kekurangan tersebut akan tercatat pada jejak audit dan berisiko pada cetak rapor.
+          </p>
+        </div>
+
+        {(softWarnings?.items || []).length > 0 && (
+          <div className="space-y-2">
+            {(softWarnings?.items || []).map((it) => (
+              <div
+                key={it.key}
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {it.status === 'OK' ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                  )}
+                  <span className="text-sm font-medium truncate">{it.label}</span>
+                </div>
+                <span
+                  className={cn(
+                    'text-xs font-bold shrink-0',
+                    it.status === 'OK'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  )}
+                >
+                  {it.detail}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {(softWarnings?.warnings || []).length > 0 && (
+          <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+            {softWarnings!.warnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        )}
+
+        <ModalFooter>
+          <Button type="button" variant="outline" onClick={() => setSoftWarnings(null)}>
+            Batal &amp; Lengkapi Dulu
+          </Button>
+          <Button
+            type="button"
+            onClick={handleForceLock}
+            disabled={mutation.isPending}
+            className="bg-amber-600 hover:bg-amber-700 text-white"
+          >
+            {mutation.isPending && <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />}
+            Tetap Kunci (Paksa)
+          </Button>
+        </ModalFooter>
+      </div>
+    </Modal>
+  );
 
   if (compact) {
     return (
-      <div className={cn('inline-flex items-center gap-1.5', className)}>
+      <>
+        <div className={cn('inline-flex items-center gap-1.5', className)}>
         {isLocked ? (
           <>
             <span
@@ -171,10 +292,13 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
           )
         )}
       </div>
+        {softWarningModal}
+      </>
     );
   }
 
   return (
+    <>
     <div
       className={cn(
         'flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl border text-xs',
@@ -198,7 +322,7 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
           </p>
           <p className="text-[11px] opacity-80 truncate">
             {isLocked
-              ? `Dikunci${lockState?.locked_by_name ? ` oleh ${lockState.locked_by_name}` : ''}. Hubungi Kurikulum jika perlu revisi.`
+              ? `Dikunci${lockState?.locked_by_name ? ` oleh ${lockState.locked_by_name}` : ''}. Guru pengampu dapat membuka kunci sendiri untuk revisi.`
               : 'Pastikan seluruh nilai sudah disimpan lalu klik "Tuntas & Kunci" agar wali kelas dapat mencetak rapor.'}
           </p>
         </div>
@@ -243,5 +367,7 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
         </div>
       )}
     </div>
+    {softWarningModal}
+    </>
   );
 };
