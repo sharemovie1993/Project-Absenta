@@ -1416,33 +1416,6 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     <span>Bobot EWS ({analytics?.ews_policy?.preset || 'STANDAR'})</span>
                   </button>
                 </div>
-              ) : !isClassScoped ? (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setDisparityMode('kelas')}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
-                      disparityMode === 'kelas'
-                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    )}
-                  >
-                    Per Kelas
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDisparityMode('jurusan')}
-                    className={cn(
-                      'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
-                      disparityMode === 'jurusan'
-                        ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    )}
-                  >
-                    Per Jurusan
-                  </button>
-                </div>
               ) : null}
             </div>
 
@@ -1657,99 +1630,210 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                      {disparityMode === 'kelas'
-                        ? 'Top 10 Kelas Paling Perlu Perhatian (Hadir vs Alpa)'
-                        : 'Perbandingan Kehadiran & Alpa Antar Jurusan'}
-                    </p>
-                    <div className="flex items-center gap-2.5 text-[10px] font-bold text-slate-500">
-                      <span className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Hadir
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span className="w-2 h-2 rounded-full bg-rose-500" /> Alpa
-                      </span>
+              (() => {
+                const topDisparity = disparityRows?.slice(0, 10) || [];
+                const maxDisparityAlpa = Math.max(
+                  10,
+                  ...(topDisparity?.map((r) => Number(r.alpa_pct) || 0) || [0])
+                );
+                const topMapel = analytics?.mapel_risk?.slice(0, 7) || [];
+                const maxMapelAlpa = Math.max(
+                  10,
+                  ...(topMapel?.map((m) => Number(m.alpa_pct) || 0) || [0])
+                );
+
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    {/* PANEL KIRI: Peringkat Kelas / Jurusan */}
+                    <div className="lg:col-span-7 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                            {disparityMode === 'kelas'
+                              ? 'Top 10 Kelas Paling Perlu Perhatian'
+                              : 'Peringkat Jurusan Paling Perlu Perhatian'}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            Diurutkan dari persentase Alpa tertinggi (fokus masalah kehadiran)
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                          <button
+                            type="button"
+                            onClick={() => setDisparityMode('kelas')}
+                            className={cn(
+                              'px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer',
+                              disparityMode === 'kelas'
+                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-2xs'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                            )}
+                          >
+                            Per Kelas
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDisparityMode('jurusan')}
+                            className={cn(
+                              'px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer',
+                              disparityMode === 'jurusan'
+                                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-2xs'
+                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                            )}
+                          >
+                            Per Jurusan
+                          </button>
+                        </div>
+                      </div>
+
+                      {topDisparity.length === 0 ? (
+                        <p className="text-xs text-slate-400 py-8 text-center">Belum ada data perbandingan unit.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {topDisparity?.map((row, idx) => {
+                            const alpaPct = Number(row.alpa_pct) || 0;
+                            const barWidth = Math.min(100, Math.max(4, (alpaPct / maxDisparityAlpa) * 100));
+                            const isCritical = alpaPct >= 10;
+                            const isWarn = alpaPct >= 5 && alpaPct < 10;
+                            const barColor = isCritical
+                              ? 'bg-rose-500'
+                              : isWarn
+                              ? 'bg-amber-500'
+                              : 'bg-indigo-500';
+                            const textColor = isCritical
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : isWarn
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-indigo-600 dark:text-indigo-400';
+
+                            return (
+                              <div
+                                key={row.unit_id || row.unit_nama}
+                                className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 hover:bg-slate-100/70 dark:hover:bg-slate-800/60 transition-colors"
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      className={cn(
+                                        'inline-flex items-center justify-center w-5 h-5 rounded-md text-[10px] font-black shrink-0',
+                                        idx < 3
+                                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                                          : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                      )}
+                                    >
+                                      #{idx + 1}
+                                    </span>
+                                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                      {row.unit_nama}
+                                    </span>
+                                    <span className="hidden sm:inline-block text-[10px] text-slate-400 font-medium shrink-0">
+                                      S: {row.sakit_count} • I: {row.izin_count} • A: {row.alpa_count}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2.5 shrink-0 text-[11px]">
+                                    <span className={cn('font-black tabular-nums', textColor)}>
+                                      {alpaPct}% Alpa
+                                    </span>
+                                    <span className="text-emerald-600 dark:text-emerald-400 font-bold tabular-nums">
+                                      Hadir {row.hadir_pct}%
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700/70 overflow-hidden">
+                                  <div
+                                    className={cn('h-full rounded-full transition-all duration-300', barColor)}
+                                    style={{ width: `${barWidth}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* PANEL KANAN: Mapel Paling Rawan Alpa */}
+                    <div className="lg:col-span-5 space-y-3 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                            Mapel Paling Rawan Alpa
+                          </p>
+                          <p className="text-[10px] text-slate-400">Persentase ketidakhadiran tanpa keterangan</p>
+                        </div>
+                        <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-full bg-rose-500" /> ≥10% Kritis
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-full bg-amber-500" /> 5–9% Waspada
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-full bg-indigo-500" /> &lt;5% Pantau
+                          </span>
+                        </div>
+                      </div>
+
+                      {topMapel.length === 0 ? (
+                        <p className="text-xs text-slate-400 py-8 text-center">Belum ada data kerawanan mapel.</p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {topMapel?.map((entry, idx) => {
+                            const alpaPct = Number(entry.alpa_pct) || 0;
+                            const barWidth = Math.min(100, Math.max(4, (alpaPct / maxMapelAlpa) * 100));
+                            const isCritical = alpaPct >= 10;
+                            const isWarn = alpaPct >= 5 && alpaPct < 10;
+                            const barColor = isCritical
+                              ? 'bg-rose-500'
+                              : isWarn
+                              ? 'bg-amber-500'
+                              : 'bg-indigo-500';
+                            const textColor = isCritical
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : isWarn
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-indigo-600 dark:text-indigo-400';
+
+                            return (
+                              <div
+                                key={entry.mapel_id || entry.mapel_nama}
+                                className="p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30"
+                              >
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-[10px] font-black text-slate-400 w-4 shrink-0">
+                                      #{idx + 1}
+                                    </span>
+                                    <span
+                                      title={entry.mapel_nama}
+                                      className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate"
+                                    >
+                                      {entry.mapel_nama}
+                                    </span>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <span className={cn('text-xs font-black tabular-nums', textColor)}>
+                                      {alpaPct}%
+                                    </span>
+                                    <span className="text-[10px] text-slate-400 ml-1.5 tabular-nums">
+                                      ({entry.alpa_count} alpa • Hadir {entry.hadir_pct}%)
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-700/70 overflow-hidden">
+                                  <div
+                                    className={cn('h-full rounded-full transition-all duration-300', barColor)}
+                                    style={{ width: `${barWidth}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  {disparityRows.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-6 text-center">Belum ada data perbandingan unit.</p>
-                  ) : (
-                    <div className="h-72 w-full">
-                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
-                        <BarChart
-                          data={disparityRows.slice(0, 10)}
-                          layout="vertical"
-                          margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" opacity={0.5} />
-                          <XAxis type="number" domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
-                          <YAxis
-                            type="category"
-                            dataKey="unit_nama"
-                            width={96}
-                            tickLine={false}
-                            axisLine={false}
-                            tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 700 }}
-                          />
-                          <Tooltip
-                            formatter={(v: unknown, name: unknown) => [`${String(v)}%`, String(name || '')]}
-                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
-                          />
-                          <Bar dataKey="hadir_pct" name="Hadir" fill="#10b981" radius={[0, 5, 5, 0]} barSize={10} />
-                          <Bar dataKey="alpa_pct" name="Alpa" fill="#f43f5e" radius={[0, 5, 5, 0]} barSize={10} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-                <div className="lg:col-span-5 space-y-2 border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-5">
-                  <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                    Grafik Mapel Paling Rawan Alpa (% Alpa)
-                  </p>
-                  {(analytics?.mapel_risk || []).length === 0 ? (
-                    <p className="text-xs text-slate-400 py-6 text-center">Belum ada data kerawanan mapel.</p>
-                  ) : (
-                    <div className="h-72 w-full">
-                      <ResponsiveContainer minWidth={0} width="100%" height="100%">
-                        <BarChart
-                          data={(analytics?.mapel_risk || []).slice(0, 7)}
-                          layout="vertical"
-                          margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" opacity={0.5} />
-                          <XAxis type="number" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
-                          <YAxis
-                            type="category"
-                            dataKey="mapel_nama"
-                            width={118}
-                            tickLine={false}
-                            axisLine={false}
-                            tick={{ fontSize: 10.5, fill: '#475569', fontWeight: 600 }}
-                          />
-                          <Tooltip
-                            formatter={(v: unknown, _n: unknown, item: { payload?: { hadir_pct?: number; alpa_count?: number } }) => [
-                              `${String(v)}% Alpa (Hadir ${item?.payload?.hadir_pct ?? 0}%)`,
-                              'Kerawanan Mapel',
-                            ]}
-                            contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
-                          />
-                          <Bar dataKey="alpa_pct" name="% Alpa" radius={[0, 6, 6, 0]} barSize={14}>
-                            {(analytics?.mapel_risk || [])?.slice(0, 7)?.map((entry, idx) => (
-                              <Cell
-                                key={entry.mapel_id}
-                                fill={idx === 0 ? '#e11d48' : idx < 3 ? '#f43f5e' : idx < 5 ? '#f59e0b' : '#6366f1'}
-                              />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-                </div>
-              </div>
+                );
+              })()
             )}
           </div>
         </>
