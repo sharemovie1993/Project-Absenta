@@ -154,10 +154,10 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
     if (activeRoleTab === 'my_eskul') {
       source = rawEskulOptions.filter((e) => e.is_pembina || assignedEskulIds.includes(e.id));
     }
-    return (source || []).map((e) => ({
+    return source?.map((e) => ({
       value: e.id,
-      label: `${e.nama} (${e.total_anggota} Anggota)`,
-    }));
+      label: `${e.nama} (${e.total_anggota} Anggota${e.is_pelatih && !e.is_pembina_resmi ? ' • Pelatih' : ''})`,
+    })) ?? [];
   }, [rawEskulOptions, activeRoleTab, assignedEskulIds]);
 
   // Otomatis pilih eskul pertama bila belum dipilih

@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { anggotaKegiatanEskulService } from '../../attendance/anggota-kegiatan-eskul/anggota-kegiatan-eskul.service';
+import { resolveUserEskulAccess } from '../../academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import type { SaveNilaiEskulDto } from './eskul.schema';
 
 export class EskulService {
@@ -10,24 +11,14 @@ export class EskulService {
     const userRole = (user?.role || '').toUpperCase();
     const isSuperAdminOrAdmin = ['SUPERADMIN', 'ADMIN', 'KEPALA_SEKOLAH', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'].includes(userRole);
 
-    // Ambil penugasan guru sebagai pembina eskul
-    const pembinaAssignments = await prisma.organizationalAssignment.findMany({
-      where: {
-        tenant_id: tenantId,
-        user_id: user?.id,
-        is_active: true,
-        Position: {
-          code: 'PEMBINA_ESKUL',
-        },
-      },
-      select: {
-        jenis_kegiatan_id: true,
-      },
-    });
+    // Ambil penugasan guru sebagai Pembina ESKUL maupun Pelatih Guru Internal (SSOT)
+    const access = user?.id
+      ? await resolveUserEskulAccess(tenantId, String(user.id))
+      : { pembinaEskulIds: [], pelatihEskulIds: [], allEskulIds: [] };
 
-    const assignedEskulIds = new Set(
-      pembinaAssignments.map((a) => a.jenis_kegiatan_id).filter((id): id is string => !!id)
-    );
+    const pembinaSet = new Set(access.pembinaEskulIds);
+    const pelatihSet = new Set(access.pelatihEskulIds);
+    const assignedEskulIds = new Set(access.allEskulIds);
 
     const isSupervisor = isSuperAdminOrAdmin || user?.capabilities?.includes('academic.manage.academic') || user?.capabilities?.includes('kesiswaan.schedules.manage');
 
@@ -56,12 +47,16 @@ export class EskulService {
       tipe: e.tipe,
       total_anggota: e._count?.AnggotaKegiatanEskul || 0,
       is_pembina: assignedEskulIds.has(e.id),
+      is_pembina_resmi: pembinaSet.has(e.id),
+      is_pelatih: pelatihSet.has(e.id),
     }));
 
     return {
       can_supervise: Boolean(isSupervisor),
       is_pembina: assignedEskulIds.size > 0,
+      is_pelatih: pelatihSet.size > 0,
       assigned_eskul_ids: Array.from(assignedEskulIds),
+      pelatih_eskul_ids: access.pelatihEskulIds,
       eskul_options: eskulOptions,
     };
   }
@@ -200,7 +195,7 @@ export class EskulService {
   /**
    * Menyimpan / memperbarui matriks nilai ekstrakurikuler secara atomik
    */
-  static async saveMatrix(tenantId: string, payload: SaveNilaiEskulDto) {
+  static async saveMatrix(tenantId: string, payload: SaveNilaiEskulDto, currentUser?: any) {
     const { jenis_kegiatan_id, tahun_pelajaran_id, semester_id, grades } = payload;
 
     // Verifikasi keberadaan master kegiatan
@@ -210,6 +205,29 @@ export class EskulService {
 
     if (!eskul) {
       throw new Error('Kegiatan ekstrakurikuler tidak valid');
+    }
+
+    if (currentUser) {
+      const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase();
+      const orgPositions: string[] = Array.isArray(currentUser.organizationalScope?.positions)
+        ? currentUser.organizationalScope.positions.map((p: any) => String(p?.code || p || '').toUpperCase())
+        : [];
+      const isSupervisor =
+        ['SUPERADMIN', 'ADMIN', 'KEPALA_SEKOLAH', 'KESISWAAN', 'KURIKULUM', 'WAKA_KURIKULUM', 'WAKA_KESISWAAN'].includes(role) ||
+        orgPositions.includes('KESISWAAN') ||
+        orgPositions.includes('KURIKULUM') ||
+        currentUser.capabilities?.includes('academic.manage.academic') ||
+        currentUser.capabilities?.includes('kesiswaan.schedules.manage');
+
+      if (!isSupervisor) {
+        const userId = String(currentUser.id || currentUser.userId || '');
+        const access = await resolveUserEskulAccess(tenantId, userId);
+        if (!access.allEskulIds.includes(jenis_kegiatan_id)) {
+          const err: any = new Error('Akses ditolak: Anda hanya dapat mengisi nilai pada ekstrakurikuler yang Anda bina atau latih.');
+          err.statusCode = 403;
+          throw err;
+        }
+      }
     }
 
     // Resolusi / upsert SiswaAkademik untuk seluruh siswa dalam payload

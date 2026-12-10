@@ -30,6 +30,7 @@ export const eskulPengurusPositionSchema = z.object({
   description: z.string().max(250).default(''),
   assignedStudentIds: z.array(z.string()).default([]),
   assignedStudentNames: z.array(z.string()).default([]),
+  assignedGuruIds: z.array(z.string().nullable()).optional(),
   maxPersons: z.number().int().min(1).max(10).default(1),
 });
 

@@ -216,6 +216,11 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
           }
         });
       }
+      if (Array.isArray((user as any)?.guru_profile?.pelatih_eskul_ids)) {
+        (user as any).guru_profile.pelatih_eskul_ids.forEach((eid: string) => {
+          if (eid) myEskulIds.add(String(eid));
+        });
+      }
     }
 
     const shouldScope = !isPrivileged && myEskulIds.size > 0;

@@ -6,6 +6,11 @@ export const addAnggotaSchema = z.object({
   siswa_akademik_ids: z.array(z.string()).min(1, 'siswa_akademik_ids harus berupa array yang tidak kosong.')
 });
 
+export const moveAnggotaSchema = z.object({
+  anggota_ids: z.array(z.string().uuid('ID anggota tidak valid.')).min(1, 'Minimal 1 anggota dipilih.'),
+  target_jenis_kegiatan_id: z.string().uuid('Ekstrakurikuler tujuan tidak valid.'),
+});
+
 export const anggotaKegiatanEskulController = {
   async getSiswaAkademikList(request: any, reply: any) {
     try {
@@ -67,6 +72,34 @@ export const anggotaKegiatanEskulController = {
     } catch (err: any) {
       appLogger.error({ err }, 'removeMember error');
       return reply.status(err?.statusCode || 404).send({ success: false, message: err.message });
+    }
+  },
+
+  async moveMembers(request: any, reply: any) {
+    try {
+      const tenantId = request.tenantId as string;
+      const parsedBody = moveAnggotaSchema.parse(request.body || {});
+      const { anggota_ids, target_jenis_kegiatan_id } = parsedBody;
+
+      const result = await anggotaKegiatanEskulService.moveMembers(
+        tenantId,
+        anggota_ids,
+        target_jenis_kegiatan_id,
+        {
+          ...(request.user || {}),
+          organizationalScope: request.organizationalScope,
+        }
+      );
+
+      appLogger.info({ moved: result.moved, target: result.target_nama, tenantId }, 'Anggota eskul moved');
+      return reply.status(200).send({
+        success: true,
+        message: `${result.moved} anggota berhasil dipindahkan ke ${result.target_nama}.`,
+        data: result,
+      });
+    } catch (err: any) {
+      appLogger.error({ err }, 'moveMembers error');
+      return reply.status(err?.statusCode || 400).send({ success: false, message: err.message });
     }
   }
 };

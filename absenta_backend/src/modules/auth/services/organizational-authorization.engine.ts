@@ -1,6 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { organizationalContextCache } from './organizational-context-cache';
 import { STRUKTUR_CAPABILITIES } from '@/config/position-capabilities';
+import { resolvePelatihEskulIdsForGuru } from '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import {
   CHAIRMAN_DELEGATION_CONFIG_KEY,
   parseChairmanDelegationConfig,
@@ -223,7 +224,7 @@ export class OrganizationalAuthorizationEngine {
     // 3. Dynamic Piket Otorisasi: Auto-grant piket capabilities if teacher is assigned in JadwalPiketGuru today
     const guru = await prisma.guru.findFirst({
       where: { user_id: userId },
-      select: { id: true, tenant_id: true }
+      select: { id: true, tenant_id: true, nama_guru: true }
     });
 
     if (guru) {
@@ -331,6 +332,34 @@ export class OrganizationalAuthorizationEngine {
         capSet.add('hubin.absensi.verify');
         capSet.add('hubin.absensi.view.history');
         capSet.add('hubin.absensi.recap');
+      }
+
+      // Dynamic Pelatih Eskul Guru Internal Authorization:
+      // Guru internal yang terdaftar pada slot PELATIH struktur organisasi eskul berhak akses Dashboard Eskul & mengisi nilai
+      try {
+        const pelatihEskulIds = await resolvePelatihEskulIdsForGuru(
+          guru.tenant_id,
+          { id: guru.id, nama_guru: guru.nama_guru },
+          activeTp?.id
+        );
+        if (pelatihEskulIds.length > 0) {
+          capSet.add('academic.activities.types.view');
+          capSet.add('academic.activities.view.list');
+          capSet.add('academic.activities.grades.manage');
+          capSet.add('academic.activities.grades.view');
+          capSet.add('kesiswaan.schedules.view.list');
+          capSet.add('kesiswaan.schedules.update');
+          capSet.add('attendance.schedules.view.list');
+          capSet.add('attendance.schedules.update');
+          capSet.add('attendance.sessions.view.list');
+          capSet.add('attendance.sessions.create');
+          capSet.add('attendance.sessions.update');
+          capSet.add('attendance.sessions.tap');
+          capSet.add('affairs.achievements.create');
+          capSet.add('affairs.achievements.view.list');
+        }
+      } catch {
+        // Jangan gagalkan resolusi capability jika lookup pelatih gagal
       }
 
       // Dynamic Pengawas / Proktor CBT Authorization:

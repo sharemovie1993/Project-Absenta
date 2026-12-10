@@ -1004,6 +1004,8 @@ export interface EskulOptionItem {
   tipe: string;
   total_anggota: number;
   is_pembina: boolean;
+  is_pembina_resmi?: boolean;
+  is_pelatih?: boolean;
 }
 
 export interface EskulMatrixMember {

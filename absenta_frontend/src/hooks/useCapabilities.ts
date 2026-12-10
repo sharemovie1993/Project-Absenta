@@ -185,6 +185,11 @@ export function useCapabilities() {
     const isPembinaEskul =
       userPositions.includes('PEMBINA_ESKUL');
 
+    const pelatihEskulIds: string[] = Array.isArray((user as any)?.guru_profile?.pelatih_eskul_ids)
+      ? ((user as any).guru_profile.pelatih_eskul_ids as string[])
+      : [];
+    const isPelatihEskul = Boolean((user as any)?.guru_profile?.is_pelatih_eskul) || pelatihEskulIds.length > 0;
+
     const isKetarunaan =
       userPositions.includes('KETUA_PEMBINA_TARUNA') ||
       userPositions.includes('PEMBINA_TARUNA') ||
@@ -304,6 +309,8 @@ export function useCapabilities() {
       isPembimbingPkl,
       isBpbk,
       isPembinaEskul,
+      isPelatihEskul,
+      pelatihEskulIds,
       isKetarunaan,
       isPembinaDhuha,
       isEkologi,

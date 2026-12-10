@@ -2,6 +2,8 @@ import { prisma } from '@/utils/prisma'
 import { RoleName, JenisKegiatan } from '../../../../constants/enums'
 import { isSystemSuperAdmin } from '@/utils/rbac'
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service'
+import { extractPelatihGuruIds, resolveUserEskulAccess } from '../utils/eskul-access.helper'
+import { organizationalContextCache } from '@/modules/auth/services/organizational-context-cache'
 
 export interface CreateJKMInput { nama: string; tipe: JenisKegiatan; urutan?: number | null; aktif?: boolean; jurusan_id?: string | null }
 export interface UpdateJKMInput { nama?: string; tipe?: JenisKegiatan; urutan?: number | null; aktif?: boolean; jurusan_id?: string | null }
@@ -366,22 +368,12 @@ export class JenisKegiatanMasterService {
         const isKesiswaanDiv = orgPositions.includes('KESISWAAN') || orgPositions.includes('KURIKULUM')
 
         if (!isKesiswaanDiv) {
-          const pembinaAssign = userId
-            ? await prisma.organizationalAssignment.findFirst({
-                where: {
-                  tenant_id: tenantId,
-                  user_id: userId,
-                  jenis_kegiatan_id: id,
-                  is_active: true,
-                  Position: { code: 'PEMBINA_ESKUL' },
-                },
-                select: { id: true },
-              })
-            : null
+          const access = userId ? await resolveUserEskulAccess(tenantId, userId) : null
+          const hasAccess = Boolean(access && access.allEskulIds.includes(id))
 
-          if (!pembinaAssign) {
+          if (!hasAccess) {
             const err: any = new Error(
-              `Akses ditolak: Anda tidak terdaftar sebagai Pembina pada ekstrakurikuler ${item.nama}.`
+              `Akses ditolak: Anda tidak terdaftar sebagai Pembina atau Pelatih pada ekstrakurikuler ${item.nama}.`
             )
             err.statusCode = 403
             throw err
@@ -445,6 +437,34 @@ export class JenisKegiatanMasterService {
         struktur_organisasi_json: payload as any,
       },
     })
+
+    // Invalidasi cache konteks organisasi bagi guru internal yang dipasang/dilepas sebagai Pelatih
+    try {
+      const oldPositions = Array.isArray(prevRaw.positions) ? prevRaw.positions : []
+      const tpOldPositions = targetTpId && Array.isArray(prevByTp[targetTpId]?.positions)
+        ? prevByTp[targetTpId].positions
+        : []
+      const affectedGuruIds = Array.from(
+        new Set([
+          ...extractPelatihGuruIds(oldPositions),
+          ...extractPelatihGuruIds(tpOldPositions),
+          ...extractPelatihGuruIds(positions),
+        ])
+      )
+      if (affectedGuruIds.length > 0) {
+        const gurus = await prisma.guru.findMany({
+          where: { id: { in: affectedGuruIds }, tenant_id: tenantId },
+          select: { user_id: true },
+        })
+        await Promise.all(
+          gurus
+            .filter((g) => Boolean(g.user_id))
+            .map((g) => organizationalContextCache.invalidateUser(String(g.user_id)))
+        )
+      }
+    } catch {
+      // Cache invalidation non-blocking
+    }
 
     return {
       jenis_kegiatan_id: item.id,

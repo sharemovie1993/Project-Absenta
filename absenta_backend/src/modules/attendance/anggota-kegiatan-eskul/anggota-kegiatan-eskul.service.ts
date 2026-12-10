@@ -1,4 +1,5 @@
 import { prisma } from '@/utils/prisma';
+import { resolveUserEskulAccess } from '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper';
 
 // Cooldown 5 menit per tenant agar sinkronisasi biodata -> AnggotaKegiatanEskul tidak mengeksekusi
 // ratusan query pada setiap request GET (menghemat >99% beban DB saat ratusan siswa membuka tab Ekskul).
@@ -24,21 +25,11 @@ async function assertCanManageEskulMembers(tenantId: string, jenisKegiatanId: st
   if (orgPositions.includes('KESISWAAN') || orgPositions.includes('KURIKULUM')) return;
 
   const userId = String(currentUser.id || currentUser.userId || currentUser.user_id || '').trim();
-  const assign = userId
-    ? await prisma.organizationalAssignment.findFirst({
-        where: {
-          tenant_id: tenantId,
-          user_id: userId,
-          jenis_kegiatan_id: jenisKegiatanId,
-          is_active: true,
-          Position: { code: 'PEMBINA_ESKUL' },
-        },
-        select: { id: true },
-      })
-    : null;
+  const access = userId ? await resolveUserEskulAccess(tenantId, userId) : null;
+  const hasAccess = Boolean(access && access.allEskulIds.includes(jenisKegiatanId));
 
-  if (!assign) {
-    const err: any = new Error('Akses ditolak: Anda hanya dapat mengelola anggota pada ekstrakurikuler yang Anda bina.');
+  if (!hasAccess) {
+    const err: any = new Error('Akses ditolak: Anda hanya dapat mengelola anggota pada ekstrakurikuler yang Anda bina atau latih.');
     err.statusCode = 403;
     throw err;
   }
@@ -359,6 +350,130 @@ export const anggotaKegiatanEskulService = {
     }
 
     return { success: true };
+  },
+
+  /**
+   * Pindahkan satu atau banyak anggota dari eskul asal ke eskul tujuan secara atomik
+   * sekaligus menyinkronkan pilihan ekskul pada biodata Siswa (ekskul_1 / ekskul_2).
+   */
+  async moveMembers(
+    tenantId: string,
+    anggotaIds: string[],
+    targetJenisKegiatanId: string,
+    currentUser?: any
+  ) {
+    const uniqueAnggotaIds = Array.from(new Set(anggotaIds.filter(Boolean)));
+    if (uniqueAnggotaIds.length === 0) {
+      const err: any = new Error('Minimal satu anggota harus dipilih.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const targetMaster = await prisma.jenisKegiatanMaster.findFirst({
+      where: { id: targetJenisKegiatanId, tenant_id: tenantId, aktif: true },
+      select: { id: true, nama: true },
+    });
+    if (!targetMaster) {
+      const err: any = new Error('Ekstrakurikuler tujuan tidak ditemukan atau tidak aktif.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    await assertCanManageEskulMembers(tenantId, targetJenisKegiatanId, currentUser);
+
+    const sourceRows = await prisma.anggotaKegiatanEskul.findMany({
+      where: { id: { in: uniqueAnggotaIds }, tenant_id: tenantId },
+      include: {
+        JenisKegiatanMaster: { select: { id: true, nama: true } },
+        SiswaAkademik: { select: { id: true, siswa_id: true } },
+      },
+    });
+
+    if (sourceRows.length === 0) {
+      const err: any = new Error('Data anggota yang dipilih tidak ditemukan.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const distinctSourceEskulIds = Array.from(new Set(sourceRows.map((r) => r.jenis_kegiatan_id)));
+    for (const sourceId of distinctSourceEskulIds) {
+      await assertCanManageEskulMembers(tenantId, sourceId, currentUser);
+    }
+
+    let movedCount = 0;
+    let skippedCount = 0;
+
+    await prisma.$transaction(async (tx) => {
+      for (const row of sourceRows) {
+        if (row.jenis_kegiatan_id === targetJenisKegiatanId) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const alreadyInTarget = await tx.anggotaKegiatanEskul.findFirst({
+          where: {
+            tenant_id: tenantId,
+            jenis_kegiatan_id: targetJenisKegiatanId,
+            siswa_akademik_id: row.siswa_akademik_id,
+          },
+          select: { id: true },
+        });
+
+        if (alreadyInTarget) {
+          await tx.anggotaKegiatanEskul.delete({ where: { id: row.id } });
+        } else {
+          await tx.anggotaKegiatanEskul.update({
+            where: { id: row.id },
+            data: { jenis_kegiatan_id: targetJenisKegiatanId },
+          });
+        }
+
+        // Sinkronisasi dua arah pada biodata Siswa agar auto-sync tidak mengembalikan ke eskul lama
+        const siswaId = row.SiswaAkademik?.siswa_id;
+        if (siswaId) {
+          const siswa = await tx.siswa.findUnique({
+            where: { id: siswaId },
+            select: { id: true, ekskul_1: true, ekskul_2: true },
+          });
+          if (siswa) {
+            const sourceName = (row.JenisKegiatanMaster?.nama || '').trim().toLowerCase();
+            const targetName = targetMaster.nama.trim();
+            const targetLower = targetName.toLowerCase();
+            const e1 = siswa.ekskul_1?.trim() || '';
+            const e2 = siswa.ekskul_2?.trim() || '';
+
+            const updateData: { ekskul_1?: string | null; ekskul_2?: string | null } = {};
+            if (e1.toLowerCase() === sourceName) {
+              updateData.ekskul_1 = targetName;
+              if (e2.toLowerCase() === targetLower) {
+                updateData.ekskul_2 = null;
+              }
+            } else if (e2.toLowerCase() === sourceName) {
+              updateData.ekskul_2 = e1.toLowerCase() === targetLower ? null : targetName;
+            } else if (!e1) {
+              updateData.ekskul_1 = targetName;
+            } else if (!e2 && e1.toLowerCase() !== targetLower) {
+              updateData.ekskul_2 = targetName;
+            }
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.siswa.update({
+                where: { id: siswa.id },
+                data: updateData,
+              });
+            }
+          }
+        }
+
+        movedCount += 1;
+      }
+    });
+
+    return {
+      moved: movedCount,
+      skipped: skippedCount,
+      target_nama: targetMaster.nama,
+    };
   },
 
   /**

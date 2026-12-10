@@ -44,6 +44,7 @@ export interface EskulPengurusPosition {
   description: string;
   assignedStudentIds: string[];
   assignedStudentNames: string[];
+  assignedGuruIds?: Array<string | null>;
   maxPersons: number;
 }
 

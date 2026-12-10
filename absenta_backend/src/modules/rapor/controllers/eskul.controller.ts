@@ -53,9 +53,12 @@ export class EskulController {
       const { tenant_id } = req.user!;
       const parsed = saveNilaiEskulSchema.parse(req.body);
 
-      const result = await EskulService.saveMatrix(tenant_id, parsed);
+      const result = await EskulService.saveMatrix(tenant_id, parsed, {
+        ...(req.user || {}),
+        organizationalScope: req.organizationalScope,
+      });
       return sendResponse(reply, 200, true, `Berhasil menyimpan ${result.saved_count} nilai ${result.jenis_kegiatan_nama}`, result);
-    } catch (error) {
+    } catch (error: any) {
       appLogger.error({ err: error }, 'EskulController.saveMatrix error');
       if (error instanceof z.ZodError) {
         return reply.status(400).send({
@@ -64,7 +67,7 @@ export class EskulController {
           errors: error.errors,
         });
       }
-      return sendError(reply, 500, 'Gagal menyimpan matriks nilai ekstrakurikuler', error);
+      return sendError(reply, error?.statusCode || 500, error?.message || 'Gagal menyimpan matriks nilai ekstrakurikuler', error);
     }
   }
 

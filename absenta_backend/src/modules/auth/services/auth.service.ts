@@ -9,6 +9,7 @@ import { getTenantCapabilities } from '@/utils/tenant-capabilities';
 import { getEffectiveAbsensiMode } from '@/utils/attendanceModeHelper';
 import { RegisterInput, LoginInput, RegisterTenantInput, UserResponse } from '../types/auth.types';
 import { emitDomainEvent } from '@/infra/event-bus';
+import { resolvePelatihEskulIdsForGuru } from '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import { authorizationService } from './authorization.service';
 import { organizationalAuthorizationEngine } from './organizational-authorization.engine';
 import { organizationalContextCache } from './organizational-context-cache';
@@ -1218,12 +1219,19 @@ export class AuthService {
       });
 
       // Check active piket assignments count for this teacher
-      const activePiketCount = await prisma.jadwalPiketGuru.count({
-        where: {
-          tenant_id: user.tenant_id,
-          guru_id: guru.id,
-        }
-      });
+      const [activePiketCount, pelatihEskulIds] = await Promise.all([
+        prisma.jadwalPiketGuru.count({
+          where: {
+            tenant_id: user.tenant_id,
+            guru_id: guru.id,
+          }
+        }),
+        resolvePelatihEskulIdsForGuru(
+          user.tenant_id,
+          { id: guru.id, nama_guru: guru.nama_guru },
+          activeTpId
+        ).catch(() => [] as string[]),
+      ]);
 
       response.guru_profile = {
         id: guru.id,
@@ -1257,6 +1265,8 @@ export class AuthService {
         active_p5_count: activeP5Count,
         is_piket_guru: activePiketCount > 0,
         active_piket_count: activePiketCount,
+        is_pelatih_eskul: pelatihEskulIds.length > 0,
+        pelatih_eskul_ids: pelatihEskulIds,
       };
       (response as any).nip = guru.nip;
     }

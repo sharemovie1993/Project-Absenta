@@ -59,3 +59,26 @@ export async function removeAnggotaKegiatanEskul(anggotaId: string): Promise<voi
   await requestWithFallback<void>('delete', `/attendance/anggota-kegiatan-eskul/member/${anggotaId}`);
 }
 
+export interface MoveAnggotaEskulResponse {
+  moved: number;
+  skipped: number;
+  target_nama: string;
+}
+
+export async function moveAnggotaKegiatanEskul(
+  anggotaIds: string[],
+  targetJenisKegiatanId: string
+): Promise<MoveAnggotaEskulResponse> {
+  const res = await requestWithFallback<{ success: boolean; data: MoveAnggotaEskulResponse }>(
+    'post',
+    '/attendance/anggota-kegiatan-eskul/move',
+    {
+      data: {
+        anggota_ids: anggotaIds,
+        target_jenis_kegiatan_id: targetJenisKegiatanId,
+      },
+    }
+  );
+  return res.data;
+}
+

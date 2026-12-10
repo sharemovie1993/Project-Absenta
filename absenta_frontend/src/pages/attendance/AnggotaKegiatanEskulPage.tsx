@@ -2,12 +2,13 @@ import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from
 import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, ChevronRight, Network, UserCheck } from 'lucide-react';
+import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, ChevronRight, Network, UserCheck, ArrowRightLeft, Check } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
   getAnggotaKegiatanEskul,
   addAnggotaKegiatanEskul,
   removeAnggotaKegiatanEskul,
+  moveAnggotaKegiatanEskul,
   getSiswaAkademikPickerList,
   type AnggotaKegiatanEskulItem,
   type SiswaAkademikPickerItem,
@@ -22,7 +23,7 @@ import {
 } from '@/api/attendance/pembinaKegiatanEskul.api';
 import { jenisKegiatanMasterApi, type JenisKegiatanMaster } from '@/api/academic/jenisKegiatanMaster.api';
 import { getKelasList } from '@/api/academic/kelas.api';
-import { Button, SectionCard, TabSwitcher, Loader } from '@/components/ui';
+import { Button, SectionCard, TabSwitcher, Loader, Modal, SearchableSelect } from '@/components/ui';
 import { AcademicPageLayout } from '@/components/academic/AcademicPageLayout';
 import PremiumFeatureGate from '@/components/auth/PremiumFeatureGate';
 import useConfirm from '@/hooks/useConfirm';
@@ -95,6 +96,12 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   const [selectedFormFlag, setSelectedFormFlag] = useState('');
   const [selectedFormCustomTitle, setSelectedFormCustomTitle] = useState('');
 
+  // Move Member(s) to another Eskul states
+  const [selectedMoveIds, setSelectedMoveIds] = useState<Set<string>>(new Set());
+  const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
+  const [moveTargetEskulId, setMoveTargetEskulId] = useState('');
+  const [singleMoveItem, setSingleMoveItem] = useState<AnggotaKegiatanEskulItem | null>(null);
+
   // -- Master data eskul Query
   const eskulQuery = useQuery({
     queryKey: ['jenis-kegiatan-eskul-list'],
@@ -140,6 +147,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({
         if (String(a?.position?.code || '').toUpperCase() === 'PEMBINA_ESKUL' && a?.jenis_kegiatan_id) {
           ids.add(String(a.jenis_kegiatan_id));
         }
+      });
+    }
+    if (Array.isArray((user as any)?.guru_profile?.pelatih_eskul_ids)) {
+      (user as any).guru_profile.pelatih_eskul_ids.forEach((eid: string) => {
+        if (eid) ids.add(String(eid));
       });
     }
     return ids;
@@ -244,6 +256,28 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     onError: (err: unknown) => {
       const errObj = err as { message?: string };
       toast.error(errObj.message || 'Gagal menghapus anggota');
+    }
+  });
+
+  const moveAnggotaMutation = useMutation({
+    mutationFn: (payload: { anggotaIds: string[]; targetEskulId: string }) =>
+      moveAnggotaKegiatanEskul(payload.anggotaIds, payload.targetEskulId),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] }),
+        queryClient.invalidateQueries({ queryKey: ['anggota-kegiatan-eskul-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-options'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-matrix'] }),
+      ]);
+      toast.success(`${res?.moved || 0} anggota berhasil dipindahkan ke ${res?.target_nama || 'eskul tujuan'}`);
+      setIsMoveModalOpen(false);
+      setSingleMoveItem(null);
+      setMoveTargetEskulId('');
+      setSelectedMoveIds(new Set());
+    },
+    onError: (err: unknown) => {
+      const errObj = err as { message?: string };
+      toast.error(errObj.message || 'Gagal memindahkan anggota');
     }
   });
 
@@ -376,6 +410,54 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       await removeAnggotaMutation.mutateAsync(item.id);
     }
   }, [confirm, removeAnggotaMutation]);
+
+  const handleToggleMoveSelect = useCallback((anggotaId: string) => {
+    setSelectedMoveIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(anggotaId)) next.delete(anggotaId);
+      else next.add(anggotaId);
+      return next;
+    });
+  }, []);
+
+  const handleToggleGroupSelect = useCallback((groupItems: AnggotaKegiatanEskulItem[]) => {
+    setSelectedMoveIds((prev) => {
+      const next = new Set(prev);
+      const groupIds = groupItems?.map((it) => it.id) ?? [];
+      const allSelected = groupIds.length > 0 && groupIds.every((id) => next.has(id));
+      if (allSelected) {
+        groupIds.forEach((id) => next.delete(id));
+      } else {
+        groupIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }, []);
+
+  const handleOpenSingleMove = useCallback((item: AnggotaKegiatanEskulItem) => {
+    setSingleMoveItem(item);
+    setMoveTargetEskulId('');
+    setIsMoveModalOpen(true);
+  }, []);
+
+  const handleOpenBulkMove = useCallback(() => {
+    if (selectedMoveIds.size === 0) return;
+    setSingleMoveItem(null);
+    setMoveTargetEskulId('');
+    setIsMoveModalOpen(true);
+  }, [selectedMoveIds.size]);
+
+  const handleConfirmMove = useCallback(async () => {
+    const ids = singleMoveItem ? [singleMoveItem.id] : Array.from(selectedMoveIds);
+    if (ids.length === 0 || !moveTargetEskulId) {
+      toast.error('Pilih ekstrakurikuler tujuan terlebih dahulu');
+      return;
+    }
+    await moveAnggotaMutation.mutateAsync({
+      anggotaIds: ids,
+      targetEskulId: moveTargetEskulId,
+    });
+  }, [singleMoveItem, selectedMoveIds, moveTargetEskulId, moveAnggotaMutation]);
 
   const handleDeletePembina = useCallback(async (item: PembinaKegiatanEskulItem) => {
     const ok = await confirm({
@@ -540,6 +622,35 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                   </div>
                 </div>
 
+                {selectedMoveIds.size > 0 && eskulList.length > 1 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 shadow-xs">
+                    <span className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                      {selectedMoveIds.size} anggota siswa dipilih untuk dipindahkan
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedMoveIds(new Set())}
+                        className="h-8 text-xs font-bold"
+                      >
+                        Batal Pilih
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        onClick={handleOpenBulkMove}
+                        className="h-8 text-xs font-bold"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5 mr-1.5" />
+                        Pindahkan ke Eskul Lain ({selectedMoveIds.size})
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Grouped Eskul Cards List */}
                 {loadingData || loadingEskul ? (
                   <div className="flex flex-col items-center justify-center py-20 gap-3 text-slate-400">
@@ -577,9 +688,22 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                                 </h4>
                               </div>
                             </div>
-                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
-                              {group.items.length} Anggota Terdaftar
-                            </span>
+                            <div className="flex items-center gap-3">
+                              {group.items.length > 0 && eskulList.length > 1 && (
+                                <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer select-none">
+                                  <input
+                                    type="checkbox"
+                                    checked={group.items.length > 0 && group.items.every((it) => selectedMoveIds.has(it.id))}
+                                    onChange={() => handleToggleGroupSelect(group.items)}
+                                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                  />
+                                  <span>Pilih Semua</span>
+                                </label>
+                              )}
+                              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                                {group.items.length} Anggota Terdaftar
+                              </span>
+                            </div>
                           </div>
 
                           {group.items.length === 0 ? (
@@ -588,28 +712,52 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                             </div>
                           ) : isMobile ? (
                             <div className="p-3 space-y-2">
-                              {group.items.map((item) => (
+                              {group.items?.map((item) => (
                                 <div key={item.id} className="p-3 bg-slate-50/70 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                                  <div className="space-y-0.5 min-w-0">
-                                    <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100 block truncate">
-                                      {item.nama_siswa}
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-[10px] font-mono text-slate-400">NIS: {item.nis || '-'}</span>
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                        {item.nama_kelas || '-'}
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    {eskulList.length > 1 && (
+                                      <input
+                                        type="checkbox"
+                                        aria-label={`Pilih ${item.nama_siswa}`}
+                                        checked={selectedMoveIds.has(item.id)}
+                                        onChange={() => handleToggleMoveSelect(item.id)}
+                                        className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0 cursor-pointer"
+                                      />
+                                    )}
+                                    <div className="space-y-0.5 min-w-0">
+                                      <span className="font-extrabold text-xs text-slate-800 dark:text-slate-100 block truncate">
+                                        {item.nama_siswa}
                                       </span>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[10px] font-mono text-slate-400">NIS: {item.nis || '-'}</span>
+                                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                          {item.nama_kelas || '-'}
+                                        </span>
+                                      </div>
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
-                                    aria-label={`Hapus ${item.nama_siswa}`}
-                                    onClick={() => handleDeleteAnggota(item)}
-                                    className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors shrink-0"
-                                    title="Hapus dari eskul"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    {eskulList.length > 1 && (
+                                      <button
+                                        type="button"
+                                        aria-label={`Pindahkan ${item.nama_siswa}`}
+                                        onClick={() => handleOpenSingleMove(item)}
+                                        className="p-2 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"
+                                        title="Pindahkan ke eskul lain"
+                                      >
+                                        <ArrowRightLeft className="w-4 h-4" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      aria-label={`Hapus ${item.nama_siswa}`}
+                                      onClick={() => handleDeleteAnggota(item)}
+                                      className="p-2 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                                      title="Hapus dari eskul"
+                                    >
+                                      <Trash2 className="w-4 h-4" />
+                                    </button>
+                                  </div>
                                 </div>
                               ))}
                             </div>
@@ -618,6 +766,17 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                               <table className="w-full text-xs text-left">
                                 <thead className="bg-slate-50/30 dark:bg-slate-800/20 text-slate-400 font-semibold border-b border-slate-100 dark:border-slate-800">
                                   <tr>
+                                    {eskulList.length > 1 && (
+                                      <th className="px-4 py-2.5 w-10 text-center">
+                                        <input
+                                          type="checkbox"
+                                          aria-label={`Pilih semua anggota ${group.eskul.nama}`}
+                                          checked={group.items.length > 0 && group.items.every((it) => selectedMoveIds.has(it.id))}
+                                          onChange={() => handleToggleGroupSelect(group.items)}
+                                          className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                        />
+                                      </th>
+                                    )}
                                     <th className="px-5 py-2.5 w-12 text-center">No</th>
                                     <th className="px-5 py-2.5">NIS</th>
                                     <th className="px-5 py-2.5">Nama Siswa</th>
@@ -628,6 +787,17 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                                   {group.items?.map((item, idx) => (
                                     <tr key={item.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors">
+                                      {eskulList.length > 1 && (
+                                        <td className="px-4 py-2.5 text-center">
+                                          <input
+                                            type="checkbox"
+                                            aria-label={`Pilih ${item.nama_siswa}`}
+                                            checked={selectedMoveIds.has(item.id)}
+                                            onChange={() => handleToggleMoveSelect(item.id)}
+                                            className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                          />
+                                        </td>
+                                      )}
                                       <td className="px-5 py-2.5 text-center text-slate-400 font-bold">{idx + 1}</td>
                                       <td className="px-5 py-2.5 font-mono text-slate-500">{item.nis || '-'}</td>
                                       <td className="px-5 py-2.5 font-bold text-slate-800 dark:text-slate-100">{item.nama_siswa}</td>
@@ -637,15 +807,28 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                                         </span>
                                       </td>
                                       <td className="px-5 py-2.5 text-right">
-                                        <button
-                                          type="button"
-                                          aria-label={`Hapus ${item.nama_siswa}`}
-                                          onClick={() => handleDeleteAnggota(item)}
-                                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                                          title="Hapus dari eskul"
-                                        >
-                                          <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
+                                        <div className="inline-flex items-center gap-1">
+                                          {eskulList.length > 1 && (
+                                            <button
+                                              type="button"
+                                              aria-label={`Pindahkan ${item.nama_siswa}`}
+                                              onClick={() => handleOpenSingleMove(item)}
+                                              className="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                                              title="Pindahkan ke eskul lain"
+                                            >
+                                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            aria-label={`Hapus ${item.nama_siswa}`}
+                                            onClick={() => handleDeleteAnggota(item)}
+                                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                                            title="Hapus dari eskul"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
                                       </td>
                                     </tr>
                                   ))}
@@ -866,6 +1049,85 @@ export default React.memo(function AnggotaKegiatanEskulPage({
             />
           )}
         </Suspense>
+
+        {/* Modal Pindahkan Anggota Eskul (Satuan / Massal) */}
+        <Modal
+          isOpen={isMoveModalOpen}
+          onClose={() => {
+            if (!moveAnggotaMutation.isPending) {
+              setIsMoveModalOpen(false);
+              setSingleMoveItem(null);
+            }
+          }}
+          title="Pindahkan Ekstrakurikuler Anggota"
+          size="md"
+        >
+          <div className="space-y-4">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Anggota yang Akan Dipindahkan
+              </p>
+              {singleMoveItem ? (
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {singleMoveItem.nama_siswa}{' '}
+                  <span className="text-xs font-semibold text-slate-500">
+                    ({singleMoveItem.nama_kelas || '-'} • dari {singleMoveItem.nama_kegiatan || singleMoveItem.eskul_nama || '-'})
+                  </span>
+                </p>
+              ) : (
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {selectedMoveIds.size} Siswa Terpilih
+                </p>
+              )}
+              <p className="text-[11px] text-slate-500">
+                Data pilihan ekstrakurikuler pada biodata siswa juga akan otomatis disinkronkan agar tidak kembali ke eskul lama.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Pilih Ekstrakurikuler Tujuan <span className="text-rose-500">*</span>
+              </label>
+              <SearchableSelect
+                value={moveTargetEskulId}
+                onValueChange={setMoveTargetEskulId}
+                options={eskulList
+                  ?.filter((e) => !singleMoveItem || e.id !== (singleMoveItem.jenis_kegiatan_id || singleMoveItem.eskul_id))
+                  ?.map((e) => ({
+                    value: e.id,
+                    label: e.nama,
+                  })) ?? []}
+                placeholder="Cari & pilih eskul tujuan (mis. Futsal, Bola Voli)..."
+                triggerClassName="h-10 text-xs font-bold rounded-xl"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={moveAnggotaMutation.isPending}
+                onClick={() => {
+                  setIsMoveModalOpen(false);
+                  setSingleMoveItem(null);
+                }}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={moveAnggotaMutation.isPending || !moveTargetEskulId}
+                onClick={handleConfirmMove}
+              >
+                <Check className="w-3.5 h-3.5 mr-1.5" />
+                {moveAnggotaMutation.isPending ? 'Memindahkan...' : 'Pindahkan Sekarang'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
     </>
   );
 

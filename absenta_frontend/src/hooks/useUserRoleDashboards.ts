@@ -63,6 +63,7 @@ export function useUserRoleDashboards() {
     isToolman,
     isKabeng,
     isPembinaEskul,
+    isPelatihEskul,
     isKetarunaan,
     isPembinaDhuha,
     isKoperasi,
@@ -304,8 +305,8 @@ export function useUserRoleDashboards() {
       });
     }
 
-    // 12. Pembina Ekstrakurikuler
-    if ((isPembinaEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
+    // 12. Pembina & Pelatih Guru Internal Ekstrakurikuler
+    if ((isPembinaEskul || isPelatihEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
       list.push({
         id: 'dash-ekskul',
         code: 'EKSKUL',
@@ -462,6 +463,7 @@ export function useUserRoleDashboards() {
     isKabeng,
     isToolman,
     isPembinaEskul,
+    isPelatihEskul,
     isKetarunaan,
     isPembinaDhuha,
     isKoperasi,

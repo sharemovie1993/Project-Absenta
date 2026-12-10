@@ -151,6 +151,11 @@ export const EkskulJurnalProkerTab: React.FC<EkskulJurnalProkerTabProps> = React
         }
       });
     }
+    if (Array.isArray((user as any)?.guru_profile?.pelatih_eskul_ids)) {
+      (user as any).guru_profile.pelatih_eskul_ids.forEach((eid: string) => {
+        if (eid) ids.add(String(eid));
+      });
+    }
     return ids;
   }, [pembinaList, currentGuruId, user]);
 
