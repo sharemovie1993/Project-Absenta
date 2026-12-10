@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { fetchPublicRaporProgress } from '@/api/rapor.api';
 import { getShortSubjectName } from '@/utils/mapelAbbreviator';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 
 type StatusFilter = 'all' | 'completed' | 'needs_remedial' | 'partial' | 'empty';
 
@@ -235,9 +236,7 @@ export const PublicRaporProgressPage: React.FC = () => {
                     className="flex items-center justify-between gap-3 cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 font-black text-xs flex items-center justify-center shrink-0">
-                        {String(guru.nama_guru || '?').charAt(0).toUpperCase()}
-                      </div>
+                      <PersonPhoto name={guru.nama_guru} foto={guru.foto} variant="circle" size="sm" />
                       <div className="min-w-0">
                         <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">{guru.nama_guru}</p>
                         <p className="text-[11px] text-slate-500 truncate">

@@ -274,6 +274,7 @@ export class RaporProgressBroadcastService {
     const sanitizedTeachers = (progress.teachers || []).map((t: any) => ({
       guru_id: t.guru_id,
       nama_guru: t.nama_guru,
+      foto: t.foto || null,
       total_tugas: t.total_tugas,
       tuntas_tugas: t.tuntas_tugas,
       remedial_tugas: t.remedial_tugas ?? 0,
