@@ -216,3 +216,137 @@ export const copyUnitsFromSemester = async (payload: {
 }> => {
   return requestWithFallback('post', '/kurikulum/guru-mapel/units/copy-from-semester', { data: payload });
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pemetaan Ulang Slot Sumatif (Kajur untuk jurusannya / Kurikulum / Admin)
+// ─────────────────────────────────────────────────────────────────────────────
+export type SlotRemapField =
+  | 'sumatif_1'
+  | 'sumatif_2'
+  | 'sumatif_3'
+  | 'sumatif_4'
+  | 'sumatif_5'
+  | 'sumatif_6';
+
+export interface SlotRemapTargetUnit {
+  unit_id: string;
+  nama_unit: string;
+  nama_guru: string;
+  slot: string | null;
+}
+
+export interface SlotRemapTargetRow {
+  kelas_id: string;
+  nama_kelas: string;
+  tingkat: number;
+  mapel_id: string;
+  nama_mapel: string;
+  is_shared: boolean;
+  units: SlotRemapTargetUnit[];
+}
+
+export interface SlotRemapContextData {
+  kelas: { id: string; nama_kelas: string; tingkat: number; jurusan_id: string | null };
+  scope: { via: 'ADMIN' | 'KURIKULUM' | 'KAPROG'; full_access: boolean; jurusan_id: string | null };
+  available_slots: SlotRemapField[];
+  units: Array<{
+    unit_id: string;
+    nama_unit: string;
+    guru_id: string;
+    nama_guru: string;
+    slot: SlotRemapField;
+    is_shared: boolean;
+  }>;
+  filled_per_slot: Record<string, number>;
+  total_siswa: number;
+  can_apply: boolean;
+  blocked_reason: string | null;
+  policy: { kaprog_slot_remap_enabled: boolean };
+}
+
+export interface SlotRemapMove {
+  unit_id: string;
+  nama_unit: string;
+  nama_guru: string;
+  guru_id: string;
+  from: SlotRemapField;
+  to: SlotRemapField;
+}
+
+export interface SlotRemapKelasReport {
+  kelas_id: string;
+  nama_kelas: string;
+  via: 'TARGET' | 'SIBLING' | 'SHARED_UNIT';
+  moves: SlotRemapMove[];
+  total_siswa: number;
+  siswa_nilai_dipindah: number;
+  classroom_items_dipindah: number;
+}
+
+export interface SlotRemapResult {
+  dry_run: boolean;
+  applied: boolean;
+  no_change: boolean;
+  kelas: SlotRemapKelasReport[];
+  skipped: Array<{ kelas_id: string; nama_kelas: string; reason: string }>;
+  warnings: string[];
+}
+
+export interface SlotRemapScope {
+  kelas_id: string;
+  mapel_id: string;
+  tahun_pelajaran_id: string;
+  semester_id: string;
+}
+
+// GET /api/kurikulum/guru-mapel/slot-remap/targets
+export const listSlotRemapTargets = async (params: {
+  tahun_pelajaran_id: string;
+  semester_id: string;
+  jurusan_id?: string | null;
+}): Promise<{
+  success: boolean;
+  data: {
+    scope: { via: 'ADMIN' | 'KURIKULUM' | 'KAPROG'; full_access: boolean; jurusan_id: string | null };
+    rows: SlotRemapTargetRow[];
+  };
+}> => {
+  return requestWithFallback('get', '/kurikulum/guru-mapel/slot-remap/targets', {
+    params: { ...params, jurusan_id: params.jurusan_id || undefined },
+  });
+};
+
+// GET /api/kurikulum/guru-mapel/slot-remap/context
+export const getSlotRemapContext = async (
+  params: SlotRemapScope
+): Promise<{ success: boolean; data: SlotRemapContextData }> => {
+  return requestWithFallback('get', '/kurikulum/guru-mapel/slot-remap/context', { params });
+};
+
+// POST /api/kurikulum/guru-mapel/slot-remap/apply (dry_run=true untuk pratinjau)
+export const applySlotRemap = async (
+  payload: SlotRemapScope & {
+    assignments: Array<{ unit_id: string; slot: SlotRemapField }>;
+    apply_to_siblings?: boolean;
+    dry_run: boolean;
+    reason?: string;
+  }
+): Promise<{ success: boolean; message?: string; data: SlotRemapResult }> => {
+  return requestWithFallback('post', '/kurikulum/guru-mapel/slot-remap/apply', { data: payload });
+};
+
+// GET/PUT /api/kurikulum/guru-mapel/slot-remap/policy (hak Kajur memetakan slot)
+export const getSlotRemapPolicy = async (): Promise<{
+  success: boolean;
+  data: { kaprog_slot_remap_enabled: boolean };
+}> => {
+  return requestWithFallback('get', '/kurikulum/guru-mapel/slot-remap/policy');
+};
+
+export const setSlotRemapPolicy = async (
+  kaprog_slot_remap_enabled: boolean
+): Promise<{ success: boolean; data: { kaprog_slot_remap_enabled: boolean } }> => {
+  return requestWithFallback('put', '/kurikulum/guru-mapel/slot-remap/policy', {
+    data: { kaprog_slot_remap_enabled },
+  });
+};

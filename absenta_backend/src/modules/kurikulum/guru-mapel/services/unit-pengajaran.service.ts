@@ -3,7 +3,14 @@ import { TeachingMode } from '@prisma/client';
 
 export type SumatifSlot = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
 
-const VALID_SUMATIF_SLOTS = new Set<string>(['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4']);
+const VALID_SUMATIF_SLOTS = new Set<string>([
+  'sumatif_1',
+  'sumatif_2',
+  'sumatif_3',
+  'sumatif_4',
+  'sumatif_5',
+  'sumatif_6',
+]);
 const POLICY_CONFIG_KEY = 'kurikulum_lock_mid_semester_split';
 
 export interface UnitInput {
@@ -98,7 +105,7 @@ function normalizeSumatifSlot(slot?: string | null): string | null {
   const trimmed = String(slot).trim();
   if (!VALID_SUMATIF_SLOTS.has(trimmed)) {
     throw new KurikulumPolicyError(
-      `Slot sumatif tidak valid: ${trimmed}. Gunakan sumatif_1..sumatif_4.`,
+      `Slot sumatif tidak valid: ${trimmed}. Gunakan sumatif_1..sumatif_6.`,
       'INVALID_SUMATIF_SLOT',
       400
     );

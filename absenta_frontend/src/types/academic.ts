@@ -317,7 +317,7 @@ export interface Jurusan {
 
 // Supporting types
 export type TeachingMode = 'SINGLE' | 'COLLABORATION';
-export type SumatifSlot = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+export type SumatifSlot = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
 export interface UnitPengajaran {
   id: string;

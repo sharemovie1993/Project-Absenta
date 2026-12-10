@@ -10,7 +10,7 @@ import { AcademicPageLayout } from '../../academic/AcademicPageLayout';
 import { getAcademicStats } from '../../../api/academic-stats.api';
 import { listGuruMapel, importGuruMapelFromExcel, syncGuruMapelFromJadwal, clearGuruMapelByContext } from '../../../api/kurikulum/guru-mapel.api';
 import { guruApi, mapelApi } from '../../../api/academic.api';
-import { Users, BookOpen, GraduationCap, Download, Upload, FileText, Sparkles, Layers, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import { Users, BookOpen, GraduationCap, Download, Upload, FileText, Sparkles, Layers, Printer, RefreshCw, Trash2, ArrowRightLeft } from 'lucide-react';
 import useConfirm from '../../../hooks/useConfirm';
 import { exportDataToExcel } from '../../../utils/export.utils';
 import { generateAdvancedTemplate } from '../../../utils/excel-advanced.utils';
@@ -25,6 +25,7 @@ const GuruMapelForm = lazy(() => import('../../academic/guru-mapel/GuruMapelForm
 const GuruMapelWizardForm = lazy(() => import('../../academic/guru-mapel/GuruMapelWizardForm').then(module => ({ default: module.GuruMapelWizardForm })));
 const ExcelImportModal = lazy(() => import('../../academic/shared/ExcelImportModal').then(module => ({ default: module.ExcelImportModal })));
 const GuruTimeOffModal = lazy(() => import('../../academic/guru-mapel/GuruTimeOffModal').then(module => ({ default: module.GuruTimeOffModal })));
+const SlotRemapPanel = lazy(() => import('../../academic/guru-mapel/SlotRemapPanel').then(module => ({ default: module.SlotRemapPanel })));
 
 export interface UniversalGuruMapelViewProps {
   hideLayout?: boolean;
@@ -32,6 +33,7 @@ export interface UniversalGuruMapelViewProps {
   readOnly?: boolean;
   propGuruId?: string;
   propTahunPelajaranId?: string;
+  propSemesterId?: string;
 }
 
 export const GuruMapelView: React.FC<UniversalGuruMapelViewProps> = ({
@@ -40,6 +42,7 @@ export const GuruMapelView: React.FC<UniversalGuruMapelViewProps> = ({
   readOnly = false,
   propGuruId,
   propTahunPelajaranId,
+  propSemesterId,
 }) => {
   const { can, isAuthenticated } = useCapabilities();
   const authLoading = !isAuthenticated;
@@ -54,15 +57,19 @@ export const GuruMapelView: React.FC<UniversalGuruMapelViewProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [isSlotRemapOpen, setIsSlotRemapOpen] = useState(false);
   const confirm = useConfirm();
 
   // Academic Filter SSOT saat berdiri sebagai standalone page
   const academicFilter = useAcademicFilter({
     enableTp: !hideLayout,
+    enableSemester: !hideLayout,
     initialTpId: propTahunPelajaranId,
+    initialSemesterId: propSemesterId,
   });
 
   const effectiveTpId = propTahunPelajaranId || academicFilter.values.tahunPelajaranId;
+  const effectiveSemesterId = propSemesterId || academicFilter.values.semesterId;
 
   const handleSyncFromJadwal = useCallback(async () => {
     try {
@@ -290,6 +297,17 @@ export const GuruMapelView: React.FC<UniversalGuruMapelViewProps> = ({
             </button>
             {canManage && (
               <button
+                type="button"
+                onClick={() => setIsSlotRemapOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-violet-700 bg-violet-50 border border-violet-200 rounded-lg hover:bg-violet-100 dark:bg-violet-950/60 dark:border-violet-800 dark:text-violet-300 dark:hover:bg-violet-900 transition-colors shadow-sm cursor-pointer"
+                title="Atur ulang pemetaan slot SUM 1..6 untuk mapel Team Teaching dan pindahkan nilainya"
+              >
+                <ArrowRightLeft size={14} />
+                Pemetaan Slot Nilai
+              </button>
+            )}
+            {canManage && (
+              <button
                 onClick={handleSyncFromJadwal}
                 disabled={isSyncing}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg hover:bg-amber-100 dark:bg-amber-950/60 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-900 transition-colors shadow-sm disabled:opacity-50"
@@ -407,6 +425,19 @@ export const GuruMapelView: React.FC<UniversalGuruMapelViewProps> = ({
           isOpen={isPrintModalOpen}
           onClose={() => setIsPrintModalOpen(false)}
         />
+
+        <Modal
+          isOpen={isSlotRemapOpen}
+          onClose={() => setIsSlotRemapOpen(false)}
+          title="Pemetaan Slot Nilai (Team Teaching)"
+          size="xl"
+        >
+          <SlotRemapPanel
+            tahunPelajaranId={effectiveTpId}
+            semesterId={effectiveSemesterId}
+            showPolicyToggle={true}
+          />
+        </Modal>
       </Suspense>
     </div>
   );

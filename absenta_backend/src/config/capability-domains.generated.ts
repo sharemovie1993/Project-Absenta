@@ -219,6 +219,7 @@ export const CAPABILITY_DOMAIN_MAP: Record<string, string> = {
   "attendance.schedules.update": "ORGANIZATIONAL",
   "dashboard.view.hubin": "SHARED",
   "academic.teaching.rekap": "TENANT",
+  "academic.teaching.slot.remap": "ORGANIZATIONAL",
   "academic.manage.academic": "ORGANIZATIONAL",
   "hubin.pkl.manage": "ORGANIZATIONAL",
   "hubin.guidance.manage": "ORGANIZATIONAL",

@@ -1,13 +1,13 @@
 # Capability Domain Classification Report
-Generated on: 2026-12-09T13:09:11.154Z
+Generated on: 2026-12-10T01:48:18.122Z
 
 ## Summary Statistics
-Total Catalog: 459
+Total Catalog: 460
 
 - PLATFORM: 27
 - TENANT: 84
 - SHARED: 51
-- ORGANIZATIONAL: 281
+- ORGANIZATIONAL: 282
 - UNCLASSIFIED: 16
 
 ## Validation Results

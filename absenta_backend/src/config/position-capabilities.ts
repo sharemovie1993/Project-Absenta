@@ -596,6 +596,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
     'dashboard.view.hubin',
     'academic.teaching.view',
     'academic.teaching.rekap',
+    'academic.teaching.slot.remap',
     'academic.students.view.list',
     'academic.teachers.view.list',
     'academic.teachers.view.detail',
@@ -688,7 +689,7 @@ export const STRUKTUR_CAPABILITIES: Record<string, CanonicalCapabilityKey[]> = {
 
     // Master Mapel, Plotting Jam Mengajar, & Wali Kelas
     'academic.subjects.view.list', 'academic.subjects.view.detail', 'academic.subjects.create', 'academic.subjects.update', 'academic.subjects.delete', 'academic.subjects.manage',
-    'academic.teaching.view', 'academic.teaching.manage',
+    'academic.teaching.view', 'academic.teaching.manage', 'academic.teaching.slot.remap',
     'academic.homeroom.manage',
     'academic.activities.grades.manage', 'academic.activities.grades.view',
     'academic.teachers.view.list', 'academic.teachers.view.detail', 'academic.teachers.view.history',

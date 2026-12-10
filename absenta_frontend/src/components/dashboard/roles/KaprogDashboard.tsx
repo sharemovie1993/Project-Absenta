@@ -40,6 +40,7 @@ const AbsensiPklView = lazy(() => import('@/components/hubin/absensi/AbsensiPklV
 const PklDeskripsiTpModal = lazy(() => import('@/components/hubin/nilai-pkl/PklDeskripsiTpModal').then(m => ({ default: m.PklDeskripsiTpModal })));
 const PklMatriksTpPrintModal = lazy(() => import('@/components/hubin/nilai-pkl/PklMatriksTpPrintModal').then(m => ({ default: m.PklMatriksTpPrintModal })));
 const KaprogGuruDetailModal = lazy(() => import('./kaprog/KaprogGuruDetailModal').then(m => ({ default: m.KaprogGuruDetailModal })));
+const SlotRemapPanel = lazy(() => import('@/components/academic/guru-mapel/SlotRemapPanel').then(m => ({ default: m.SlotRemapPanel })));
 
 // Subkomponen Modular Ter-Hardening (Pilar 21B - God File Guard)
 import { KaprogBerandaTab } from './kaprog/tabs/KaprogBerandaTab';
@@ -115,7 +116,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
   // Active Tab State (beranda | siswa | pkl | ploting_pkl | presensi_pkl | nilai_pkl | ploting_penguji | sidang_pkl | kehadiran | pelanggaran | prestasi | guru | sarana | ukk | rapor)
   const [activeTab, setActiveTab] = useState<KaprogTabId>(() => {
     if (subtabParam === 'sidang_pkl') return 'nilai_pkl';
-    if (subtabParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(subtabParam)) {
+    if (subtabParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor', 'slot_nilai'].includes(subtabParam)) {
       return subtabParam;
     }
     return 'beranda';
@@ -128,7 +129,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
 
   useEffect(() => {
     const effectiveParam = subtabParam === 'sidang_pkl' ? 'nilai_pkl' : subtabParam;
-    if (effectiveParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor'].includes(effectiveParam)) {
+    if (effectiveParam && ['beranda', 'analitik', 'siswa', 'prestasi', 'ekologi', 'pkl', 'ploting_pkl', 'presensi_pkl', 'nilai_pkl', 'ploting_penguji', 'sidang_pkl', 'kehadiran', 'pelanggaran', 'guru', 'sarana', 'ukk', 'rapor', 'slot_nilai'].includes(effectiveParam)) {
       setActiveTab((curr) => {
         if (curr !== effectiveParam) return effectiveParam;
         return curr;
@@ -558,6 +559,7 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
       case 'guru': return 'Guru Produktif';
       case 'sarana': return 'Sarana Bengkel';
       case 'ukk': return 'Uji Kompetensi (UKK)';
+      case 'slot_nilai': return 'Pemetaan Slot Nilai';
       case 'rapor': return 'Rapor & Nilai';
       default: return 'Pusat Kendali';
     }
@@ -1023,6 +1025,22 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                 <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
                   <HolisticAnalyticsDualTab defaultScope="1M" fixedJurusanId={resolvedJurusan?.id} />
                 </React.Suspense>
+              </div>
+            )}
+
+            {visitedTabs.has('slot_nilai') && (
+              <div
+                key="tab-slot-nilai"
+                className={cn('w-full', activeTab === 'slot_nilai' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-10 flex justify-center"><Loader /></div>}>
+                  <SlotRemapPanel
+                    tahunPelajaranId={academic.selectedTahunPelajaran}
+                    semesterId={academic.selectedSemester}
+                    jurusanId={resolvedJurusan?.id}
+                    showPolicyToggle={false}
+                  />
+                </Suspense>
               </div>
             )}
 

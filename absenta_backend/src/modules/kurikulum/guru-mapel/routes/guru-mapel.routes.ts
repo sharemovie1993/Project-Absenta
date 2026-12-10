@@ -2,8 +2,67 @@ import { guruMapelController } from '../controllers/guru-mapel.controller';
 import { requireCapability } from '@/middlewares/requireCapability';
 import { organizationalScopeMiddleware } from '@/middlewares/organizationalScope';
 import { determineDataScope } from '@/middlewares/dataScope';
+import { RoleName } from '@/constants/enums';
 
 export default async function guruMapelRoutes(fastify: any) {
+  // ── Pemetaan Ulang Slot Sumatif (eksekutor: Kajur utk jurusannya / Kurikulum / Admin) ──
+  fastify.get(
+    '/slot-remap/targets',
+    {
+      preHandler: [
+        requireCapability('academic.teaching.slot.remap', { exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN] }),
+        organizationalScopeMiddleware,
+        determineDataScope(),
+      ],
+    },
+    async (request: any, reply: any) => guruMapelController.listSlotRemapTargets(request, reply)
+  );
+
+  fastify.get(
+    '/slot-remap/context',
+    {
+      preHandler: [
+        requireCapability('academic.teaching.slot.remap', { exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN] }),
+        organizationalScopeMiddleware,
+        determineDataScope(),
+      ],
+    },
+    async (request: any, reply: any) => guruMapelController.getSlotRemapContext(request, reply)
+  );
+
+  fastify.post(
+    '/slot-remap/apply',
+    {
+      preHandler: [
+        requireCapability('academic.teaching.slot.remap', { exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN] }),
+        organizationalScopeMiddleware,
+        determineDataScope(),
+      ],
+    },
+    async (request: any, reply: any) => guruMapelController.applySlotRemap(request, reply)
+  );
+
+  fastify.get(
+    '/slot-remap/policy',
+    {
+      preHandler: [
+        requireCapability(['academic.teaching.slot.remap', 'academic.teaching.manage'], {
+          exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN],
+        }),
+        determineDataScope(),
+      ],
+    },
+    async (request: any, reply: any) => guruMapelController.getKaprogRemapPolicy(request, reply)
+  );
+
+  fastify.put(
+    '/slot-remap/policy',
+    {
+      preHandler: [requireCapability('academic.teaching.manage'), determineDataScope()],
+    },
+    async (request: any, reply: any) => guruMapelController.setKaprogRemapPolicy(request, reply)
+  );
+
   fastify.get(
     '/',
     {

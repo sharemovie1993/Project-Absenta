@@ -81,6 +81,7 @@ Source: seed_policies.ts + capabilities.ts + seed.ts
 - academic.teachers.view.list
 - academic.teaching.manage
 - academic.teaching.rekap
+- academic.teaching.slot.remap
 - academic.teaching.view
 - academic.transitions.manage
 - academic.view.student.card

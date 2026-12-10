@@ -13,6 +13,7 @@ import {
   Award,
   Printer,
   Leaf,
+  ArrowRightLeft,
   type LucideIcon,
 } from 'lucide-react';
 import type { KaprogTabId, KaprogCategory, NavTabItem } from './types';
@@ -88,6 +89,7 @@ export const KAPROG_SUBTABS_BASE: KaprogTabDefinition[] = [
 
   // Kategori 4: ASESMEN & SERTIFIKASI
   { id: 'ukk', label: 'UKK', shortLabel: 'UKK', category: 'asesmen', icon: Award, targetPath: '/dashboard?tab=kaprog&subtab=ukk', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
+  { id: 'slot_nilai', label: 'Slot Nilai', shortLabel: 'Slot Nilai', category: 'asesmen', icon: ArrowRightLeft, targetPath: '/dashboard?tab=kaprog&subtab=slot_nilai', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'rapor', label: 'Rapor', shortLabel: 'Rapor', category: 'asesmen', icon: Printer, targetPath: '/dashboard?tab=kaprog&subtab=rapor', color: 'bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400' },
 ];
 

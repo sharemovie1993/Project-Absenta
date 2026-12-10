@@ -30,6 +30,8 @@ const SUMATIF_OPTIONS = [
   { value: 'sumatif_2', label: 'SUM 2 (Sumatif 2)' },
   { value: 'sumatif_3', label: 'SUM 3 (Sumatif 3)' },
   { value: 'sumatif_4', label: 'SUM 4 (Sumatif 4)' },
+  { value: 'sumatif_5', label: 'SUM 5 (Sumatif 5)' },
+  { value: 'sumatif_6', label: 'SUM 6 (Sumatif 6)' },
 ];
 
 export const UnitPengajaranEditor: React.FC<UnitPengajaranEditorProps> = ({

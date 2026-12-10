@@ -1,6 +1,7 @@
 import { appLogger } from '@/utils/app-logger';
 import { guruMapelService, CreateGuruMapelInput } from '../services/guru-mapel.service';
 import { unitPengajaranService, KurikulumPolicyError } from '../services/unit-pengajaran.service';
+import { unitSlotRemapService } from '../services/unit-slot-remap.service';
 import { smartReadSheet } from '@/utils/excel-import.utils';
 import * as XLSX from 'xlsx-js-style';
 
@@ -413,6 +414,128 @@ export class GuruMapelController {
       const msg = error instanceof Error ? error.message : 'Gagal mengosongkan ploting penugasan guru mapel';
       reply.status(500);
       return { success: false, message: msg };
+    }
+  }
+
+  // ── Pemetaan Ulang Slot Sumatif Unit Pengajaran (Kajur / Kurikulum) ──
+  async listSlotRemapTargets(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const { tahun_pelajaran_id, semester_id, jurusan_id } = request.query || {};
+      if (!tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'tahun_pelajaran_id dan semester_id wajib diisi.',
+        });
+      }
+      const data = await unitSlotRemapService.listTargets(
+        tenantId,
+        { tahun_pelajaran_id, semester_id, jurusan_id: jurusan_id || null },
+        { userId: user.id, roleName: user.role || user.roleName }
+      );
+      return reply.status(200).send({ success: true, data });
+    } catch (error) {
+      appLogger.error({ err: error }, 'Controller error listSlotRemapTargets');
+      return this.handlePolicyError(reply, error, 'Gagal memuat daftar mapel team teaching');
+    }
+  }
+
+  async getSlotRemapContext(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id } = request.query || {};
+      if (!kelas_id || !mapel_id || !tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'kelas_id, mapel_id, tahun_pelajaran_id, dan semester_id wajib diisi.',
+        });
+      }
+      const data = await unitSlotRemapService.getRemapContext(
+        tenantId,
+        { kelas_id, mapel_id, tahun_pelajaran_id, semester_id },
+        { userId: user.id, roleName: user.role || user.roleName }
+      );
+      return reply.status(200).send({ success: true, data });
+    } catch (error) {
+      appLogger.error({ err: error }, 'Controller error getSlotRemapContext');
+      return this.handlePolicyError(reply, error, 'Gagal memuat konteks pemetaan slot');
+    }
+  }
+
+  async applySlotRemap(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const body = request.body || {};
+      if (!body.kelas_id || !body.mapel_id || !body.tahun_pelajaran_id || !body.semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'kelas_id, mapel_id, tahun_pelajaran_id, dan semester_id wajib diisi.',
+        });
+      }
+      if (!Array.isArray(body.assignments) || body.assignments.length === 0) {
+        return reply.status(400).send({ success: false, message: 'assignments wajib diisi.' });
+      }
+      const data = await unitSlotRemapService.applyRemap(
+        tenantId,
+        {
+          kelas_id: body.kelas_id,
+          mapel_id: body.mapel_id,
+          tahun_pelajaran_id: body.tahun_pelajaran_id,
+          semester_id: body.semester_id,
+          assignments: body.assignments,
+          apply_to_siblings: Boolean(body.apply_to_siblings),
+          dry_run: body.dry_run !== false,
+          reason: body.reason,
+        },
+        { userId: user.id, roleName: user.role || user.roleName }
+      );
+      return reply.status(200).send({
+        success: true,
+        message: data.applied
+          ? 'Pemetaan slot berhasil diterapkan dan nilai dipindahkan.'
+          : data.no_change
+            ? 'Tidak ada perubahan slot.'
+            : 'Pratinjau pemetaan slot.',
+        data,
+      });
+    } catch (error) {
+      appLogger.error({ err: error }, 'Controller error applySlotRemap');
+      return this.handlePolicyError(reply, error, 'Gagal memetakan ulang slot');
+    }
+  }
+
+  async getKaprogRemapPolicy(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const data = await unitSlotRemapService.getKaprogPolicy(tenantId);
+      return reply.status(200).send({ success: true, data });
+    } catch (error) {
+      return this.handlePolicyError(reply, error, 'Gagal memuat kebijakan pemetaan slot');
+    }
+  }
+
+  async setKaprogRemapPolicy(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const { kaprog_slot_remap_enabled } = request.body || {};
+      const data = await unitSlotRemapService.setKaprogPolicy(
+        tenantId,
+        Boolean(kaprog_slot_remap_enabled),
+        user.id
+      );
+      return reply.status(200).send({ success: true, message: 'Kebijakan pemetaan slot diperbarui.', data });
+    } catch (error) {
+      return this.handlePolicyError(reply, error, 'Gagal memperbarui kebijakan pemetaan slot');
     }
   }
 }
