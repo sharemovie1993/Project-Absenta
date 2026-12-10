@@ -3,8 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRightLeft,
+  ArrowUp,
   CheckCircle2,
+  GripVertical,
   Loader2,
   RefreshCw,
   Search,
@@ -19,6 +22,7 @@ import {
   getSlotRemapPolicy,
   listSlotRemapTargets,
   setSlotRemapPolicy,
+  type SlotRemapContextData,
   type SlotRemapField,
   type SlotRemapResult,
   type SlotRemapTargetRow,
@@ -26,6 +30,8 @@ import {
 
 const SLOT_LABEL = (slot: string | null | undefined) =>
   slot ? `SUM ${String(slot).replace('sumatif_', '')}` : '—';
+
+const DEFAULT_REMAP_REASON = 'Penyesuaian posisi slot sumatif';
 
 const errMsg = (err: unknown, fallback: string) => {
   const e = err as { response?: { data?: { message?: string } }; message?: string };
@@ -41,6 +47,8 @@ interface SlotRemapModalProps {
   onApplied?: () => void;
 }
 
+type ContextUnit = SlotRemapContextData['units'][number];
+
 export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
   isOpen,
   onClose,
@@ -51,8 +59,11 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
 }) => {
   const [draft, setDraft] = useState<Record<string, SlotRemapField>>({});
   const [applyToSiblings, setApplyToSiblings] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(DEFAULT_REMAP_REASON);
   const [preview, setPreview] = useState<SlotRemapResult | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [draggedUnitId, setDraggedUnitId] = useState<string | null>(null);
+  const [dragOverSlot, setDragOverSlot] = useState<SlotRemapField | null>(null);
 
   const scopeParams = useMemo(
     () =>
@@ -81,43 +92,127 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     for (const u of ctx.units) initial[u.unit_id] = u.slot;
     setDraft(initial);
     setPreview(null);
-    setReason('');
+    setReason(DEFAULT_REMAP_REASON);
     setApplyToSiblings(false);
+    setDraggedUnitId(null);
+    setDragOverSlot(null);
   }, [ctx]);
 
-  const duplicateSlots = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const slot of Object.values(draft)) seen.set(slot, (seen.get(slot) || 0) + 1);
-    return new Set([...seen.entries()].filter(([, n]) => n > 1)?.map(([s]) => s));
-  }, [draft]);
+  // Slot SUM tetap diam (SUM 1..N) sesuai jumlah unit atau max slot aktif (min 4, max 6)
+  const slotList = useMemo<SlotRemapField[]>(() => {
+    if (!ctx) return ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'];
+    let maxNum = Math.max(4, ctx.units.length);
+    for (const u of ctx.units) {
+      const n = Number(String(u.slot).replace('sumatif_', '')) || 0;
+      if (n > maxNum) maxNum = n;
+    }
+    for (const s of Object.values(draft)) {
+      const n = Number(String(s).replace('sumatif_', '')) || 0;
+      if (n > maxNum) maxNum = n;
+    }
+    const capped = Math.min(6, maxNum);
+    return (ctx.available_slots ?? []).slice(0, capped);
+  }, [ctx, draft]);
+
+  // Peta slot tetap -> unit/guru yang menempatinya saat ini di draft
+  const slotToUnit = useMemo(() => {
+    const map: Partial<Record<SlotRemapField, ContextUnit>> = {};
+    if (!ctx) return map;
+    for (const u of ctx.units) {
+      const s = draft[u.unit_id] || u.slot;
+      map[s] = u;
+    }
+    return map;
+  }, [ctx, draft]);
 
   const hasChange = useMemo(
     () => !!ctx && ctx.units.some((u) => draft[u.unit_id] && draft[u.unit_id] !== u.slot),
     [ctx, draft]
   );
 
-  const buildPayload = (dryRun: boolean) => ({
-    ...(scopeParams as NonNullable<typeof scopeParams>),
-    assignments: (ctx?.units ?? [])?.map((u) => ({
-      unit_id: u.unit_id,
-      slot: draft[u.unit_id] || u.slot,
-    })),
-    apply_to_siblings: applyToSiblings,
-    dry_run: dryRun,
-    reason: reason.trim(),
-  });
-
-  const previewMutation = useMutation({
-    mutationFn: () => applySlotRemap(buildPayload(true)),
-    onSuccess: (res) => setPreview(res.data),
-    onError: (err) => {
+  // Auto-preview dampak setiap kali susunan slot berubah atau opsi rombel saudara diubah
+  useEffect(() => {
+    if (!isOpen || !scopeParams || !ctx?.can_apply || !hasChange) {
       setPreview(null);
-      toast.error(errMsg(err, 'Gagal membuat pratinjau.'));
-    },
-  });
+      setIsPreviewing(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsPreviewing(true);
+    const timer = setTimeout(async () => {
+      try {
+        const assignments = (ctx.units ?? [])?.map((u) => ({
+          unit_id: u.unit_id,
+          slot: draft[u.unit_id] || u.slot,
+        }));
+        const res = await applySlotRemap({
+          ...scopeParams,
+          assignments,
+          apply_to_siblings: applyToSiblings,
+          dry_run: true,
+          reason: reason.trim() || DEFAULT_REMAP_REASON,
+        });
+        if (!cancelled) {
+          setPreview(res.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setPreview(null);
+          toast.error(errMsg(err, 'Gagal menghitung dampak pemetaan.'));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsPreviewing(false);
+        }
+      }
+    }, 150);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isOpen, scopeParams, ctx, draft, hasChange, applyToSiblings, reason]);
+
+  // Pindahkan guru (unitId) ke targetSlot; jika targetSlot sudah terisi guru lain, otomatis tukar posisi (swap)
+  const moveUnitToSlot = (unitId: string, targetSlot: SlotRemapField) => {
+    if (!ctx?.can_apply) return;
+    setDraft((prev) => {
+      const sourceSlot = prev[unitId];
+      if (!sourceSlot || sourceSlot === targetSlot) return prev;
+      const occupant = ctx.units.find((u) => (prev[u.unit_id] || u.slot) === targetSlot);
+      const next = { ...prev, [unitId]: targetSlot };
+      if (occupant && occupant.unit_id !== unitId) {
+        next[occupant.unit_id] = sourceSlot;
+      }
+      return next;
+    });
+  };
+
+  const handleDropOnSlot = (targetSlot: SlotRemapField) => {
+    if (draggedUnitId) {
+      moveUnitToSlot(draggedUnitId, targetSlot);
+    }
+    setDraggedUnitId(null);
+    setDragOverSlot(null);
+  };
 
   const applyMutation = useMutation({
-    mutationFn: () => applySlotRemap(buildPayload(false)),
+    mutationFn: () => {
+      if (!scopeParams || !ctx) {
+        throw new Error('Konteks pemetaan belum siap.');
+      }
+      return applySlotRemap({
+        ...scopeParams,
+        assignments: (ctx.units ?? [])?.map((u) => ({
+          unit_id: u.unit_id,
+          slot: draft[u.unit_id] || u.slot,
+        })),
+        apply_to_siblings: applyToSiblings,
+        dry_run: false,
+        reason: reason.trim() || DEFAULT_REMAP_REASON,
+      });
+    },
     onSuccess: (res) => {
       toast.success(res.message || 'Pemetaan slot diterapkan.');
       onApplied?.();
@@ -126,14 +221,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     onError: (err) => toast.error(errMsg(err, 'Gagal menerapkan pemetaan slot.')),
   });
 
-  const reasonOk = reason.trim().length >= 5;
-  const canPreview = !!ctx?.can_apply && hasChange && duplicateSlots.size === 0;
-  const canApply = canPreview && !!preview && !preview.no_change && reasonOk;
-
-  const handleSlotChange = (unitId: string, slot: SlotRemapField) => {
-    setDraft((prev) => ({ ...prev, [unitId]: slot }));
-    setPreview(null);
-  };
+  const canApply = !!ctx?.can_apply && hasChange && !isPreviewing && !applyMutation.isPending;
 
   return (
     <Modal
@@ -156,108 +244,169 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
 
           <div className="space-y-2">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Tentukan kolom sumatif (SUM) untuk tiap guru. Nilai yang sudah diinput guru akan ikut
-              dipindah ke kolom baru.
+              Seret (<strong>drag &amp; drop</strong>) kartu guru ke baris slot <strong>SUM</strong> tujuan. Jika slot
+              sudah terisi guru lain, posisinya otomatis bertukar dan nilai siswa ikut dipindahkan.
             </p>
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-              {ctx.units?.map((u) => {
-                const dup = duplicateSlots.has(draft[u.unit_id]);
-                const filled = ctx.filled_per_slot?.[u.slot] ?? 0;
+
+            {/* Daftar Slot Tetap (SUM 1..N) dengan Kartu Guru yang Bisa Di-drag */}
+            <div className="space-y-2">
+              {slotList?.map((slot, slotIdx) => {
+                const unit = slotToUnit[slot];
+                const isOver = dragOverSlot === slot;
+                const isChanged = !!unit && unit.slot !== slot;
+                const filled = ctx.filled_per_slot?.[slot] ?? 0;
+                const prevSlot = slotIdx > 0 ? slotList[slotIdx - 1] : null;
+                const nextSlot = slotIdx < slotList.length - 1 ? slotList[slotIdx + 1] : null;
+
                 return (
-                  <div key={u.unit_id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <div className="min-w-0">
-                      <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{u.nama_guru}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {u.nama_unit} • sekarang {SLOT_LABEL(u.slot)} • {filled}/{ctx.total_siswa} siswa terisi
-                        {u.is_shared ? ' • unit bersama jurusan' : ''}
-                      </div>
+                  <div
+                    key={slot}
+                    onDragOver={(e) => {
+                      if (!ctx.can_apply) return;
+                      e.preventDefault();
+                      if (dragOverSlot !== slot) setDragOverSlot(slot);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverSlot === slot) setDragOverSlot(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropOnSlot(slot);
+                    }}
+                    className={cn(
+                      'flex items-center gap-3 p-2.5 rounded-xl border transition-all',
+                      isOver
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
+                        : isChanged
+                          ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/30 dark:bg-indigo-950/15'
+                          : 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40'
+                    )}
+                  >
+                    {/* Label Slot Tetap */}
+                    <div className="w-20 shrink-0 flex flex-col items-center justify-center py-1.5 px-2 rounded-lg bg-slate-900 text-white dark:bg-slate-800">
+                      <span className="text-[11px] font-black tracking-wide">{SLOT_LABEL(slot)}</span>
+                      <span className="text-[9.5px] text-slate-300">
+                        {filled}/{ctx.total_siswa} nilai
+                      </span>
                     </div>
-                    <select
-                      value={draft[u.unit_id] || u.slot}
-                      onChange={(e) => handleSlotChange(u.unit_id, e.target.value as SlotRemapField)}
-                      disabled={!ctx.can_apply}
-                      className={cn(
-                        'h-8 rounded-lg border px-2 text-xs font-bold bg-white dark:bg-slate-900 cursor-pointer',
-                        dup
-                          ? 'border-rose-400 text-rose-600'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                      )}
-                    >
-                      {ctx.available_slots?.map((s) => (
-                        <option key={s} value={s}>
-                          {SLOT_LABEL(s)}
-                        </option>
-                      ))}
-                    </select>
+
+                    {/* Kartu Guru (Draggable) atau Slot Kosong */}
+                    {unit ? (
+                      <div
+                        draggable={ctx.can_apply}
+                        onDragStart={(e) => {
+                          setDraggedUnitId(unit.unit_id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', unit.unit_id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedUnitId(null);
+                          setDragOverSlot(null);
+                        }}
+                        className={cn(
+                          'flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border bg-white dark:bg-slate-900 shadow-2xs select-none transition-opacity',
+                          ctx.can_apply ? 'cursor-grab active:cursor-grabbing' : 'opacity-75',
+                          draggedUnitId === unit.unit_id
+                            ? 'opacity-40 border-dashed border-indigo-400'
+                            : 'border-slate-200 dark:border-slate-700'
+                        )}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {ctx.can_apply && <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />}
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {unit.nama_guru}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {unit.nama_unit}
+                              {isChanged && (
+                                <span className="ml-1.5 font-bold text-indigo-600 dark:text-indigo-400">
+                                  (asal: {SLOT_LABEL(unit.slot)})
+                                </span>
+                              )}
+                              {unit.is_shared ? ' • unit bersama jurusan' : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Tombol cepat Naik/Turun untuk layar sentuh / HP */}
+                        {ctx.can_apply && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={!prevSlot}
+                              onClick={() => prevSlot && moveUnitToSlot(unit.unit_id, prevSlot)}
+                              title={prevSlot ? `Pindah ke ${SLOT_LABEL(prevSlot)}` : undefined}
+                              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!nextSlot}
+                              onClick={() => nextSlot && moveUnitToSlot(unit.unit_id, nextSlot)}
+                              title={nextSlot ? `Pindah ke ${SLOT_LABEL(nextSlot)}` : undefined}
+                              className="p-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center py-2.5 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] text-slate-400">
+                        Lepas guru di sini untuk memindahkan ke {SLOT_LABEL(slot)}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
-            {duplicateSlots.size > 0 && (
-              <p className="text-[11px] font-semibold text-rose-600">
-                Dua guru tidak boleh menempati slot yang sama.
-              </p>
-            )}
           </div>
 
           <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
               checked={applyToSiblings}
-              onChange={(e) => {
-                setApplyToSiblings(e.target.checked);
-                setPreview(null);
-              }}
+              onChange={(e) => setApplyToSiblings(e.target.checked)}
               disabled={!ctx.can_apply}
             />
             Terapkan juga ke rombel sejurusan &amp; tingkat yang sama (jika susunan gurunya identik)
           </label>
 
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!canPreview || previewMutation.isPending}
-              onClick={() => previewMutation.mutate()}
-              className="rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
-            >
-              {previewMutation.isPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Search className="w-3.5 h-3.5" />
-              )}
-              Pratinjau Dampak
-            </Button>
-          </div>
-
-          {preview && (
+          {/* Status & Pratinjau Otomatis */}
+          {!hasChange ? (
+            <p className="text-[11px] text-slate-400">
+              Geser kartu guru ke slot SUM tujuan untuk mengaktifkan tombol Terapkan.
+            </p>
+          ) : isPreviewing ? (
+            <div className="flex items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 py-1">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Menghitung dampak pemindahan nilai...</span>
+            </div>
+          ) : preview && !preview.no_change ? (
             <div className="space-y-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/20 p-3">
               <div className="flex items-center gap-1.5 text-xs font-black text-indigo-700 dark:text-indigo-300">
                 <ArrowRightLeft className="w-3.5 h-3.5" />
                 Dampak pemetaan
               </div>
-              {preview.no_change ? (
-                <p className="text-xs text-slate-500">Tidak ada perubahan slot.</p>
-              ) : (
-                <ul className="space-y-1.5">
-                  {preview.kelas?.map((k) => (
-                    <li key={k.kelas_id} className="text-xs text-slate-700 dark:text-slate-200">
-                      <span className="font-bold">{k.nama_kelas}</span>
-                      {k.via === 'SIBLING' && <span className="text-slate-400"> (rombel saudara)</span>}
-                      {k.via === 'SHARED_UNIT' && <span className="text-slate-400"> (terdampak unit bersama)</span>}
-                      {': '}
-                      {k.moves?.map((m) => `${m.nama_guru} ${SLOT_LABEL(m.from)}→${SLOT_LABEL(m.to)}`).join(', ') ||
-                        'tanpa perubahan'}
-                      <span className="text-slate-500">
-                        {' '}
-                        • {k.siswa_nilai_dipindah}/{k.total_siswa} siswa nilainya dipindah
-                        {k.classroom_items_dipindah > 0 ? ` • ${k.classroom_items_dipindah} tugas Classroom` : ''}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul className="space-y-1.5">
+                {preview.kelas?.map((k) => (
+                  <li key={k.kelas_id} className="text-xs text-slate-700 dark:text-slate-200">
+                    <span className="font-bold">{k.nama_kelas}</span>
+                    {k.via === 'SIBLING' && <span className="text-slate-400"> (rombel saudara)</span>}
+                    {k.via === 'SHARED_UNIT' && <span className="text-slate-400"> (terdampak unit bersama)</span>}
+                    {': '}
+                    {k.moves?.map((m) => `${m.nama_guru} ${SLOT_LABEL(m.from)}→${SLOT_LABEL(m.to)}`).join(', ') ||
+                      'tanpa perubahan'}
+                    <span className="text-slate-500">
+                      {' '}
+                      • {k.siswa_nilai_dipindah}/{k.total_siswa} siswa nilainya dipindah
+                      {k.classroom_items_dipindah > 0 ? ` • ${k.classroom_items_dipindah} tugas Classroom` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
               {preview.skipped?.length > 0 && (
                 <p className="text-[11px] text-slate-500">
                   Dilewati: {preview.skipped?.map((s) => `${s.nama_kelas} (${s.reason})`).join('; ')}
@@ -271,18 +420,18 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
                 </ul>
               )}
             </div>
-          )}
+          ) : null}
 
-          {preview && !preview.no_change && (
-            <div className="space-y-1.5">
+          {hasChange && (
+            <div className="space-y-1">
               <label className="text-xs font-bold text-slate-600 dark:text-slate-300" htmlFor="slot-remap-reason">
-                Alasan pemetaan ulang (wajib, untuk log audit)
+                Catatan audit (opsional)
               </label>
               <input
                 id="slot-remap-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="mis. Urutan sumatif disesuaikan dengan jadwal materi"
+                placeholder={DEFAULT_REMAP_REASON}
                 className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
               />
             </div>
@@ -295,7 +444,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
             <Button
               type="button"
               size="sm"
-              disabled={!canApply || applyMutation.isPending}
+              disabled={!canApply}
               onClick={() => applyMutation.mutate()}
               className="rounded-xl text-xs font-bold gap-1.5 cursor-pointer"
             >

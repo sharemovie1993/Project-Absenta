@@ -520,14 +520,7 @@ export class UnitSlotRemapService {
       semester_id: input.semester_id,
     };
     const dryRun = input.dry_run !== false; // aman secara default: pratinjau
-    const reason = String(input.reason || '').trim();
-    if (!dryRun && reason.length < 5) {
-      throw new KurikulumPolicyError(
-        'Alasan pemetaan ulang wajib diisi (minimal 5 karakter) untuk log audit.',
-        'REASON_REQUIRED',
-        400
-      );
-    }
+    const reason = String(input.reason || '').trim() || 'Penyesuaian posisi slot sumatif';
 
     const targetKelas = await this.getKelasInfo(tenantId, p.kelas_id);
     const targetUnits = await this.getEffectiveUnits(tenantId, p, p.kelas_id);
