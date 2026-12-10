@@ -307,4 +307,68 @@ describe('RaporService — Mutlak Berbasis mapel_id & Bebas Kebocoran Lintas Jur
     expect(legerIds).toContain('mapel-ddpk-tkr');
     expect(legerIds).not.toContain('mapel-ddpk-tav');
   });
+
+  test('rapor terdahulu hasil backfill (JadwalKBM kosong & StrukturKurikulum TP tersebut belum ada) tetap merender seluruh nilai backfill utuh tanpa tertimpa mapel baru TP lain', async () => {
+    mockPrisma.jadwalKBM.findMany.mockResolvedValue([]);
+
+    // Query pertama (TP terdahulu) kosong, query kedua (fallback TP lain) mengembalikan kurikulum terbaru
+    // di mana mapel legacy dinonaktifkan dan ada mapel baru tanpa nilai backfill
+    mockPrisma.strukturKurikulum.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'sk-legacy-off',
+          mapel_id: 'mapel-simdig-legacy',
+          jurusan_id: 'jur-tkr',
+          semester_id: null,
+          kelompok: 'Mata Pelajaran Kejuruan',
+          is_active: false, // nonaktif di TP terbaru, tapi punya nilai di TP terdahulu
+          urutan: 5,
+          Mapel: { id: 'mapel-simdig-legacy', nama_mapel: 'Simulasi Digital', kode_mapel: 'SIMDIG', kelompok_mapel: 'KEJURUAN' },
+        },
+        {
+          id: 'sk-baru',
+          mapel_id: 'mapel-koding-baru',
+          jurusan_id: null,
+          semester_id: null,
+          kelompok: 'Mata Pelajaran Pilihan',
+          is_active: true,
+          urutan: 12,
+          Mapel: { id: 'mapel-koding-baru', nama_mapel: 'MP-KODING AI', kode_mapel: 'MPP-AI', kelompok_mapel: 'PILIHAN' },
+        },
+      ])
+      .mockResolvedValue([]);
+
+    // Simulasikan nilai backfill hanya ada pada mapel legacy + Bahasa Indonesia
+    mockPrisma.nilaiSiswa.findMany.mockResolvedValue([
+      {
+        id: 'n-backfill-1',
+        siswa_id: siswaId,
+        mapel_id: 'mapel-simdig-legacy',
+        nilai: 85,
+        nilai_rapor_final: 85,
+        Mapel: { id: 'mapel-simdig-legacy', nama_mapel: 'Simulasi Digital', kode_mapel: 'SIMDIG', kelompok_mapel: 'KEJURUAN' },
+        JenisNilai: { nama: 'Sumatif', bobot: 1 },
+      },
+      {
+        id: 'n-backfill-2',
+        siswa_id: siswaId,
+        mapel_id: 'mapel-bind',
+        nilai: 88,
+        nilai_rapor_final: 88,
+        Mapel: { id: 'mapel-bind', nama_mapel: 'Bahasa Indonesia', kode_mapel: 'BIND', kelompok_mapel: 'UMUM' },
+        JenisNilai: { nama: 'Sumatif', bobot: 1 },
+      },
+    ]);
+
+    const rapor = await RaporService.getRaporDetail(tenantId, {
+      siswa_id: siswaId,
+      tahun_pelajaran_id: tpId,
+      semester_id: semId,
+    });
+    const raporIds = (rapor.nilai_akademik || []).map((m: any) => m.mapel_id);
+    expect(raporIds).toContain('mapel-simdig-legacy');
+    expect(raporIds).toContain('mapel-bind');
+    expect(raporIds).not.toContain('mapel-koding-baru');
+  });
 });

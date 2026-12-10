@@ -242,6 +242,7 @@ export class RaporService {
     }
 
     let strukturList: any[] = [];
+    let usedFallbackStrukturTp = false;
     if (tingkat) {
       const jurusanScope = jurusanId
         ? { OR: [{ jurusan_id: null }, { jurusan_id: jurusanId }] }
@@ -263,6 +264,7 @@ export class RaporService {
 
       // Fallback Struktur Kurikulum: jika di TP ini belum di-generate, periksa di TP lain untuk tingkat & jurusan ini
       if (strukturList.length === 0) {
+        usedFallbackStrukturTp = true;
         strukturList = await prisma.strukturKurikulum.findMany({
           where: {
             tenant_id: tenantId,
@@ -286,7 +288,7 @@ export class RaporService {
     });
 
     if (kelasId && !Array.isArray(classStudentIds)) {
-      const [siswaAkademikRows, raporRows, activeSiswaRows] = await Promise.all([
+      const [siswaAkademikRows, raporRows] = await Promise.all([
         prisma.siswaAkademik
           .findMany({
             where: {
@@ -308,18 +310,23 @@ export class RaporService {
             select: { siswa_id: true },
           })
           .catch(() => []),
-        prisma.siswa
-          .findMany({
-            where: { tenant_id: tenantId, kelas_id: kelasId },
-            select: { id: true },
-          })
-          .catch(() => []),
       ]);
 
       const classIdSet = new Set<string>();
       siswaAkademikRows.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
       raporRows.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
-      activeSiswaRows.forEach((r) => r?.id && classIdSet.add(r.id));
+
+      // Fallback ke daftar siswa aktif saat ini hanya jika belum ada arsip SiswaAkademik maupun RaporSiswa untuk periode ini
+      if (classIdSet.size === 0) {
+        const activeSiswaRows = await prisma.siswa
+          .findMany({
+            where: { tenant_id: tenantId, kelas_id: kelasId },
+            select: { id: true },
+          })
+          .catch(() => []);
+        activeSiswaRows.forEach((r) => r?.id && classIdSet.add(r.id));
+      }
+
       extraGradedRecords.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
 
       const allClassStudentIds = Array.from(classIdSet);
@@ -368,9 +375,13 @@ export class RaporService {
       const chosen = semRows.length > 0 ? semRows : jurusanPool.filter((r) => !r.semester_id);
       if (chosen.length === 0) return;
 
+      // Pada mode fallback TP lain (misal TP backfill historis yang belum punya StrukturKurikulum),
+      // status is_active=false dari TP lain tidak boleh menghilangkan nilai riil backfill (gradedMapelIds).
       if (chosen.some((r) => r.is_active === false)) {
-        deactivatedMapelIds.add(mapelId);
-        return;
+        if (!usedFallbackStrukturTp || !gradedMapelIds.has(mapelId)) {
+          deactivatedMapelIds.add(mapelId);
+          return;
+        }
       }
 
       const primaryRow = [...chosen].sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999))[0];
