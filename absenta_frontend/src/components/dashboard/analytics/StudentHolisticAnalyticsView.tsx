@@ -259,6 +259,38 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
     return raw.slice(0, endIdx + 1);
   }, [analytics?.trend]);
 
+  const formatTrendBucketLabel = (bucket: string): string => {
+    const match = String(bucket || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return bucket;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const mIdx = Number(match[2]) - 1;
+    const day = Number(match[3]);
+    return `${day} ${months[mIdx] || match[2]}`;
+  };
+
+  const trendMeta = useMemo(() => {
+    const vals: number[] = [];
+    let latestKbmPct: number | null = null;
+    let latestNonKbmPct: number | null = null;
+    for (const pt of chartTrendData) {
+      if (pt.kbm_pct !== null && pt.kbm_pct !== undefined && !isNaN(Number(pt.kbm_pct))) {
+        const v = Number(pt.kbm_pct);
+        vals.push(v);
+        latestKbmPct = Math.round(v * 10) / 10;
+      }
+      if (pt.non_kbm_pct !== null && pt.non_kbm_pct !== undefined && !isNaN(Number(pt.non_kbm_pct))) {
+        const v = Number(pt.non_kbm_pct);
+        vals.push(v);
+        latestNonKbmPct = Math.round(v * 10) / 10;
+      }
+    }
+    const yMin =
+      vals.length > 0
+        ? Math.max(0, Math.min(70, Math.floor((Math.min(...vals, 85) - 8) / 10) * 10))
+        : 0;
+    return { yMin, latestKbmPct, latestNonKbmPct };
+  }, [chartTrendData]);
+
   // Urutan kronologis Senin..Sabtu untuk grafik batang Pola Kerawanan Hari
   const dayRiskChartData = useMemo(() => {
     const list = [...(analytics?.day_risk || [])];
@@ -1183,10 +1215,22 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                 </h4>
                 <div className="flex items-center gap-3 text-[11px] text-slate-500 font-semibold">
                   <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-0.5 bg-indigo-600 inline-block rounded-full" /> KBM
+                    <span className="w-2.5 h-0.5 bg-indigo-600 inline-block rounded-full" />
+                    <span>KBM</span>
+                    {trendMeta.latestKbmPct != null && (
+                      <strong className="text-indigo-600 dark:text-indigo-400 tabular-nums">
+                        {trendMeta.latestKbmPct}%
+                      </strong>
+                    )}
                   </span>
                   <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-0.5 bg-emerald-500 inline-block rounded-full" /> Non-KBM
+                    <span className="w-2.5 h-0.5 bg-emerald-500 inline-block rounded-full" />
+                    <span>Non-KBM</span>
+                    {trendMeta.latestNonKbmPct != null && (
+                      <strong className="text-emerald-600 dark:text-emerald-400 tabular-nums">
+                        {trendMeta.latestNonKbmPct}%
+                      </strong>
+                    )}
                   </span>
                   <span className="flex items-center gap-1">
                     <span className="w-2.5 h-0.5 bg-amber-500 inline-block rounded-full" /> Target 85%
@@ -1209,9 +1253,23 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.65} />
-                      <XAxis dataKey="bucket" tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                      <YAxis domain={[0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: '#94a3b8' }} unit="%" />
+                      <XAxis
+                        dataKey="bucket"
+                        tickFormatter={formatTrendBucketLabel}
+                        minTickGap={20}
+                        tickLine={false}
+                        axisLine={false}
+                        tick={{ fontSize: 10, fill: '#94a3b8' }}
+                      />
+                      <YAxis
+                        domain={[trendMeta.yMin, 100]}
+                        tickLine={false}
+                        axisLine={false}
+                        tick={{ fontSize: 10, fill: '#94a3b8' }}
+                        unit="%"
+                      />
                       <Tooltip
+                        labelFormatter={(label: unknown) => formatTrendBucketLabel(String(label || ''))}
                         formatter={(v: unknown) => (v !== null && v !== undefined ? [`${String(v)}%`, undefined] : ['Data berjalan (parsial)', undefined])}
                         contentStyle={{ borderRadius: '10px', fontSize: '11px' }}
                       />
