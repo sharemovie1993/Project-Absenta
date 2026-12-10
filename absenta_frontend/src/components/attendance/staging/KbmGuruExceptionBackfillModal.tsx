@@ -87,7 +87,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [activeExceptionDate, setActiveExceptionDate] = useState<string>('');
   const [exceptionMap, setExceptionMap] = useState<Record<string, ExceptionStatus>>({});
-  const [expandedGuruIds, setExpandedGuruIds] = useState<Record<string, boolean>>({});
+  const [collapsedGuruIds, setCollapsedGuruIds] = useState<Record<string, boolean>>({});
   const [guruSearch, setGuruSearch] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTogglingGuard, setIsTogglingGuard] = useState(false);
@@ -106,6 +106,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
     setStep(1);
     setSelectedGuruId(defaultGuruId || '');
     setExceptionMap({});
+    setCollapsedGuruIds({});
     setGuruSearch('');
   }, [isOpen, defaultGuruId]);
 
@@ -639,20 +640,51 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
               })}
             </div>
 
-            {/* Search Guru */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={guruSearch}
-                onChange={(e) => setGuruSearch(e.target.value)}
-                placeholder="Cari nama guru atau NIP yang terjadwal hari ini..."
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+            {/* Search Guru + Toggle Semua Sesi */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={guruSearch}
+                  onChange={(e) => setGuruSearch(e.target.value)}
+                  placeholder="Cari nama guru atau NIP yang terjadwal hari ini..."
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-9 pr-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              {scheduledTeachersForActiveDate.length > 0 && (() => {
+                const anyCollapsed = scheduledTeachersForActiveDate.some((g) => {
+                  const sessions = activeDateCandidate?.guru_sessions?.[g.guru_id] || [];
+                  return sessions.length > 0 && Boolean(collapsedGuruIds[`${activeExceptionDate}::${g.guru_id}`]);
+                });
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCollapsedGuruIds((prev) => {
+                        const next = { ...prev };
+                        for (const g of scheduledTeachersForActiveDate) {
+                          const key = `${activeExceptionDate}::${g.guru_id}`;
+                          if (anyCollapsed) {
+                            delete next[key];
+                          } else {
+                            next[key] = true;
+                          }
+                        }
+                        return next;
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    {anyCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+                    <span>{anyCollapsed ? 'Buka Semua Sesi' : 'Ringkas Semua Sesi'}</span>
+                  </button>
+                );
+              })()}
             </div>
 
             {/* Daftar Guru Terjadwal Hari Ini */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 max-h-72 overflow-y-auto">
+            <div className={`rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-y-auto ${embedded ? 'max-h-[560px]' : 'max-h-[420px]'}`}>
               {scheduledTeachersForActiveDate.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-500">
                   Tidak ada guru terjadwal yang cocok dengan pencarian.
@@ -673,7 +705,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                         : null;
                   const isPartial = sessions.length > 1 && nonHadirCount > 0 && nonHadirCount < sessions.length;
                   const expandKey = `${activeExceptionDate}::${guru.guru_id}`;
-                  const isExpanded = Boolean(expandedGuruIds[expandKey]) || isPartial;
+                  const isExpanded = !collapsedGuruIds[expandKey] || isPartial;
 
                   return (
                     <div
@@ -702,10 +734,10 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setExpandedGuruIds((prev) => ({ ...prev, [expandKey]: !isExpanded }))
+                                  setCollapsedGuruIds((prev) => ({ ...prev, [expandKey]: isExpanded }))
                                 }
                                 className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-indigo-50 dark:bg-slate-800 dark:hover:bg-indigo-950/50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:text-indigo-700 dark:text-slate-300 dark:hover:text-indigo-300 transition-colors cursor-pointer"
-                                title="Klik untuk atur status per sesi (parsial)"
+                                title={isExpanded ? 'Klik untuk meringkas daftar sesi' : 'Klik untuk menampilkan semua sesi'}
                               >
                                 <Clock className="h-2.5 w-2.5" />
                                 <span>{sessInfo.sessions} sesi · {sessInfo.jp} JP</span>
