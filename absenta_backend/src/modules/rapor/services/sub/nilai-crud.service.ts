@@ -995,7 +995,19 @@ export class NilaiCrudService {
       }
     });
 
-    const uniqueTasks = Array.from(taskMap.values());
+    const uniqueTasks = Array.from(taskMap.values()).sort((a, b) => {
+      const tingkatDiff = (Number(a.tingkat) || 0) - (Number(b.tingkat) || 0);
+      if (tingkatDiff !== 0) return tingkatDiff;
+      const kelasDiff = String(a.nama_kelas || '').localeCompare(String(b.nama_kelas || ''), 'id', {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (kelasDiff !== 0) return kelasDiff;
+      return String(a.nama_mapel || '').localeCompare(String(b.nama_mapel || ''), 'id', {
+        numeric: true,
+        sensitivity: 'base',
+      });
+    });
     const tz = await getTenantTimezone(tenantId);
     appLogger.info({ tenantId, totalTasks: uniqueTasks.length, tz }, 'Monitoring nilai fetched');
 
