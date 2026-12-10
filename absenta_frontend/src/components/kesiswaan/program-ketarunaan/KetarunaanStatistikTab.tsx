@@ -1316,7 +1316,8 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                      {displayedMeetings.map((item: KetarunaanTrendItem) => {
+                      {displayedMeetings?.map((item: KetarunaanTrendItem) => {
+                        const isUnfilled = item.hadir_siswa === 0 && item.persen_hadir_guru === 0;
                         const isGood = item.persen_hadir_siswa >= 85;
                         const isModerate = item.persen_hadir_siswa >= 70 && item.persen_hadir_siswa < 85;
 
@@ -1331,7 +1332,13 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                             <td className="px-3 py-2.5 text-center">
                               <span
                                 className={`font-black ${
-                                  isGood ? 'text-emerald-600' : isModerate ? 'text-amber-600' : 'text-rose-600'
+                                  isUnfilled
+                                    ? 'text-slate-400'
+                                    : isGood
+                                    ? 'text-emerald-600'
+                                    : isModerate
+                                    ? 'text-amber-600'
+                                    : 'text-rose-600'
                                 }`}
                               >
                                 {item.persen_hadir_siswa}%
@@ -1340,14 +1347,22 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                                 ({item.hadir_siswa}/{item.total_siswa})
                               </span>
                             </td>
-                            <td className="px-3 py-2.5 text-center">{deltaBadge(item.delta_siswa)}</td>
+                            <td className="px-3 py-2.5 text-center">
+                              {isUnfilled ? <span className="text-slate-400">—</span> : deltaBadge(item.delta_siswa)}
+                            </td>
                             <td className="px-3 py-2.5 text-center font-bold text-slate-700 dark:text-slate-300">
-                              {item.persen_hadir_guru}%
+                              {isUnfilled ? <span className="text-slate-400 font-normal">—</span> : `${item.persen_hadir_guru}%`}
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <Badge variant={isGood ? 'success' : isModerate ? 'warning' : 'error'} className="text-[10px]">
-                                {isGood ? 'Baik' : isModerate ? 'Cukup' : 'Kurang'}
-                              </Badge>
+                              {isUnfilled ? (
+                                <Badge variant="secondary" className="text-[10px]">
+                                  Belum Diisi
+                                </Badge>
+                              ) : (
+                                <Badge variant={isGood ? 'success' : isModerate ? 'warning' : 'error'} className="text-[10px]">
+                                  {isGood ? 'Baik' : isModerate ? 'Cukup' : 'Kurang'}
+                                </Badge>
+                              )}
                             </td>
                           </tr>
                         );
