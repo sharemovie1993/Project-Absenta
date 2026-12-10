@@ -42,6 +42,8 @@ export async function tenantMiddleware(
     urlPath.startsWith('/system/branding') ||
     urlPath.startsWith('/api/public/sosialisasi') ||
     urlPath.startsWith('/public/sosialisasi') ||
+    urlPath.startsWith('/api/public/rapor') ||
+    urlPath.startsWith('/public/rapor') ||
     urlPath.startsWith('/api/reports/daily-briefing') ||
     urlPath.startsWith('/reports/daily-briefing') ||
     urlPath.startsWith('/uploads/') ||

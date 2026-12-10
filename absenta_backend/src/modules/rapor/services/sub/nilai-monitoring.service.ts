@@ -256,9 +256,10 @@ export class NilaiMonitoringService {
       kkmpMap.set(`${k.mapel_id}_${k.tingkat}`, Number(k.kkm_nilai) || defaultKkm);
     });
 
-    const completeSet = new Set<string>(); // key: `${kelas_id}_${mapel_id}_${siswa_id}`
-    const partialSet = new Set<string>();
-    const remedialSet = new Set<string>();
+    // O(N) pre-aggregation per kelas_id + mapel_id (@@unique([siswa_id, mapel_id, tahun_pelajaran_id, semester_id]) menjamin 1 record per siswa)
+    const completeCountMap = new Map<string, number>();
+    const partialCountMap = new Map<string, number>();
+    const remedialCountMap = new Map<string, number>();
     existingNilai.forEach((n) => {
       const kId = studentClassMap.get(n.siswa_id);
       if (!kId || !n.mapel_id || !n.siswa_id) return;
@@ -267,11 +268,15 @@ export class NilaiMonitoringService {
       const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
       const evalResult = evaluateStudentNilaiRecord(n, kkm);
 
-      const key = `${kId}_${n.mapel_id}_${n.siswa_id}`;
-      if (evalResult.isComplete) completeSet.add(key);
+      const kmKey = `${kId}_${n.mapel_id}`;
+      if (evalResult.isComplete) {
+        completeCountMap.set(kmKey, (completeCountMap.get(kmKey) || 0) + 1);
+      }
       if (evalResult.isAnyFilled) {
-        partialSet.add(key);
-        if (evalResult.hasRedScore) remedialSet.add(key);
+        partialCountMap.set(kmKey, (partialCountMap.get(kmKey) || 0) + 1);
+        if (evalResult.hasRedScore) {
+          remedialCountMap.set(kmKey, (remedialCountMap.get(kmKey) || 0) + 1);
+        }
       }
     });
 
@@ -300,18 +305,10 @@ export class NilaiMonitoringService {
         const detailedTasks = tasks.map((t) => {
           const totalSiswa = studentsPerClass.get(t.kelas_id) || 0;
           const kkm = kkmpMap.get(`${t.mapel_id}_${t.tingkat}`) ?? defaultKkm;
-          let filledCount = 0;
-          let anyFilledCount = 0;
-          let remedialCount = 0;
-
-          students.forEach((s) => {
-            if (s.kelas_id === t.kelas_id) {
-              const k = `${t.kelas_id}_${t.mapel_id}_${s.id}`;
-              if (completeSet.has(k)) filledCount++;
-              if (partialSet.has(k)) anyFilledCount++;
-              if (remedialSet.has(k)) remedialCount++;
-            }
-          });
+          const kmKey = `${t.kelas_id}_${t.mapel_id}`;
+          const filledCount = completeCountMap.get(kmKey) || 0;
+          const anyFilledCount = partialCountMap.get(kmKey) || 0;
+          const remedialCount = remedialCountMap.get(kmKey) || 0;
 
           const status = resolveTaskStatus({
             completeStudents: filledCount,
