@@ -3,6 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
 export type KbmAnomalyType = 'MASS_ALPA' | 'EMPTY_STUDENT_LOG' | 'CROSS_CHECK_CONFLICT';
+export type KbmAnomalyScope = '7d' | '14d' | '30d' | 'semester' | 'year' | 'custom';
 
 export interface KbmAttendanceAnomalyItem {
   sesi_id: string;
@@ -35,6 +36,8 @@ export interface KbmAttendanceAnomalySummary {
   empty_student_log: number;
   cross_check_conflict: number;
   days_back: number;
+  scope: KbmAnomalyScope;
+  period_label: string;
 }
 
 export interface KbmAttendanceAnomalyResult {
@@ -45,6 +48,9 @@ export interface KbmAttendanceAnomalyResult {
 export interface DetectKbmAnomalyOptions {
   guruId?: string;
   kelasId?: string;
+  scope?: KbmAnomalyScope;
+  semesterId?: string;
+  tahunPelajaranId?: string;
   daysBack?: number;
   limit?: number;
   timeZone?: string;
@@ -91,10 +97,92 @@ export class KbmAttendanceAnomalyService {
     tenantId: string,
     options: DetectKbmAnomalyOptions = {}
   ): Promise<KbmAttendanceAnomalyResult> {
-    const daysBack = Math.min(Math.max(Number(options.daysBack ?? 14) || 14, 1), 60);
-    const limit = Math.min(Math.max(Number(options.limit ?? 50) || 50, 1), 200);
+    const rawDaysBack = Number(options.daysBack ?? 14) || 14;
+    const requestedScope = options.scope;
+    const scope: KbmAnomalyScope =
+      requestedScope === 'semester' ||
+      requestedScope === 'year' ||
+      requestedScope === '7d' ||
+      requestedScope === '14d' ||
+      requestedScope === '30d'
+        ? requestedScope
+        : rawDaysBack >= 360
+        ? 'year'
+        : rawDaysBack >= 150
+        ? 'semester'
+        : rawDaysBack === 7
+        ? '7d'
+        : rawDaysBack === 30
+        ? '30d'
+        : rawDaysBack === 14
+        ? '14d'
+        : 'custom';
+
+    const daysBack =
+      scope === '7d'
+        ? 7
+        : scope === '14d'
+        ? 14
+        : scope === '30d'
+        ? 30
+        : scope === 'semester'
+        ? 180
+        : scope === 'year'
+        ? 365
+        : Math.min(Math.max(rawDaysBack, 1), 400);
+
+    const limit = Math.min(Math.max(Number(options.limit ?? 50) || 50, 1), 500);
     const tz = options.timeZone || 'Asia/Jakarta';
-    const candidateLimit = limit * 2;
+    const candidateLimit = Math.min(limit * 2, 800);
+
+    let dateOrPeriodFilter = Prisma.sql`AND s.tanggal >= NOW() - (${daysBack} * INTERVAL '1 day')`;
+    let periodLabel = `${daysBack} Hari Terakhir`;
+
+    if (scope === 'semester') {
+      const targetSemester = options.semesterId
+        ? await prisma.semester.findFirst({
+            where: { id: options.semesterId, tenant_id: tenantId },
+            include: { TahunPelajaran: { select: { tahun: true } } },
+          })
+        : (await prisma.semester.findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+            include: { TahunPelajaran: { select: { tahun: true } } },
+          })) ||
+          (await prisma.semester.findFirst({
+            where: { tenant_id: tenantId },
+            orderBy: { created_at: 'desc' },
+            include: { TahunPelajaran: { select: { tahun: true } } },
+          }));
+
+      if (targetSemester) {
+        dateOrPeriodFilter = Prisma.sql`AND s.semester_id = ${targetSemester.id}`;
+        const tpText = targetSemester.TahunPelajaran?.tahun ? ` ${targetSemester.TahunPelajaran.tahun}` : '';
+        periodLabel = `Semester ${targetSemester.nama_semester}${tpText}`;
+      } else {
+        dateOrPeriodFilter = Prisma.sql`AND s.tanggal >= NOW() - (180 * INTERVAL '1 day')`;
+        periodLabel = '180 Hari Terakhir (1 Semester)';
+      }
+    } else if (scope === 'year') {
+      const targetTp = options.tahunPelajaranId
+        ? await prisma.tahunPelajaran.findFirst({
+            where: { id: options.tahunPelajaranId, tenant_id: tenantId },
+          })
+        : (await prisma.tahunPelajaran.findFirst({
+            where: { tenant_id: tenantId, is_active: true },
+          })) ||
+          (await prisma.tahunPelajaran.findFirst({
+            where: { tenant_id: tenantId },
+            orderBy: { tahun: 'desc' },
+          }));
+
+      if (targetTp) {
+        dateOrPeriodFilter = Prisma.sql`AND s.tahun_pelajaran_id = ${targetTp.id}`;
+        periodLabel = `Tahun Pelajaran ${targetTp.tahun}`;
+      } else {
+        dateOrPeriodFilter = Prisma.sql`AND s.tanggal >= NOW() - (365 * INTERVAL '1 day')`;
+        periodLabel = '365 Hari Terakhir (1 Tahun)';
+      }
+    }
 
     const guruFilter = options.guruId
       ? Prisma.sql`AND (s.guru_id = ${options.guruId} OR s.guru_pelaksana_id = ${options.guruId})`
@@ -130,7 +218,7 @@ export class KbmAttendanceAnomalyService {
       WHERE s.tenant_id = ${tenantId}
         AND s.jenis_kegiatan = 'KBM'
         AND s.status = 'SELESAI'
-        AND s.tanggal >= NOW() - (${daysBack} * INTERVAL '1 day')
+        ${dateOrPeriodFilter}
         ${guruFilter}
         ${kelasFilter}
         AND (
@@ -175,6 +263,8 @@ export class KbmAttendanceAnomalyService {
           empty_student_log: 0,
           cross_check_conflict: 0,
           days_back: daysBack,
+          scope,
+          period_label: periodLabel,
         },
         items: [],
       };
@@ -318,6 +408,8 @@ export class KbmAttendanceAnomalyService {
         empty_student_log: emptyLogCount,
         cross_check_conflict: conflictCount,
         days_back: daysBack,
+        scope,
+        period_label: periodLabel,
       },
       items,
     };

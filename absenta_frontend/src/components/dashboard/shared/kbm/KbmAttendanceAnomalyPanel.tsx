@@ -14,6 +14,7 @@ import {
 import { toast } from 'react-hot-toast';
 import {
   getKbmAttendanceAnomaliesApi,
+  KbmAnomalyScope,
   KbmAnomalyType,
   KbmAttendanceAnomalyItem,
   sendKbmReminderApi,
@@ -29,18 +30,51 @@ const SesiAttendanceList = lazy(() =>
 );
 
 type TypeFilter = 'ALL' | KbmAnomalyType;
+type PeriodScopeOption = {
+  id: Exclude<KbmAnomalyScope, 'custom'>;
+  label: string;
+  daysBack: number;
+};
 
-export const KbmAttendanceAnomalyPanel: React.FC = React.memo(() => {
+const PERIOD_SCOPE_OPTIONS: PeriodScopeOption[] = [
+  { id: '7d', label: '7 Hari', daysBack: 7 },
+  { id: '14d', label: '14 Hari', daysBack: 14 },
+  { id: '30d', label: '30 Hari', daysBack: 30 },
+  { id: 'semester', label: '1 Semester', daysBack: 180 },
+  { id: 'year', label: '1 Tahun', daysBack: 365 },
+];
+
+export interface KbmAttendanceAnomalyPanelProps {
+  tahunPelajaranId?: string;
+  semesterId?: string;
+}
+
+export const KbmAttendanceAnomalyPanel: React.FC<KbmAttendanceAnomalyPanelProps> = React.memo(({
+  tahunPelajaranId,
+  semesterId,
+}) => {
   const queryClient = useQueryClient();
-  const [daysBack, setDaysBack] = useState<7 | 14 | 30>(14);
+  const [periodScope, setPeriodScope] = useState<Exclude<KbmAnomalyScope, 'custom'>>('14d');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedAnomaly, setSelectedAnomaly] = useState<KbmAttendanceAnomalyItem | null>(null);
   const [sendingId, setSendingId] = useState<string | null>(null);
 
+  const selectedPeriodOption = useMemo(
+    () => PERIOD_SCOPE_OPTIONS.find((o) => o.id === periodScope) || PERIOD_SCOPE_OPTIONS[1],
+    [periodScope]
+  );
+
   const { data: res, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['kbm-attendance-anomalies', daysBack],
-    queryFn: () => getKbmAttendanceAnomaliesApi({ days_back: daysBack, limit: 100 }),
+    queryKey: ['kbm-attendance-anomalies', periodScope, semesterId || 'active', tahunPelajaranId || 'active'],
+    queryFn: () =>
+      getKbmAttendanceAnomaliesApi({
+        scope: periodScope,
+        days_back: selectedPeriodOption.daysBack,
+        ...(semesterId ? { semester_id: semesterId } : {}),
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        limit: periodScope === 'semester' || periodScope === 'year' ? 300 : 100,
+      }),
     staleTime: 60 * 1000,
   });
 
@@ -49,8 +83,11 @@ export const KbmAttendanceAnomalyPanel: React.FC = React.memo(() => {
     mass_alpa: 0,
     empty_student_log: 0,
     cross_check_conflict: 0,
-    days_back: daysBack,
+    days_back: selectedPeriodOption.daysBack,
+    scope: periodScope,
+    period_label: selectedPeriodOption.label,
   };
+  const resolvedPeriodLabel = summary.period_label || selectedPeriodOption.label;
 
   const filteredItems = useMemo(() => {
     const rawItems = res?.data?.items ?? [];
@@ -153,24 +190,29 @@ export const KbmAttendanceAnomalyPanel: React.FC = React.memo(() => {
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Sesi KBM selesai di mana guru hadir/membuka kelas, namun siswa terlewat diabsensi sehingga berisiko tercatat Alpa.
+                {resolvedPeriodLabel && (
+                  <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    Cakupan: {resolvedPeriodLabel}
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            {([7, 14, 30] as const)?.map((d) => (
+            {PERIOD_SCOPE_OPTIONS.map((opt) => (
               <button
-                key={d}
+                key={opt.id}
                 type="button"
-                onClick={() => setDaysBack(d)}
+                onClick={() => setPeriodScope(opt.id)}
                 className={cn(
-                  'px-2.5 py-1 rounded-xl text-xs font-bold border transition-colors cursor-pointer',
-                  daysBack === d
+                  'px-2.5 py-1 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap',
+                  periodScope === opt.id
                     ? 'bg-slate-900 text-white border-slate-900 dark:bg-slate-100 dark:text-slate-900 dark:border-slate-100'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
                 )}
               >
-                {d} Hari
+                {opt.label}
               </button>
             ))}
 
@@ -251,7 +293,7 @@ export const KbmAttendanceAnomalyPanel: React.FC = React.memo(() => {
             Tidak Ada Anomali Presensi Ditemukan
           </h4>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md">
-            Seluruh sesi KBM yang selesai dalam {daysBack} hari terakhir memiliki catatan presensi siswa yang wajar.
+            Seluruh sesi KBM yang selesai dalam cakupan <strong className="text-slate-700 dark:text-slate-200">{resolvedPeriodLabel}</strong> memiliki catatan presensi siswa yang wajar.
           </p>
         </div>
       ) : (

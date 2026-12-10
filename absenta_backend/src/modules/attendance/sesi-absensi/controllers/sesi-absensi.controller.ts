@@ -511,7 +511,7 @@ export const sesiAbsensiController = {
         return { success: false, message: 'Unauthorized: tenant_id not found' };
       }
 
-      const { guru_id, kelas_id, days_back, limit, mine_only } = request.query || {};
+      const { guru_id, kelas_id, days_back, scope, semester_id, tahun_pelajaran_id, limit, mine_only } = request.query || {};
       const scopeLevel = request.dataScope?.level;
 
       let resolvedGuruId: string | undefined = typeof guru_id === 'string' && guru_id ? guru_id : undefined;
@@ -528,7 +528,15 @@ export const sesiAbsensiController = {
           return {
             success: true,
             data: {
-              summary: { total: 0, mass_alpa: 0, empty_student_log: 0, cross_check_conflict: 0, days_back: 14 },
+              summary: {
+                total: 0,
+                mass_alpa: 0,
+                empty_student_log: 0,
+                cross_check_conflict: 0,
+                days_back: 14,
+                scope: '14d',
+                period_label: '14 Hari Terakhir',
+              },
               items: [],
             },
           };
@@ -538,9 +546,17 @@ export const sesiAbsensiController = {
       const config = await systemConfigService.getActive(tenantId).catch(() => null);
       const timeZone = (config as any)?.timezone || 'Asia/Jakarta';
 
+      const validScope =
+        scope === '7d' || scope === '14d' || scope === '30d' || scope === 'semester' || scope === 'year'
+          ? scope
+          : undefined;
+
       const data = await KbmAttendanceAnomalyService.detectAnomalies(tenantId, {
         guruId: resolvedGuruId,
         kelasId: typeof kelas_id === 'string' && kelas_id ? kelas_id : undefined,
+        scope: validScope,
+        semesterId: typeof semester_id === 'string' && semester_id ? semester_id : undefined,
+        tahunPelajaranId: typeof tahun_pelajaran_id === 'string' && tahun_pelajaran_id ? tahun_pelajaran_id : undefined,
         daysBack: days_back ? Number(days_back) : undefined,
         limit: limit ? Number(limit) : undefined,
         timeZone,

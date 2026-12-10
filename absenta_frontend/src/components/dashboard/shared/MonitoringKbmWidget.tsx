@@ -753,7 +753,10 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
         <>
           {renderCategoryFilterBar()}
           <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Radar Anomali Presensi...</div>}>
-            <KbmAttendanceAnomalyPanel />
+            <KbmAttendanceAnomalyPanel
+              tahunPelajaranId={tahunPelajaranId}
+              semesterId={semesterId}
+            />
           </Suspense>
         </>
       ) : isExecutive && !isInlineCommandCenterOpen ? (

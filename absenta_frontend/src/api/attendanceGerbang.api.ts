@@ -974,6 +974,7 @@ export async function deleteSecurityLog(id: string): Promise<any> {
 }
 
 export type KbmAnomalyType = 'MASS_ALPA' | 'EMPTY_STUDENT_LOG' | 'CROSS_CHECK_CONFLICT';
+export type KbmAnomalyScope = '7d' | '14d' | '30d' | 'semester' | 'year' | 'custom';
 
 export interface KbmAttendanceAnomalyItem {
   sesi_id: string;
@@ -1006,6 +1007,8 @@ export interface KbmAttendanceAnomalySummary {
   empty_student_log: number;
   cross_check_conflict: number;
   days_back: number;
+  scope?: KbmAnomalyScope;
+  period_label?: string;
 }
 
 export interface KbmAttendanceAnomalyResponse {
@@ -1019,6 +1022,9 @@ export interface KbmAttendanceAnomalyResponse {
 export async function getKbmAttendanceAnomaliesApi(params?: {
   guru_id?: string;
   kelas_id?: string;
+  scope?: KbmAnomalyScope;
+  semester_id?: string;
+  tahun_pelajaran_id?: string;
   days_back?: number;
   limit?: number;
   mine_only?: boolean;
