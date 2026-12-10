@@ -504,7 +504,11 @@ export const sesiAbsensiController = {
     try {
       const tenantId = request.tenantId;
       const userId = request.user?.id;
-      const userRole = request.user?.role || 'GURU';
+      const rawRole =
+        request.user?.roleName ||
+        (typeof request.user?.role === 'string' ? request.user.role : request.user?.role?.name) ||
+        'GURU';
+      const userRole = String(rawRole).trim().toUpperCase();
 
       if (!tenantId) {
         reply.status(401);
@@ -512,10 +516,22 @@ export const sesiAbsensiController = {
       }
 
       const { guru_id, kelas_id, days_back, scope, semester_id, tahun_pelajaran_id, limit, mine_only } = request.query || {};
-      const scopeLevel = request.dataScope?.level;
+      const orgScope = request.organizationalScope;
+      const isTenantWide = Boolean(
+        userRole === 'ADMIN' ||
+        userRole === 'SUPERADMIN' ||
+        orgScope?.tenant_wide === true ||
+        request.dataScope?.tenantWide === true
+      );
+      const allowedKelasIds: string[] | undefined =
+        !isTenantWide && orgScope?.is_unit_restricted && Array.isArray(orgScope.kelas_ids)
+          ? orgScope.kelas_ids.map((id: any) => String(id))
+          : undefined;
 
       let resolvedGuruId: string | undefined = typeof guru_id === 'string' && guru_id ? guru_id : undefined;
-      const isPlainGuru = userRole === 'GURU' && scopeLevel !== 'TENANT_WIDE';
+      // Plain teacher (bukan Kurikulum/Kepsek/Admin tenant-wide & bukan Kaprog/Walas unit-restricted)
+      // hanya melihat anomali sesi yang dia ajar sendiri.
+      const isPlainGuru = !isTenantWide && !allowedKelasIds;
 
       if ((mine_only === 'true' || isPlainGuru) && userId) {
         const guru = await prisma.guru.findFirst({
@@ -554,6 +570,7 @@ export const sesiAbsensiController = {
       const data = await KbmAttendanceAnomalyService.detectAnomalies(tenantId, {
         guruId: resolvedGuruId,
         kelasId: typeof kelas_id === 'string' && kelas_id ? kelas_id : undefined,
+        allowedKelasIds,
         scope: validScope,
         semesterId: typeof semester_id === 'string' && semester_id ? semester_id : undefined,
         tahunPelajaranId: typeof tahun_pelajaran_id === 'string' && tahun_pelajaran_id ? tahun_pelajaran_id : undefined,

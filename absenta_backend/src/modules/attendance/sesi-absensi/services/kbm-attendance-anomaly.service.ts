@@ -48,12 +48,32 @@ export interface KbmAttendanceAnomalyResult {
 export interface DetectKbmAnomalyOptions {
   guruId?: string;
   kelasId?: string;
+  allowedKelasIds?: string[];
   scope?: KbmAnomalyScope;
   semesterId?: string;
   tahunPelajaranId?: string;
   daysBack?: number;
   limit?: number;
   timeZone?: string;
+}
+
+function buildEmptyAnomalyResult(
+  daysBack: number,
+  scope: KbmAnomalyScope,
+  periodLabel: string
+): KbmAttendanceAnomalyResult {
+  return {
+    summary: {
+      total: 0,
+      mass_alpa: 0,
+      empty_student_log: 0,
+      cross_check_conflict: 0,
+      days_back: daysBack,
+      scope,
+      period_label: periodLabel,
+    },
+    items: [],
+  };
 }
 
 interface CandidateRow {
@@ -184,11 +204,22 @@ export class KbmAttendanceAnomalyService {
       }
     }
 
+    if (Array.isArray(options.allowedKelasIds)) {
+      if (options.allowedKelasIds.length === 0) {
+        return buildEmptyAnomalyResult(daysBack, scope, periodLabel);
+      }
+      if (options.kelasId && !options.allowedKelasIds.includes(options.kelasId)) {
+        return buildEmptyAnomalyResult(daysBack, scope, periodLabel);
+      }
+    }
+
     const guruFilter = options.guruId
-      ? Prisma.sql`AND (s.guru_id = ${options.guruId} OR s.guru_pelaksana_id = ${options.guruId})`
+      ? Prisma.sql`AND (s.guru_id = ${options.guruId} OR s.guru_pelaksana_id = ${options.guruId} OR u.guru_id = ${options.guruId})`
       : Prisma.empty;
     const kelasFilter = options.kelasId
       ? Prisma.sql`AND s.kelas_id = ${options.kelasId}`
+      : options.allowedKelasIds && options.allowedKelasIds.length > 0
+      ? Prisma.sql`AND s.kelas_id IN (${Prisma.join(options.allowedKelasIds)})`
       : Prisma.empty;
 
     const candidates = await prisma.$queryRaw<CandidateRow[]>`
@@ -203,17 +234,17 @@ export class KbmAttendanceAnomalyService {
         s.mapel_id,
         m.nama_mapel,
         u.nama_unit,
-        COALESCE(s.guru_pelaksana_id, s.guru_id) AS guru_id,
+        COALESCE(s.guru_pelaksana_id, s.guru_id, u.guru_id) AS guru_id,
         g.nama_guru AS guru_nama,
         COUNT(DISTINCT a.siswa_akademik_id)::int AS total_siswa,
-        COUNT(DISTINCT CASE WHEN a.status IN ('HADIR', 'TERLAMBAT') THEN a.siswa_akademik_id END)::int AS hadir_siswa,
+        COUNT(DISTINCT CASE WHEN a.status IN ('HADIR', 'TERLAMBAT', 'TELAT') THEN a.siswa_akademik_id END)::int AS hadir_siswa,
         COUNT(DISTINCT CASE WHEN a.status = 'ALPA' THEN a.siswa_akademik_id END)::int AS alpa_siswa,
         COUNT(DISTINCT CASE WHEN a.status IN ('IZIN', 'SAKIT', 'DISPEN') THEN a.siswa_akademik_id END)::int AS izin_sakit_dispen_siswa
       FROM "SesiAbsensi" s
       LEFT JOIN "Kelas" k ON k.id = s.kelas_id AND k.tenant_id = s.tenant_id
       LEFT JOIN "Mapel" m ON m.id = s.mapel_id AND m.tenant_id = s.tenant_id
       LEFT JOIN "UnitPengajaran" u ON u.id = s.unit_pengajaran_id AND u.tenant_id = s.tenant_id
-      LEFT JOIN "Guru" g ON g.id = COALESCE(s.guru_pelaksana_id, s.guru_id) AND g.tenant_id = s.tenant_id
+      LEFT JOIN "Guru" g ON g.id = COALESCE(s.guru_pelaksana_id, s.guru_id, u.guru_id) AND g.tenant_id = s.tenant_id
       LEFT JOIN "AbsenSiswa" a ON a.sesi_id = s.id AND a.tenant_id = s.tenant_id
       WHERE s.tenant_id = ${tenantId}
         AND s.jenis_kegiatan = 'KBM'
@@ -226,10 +257,21 @@ export class KbmAttendanceAnomalyService {
             SELECT 1 FROM "AbsenGuru" ag
             WHERE ag.tenant_id = s.tenant_id
               AND ag.sesi_id = s.id
-              AND ag.status IN ('HADIR', 'TERLAMBAT')
+              AND ag.status IN ('HADIR', 'TERLAMBAT', 'TELAT')
           )
           OR (
-            s.sumber_sesi = 'MANUAL'
+            (
+              s.sumber_sesi = 'MANUAL'
+              OR COALESCE(s.keterangan, '') LIKE '[DIBUKA_GURU]%'
+              OR s.foto_kegiatan IS NOT NULL
+              OR EXISTS (
+                SELECT 1 FROM "ProgresMateri" pm
+                WHERE pm.tenant_id = s.tenant_id
+                  AND pm.sesi_id = s.id
+              )
+            )
+            AND COALESCE(s.keterangan, '') NOT LIKE '[DIBUKA_PETUGAS_KELAS]%'
+            AND COALESCE(s.keterangan, '') NOT LIKE '[BACKFILL%'
             AND NOT EXISTS (
               SELECT 1 FROM "AbsenGuru" ag2
               WHERE ag2.tenant_id = s.tenant_id
@@ -241,7 +283,7 @@ export class KbmAttendanceAnomalyService {
       GROUP BY
         s.id, s.tanggal, s.waktu_mulai, s.slot_kbm, s.kelas_id,
         k.nama_kelas, s.mapel_id, m.nama_mapel, u.nama_unit,
-        COALESCE(s.guru_pelaksana_id, s.guru_id), g.nama_guru
+        COALESCE(s.guru_pelaksana_id, s.guru_id, u.guru_id), g.nama_guru
       HAVING
         COUNT(DISTINCT a.siswa_akademik_id) = 0
         OR (
@@ -256,18 +298,7 @@ export class KbmAttendanceAnomalyService {
     `;
 
     if (!candidates || candidates.length === 0) {
-      return {
-        summary: {
-          total: 0,
-          mass_alpa: 0,
-          empty_student_log: 0,
-          cross_check_conflict: 0,
-          days_back: daysBack,
-          scope,
-          period_label: periodLabel,
-        },
-        items: [],
-      };
+      return buildEmptyAnomalyResult(daysBack, scope, periodLabel);
     }
 
     const uniqueKelasIds = Array.from(new Set(candidates.map(c => c.kelas_id).filter(Boolean)));
@@ -286,7 +317,7 @@ export class KbmAttendanceAnomalyService {
         LEFT JOIN "SiswaAkademik" sa
           ON sa.siswa_id = ags.siswa_id AND sa.tenant_id = ags.tenant_id
         WHERE ags.tenant_id = ${tenantId}
-          AND ags.status IN ('HADIR', 'TERLAMBAT')
+          AND ags.status IN ('HADIR', 'TERLAMBAT', 'TELAT')
           AND COALESCE(sa.kelas_id, ags.kelas_id_snapshot) IN (${Prisma.join(uniqueKelasIds)})
           AND TO_CHAR(sg.tanggal AT TIME ZONE ${tz}, 'YYYY-MM-DD') IN (${Prisma.join(uniqueDates)})
         GROUP BY COALESCE(sa.kelas_id, ags.kelas_id_snapshot), TO_CHAR(sg.tanggal AT TIME ZONE ${tz}, 'YYYY-MM-DD')
@@ -305,7 +336,7 @@ export class KbmAttendanceAnomalyService {
         INNER JOIN "AbsenSiswa" a2
           ON a2.sesi_id = s2.id
           AND a2.tenant_id = s2.tenant_id
-          AND a2.status IN ('HADIR', 'TERLAMBAT')
+          AND a2.status IN ('HADIR', 'TERLAMBAT', 'TELAT')
         WHERE c_sesi.tenant_id = ${tenantId}
           AND c_sesi.id IN (${Prisma.join(candidateSesiIds)})
         GROUP BY c_sesi.id
