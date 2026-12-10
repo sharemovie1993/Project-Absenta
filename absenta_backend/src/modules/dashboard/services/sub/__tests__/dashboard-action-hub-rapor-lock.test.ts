@@ -71,7 +71,7 @@ describe('DashboardActionHubService - Ceklis Tuntas & Kunci Rapor', () => {
 
     const lockTask = items.find((i: any) => i.id === 'rapor_task_lock_user-1');
     expect(lockTask).toBeDefined();
-    expect(lockTask.urgency).toBe('TODAY');
+    expect(lockTask.urgency).toBe('CRITICAL');
     expect(lockTask.title).toContain('Ceklis Tuntas & Kunci');
     expect(lockTask.progress).toEqual(
       expect.objectContaining({ current: 1, total: 2, label: '1/2 Dikunci' })

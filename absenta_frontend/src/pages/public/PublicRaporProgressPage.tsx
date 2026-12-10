@@ -138,43 +138,72 @@ export const PublicRaporProgressPage: React.FC = () => {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 pt-5 space-y-4">
-        {/* 4 Summary Cards */}
+        {/* 4 Summary Cards (Klik untuk Memfilter) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="bg-white rounded-2xl border border-emerald-200 p-3.5 shadow-2xs">
-            <div className="flex items-center justify-between text-emerald-700 text-[11px] font-bold">
-              <span>Tuntas 100%</span>
-              <CheckCircle2 size={15} />
-            </div>
-            <p className="mt-1 text-2xl font-black text-emerald-700">{meta.guru_completed || 0}</p>
-            <p className="text-[10px] text-slate-400">Guru selesai tanpa remedial</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-orange-200 p-3.5 shadow-2xs">
-            <div className="flex items-center justify-between text-orange-700 text-[11px] font-bold">
-              <span>Perlu Remedial</span>
-              <AlertTriangle size={15} />
-            </div>
-            <p className="mt-1 text-2xl font-black text-orange-700">{meta.guru_remedial || 0}</p>
-            <p className="text-[10px] text-slate-400">Lengkap, ada nilai &lt; KKM</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-amber-200 p-3.5 shadow-2xs">
-            <div className="flex items-center justify-between text-amber-700 text-[11px] font-bold">
-              <span>Dalam Proses</span>
-              <Clock size={15} />
-            </div>
-            <p className="mt-1 text-2xl font-black text-amber-700">{meta.guru_partial || 0}</p>
-            <p className="text-[10px] text-slate-400">Sebagian rombel/komponen</p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-rose-200 p-3.5 shadow-2xs">
-            <div className="flex items-center justify-between text-rose-700 text-[11px] font-bold">
-              <span>Belum Input</span>
-              <AlertCircle size={15} />
-            </div>
-            <p className="mt-1 text-2xl font-black text-rose-700">{meta.guru_empty || 0}</p>
-            <p className="text-[10px] text-slate-400">Belum ada nilai masuk</p>
-          </div>
+          {(
+            [
+              {
+                id: 'completed' as StatusFilter,
+                title: 'Tuntas 100%',
+                value: meta.guru_completed || 0,
+                desc: 'Guru selesai tanpa remedial',
+                icon: CheckCircle2,
+                border: 'border-emerald-200 hover:border-emerald-400',
+                activeRing: 'ring-2 ring-emerald-500 border-emerald-500 bg-emerald-50/40',
+                text: 'text-emerald-700',
+              },
+              {
+                id: 'needs_remedial' as StatusFilter,
+                title: 'Perlu Remedial',
+                value: meta.guru_remedial || 0,
+                desc: 'Lengkap, ada nilai < KKM',
+                icon: AlertTriangle,
+                border: 'border-orange-200 hover:border-orange-400',
+                activeRing: 'ring-2 ring-orange-500 border-orange-500 bg-orange-50/40',
+                text: 'text-orange-700',
+              },
+              {
+                id: 'partial' as StatusFilter,
+                title: 'Dalam Proses',
+                value: meta.guru_partial || 0,
+                desc: 'Sebagian rombel/komponen',
+                icon: Clock,
+                border: 'border-amber-200 hover:border-amber-400',
+                activeRing: 'ring-2 ring-amber-500 border-amber-500 bg-amber-50/40',
+                text: 'text-amber-700',
+              },
+              {
+                id: 'empty' as StatusFilter,
+                title: 'Belum Input',
+                value: meta.guru_empty || 0,
+                desc: 'Belum ada nilai masuk',
+                icon: AlertCircle,
+                border: 'border-rose-200 hover:border-rose-400',
+                activeRing: 'ring-2 ring-rose-500 border-rose-500 bg-rose-50/40',
+                text: 'text-rose-700',
+              },
+            ] as const
+          ).map((card) => {
+            const Icon = card.icon;
+            const isActive = statusFilter === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === card.id ? 'all' : card.id))}
+                className={`text-left bg-white rounded-2xl border p-3.5 shadow-2xs transition cursor-pointer ${
+                  isActive ? card.activeRing : card.border
+                }`}
+              >
+                <div className={`flex items-center justify-between ${card.text} text-[11px] font-bold`}>
+                  <span>{card.title}</span>
+                  <Icon size={15} />
+                </div>
+                <p className={`mt-1 text-2xl font-black ${card.text}`}>{card.value}</p>
+                <p className="text-[10px] text-slate-400">{card.desc}</p>
+              </button>
+            );
+          })}
         </div>
 
         {/* Search & Filter */}
@@ -193,26 +222,60 @@ export const PublicRaporProgressPage: React.FC = () => {
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {(
               [
-                { id: 'all', label: `Semua (${teachers.length})` },
-                { id: 'completed', label: `Tuntas 100% (${meta.guru_completed || 0})` },
-                { id: 'needs_remedial', label: `Perlu Remedial (${meta.guru_remedial || 0})` },
-                { id: 'partial', label: `Dalam Proses (${meta.guru_partial || 0})` },
-                { id: 'empty', label: `Belum Input (${meta.guru_empty || 0})` },
-              ] as Array<{ id: StatusFilter; label: string }>
-            ).map((pill) => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setStatusFilter(pill.id)}
-                className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  statusFilter === pill.id
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
+                {
+                  id: 'all',
+                  label: `Semua (${teachers.length})`,
+                  activeClass: 'bg-slate-900 text-white border-slate-900',
+                  idleClass: 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200',
+                  dotClass: '',
+                },
+                {
+                  id: 'completed',
+                  label: `Tuntas 100% (${meta.guru_completed || 0})`,
+                  activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
+                  idleClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+                  dotClass: 'bg-emerald-500',
+                },
+                {
+                  id: 'needs_remedial',
+                  label: `Perlu Remedial (${meta.guru_remedial || 0})`,
+                  activeClass: 'bg-orange-600 text-white border-orange-600 shadow-xs',
+                  idleClass: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100',
+                  dotClass: 'bg-orange-500',
+                },
+                {
+                  id: 'partial',
+                  label: `Dalam Proses (${meta.guru_partial || 0})`,
+                  activeClass: 'bg-amber-500 text-white border-amber-500 shadow-xs',
+                  idleClass: 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100',
+                  dotClass: 'bg-amber-500',
+                },
+                {
+                  id: 'empty',
+                  label: `Belum Input (${meta.guru_empty || 0})`,
+                  activeClass: 'bg-rose-600 text-white border-rose-600 shadow-xs',
+                  idleClass: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+                  dotClass: 'bg-rose-500',
+                },
+              ] as Array<{ id: StatusFilter; label: string; activeClass: string; idleClass: string; dotClass: string }>
+            ).map((pill) => {
+              const active = statusFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setStatusFilter(pill.id)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                    active ? pill.activeClass : pill.idleClass
+                  }`}
+                >
+                  {pill.dotClass && (
+                    <span className={`w-2 h-2 rounded-full ${active ? 'bg-white' : pill.dotClass}`} />
+                  )}
+                  <span>{pill.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 

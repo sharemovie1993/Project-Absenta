@@ -1712,7 +1712,7 @@ export class DashboardActionHubService {
           items.push({
             id: `rapor_task_lock_${userId}`,
             division: 'RAPOR',
-            urgency: 'TODAY',
+            urgency: 'CRITICAL',
             title: 'Ceklis Tuntas & Kunci Nilai Rapor',
             subtitle: `${unlockedCompletedTasks.length} rombel nilai sudah 100% terisi namun belum dikunci (${sampleNames}${extraText}). Klik "Tuntas & Kunci" agar wali kelas dapat mencetak rapor.`,
             badgeText: `${unlockedCompletedTasks.length} Belum Dikunci`,
@@ -1721,7 +1721,7 @@ export class DashboardActionHubService {
               total: totalCompleted,
               percent: lockPercent,
               label: `${lockedCompletedCount}/${totalCompleted} Dikunci`,
-              variant: 'amber',
+              variant: 'rose',
             },
             action: {
               label: 'Kunci Nilai ➔',
@@ -1807,7 +1807,7 @@ export class DashboardActionHubService {
               items.push({
                 id: `rapor_task_eskul_lock_${userId}`,
                 division: 'RAPOR',
-                urgency: 'TODAY',
+                urgency: 'CRITICAL',
                 title: 'Ceklis Tuntas & Kunci Nilai Ekstrakurikuler',
                 subtitle: `Nilai eskul ${names}${extra} sudah lengkap diisi namun belum dikunci ke Rapor.`,
                 badgeText: `${unlockedReadyEskul.length} Eskul`,
@@ -2808,7 +2808,7 @@ export class DashboardActionHubService {
           items.push({
             id: `walas_biodata_siswa_${kelas.id}`,
             division: 'RAPOR',
-            urgency: bioSummary.percent < 50 ? 'CRITICAL' : 'TODAY',
+            urgency: 'CRITICAL',
             title: `Siswa Binaan Belum Tuntas Biodata (${kelas.nama_kelas})`,
             subtitle: `Ada ${bioSummary.incompleteCount} dari ${bioSummary.totalSiswa} siswa binaan yang biodatanya belum tuntas (${sampleNames}${extraText}). Ingatkan siswa atau bantu lengkapi untuk Sampul Rapor & Buku Induk.`,
             badgeText: `${bioSummary.incompleteCount} Siswa Belum Tuntas`,
@@ -2817,7 +2817,7 @@ export class DashboardActionHubService {
               total: bioSummary.totalSiswa,
               percent: bioSummary.percent,
               label: `${bioSummary.completeCount}/${bioSummary.totalSiswa} siswa tuntas`,
-              variant: bioSummary.percent < 50 ? 'rose' : 'amber',
+              variant: 'rose',
             },
             action: {
               label: 'Analitik Biodata ➔',
