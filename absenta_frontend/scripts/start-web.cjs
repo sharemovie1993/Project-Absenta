@@ -80,6 +80,14 @@ function sendFileSafe(filePath, req, res, isImmutableAsset = false) {
   });
 }
 
+const STATIC_ASSET_EXTENSIONS = new Set([
+  '.js', '.mjs', '.cjs', '.css', '.map',
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.ico', '.avif',
+  '.woff', '.woff2', '.ttf', '.eot', '.otf',
+  '.json', '.txt', '.xml', '.pdf', '.csv',
+  '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.wasm', '.webmanifest',
+]);
+
 const server = http.createServer((req, res) => {
   try {
     const rawUrl = (req.url || '/').split('?')[0].split('#')[0];
@@ -111,7 +119,7 @@ const server = http.createServer((req, res) => {
 
       // If request is explicitly for a missing static asset file (e.g. old chunk hash after deploy), return 404 cleanly instead of crashing
       const ext = path.extname(decodedPath).toLowerCase();
-      if (decodedPath.startsWith('/assets/') || (ext && ext !== '.html')) {
+      if (decodedPath.startsWith('/assets/') || STATIC_ASSET_EXTENSIONS.has(ext)) {
         res.writeHead(404, {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',

@@ -62,11 +62,11 @@ function getTokenSecret(): string {
 function signPayload(payload: RaporBoardTokenPayload): string {
   const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', getTokenSecret()).update(body).digest('base64url');
-  return `${body}.${sig}`;
+  return `${body}~${sig}`;
 }
 
 function verifyTokenSignature(token: string): RaporBoardTokenPayload {
-  const parts = String(token || '').trim().split('.');
+  const parts = String(token || '').trim().split(/[.~]/);
   if (parts.length !== 2) {
     throw new Error('Format token papan pantau tidak valid.');
   }
