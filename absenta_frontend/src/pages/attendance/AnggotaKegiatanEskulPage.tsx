@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, ChevronRight, Network, UserCheck, ArrowRightLeft, Check } from 'lucide-react';
+import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, UserCheck, ArrowRightLeft, Check } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
   getAnggotaKegiatanEskul,
@@ -33,10 +32,8 @@ import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 import { getFlagLabel } from '@/config/assignmentFlags';
 import { useAuthStore } from '@/store/authStore';
 
-// Modular Lazy Loaded Modals
-const MethodChoiceModal = lazy(() => import('@/components/attendance/eskul/MethodChoiceModal').then(m => ({ default: m.MethodChoiceModal })));
-const AnggotaEskulWizardModal = lazy(() => import('@/components/attendance/eskul/AnggotaEskulWizardModal').then(m => ({ default: m.AnggotaEskulWizardModal })));
-const PembinaEskulModal = lazy(() => import('@/components/attendance/eskul/PembinaEskulModal').then(m => ({ default: m.PembinaEskulModal })));
+import { AnggotaEskulWizardModal } from '@/components/attendance/eskul/AnggotaEskulWizardModal';
+import { PembinaEskulModal } from '@/components/attendance/eskul/PembinaEskulModal';
 
 // Zod Schema Validation Guard (Pilar 25)
 const eskulAssignmentSchema = z.object({
@@ -56,7 +53,6 @@ export default React.memo(function AnggotaKegiatanEskulPage({
 }: AnggotaKegiatanEskulPageProps = {}) {
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const confirm = useConfirm();
   const { user } = useAuthStore();
 
@@ -77,17 +73,14 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   const [memberSearch, setMemberSearch] = useState('');
   const [pembinaSearch, setPembinaSearch] = useState('');
 
-  // -- Method Choice Modal state
-  const [isMethodModalOpen, setIsMethodModalOpen] = useState(false);
-  const [methodModalType, setMethodModalType] = useState<'ANGGOTA' | 'PEMBINA' | null>(null);
-
   // -- Modal Form states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  
+
   // Student Wizard states
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
   const [selectedWizardEskulId, setSelectedWizardEskulId] = useState('');
   const [selectedWizardSiswaIds, setSelectedWizardSiswaIds] = useState<Set<string>>(new Set());
+  const [selectedSiswaMap, setSelectedSiswaMap] = useState<Record<string, SiswaAkademikPickerItem>>({});
   const [wizardSiswaSearch, setWizardSiswaSearch] = useState('');
   const [wizardSiswaKelasId, setWizardSiswaKelasId] = useState('');
   
@@ -179,14 +172,16 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   const kelasQuery = useQuery({
     queryKey: ['kelas-list-eskul'],
     queryFn: async () => {
-      const r = await getKelasList();
-      const rObj = r as Record<string, unknown>;
-      return Array.isArray(r) ? r : (rObj?.data as Array<{ id: string; nama_kelas: string }> ?? []);
+      const r = await getKelasList(1, 500, '', '', '', '', 'true');
+      const rObj = r as unknown as Record<string, unknown>;
+      if (Array.isArray(r)) return r as Array<{ id: string; nama_kelas: string }>;
+      if (Array.isArray(rObj?.data)) return rObj.data as Array<{ id: string; nama_kelas: string }>;
+      return [];
     },
     staleTime: 5 * 60 * 1000,
   });
 
-  const classes = kelasQuery.data || [];
+  const classes = useMemo(() => (Array.isArray(kelasQuery.data) ? kelasQuery.data : []), [kelasQuery.data]);
 
   // -- Global Members / Pembinas Query (terikat Konteks Akademik tahunPelajaranId)
   const globalDataQuery = useQuery({
@@ -203,8 +198,13 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     staleTime: 5 * 60 * 1000,
   });
 
-  const rawMembers = globalDataQuery.data?.members || [];
-  const rawPembinas = activeTab === 'PEMBINA' ? (globalDataQuery.data?.pembinas || allPembinaScopeQuery.data || []) : (allPembinaScopeQuery.data || []);
+  const rawMembers = useMemo(() => (Array.isArray(globalDataQuery.data?.members) ? globalDataQuery.data.members : []), [globalDataQuery.data?.members]);
+  const rawPembinas = useMemo(() => {
+    const base = activeTab === 'PEMBINA'
+      ? (globalDataQuery.data?.pembinas || allPembinaScopeQuery.data || [])
+      : (allPembinaScopeQuery.data || []);
+    return Array.isArray(base) ? base : [];
+  }, [activeTab, globalDataQuery.data?.pembinas, allPembinaScopeQuery.data]);
 
   const members = useMemo(() => {
     if (!isScopedToPembina) return rawMembers;
@@ -238,34 +238,54 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     staleTime: 2 * 60 * 1000,
   });
 
-  const siswaPickerList = pickerQuery.data?.siswa || [];
-  const guruPickerList = pickerQuery.data?.guru || [];
+  const siswaPickerList = useMemo(
+    () => (Array.isArray(pickerQuery.data?.siswa) ? pickerQuery.data.siswa : []),
+    [pickerQuery.data?.siswa]
+  );
+  const guruPickerList = useMemo(
+    () => (Array.isArray(pickerQuery.data?.guru) ? pickerQuery.data.guru : []),
+    [pickerQuery.data?.guru]
+  );
   const loadingPicker = pickerQuery.isLoading;
 
   // Mutations
   const addAnggotaMutation = useMutation({
-    mutationFn: addAnggotaKegiatanEskul,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
-      toast.success(res?.message || 'Anggota eskul berhasil ditambahkan');
+    mutationFn: (payload: { jenis_kegiatan_id: string; siswa_akademik_ids: string[] }) =>
+      addAnggotaKegiatanEskul(payload.jenis_kegiatan_id, payload.siswa_akademik_ids),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] }),
+        queryClient.invalidateQueries({ queryKey: ['anggota-kegiatan-eskul-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-options'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-matrix'] }),
+      ]);
+      const addedCount = res?.added;
+      toast.success(
+        typeof addedCount === 'number'
+          ? `${addedCount} anggota eskul berhasil ditambahkan`
+          : 'Anggota eskul berhasil ditambahkan'
+      );
       setIsAddModalOpen(false);
       resetWizardForm();
     },
     onError: (err: unknown) => {
       const errObj = err as { message?: string };
-      toast.error(errObj.message || 'Gagal menambahkan anggota');
+      toast.error(errObj?.message || 'Gagal menambahkan anggota');
     }
   });
 
   const removeAnggotaMutation = useMutation({
     mutationFn: removeAnggotaKegiatanEskul,
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
-      toast.success(res?.message || 'Anggota eskul berhasil dihapus');
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] }),
+        queryClient.invalidateQueries({ queryKey: ['anggota-kegiatan-eskul-summary'] }),
+      ]);
+      toast.success('Anggota eskul berhasil dihapus');
     },
     onError: (err: unknown) => {
       const errObj = err as { message?: string };
-      toast.error(errObj.message || 'Gagal menghapus anggota');
+      toast.error(errObj?.message || 'Gagal menghapus anggota');
     }
   });
 
@@ -343,54 +363,54 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   });
 
   const resetWizardForm = useCallback(() => {
-    setCurrentStep(1);
-    setSelectedWizardEskulId('');
+    const defaultEskulId = eskulList.length === 1 ? eskulList[0].id : '';
+    setCurrentStep(defaultEskulId ? 2 : 1);
+    setSelectedWizardEskulId(defaultEskulId);
     setSelectedWizardSiswaIds(new Set());
+    setSelectedSiswaMap({});
     setWizardSiswaSearch('');
     setWizardSiswaKelasId('');
-  }, []);
+  }, [eskulList]);
 
   const resetPembinaForm = useCallback(() => {
     setSelectedFormGuruId('');
-    setSelectedFormEskulId('');
+    setSelectedFormEskulId(eskulList.length === 1 ? eskulList[0].id : '');
     setSelectedFormFlag('');
     setSelectedFormCustomTitle('');
-  }, []);
+  }, [eskulList]);
 
-  const handleOpenMethodChoice = useCallback((type: 'ANGGOTA' | 'PEMBINA') => {
-    setMethodModalType(type);
-    setIsMethodModalOpen(true);
-  }, []);
-
-  const handleSelectDirectForm = useCallback(() => {
-    setIsMethodModalOpen(false);
-    if (methodModalType === 'ANGGOTA') {
+  const handleOpenAddModal = useCallback((type: 'ANGGOTA' | 'PEMBINA') => {
+    if (type === 'ANGGOTA') {
       resetWizardForm();
     } else {
       resetPembinaForm();
     }
     setIsAddModalOpen(true);
-  }, [methodModalType, resetWizardForm, resetPembinaForm]);
-
-  const handleSelectMatrix = useCallback(() => {
-    setIsMethodModalOpen(false);
-    navigate('/attendance/anggota-eskul/matrix');
-  }, [navigate]);
+  }, [resetWizardForm, resetPembinaForm]);
 
   const handleToggleSiswa = useCallback((siswaId: string) => {
+    const matched = siswaPickerList.find((s) => s.siswa_akademik_id === siswaId);
+    if (matched) {
+      setSelectedSiswaMap((prev) => ({ ...prev, [siswaId]: matched }));
+    }
     setSelectedWizardSiswaIds(prev => {
       const next = new Set(prev);
       if (next.has(siswaId)) next.delete(siswaId);
       else next.add(siswaId);
       return next;
     });
-  }, []);
+  }, [siswaPickerList]);
 
   const handleSelectAllSiswa = useCallback(() => {
     if (selectedWizardSiswaIds.size === siswaPickerList.length) {
       setSelectedWizardSiswaIds(new Set());
     } else {
-      setSelectedWizardSiswaIds(new Set(siswaPickerList?.map(s => s.siswa_akademik_id)));
+      const cacheEntries: Record<string, SiswaAkademikPickerItem> = {};
+      siswaPickerList.forEach((s) => {
+        cacheEntries[s.siswa_akademik_id] = s;
+      });
+      setSelectedSiswaMap((prev) => ({ ...prev, ...cacheEntries }));
+      setSelectedWizardSiswaIds(new Set(siswaPickerList?.map(s => s.siswa_akademik_id) ?? []));
     }
   }, [selectedWizardSiswaIds.size, siswaPickerList]);
 
@@ -404,10 +424,14 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       toast.error(parsed.error.errors[0]?.message || 'Data penugasan tidak valid');
       return;
     }
-    await addAnggotaMutation.mutateAsync({
-      jenis_kegiatan_id: selectedWizardEskulId,
-      siswa_akademik_ids: Array.from(selectedWizardSiswaIds)
-    });
+    try {
+      await addAnggotaMutation.mutateAsync({
+        jenis_kegiatan_id: selectedWizardEskulId,
+        siswa_akademik_ids: Array.from(selectedWizardSiswaIds)
+      });
+    } catch {
+      // Error sudah ditangani melalui onError mutation
+    }
   }, [selectedWizardEskulId, selectedWizardSiswaIds, addAnggotaMutation]);
 
   const handleSavePembinaForm = useCallback(async () => {
@@ -420,12 +444,16 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       toast.error(parsed.error.errors[0]?.message || 'Data penugasan tidak valid');
       return;
     }
-    await addPembinaMutation.mutateAsync({
-      guru_id: selectedFormGuruId,
-      jenis_kegiatan_id: selectedFormEskulId,
-      assignment_flag: selectedFormFlag || undefined,
-      custom_title: selectedFormCustomTitle.trim() || undefined,
-    });
+    try {
+      await addPembinaMutation.mutateAsync({
+        guru_id: selectedFormGuruId,
+        jenis_kegiatan_id: selectedFormEskulId,
+        assignment_flag: selectedFormFlag || undefined,
+        custom_title: selectedFormCustomTitle.trim() || undefined,
+      });
+    } catch {
+      // Error sudah ditangani melalui onError mutation
+    }
   }, [selectedFormGuruId, selectedFormEskulId, selectedFormFlag, selectedFormCustomTitle, addPembinaMutation]);
 
   const handleDeleteAnggota = useCallback(async (item: AnggotaKegiatanEskulItem) => {
@@ -437,7 +465,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       style: 'danger'
     });
     if (ok) {
-      await removeAnggotaMutation.mutateAsync(item.id);
+      try {
+        await removeAnggotaMutation.mutateAsync(item.id);
+      } catch {
+        // Error sudah ditangani melalui onError mutation
+      }
     }
   }, [confirm, removeAnggotaMutation]);
 
@@ -483,10 +515,14 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       toast.error('Pilih ekstrakurikuler tujuan terlebih dahulu');
       return;
     }
-    await moveAnggotaMutation.mutateAsync({
-      anggotaIds: ids,
-      targetEskulId: moveTargetEskulId,
-    });
+    try {
+      await moveAnggotaMutation.mutateAsync({
+        anggotaIds: ids,
+        targetEskulId: moveTargetEskulId,
+      });
+    } catch {
+      // Error sudah ditangani melalui onError mutation
+    }
   }, [singleMoveItem, selectedMoveIds, moveTargetEskulId, moveAnggotaMutation]);
 
   const handleOpenPullModal = useCallback(() => {
@@ -558,11 +594,15 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       toast.error('Pilih eskul tujuan dan minimal 1 siswa');
       return;
     }
-    await pullAnggotaMutation.mutateAsync({
-      targetEskulId: pullTargetEskulId,
-      sourceAnggotaIds: Array.from(selectedPullIds),
-      mode: pullMode,
-    });
+    try {
+      await pullAnggotaMutation.mutateAsync({
+        targetEskulId: pullTargetEskulId,
+        sourceAnggotaIds: Array.from(selectedPullIds),
+        mode: pullMode,
+      });
+    } catch {
+      // Error sudah ditangani melalui onError mutation
+    }
   }, [pullTargetEskulId, selectedPullIds, pullMode, pullAnggotaMutation]);
 
   const handleDeletePembina = useCallback(async (item: PembinaKegiatanEskulItem) => {
@@ -574,7 +614,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({
       style: 'danger'
     });
     if (ok) {
-      await removePembinaMutation.mutateAsync(item.id);
+      try {
+        await removePembinaMutation.mutateAsync(item.id);
+      } catch {
+        // Error sudah ditangani melalui onError mutation
+      }
     }
   }, [confirm, removePembinaMutation]);
 
@@ -647,8 +691,11 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   }, [eskulList, selectedWizardEskulId]);
 
   const selectedSiswaDetails = useMemo(() => {
-    return siswaPickerList.filter(s => selectedWizardSiswaIds.has(s.siswa_akademik_id));
-  }, [siswaPickerList, selectedWizardSiswaIds]);
+    const currentById = new Map(siswaPickerList?.map((s) => [s.siswa_akademik_id, s]) ?? []);
+    return Array.from(selectedWizardSiswaIds)
+      ?.map((id) => currentById.get(id) || selectedSiswaMap[id])
+      .filter((item): item is SiswaAkademikPickerItem => Boolean(item)) ?? [];
+  }, [siswaPickerList, selectedWizardSiswaIds, selectedSiswaMap]);
 
   const submittingForm = addAnggotaMutation.isPending || addPembinaMutation.isPending;
 
@@ -677,18 +724,9 @@ export default React.memo(function AnggotaKegiatanEskulPage({
         </Button>
       )}
       <Button
-        variant="toolbarOutline"
-        size="toolbar"
-        onClick={() => navigate('/attendance/anggota-eskul/matrix')}
-        className="flex items-center gap-1.5 font-bold rounded-xl"
-      >
-        <Network className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-        Mode Matriks
-      </Button>
-      <Button
         variant="toolbarPrimary"
         size="toolbar"
-        onClick={() => handleOpenMethodChoice(activeTab)}
+        onClick={() => handleOpenAddModal(activeTab)}
         className="flex items-center gap-1.5 font-bold rounded-xl shadow-md"
       >
         <Plus className="w-4 h-4" />
@@ -1112,61 +1150,51 @@ export default React.memo(function AnggotaKegiatanEskulPage({
         </SectionCard>
 
         {/* Modals */}
-        <Suspense fallback={null}>
-          <MethodChoiceModal
-            isOpen={isMethodModalOpen}
-            onClose={() => setIsMethodModalOpen(false)}
-            type={methodModalType}
-            onSelectDirect={handleSelectDirectForm}
-            onSelectMatrix={handleSelectMatrix}
+        {isAddModalOpen && activeTab === 'ANGGOTA' && (
+          <AnggotaEskulWizardModal
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            currentStep={currentStep}
+            setCurrentStep={setCurrentStep}
+            eskulList={eskulList}
+            classes={classes}
+            selectedWizardEskulId={selectedWizardEskulId}
+            setSelectedWizardEskulId={setSelectedWizardEskulId}
+            selectedWizardSiswaIds={selectedWizardSiswaIds}
+            wizardSiswaSearch={wizardSiswaSearch}
+            setWizardSiswaSearch={setWizardSiswaSearch}
+            wizardSiswaKelasId={wizardSiswaKelasId}
+            setWizardSiswaKelasId={setWizardSiswaKelasId}
+            siswaPickerList={siswaPickerList}
+            loadingPicker={loadingPicker}
+            handleSelectAllSiswa={handleSelectAllSiswa}
+            handleToggleSiswa={handleToggleSiswa}
+            wizardEskulName={wizardEskulName}
+            selectedSiswaDetails={selectedSiswaDetails}
+            handleSaveWizard={handleSaveWizard}
+            submittingForm={submittingForm}
           />
+        )}
 
-          {isAddModalOpen && activeTab === 'ANGGOTA' && (
-            <AnggotaEskulWizardModal
-              isOpen={isAddModalOpen}
-              onClose={() => setIsAddModalOpen(false)}
-              currentStep={currentStep}
-              setCurrentStep={setCurrentStep}
-              eskulList={eskulList}
-              classes={classes}
-              selectedWizardEskulId={selectedWizardEskulId}
-              setSelectedWizardEskulId={setSelectedWizardEskulId}
-              selectedWizardSiswaIds={selectedWizardSiswaIds}
-              wizardSiswaSearch={wizardSiswaSearch}
-              setWizardSiswaSearch={setWizardSiswaSearch}
-              wizardSiswaKelasId={wizardSiswaKelasId}
-              setWizardSiswaKelasId={setWizardSiswaKelasId}
-              siswaPickerList={siswaPickerList}
-              loadingPicker={loadingPicker}
-              handleSelectAllSiswa={handleSelectAllSiswa}
-              handleToggleSiswa={handleToggleSiswa}
-              wizardEskulName={wizardEskulName}
-              selectedSiswaDetails={selectedSiswaDetails}
-              handleSaveWizard={handleSaveWizard}
-              submittingForm={submittingForm}
-            />
-          )}
-
-          {isAddModalOpen && activeTab === 'PEMBINA' && (
-            <PembinaEskulModal
-              isOpen={isAddModalOpen}
-              onClose={() => setIsAddModalOpen(false)}
-              selectedFormGuruId={selectedFormGuruId}
-              setSelectedFormGuruId={setSelectedFormGuruId}
-              selectedFormEskulId={selectedFormEskulId}
-              setSelectedFormEskulId={setSelectedFormEskulId}
-              selectedFormFlag={selectedFormFlag}
-              setSelectedFormFlag={setSelectedFormFlag}
-              selectedFormCustomTitle={selectedFormCustomTitle}
-              setSelectedFormCustomTitle={setSelectedFormCustomTitle}
-              guruPickerList={guruPickerList}
-              eskulList={eskulList}
-              loadingPicker={loadingPicker}
-              submittingForm={submittingForm}
-              handleSavePembinaForm={handleSavePembinaForm}
-            />
-          )}
-        </Suspense>
+        {isAddModalOpen && activeTab === 'PEMBINA' && (
+          <PembinaEskulModal
+            isOpen={isAddModalOpen}
+            onClose={() => setIsAddModalOpen(false)}
+            selectedFormGuruId={selectedFormGuruId}
+            setSelectedFormGuruId={setSelectedFormGuruId}
+            selectedFormEskulId={selectedFormEskulId}
+            setSelectedFormEskulId={setSelectedFormEskulId}
+            selectedFormFlag={selectedFormFlag}
+            setSelectedFormFlag={setSelectedFormFlag}
+            selectedFormCustomTitle={selectedFormCustomTitle}
+            setSelectedFormCustomTitle={setSelectedFormCustomTitle}
+            guruPickerList={guruPickerList}
+            eskulList={eskulList}
+            loadingPicker={loadingPicker}
+            submittingForm={submittingForm}
+            handleSavePembinaForm={handleSavePembinaForm}
+          />
+        )}
 
         {/* Modal Pindahkan Anggota Eskul (Satuan / Massal) */}
         <Modal

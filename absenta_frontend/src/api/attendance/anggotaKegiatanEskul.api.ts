@@ -49,10 +49,18 @@ export async function getSiswaAkademikPickerList(
   return res.data ?? [];
 }
 
-export async function addAnggotaKegiatanEskul(jenisKegiatanId: string, siswaAkademikIds: string[]): Promise<void> {
-  await requestWithFallback<void>('post', `/attendance/anggota-kegiatan-eskul/${jenisKegiatanId}/add`, {
-    data: { siswa_akademik_ids: siswaAkademikIds }
-  });
+export async function addAnggotaKegiatanEskul(
+  jenisKegiatanId: string,
+  siswaAkademikIds: string[]
+): Promise<{ added: number; total: number } | undefined> {
+  const res = await requestWithFallback<{ success: boolean; message?: string; data?: { added: number; total: number } }>(
+    'post',
+    `/attendance/anggota-kegiatan-eskul/${jenisKegiatanId}/add`,
+    {
+      data: { siswa_akademik_ids: siswaAkademikIds }
+    }
+  );
+  return res?.data;
 }
 
 export async function removeAnggotaKegiatanEskul(anggotaId: string): Promise<void> {

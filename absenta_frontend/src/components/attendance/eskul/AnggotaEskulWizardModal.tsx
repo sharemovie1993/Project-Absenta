@@ -53,18 +53,31 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
   handleSaveWizard,
   submittingForm,
 }) => {
+  const safeEskulList = Array.isArray(eskulList) ? eskulList : [];
+  const safeClasses = Array.isArray(classes) ? classes : [];
+  const safePickerList = Array.isArray(siswaPickerList) ? siswaPickerList : [];
+  const safeSelectedDetails = Array.isArray(selectedSiswaDetails) ? selectedSiswaDetails : [];
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-100 dark:border-slate-800">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4"
+      style={{
+        paddingTop: 'max(var(--mobile-top-gap, 0px), env(safe-area-inset-top, 0px), 12px)',
+        paddingBottom: 'max(var(--mobile-bottom-gap, 0px), env(safe-area-inset-bottom, 0px), 12px)',
+      }}
+    >
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[88dvh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-slate-100 dark:border-slate-800">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 flex-shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/20 flex-shrink-0">
           <div>
-            <h3 className="font-bold text-base text-slate-800 dark:text-slate-100">
+            <h3 className="font-bold text-sm sm:text-base text-slate-800 dark:text-slate-100">
               Penugasan Anggota Eskul (Siswa)
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">Langkah {currentStep} dari 3</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Langkah {currentStep} dari 3{wizardEskulName && wizardEskulName !== '-' ? ` • ${wizardEskulName}` : ''}
+            </p>
           </div>
           <button 
             type="button"
@@ -120,7 +133,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                   id="wizard-eskul-select"
                   value={selectedWizardEskulId}
                   onValueChange={setSelectedWizardEskulId}
-                  options={(eskulList ?? []).map(e => ({ label: e.nama, value: e.id }))}
+                  options={safeEskulList?.map(e => ({ label: e.nama, value: e.id })) ?? []}
                   placeholder="Pilih kegiatan eskul..."
                   searchPlaceholder="Cari eskul..."
                   triggerClassName="h-10 text-[13px] font-medium bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl w-full"
@@ -157,7 +170,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                     onValueChange={setWizardSiswaKelasId}
                     options={[
                       { label: 'Semua Kelas', value: '' },
-                      ...(classes ?? []).map(c => ({ label: c.nama_kelas, value: c.id }))
+                      ...(safeClasses?.map(c => ({ label: c.nama_kelas, value: c.id })) ?? [])
                     ]}
                     placeholder="Pilih kelas..."
                     triggerClassName="h-9 text-xs font-medium bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 rounded-xl w-full"
@@ -171,7 +184,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                   <div className="flex items-center justify-center h-48 text-xs text-slate-400">
                     Memuat data siswa picker...
                   </div>
-                ) : (siswaPickerList ?? []).length === 0 ? (
+                ) : safePickerList.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-48 text-xs text-slate-400 gap-2">
                     <AlertCircle className="w-6 h-6" />
                     <span>Siswa tidak ditemukan</span>
@@ -184,7 +197,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                           <input
                             type="checkbox"
                             aria-label="Pilih semua siswa"
-                            checked={selectedWizardSiswaIds.size === siswaPickerList.length && siswaPickerList.length > 0}
+                            checked={selectedWizardSiswaIds.size === safePickerList.length && safePickerList.length > 0}
                             onChange={handleSelectAllSiswa}
                             className="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500"
                           />
@@ -195,7 +208,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {siswaPickerList?.map(s => {
+                      {safePickerList?.map(s => {
                         const checked = selectedWizardSiswaIds.has(s.siswa_akademik_id);
                         return (
                           <tr 
@@ -260,7 +273,7 @@ export const AnggotaEskulWizardModal: React.FC<AnggotaEskulWizardModalProps> = R
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {selectedSiswaDetails?.map((s, idx) => (
+                    {safeSelectedDetails?.map((s, idx) => (
                       <tr key={s.siswa_akademik_id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/10 transition-colors">
                         <td className="px-4 py-2.5 text-center text-slate-400 font-bold">{idx + 1}</td>
                         <td className="px-4 py-2.5 text-slate-500 font-mono">{s.nis}</td>
