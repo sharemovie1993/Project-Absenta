@@ -1559,6 +1559,159 @@ export class KetarunaanPenilaianService {
       totalPresensiLatihan,
     };
   }
+
+  /**
+   * Sinkronisasi massal nilai DISIPLIN & MENTAL seluruh kelas yang masih berstatus Draf Terbuka
+   * (is_locked = false) dengan hitungan live presensi 5 siklus terbaru.
+   * Tidak menyentuh nilai PBB, Samapta, CP custom, maupun kelas yang sudah dikunci ke rapor.
+   */
+  async syncAllDraftsWithPresensi5Siklus(
+    tenantId: string,
+    params: {
+      tahun_pelajaran_id: string;
+      semester_id: string;
+      userId?: string;
+    }
+  ) {
+    const { tahun_pelajaran_id, semester_id } = params;
+
+    const period = await this.resolvePeriodContext(tenantId, tahun_pelajaran_id, semester_id);
+    if (!period.semester_matches_tp) {
+      throw new Error('Semester tidak sesuai dengan Tahun Pelajaran terpilih.');
+    }
+    if (!period.is_active_period) {
+      throw new Error(
+        `Periode TP ${period.tahun} (${period.nama_semester}) adalah Periode Arsip. Sinkronisasi massal hanya berlaku untuk periode aktif.`
+      );
+    }
+
+    const savedRows = await prisma.ketarunaanNilaiSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id,
+        semester_id,
+      },
+      select: {
+        id: true,
+        kelas_id: true,
+        siswa_id: true,
+        nilai_samapta: true,
+        nilai_pbb: true,
+        nilai_disiplin: true,
+        nilai_mental: true,
+        deskripsi_rapor: true,
+        is_locked: true,
+      },
+    });
+
+    const byKelas = new Map<string, typeof savedRows>();
+    for (const row of savedRows) {
+      const list = byKelas.get(row.kelas_id) || [];
+      list.push(row);
+      byKelas.set(row.kelas_id, list);
+    }
+
+    let classesProcessed = 0;
+    let classesUpdated = 0;
+    let studentsUpdated = 0;
+    let studentsUnchanged = 0;
+    let lockedClassesSkipped = 0;
+
+    for (const [kelasId, rows] of byKelas.entries()) {
+      const unlockedRows = rows.filter((r) => !r.is_locked);
+      if (unlockedRows.length === 0) {
+        lockedClassesSkipped++;
+        continue;
+      }
+
+      classesProcessed++;
+      const kelas = await prisma.kelas.findFirst({
+        where: { id: kelasId, tenant_id: tenantId },
+        select: { id: true, jurusan_id: true },
+      });
+
+      const skema = await this.getSkemaConfig(tenantId, {
+        tahun_pelajaran_id,
+        semester_id,
+        jurusan_id: kelas?.jurusan_id || null,
+      });
+
+      const weights = {
+        samapta: skema.bobot_samapta,
+        pbb: skema.bobot_pbb,
+        disiplin: skema.bobot_disiplin,
+        mental: skema.bobot_mental,
+      };
+      const mode = (skema.mode_pelatihan as 'SEMI_TARUNA' | 'FULL_TARUNA') || 'SEMI_TARUNA';
+
+      const presensi = await this.calculatePresensi5Siklus(tenantId, {
+        kelas_id: kelasId,
+        tahun_pelajaran_id,
+        semester_id,
+      });
+
+      let classChanged = false;
+
+      for (const row of unlockedRows) {
+        const p = presensi.rekapMap.get(row.siswa_id);
+        if (!p) {
+          studentsUnchanged++;
+          continue;
+        }
+
+        const newDisiplin = p.rekomendasi_disiplin;
+        const newMental = p.rekomendasi_mental;
+
+        if (row.nilai_disiplin === newDisiplin && row.nilai_mental === newMental) {
+          studentsUnchanged++;
+          continue;
+        }
+
+        const calc = this.calculateScore(
+          {
+            samapta: row.nilai_samapta,
+            pbb: row.nilai_pbb,
+            disiplin: newDisiplin,
+            mental: newMental,
+          },
+          weights,
+          mode
+        );
+
+        await prisma.ketarunaanNilaiSiswa.update({
+          where: { id: row.id },
+          data: {
+            nilai_disiplin: newDisiplin,
+            nilai_mental: newMental,
+            nilai_akhir: calc.nilaiAkhir,
+            predikat: calc.predikat,
+            ...(row.deskripsi_rapor ? {} : { deskripsi_rapor: calc.narasi }),
+          },
+        });
+
+        studentsUpdated++;
+        classChanged = true;
+      }
+
+      if (classChanged) {
+        classesUpdated++;
+      }
+    }
+
+    try {
+      await cacheInvalidationService.invalidateRaporCache(tenantId);
+    } catch {
+      // ignore cache invalidation error
+    }
+
+    return {
+      classes_processed: classesProcessed,
+      classes_updated: classesUpdated,
+      students_updated: studentsUpdated,
+      students_unchanged: studentsUnchanged,
+      locked_classes_skipped: lockedClassesSkipped,
+    };
+  }
 }
 
 export const ketarunaanPenilaianService = new KetarunaanPenilaianService();

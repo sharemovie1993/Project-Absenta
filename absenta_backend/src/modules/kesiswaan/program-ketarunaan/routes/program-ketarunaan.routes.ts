@@ -146,4 +146,12 @@ export async function programKetarunaanRoutes(fastify: any) {
       determineDataScope(),
     ],
   }, ketarunaanPenilaianController.syncPresensi5Siklus);
+
+  // 15. Sinkronisasi Massal Semua Kelas Berstatus Draf Terbuka
+  fastify.post('/presensi-sync/all-drafts', {
+    preHandler: [
+      requireCapability(['dashboard.view.kesiswaan', 'academic.classes.manage']),
+      determineDataScope(),
+    ],
+  }, ketarunaanPenilaianController.syncAllDraftsPresensi5Siklus);
 }

@@ -419,3 +419,24 @@ export async function removeKetarunaanPanitia(id: string): Promise<{ success: bo
   );
 }
 
+export async function syncAllKetarunaanDrafts5Siklus(payload: {
+  tahun_pelajaran_id: string;
+  semester_id: string;
+}): Promise<{
+  success: boolean;
+  message?: string;
+  data: {
+    classes_processed: number;
+    classes_updated: number;
+    students_updated: number;
+    students_unchanged: number;
+    locked_classes_skipped: number;
+  };
+}> {
+  return requestWithFallback(
+    'post',
+    '/kesiswaan/program-ketarunaan/presensi-sync/all-drafts',
+    { data: payload, unwrapData: true }
+  );
+}
+

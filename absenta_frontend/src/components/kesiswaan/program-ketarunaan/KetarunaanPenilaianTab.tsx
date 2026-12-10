@@ -36,6 +36,7 @@ import {
   unlockKetarunaanNilai,
   saveKetarunaanSkema,
   syncKetarunaanPresensi5Siklus,
+  syncAllKetarunaanDrafts5Siklus,
   KetarunaanNilaiStudent,
 } from '@/api/kesiswaan/programKetarunaan.api';
 import { StudentScoreItem } from '@/types/inputNilai.types';
@@ -101,6 +102,7 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
   const [localScores, setLocalScores] = useState<Record<string, LocalRowScore>>({});
   const [hasChanges, setHasChanges] = useState(false);
   const [isSyncingPresensi, setIsSyncingPresensi] = useState(false);
+  const [isSyncingAllDrafts, setIsSyncingAllDrafts] = useState(false);
   const [selectedCertStudent, setSelectedCertStudent] = useState<KetarunaanNilaiStudent | null>(null);
   const [isCertModalOpen, setIsCertModalOpen] = useState(false);
 
@@ -892,6 +894,56 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
     }
   };
 
+  // Hitung jumlah siswa yang nilai DISIPLIN/MENTAL tersimpannya belum sinkron dengan hitungan live 5 siklus
+  const outOfSyncCount = useMemo(() => {
+    const totalSesi = payloadData?.presensi_summary?.total_sesi_terlaksana ?? 0;
+    if (isReadOnly || totalSesi <= 0 || students.length === 0) {
+      return 0;
+    }
+    let count = 0;
+    for (const s of students) {
+      if (!s.presensi) continue;
+      const curDisiplin = localScores[s.siswa_id]?.disiplin ?? s.nilai_disiplin;
+      const curMental = localScores[s.siswa_id]?.mental ?? s.nilai_mental;
+      if (
+        curDisiplin !== s.presensi.rekomendasi_disiplin ||
+        curMental !== s.presensi.rekomendasi_mental
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }, [isReadOnly, payloadData?.presensi_summary?.total_sesi_terlaksana, students, localScores]);
+
+  // Handler Sinkronisasi Massal Seluruh Kelas Berstatus Draf Terbuka
+  const handleSyncAllDrafts = async () => {
+    if (!tahunPelajaranId || !semesterId) return;
+    const confirmed = window.confirm(
+      'Sinkronkan nilai DISIPLIN & MENTAL seluruh kelas berstatus "Draf Terbuka" dengan hitungan live presensi 5 siklus terbaru?\n\n' +
+        '• Nilai Samapta, PBB, dan deskripsi CP custom tetap aman.\n' +
+        '• Kelas yang sudah "Terkunci di Rapor" tidak akan diubah.'
+    );
+    if (!confirmed) return;
+
+    try {
+      setIsSyncingAllDrafts(true);
+      const res = await syncAllKetarunaanDrafts5Siklus({
+        tahun_pelajaran_id: tahunPelajaranId,
+        semester_id: semesterId,
+      });
+      const stats = res?.data;
+      await queryClient.invalidateQueries({ queryKey: ['ketarunaan-nilai-kelas'] });
+      toast.success(
+        `Sinkronisasi selesai: ${stats?.classes_updated ?? 0} kelas (${stats?.students_updated ?? 0} taruna) diperbarui!`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Terjadi kendala jaringan';
+      toast.error('Gagal sinkronisasi semua draf: ' + msg);
+    } finally {
+      setIsSyncingAllDrafts(false);
+    }
+  };
+
   // Mutation: Simpan Draf
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -1074,12 +1126,26 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
                 <Lock className="w-3 h-3" /> Hanya Baca (Arsip)
               </Badge>
             ) : (
-              <Badge
-                variant="outline"
-                className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 gap-1 text-[10px]"
-              >
-                <Unlock className="w-3 h-3" /> Draf Terbuka
-              </Badge>
+              <>
+                <Badge
+                  variant="outline"
+                  className="bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 gap-1 text-[10px]"
+                >
+                  <Unlock className="w-3 h-3" /> Draf Terbuka
+                </Badge>
+                {outOfSyncCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleSyncPresensi}
+                    disabled={isSyncingPresensi}
+                    title="Ada pembaruan presensi 5 siklus terbaru (backfill). Klik untuk menarik ulang nilai Disiplin & Mental."
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isSyncingPresensi ? 'animate-spin' : ''}`} />
+                    <span>Pembaruan 5 Siklus ({outOfSyncCount} siswa)</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -1160,18 +1226,33 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
           )}
 
           {!isReadOnly && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleSyncPresensi}
-              disabled={isSyncingPresensi}
-              className="border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl font-bold text-xs h-[36px] px-3 flex items-center gap-1.5 cursor-pointer"
-              title="Tarik nilai Disiplin & Mental otomatis dari presensi 5 siklus (Upacara, Ketarunaan, Dhuha, Apel Sore)"
-            >
-              <Sparkles className={`w-3.5 h-3.5 text-indigo-500 ${isSyncingPresensi ? 'animate-spin' : ''}`} />
-              <span>{isSyncingPresensi ? 'Menghitung...' : 'Tarik 5 Siklus'}</span>
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSyncPresensi}
+                disabled={isSyncingPresensi || isSyncingAllDrafts}
+                className="border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-xl font-bold text-xs h-[36px] px-3 flex items-center gap-1.5 cursor-pointer"
+                title="Tarik nilai Disiplin & Mental otomatis dari presensi 5 siklus (Upacara, Ketarunaan, Dhuha, Apel Sore)"
+              >
+                <Sparkles className={`w-3.5 h-3.5 text-indigo-500 ${isSyncingPresensi ? 'animate-spin' : ''}`} />
+                <span>{isSyncingPresensi ? 'Menghitung...' : 'Tarik 5 Siklus'}</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSyncAllDrafts}
+                disabled={isSyncingAllDrafts || isSyncingPresensi}
+                className="border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl font-bold text-xs h-[36px] px-3 flex items-center gap-1.5 cursor-pointer"
+                title="Sinkronkan nilai Disiplin & Mental seluruh kelas berstatus Draf Terbuka sekaligus"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncingAllDrafts ? 'animate-spin' : ''}`} />
+                <span>{isSyncingAllDrafts ? 'Menyinkronkan...' : 'Sinkron Semua Draf'}</span>
+              </Button>
+            </>
           )}
 
           {/* Dropdown Menu Import / Export (Identik dengan Lembar Input Nilai e-Rapor) */}

@@ -224,4 +224,34 @@ export const ketarunaanPenilaianController = {
       return reply.status(500).send({ success: false, message: error.message });
     }
   },
+
+  async syncAllDraftsPresensi5Siklus(request: any, reply: any) {
+    try {
+      const scope = request.dataScope as DataScope;
+      if (!scope?.tenantId) {
+        return reply.status(400).send({ message: 'Tenant ID required' });
+      }
+
+      const { tahun_pelajaran_id, semester_id } = request.body || {};
+      if (!tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          message: 'tahun_pelajaran_id dan semester_id wajib diisi',
+        });
+      }
+
+      const data = await ketarunaanPenilaianService.syncAllDraftsWithPresensi5Siklus(scope.tenantId, {
+        tahun_pelajaran_id,
+        semester_id,
+        userId: request.user?.id,
+      });
+
+      return reply.send({
+        success: true,
+        data,
+        message: `Sinkronisasi massal selesai: ${data.classes_updated} kelas (${data.students_updated} taruna) diperbarui.`,
+      });
+    } catch (error: any) {
+      return reply.status(400).send({ success: false, message: error.message });
+    }
+  },
 };
