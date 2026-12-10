@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
-import { getTenantTimezone, getTenantNowParts, TZ_LABEL } from '@/utils/timezone.utils';
+import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
 import { NilaiMonitoringService } from './nilai-monitoring.service';
 import { WhatsappService } from '@/modules/whatsapp/services/whatsapp.service';
 
@@ -307,6 +307,93 @@ export class RaporProgressBroadcastService {
     };
   }
 
+  buildBroadcastMessage(params: {
+    meta: any;
+    url: string;
+    customOpening?: string;
+    schoolName?: string;
+  }): {
+    messageText: string;
+    stats: {
+      totalGuru: number;
+      guruTuntas: number;
+      guruRemedial: number;
+      guruProses: number;
+      guruBelum: number;
+      periodLabel: string;
+      schoolName: string;
+    };
+  } {
+    const meta = params.meta || {};
+    const totalGuru = Number(meta.total_guru || 0);
+    const guruTuntas = Number(meta.guru_completed || 0);
+    const guruRemedial = Number(meta.guru_remedial || 0);
+    const guruProses = Number(meta.guru_partial || 0);
+    const guruBelum = Number(meta.guru_empty || 0);
+    const periodLabel = [meta.tahun_pelajaran?.tahun, meta.semester?.nama_semester].filter(Boolean).join(' • ');
+    const schoolName = params.schoolName || 'Sekolah';
+    const opening = (params.customOpening || '').trim();
+
+    const lines = [
+      `📊 *PROGRES INPUT NILAI RAPOR*`,
+      periodLabel ? `_${periodLabel}_` : '',
+      opening ? `` : '',
+      opening,
+      ``,
+      `✅ Tuntas: *${guruTuntas} Guru*`,
+      guruRemedial > 0 ? `🟠 Perlu Remedial: *${guruRemedial} Guru*` : '',
+      `🟡 Dalam Proses: *${guruProses} Guru*`,
+      `🔴 Belum Sama Sekali: *${guruBelum} Guru*`,
+      ``,
+      `Detail Lengkap Klik Link:`,
+      `🔗 ${params.url}`,
+    ];
+
+    const messageText = lines
+      .filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === '')))
+      .join('\n');
+
+    return {
+      messageText,
+      stats: {
+        totalGuru,
+        guruTuntas,
+        guruRemedial,
+        guruProses,
+        guruBelum,
+        periodLabel,
+        schoolName,
+      },
+    };
+  }
+
+  async getPreviewData(
+    tenantId: string,
+    opts?: {
+      tahun_pelajaran_id?: string;
+      semester_id?: string;
+      excludeNonKbm?: boolean;
+      customOpening?: string;
+      url?: string;
+    }
+  ) {
+    const [tenant, progress] = await Promise.all([
+      prisma.tenant.findFirst({ where: { id: tenantId }, select: { name: true } }),
+      NilaiMonitoringService.getSchoolWideTeacherProgress(tenantId, {
+        tahun_pelajaran_id: opts?.tahun_pelajaran_id,
+        semester_id: opts?.semester_id,
+        exclude_non_kbm: opts?.excludeNonKbm,
+      }),
+    ]);
+
+    return this.buildBroadcastMessage({
+      meta: progress.meta,
+      url: opts?.url || '',
+      customOpening: opts?.customOpening,
+      schoolName: tenant?.name || 'Sekolah',
+    });
+  }
+
   async sendBroadcastToGroup(
     tenantId: string,
     opts?: {
@@ -342,38 +429,12 @@ export class RaporProgressBroadcastService {
 
     const nowParts = getTenantNowParts(tz);
     const nowHHmm = formatTenantHHmm(tz);
-    const meta: any = progress.meta || {};
-    const totalGuru = Number(meta.total_guru || 0);
-    const guruTuntas = Number(meta.guru_completed || 0);
-    const guruRemedial = Number(meta.guru_remedial || 0);
-    const guruProses = Number(meta.guru_partial || 0);
-    const guruBelum = Number(meta.guru_empty || 0);
-    const pct = Number(meta.percentage || 0);
-
-    const periodLabel = [meta.tahun_pelajaran?.tahun, meta.semester?.nama_semester].filter(Boolean).join(' • ');
-    const schoolName = tenant?.name || 'Sekolah';
-    const opening = config.customOpening
-      ? `${config.customOpening}\n\n`
-      : `Assalamu'alaikum / Salam hormat Bapak/Ibu Guru *${schoolName}*.\n\n`;
-
-    const messageText = [
-      `📊 *PANTAUAN PROGRES INPUT NILAI RAPOR*`,
-      periodLabel ? `_${periodLabel}_` : '',
-      ``,
-      opening.trim(),
-      `Ringkasan Progres Sekolah saat ini (*${pct}%* selesai):`,
-      `✅ *Tuntas 100%:* ${guruTuntas} dari ${totalGuru} Guru`,
-      guruRemedial > 0 ? `🟠 *Perlu Remedial (< KKM):* ${guruRemedial} Guru` : '',
-      `🟡 *Dalam Proses:* ${guruProses} Guru`,
-      `🔴 *Belum Menginput:* ${guruBelum} Guru`,
-      ``,
-      `Pantau rincian progres & daftar rombel langsung (tanpa login) di tautan berikut:`,
-      `🔗 ${linkInfo.url}`,
-      ``,
-      `_Pembaruan otomatis • ${nowParts.dateStr} ${nowHHmm} ${TZ_LABEL[tz] || 'WIB'}_`,
-    ]
-      .filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === '')))
-      .join('\n');
+    const { messageText } = this.buildBroadcastMessage({
+      meta: progress.meta,
+      url: linkInfo.url,
+      customOpening: config.customOpening,
+      schoolName: tenant?.name || 'Sekolah',
+    });
 
     const waService = new WhatsappService();
     await waService.sendTextMessage(tenantId, targetGroupJid, messageText);

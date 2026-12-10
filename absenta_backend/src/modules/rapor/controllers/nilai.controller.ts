@@ -464,9 +464,10 @@ export class NilaiController {
   static async getBroadcastConfig(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const { tahun_pelajaran_id, semester_id } = (req.query || {}) as {
+      const { tahun_pelajaran_id, semester_id, exclude_non_kbm } = (req.query || {}) as {
         tahun_pelajaran_id?: string;
         semester_id?: string;
+        exclude_non_kbm?: string;
       };
       const originOverride = typeof req.headers?.origin === 'string' ? req.headers.origin : undefined;
       const { raporProgressBroadcastService } = await import('../services/sub/rapor-progress-broadcast.service');
@@ -478,10 +479,21 @@ export class NilaiController {
           originOverride,
         }),
       ]);
+      const effectiveExclude =
+        exclude_non_kbm !== undefined ? exclude_non_kbm === 'true' : Boolean(config.excludeNonKbm);
+      const preview = await raporProgressBroadcastService.getPreviewData(tenant_id, {
+        tahun_pelajaran_id,
+        semester_id,
+        excludeNonKbm: effectiveExclude,
+        customOpening: config.customOpening,
+        url: link.url,
+      });
       return sendResponse(reply, 200, true, 'Konfigurasi siaran progres rapor berhasil dimuat', {
         config,
         state,
         link,
+        stats: preview.stats,
+        previewMessage: preview.messageText,
       });
     } catch (error: any) {
       appLogger.error({ err: error }, 'Rapor broadcast config error');

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Send,
@@ -12,6 +12,7 @@ import {
   Plus,
   X,
   RotateCcw,
+  MessageSquareText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Modal } from '@/components/ui/Modal';
@@ -42,6 +43,7 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
   const [customOpening, setCustomOpening] = useState('');
   const [excludeNonKbm, setExcludeNonKbm] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState(false);
 
   const { data: cfgRes, isLoading: loadingCfg } = useQuery({
     queryKey: ['rapor-broadcast-config', tahunPelajaranId, semesterId],
@@ -63,6 +65,51 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
   const groups: WaGroupInfo[] = groupsRes?.data || [];
   const publicUrl: string = cfgRes?.data?.link?.url || '';
   const state = cfgRes?.data?.state;
+  const stats = cfgRes?.data?.stats as
+    | {
+        totalGuru?: number;
+        guruTuntas?: number;
+        guruRemedial?: number;
+        guruProses?: number;
+        guruBelum?: number;
+        periodLabel?: string;
+      }
+    | undefined;
+
+  const previewMessage = useMemo(() => {
+    const tuntas = Number(stats?.guruTuntas ?? 0);
+    const remedial = Number(stats?.guruRemedial ?? 0);
+    const proses = Number(stats?.guruProses ?? 0);
+    const belum = Number(stats?.guruBelum ?? 0);
+    const periodLabel = stats?.periodLabel || '';
+    const opening = customOpening.trim();
+    const urlDisplay = publicUrl || 'https://.../public/rapor-progres/...';
+
+    return [
+      `📊 *PROGRES INPUT NILAI RAPOR*`,
+      periodLabel ? `_${periodLabel}_` : '',
+      opening ? '' : '',
+      opening,
+      '',
+      `✅ Tuntas: *${tuntas} Guru*`,
+      remedial > 0 ? `🟠 Perlu Remedial: *${remedial} Guru*` : '',
+      `🟡 Dalam Proses: *${proses} Guru*`,
+      `🔴 Belum Sama Sekali: *${belum} Guru*`,
+      '',
+      `Detail Lengkap Klik Link:`,
+      `🔗 ${urlDisplay}`,
+    ]
+      .filter((line, idx, arr) => !(line === '' && (idx === 0 || arr[idx - 1] === '')))
+      .join('\n');
+  }, [stats, customOpening, publicUrl]);
+
+  const handleCopyMessage = async () => {
+    if (!previewMessage) return;
+    await navigator.clipboard.writeText(previewMessage);
+    setCopiedMsg(true);
+    toast.success('Preview pesan disalin ke clipboard');
+    setTimeout(() => setCopiedMsg(false), 1800);
+  };
 
   useEffect(() => {
     const cfg = cfgRes?.data?.config;
@@ -332,6 +379,27 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
               placeholder="Mis. Mohon Bapak/Ibu segera menuntaskan input nilai rapor sebelum rapat pleno hari Jumat."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
             />
+          </div>
+
+          {/* Live Preview Pesan WhatsApp */}
+          <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/20 p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                <MessageSquareText size={13} />
+                Preview Pesan Grup WA
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyMessage}
+                className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300 hover:underline"
+              >
+                {copiedMsg ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copiedMsg ? 'Tersalin' : 'Salin Pesan'}</span>
+              </button>
+            </div>
+            <pre className="whitespace-pre-wrap break-words font-sans text-[11.5px] leading-relaxed text-slate-800 dark:text-slate-100 bg-white/90 dark:bg-slate-900/80 border border-emerald-100 dark:border-emerald-900/50 rounded-lg px-3 py-2">
+              {loadingCfg ? 'Memuat preview pesan...' : previewMessage}
+            </pre>
           </div>
 
           {state?.lastSentAt && (
