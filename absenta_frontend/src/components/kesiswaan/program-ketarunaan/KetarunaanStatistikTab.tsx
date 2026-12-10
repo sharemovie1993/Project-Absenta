@@ -216,18 +216,42 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
     return list;
   }, [tarunaRanking, rankingTab, selectedRankingJurusanId, selectedRankingKelasId, rankingSearch, showAllTiedGlobal]);
 
-  // Transform Data untuk Chart Recharts
-  const chartTrendData = useMemo(() => {
-    return trendList.map((t) => ({
-      name: `#${t.sesi_ke}`,
-      tanggal: formatTanggalShort(t.tanggal),
-      tanggalFull: formatTanggal(t.tanggal),
-      kehadiran: t.persen_hadir_siswa,
-      pembina: t.persen_hadir_guru,
-      hadir_siswa: t.hadir_siswa,
-      total_siswa: t.total_siswa,
-      benchmark: 85,
-    }));
+  // Transform Data untuk Chart Recharts (pangkas sesi ekor yang belum terisi agar tidak turun semu ke 0%)
+  const { chartTrendData, trimmedTrailingCount, tarunaTrendMeta } = useMemo(() => {
+    const mapped =
+      trendList?.map((t) => ({
+        name: `#${t.sesi_ke}`,
+        tanggal: formatTanggalShort(t.tanggal),
+        tanggalFull: formatTanggal(t.tanggal),
+        kehadiran: t.persen_hadir_siswa,
+        pembina: t.persen_hadir_guru,
+        hadir_siswa: t.hadir_siswa,
+        total_siswa: t.total_siswa,
+        benchmark: 85,
+      })) || [];
+
+    let trimmed = 0;
+    while (
+      mapped.length > 1 &&
+      mapped[mapped.length - 1].hadir_siswa === 0 &&
+      mapped[mapped.length - 1].kehadiran === 0
+    ) {
+      mapped.pop();
+      trimmed += 1;
+    }
+
+    const vals = mapped?.map((m) => Number(m.kehadiran)).filter((v) => !isNaN(v)) || [];
+    const yMin =
+      vals.length > 0
+        ? Math.max(0, Math.min(70, Math.floor((Math.min(...vals, 85) - 8) / 10) * 10))
+        : 0;
+    const latestPct = mapped.length > 0 ? mapped[mapped.length - 1].kehadiran : null;
+
+    return {
+      chartTrendData: mapped,
+      trimmedTrailingCount: trimmed,
+      tarunaTrendMeta: { yMin, latestPct },
+    };
   }, [trendList]);
 
   // Transform Data Donut Status
@@ -563,13 +587,19 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h4 className="text-sm font-black text-slate-800 dark:text-slate-100 uppercase tracking-tight flex items-center gap-1.5">
                   <TrendingUp className="w-4 h-4 text-amber-500" />
-                  Tren Kehadiran Taruna (#1 – #{trendList.length})
+                  Tren Kehadiran Taruna ({chartTrendData.length} sesi)
                 </h4>
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                    <span className="w-3 h-0.5 bg-amber-500 rounded-full inline-block" /> Taruna (%)
+                <div className="flex items-center gap-3 self-start sm:self-auto">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-semibold">
+                    <span className="w-3 h-0.5 bg-amber-500 rounded-full inline-block" />
+                    <span>Taruna</span>
+                    {tarunaTrendMeta.latestPct != null && (
+                      <strong className="text-amber-600 dark:text-amber-400 tabular-nums">
+                        {tarunaTrendMeta.latestPct}%
+                      </strong>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500 font-semibold">
                     <span className="w-3 h-0.5 bg-emerald-500 rounded-full inline-block border-b border-dashed border-emerald-500" /> Target 85%
                   </div>
                 </div>
@@ -580,14 +610,14 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                   <AreaChart data={chartTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.6} />
                     <XAxis
-                      dataKey="name"
+                      dataKey="tanggal"
+                      minTickGap={24}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fontSize: 11, fill: '#94a3b8' }}
-                      interval="preserveStartEnd"
+                      tick={{ fontSize: 10, fill: '#94a3b8' }}
                     />
                     <YAxis
-                      domain={[0, 100]}
+                      domain={[tarunaTrendMeta.yMin, 100]}
                       tickLine={false}
                       axisLine={false}
                       tick={{ fontSize: 11, fill: '#94a3b8' }}
@@ -635,6 +665,11 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+              {trimmedTrailingCount > 0 && (
+                <p className="text-[10.5px] text-slate-400 font-medium">
+                  * {trimmedTrailingCount} sesi terbaru yang belum terisi absensinya disembunyikan agar grafik tidak turun semu ke 0%.
+                </p>
+              )}
             </div>
 
             {/* Widget 3: Komposisi Status Ketidakhadiran (4 Kolom Donut) */}
