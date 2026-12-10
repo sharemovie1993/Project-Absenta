@@ -126,6 +126,7 @@ const pinoTransport = {
 const fastify = Fastify({
   disableRequestLogging: true,
   ignoreTrailingSlash: true,
+  maxParamLength: 1000,
   connectionTimeout: 0,
   keepAliveTimeout: 120000,
   logger: {

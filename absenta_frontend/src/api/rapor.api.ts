@@ -1269,7 +1269,7 @@ export interface ClassPrintReadinessResult {
 
 export const fetchPublicRaporProgress = async (token: string) => {
   const baseUrl = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
-  const res = await fetch(`${baseUrl}/public/rapor/progress/${encodeURIComponent(token)}`);
+  const res = await fetch(`${baseUrl}/public/rapor/progress?token=${encodeURIComponent(token)}`);
   const json = await res.json().catch(() => null);
   if (!res.ok || !json?.success) {
     throw new Error(json?.message || 'Tautan papan pantau tidak valid atau sudah berakhir.');
