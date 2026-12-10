@@ -12,6 +12,7 @@ import { raporApi } from '@/api/rapor.api';
 import { getShortSubjectName } from '@/utils/mapelAbbreviator';
 import { capturePrintSheetsToPdfBlob, sanitizePdfFileName } from '@/utils/print/capturePrintSheetsToPdf';
 import { generateLegerPdf } from '@/utils/print/rapor/renderLeger';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -74,6 +75,7 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
   const [showKopSurat, setShowKopSurat] = useState<boolean>(false);
   const [pageLayoutMode, setPageLayoutMode] = useState<'1_page' | '2_pages'>('1_page');
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState<boolean>(false);
   const [showTtdDrawer, setShowTtdDrawer] = useState<boolean>(false);
 
   // Target periode Leger aktif di modal (mendukung perpindahan lintas TP/semester)
@@ -257,10 +259,15 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
     settingsData?.nip_kepsek ||
     signers.kepsek.nip;
 
-  // Engine 1: True WYSIWYG DOM Capture (Landscape A4), Fallback -> Engine 2 Vector jsPDF
-  const handleDownloadPdf = async () => {
-    setIsExporting(true);
-    const toastId = toast.loading(`Merender PDF Buku Leger Landscape (${pages.length} lembar)...`);
+  // Engine Tunggal PDF Landscape (True WYSIWYG DOM Capture -> Fallback Vector jsPDF)
+  const executeLegerPdfAction = async (mode: 'download' | 'print') => {
+    if (isExporting || isPrintingPdf) return;
+    if (mode === 'print') setIsPrintingPdf(true);
+    else setIsExporting(true);
+
+    const toastId = toast.loading(
+      `${mode === 'print' ? 'Menyiapkan cetak' : 'Merender PDF'} Buku Leger Landscape (${pages.length} lembar)...`
+    );
     try {
       try {
         const result = await capturePrintSheetsToPdfBlob(deskContainerRef.current, {
@@ -269,14 +276,13 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
           scale: 2.5,
         });
         const url = URL.createObjectURL(result.blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = result.fileName;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        toast.success('PDF Buku Leger (Landscape) berhasil diunduh!', { id: toastId });
+        if (mode === 'print') {
+          toast.dismiss(toastId);
+          printPdfBlobUrl(url, { fileName: result.fileName });
+        } else {
+          downloadPdfBlobUrl(url, result.fileName);
+          toast.success('PDF Buku Leger (Landscape) berhasil diunduh!', { id: toastId });
+        }
         return;
       } catch (captureErr) {
         console.warn('[LegerPrintModal] Engine 1 capture failed, falling back to Engine 2 vector PDF:', captureErr);
@@ -290,19 +296,23 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
         semesterNama: semText,
         kelasNama: klsText,
       });
-      const link = document.createElement('a');
-      link.href = fallback.blobUrl;
-      link.download = fallback.filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      toast.success('PDF Buku Leger (Vector Fallback) berhasil diunduh!', { id: toastId });
+      if (mode === 'print') {
+        toast.dismiss(toastId);
+        printPdfBlobUrl(fallback.blobUrl, { fileName: fallback.filename });
+      } else {
+        downloadPdfBlobUrl(fallback.blobUrl, fallback.filename);
+        toast.success('PDF Buku Leger (Vector Fallback) berhasil diunduh!', { id: toastId });
+      }
     } catch (err: any) {
-      toast.error(err?.message || 'Gagal mengunduh PDF Buku Leger', { id: toastId });
+      toast.error(err?.message || `Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF Buku Leger`, { id: toastId });
     } finally {
-      setIsExporting(false);
+      if (mode === 'print') setIsPrintingPdf(false);
+      else setIsExporting(false);
     }
   };
+
+  const handleDownloadPdf = () => executeLegerPdfAction('download');
+  const handlePrintPdf = () => executeLegerPdfAction('print');
 
   if (!isOpen) return null;
 
@@ -319,9 +329,9 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
       showLogoSekolah={showLogoSekolah}
       onToggleLogoDaerah={setShowLogoDaerah}
       onToggleLogoSekolah={setShowLogoSekolah}
-      onPrint={() => window.print()}
+      onPrint={handlePrintPdf}
       onDownloadPdf={handleDownloadPdf}
-      printButtonText="Cetak Leger"
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak Leger'}
       downloadPdfText={isExporting ? 'Merender PDF...' : 'Unduh PDF'}
       defaultWaFilename={fileBaseName}
       defaultWaCaption={`Berikut Buku Leger Nilai Kelas ${klsText} TP ${tpText} Semester ${semText}.`}

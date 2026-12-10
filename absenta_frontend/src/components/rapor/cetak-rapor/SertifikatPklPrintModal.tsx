@@ -14,6 +14,7 @@ import { hubinApi } from '@/api/hubin.api';
 import { siswaApi } from '@/api/academic.api';
 import { useDocumentSigners } from '@/hooks/useDocumentSigners';
 import { generateSertifikatSinglePdf, generateSertifikatBatchPdf, type SertifikatPklPrintData, formatTanggalIndonesia, getPredikatLabel, getPredikatHuruf } from '@/utils/print/modules/pdfSertifikatPkl';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import { toast } from 'react-hot-toast';
 import {
   PengaturanCetakSertifikatModal,
@@ -63,6 +64,7 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
 }) => {
   const queryClient = useQueryClient();
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
   const [batchProgressText, setBatchProgressText] = useState('');
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
@@ -373,56 +375,70 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
     [tenantInfo, certData]
   );
 
-  // Handler Download PDF Resmi True WYSIWYG
-  const handleDownloadPdf = useCallback(async () => {
-    if (isLockedOrBlocked || !certData || isExportingPdf) {
-      if (isLockedOrBlocked) {
-        toast.error('Sertifikat PKL terkunci: siswa belum memenuhi syarat kelayakan cetak.');
-      }
-      return;
-    }
-    setIsExportingPdf(true);
-    try {
-      if (isModernOrCustom && modernContainerRef.current) {
-        const doc = await exportSertifikatDomToPdf(modernContainerRef.current);
-        doc.save(`Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`);
+  // Engine Tunggal PDF Resmi True WYSIWYG (dipakai identik oleh Cetak & Unduh PDF)
+  const executeSingleSertifikatPdf = useCallback(
+    async (mode: 'download' | 'print') => {
+      if (isLockedOrBlocked || !certData || isExportingPdf || isPrintingPdf) {
+        if (isLockedOrBlocked) {
+          toast.error('Sertifikat PKL terkunci: siswa belum memenuhi syarat kelayakan cetak.');
+        }
         return;
       }
-      const backSigners = resolveActiveBackPklSigners(
-        effectiveSettings.backSigPreset,
-        effectiveSettings.backCustomSigners,
-        certData,
-        {
+      if (mode === 'print') setIsPrintingPdf(true);
+      else setIsExportingPdf(true);
+
+      try {
+        if (isModernOrCustom && modernContainerRef.current) {
+          const doc = await exportSertifikatDomToPdf(modernContainerRef.current);
+          const customFilename = `Sertifikat_PKL_${certData.siswa.nama_siswa.replace(/\s+/g, '_')}.pdf`;
+          const blobUrl = URL.createObjectURL(doc.output('blob'));
+          if (mode === 'print') {
+            printPdfBlobUrl(blobUrl, { fileName: customFilename });
+          } else {
+            downloadPdfBlobUrl(blobUrl, customFilename);
+          }
+          return;
+        }
+        const backSigners = resolveActiveBackPklSigners(
+          effectiveSettings.backSigPreset,
+          effectiveSettings.backCustomSigners,
+          certData,
+          {
+            showDudiName: effectiveSettings.showDudiName,
+            showPicName: effectiveSettings.showPicName,
+            overrideJabatan: effectiveSettings.overrideJabatan,
+            kaprogName: orgSigners.kaprogName,
+            kaprogNip: orgSigners.kaprogNip,
+            wakaHubinName: orgSigners.wakaHubinName,
+            wakaHubinNip: orgSigners.wakaHubinNip,
+          }
+        );
+        const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
+          logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
+          logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
           showDudiName: effectiveSettings.showDudiName,
           showPicName: effectiveSettings.showPicName,
-          overrideJabatan: effectiveSettings.overrideJabatan,
-          kaprogName: orgSigners.kaprogName,
-          kaprogNip: orgSigners.kaprogNip,
-          wakaHubinName: orgSigners.wakaHubinName,
-          wakaHubinNip: orgSigners.wakaHubinNip,
+          picJabatan: effectiveSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
+          backSigners,
+        });
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
         }
-      );
-      const { blobUrl, filename } = await generateSertifikatSinglePdf(certData, {
-        logoDaerahBase64: showLogoDaerah ? logoDaerahBase64 : null,
-        logoSekolahBase64: showLogoSekolah ? logoSekolahBase64 : null,
-        showDudiName: effectiveSettings.showDudiName,
-        showPicName: effectiveSettings.showPicName,
-        picJabatan: effectiveSettings.overrideJabatan || certData.mitra.penanggung_jawab_jabatan,
-        backSigners,
-      });
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[SertifikatPklPrintModal] Gagal mengunduh PDF:', err);
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, effectiveSettings, orgSigners]);
+      } catch (err) {
+        console.error(`[SertifikatPklPrintModal] Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF:`, err);
+        toast.error(`Gagal menyiapkan PDF Sertifikat PKL untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrintingPdf(false);
+        else setIsExportingPdf(false);
+      }
+    },
+    [certData, isLockedOrBlocked, isModernOrCustom, showLogoDaerah, showLogoSekolah, logoDaerahBase64, logoSekolahBase64, isExportingPdf, isPrintingPdf, effectiveSettings, orgSigners]
+  );
+
+  const handleDownloadPdf = useCallback(() => executeSingleSertifikatPdf('download'), [executeSingleSertifikatPdf]);
+  const handlePrintPdf = useCallback(() => executeSingleSertifikatPdf('print'), [executeSingleSertifikatPdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!eligibleStudents.length || isBatchExporting) {
@@ -643,7 +659,8 @@ export const SertifikatPklPrintModal: React.FC<SertifikatPklPrintModalProps> = R
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < eligibleStudents.length - 1 ? handleNextBatch : undefined}
-      onPrint={isLockedOrBlocked ? undefined : () => window.print()}
+      onPrint={isLockedOrBlocked ? undefined : handlePrintPdf}
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={isLockedOrBlocked ? undefined : handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={eligibleStudents.length > 1 ? handleDownloadBatchPdf : undefined}

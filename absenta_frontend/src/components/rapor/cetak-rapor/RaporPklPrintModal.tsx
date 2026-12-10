@@ -12,6 +12,7 @@ import { raporApi } from '@/api/rapor.api';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { getMyTenant } from '@/api/tenants.api';
 import { generateRaporPklSinglePdf, generateRaporPklBatchPdf, type RaporPklItemData } from '@/utils/print/modules/pdfRaporPkl';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import { toast } from 'react-hot-toast';
 import { formatTanggalIndonesia } from '@/utils/print/modules/pdfSertifikatPkl';
 import { useAuthStore } from '@/store/authStore';
@@ -50,6 +51,7 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
   waliKelasNip: propWaliKelasNip,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
   const [batchProgressText, setBatchProgressText] = useState('');
 
@@ -265,25 +267,33 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
     };
   }, [selectedStudent, placement, rawSekolah, tenantInfo, resolvedWalas, tahunPelajaranNama, semesterNama, resolvedKota, resolvedKepsek, resolvedTitimangsa]);
 
-  // Handler Download PDF Resmi
-  const handleDownloadPdf = useCallback(async () => {
-    if (!raporItem || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const { blobUrl, filename } = await generateRaporPklSinglePdf(raporItem);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[RaporPklPrintModal] Gagal mengunduh PDF:', err);
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [raporItem, isExportingPdf]);
+  // Engine Tunggal PDF Resmi (dipakai identik oleh Cetak & Unduh PDF)
+  const executeSingleRaporPklPdf = useCallback(
+    async (mode: 'download' | 'print') => {
+      if (!raporItem || isExportingPdf || isPrintingPdf) return;
+      if (mode === 'print') setIsPrintingPdf(true);
+      else setIsExportingPdf(true);
+
+      try {
+        const { blobUrl, filename } = await generateRaporPklSinglePdf(raporItem);
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
+        }
+      } catch (err) {
+        console.error(`[RaporPklPrintModal] Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF:`, err);
+        toast.error(`Gagal menyiapkan PDF Rapor PKL untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrintingPdf(false);
+        else setIsExportingPdf(false);
+      }
+    },
+    [raporItem, isExportingPdf, isPrintingPdf]
+  );
+
+  const handleDownloadPdf = useCallback(() => executeSingleRaporPklPdf('download'), [executeSingleRaporPklPdf]);
+  const handlePrintPdf = useCallback(() => executeSingleRaporPklPdf('print'), [executeSingleRaporPklPdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || isBatchExporting) return;
@@ -428,7 +438,8 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={() => window.print()}
+      onPrint={handlePrintPdf}
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}

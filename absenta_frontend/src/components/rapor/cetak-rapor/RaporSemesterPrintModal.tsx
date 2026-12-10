@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/PrintHeader';
 import { raporApi } from '@/api/rapor.api';
 import { generateRaporPdf, generateRaporPdfFromData, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import { toast } from 'react-hot-toast';
 import {
   formatEkskulKeterangan,
@@ -113,6 +114,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   allowDownloadPdf = true,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
   const [batchProgressText, setBatchProgressText] = useState('');
 
@@ -224,54 +226,64 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
     }
   }, [currentIndex, students, onSelectStudent]);
 
-  // Handler Download PDF Resmi True WYSIWYG
-  const handleDownloadPdf = useCallback(async () => {
-    if (!siswaId || !activeTpId || !activeSemId || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const { blobUrl, filename } = hasExternalData
-        ? generateRaporPdfFromData({
-            data: raporData,
-            sekolah: effectiveSekolah,
-            tenantInfo: effectiveTenantInfo,
-            raporSettings: settingsData,
-            tahunPelajaranNama: effectiveTahunPelajaranNama,
-            semesterNama: effectiveSemesterNama,
-            watermarkText,
-          })
-        : await generateRaporPdf({
-            siswaId,
-            tahunPelajaranId: activeTpId,
-            semesterId: activeSemId,
-            tahunPelajaranNama: effectiveTahunPelajaranNama,
-            semesterNama: effectiveSemesterNama,
-          });
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[RaporSemesterPrintModal] Gagal mengunduh PDF:', err);
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [
-    siswaId,
-    activeTpId,
-    activeSemId,
-    hasExternalData,
-    raporData,
-    effectiveSekolah,
-    effectiveTenantInfo,
-    settingsData,
-    effectiveTahunPelajaranNama,
-    effectiveSemesterNama,
-    watermarkText,
-    isExportingPdf,
-  ]);
+  // Engine Tunggal PDF True WYSIWYG (dipakai identik oleh Cetak & Unduh PDF)
+  const executeSingleRaporPdf = useCallback(
+    async (mode: 'download' | 'print') => {
+      if (!siswaId || !activeTpId || !activeSemId || isExportingPdf || isPrintingPdf) return;
+      if (mode === 'print') setIsPrintingPdf(true);
+      else setIsExportingPdf(true);
+
+      try {
+        const { blobUrl, filename } = hasExternalData
+          ? generateRaporPdfFromData({
+              data: raporData,
+              sekolah: effectiveSekolah,
+              tenantInfo: effectiveTenantInfo,
+              raporSettings: settingsData,
+              tahunPelajaranNama: effectiveTahunPelajaranNama,
+              semesterNama: effectiveSemesterNama,
+              watermarkText,
+            })
+          : await generateRaporPdf({
+              siswaId,
+              tahunPelajaranId: activeTpId,
+              semesterId: activeSemId,
+              tahunPelajaranNama: effectiveTahunPelajaranNama,
+              semesterNama: effectiveSemesterNama,
+            });
+
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
+        }
+      } catch (err) {
+        console.error(`[RaporSemesterPrintModal] Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF:`, err);
+        toast.error(`Gagal menyiapkan PDF rapor untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrintingPdf(false);
+        else setIsExportingPdf(false);
+      }
+    },
+    [
+      siswaId,
+      activeTpId,
+      activeSemId,
+      hasExternalData,
+      raporData,
+      effectiveSekolah,
+      effectiveTenantInfo,
+      settingsData,
+      effectiveTahunPelajaranNama,
+      effectiveSemesterNama,
+      watermarkText,
+      isExportingPdf,
+      isPrintingPdf,
+    ]
+  );
+
+  const handleDownloadPdf = useCallback(() => executeSingleRaporPdf('download'), [executeSingleRaporPdf]);
+  const handlePrintPdf = useCallback(() => executeSingleRaporPdf('print'), [executeSingleRaporPdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || !activeTpId || !activeSemId || isBatchExporting) return;
@@ -450,7 +462,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={() => window.print()}
+      onPrint={handlePrintPdf}
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={allowDownloadPdf ? handleDownloadPdf : undefined}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}

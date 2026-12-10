@@ -912,6 +912,7 @@ html[data-theme="dark"] .glass-morphism {
   .modal-wrapper:has(.print-sheet),
   div[role="dialog"]:has(.print-sheet),
   div[role="document"]:has(.print-sheet),
+  div:has(> #print-desk-canvas-area),
   div:has(> .print-sheet),
   div:has(> * > .print-sheet),
   div:has(> * > * > .print-sheet),

@@ -14,6 +14,7 @@ import { getKelasAwalCandidates, bulkUpdateKelasAwal } from '@/api/academic/sisw
 import { raporApi } from '@/api/rapor.api';
 import { useJenjang } from '@/hooks/useJenjang';
 import { generateBiodataSiswaPdf, generateBiodataKelasBatchPdf } from '@/utils/print/rapor/renderBiodata';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import {
   resolveJenjangLines,
   formatAlamatDuaBaris,
@@ -45,6 +46,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
   semesterId,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
   const [batchProgressText, setBatchProgressText] = useState('');
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
@@ -182,30 +184,38 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     }
   }, [currentIndex, students, onSelectStudent]);
 
-  // Handler Download PDF resmi (True WYSIWYG via engine awal)
-  const handleDownloadPdf = useCallback(async () => {
-    if (!siswaId || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const { blobUrl, filename } = await generateBiodataSiswaPdf({
-        siswaId,
-        tahunPelajaranId,
-        semesterId,
-        includePhoto: includeStudentPhoto,
-      });
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[BiodataPrintModal] Gagal mengunduh PDF:', err);
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [siswaId, tahunPelajaranId, semesterId, isExportingPdf, includeStudentPhoto]);
+  // Engine Tunggal PDF Resmi (dipakai identik oleh Cetak & Unduh PDF)
+  const executeSingleBiodataPdf = useCallback(
+    async (mode: 'download' | 'print') => {
+      if (!siswaId || isExportingPdf || isPrintingPdf) return;
+      if (mode === 'print') setIsPrintingPdf(true);
+      else setIsExportingPdf(true);
+
+      try {
+        const { blobUrl, filename } = await generateBiodataSiswaPdf({
+          siswaId,
+          tahunPelajaranId,
+          semesterId,
+          includePhoto: includeStudentPhoto,
+        });
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
+        }
+      } catch (err) {
+        console.error(`[BiodataPrintModal] Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF:`, err);
+        toast.error(`Gagal menyiapkan PDF biodata untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrintingPdf(false);
+        else setIsExportingPdf(false);
+      }
+    },
+    [siswaId, tahunPelajaranId, semesterId, isExportingPdf, isPrintingPdf, includeStudentPhoto]
+  );
+
+  const handleDownloadPdf = useCallback(() => executeSingleBiodataPdf('download'), [executeSingleBiodataPdf]);
+  const handlePrintPdf = useCallback(() => executeSingleBiodataPdf('print'), [executeSingleBiodataPdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || isBatchExporting) return;
@@ -375,7 +385,8 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={() => window.print()}
+      onPrint={handlePrintPdf}
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}

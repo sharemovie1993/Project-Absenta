@@ -11,6 +11,7 @@ import { useDocumentSigners } from '@/hooks/useDocumentSigners';
 import { siswaApi } from '@/api/academic.api';
 import { raporApi } from '@/api/rapor.api';
 import { generateP5RaporPdf, generateP5KelasBatchPdf } from '@/utils/print/rapor/renderRaporP5';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import { toast } from 'react-hot-toast';
 import { formatIndoDate } from '@/utils/print/rapor/raporShared';
 import { Loader2 } from 'lucide-react';
@@ -87,6 +88,7 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
   kelasNama = '',
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isPrintingPdf, setIsPrintingPdf] = useState(false);
   const [isBatchExporting, setIsBatchExporting] = useState(false);
   const [batchProgressText, setBatchProgressText] = useState('');
 
@@ -181,36 +183,44 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
     }
   }, [currentIndex, students, onSelectStudent]);
 
-  // Handler Download PDF Resmi True WYSIWYG
-  const handleDownloadPdf = useCallback(async () => {
-    if (!siswaId || isExportingPdf) return;
-    setIsExportingPdf(true);
-    try {
-      const { blobUrl, filename } = await generateP5RaporPdf({
-        siswaId,
-        tahunPelajaranId,
-        semesterId,
-        tahunPelajaranNama,
-        semesterNama,
-        kelasId: effectiveKelasId,
-        walasNama: signers.walas.isAssigned ? signers.walas.personName : undefined,
-        walasNip: signers.walas.isAssigned ? signers.walas.nip : undefined,
-        kepalaSekolahNama: signers.kepsek.isAssigned ? signers.kepsek.personName : undefined,
-        kepalaSekolahNip: signers.kepsek.isAssigned ? signers.kepsek.nip : undefined,
-      });
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[P5PrintModal] Gagal mengunduh PDF:', err);
-    } finally {
-      setIsExportingPdf(false);
-    }
-  }, [siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, isExportingPdf, effectiveKelasId, signers]);
+  // Engine Tunggal PDF Resmi True WYSIWYG (dipakai identik oleh Cetak & Unduh PDF)
+  const executeSingleP5Pdf = useCallback(
+    async (mode: 'download' | 'print') => {
+      if (!siswaId || isExportingPdf || isPrintingPdf) return;
+      if (mode === 'print') setIsPrintingPdf(true);
+      else setIsExportingPdf(true);
+
+      try {
+        const { blobUrl, filename } = await generateP5RaporPdf({
+          siswaId,
+          tahunPelajaranId,
+          semesterId,
+          tahunPelajaranNama,
+          semesterNama,
+          kelasId: effectiveKelasId,
+          walasNama: signers.walas.isAssigned ? signers.walas.personName : undefined,
+          walasNip: signers.walas.isAssigned ? signers.walas.nip : undefined,
+          kepalaSekolahNama: signers.kepsek.isAssigned ? signers.kepsek.personName : undefined,
+          kepalaSekolahNip: signers.kepsek.isAssigned ? signers.kepsek.nip : undefined,
+        });
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
+        }
+      } catch (err) {
+        console.error(`[P5PrintModal] Gagal ${mode === 'print' ? 'mencetak' : 'mengunduh'} PDF:`, err);
+        toast.error(`Gagal menyiapkan PDF P5 untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrintingPdf(false);
+        else setIsExportingPdf(false);
+      }
+    },
+    [siswaId, tahunPelajaranId, semesterId, tahunPelajaranNama, semesterNama, isExportingPdf, isPrintingPdf, effectiveKelasId, signers]
+  );
+
+  const handleDownloadPdf = useCallback(() => executeSingleP5Pdf('download'), [executeSingleP5Pdf]);
+  const handlePrintPdf = useCallback(() => executeSingleP5Pdf('print'), [executeSingleP5Pdf]);
 
   const handleDownloadBatchPdf = useCallback(async () => {
     if (!students.length || isBatchExporting) return;
@@ -344,7 +354,8 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={() => window.print()}
+      onPrint={handlePrintPdf}
+      printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
       onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
