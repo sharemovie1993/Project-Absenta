@@ -133,7 +133,7 @@ export const EkskulJadwalTab: React.FC = () => {
     );
   }, [user]);
 
-  // User's assigned eskul names
+  // User's assigned eskul names (Pembina resmi + Pelatih Guru Internal)
   const myAssignedEskulNames = useMemo(() => {
     if (!user) return new Set<string>();
     const userGuruId = user.guru_profile?.id || user.id;
@@ -145,8 +145,19 @@ export const EkskulJadwalTab: React.FC = () => {
         (p.nama_guru && p.nama_guru.toLowerCase().trim() === userName)
     );
 
-    return new Set(matches.map((p) => (p.eskul_nama || '').toLowerCase().trim()).filter(Boolean));
-  }, [user, pembinaList]);
+    const names = new Set(matches.map((p) => (p.eskul_nama || '').toLowerCase().trim()).filter(Boolean));
+    const pelatihIds: string[] = Array.isArray((user as { guru_profile?: { pelatih_eskul_ids?: string[] } })?.guru_profile?.pelatih_eskul_ids)
+      ? ((user as { guru_profile?: { pelatih_eskul_ids?: string[] } }).guru_profile?.pelatih_eskul_ids || [])
+      : [];
+    if (pelatihIds.length > 0 && Array.isArray(eskulList)) {
+      eskulList.forEach((e: { id: string; nama?: string }) => {
+        if (pelatihIds.includes(e.id) && e.nama) {
+          names.add(e.nama.toLowerCase().trim());
+        }
+      });
+    }
+    return names;
+  }, [user, pembinaList, eskulList]);
 
   const canManageEskul = useCallback(
     (item: { nama?: string; jenis_kegiatan?: string }) => {

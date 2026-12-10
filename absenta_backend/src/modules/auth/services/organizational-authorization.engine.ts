@@ -55,19 +55,24 @@ export class OrganizationalAuthorizationEngine {
       // 2. Fetch Teaching Assignments (Based on Schedule di Tahun Pelajaran Aktif)
       const guru = await prisma.guru.findFirst({
         where: { user_id: userId },
-        select: { id: true }
+        select: { id: true, tenant_id: true, nama_guru: true }
       });
 
       let teachingKelasIds: string[] = [];
+      let pelatihEskulIds: string[] = [];
       if (guru) {
-        const schedules = await prisma.jadwalKBM.findMany({
-          where: {
-            guru_id: guru.id,
-            TahunPelajaran: { is_active: true },
-          },
-          select: { kelas_id: true }
-        });
+        const [schedules, resolvedPelatihIds] = await Promise.all([
+          prisma.jadwalKBM.findMany({
+            where: {
+              guru_id: guru.id,
+              TahunPelajaran: { is_active: true },
+            },
+            select: { kelas_id: true }
+          }),
+          resolvePelatihEskulIdsForGuru(guru.tenant_id, { id: guru.id, nama_guru: guru.nama_guru }).catch(() => [] as string[]),
+        ]);
         teachingKelasIds = Array.from(new Set(schedules.map(s => s.kelas_id)));
+        pelatihEskulIds = resolvedPelatihIds;
       }
 
       const active = raw.filter((a: any) =>
@@ -110,6 +115,26 @@ export class OrganizationalAuthorizationEngine {
           posName.includes('BPBK');
 
         if ((!a.kelas_id && !a.unit_id) || (isBkStructural && !a.kelas_id)) {
+          tenantWide = true;
+        }
+      }
+
+      // 2b. Sinkronisasi Context PEMBINA_ESKUL bagi Pelatih Guru Internal
+      // Memastikan seluruh capability, position_codes, & scope Pelatih 100% selevel Pembina
+      if (guru && pelatihEskulIds.length > 0 && !Array.from(positions.values()).some((p) => p.code === 'PEMBINA_ESKUL')) {
+        const pembinaPos = await prisma.organizationalPosition.findFirst({
+          where: { tenant_id: guru.tenant_id, code: 'PEMBINA_ESKUL', is_active: true },
+          select: { id: true, tenant_id: true, code: true, name: true, scope_type: true, unit_type: true },
+        });
+        if (pembinaPos) {
+          positions.set(String(pembinaPos.id), {
+            id: String(pembinaPos.id),
+            tenant_id: String(pembinaPos.tenant_id),
+            code: String(pembinaPos.code),
+            name: String(pembinaPos.name),
+            scope_type: String(pembinaPos.scope_type),
+            unit_type: pembinaPos.unit_type ? String(pembinaPos.unit_type) : null,
+          });
           tenantWide = true;
         }
       }
@@ -334,8 +359,8 @@ export class OrganizationalAuthorizationEngine {
         capSet.add('hubin.absensi.recap');
       }
 
-      // Dynamic Pelatih Eskul Guru Internal Authorization:
-      // Guru internal yang terdaftar pada slot PELATIH struktur organisasi eskul berhak akses Dashboard Eskul & mengisi nilai
+      // Dynamic Pelatih Eskul fallback (posisi PEMBINA_ESKUL sudah disuntikkan via resolveOrganizationalContext di atas,
+      // namun tetap pastikan default PEMBINA_ESKUL capabilities hadir bila master OrganizationalPosition belum ada)
       try {
         const pelatihEskulIds = await resolvePelatihEskulIdsForGuru(
           guru.tenant_id,
@@ -343,20 +368,8 @@ export class OrganizationalAuthorizationEngine {
           activeTp?.id
         );
         if (pelatihEskulIds.length > 0) {
-          capSet.add('academic.activities.types.view');
-          capSet.add('academic.activities.view.list');
-          capSet.add('academic.activities.grades.manage');
-          capSet.add('academic.activities.grades.view');
-          capSet.add('kesiswaan.schedules.view.list');
-          capSet.add('kesiswaan.schedules.update');
-          capSet.add('attendance.schedules.view.list');
-          capSet.add('attendance.schedules.update');
-          capSet.add('attendance.sessions.view.list');
-          capSet.add('attendance.sessions.create');
-          capSet.add('attendance.sessions.update');
-          capSet.add('attendance.sessions.tap');
-          capSet.add('affairs.achievements.create');
-          capSet.add('affairs.achievements.view.list');
+          const pembinaDefaultCaps = STRUKTUR_CAPABILITIES['PEMBINA_ESKUL'] || [];
+          pembinaDefaultCaps.forEach((c) => capSet.add(String(c)));
         }
       } catch {
         // Jangan gagalkan resolusi capability jika lookup pelatih gagal

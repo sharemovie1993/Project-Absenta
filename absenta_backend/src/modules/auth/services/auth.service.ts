@@ -1021,6 +1021,7 @@ export class AuthService {
         kelas_nama: a.Kelas?.nama_kelas,
         unit_id: a.unit_id,
         unit_nama: a.Unit?.nama,
+        jenis_kegiatan_id: a.jenis_kegiatan_id,
         tahun_pelajaran_id: a.tahun_pelajaran_id,
         tahun_pelajaran: a.TahunPelajaran?.tahun,
         start_date: a.start_date,
