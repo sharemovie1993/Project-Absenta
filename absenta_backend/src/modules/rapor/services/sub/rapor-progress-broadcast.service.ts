@@ -44,7 +44,7 @@ const DEFAULT_CONFIG: RaporProgressBroadcastConfig = {
   tokenTtlDays: 7,
   tokenVersion: 1,
   customOpening: '',
-  excludeNonKbm: false,
+  excludeNonKbm: true,
 };
 
 const DEFAULT_STATE: RaporProgressBroadcastState = {

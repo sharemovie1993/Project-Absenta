@@ -49,6 +49,7 @@ export const CurriculumRaporTab: React.FC = () => {
       raporApi.getMonitoringProgressGuru({
         tahun_pelajaran_id: activeYear?.id,
         semester_id: activeSemester?.id,
+        exclude_non_kbm: true,
       }),
     enabled: !!activeYear?.id && !!activeSemester?.id,
   });

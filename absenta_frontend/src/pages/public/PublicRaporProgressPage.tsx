@@ -114,6 +114,17 @@ export const PublicRaporProgressPage: React.FC = () => {
               <strong className="text-white">{meta.percentage || 0}%</strong> ({meta.completed_tasks || 0}/
               {meta.total_tasks || 0} rombel tuntas)
             </p>
+            {Number(meta.excluded_pkl_non_kbm_kelas_count || 0) > 0 && (
+              <p className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/15 text-[11px] font-medium text-white/95">
+                <span>
+                  {meta.excluded_pkl_non_kbm_kelas_count} kelas dalam masa tangguh / Non-KBM
+                  {Array.isArray(meta.excluded_period_names) && meta.excluded_period_names.length > 0
+                    ? ` (${meta.excluded_period_names.join(', ')})`
+                    : ''}{' '}
+                  dikecualikan otomatis
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">

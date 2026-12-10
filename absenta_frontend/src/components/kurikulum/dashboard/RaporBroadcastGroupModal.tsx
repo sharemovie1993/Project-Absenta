@@ -41,7 +41,7 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
   const [newTimeInput, setNewTimeInput] = useState('12:00');
   const [tokenTtlDays, setTokenTtlDays] = useState(7);
   const [customOpening, setCustomOpening] = useState('');
-  const [excludeNonKbm, setExcludeNonKbm] = useState(false);
+  const [excludeNonKbm, setExcludeNonKbm] = useState(true);
   const [copied, setCopied] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
 
@@ -123,7 +123,7 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
       setScheduleTimes(Array.isArray(cfg.scheduleTimes) && cfg.scheduleTimes.length > 0 ? cfg.scheduleTimes : ['07:30', '15:00']);
       setTokenTtlDays(Number(cfg.tokenTtlDays) || 7);
       setCustomOpening(cfg.customOpening || '');
-      setExcludeNonKbm(Boolean(cfg.excludeNonKbm));
+      setExcludeNonKbm(cfg.excludeNonKbm !== undefined ? Boolean(cfg.excludeNonKbm) : true);
     }
   }, [cfgRes]);
 
