@@ -45,31 +45,55 @@ export class EasyTunnelService {
   static async syncTunnelPort(tunnel: any): Promise<any> {
     if (!tunnel.license_key) return tunnel;
 
-    // Auto-heal: Jika tunnel terhubung ke lisensi usang tapi tenant punya langganan Paket Lengkap aktif,
-    // otomatis alihkan license_key ke kunci lisensi Paket Lengkap tersebut
+    // Auto-heal: Bila license_key tunnel saat ini tidak valid/kedaluwarsa, selaraskan otomatis
+    // ke lisensi milik langganan aktif tenant (Easy Tunnel / Paket Lengkap).
+    // Kandidat WAJIB terverifikasi sah & belum kedaluwarsa di server lisensi sebelum dipakai,
+    // agar tunnel tidak tersangkut pada license_key yang tidak terdaftar (mis. hasil 404),
+    // dan tidak pernah menimpa lisensi yang sudah valid dengan kunci yang belum tentu sah.
     if (tunnel.slug) {
       try {
-        const tenant = await prisma.tenant.findFirst({
-          where: { subdomain: { equals: tunnel.slug, mode: 'insensitive' } },
-          include: {
-            subscriptions: {
-              where: { status: 'ACTIVE' }
+        let currentValid = false;
+        try {
+          const current = await validateLicenseKey(tunnel.license_key);
+          currentValid = Boolean(current) && !current.expired;
+        } catch {
+          currentValid = false;
+        }
+
+        if (!currentValid) {
+          const tenant = await prisma.tenant.findFirst({
+            where: { subdomain: { equals: tunnel.slug, mode: 'insensitive' } },
+            include: {
+              subscriptions: {
+                where: { status: 'ACTIVE' }
+              }
             }
-          }
-        });
-        if (tenant && tenant.subscriptions) {
-          const bundleSub = tenant.subscriptions.find((s: any) =>
-            s.service_code === 'PAKET_LENGKAP' ||
-            (s.plan_id && s.plan_id.toUpperCase().includes('LENGKAP'))
-          );
-          const bundleKey = bundleSub?.pricing_meta && (bundleSub.pricing_meta as any).license_key;
-          if (bundleKey && bundleKey !== tunnel.license_key) {
-            console.log(`[EasyTunnel-Sync] Mengalihkan lisensi tunnel "${tunnel.slug}" ke lisensi Paket Lengkap: ${bundleKey}`);
-            await prisma.easyTunnel.update({
-              where: { id: tunnel.id },
-              data: { license_key: bundleKey }
-            });
-            tunnel.license_key = bundleKey;
+          });
+          const candidates: string[] = (tenant?.subscriptions || [])
+            .filter((s: any) => {
+              const code = (s.service_code || '').toUpperCase();
+              const plan = (s.plan_id || '').toUpperCase();
+              return code === 'EASY' || plan.includes('EASY_TUNNEL') ||
+                code === 'PAKET_LENGKAP' || plan.includes('LENGKAP');
+            })
+            .map((s: any) => (s.pricing_meta as any)?.license_key)
+            .filter((k: any): k is string => typeof k === 'string' && k.length > 0 && k !== tunnel.license_key);
+
+          for (const candidateKey of candidates) {
+            try {
+              const info = await validateLicenseKey(candidateKey);
+              if (info && !info.expired) {
+                console.log(`[EasyTunnel-Sync] Memulihkan lisensi tunnel "${tunnel.slug}" ke lisensi langganan aktif: ${candidateKey}`);
+                await prisma.easyTunnel.update({
+                  where: { id: tunnel.id },
+                  data: { license_key: candidateKey }
+                });
+                tunnel.license_key = candidateKey;
+                break;
+              }
+            } catch {
+              // Kandidat tidak valid di server lisensi → lanjut ke kandidat berikutnya
+            }
           }
         }
       } catch (autoHealErr: any) {
