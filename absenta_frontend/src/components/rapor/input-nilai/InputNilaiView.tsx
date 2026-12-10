@@ -40,6 +40,7 @@ import { CbtPullNilaiModal } from './CbtPullNilaiModal';
 import { useScoreSheetManager, ApiSiswaRecord, ApiGradeRecord } from './useScoreSheetManager';
 import { ClassSubjectProgressData, ClassSubjectItem } from '../cetak-rapor/ClassSubjectProgressCard';
 import { MonitoringMapelRombelModal } from './MonitoringMapelRombelModal';
+import { ModuleFinalizationBar } from '../shared/ModuleFinalizationBar';
 
 interface ClassSubjectProgressResponse {
   subjects?: ClassSubjectItem[];
@@ -437,8 +438,10 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     return false;
   }, [selectedKelas, selectedMapel, teachingTasks, teamTeachingContext, activeGuruId, currentClassSubjectDetail]);
 
+  const [isModuleFinalLocked, setIsModuleFinalLocked] = useState(false);
+  const [moduleLockedByName, setModuleLockedByName] = useState<string | null>(null);
   const isArchivedAcademic = !isCurrentTpActive;
-  const isReadOnly = explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic);
+  const isReadOnly = explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic || isModuleFinalLocked);
 
   const readOnlyReason = useMemo(() => {
     if (!isReadOnly) return '';
@@ -446,13 +449,16 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       const namaTp = activeYear?.nama || 'Tahun Pelajaran Terpilih';
       return `Mode Arsip Akademik (Tutup Buku): ${namaTp} berstatus Non-Aktif. Pengisian nilai dikunci permanen.`;
     }
+    if (isModuleFinalLocked) {
+      return `Nilai mata pelajaran ini sudah ditandai Tuntas & Dikunci untuk Rapor${moduleLockedByName ? ` oleh ${moduleLockedByName}` : ''}. Hubungi Waka Kurikulum jika perlu membuka kunci untuk revisi.`;
+    }
     const guruPengampu = currentClassSubjectDetail?.nama_guru;
     const guruLabel = guruPengampu ? `Guru Pengampu (${guruPengampu})` : 'Guru Pengampu mata pelajaran ini';
     if (activeRoleTab === 'supervisi') {
       return `Mode Supervisi (Hanya Baca): Pengisian nilai merupakan kewenangan ${guruLabel}.`;
     }
     return `Mode Hanya Baca (Read-Only): Anda tidak terdaftar sebagai Guru Pengampu mata pelajaran ini.`;
-  }, [isReadOnly, isArchivedAcademic, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru]);
+  }, [isReadOnly, isArchivedAcademic, isModuleFinalLocked, moduleLockedByName, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru]);
 
   const tabOptions: TabOption[] = useMemo(() => {
     if (isModal) return [];
@@ -835,6 +841,25 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             onUploadSubmit={handleUploadSubmit}
             onOpenPullCbt={() => setIsPullCbtModalOpen(true)}
             onNavigateCetakRapor={canPrintRapor ? handleNavigateCetakRapor : undefined}
+            finalizationAction={
+              !isArchivedAcademic && (isSubjectTeacher || canSupervise) && activeYear?.id && activeSemester?.id ? (
+                <ModuleFinalizationBar
+                  compact
+                  moduleKey="NILAI_MAPEL"
+                  scopeKey={`${selectedKelas}::${selectedMapel}`}
+                  tahunPelajaranId={activeYear.id}
+                  semesterId={activeSemester.id}
+                  kelasId={selectedKelas}
+                  mapelId={selectedMapel}
+                  entityLabel={`${currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel || 'Mapel'} (${selectedKelasNama || 'Kelas'})`}
+                  disabled={isSaving || isLoadingStudents || isLoadingGrades || (!isSubjectTeacher && !canSupervise)}
+                  onLockStatusChange={(locked, byName) => {
+                    setIsModuleFinalLocked(locked);
+                    setModuleLockedByName(byName || null);
+                  }}
+                />
+              ) : undefined
+            }
             isUploading={isUploading}
             isSaving={isSaving}
             isLoading={isLoadingStudents || isLoadingGrades}

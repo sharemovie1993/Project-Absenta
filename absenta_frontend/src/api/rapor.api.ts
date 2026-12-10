@@ -549,6 +549,49 @@ export const raporApi = {
     return response.data;
   },
 
+  // === FINALISASI MODUL (TUNTAS & KUNCI) & READINESS CETAK RAPOR ===
+  getPrintReadiness: async (params: {
+    kelas_id: string;
+    tahun_pelajaran_id: string;
+    semester_id: string;
+  }): Promise<{ success: boolean; data: ClassPrintReadinessResult }> => {
+    const response = await api.get('/rapor/readiness', { params });
+    return response.data;
+  },
+  getModuleFinalizationStatus: async (params: {
+    module_key: RaporModuleKey;
+    scope_key: string;
+    tahun_pelajaran_id: string;
+    semester_id: string;
+  }): Promise<{ success: boolean; data: ModuleFinalizationStatus }> => {
+    const response = await api.get('/rapor/finalization/status', { params });
+    return response.data;
+  },
+  setModuleFinalizationLock: async (data: {
+    module_key: RaporModuleKey;
+    scope_key: string;
+    tahun_pelajaran_id: string;
+    semester_id: string;
+    is_locked: boolean;
+    kelas_id?: string | null;
+    mapel_id?: string | null;
+    jenis_kegiatan_id?: string | null;
+    note?: string | null;
+    force_by_kurikulum?: boolean;
+  }) => {
+    const response = await api.post('/rapor/finalization/lock', data);
+    return response.data;
+  },
+  bulkLockClassFinalization: async (data: {
+    kelas_id: string;
+    tahun_pelajaran_id: string;
+    semester_id: string;
+    note?: string;
+  }): Promise<{ success: boolean; data: ClassPrintReadinessResult; message?: string }> => {
+    const response = await api.post('/rapor/finalization/bulk-lock', data);
+    return response.data;
+  },
+
   // === RAPOR STAGING HUB (GOOGLE SHEET INTEGRATOR) ===
   scanGoogleDriveFolder: async (urls: string[]) => {
     const response = await api.post('/rapor/staging/scan-folder', { urls }, { timeout: 180000 }); // 3 menit
@@ -954,6 +997,7 @@ export interface RaporSettingSummaryRow {
   tampilkan_kokurikuler?: boolean;
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+  require_module_lock_for_print?: boolean;
 }
 
 export interface RaporSettings {
@@ -988,6 +1032,7 @@ export interface RaporSettings {
   aktifkan_sumatif_arsip?: boolean;
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+  require_module_lock_for_print?: boolean;
 }
 
 export interface P5FasilitatorItem {
@@ -1136,6 +1181,62 @@ export interface ExecuteMasterBackfillResponse {
   assignedWalasCount: number;
   updatedSettings: boolean;
   tahunPelajaranId: string;
+}
+
+export type RaporModuleKey =
+  | 'NILAI_MAPEL'
+  | 'KETARUNAAN'
+  | 'ESKUL'
+  | 'KAIH'
+  | 'EKOLOGI'
+  | 'P5'
+  | 'WALAS';
+
+export interface ModuleFinalizationStatus {
+  module_key: RaporModuleKey;
+  scope_key: string;
+  tahun_pelajaran_id: string;
+  semester_id: string;
+  is_locked: boolean;
+  locked_at: string | null;
+  locked_by_name: string | null;
+  note: string | null;
+  is_archive_period: boolean;
+}
+
+export interface ReadinessGateItem {
+  key: 'RAPOR_SETTINGS' | 'NILAI_MAPEL' | 'KOKURIKULER' | 'ESKUL' | 'WALAS';
+  label: string;
+  required: boolean;
+  status: 'READY' | 'PENDING' | 'NOT_APPLICABLE';
+  source?: string;
+  completed: number;
+  total: number;
+  summary: string;
+  pending_items: Array<{
+    id: string;
+    label: string;
+    pic?: string | null;
+    detail?: string | null;
+  }>;
+}
+
+export interface ClassPrintReadinessResult {
+  kelas_id: string;
+  kelas_nama: string;
+  tingkat: string;
+  tahun_pelajaran_id: string;
+  tahun_pelajaran_nama: string;
+  semester_id: string;
+  semester_nama: string;
+  is_historical_archive: boolean;
+  require_module_lock_for_print: boolean;
+  gate_mode: 'HISTORICAL_BYPASS' | 'POLICY_OPEN' | 'ENFORCED_READY' | 'ENFORCED_BLOCKED';
+  allow_preview: boolean;
+  allow_official_print: boolean;
+  blocking_reasons: string[];
+  kokurikuler_source: 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
+  gates: ReadinessGateItem[];
 }
 
 

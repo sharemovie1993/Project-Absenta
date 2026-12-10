@@ -52,6 +52,7 @@ interface ScoreGridTableProps {
   onUploadSubmit?: (file: File) => void;
   onOpenPullCbt?: () => void;
   onNavigateCetakRapor?: () => void;
+  finalizationAction?: React.ReactNode;
   isSaving: boolean;
   isLoading: boolean;
   isUploading?: boolean;
@@ -83,6 +84,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   onUploadSubmit,
   onOpenPullCbt,
   onNavigateCetakRapor,
+  finalizationAction,
   isSaving,
   isLoading,
   isUploading,
@@ -577,6 +579,9 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
               <span>{isSaving ? 'Menyimpan...' : 'Simpan'}</span>
             </Button>
           )}
+
+          {/* Tombol Tuntas & Kunci ke Rapor */}
+          {finalizationAction}
 
           {/* Tombol Navigasi Cetak Rapor */}
           {onNavigateCetakRapor && (

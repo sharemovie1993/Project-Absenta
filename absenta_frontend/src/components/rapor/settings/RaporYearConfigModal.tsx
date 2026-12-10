@@ -73,6 +73,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   const [kokurikulerPerTingkat, setKokurikulerPerTingkat] = useState<Record<string, KokurikulerSourceType>>({});
   const [modeCetakRapor, setModeCetakRapor] = useState<'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY'>('CP_ONLY');
   const [sumberNilaiRapor, setSumberNilaiRapor] = useState<'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL'>('FORMULA_SUMATIF');
+  const [requireModuleLockForPrint, setRequireModuleLockForPrint] = useState(true);
 
   // Populate state when modal opens or row changes
   useEffect(() => {
@@ -104,6 +105,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       setKokurikulerPerTingkat(mappedPerTingkat);
       setModeCetakRapor(yearRow.mode_cetak_rapor || 'CP_ONLY');
       setSumberNilaiRapor(yearRow.sumber_nilai_rapor || 'FORMULA_SUMATIF');
+      setRequireModuleLockForPrint((yearRow as any).require_module_lock_for_print !== false);
       setModalTab('titimangsa');
       setShowAdvancedDates(Boolean(yearRow.tanggal_p5_ganjil || yearRow.tanggal_pts_ganjil || yearRow.tanggal_pleno_genap));
     }
@@ -168,6 +170,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       kokurikuler_per_tingkat: kokurikulerPerTingkat,
       mode_cetak_rapor: modeCetakRapor,
       sumber_nilai_rapor: sumberNilaiRapor,
+      require_module_lock_for_print: requireModuleLockForPrint,
     });
   }, [
     yearRow,
@@ -190,6 +193,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     kokurikulerPerTingkat,
     modeCetakRapor,
     sumberNilaiRapor,
+    requireModuleLockForPrint,
     saveMutation,
   ]);
 
@@ -477,6 +481,21 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                     className="w-3.5 h-3.5 text-indigo-600 rounded"
                   />
                   <span className="font-medium text-slate-700 dark:text-slate-300">Tampilkan Bagian Kokurikuler di Rapor</span>
+                </label>
+
+                <label className="flex items-start gap-2 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={requireModuleLockForPrint}
+                    onChange={(e) => setRequireModuleLockForPrint(e.target.checked)}
+                    className="w-3.5 h-3.5 text-indigo-600 rounded mt-0.5 shrink-0"
+                  />
+                  <span className="font-medium text-slate-700 dark:text-slate-300 leading-snug">
+                    Wajibkan <strong>Tuntas &amp; Kunci</strong> Modul (Mapel, Ekskul, Kokurikuler) Sebelum Cetak Rapor Resmi
+                    <span className="block text-[10.5px] font-normal text-slate-500 dark:text-slate-400">
+                      Walas tetap dapat membuka Pratinjau Draft; periode lampau/arsip otomatis dilewati.
+                    </span>
+                  </span>
                 </label>
 
                 {tampilkanKokurikuler && (

@@ -11,6 +11,7 @@ import { activityLogService } from '@/modules/activity/services/activity-log.ser
 import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
+import { RaporFinalizationService } from '../rapor-finalization.service';
 
 export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
@@ -160,6 +161,14 @@ export class NilaiCrudService {
     userId?: string
   ) {
     await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
+    if (data.kelas_id && data.mapel_id) {
+      await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
+        module_key: 'NILAI_MAPEL',
+        scope_key: `${data.kelas_id}::${data.mapel_id}`,
+        tahun_pelajaran_id: data.tahun_pelajaran_id,
+        semester_id: data.semester_id,
+      });
+    }
 
     let saId = data.siswa_akademik_id || null;
     if (!saId) {
@@ -278,6 +287,14 @@ export class NilaiCrudService {
     userId?: string
   ) {
     await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
+    if (data.kelas_id && data.mapel_id) {
+      await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
+        module_key: 'NILAI_MAPEL',
+        scope_key: `${data.kelas_id}::${data.mapel_id}`,
+        tahun_pelajaran_id: data.tahun_pelajaran_id,
+        semester_id: data.semester_id,
+      });
+    }
 
     // ── 1. Upsert SiswaAkademik: Jamin snapshot rombel per siswa per semester ──
     const uniqueSiswaIds = [...new Set(data.scores.map((s) => s.siswa_id))];
@@ -680,6 +697,14 @@ export class NilaiCrudService {
     userRoleName?: string
   ) {
     await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
+    if (data.kelas_id && data.mapel_id) {
+      await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
+        module_key: 'NILAI_MAPEL',
+        scope_key: `${data.kelas_id}::${data.mapel_id}`,
+        tahun_pelajaran_id: data.tahun_pelajaran_id,
+        semester_id: data.semester_id,
+      });
+    }
 
     // 1. Cek otoritas pengaturan sumber nilai rapor (MURNI_CP_MANUAL vs FORMULA_SUMATIF)
     const [tpSumberCfg, globalSumberCfg, tp] = await Promise.all([

@@ -2,6 +2,7 @@ import { prisma } from '@/utils/prisma';
 import { anggotaKegiatanEskulService } from '../../attendance/anggota-kegiatan-eskul/anggota-kegiatan-eskul.service';
 import { resolveUserEskulAccess } from '../../academic/jenis-kegiatan-master/utils/eskul-access.helper';
 import type { SaveNilaiEskulDto } from './eskul.schema';
+import { RaporFinalizationService } from './rapor-finalization.service';
 
 export class EskulService {
   /**
@@ -206,6 +207,13 @@ export class EskulService {
     if (!eskul) {
       throw new Error('Kegiatan ekstrakurikuler tidak valid');
     }
+
+    await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
+      module_key: 'ESKUL',
+      scope_key: jenis_kegiatan_id,
+      tahun_pelajaran_id,
+      semester_id,
+    });
 
     if (currentUser) {
       const role = String(currentUser.roleName || currentUser.role?.name || currentUser.role || '').toUpperCase();

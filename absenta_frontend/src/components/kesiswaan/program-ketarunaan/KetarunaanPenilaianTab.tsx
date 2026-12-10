@@ -1013,6 +1013,7 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
     onSuccess: () => {
       setHasChanges(false);
       queryClient.invalidateQueries({ queryKey: ['ketarunaan-nilai-kelas'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-print-readiness'] });
       toast.success('Nilai berhasil dikunci dan narasi capaian telah dikirimkan ke Rapor Kokurikuler Wali Kelas!');
     },
     onError: (err: any) => {
@@ -1028,6 +1029,7 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ketarunaan-nilai-kelas'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-print-readiness'] });
       toast.success('Kunci nilai berhasil dibuka kembali.');
     },
     onError: (err: any) => {

@@ -2,6 +2,7 @@ import { RaporController } from '../controllers/rapor.controller';
 import { RaporStagingController } from '../controllers/rapor-staging.controller';
 import { requireCapability } from '../../../middlewares/requireCapability';
 import { determineDataScope } from '@/middlewares/dataScope';
+import { RoleName } from '../../../constants/enums';
 
 export default async function raporRoutes(fastify: any) {
   const academicStaffCaps = [
@@ -36,6 +37,25 @@ export default async function raporRoutes(fastify: any) {
   fastify.put('/settings', { preHandler: [requireCapability(['academic.manage.academic', 'dashboard.view.kepsek', 'core.sekolah.update.profile']), determineDataScope()] }, RaporController.updateSettings);
   fastify.get('/parent-publish', { preHandler: [requireCapability(academicStaffCaps), determineDataScope()] }, RaporController.getParentPublishStatus);
   fastify.put('/parent-publish', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporController.updateParentPublishStatus);
+
+  // ── Print Gate Readiness & Module Tuntas-Kunci Finalization ──
+  const finalizationReadCaps = [
+    ...academicStaffCaps,
+    'academic.activities.grades.view',
+    'academic.activities.grades.manage',
+    'kesiswaan.schedules.view.list',
+    'kesiswaan.schedules.manage',
+  ];
+  const finalizationLockCaps = [
+    ...academicManageCaps,
+    'academic.schedules.manage',
+    'academic.activities.grades.manage',
+    'kesiswaan.schedules.manage',
+  ];
+  fastify.get('/readiness', { preHandler: [requireCapability(academicStaffCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.getClassPrintReadiness);
+  fastify.get('/finalization/status', { preHandler: [requireCapability(finalizationReadCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.getModuleLockStatus);
+  fastify.post('/finalization/lock', { preHandler: [requireCapability(finalizationLockCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.setModuleLockStatus);
+  fastify.post('/finalization/bulk-lock', { preHandler: [requireCapability(['academic.manage.academic', 'dashboard.view.kepsek']), determineDataScope()] }, RaporController.bulkLockClassByKurikulum);
 
   // ── Rapor Staging Hub (Google Sheet Integrator) ──
   fastify.post('/staging/scan-folder', { preHandler: [requireCapability(academicManageCaps), determineDataScope()] }, RaporStagingController.scanFolder);

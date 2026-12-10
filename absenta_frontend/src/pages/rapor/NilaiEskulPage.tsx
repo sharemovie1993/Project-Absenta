@@ -31,6 +31,7 @@ import {
 } from '../../api/rapor.api';
 import { toast } from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { ModuleFinalizationBar } from '@/components/rapor/shared/ModuleFinalizationBar';
 
 // Zod Schema Validation Guard (Pilar 25)
 const eskulGradeMatrixSchema = z.object({
@@ -178,21 +179,28 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
     ];
   }, [kelasOptions]);
 
+  const [isEskulFinalLocked, setIsEskulFinalLocked] = useState(false);
+  const [eskulLockedByName, setEskulLockedByName] = useState<string | null>(null);
+
   // Deteksi Mode Read-Only
   const isReadOnly = useMemo(() => {
     if (academicCtx.isArchivedAcademic) return true;
+    if (isEskulFinalLocked) return true;
     if (activeRoleTab === 'my_eskul') {
       const isAssigned = assignedEskulIds.includes(selectedEskul);
       return !isAssigned && !canSupervise;
     }
     if (activeRoleTab === 'wali_kelas') return true;
     return !canSupervise;
-  }, [academicCtx.isArchivedAcademic, activeRoleTab, assignedEskulIds, selectedEskul, canSupervise]);
+  }, [academicCtx.isArchivedAcademic, isEskulFinalLocked, activeRoleTab, assignedEskulIds, selectedEskul, canSupervise]);
 
   const readOnlyReason = useMemo(() => {
     if (!isReadOnly) return '';
     if (academicCtx.isArchivedAcademic) {
       return 'Mode Arsip Akademik (Tutup Buku): Penyimpanan nilai dikunci untuk melindungi riwayat rapor.';
+    }
+    if (isEskulFinalLocked) {
+      return `Nilai ekstrakurikuler ini sudah ditandai Tuntas & Dikunci untuk Rapor${eskulLockedByName ? ` oleh ${eskulLockedByName}` : ''}. Hubungi Waka Kurikulum jika perlu revisi.`;
     }
     if (activeRoleTab === 'wali_kelas') {
       return 'Mode Pemantauan Wali Kelas (Hanya Baca): Nilai ekstrakurikuler diisi langsung oleh Guru Pembina Eskul masing-masing.';
@@ -201,7 +209,7 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
       return 'Mode Supervisi: Anda dapat melihat seluruh rekap nilai ekstrakurikuler.';
     }
     return 'Mode Hanya Baca: Anda tidak terdaftar sebagai guru pembina untuk kegiatan eskul terpilih.';
-  }, [isReadOnly, academicCtx.isArchivedAcademic, activeRoleTab]);
+  }, [isReadOnly, academicCtx.isArchivedAcademic, isEskulFinalLocked, eskulLockedByName, activeRoleTab]);
 
   // 4. Fetch Matriks Anggota & Nilai
   const {
@@ -573,6 +581,27 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
                       )}
                       <span>Simpan Seluruh Nilai Ekstrakurikuler</span>
                     </Button>
+
+                    {!academicCtx.isArchivedAcademic &&
+                      activeRoleTab !== 'wali_kelas' &&
+                      (assignedEskulIds.includes(selectedEskul) || canSupervise) &&
+                      academicCtx.selectedTahunPelajaran &&
+                      academicCtx.selectedSemester && (
+                        <ModuleFinalizationBar
+                          compact
+                          moduleKey="ESKUL"
+                          scopeKey={selectedEskul}
+                          tahunPelajaranId={academicCtx.selectedTahunPelajaran}
+                          semesterId={academicCtx.selectedSemester}
+                          jenisKegiatanId={selectedEskul}
+                          entityLabel={currentEskulObj?.nama || 'Ekstrakurikuler'}
+                          disabled={saveMatrixMutation.isPending}
+                          onLockStatusChange={(locked, byName) => {
+                            setIsEskulFinalLocked(locked);
+                            setEskulLockedByName(byName || null);
+                          }}
+                        />
+                      )}
                   </div>
                 </div>
 

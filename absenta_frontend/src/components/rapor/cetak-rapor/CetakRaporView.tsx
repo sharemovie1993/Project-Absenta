@@ -43,6 +43,7 @@ import { CetakRaporHeaderCard } from './CetakRaporHeaderCard';
 import { useRaporPklPrint, KelasOptionItem } from './useRaporPklPrint';
 import { useRaporSummaryManager } from './useRaporSummaryManager';
 import { useCetakRaporActions } from './useCetakRaporActions';
+import { RaporReadinessBanner } from './RaporReadinessBanner';
 
 // Lazy-loaded modals for architectural compliance & performance
 const UkkSertifikatModal = lazy(() =>
@@ -897,9 +898,42 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         };
   }, [parentPublishRes]);
 
+  const {
+    data: readinessRes,
+    isLoading: isLoadingReadiness,
+    refetch: refetchReadiness,
+  } = useQuery({
+    queryKey: ['rapor-print-readiness', selectedKelas, activeYear?.id, activeSemester?.id],
+    queryFn: () =>
+      raporApi.getPrintReadiness({
+        kelas_id: selectedKelas,
+        tahun_pelajaran_id: activeYear!.id,
+        semester_id: activeSemester!.id,
+      }),
+    enabled: !sertifikatPklOnly && Boolean(selectedKelas && activeYear?.id && activeSemester?.id),
+    staleTime: 30 * 1000,
+  });
+  const readinessData = readinessRes?.data || null;
+
+  const guardedBatchPrintRapor = useCallback(() => {
+    if (readinessData && !readinessData.allow_official_print) {
+      toast.error(
+        `Cetak massal rapor terkunci sampai modul berikut dikunci: ${readinessData.blocking_reasons.join('; ')}`
+      );
+      return;
+    }
+    handleBatchPrintRapor();
+  }, [readinessData, handleBatchPrintRapor]);
+
   const handleToggleClassParentPublish = useCallback(async () => {
     if (!selectedKelas || !activeYear?.id || !activeSemester?.id || isUpdatingParentPublish) return;
     const nextState = !parentPublishData.is_published;
+    if (nextState && readinessData && !readinessData.allow_official_print) {
+      toast.error(
+        `Publikasi Portal Orang Tua ditahan: ${readinessData.blocking_reasons.join('; ')}`
+      );
+      return;
+    }
     if (
       nextState &&
       !window.confirm(
@@ -930,7 +964,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
     } finally {
       setIsUpdatingParentPublish(false);
     }
-  }, [selectedKelas, activeYear?.id, activeSemester?.id, isUpdatingParentPublish, parentPublishData.is_published, currentKelasObj?.nama_kelas, waliKelasNama, queryClient]);
+  }, [selectedKelas, activeYear?.id, activeSemester?.id, isUpdatingParentPublish, parentPublishData.is_published, readinessData, currentKelasObj?.nama_kelas, waliKelasNama, queryClient]);
 
   const handleToggleStudentParentHold = useCallback(
     async (student: LegerStudent) => {
@@ -1253,7 +1287,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
               isLoadingLeger={isLoadingLeger}
               totalStudents={filteredStudents.length}
               isBatchPrinting={isBatchPrinting}
-              onBatchPrintRapor={handleBatchPrintRapor}
+              onBatchPrintRapor={guardedBatchPrintRapor}
               onPrintLeger={handleOpenLegerPrintModal}
               onExportLeger={handleExportLeger}
               isJenjangSmk={isJenjangSmk}
@@ -1347,6 +1381,15 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           </div>
           )}
         </>
+      )}
+
+      {/* Indikator Kesiapan Cetak Rapor (Tuntas & Kunci Modul + Mode Arsip Backfill) */}
+      {!sertifikatPklOnly && selectedKelas && (
+        <RaporReadinessBanner
+          readiness={readinessData}
+          isLoading={isLoadingReadiness}
+          onRefetch={() => refetchReadiness()}
+        />
       )}
 
       {/* Main View: Academic Document Orchestrator Table */}
@@ -1568,6 +1611,7 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           tahunPelajaranNama={activeYear?.nama || academicActiveYear?.tahun}
           semesterNama={activeSemester?.nama || academicActiveSemester?.nama_semester}
           isJenjangSmk={isJenjangSmk}
+          kelasId={selectedKelas}
         />
       </Suspense>
 

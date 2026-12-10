@@ -872,6 +872,37 @@ export class KetarunaanPenilaianService {
       },
     });
 
+    await prisma.raporModuleFinalization.upsert({
+      where: {
+        unique_rapor_module_finalization: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id,
+          semester_id,
+          module_key: 'KETARUNAAN',
+          scope_key: kelas_id,
+        },
+      },
+      update: {
+        is_locked: true,
+        kelas_id,
+        locked_at: now,
+        locked_by_user_id: userId || null,
+        locked_by_name: 'Pembina Ketarunaan',
+      },
+      create: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id,
+        semester_id,
+        module_key: 'KETARUNAAN',
+        scope_key: kelas_id,
+        kelas_id,
+        is_locked: true,
+        locked_at: now,
+        locked_by_user_id: userId || null,
+        locked_by_name: 'Pembina Ketarunaan',
+      },
+    });
+
     // 3. Jembatani ke Rapor Kokurikuler:
     // Tulis ke config key yang dibaca modul Rapor: RAPOR_KOKURIKULER_${tp}_${sem}_${siswa_id}
     for (const s of scores) {
@@ -979,6 +1010,34 @@ export class KetarunaanPenilaianService {
         is_locked: false,
         locked_at: null,
         locked_by: null,
+      },
+    });
+
+    await prisma.raporModuleFinalization.upsert({
+      where: {
+        unique_rapor_module_finalization: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id,
+          semester_id,
+          module_key: 'KETARUNAAN',
+          scope_key: kelas_id,
+        },
+      },
+      update: {
+        is_locked: false,
+        kelas_id,
+        locked_at: new Date(),
+        locked_by_user_id: userId || null,
+      },
+      create: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id,
+        semester_id,
+        module_key: 'KETARUNAAN',
+        scope_key: kelas_id,
+        kelas_id,
+        is_locked: false,
+        locked_by_user_id: userId || null,
       },
     });
 

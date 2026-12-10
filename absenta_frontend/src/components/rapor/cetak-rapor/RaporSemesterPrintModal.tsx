@@ -18,7 +18,7 @@ import {
   resolveCapaianKompetensi,
 } from '@/utils/print/rapor/raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
-import { Loader2, CalendarRange } from 'lucide-react';
+import { Loader2, CalendarRange, Lock } from 'lucide-react';
 import type { LegerStudent, SemesterDocumentOption } from '../../../types/cetakRapor.types';
 import { RaporHeaderMetadata } from './RaporHeaderMetadata';
 
@@ -87,12 +87,14 @@ export interface RaporSemesterPrintModalProps {
   tahunPelajaranNama?: string;
   semesterNama?: string;
   isJenjangSmk?: boolean;
+  kelasId?: string;
   externalRaporData?: any;
   externalSettingsData?: any;
   externalSekolah?: any;
   externalTenantInfo?: any;
   watermarkText?: string;
   allowDownloadPdf?: boolean;
+  allowOfficialPrint?: boolean;
 }
 
 export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = React.memo(({
@@ -106,12 +108,14 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   tahunPelajaranNama = '',
   semesterNama = '',
   isJenjangSmk = true,
+  kelasId,
   externalRaporData,
   externalSettingsData,
   externalSekolah,
   externalTenantInfo,
   watermarkText,
   allowDownloadPdf = true,
+  allowOfficialPrint = true,
 }) => {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isPrintingPdf, setIsPrintingPdf] = useState(false);
@@ -171,6 +175,29 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   const settingsData = useMemo(() => {
     return externalSettingsData || externalRaporData?.rapor_settings || (settingsRes as any)?.data || settingsRes || null;
   }, [externalSettingsData, externalRaporData, settingsRes]);
+
+  const resolvedKelasId =
+    kelasId ||
+    raporData?.siswa?.kelas_id ||
+    raporData?.kelas_id ||
+    (selectedStudent as any)?.kelas_id ||
+    '';
+
+  const { data: readinessRes } = useQuery({
+    queryKey: ['rapor-print-readiness', resolvedKelasId, activeTpId, activeSemId],
+    queryFn: () =>
+      raporApi.getPrintReadiness({
+        kelas_id: resolvedKelasId,
+        tahun_pelajaran_id: activeTpId,
+        semester_id: activeSemId,
+      }),
+    enabled: !hasExternalData && isOpen && Boolean(resolvedKelasId && activeTpId && activeSemId),
+    staleTime: 30 * 1000,
+  });
+  const readinessData = readinessRes?.data || null;
+  const effectiveAllowPrint = allowOfficialPrint && (readinessData ? readinessData.allow_official_print : true);
+  const effectiveWatermark =
+    watermarkText || (!effectiveAllowPrint ? 'PRATINJAU DRAFT — BELUM SIAP CETAK RESMI' : undefined);
 
   const effectiveSekolah = externalSekolah || rawSekolah;
   const effectiveTenantInfo = externalTenantInfo || tenantInfo;
@@ -242,7 +269,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               raporSettings: settingsData,
               tahunPelajaranNama: effectiveTahunPelajaranNama,
               semesterNama: effectiveSemesterNama,
-              watermarkText,
+              watermarkText: effectiveWatermark,
             })
           : await generateRaporPdf({
               siswaId,
@@ -276,7 +303,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       settingsData,
       effectiveTahunPelajaranNama,
       effectiveSemesterNama,
-      watermarkText,
+      effectiveWatermark,
       isExportingPdf,
       isPrintingPdf,
     ]
@@ -462,16 +489,29 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
       batchCurrentIndex={currentIndex}
       onPrevBatch={currentIndex > 0 ? handlePrevBatch : undefined}
       onNextBatch={currentIndex < students.length - 1 ? handleNextBatch : undefined}
-      onPrint={handlePrintPdf}
+      onPrint={effectiveAllowPrint ? handlePrintPdf : undefined}
       printButtonText={isPrintingPdf ? 'Menyiapkan...' : 'Cetak'}
-      onDownloadPdf={allowDownloadPdf ? handleDownloadPdf : undefined}
+      onDownloadPdf={effectiveAllowPrint && allowDownloadPdf ? handleDownloadPdf : undefined}
       downloadPdfText={isExportingPdf ? 'Menyusun PDF...' : 'Unduh PDF'}
-      onDownloadBatchPdf={students.length > 1 ? handleDownloadBatchPdf : undefined}
+      onDownloadBatchPdf={effectiveAllowPrint && students.length > 1 ? handleDownloadBatchPdf : undefined}
       isBatchDownloading={isBatchExporting}
       batchDownloadButtonText={batchProgressText || `Cetak Sekaligus (${students.length})`}
       size="5xl"
       subHeader={
-        semesterOptions.length > 0 ? (
+        semesterOptions.length > 0 || !effectiveAllowPrint ? (
+          <div className="w-full space-y-2">
+            {!effectiveAllowPrint && (
+              <div className="w-full flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  <strong>Mode Pratinjau Draft:</strong> Cetak resmi, Unduh PDF, dan Cetak Sekaligus dikunci sampai modul berikut dikunci:{' '}
+                  <span className="font-semibold">
+                    {readinessData?.blocking_reasons?.join(' • ') || 'Belum memenuhi syarat cetak resmi'}
+                  </span>
+                </span>
+              </div>
+            )}
+            {semesterOptions.length > 0 && (
           <div className="w-full flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2 bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -517,6 +557,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               </div>
             </div>
           </div>
+            )}
+          </div>
         ) : null
       }
     >
@@ -529,13 +571,13 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
           style={{ padding: '14mm 15mm 14mm 15mm', height: '297mm', maxHeight: '297mm', overflow: 'hidden' }}
           className="relative bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
         >
-          {watermarkText && (
+          {effectiveWatermark && (
             <div
               aria-hidden="true"
               className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden z-20"
             >
               <span className="-rotate-30 text-2xl font-black tracking-[0.22em] uppercase text-slate-500/15 text-center px-6">
-                {watermarkText}
+                {effectiveWatermark}
               </span>
             </div>
           )}
@@ -651,13 +693,13 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
           style={{ padding: '14mm 15mm 14mm 15mm' }}
           className="relative bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
         >
-          {watermarkText && (
+          {effectiveWatermark && (
             <div
               aria-hidden="true"
               className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden z-20"
             >
               <span className="-rotate-30 text-2xl font-black tracking-[0.22em] uppercase text-slate-500/15 text-center px-6">
-                {watermarkText}
+                {effectiveWatermark}
               </span>
             </div>
           )}

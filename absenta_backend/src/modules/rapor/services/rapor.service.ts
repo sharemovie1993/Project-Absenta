@@ -2516,6 +2516,9 @@ export class RaporService {
         const kokurikulerTpCfgVal = activeRow ? String(activeRow.tampilkan_kokurikuler) : (tpId ? getCfg(`RAPOR_SHOW_KOKURIKULER_${tpId}`) : undefined);
         const modeCetakTpCfgVal = activeRow?.mode_cetak_rapor || (tpId ? getCfg(`RAPOR_MODE_CETAK_${tpId}`) : undefined);
         const sumberNilaiTpCfgVal = activeRow?.sumber_nilai_rapor || (tpId ? getCfg(`RAPOR_SUMBER_NILAI_${tpId}`) : undefined);
+        const requireLockTpCfgVal = activeRow
+          ? String((activeRow as any).require_module_lock_for_print ?? true)
+          : (tpId ? getCfg(`RAPOR_REQUIRE_MODULE_LOCK_${tpId}`) : undefined);
 
         // Format (Global Fallback HANYA bila !tpId)
         const kertasGlobalCfgVal = !tpId ? getCfg('RAPOR_UKURAN_KERTAS') : undefined;
@@ -2607,6 +2610,8 @@ export class RaporService {
           aktifkan_sumatif_arsip: resolvedAktifkanSumatifArsip,
           mode_cetak_rapor: resolvedModeCetakRapor,
           sumber_nilai_rapor: resolvedSumberNilaiRapor,
+          require_module_lock_for_print:
+            requireLockTpCfgVal !== undefined ? requireLockTpCfgVal !== 'false' : true,
         };
       },
       CACHE_TTL.SEMI_STATIC
@@ -2716,6 +2721,7 @@ export class RaporService {
       const tpKokurikuler = configMap.get(`RAPOR_SHOW_KOKURIKULER_${tpId}`);
       const tpMode = configMap.get(`RAPOR_MODE_CETAK_${tpId}`);
       const tpSumber = configMap.get(`RAPOR_SUMBER_NILAI_${tpId}`);
+      const tpRequireLock = configMap.get(`RAPOR_REQUIRE_MODULE_LOCK_${tpId}`);
 
       let foundTpGanjil = ganjilRow?.tanggal_rapor || tpGanjil;
       let foundTpGenap = genapRow?.tanggal_rapor || tpGenap;
@@ -2813,6 +2819,11 @@ export class RaporService {
         })(),
         mode_cetak_rapor: resolvedMode,
         sumber_nilai_rapor: resolvedSumber,
+        require_module_lock_for_print: tpRow
+          ? (tpRow as any).require_module_lock_for_print !== false
+          : tpRequireLock !== undefined
+          ? tpRequireLock !== 'false'
+          : true,
       };
     });
   }
@@ -2849,6 +2860,7 @@ export class RaporService {
       kokurikuler_per_tingkat?: Record<string, 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF'> | null;
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
+      require_module_lock_for_print?: boolean;
     }
   ) {
     const tpId = payload.tahun_pelajaran_id;
@@ -2971,6 +2983,9 @@ export class RaporService {
         ...(payload.kokurikuler_per_tingkat !== undefined ? { kokurikuler_per_tingkat: payload.kokurikuler_per_tingkat as any } : {}),
         ...(payload.mode_cetak_rapor !== undefined ? { mode_cetak_rapor: payload.mode_cetak_rapor } : {}),
         ...(payload.sumber_nilai_rapor !== undefined ? { sumber_nilai_rapor: payload.sumber_nilai_rapor } : {}),
+        ...(payload.require_module_lock_for_print !== undefined
+          ? { require_module_lock_for_print: Boolean(payload.require_module_lock_for_print) }
+          : {}),
       };
 
       const upsertRaporRow = async (targetSemId: string, semFields: Record<string, any>) => {
@@ -3050,6 +3065,13 @@ export class RaporService {
       }
       if (payload.sumber_nilai_rapor !== undefined) {
         await this.updateConfig(tenantId, `RAPOR_SUMBER_NILAI_${tpId}`, payload.sumber_nilai_rapor);
+      }
+      if (payload.require_module_lock_for_print !== undefined) {
+        await this.updateConfig(
+          tenantId,
+          `RAPOR_REQUIRE_MODULE_LOCK_${tpId}`,
+          String(Boolean(payload.require_module_lock_for_print))
+        );
       }
     }
 

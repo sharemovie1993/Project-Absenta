@@ -22,6 +22,7 @@ import {
 import toast from 'react-hot-toast';
 import { kaihApi, type KaihMonitoringStudentRow } from '@/api/kaih.api';
 import { getKelasList } from '@/api/academic/kelas.api';
+import { ModuleFinalizationBar } from '@/components/rapor/shared/ModuleFinalizationBar';
 import { useAcademicContext } from '@/hooks/useAcademicContext';
 import { useJenjang } from '@/hooks/useJenjang';
 import { Button, Modal } from '@/components/ui';
@@ -514,6 +515,18 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
               className="w-full h-9 pl-8 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200"
             />
           </div>
+        )}
+
+        {effectiveKelasId && effectiveTpId && effectiveSemId && (
+          <ModuleFinalizationBar
+            className="mt-3"
+            moduleKey="KAIH"
+            scopeKey={effectiveKelasId}
+            tahunPelajaranId={effectiveTpId}
+            semesterId={effectiveSemId}
+            kelasId={effectiveKelasId}
+            entityLabel={`7 KAIH (${lockedKelasName || kelasOptions.find((k: any) => k.id === effectiveKelasId)?.nama_kelas || 'Kelas'})`}
+          />
         )}
       </div>
 
