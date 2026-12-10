@@ -113,7 +113,6 @@ export class NilaiMonitoringService {
         tahun_pelajaran_id: tp.id,
         semester_id: sem.id,
         is_active: true,
-        guru_id: { not: null },
       },
       include: {
         Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
