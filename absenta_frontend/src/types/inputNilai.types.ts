@@ -20,6 +20,13 @@ export interface TeacherTaskItem {
   mapel_id: string;
   nama_kelas: string;
   nama_mapel: string;
+  jurusan_id?: string | null;
+  kode_jurusan?: string | null;
+  nama_jurusan?: string | null;
+  program_keahlian_nama?: string | null;
+  unit_jurusan_id?: string | null;
+  unit_kode_jurusan?: string | null;
+  unit_nama_jurusan?: string | null;
   total_siswa: number;
   siswa_terisi: number;
   siswa_remedial?: number;
@@ -43,6 +50,21 @@ export interface ClassItem {
   id: string;
   nama_kelas: string;
   tingkat?: string;
+  jurusan_id?: string | null;
+  kode_jurusan?: string | null;
+  nama_jurusan?: string | null;
+  Jurusan?: {
+    id: string;
+    nama: string;
+    kode?: string | null;
+    singkatan?: string | null;
+    ProgramKeahlian?: {
+      id: string;
+      nama: string;
+      kode?: string | null;
+      singkatan?: string | null;
+    } | null;
+  } | null;
 }
 
 export interface SubjectItem {

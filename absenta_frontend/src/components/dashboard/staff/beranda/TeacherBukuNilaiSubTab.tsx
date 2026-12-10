@@ -28,6 +28,13 @@ export interface TeacherKbmTask {
   nama_kelas: string;
   mapel_id: string;
   nama_mapel: string;
+  jurusan_id?: string | null;
+  kode_jurusan?: string | null;
+  nama_jurusan?: string | null;
+  program_keahlian_nama?: string | null;
+  unit_jurusan_id?: string | null;
+  unit_kode_jurusan?: string | null;
+  unit_nama_jurusan?: string | null;
   total_siswa: number;
   siswa_terisi?: number;
   siswa_remedial?: number;
@@ -58,6 +65,9 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
     mapelId: string;
     namaKelas: string;
     namaMapel: string;
+    jurusanId?: string | null;
+    kodeJurusan?: string | null;
+    namaJurusan?: string | null;
   } | null>(null);
 
   // Ambil konteks Tahun Pelajaran & Semester aktif untuk penanda periode
@@ -121,6 +131,9 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
       mapelId: t.mapel_id,
       namaKelas: t.nama_kelas,
       namaMapel: t.nama_mapel,
+      jurusanId: t.jurusan_id || t.unit_jurusan_id || null,
+      kodeJurusan: t.kode_jurusan || t.unit_kode_jurusan || null,
+      namaJurusan: t.nama_jurusan || t.unit_nama_jurusan || null,
     });
   };
 
@@ -329,6 +342,11 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                         <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 font-bold text-[10px] border border-purple-200/60 dark:border-purple-800/60 shrink-0">
                           {t.nama_kelas}
                         </span>
+                        {(t.kode_jurusan || t.unit_kode_jurusan) && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[9px] shrink-0">
+                            {t.kode_jurusan || t.unit_kode_jurusan}
+                          </span>
+                        )}
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
                           {t.nama_mapel}
                         </span>
@@ -442,9 +460,19 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                           {rowNumber}
                         </td>
                         <td className="py-3 px-3.5">
-                          <span className="px-2.5 py-1 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 font-bold text-[11px] border border-purple-200/60 dark:border-purple-800/60">
-                            {t.nama_kelas}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2.5 py-1 rounded-md bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 font-bold text-[11px] border border-purple-200/60 dark:border-purple-800/60">
+                              {t.nama_kelas}
+                            </span>
+                            {(t.kode_jurusan || t.unit_kode_jurusan) && (
+                              <span
+                                title={t.nama_jurusan || t.unit_nama_jurusan || undefined}
+                                className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[10px]"
+                              >
+                                {t.kode_jurusan || t.unit_kode_jurusan}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-3.5">
                           <div className="font-bold text-slate-900 dark:text-white text-xs">
@@ -634,7 +662,11 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
                   Lembar Input Nilai e-Rapor
                 </h3>
                 <p className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                  {selectedRombel.namaKelas} &bull; {selectedRombel.namaMapel}
+                  {selectedRombel.namaKelas}
+                  {(selectedRombel.kodeJurusan || selectedRombel.namaJurusan)
+                    ? ` (${selectedRombel.kodeJurusan || selectedRombel.namaJurusan})`
+                    : ''}
+                  {' '}&bull; {selectedRombel.namaMapel}
                 </p>
               </div>
             </div>
@@ -643,6 +675,9 @@ export const TeacherBukuNilaiSubTab: React.FC<TeacherBukuNilaiSubTabProps> = Rea
           <InputNilaiView
             initialKelasId={selectedRombel.kelasId}
             initialMapelId={selectedRombel.mapelId}
+            initialJurusanId={selectedRombel.jurusanId || undefined}
+            initialKodeJurusan={selectedRombel.kodeJurusan || undefined}
+            initialJurusanNama={selectedRombel.namaJurusan || undefined}
             isModal={true}
             hideLayout={true}
             onClose={handleCloseModal}

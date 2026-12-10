@@ -31,6 +31,7 @@ interface ScoreGridTableProps {
   sumberNilaiMode?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   subjectName?: string;
   className?: string;
+  jurusanLabel?: string;
   teacherName?: string;
   kkmThreshold: number;
   onKkmThresholdChange: (newVal: number) => void;
@@ -65,6 +66,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   sumberNilaiMode,
   subjectName,
   className: rombelName,
+  jurusanLabel,
   teacherName,
   kkmThreshold,
   onKkmThresholdChange,
@@ -386,6 +388,14 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
               {subjectName || 'Lembar Nilai'}
               {rombelName && <span className="text-slate-400 font-normal"> • {rombelName}</span>}
             </h3>
+            {jurusanLabel && (
+              <span
+                title={`Konteks Jurusan: ${jurusanLabel}`}
+                className="text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/80 dark:border-purple-800 px-2 py-0.5 rounded-md"
+              >
+                {jurusanLabel}
+              </span>
+            )}
             <span className="text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 px-2 py-0.5 rounded-md">
               {scores.length} Siswa
             </span>

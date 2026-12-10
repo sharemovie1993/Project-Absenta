@@ -169,11 +169,12 @@ export class NilaiController {
   static async getTeamTeachingContext(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id } = req.query as {
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, jurusan_id } = req.query as {
         kelas_id?: string;
         mapel_id?: string;
         tahun_pelajaran_id?: string;
         semester_id?: string;
+        jurusan_id?: string;
       };
 
       if (!kelas_id || !mapel_id || !tahun_pelajaran_id || !semester_id) {
@@ -186,7 +187,7 @@ export class NilaiController {
       const roleName = req.user?.role?.name || req.user?.roleName || '';
       const data = await NilaiService.getTeamTeachingContext(
         tenant_id,
-        { kelas_id, mapel_id, tahun_pelajaran_id, semester_id },
+        { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, jurusan_id },
         { id: req.user?.id, roleName }
       );
 

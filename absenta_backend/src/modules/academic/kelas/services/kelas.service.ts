@@ -185,10 +185,21 @@ export class KelasService {
 
     // Apply Isolate/Scope filter from Organization Engine
     if (org && org.tenant_wide !== true) {
+      const allowedKelasIds = Array.isArray(org.kelas_ids) ? org.kelas_ids.map((x: any) => String(x)).filter(Boolean) : [];
       if (org.is_unit_restricted === true && Array.isArray(org.unit_ids) && org.unit_ids.length > 0) {
-        whereClause.jurusan_id = { in: org.unit_ids };
-      } else if (Array.isArray(org.kelas_ids) && org.kelas_ids.length > 0) {
-        whereClause.id = { in: org.kelas_ids };
+        if (allowedKelasIds.length > 0 && !params?.jurusan_id) {
+          if (!whereClause.AND) whereClause.AND = [];
+          whereClause.AND.push({
+            OR: [
+              { jurusan_id: { in: org.unit_ids } },
+              { id: { in: allowedKelasIds } },
+            ],
+          });
+        } else {
+          whereClause.jurusan_id = { in: org.unit_ids };
+        }
+      } else if (allowedKelasIds.length > 0) {
+        whereClause.id = { in: allowedKelasIds };
       } else {
         // No assigned classes, return empty
         return {
@@ -217,9 +228,11 @@ export class KelasService {
       };
       
       // Merge with existing whereClause
-      if (whereClause.id) {
+      if (whereClause.id || whereClause.AND) {
+          const prevAnd = Array.isArray(whereClause.AND) ? whereClause.AND : [];
           whereClause.AND = [
-              { id: whereClause.id },
+              ...prevAnd,
+              ...(whereClause.id ? [{ id: whereClause.id }] : []),
               searchWhere
           ];
           delete whereClause.id;

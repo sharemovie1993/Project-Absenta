@@ -15,7 +15,7 @@ interface TeacherProgressCardProps {
   filteredTasks: TeacherTaskItem[];
   selectedKelas: string;
   selectedMapel: string;
-  onSelectTask: (kelasId: string, mapelId: string, namaKelas: string, namaMapel: string) => void;
+  onSelectTask: (kelasId: string, mapelId: string, namaKelas: string, namaMapel: string, jurusanId?: string | null) => void;
 }
 
 export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
@@ -150,10 +150,16 @@ export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
                   key={idx}
                   type="button"
                   onClick={() => {
-                    onSelectTask(t.kelas_id, t.mapel_id, t.nama_kelas, t.nama_mapel);
+                    onSelectTask(
+                      t.kelas_id,
+                      t.mapel_id,
+                      t.nama_kelas,
+                      t.nama_mapel,
+                      t.jurusan_id || t.unit_jurusan_id || null
+                    );
                     setIsExpanded(false);
                   }}
-                  title={`${t.nama_kelas} — ${t.nama_mapel}`}
+                  title={`${t.nama_kelas}${t.kode_jurusan ? ` (${t.kode_jurusan})` : ''} — ${t.nama_mapel}`}
                   className={`px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-1.5 ${
                     isCurrent
                       ? 'bg-indigo-50 dark:bg-indigo-950/70 border-indigo-500 ring-2 ring-indigo-500/20'
@@ -164,6 +170,11 @@ export const TeacherProgressCard: React.FC<TeacherProgressCardProps> = memo(({
                     <span className="px-1.5 py-0.5 rounded-md bg-indigo-600 text-white font-black text-[10px] shrink-0">
                       {t.nama_kelas}
                     </span>
+                    {t.kode_jurusan && (
+                      <span className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-[9px] shrink-0">
+                        {t.kode_jurusan}
+                      </span>
+                    )}
                     <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate" title={t.nama_mapel}>
                       {getShortSubjectName(t.nama_mapel)}
                     </span>

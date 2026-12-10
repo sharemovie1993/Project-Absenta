@@ -61,17 +61,35 @@ export class OrganizationalAuthorizationEngine {
       let teachingKelasIds: string[] = [];
       let pelatihEskulIds: string[] = [];
       if (guru) {
-        const [schedules, resolvedPelatihIds] = await Promise.all([
+        const [schedules, unitAssignments, resolvedPelatihIds] = await Promise.all([
           prisma.jadwalKBM.findMany({
             where: {
-              guru_id: guru.id,
               TahunPelajaran: { is_active: true },
+              OR: [
+                { guru_id: guru.id },
+                { guru_pelaksana_id: guru.id },
+                { UnitPengajaran: { is: { guru_id: guru.id, is_active: true } } },
+              ],
             },
             select: { kelas_id: true }
           }),
+          prisma.unitPengajaran.findMany({
+            where: {
+              guru_id: guru.id,
+              is_active: true,
+              kelas_id: { not: null },
+              TahunPelajaran: { is_active: true },
+            },
+            select: { kelas_id: true },
+          }),
           resolvePelatihEskulIdsForGuru(guru.tenant_id, { id: guru.id, nama_guru: guru.nama_guru }).catch(() => [] as string[]),
         ]);
-        teachingKelasIds = Array.from(new Set(schedules.map(s => s.kelas_id)));
+        teachingKelasIds = Array.from(
+          new Set([
+            ...schedules.map((s) => s.kelas_id).filter(Boolean),
+            ...unitAssignments.map((u) => u.kelas_id).filter((id): id is string => Boolean(id)),
+          ])
+        );
         pelatihEskulIds = resolvedPelatihIds;
       }
 

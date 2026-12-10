@@ -24,8 +24,26 @@ export async function getAllSiswaQuery(
   const registrationYearId = typeof params?.registration_year_id === 'string' ? params.registration_year_id.trim() : '';
   const registrationSemesterId = typeof params?.registration_semester_id === 'string' ? params.registration_semester_id.trim() : '';
 
+  const isElevatedContext = params?.context === 'elevated' && org?.is_elevated_context === true;
+  const requestedUserId = typeof params?.user_id === 'string' && params.user_id.trim() !== '' ? params.user_id.trim() : undefined;
+
+  // Scope fingerprint agar respons user/unit terbatas tidak meracuni cache user lain atau cross-jurusan
+  const scopeSignature = !org
+    ? 'no-org'
+    : org.is_siswa === true
+    ? `siswa:${requestedUserId || 'self'}`
+    : isElevatedContext
+    ? 'elevated'
+    : org.tenant_wide === true
+    ? 'tenant-wide'
+    : [
+        org.is_unit_restricted ? 'unit-r' : 'teach-r',
+        Array.isArray(org.unit_ids) ? [...org.unit_ids].sort().join(',') : '',
+        Array.isArray(org.kelas_ids) ? [...org.kelas_ids].sort().join(',') : '',
+      ].join('|');
+
   const isSearchable = !!search || !!params?.user_id || !!tahunPelajaranId || !!semesterId || !!registrationStatus;
-  const cacheKey = CACHE_KEYS.ACADEMIC.SISWA_LIST(
+  const cacheKey = `${CACHE_KEYS.ACADEMIC.SISWA_LIST(
     tenantId,
     page,
     limit,
@@ -37,7 +55,7 @@ export async function getAllSiswaQuery(
     jurusanId,
     tahunPelajaranId,
     semesterId
-  );
+  )}:sc:${scopeSignature}`;
 
   if (!isSearchable) {
     const cached = await cacheService.get<PaginatedSiswaResponse>(cacheKey);
@@ -121,39 +139,63 @@ export async function getAllSiswaQuery(
   }
 
   // Apply Isolate/Scope filter from Organization Engine
-  const isElevatedContext = params?.context === 'elevated' && org?.is_elevated_context === true;
-
   if (org && org.is_siswa === true) {
     // A student can ONLY query their own record
     whereClause.user_id = safeUserId;
   } else if (org && org.tenant_wide !== true && !isElevatedContext) {
+    const allowedKelasIds = Array.isArray(org.kelas_ids) ? org.kelas_ids.map((x: any) => String(x)) : [];
+    const isExplicitTeachingKelas = Boolean(safeKelasId && allowedKelasIds.includes(safeKelasId));
+
     if (safeStatus === 'CALON') {
       // CALON students don't have a class. Filter by direct jurusan_id if unit restricted.
       if (org.is_unit_restricted === true && Array.isArray(org.unit_ids) && org.unit_ids.length > 0) {
         whereClause.jurusan_id = { in: org.unit_ids };
       }
+    } else if (isExplicitTeachingKelas) {
+      // Guru/Kaprog/Kabeng yang secara sah mengajar/mengampu di kelas lintas jurusan (mis. X TE)
+      // tetap wajib dapat mengakses daftar siswa kelas ajarnya tanpa terblokir filter unit_ids jurusan lain.
+      if (safeJurusanId) {
+        kelasFilter.jurusan_id = safeJurusanId;
+      }
+      if (!safeTahunPelajaranId) {
+        whereClause.kelas_id = safeKelasId;
+      }
     } else {
+      let applyMixedTeachingUnitOr = false;
       if (org.is_unit_restricted === true && Array.isArray(org.unit_ids) && org.unit_ids.length > 0) {
-        const allowedUnits = safeJurusanId
-          ? (org.unit_ids.includes(safeJurusanId) ? [safeJurusanId] : [])
-          : org.unit_ids;
-        kelasFilter.jurusan_id = allowedUnits.length === 1 ? allowedUnits[0] : { in: allowedUnits };
+        if (!safeKelasId && !safeJurusanId && allowedKelasIds.length > 0) {
+          applyMixedTeachingUnitOr = true;
+        } else {
+          const allowedUnits = safeJurusanId
+            ? (org.unit_ids.includes(safeJurusanId) ? [safeJurusanId] : [])
+            : org.unit_ids;
+          kelasFilter.jurusan_id = allowedUnits.length === 1 ? allowedUnits[0] : { in: allowedUnits };
+        }
       } else if (safeJurusanId) {
         kelasFilter.jurusan_id = safeJurusanId;
       }
 
-      if (!org.is_unit_restricted) {
+      if (applyMixedTeachingUnitOr) {
+        if (!whereClause.AND) whereClause.AND = [];
+        whereClause.AND.push({
+          OR: [
+            { Kelas: { jurusan_id: { in: org.unit_ids } } },
+            ...(safeTahunPelajaranId
+              ? [{ SiswaAkademik: { some: { tahun_pelajaran_id: safeTahunPelajaranId, ...(safeSemesterId ? { semester_id: safeSemesterId } : {}), kelas_id: { in: allowedKelasIds } } } }]
+              : [{ kelas_id: { in: allowedKelasIds } }]),
+          ],
+        });
+      } else if (!org.is_unit_restricted) {
         if (safeKelasId) {
           if (!safeTahunPelajaranId) {
             whereClause.kelas_id = safeKelasId;
           }
         } else {
-          const allowed = Array.isArray(org.kelas_ids) ? org.kelas_ids.map((x: any) => String(x)) : [];
-          if (allowed.length > 0) {
+          if (allowedKelasIds.length > 0) {
             if (!safeTahunPelajaranId) {
-              whereClause.kelas_id = { in: allowed };
+              whereClause.kelas_id = { in: allowedKelasIds };
             } else {
-              kelasFilter.id = { in: allowed };
+              kelasFilter.id = { in: allowedKelasIds };
             }
           }
         }
@@ -256,6 +298,23 @@ export async function getAllSiswaQuery(
           id: true,
           nama_kelas: true,
           tingkat: true,
+          jurusan_id: true,
+          Jurusan: {
+            select: {
+              id: true,
+              nama: true,
+              kode: true,
+              singkatan: true,
+              ProgramKeahlian: {
+                select: {
+                  id: true,
+                  nama: true,
+                  kode: true,
+                  singkatan: true,
+                },
+              },
+            },
+          },
         },
       },
       TahunPelajaran: {
@@ -286,6 +345,23 @@ export async function getAllSiswaQuery(
               id: true,
               nama_kelas: true,
               tingkat: true,
+              jurusan_id: true,
+              Jurusan: {
+                select: {
+                  id: true,
+                  nama: true,
+                  kode: true,
+                  singkatan: true,
+                  ProgramKeahlian: {
+                    select: {
+                      id: true,
+                      nama: true,
+                      kode: true,
+                      singkatan: true,
+                    },
+                  },
+                },
+              },
             },
           },
           tahunPelajaran: {

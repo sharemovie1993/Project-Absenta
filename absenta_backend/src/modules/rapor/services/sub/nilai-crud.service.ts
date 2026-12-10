@@ -388,6 +388,7 @@ export class NilaiCrudService {
       mapel_id: string;
       tahun_pelajaran_id: string;
       semester_id: string;
+      jurusan_id?: string;
     },
     user?: { id?: string; roleName?: string }
   ) {
@@ -400,10 +401,38 @@ export class NilaiCrudService {
       currentGuruId = guru?.id || null;
     }
 
-    const kelasInfo = await prisma.kelas.findUnique({
-      where: { id: params.kelas_id },
-      select: { jurusan_id: true },
-    });
+    const [kelasInfo, requestedJurusan] = await Promise.all([
+      prisma.kelas.findUnique({
+        where: { id: params.kelas_id },
+        select: {
+          id: true,
+          nama_kelas: true,
+          tingkat: true,
+          jurusan_id: true,
+          Jurusan: {
+            select: {
+              id: true,
+              nama: true,
+              kode: true,
+              singkatan: true,
+              ProgramKeahlian: { select: { id: true, nama: true, kode: true, singkatan: true } },
+            },
+          },
+        },
+      }),
+      params.jurusan_id
+        ? prisma.jurusan.findFirst({
+            where: { id: params.jurusan_id, tenant_id: tenantId },
+            select: {
+              id: true,
+              nama: true,
+              kode: true,
+              singkatan: true,
+              ProgramKeahlian: { select: { id: true, nama: true, kode: true, singkatan: true } },
+            },
+          })
+        : Promise.resolve(null),
+    ]);
 
     const baseUnitWhere = {
       tenant_id: tenantId,
@@ -440,16 +469,21 @@ export class NilaiCrudService {
     let effectiveUnits = classSpecificUnits;
     if (effectiveUnits.length === 0) {
       const sharedUnits = rawUnits.filter((u) => !u.kelas_id);
-      if (kelasInfo?.jurusan_id) {
-        const jurusanUnits = sharedUnits.filter((u) => u.jurusan_id === kelasInfo.jurusan_id);
-        if (jurusanUnits.length > 0) {
-          effectiveUnits = jurusanUnits;
-        } else {
-          const generalUnits = sharedUnits.filter((u) => !u.jurusan_id);
-          effectiveUnits = generalUnits.length > 0 ? generalUnits : sharedUnits;
-        }
+      const requestedJurusanId = params.jurusan_id || null;
+      const requestedUnits = requestedJurusanId
+        ? sharedUnits.filter((u) => u.jurusan_id === requestedJurusanId)
+        : [];
+      const kelasJurusanUnits = kelasInfo?.jurusan_id
+        ? sharedUnits.filter((u) => u.jurusan_id === kelasInfo.jurusan_id)
+        : [];
+
+      if (requestedUnits.length > 0) {
+        effectiveUnits = requestedUnits;
+      } else if (kelasJurusanUnits.length > 0) {
+        effectiveUnits = kelasJurusanUnits;
       } else {
-        effectiveUnits = sharedUnits;
+        const generalUnits = sharedUnits.filter((u) => !u.jurusan_id);
+        effectiveUnits = generalUnits.length > 0 ? generalUnits : sharedUnits;
       }
     }
 
@@ -565,6 +599,18 @@ export class NilaiCrudService {
       }
     }
 
+    const resolvedJurusan = requestedJurusan || kelasInfo?.Jurusan || null;
+    const resolvedKodeJurusan =
+      resolvedJurusan?.kode ||
+      resolvedJurusan?.singkatan ||
+      resolvedJurusan?.ProgramKeahlian?.kode ||
+      resolvedJurusan?.ProgramKeahlian?.singkatan ||
+      null;
+    const resolvedNamaJurusan =
+      resolvedJurusan?.nama ||
+      resolvedJurusan?.ProgramKeahlian?.nama ||
+      null;
+
     return {
       is_team_teaching: isTeamTeaching,
       is_full_access: isFullAccess,
@@ -573,6 +619,32 @@ export class NilaiCrudService {
       editable_slots: editableSlots,
       units: assignedUnits,
       slot_map: slotMap,
+      kelas_info: kelasInfo
+        ? {
+            id: kelasInfo.id,
+            nama_kelas: kelasInfo.nama_kelas,
+            tingkat: kelasInfo.tingkat,
+            jurusan_id: kelasInfo.jurusan_id || null,
+            kode_jurusan:
+              kelasInfo.Jurusan?.kode ||
+              kelasInfo.Jurusan?.singkatan ||
+              kelasInfo.Jurusan?.ProgramKeahlian?.kode ||
+              kelasInfo.Jurusan?.ProgramKeahlian?.singkatan ||
+              null,
+            nama_jurusan:
+              kelasInfo.Jurusan?.nama ||
+              kelasInfo.Jurusan?.ProgramKeahlian?.nama ||
+              null,
+          }
+        : null,
+      jurusan_context: resolvedJurusan
+        ? {
+            id: resolvedJurusan.id,
+            kode: resolvedKodeJurusan,
+            nama: resolvedNamaJurusan,
+            program_keahlian_nama: resolvedJurusan.ProgramKeahlian?.nama || null,
+          }
+        : null,
     };
   }
 
@@ -831,7 +903,7 @@ export class NilaiCrudService {
     params: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }
   ) {
     const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm' : '';
-    const cacheKey = `rapor:${tenantId}:progress:guru:${user.id}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
+    const cacheKey = `rapor:${tenantId}:progress:guru:v2-jurusan:${user.id}:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
 
     return await cacheService.getOrSet(
       cacheKey,
@@ -874,11 +946,36 @@ export class NilaiCrudService {
       ];
     }
 
+    const kelasIncludeSelect = {
+      id: true,
+      nama_kelas: true,
+      tingkat: true,
+      jurusan_id: true,
+      Jurusan: {
+        select: {
+          id: true,
+          nama: true,
+          kode: true,
+          singkatan: true,
+          ProgramKeahlian: { select: { id: true, nama: true, kode: true, singkatan: true } },
+        },
+      },
+    };
+
     let schedules = await prisma.jadwalKBM.findMany({
       where: whereJadwal,
       include: {
-        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-        Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } }
+        Kelas: { select: kelasIncludeSelect },
+        Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+        UnitPengajaran: {
+          select: {
+            id: true,
+            jurusan_id: true,
+            nama_unit: true,
+            target_sumatif_slot: true,
+            Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+          },
+        },
       }
     });
 
@@ -899,8 +996,17 @@ export class NilaiCrudService {
             : {}),
         },
         include: {
-          Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
-          Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } }
+          Kelas: { select: kelasIncludeSelect },
+          Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+          UnitPengajaran: {
+            select: {
+              id: true,
+              jurusan_id: true,
+              nama_unit: true,
+              target_sumatif_slot: true,
+              Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+            },
+          },
         }
       });
     }
@@ -915,8 +1021,9 @@ export class NilaiCrudService {
             is_active: true,
           },
           include: {
-            Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+            Kelas: { select: kelasIncludeSelect },
             Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+            Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
           },
           orderBy: [{ urutan: 'asc' }],
         })
@@ -945,6 +1052,13 @@ export class NilaiCrudService {
         kelas_id: string;
         nama_kelas: string;
         tingkat: number;
+        jurusan_id: string | null;
+        kode_jurusan: string | null;
+        nama_jurusan: string | null;
+        program_keahlian_nama: string | null;
+        unit_jurusan_id: string | null;
+        unit_kode_jurusan: string | null;
+        unit_nama_jurusan: string | null;
         mapel_id: string;
         nama_mapel: string;
         kode_mapel: string | null;
@@ -952,6 +1066,32 @@ export class NilaiCrudService {
         target_sumatif_slot?: string | null;
       }
     >();
+
+    const extractTaskJurusanMeta = (kelasObj: any, unitObj?: any) => {
+      const kelasJur = kelasObj?.Jurusan || null;
+      const pk = kelasJur?.ProgramKeahlian || null;
+      const unitJur = unitObj?.Jurusan || null;
+      const kelasJurId = kelasObj?.jurusan_id || kelasJur?.id || null;
+      const unitJurId = unitObj?.jurusan_id || unitJur?.id || null;
+
+      return {
+        jurusan_id: unitJurId || kelasJurId || null,
+        kode_jurusan:
+          kelasJur?.kode ||
+          kelasJur?.singkatan ||
+          pk?.kode ||
+          pk?.singkatan ||
+          unitJur?.kode ||
+          unitJur?.singkatan ||
+          null,
+        nama_jurusan: kelasJur?.nama || pk?.nama || unitJur?.nama || null,
+        program_keahlian_nama: pk?.nama || null,
+        unit_jurusan_id: unitJurId,
+        unit_kode_jurusan: unitJur?.kode || unitJur?.singkatan || null,
+        unit_nama_jurusan: unitJur?.nama || null,
+      };
+    };
+
     schedules.forEach((s) => {
       if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
         if (excludedKelasIds.has(s.kelas_id)) {
@@ -959,10 +1099,12 @@ export class NilaiCrudService {
         }
         const key = `${s.kelas_id}_${s.mapel_id}`;
         if (!taskMap.has(key)) {
+          const jMeta = extractTaskJurusanMeta(s.Kelas, s.UnitPengajaran);
           taskMap.set(key, {
             kelas_id: s.kelas_id,
             nama_kelas: s.Kelas.nama_kelas,
             tingkat: Number(s.Kelas.tingkat) || 10,
+            ...jMeta,
             mapel_id: s.mapel_id,
             nama_mapel: s.Mapel.nama_mapel,
             kode_mapel: s.Mapel.kode_mapel
@@ -976,21 +1118,31 @@ export class NilaiCrudService {
         if (excludedKelasIds.has(u.kelas_id)) return;
         const key = `${u.kelas_id}_${u.mapel_id}`;
         const existingTask = taskMap.get(key);
+        const jMeta = extractTaskJurusanMeta(u.Kelas, u);
         if (!existingTask) {
           taskMap.set(key, {
             kelas_id: u.kelas_id,
             nama_kelas: u.Kelas.nama_kelas,
             tingkat: Number(u.Kelas.tingkat) || 10,
+            ...jMeta,
             mapel_id: u.mapel_id,
             nama_mapel: formatMapelUnitLabel(u.Mapel.nama_mapel, u.nama_unit),
             kode_mapel: u.Mapel.kode_mapel,
             unit_nama: u.nama_unit || null,
             target_sumatif_slot: u.target_sumatif_slot || null,
           });
-        } else if (!existingTask.unit_nama && u.nama_unit) {
-          existingTask.unit_nama = u.nama_unit;
-          existingTask.nama_mapel = formatMapelUnitLabel(existingTask.nama_mapel, u.nama_unit);
-          existingTask.target_sumatif_slot = u.target_sumatif_slot || existingTask.target_sumatif_slot || null;
+        } else {
+          if (!existingTask.unit_jurusan_id && jMeta.unit_jurusan_id) {
+            existingTask.jurusan_id = jMeta.jurusan_id;
+            existingTask.unit_jurusan_id = jMeta.unit_jurusan_id;
+            existingTask.unit_kode_jurusan = jMeta.unit_kode_jurusan;
+            existingTask.unit_nama_jurusan = jMeta.unit_nama_jurusan;
+          }
+          if (!existingTask.unit_nama && u.nama_unit) {
+            existingTask.unit_nama = u.nama_unit;
+            existingTask.nama_mapel = formatMapelUnitLabel(existingTask.nama_mapel, u.nama_unit);
+            existingTask.target_sumatif_slot = u.target_sumatif_slot || existingTask.target_sumatif_slot || null;
+          }
         }
       }
     });

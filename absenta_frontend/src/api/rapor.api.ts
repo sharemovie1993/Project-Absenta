@@ -28,6 +28,20 @@ export interface TeamTeachingContext {
     is_mine: boolean;
   }>;
   slot_map: Record<TeamTeachingSlotField, TeamTeachingSlotInfo | null>;
+  kelas_info?: {
+    id: string;
+    nama_kelas: string;
+    tingkat: number;
+    jurusan_id: string | null;
+    kode_jurusan: string | null;
+    nama_jurusan: string | null;
+  } | null;
+  jurusan_context?: {
+    id: string;
+    kode: string | null;
+    nama: string | null;
+    program_keahlian_nama: string | null;
+  } | null;
 }
 
 const getAuthToken = () => {
@@ -107,7 +121,7 @@ export const raporApi = {
     const response = await api.get('/rapor/nilai/progress', { params });
     return response.data;
   },
-  getTeamTeachingContext: async (params: { kelas_id: string; mapel_id: string; tahun_pelajaran_id: string; semester_id: string }) => {
+  getTeamTeachingContext: async (params: { kelas_id: string; mapel_id: string; tahun_pelajaran_id: string; semester_id: string; jurusan_id?: string }) => {
     const response = await api.get('/rapor/nilai/team-teaching-context', { params });
     return response.data;
   },

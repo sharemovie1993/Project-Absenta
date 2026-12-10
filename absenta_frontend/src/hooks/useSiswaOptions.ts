@@ -11,12 +11,24 @@ export interface UseSiswaOptionsParams {
   kelasId?: string;
   jurusanId?: string;
   jurusanNama?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
+  context?: 'elevated' | 'default';
   onlyActive?: boolean;
   enabled?: boolean;
 }
 
 export function useSiswaOptions(params: UseSiswaOptionsParams = {}) {
-  const { kelasId, jurusanId, jurusanNama, onlyActive = true, enabled = true } = params;
+  const {
+    kelasId,
+    jurusanId,
+    jurusanNama,
+    tahunPelajaranId,
+    semesterId,
+    context,
+    onlyActive = true,
+    enabled = true,
+  } = params;
 
   // Jika kelasId dipassing sebagai parameter spesifik (misal kelasId: selectedKelas),
   // cegah fetch 1000 siswa jika kelasId bernilai falsy/empty string.
@@ -25,14 +37,16 @@ export function useSiswaOptions(params: UseSiswaOptionsParams = {}) {
     (params.hasOwnProperty('kelasId') ? Boolean(kelasId) : true);
 
   const query = useQuery({
-    queryKey: ['siswa-options-list', kelasId, jurusanId, jurusanNama, onlyActive],
+    queryKey: ['siswa-options-list', kelasId, jurusanId, jurusanNama, tahunPelajaranId, semesterId, context, onlyActive],
     queryFn: () => {
-      console.log('🔍 [useSiswaOptions] Executing queryFn for params:', { kelasId, jurusanId, jurusanNama });
       return siswaApi.getAll({
         limit: 1000,
         ...(kelasId ? { kelas_id: kelasId } : {}),
         ...(jurusanId ? { jurusan_id: jurusanId } : {}),
         ...(jurusanNama ? { jurusan: jurusanNama } : {}),
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        ...(semesterId ? { semester_id: semesterId } : {}),
+        ...(context && context !== 'default' ? { context } : {}),
       } as any);
     },
     enabled: isQueryEnabled,

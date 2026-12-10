@@ -54,6 +54,7 @@ interface SavedNilaiContext {
   tab?: 'my_tasks' | 'supervisi';
   kelasId?: string;
   mapelId?: string;
+  jurusanId?: string;
   tahunPelajaranId?: string;
   semesterId?: string;
 }
@@ -90,6 +91,9 @@ const EMPTY_GRADES_LIST: ApiGradeRecord[] = Object.freeze([]);
 export interface UniversalInputNilaiViewProps {
   initialKelasId?: string;
   initialMapelId?: string;
+  initialJurusanId?: string;
+  initialKodeJurusan?: string;
+  initialJurusanNama?: string;
   initialTpId?: string;
   initialSemesterId?: string;
   initialTab?: 'my_tasks' | 'supervisi';
@@ -103,6 +107,9 @@ export interface UniversalInputNilaiViewProps {
 export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo(({
   initialKelasId,
   initialMapelId,
+  initialJurusanId,
+  initialKodeJurusan,
+  initialJurusanNama,
   initialTpId,
   initialSemesterId,
   initialTab,
@@ -123,6 +130,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     tab: 'my_tasks' | 'supervisi';
     kelasId: string;
     mapelId: string;
+    jurusanId: string;
     tpId: string;
     semId: string;
   } | null>(null);
@@ -139,6 +147,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       tab: validTab,
       kelasId: initialKelasId || searchParams.get('kelas_id') || searchParams.get('kelas') || saved?.kelasId || '',
       mapelId: initialMapelId || searchParams.get('mapel_id') || searchParams.get('mapel') || saved?.mapelId || '',
+      jurusanId: initialJurusanId || searchParams.get('jurusan_id') || saved?.jurusanId || '',
       tpId: initialTpId || searchParams.get('tahun_pelajaran_id') || searchParams.get('tp_id') || saved?.tahunPelajaranId || '',
       semId: initialSemesterId || searchParams.get('semester_id') || searchParams.get('sem_id') || saved?.semesterId || '',
     };
@@ -160,6 +169,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const isSupervisiMode = effectiveRoleTab === 'supervisi' && canSupervise;
   const [selectedKelas, setSelectedKelas] = useState<string>(initialKelasId || initialContext.kelasId);
   const [selectedMapel, setSelectedMapel] = useState<string>(initialMapelId || initialContext.mapelId);
+  const [selectedJurusanId, setSelectedJurusanId] = useState<string>(initialJurusanId || initialContext.jurusanId);
   const selectedJenisNilai = '';
   const entryMode = 'sumatif' as const;
 
@@ -170,11 +180,12 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const [taskSearchQuery, setTaskSearchQuery] = useState<string>('');
   const [taskStatusFilter, setTaskStatusFilter] = useState<'all' | 'empty' | 'partial' | 'completed'>('all');
 
-  // Sinkronisasi jika initialKelasId / initialMapelId berubah dari luar
+  // Sinkronisasi jika initialKelasId / initialMapelId / initialJurusanId berubah dari luar
   useEffect(() => {
     if (initialKelasId) setSelectedKelas(initialKelasId);
     if (initialMapelId) setSelectedMapel(initialMapelId);
-  }, [initialKelasId, initialMapelId]);
+    if (initialJurusanId !== undefined) setSelectedJurusanId(initialJurusanId || '');
+  }, [initialKelasId, initialMapelId, initialJurusanId]);
 
   useJenjang();
   const { options: kelasOptions, rawList: classList } = useKelasOptions({
@@ -196,18 +207,22 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     onTpChange: useCallback((newTpId: string) => {
       setSelectedKelas('');
       setSelectedMapel('');
+      setSelectedJurusanId('');
       saveNilaiContext({
         tab: activeRoleTab,
         kelasId: '',
         mapelId: '',
+        jurusanId: '',
         tahunPelajaranId: newTpId,
       });
     }, [activeRoleTab]),
     onKelasChange: useCallback((newKelasId: string) => {
       setSelectedKelas(newKelasId);
       setSelectedMapel('');
+      const matchedKelas = (classes ?? []).find((c) => c.id === newKelasId);
+      setSelectedJurusanId(matchedKelas?.jurusan_id || matchedKelas?.Jurusan?.id || '');
       setScores([]);
-    }, []),
+    }, [classes]),
     onMapelChange: useCallback((newMapelId: string) => {
       setSelectedMapel(newMapelId);
       setScores([]);
@@ -243,9 +258,29 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const classes: ClassItem[] = useMemo(() => (classList as unknown as ClassItem[]) || [], [classList]);
   const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
   const progressInfo = useMemo(() => teacherProgressData?.data, [teacherProgressData]);
+  const teachingTasks = useMemo(() => progressInfo?.tasks || [], [progressInfo]);
+  const hasTeachingTasks = teachingTasks.length > 0;
+
+  const selectedKelasObj = useMemo(() => (classes ?? []).find(k => k.id === selectedKelas), [classes, selectedKelas]);
+  const activeTaskForSelection = useMemo(
+    () => (teachingTasks ?? []).find((t: TeacherTaskItem) => t.kelas_id === selectedKelas && t.mapel_id === selectedMapel) || null,
+    [teachingTasks, selectedKelas, selectedMapel]
+  );
+
+  const queryJurusanId = useMemo(
+    () =>
+      selectedJurusanId ||
+      initialJurusanId ||
+      activeTaskForSelection?.unit_jurusan_id ||
+      activeTaskForSelection?.jurusan_id ||
+      selectedKelasObj?.jurusan_id ||
+      selectedKelasObj?.Jurusan?.id ||
+      '',
+    [selectedJurusanId, initialJurusanId, activeTaskForSelection, selectedKelasObj]
+  );
 
   const { data: teamTeachingRes } = useQuery({
-    queryKey: ['team-teaching-context', selectedKelas, selectedMapel, effectiveTpId, effectiveSemId],
+    queryKey: ['team-teaching-context', selectedKelas, selectedMapel, effectiveTpId, effectiveSemId, queryJurusanId],
     queryFn: async () => {
       if (!selectedKelas || !selectedMapel || !effectiveTpId || !effectiveSemId) return null;
       try {
@@ -254,6 +289,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
           mapel_id: selectedMapel,
           tahun_pelajaran_id: effectiveTpId,
           semester_id: effectiveSemId,
+          ...(queryJurusanId ? { jurusan_id: queryJurusanId } : {}),
         });
       } catch {
         return null;
@@ -268,6 +304,27 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     const raw = (teamTeachingRes as { data?: TeamTeachingContext } & TeamTeachingContext);
     return raw.data || raw || null;
   }, [teamTeachingRes]);
+
+  const resolvedJurusanLabel = useMemo(() => {
+    return (
+      initialKodeJurusan ||
+      initialJurusanNama ||
+      activeTaskForSelection?.kode_jurusan ||
+      activeTaskForSelection?.unit_kode_jurusan ||
+      activeTaskForSelection?.nama_jurusan ||
+      selectedKelasObj?.kode_jurusan ||
+      selectedKelasObj?.Jurusan?.kode ||
+      selectedKelasObj?.Jurusan?.singkatan ||
+      selectedKelasObj?.Jurusan?.ProgramKeahlian?.kode ||
+      selectedKelasObj?.nama_jurusan ||
+      selectedKelasObj?.Jurusan?.nama ||
+      teamTeachingContext?.jurusan_context?.kode ||
+      teamTeachingContext?.kelas_info?.kode_jurusan ||
+      teamTeachingContext?.jurusan_context?.nama ||
+      teamTeachingContext?.kelas_info?.nama_jurusan ||
+      ''
+    );
+  }, [initialKodeJurusan, initialJurusanNama, activeTaskForSelection, selectedKelasObj, teamTeachingContext]);
 
   const targetClassForSubjects = selectedKelas;
 
@@ -357,14 +414,12 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
         const q = taskSearchQuery.toLowerCase();
         const matchKelas = t.nama_kelas?.toLowerCase().includes(q);
         const matchMapel = t.nama_mapel?.toLowerCase().includes(q);
-        if (!matchKelas && !matchMapel) return false;
+        const matchJurusan = t.kode_jurusan?.toLowerCase().includes(q) || t.nama_jurusan?.toLowerCase().includes(q);
+        if (!matchKelas && !matchMapel && !matchJurusan) return false;
       }
       return true;
     });
   }, [progressInfo, taskStatusFilter, taskSearchQuery]);
-
-  const teachingTasks = useMemo(() => progressInfo?.tasks || [], [progressInfo]);
-  const hasTeachingTasks = teachingTasks.length > 0;
 
   const isSubjectTeacher = useMemo(() => {
     if (!selectedKelas || !selectedMapel) return false;
@@ -443,6 +498,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     const currentTab = activeRoleTab;
     const currentKelas = selectedKelas;
     const currentMapel = selectedMapel;
+    const currentJurusan = queryJurusanId;
     const currentTp = selectedTahunPelajaran || activeYear?.id || '';
     const currentSem = selectedSemester || activeSemester?.id || '';
 
@@ -450,6 +506,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       tab: currentTab,
       kelasId: currentKelas,
       mapelId: currentMapel,
+      jurusanId: currentJurusan,
       tahunPelajaranId: currentTp,
       semesterId: currentSem,
     });
@@ -459,21 +516,25 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       if (currentTab) newParams.set('tab', currentTab);
       if (currentKelas) newParams.set('kelas_id', currentKelas);
       if (currentMapel) newParams.set('mapel_id', currentMapel);
+      if (currentJurusan) newParams.set('jurusan_id', currentJurusan);
+      else newParams.delete('jurusan_id');
       if (currentTp) newParams.set('tahun_pelajaran_id', currentTp);
       if (currentSem) newParams.set('semester_id', currentSem);
       return newParams;
     }, { replace: true });
-  }, [isCurrentRoute, activeRoleTab, selectedKelas, selectedMapel, selectedTahunPelajaran, selectedSemester, activeYear?.id, activeSemester?.id, setSearchParams]);
+  }, [isCurrentRoute, activeRoleTab, selectedKelas, selectedMapel, queryJurusanId, selectedTahunPelajaran, selectedSemester, activeYear?.id, activeSemester?.id, setSearchParams]);
 
   useEffect(() => {
     if (activeRoleTab === 'my_tasks' && !selectedKelas && !initialContext.kelasId && progressInfo?.tasks && progressInfo.tasks.length > 0) {
       setSelectedKelas(progressInfo.tasks[0].kelas_id);
       setSelectedMapel(progressInfo.tasks[0].mapel_id);
+      setSelectedJurusanId(progressInfo.tasks[0].jurusan_id || progressInfo.tasks[0].unit_jurusan_id || '');
     }
   }, [activeRoleTab, selectedKelas, initialContext.kelasId, progressInfo]);
 
   const { rawList: studentListHook, isLoading: isLoadingStudents } = useSiswaOptions({
     kelasId: selectedKelas,
+    context: 'elevated',
     onlyActive: true,
     enabled: Boolean(selectedKelas),
   });
@@ -490,15 +551,15 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     enabled: !!selectedKelas && !!selectedMapel && !!activeYear && !!activeSemester
   });
 
-  const selectedKelasObj = useMemo(() => (classes ?? []).find(k => k.id === selectedKelas), [classes, selectedKelas]);
   const selectedKelasNama = useMemo(() => {
     if (!selectedKelas) return '';
     const found = (classes ?? []).find(k => k.id === selectedKelas);
     if (found) return found.nama_kelas || (found as any).nama || '';
     const fromTask = (teachingTasks ?? []).find(t => t.kelas_id === selectedKelas);
     if (fromTask) return fromTask.nama_kelas || '';
+    if (teamTeachingContext?.kelas_info?.nama_kelas) return teamTeachingContext.kelas_info.nama_kelas;
     return '';
-  }, [classes, selectedKelas, teachingTasks]);
+  }, [classes, selectedKelas, teachingTasks, teamTeachingContext]);
   const selectedMapelObj = useMemo(() => (subjects ?? []).find(m => m.id === selectedMapel), [subjects, selectedMapel]);
 
   const memoizedStudentList = useMemo(() => {
@@ -665,9 +726,10 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
                   filteredTasks={filteredTasks}
                   selectedKelas={selectedKelas}
                   selectedMapel={selectedMapel}
-                  onSelectTask={(kId, mId, kNama, mNama) => {
+                  onSelectTask={(kId, mId, kNama, mNama, jId) => {
                     setSelectedKelas(kId);
                     setSelectedMapel(mId);
+                    setSelectedJurusanId(jId || '');
                     toast.info(`Memilih ${kNama} — ${mNama}`);
                   }}
                 />
@@ -755,6 +817,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             entryMode={entryMode}
             subjectName={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel}
             className={selectedKelasNama || undefined}
+            jurusanLabel={resolvedJurusanLabel || undefined}
             teacherName={currentClassSubjectDetail?.nama_guru || undefined}
             kkmThreshold={kkmThreshold}
             onKkmThresholdChange={handleKkmThresholdChange}
