@@ -27,6 +27,8 @@ export interface ApiGradeRecord {
   sumatif_2?: number | null;
   sumatif_3?: number | null;
   sumatif_4?: number | null;
+  sumatif_5?: number | null;
+  sumatif_6?: number | null;
   sumatif_akhir?: number | null;
   nilai_akhir_sumatif?: number | null;
   rata_rata_sumatif?: number | null;
@@ -187,6 +189,8 @@ export function useScoreSheetManager({
             sumatif_2: found.sumatif_2 ?? null,
             sumatif_3: found.sumatif_3 ?? null,
             sumatif_4: found.sumatif_4 ?? null,
+            sumatif_5: found.sumatif_5 ?? null,
+            sumatif_6: found.sumatif_6 ?? null,
             sumatif_akhir: found.sumatif_akhir ?? found.nilai_akhir_sumatif ?? null,
             deskripsi_cp: found.deskripsi_cp ?? found.capaian_kompetensi ?? found.catatan_deskripsi ?? found.deskripsi ?? '',
             nilai: found.nilai ?? found.nilai_rapor_final ?? null,
@@ -202,6 +206,8 @@ export function useScoreSheetManager({
           sumatif_2: null,
           sumatif_3: null,
           sumatif_4: null,
+          sumatif_5: null,
+          sumatif_6: null,
           sumatif_akhir: null,
           deskripsi_cp: '',
           nilai: null,
@@ -246,6 +252,8 @@ export function useScoreSheetManager({
               p.sumatif_2 === n.sumatif_2 &&
               p.sumatif_3 === n.sumatif_3 &&
               p.sumatif_4 === n.sumatif_4 &&
+              p.sumatif_5 === n.sumatif_5 &&
+              p.sumatif_6 === n.sumatif_6 &&
               p.sumatif_akhir === n.sumatif_akhir &&
               p.deskripsi_cp === n.deskripsi_cp &&
               p.nilai === n.nilai &&
@@ -266,7 +274,7 @@ export function useScoreSheetManager({
       if (!teamTeachingContext?.is_team_teaching || teamTeachingContext.is_full_access) {
         return false;
       }
-      if (!['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'].includes(field)) {
+      if (!['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_5', 'sumatif_6'].includes(field)) {
         return false;
       }
       return !(teamTeachingContext.editable_slots || []).includes(field as TeamTeachingSlotField);
@@ -289,7 +297,7 @@ export function useScoreSheetManager({
       if (!updated[index]) return prev;
 
       // Range check for numeric score fields
-      if (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_akhir', 'nilai'].includes(field as string)) {
+      if (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_5', 'sumatif_6', 'sumatif_akhir', 'nilai'].includes(field as string)) {
         if (val !== '' && val !== null && val !== undefined) {
           const num = parseFloat(String(val));
           if (!isNaN(num) && (num < 0 || num > 100)) {
@@ -476,9 +484,13 @@ export function useScoreSheetManager({
     }
 
     // Define editable fields
+    const activeSumatifFields: (keyof StudentScoreItem)[] =
+      teamTeachingContext?.is_team_teaching && (teamTeachingContext.active_slots?.length ?? 0) > 0
+        ? (teamTeachingContext.active_slots as (keyof StudentScoreItem)[])
+        : ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'];
     const editableFields: (keyof StudentScoreItem)[] =
       entryMode === 'sumatif'
-        ? ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_akhir', 'deskripsi_cp']
+        ? [...activeSumatifFields, 'sumatif_akhir', 'deskripsi_cp']
         : ['nilai', 'deskripsi'];
 
     let updatedRowsCount = 0;
@@ -504,7 +516,7 @@ export function useScoreSheetManager({
           if (isSlotLocked(field as string)) return;
 
           // Numeric fields: parse and validate
-          if (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_akhir', 'nilai'].includes(field as string)) {
+          if (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_5', 'sumatif_6', 'sumatif_akhir', 'nilai'].includes(field as string)) {
             const cleanStr = cellVal.replace(',', '.');
             if (cleanStr === '' || cleanStr === '-') {
               currentRowObj[field] = null;
@@ -646,6 +658,8 @@ export function useScoreSheetManager({
           sumatif_2: s.sumatif_2 !== null && s.sumatif_2 !== '' ? Number(s.sumatif_2) : null,
           sumatif_3: s.sumatif_3 !== null && s.sumatif_3 !== '' ? Number(s.sumatif_3) : null,
           sumatif_4: s.sumatif_4 !== null && s.sumatif_4 !== '' ? Number(s.sumatif_4) : null,
+          sumatif_5: s.sumatif_5 !== null && s.sumatif_5 !== '' ? Number(s.sumatif_5) : null,
+          sumatif_6: s.sumatif_6 !== null && s.sumatif_6 !== '' ? Number(s.sumatif_6) : null,
           sumatif_akhir: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
           nilai_akhir_sumatif: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
           nilai_rapor_final:
@@ -845,6 +859,8 @@ export function useScoreSheetManager({
               sumatif_2: s.sumatif_2 !== null && s.sumatif_2 !== '' ? Number(s.sumatif_2) : null,
               sumatif_3: s.sumatif_3 !== null && s.sumatif_3 !== '' ? Number(s.sumatif_3) : null,
               sumatif_4: s.sumatif_4 !== null && s.sumatif_4 !== '' ? Number(s.sumatif_4) : null,
+              sumatif_5: s.sumatif_5 !== null && s.sumatif_5 !== '' ? Number(s.sumatif_5) : null,
+              sumatif_6: s.sumatif_6 !== null && s.sumatif_6 !== '' ? Number(s.sumatif_6) : null,
               sumatif_akhir: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
               nilai_akhir_sumatif: s.sumatif_akhir !== null && s.sumatif_akhir !== '' ? Number(s.sumatif_akhir) : null,
               nilai_rapor_final:

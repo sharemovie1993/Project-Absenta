@@ -5408,6 +5408,8 @@ model NilaiSiswa {
   sumatif_2           Float?
   sumatif_3           Float?
   sumatif_4           Float?
+  sumatif_5           Float?
+  sumatif_6           Float?
   rata_rata_sumatif   Float?
   nilai_akhir_sumatif Float?
   nilai_rapor_final   Float?

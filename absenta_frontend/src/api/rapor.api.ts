@@ -1,7 +1,7 @@
 import api, { resolvePublicApiBaseUrl } from '../lib/axiosInstance';
 import { useAuthStore } from '../store/authStore';
 
-export type TeamTeachingSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+export type TeamTeachingSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
 export interface TeamTeachingSlotInfo {
   unit_id: string;
@@ -16,6 +16,7 @@ export interface TeamTeachingContext {
   is_team_teaching: boolean;
   is_full_access: boolean;
   current_guru_id: string | null;
+  active_slots?: TeamTeachingSlotField[];
   editable_slots: TeamTeachingSlotField[];
   units: Array<{
     id: string;
@@ -69,7 +70,7 @@ export const raporApi = {
     const response = await api.post('/rapor/nilai/bulk', data);
     return response.data;
   },
-  upsertBatchSumatifNilai: async (data: { mapel_id: string; tahun_pelajaran_id: string; semester_id: string; scores: Array<{ siswa_id: string; sumatif_1?: number | null; sumatif_2?: number | null; sumatif_3?: number | null; sumatif_4?: number | null; nilai_akhir_sumatif?: number | null; capaian_kompetensi?: string | null }> }) => {
+  upsertBatchSumatifNilai: async (data: { mapel_id: string; tahun_pelajaran_id: string; semester_id: string; scores: Array<{ siswa_id: string; sumatif_1?: number | null; sumatif_2?: number | null; sumatif_3?: number | null; sumatif_4?: number | null; sumatif_5?: number | null; sumatif_6?: number | null; nilai_akhir_sumatif?: number | null; capaian_kompetensi?: string | null }> }) => {
     const response = await api.post('/rapor/nilai/sumatif-batch', data);
     return response.data;
   },

@@ -12,19 +12,19 @@ import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 
-export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4';
+export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
-function parseSumatifSlotNumber(raw: unknown): 1 | 2 | 3 | 4 | null {
+function parseSumatifSlotNumber(raw: unknown): 1 | 2 | 3 | 4 | 5 | 6 | null {
   if (raw === null || raw === undefined) return null;
   const s = String(raw).trim().toUpperCase();
   if (!s) return null;
-  const match = s.match(/([1-4])/);
+  const match = s.match(/([1-6])/);
   if (!match) return null;
   const num = Number(match[1]);
-  return num >= 1 && num <= 4 ? (num as 1 | 2 | 3 | 4) : null;
+  return num >= 1 && num <= 6 ? (num as 1 | 2 | 3 | 4 | 5 | 6) : null;
 }
 
-function slotNumberToField(n: 1 | 2 | 3 | 4): SumatifSlotField {
+function slotNumberToField(n: 1 | 2 | 3 | 4 | 5 | 6): SumatifSlotField {
   return `sumatif_${n}` as SumatifSlotField;
 }
 
@@ -453,6 +453,11 @@ export class NilaiCrudService {
       }
     }
 
+    const namedUnits = effectiveUnits.filter((u) => Boolean(u.nama_unit && u.nama_unit.trim()));
+    if (namedUnits.length > 0) {
+      effectiveUnits = namedUnits;
+    }
+
     const isTeamTeaching =
       effectiveUnits.length > 1 ||
       effectiveUnits.some((u) => u.GuruMapel?.teaching_mode === 'TEAM_TEACHING');
@@ -472,6 +477,8 @@ export class NilaiCrudService {
       sumatif_2: null,
       sumatif_3: null,
       sumatif_4: null,
+      sumatif_5: null,
+      sumatif_6: null,
     };
 
     const assignedUnits: Array<{
@@ -484,16 +491,29 @@ export class NilaiCrudService {
       is_mine: boolean;
     }> = [];
 
+    const allSlots: SumatifSlotField[] = [
+      'sumatif_1',
+      'sumatif_2',
+      'sumatif_3',
+      'sumatif_4',
+      'sumatif_5',
+      'sumatif_6',
+    ];
+
     for (const u of effectiveUnits) {
       let slotNum = parseSumatifSlotNumber(u.target_sumatif_slot);
-      if (!slotNum && u.urutan >= 1 && u.urutan <= 4) {
-        const fallbackField = slotNumberToField(u.urutan as 1 | 2 | 3 | 4);
+      if (!slotNum && u.urutan >= 1 && u.urutan <= 6) {
+        const fallbackField = slotNumberToField(u.urutan as 1 | 2 | 3 | 4 | 5 | 6);
         if (!slotMap[fallbackField]) {
-          slotNum = u.urutan as 1 | 2 | 3 | 4;
+          slotNum = u.urutan as 1 | 2 | 3 | 4 | 5 | 6;
         }
       }
 
-      const slotField = slotNum ? slotNumberToField(slotNum) : null;
+      let slotField = slotNum ? slotNumberToField(slotNum) : null;
+      if (!slotField || slotMap[slotField]) {
+        const unclaimed = allSlots.find((sf) => !slotMap[sf]);
+        slotField = unclaimed || slotField;
+      }
       const isMine = Boolean(currentGuruId && u.guru_id === currentGuruId);
       const unitInfo = {
         unit_id: u.id,
@@ -523,21 +543,25 @@ export class NilaiCrudService {
     const isAdminUser = roleUpper === 'ADMIN' || roleUpper === 'SUPERADMIN';
     const isFullAccess = !isTeamTeaching || isAdminUser;
 
-    const allSlots: SumatifSlotField[] = ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'];
+    const defaultSlots: SumatifSlotField[] = ['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4'];
+    const claimedSlots = allSlots.filter((sf) => Boolean(slotMap[sf]));
+    const activeSlots: SumatifSlotField[] =
+      isTeamTeaching && claimedSlots.length > 0 ? claimedSlots : defaultSlots;
+
     let editableSlots: SumatifSlotField[] = [];
 
     if (isFullAccess) {
-      editableSlots = allSlots;
+      editableSlots = activeSlots;
     } else {
-      editableSlots = allSlots.filter((sf) => slotMap[sf]?.is_mine);
+      editableSlots = activeSlots.filter((sf) => slotMap[sf]?.is_mine);
 
       // Jika guru adalah Guru SK utama (GuruMapel.guru_id) tanpa unit khusus, berikan slot yang belum diklaim
       const isPrimarySkTeacher = Boolean(
         currentGuruId && effectiveUnits.some((u) => u.GuruMapel?.guru_id === currentGuruId)
       );
       if (editableSlots.length === 0 && isPrimarySkTeacher) {
-        const unclaimed = allSlots.filter((sf) => !slotMap[sf]);
-        editableSlots = unclaimed.length > 0 ? unclaimed : allSlots;
+        const unclaimed = activeSlots.filter((sf) => !slotMap[sf]);
+        editableSlots = unclaimed.length > 0 ? unclaimed : activeSlots;
       }
     }
 
@@ -545,6 +569,7 @@ export class NilaiCrudService {
       is_team_teaching: isTeamTeaching,
       is_full_access: isFullAccess,
       current_guru_id: currentGuruId,
+      active_slots: activeSlots,
       editable_slots: editableSlots,
       units: assignedUnits,
       slot_map: slotMap,
@@ -568,6 +593,8 @@ export class NilaiCrudService {
         sumatif_2?: number | null;
         sumatif_3?: number | null;
         sumatif_4?: number | null;
+        sumatif_5?: number | null;
+        sumatif_6?: number | null;
         nilai_akhir_sumatif?: number | null;
         sumatif_akhir?: number | null;
         capaian_kompetensi?: string | null;
@@ -671,9 +698,11 @@ export class NilaiCrudService {
       const effS2 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_2') ? (existingRow?.sumatif_2 ?? null) : (item.sumatif_2 ?? null);
       const effS3 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_3') ? (existingRow?.sumatif_3 ?? null) : (item.sumatif_3 ?? null);
       const effS4 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_4') ? (existingRow?.sumatif_4 ?? null) : (item.sumatif_4 ?? null);
+      const effS5 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_5') ? (existingRow?.sumatif_5 ?? null) : (item.sumatif_5 ?? null);
+      const effS6 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_6') ? (existingRow?.sumatif_6 ?? null) : (item.sumatif_6 ?? null);
 
       // Calculate Rata-rata Sumatif
-      const sumatifList = [effS1, effS2, effS3, effS4].filter(
+      const sumatifList = [effS1, effS2, effS3, effS4, effS5, effS6].filter(
         (v): v is number => v !== undefined && v !== null && !isNaN(v)
       );
 
@@ -728,6 +757,8 @@ export class NilaiCrudService {
           sumatif_2: effS2,
           sumatif_3: effS3,
           sumatif_4: effS4,
+          sumatif_5: effS5,
+          sumatif_6: effS6,
           rata_rata_sumatif: rataRataSumatif,
           nilai_akhir_sumatif: nilaiAkhir,
           ...(saId ? { siswa_akademik_id: saId } : {}),
@@ -749,6 +780,8 @@ export class NilaiCrudService {
           sumatif_2: effS2,
           sumatif_3: effS3,
           sumatif_4: effS4,
+          sumatif_5: effS5,
+          sumatif_6: effS6,
           rata_rata_sumatif: rataRataSumatif,
           nilai_akhir_sumatif: nilaiAkhir,
           nilai_rapor_final: nilaiRaporFinal,
