@@ -194,6 +194,9 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   });
   const { rawList: mapelList } = useMapelOptions();
 
+  const classes: ClassItem[] = useMemo(() => (classList as unknown as ClassItem[]) || [], [classList]);
+  const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
+
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
@@ -255,8 +258,6 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const effectiveTpId = selectedTahunPelajaran || activeYear?.id;
   const effectiveSemId = selectedSemester || activeSemester?.id;
 
-  const classes: ClassItem[] = useMemo(() => (classList as unknown as ClassItem[]) || [], [classList]);
-  const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
   const progressInfo = useMemo(() => teacherProgressData?.data, [teacherProgressData]);
   const teachingTasks = useMemo(() => progressInfo?.tasks || [], [progressInfo]);
   const hasTeachingTasks = teachingTasks.length > 0;
