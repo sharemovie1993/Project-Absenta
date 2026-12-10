@@ -130,7 +130,224 @@ export class RaporService {
    * Resolusi 2-pass Struktur Kurikulum untuk satu rombel (jurusan spesifik menang atas global,
    * dan status is_active=false tidak pernah bocor dari baris duplikat atau baris global).
    */
-  private static resolveStrukturForRombel(strukturList: any[], kelasJurusanId?: string | null) {
+  private static isPklMapel(name?: string | null, code?: string | null): boolean {
+    const n = (name || '').toLowerCase().trim();
+    const k = (code || '').toLowerCase().trim();
+    return (
+      /(^|[^a-z])pkl([^a-z]|$)/.test(n) ||
+      n.includes('praktik kerja lapangan') ||
+      n.includes('praktek kerja lapangan') ||
+      n.includes('praktik kerja industri') ||
+      n.includes('prakerin') ||
+      k === 'pkl' ||
+      /^pkl[\d_-]/.test(k)
+    );
+  }
+
+  private static isVocationalOnlyMapel(
+    name?: string | null,
+    code?: string | null,
+    kelompok?: string | null
+  ): boolean {
+    const n = (name || '').toLowerCase().trim();
+    const k = (code || '').toLowerCase().trim();
+    const g = (kelompok || '').toUpperCase().trim();
+    const isSharedStemKejuruan =
+      /\bmatematika\b/.test(n) ||
+      /\bbahasa\s+inggris\b/.test(n) ||
+      /\binformatika\b/.test(n) ||
+      /\bipas\b/.test(n) ||
+      n.includes('ilmu pengetahuan alam dan sosial');
+
+    if (
+      g.includes('PRODUKTIF') ||
+      g.includes('KONSENTRASI') ||
+      g.includes('PILIHAN') ||
+      /(^|[^a-z])(ddpk|kk|pkk|pkl|mpp|tav|tkr|tsm|toi|tp|tjkt|pplg|akl|otkp|bdp|dkv|rpl|tkj|tei|titl|tpm|tl|tptu)([^a-z]|$)/.test(n) ||
+      /^(ddpk|kk|pkk|pkl|mpp)/.test(k)
+    ) {
+      return true;
+    }
+
+    if (g.includes('KEJURUAN') && !isSharedStemKejuruan) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Resolusi mapel rombel secara mutlak berbasis `mapel_id` (tanpa parsing/normalisasi nama),
+   * selaras dengan NilaiMonitoringService:
+   * - StrukturKurikulum dipetakan 2-pass per `mapel_id` (jurusan spesifik > global, semester spesifik > tahunan, hormati is_active=false).
+   * - Bila kelas memiliki JadwalKBM atau NilaiSiswa di periode ini, baris StrukturKurikulum yang tidak terjadwal dan tidak bernilai disingkirkan.
+   * - Bila kelas belum memiliki JadwalKBM maupun NilaiSiswa, baris kejuruan global (jurusan_id=null) pada kelas berjurusan tetap diblokir.
+   * - Mapel terjadwal di JadwalKBM atau bernilai di NilaiSiswa yang belum terdaftar di StrukturKurikulum tetap digabungkan selama tidak dinonaktifkan.
+   */
+  private static async resolveClassSubjectsSsot(params: {
+    tenantId: string;
+    kelasId?: string | null;
+    tingkat?: number | null;
+    jurusanId?: string | null;
+    tahunPelajaranId: string;
+    semesterId: string;
+    kkmMap: Map<string, number>;
+    classStudentIds?: string[];
+    extraGradedRecords?: Array<{ siswa_id?: string | null; mapel_id: string; Mapel?: any }>;
+    defaultKelompok?: string;
+    excludePkl?: boolean;
+  }) {
+    const {
+      tenantId,
+      kelasId,
+      tingkat,
+      jurusanId,
+      tahunPelajaranId,
+      semesterId,
+      kkmMap,
+      classStudentIds,
+      extraGradedRecords = [],
+      defaultKelompok = 'Mata Pelajaran Umum',
+      excludePkl = false,
+    } = params;
+
+    let schedules: any[] = [];
+    if (kelasId) {
+      schedules = await prisma.jadwalKBM
+        .findMany({
+          where: {
+            tenant_id: tenantId,
+            kelas_id: kelasId,
+            tahun_pelajaran_id: tahunPelajaranId,
+            semester_id: semesterId,
+          },
+          include: { Mapel: true },
+          orderBy: [{ Mapel: { nama_mapel: 'asc' } }],
+        })
+        .catch(() => []);
+
+      if (schedules.length === 0) {
+        schedules = await prisma.jadwalKBM
+          .findMany({
+            where: {
+              tenant_id: tenantId,
+              kelas_id: kelasId,
+              tahun_pelajaran_id: tahunPelajaranId,
+            },
+            include: { Mapel: true },
+            orderBy: [{ Mapel: { nama_mapel: 'asc' } }],
+          })
+          .catch(() => []);
+      }
+    }
+
+    let strukturList: any[] = [];
+    if (tingkat) {
+      const jurusanScope = jurusanId
+        ? { OR: [{ jurusan_id: null }, { jurusan_id: jurusanId }] }
+        : { jurusan_id: null };
+
+      strukturList = await prisma.strukturKurikulum.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tahunPelajaranId,
+          tingkat,
+          AND: [
+            { OR: [{ semester_id: semesterId }, { semester_id: null }] },
+            jurusanScope,
+          ],
+        },
+        include: { Mapel: true },
+        orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
+      });
+
+      // Fallback Struktur Kurikulum: jika di TP ini belum di-generate, periksa di TP lain untuk tingkat & jurusan ini
+      if (strukturList.length === 0) {
+        strukturList = await prisma.strukturKurikulum.findMany({
+          where: {
+            tenant_id: tenantId,
+            tingkat,
+            AND: [
+              { OR: [{ semester_id: semesterId }, { semester_id: null }] },
+              jurusanScope,
+            ],
+          },
+          include: { Mapel: true },
+          orderBy: [{ TahunPelajaran: { tahun: 'desc' } }, { urutan: 'asc' }],
+          distinct: ['mapel_id'],
+        });
+      }
+    }
+
+    // Kumpulkan seluruh mapel yang memang sudah memiliki nilai di kelas ini (lintas seluruh siswa sekelas)
+    const gradedMapelIds = new Set<string>();
+    extraGradedRecords.forEach((n) => {
+      if (n?.mapel_id) gradedMapelIds.add(n.mapel_id);
+    });
+
+    if (kelasId && !Array.isArray(classStudentIds)) {
+      const [siswaAkademikRows, raporRows, activeSiswaRows] = await Promise.all([
+        prisma.siswaAkademik
+          .findMany({
+            where: {
+              kelas_id: kelasId,
+              tahun_pelajaran_id: tahunPelajaranId,
+              semester_id: semesterId,
+            },
+            select: { siswa_id: true },
+          })
+          .catch(() => []),
+        prisma.raporSiswa
+          .findMany({
+            where: {
+              tenant_id: tenantId,
+              kelas_id: kelasId,
+              tahun_pelajaran_id: tahunPelajaranId,
+              semester_id: semesterId,
+            },
+            select: { siswa_id: true },
+          })
+          .catch(() => []),
+        prisma.siswa
+          .findMany({
+            where: { tenant_id: tenantId, kelas_id: kelasId },
+            select: { id: true },
+          })
+          .catch(() => []),
+      ]);
+
+      const classIdSet = new Set<string>();
+      siswaAkademikRows.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
+      raporRows.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
+      activeSiswaRows.forEach((r) => r?.id && classIdSet.add(r.id));
+      extraGradedRecords.forEach((r) => r?.siswa_id && classIdSet.add(r.siswa_id));
+
+      const allClassStudentIds = Array.from(classIdSet);
+      if (allClassStudentIds.length > 0) {
+        const classGrades = await prisma.nilaiSiswa
+          .findMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: tahunPelajaranId,
+              semester_id: semesterId,
+              siswa_id: { in: allClassStudentIds },
+            },
+            select: { mapel_id: true },
+            distinct: ['mapel_id'],
+          })
+          .catch(() => []);
+        classGrades.forEach((g) => {
+          if (g?.mapel_id) gradedMapelIds.add(g.mapel_id);
+        });
+      }
+    }
+
+    const scheduledMapelIds = new Set<string>(
+      schedules.map((s) => s?.mapel_id).filter((id): id is string => Boolean(id))
+    );
+    const hasClassScheduleOrGrades = scheduledMapelIds.size > 0 || gradedMapelIds.size > 0;
+
+    // Kelompokkan StrukturKurikulum murni per mapel_id
     const byMapelId = new Map<string, any[]>();
     strukturList.forEach((sk) => {
       if (!sk?.mapel_id || !sk?.Mapel) return;
@@ -140,52 +357,133 @@ export class RaporService {
     });
 
     const deactivatedMapelIds = new Set<string>();
-    const deactivatedNormNames = new Set<string>();
-    const activeJurusanNormNames = new Set<string>();
-    const candidateRows: Array<{ sk: any; normKey: string; isJurusanSpecific: boolean }> = [];
+    const candidateRows: any[] = [];
 
-    // Pass 1: Tentukan baris otoritatif per mapel_id dan kumpulkan mapel yang dinonaktifkan
     byMapelId.forEach((rows, mapelId) => {
-      const jurusanRows = kelasJurusanId
-        ? rows.filter((r) => r.jurusan_id === kelasJurusanId)
-        : [];
-      const chosen = jurusanRows.length > 0 ? jurusanRows : rows.filter((r) => !r.jurusan_id);
+      const jurusanRows = jurusanId ? rows.filter((r) => r.jurusan_id === jurusanId) : [];
+      const jurusanPool = jurusanRows.length > 0 ? jurusanRows : rows.filter((r) => !r.jurusan_id);
+      if (jurusanPool.length === 0) return;
+
+      const semRows = jurusanPool.filter((r) => r.semester_id === semesterId);
+      const chosen = semRows.length > 0 ? semRows : jurusanPool.filter((r) => !r.semester_id);
       if (chosen.length === 0) return;
 
-      const normKey = (chosen[0].Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      const isDeactivated = chosen.some((r) => r.is_active === false);
-
-      if (isDeactivated) {
+      if (chosen.some((r) => r.is_active === false)) {
         deactivatedMapelIds.add(mapelId);
-        if (normKey) deactivatedNormNames.add(normKey);
         return;
       }
 
-      if (normKey && jurusanRows.length > 0) {
-        activeJurusanNormNames.add(normKey);
+      const primaryRow = [...chosen].sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999))[0];
+      if (!primaryRow?.Mapel) return;
+      if (excludePkl && this.isPklMapel(primaryRow.Mapel.nama_mapel, primaryRow.Mapel.kode_mapel)) {
+        return;
       }
-      const sortedChosen = [...chosen].sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
-      candidateRows.push({
-        sk: sortedChosen[0],
-        normKey,
-        isJurusanSpecific: jurusanRows.length > 0,
+
+      if (hasClassScheduleOrGrades) {
+        if (!scheduledMapelIds.has(mapelId) && !gradedMapelIds.has(mapelId)) {
+          return;
+        }
+      } else if (
+        jurusanId &&
+        !primaryRow.jurusan_id &&
+        this.isVocationalOnlyMapel(
+          primaryRow.Mapel.nama_mapel,
+          primaryRow.Mapel.kode_mapel,
+          primaryRow.kelompok || primaryRow.Mapel.kelompok_mapel
+        )
+      ) {
+        return;
+      }
+
+      candidateRows.push(primaryRow);
+    });
+
+    candidateRows.sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
+
+    const subjectMap = new Map<
+      string,
+      {
+        mapel_id: string;
+        mapel_name: string;
+        mapel_code: string;
+        kelompok_mapel: string;
+        kkm: number;
+        urutan: number;
+      }
+    >();
+
+    candidateRows.forEach((sk) => {
+      const grp = sk.kelompok || sk.Mapel.kelompok_mapel || defaultKelompok || 'Mata Pelajaran Umum';
+      subjectMap.set(sk.mapel_id, {
+        mapel_id: sk.mapel_id,
+        mapel_name: sk.Mapel.nama_mapel,
+        mapel_code: sk.Mapel.kode_mapel || 'N/A',
+        kelompok_mapel: grp,
+        kkm: kkmMap.get(sk.mapel_id) || 75,
+        urutan: (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999,
       });
     });
 
-    // Baris spesifik jurusan yang eksplisit aktif tidak diblokir oleh normKey global nonaktif
-    activeJurusanNormNames.forEach((nk) => deactivatedNormNames.delete(nk));
+    // Kumpulkan mapel dari JadwalKBM atau NilaiSiswa yang belum tercover di StrukturKurikulum rombel ini
+    const missingRecords: Array<{ mapel_id: string; Mapel: any }> = [];
+    const seenMissing = new Set<string>();
+    const collectMissing = (rec: { mapel_id?: string | null; Mapel?: any }) => {
+      if (!rec?.mapel_id || !rec?.Mapel) return;
+      if (deactivatedMapelIds.has(rec.mapel_id) || subjectMap.has(rec.mapel_id) || seenMissing.has(rec.mapel_id)) {
+        return;
+      }
+      if (excludePkl && this.isPklMapel(rec.Mapel.nama_mapel, rec.Mapel.kode_mapel)) {
+        return;
+      }
+      seenMissing.add(rec.mapel_id);
+      missingRecords.push({ mapel_id: rec.mapel_id, Mapel: rec.Mapel });
+    };
 
-    // Pass 2: Susun activeRows terurut sesuai urutan rapor
-    const activeRows = candidateRows
-      .filter(({ sk, normKey, isJurusanSpecific }) => {
-        if (deactivatedMapelIds.has(sk.mapel_id)) return false;
-        if (!isJurusanSpecific && normKey && deactivatedNormNames.has(normKey)) return false;
-        return true;
-      })
-      .map((item) => item.sk)
-      .sort((a, b) => (a.urutan ?? 999) - (b.urutan ?? 999));
+    schedules.forEach(collectMissing);
+    extraGradedRecords.forEach(collectMissing);
 
-    return { activeRows, deactivatedMapelIds, deactivatedNormNames };
+    const siblingMetaMap = new Map<string, { kelompok?: string | null; urutan?: number | null }>();
+    if (missingRecords.length > 0 && tingkat) {
+      const siblingStrukturs = await prisma.strukturKurikulum
+        .findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: tahunPelajaranId,
+            tingkat,
+            mapel_id: { in: missingRecords.map((m) => m.mapel_id) },
+            is_active: true,
+          },
+          orderBy: { urutan: 'asc' },
+        })
+        .catch(() => []);
+      siblingStrukturs.forEach((s) => {
+        if (!siblingMetaMap.has(s.mapel_id)) {
+          siblingMetaMap.set(s.mapel_id, { kelompok: s.kelompok, urutan: s.urutan });
+        }
+      });
+    }
+
+    missingRecords.forEach(({ mapel_id, Mapel }) => {
+      const siblingMeta = siblingMetaMap.get(mapel_id);
+      const masterGrp = (Mapel.kelompok_mapel || '').trim();
+      const isGenericMasterUmum = !masterGrp || masterGrp.toUpperCase() === 'UMUM';
+      const resolvedGrp = siblingMeta?.kelompok || (isGenericMasterUmum ? defaultKelompok : masterGrp);
+
+      subjectMap.set(mapel_id, {
+        mapel_id,
+        mapel_name: Mapel.nama_mapel,
+        mapel_code: Mapel.kode_mapel || 'N/A',
+        kelompok_mapel: resolvedGrp,
+        kkm: kkmMap.get(mapel_id) || 75,
+        urutan: siblingMeta?.urutan ?? (Mapel as any)?.urutan ?? 999,
+      });
+    });
+
+    return {
+      subjects: Array.from(subjectMap.values()),
+      deactivatedMapelIds,
+      activeMapelIds: new Set(subjectMap.keys()),
+    };
   }
 
   static async getRaporDetail(
@@ -277,53 +575,6 @@ export class RaporService {
     const kelasJurusanId = effectiveKelas.jurusan_id;
     const kelasTingkat = effectiveKelas.tingkat;
 
-    let strukturList = await prisma.strukturKurikulum.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: filter.tahun_pelajaran_id,
-        tingkat: kelasTingkat,
-        ...(kelasJurusanId
-          ? {
-              OR: [
-                { jurusan_id: null },
-                { jurusan_id: kelasJurusanId },
-              ],
-            }
-          : {
-              jurusan_id: null,
-            }),
-      },
-      include: {
-        Mapel: true,
-      },
-      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
-    });
-
-    // Fallback Struktur Kurikulum: jika di TP ini belum di-generate, periksa apakah ada di TP lain untuk tingkat & jurusan ini
-    if (strukturList.length === 0 && kelasTingkat) {
-      strukturList = await prisma.strukturKurikulum.findMany({
-        where: {
-          tenant_id: tenantId,
-          tingkat: kelasTingkat,
-          ...(kelasJurusanId
-            ? {
-                OR: [
-                  { jurusan_id: null },
-                  { jurusan_id: kelasJurusanId },
-                ],
-              }
-            : {
-                jurusan_id: null,
-              }),
-        },
-        include: {
-          Mapel: true,
-        },
-        orderBy: [{ TahunPelajaran: { tahun: 'desc' } }, { urutan: 'asc' }],
-        distinct: ['mapel_id'],
-      });
-    }
-
     // 4. Ambil seluruh nilai siswa semester ini
     const listNilai = await prisma.nilaiSiswa.findMany({
       where: {
@@ -349,7 +600,7 @@ export class RaporService {
     const kkmMap = new Map<string, number>();
     listKkm.forEach((k) => kkmMap.set(k.mapel_id, k.kkm_nilai));
 
-    // 6. Inisialisasi daftar mapel: STRUKTUR KURIKULUM SEBAGAI SINGLE SOURCE OF TRUTH
+    // 6. Inisialisasi daftar mapel: SSOT mutlak berbasis mapel_id (StrukturKurikulum + JadwalKBM + NilaiSiswa kelas)
     const mapelGrades: Record<string, {
       mapel_id: string;
       mapel_name: string;
@@ -370,42 +621,32 @@ export class RaporService {
       nilai_akhir_sumatif?: number | null;
     }> = {};
 
-    // Map nama mapel ternormalisasi -> primary mapel_id untuk mencegah duplikasi jika ada duplikat di DB
-    const normNameToPrimaryId = new Map<string, string>();
-    const altIdToPrimaryId = new Map<string, string>();
+    const { subjects: resolvedSubjects, deactivatedMapelIds } = await this.resolveClassSubjectsSsot({
+      tenantId,
+      kelasId: effectiveKelas?.id,
+      tingkat: kelasTingkat,
+      jurusanId: kelasJurusanId,
+      tahunPelajaranId: filter.tahun_pelajaran_id,
+      semesterId: filter.semester_id,
+      kkmMap,
+      extraGradedRecords: listNilai,
+      defaultKelompok: '',
+      excludePkl: true,
+    });
 
-    const registerOrGetMapel = (mId: string, mName: string, mCode: string, grp: string, kkm: number, urutan = 999): string => {
-      const normKey = (mName || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      if (!normKey) return mId;
-
-      if (normNameToPrimaryId.has(normKey)) {
-        const primaryId = normNameToPrimaryId.get(normKey)!;
-        altIdToPrimaryId.set(mId, primaryId);
-        if (mapelGrades[primaryId]) {
-          if (grp && grp.toLowerCase() !== 'mata pelajaran umum' && grp.toLowerCase() !== 'umum' && mapelGrades[primaryId].kelompok_mapel.toLowerCase().includes('umum')) {
-            mapelGrades[primaryId].kelompok_mapel = grp;
-          }
-          if (urutan < (mapelGrades[primaryId].urutan ?? 999)) {
-            mapelGrades[primaryId].urutan = urutan;
-          }
-        }
-        return primaryId;
-      }
-
-      normNameToPrimaryId.set(normKey, mId);
-      altIdToPrimaryId.set(mId, mId);
-      mapelGrades[mId] = {
-        mapel_id: mId,
-        mapel_name: mName,
-        mapel_code: mCode,
-        kelompok_mapel: grp,
-        kkm: kkm || 75,
+    resolvedSubjects.forEach((subj) => {
+      mapelGrades[subj.mapel_id] = {
+        mapel_id: subj.mapel_id,
+        mapel_name: subj.mapel_name,
+        mapel_code: subj.mapel_code,
+        kelompok_mapel: subj.kelompok_mapel,
+        kkm: subj.kkm || 75,
         nilai_components: [],
         nilai_akhir: 0,
         predikat: '-',
         catatan_kompetensi: '',
         capaian_kompetensi: '',
-        urutan,
+        urutan: subj.urutan,
         sumatif_1: null,
         sumatif_2: null,
         sumatif_3: null,
@@ -413,116 +654,18 @@ export class RaporService {
         rata_rata_sumatif: null,
         nilai_akhir_sumatif: null,
       };
-      return mId;
-    };
-
-    // Helper: Praktik Kerja Lapangan (PKL) memiliki lembar Rapor PKL terpisah,
-    // sehingga tidak disajikan di lembar nilai Rapor Semester (CK1/Sumatif).
-    const isPklMapel = (name?: string | null, code?: string | null): boolean => {
-      const n = (name || '').toLowerCase().trim();
-      const k = (code || '').toLowerCase().trim();
-      return (
-        /(^|[^a-z])pkl([^a-z]|$)/.test(n) ||
-        n.includes('praktik kerja lapangan') ||
-        n.includes('praktek kerja lapangan') ||
-        n.includes('praktik kerja industri') ||
-        n.includes('prakerin') ||
-        k === 'pkl' ||
-        /^pkl[\d_-]/.test(k)
-      );
-    };
-
-    // 6a. Muat SELURUH mapel MURNI dari Struktur Kurikulum resmi rombel ini (2-pass: is_active=false tidak pernah bocor)
-    const {
-      activeRows: activeStrukturRows,
-      deactivatedMapelIds,
-      deactivatedNormNames,
-    } = this.resolveStrukturForRombel(strukturList, kelasJurusanId);
-
-    activeStrukturRows.forEach((sk) => {
-      if (sk.Mapel && isPklMapel(sk.Mapel.nama_mapel, sk.Mapel.kode_mapel)) {
-        return;
-      }
-      if (sk.Mapel) {
-        const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
-        registerOrGetMapel(
-          sk.mapel_id,
-          sk.Mapel.nama_mapel,
-          sk.Mapel.kode_mapel || 'N/A',
-          grp,
-          kkmMap.get(sk.mapel_id) || 75,
-          (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
-        );
-      }
     });
 
-    // 6a-2. Rescue mapel yang SUDAH memiliki nilai riil di NilaiSiswa tetapi tidak ada di StrukturKurikulum jurusan ini
-    // (contoh: PKK yang terikat ke jurusan lain akibat bug distinct, namun tidak dinonaktifkan eksplisit)
-    const missingGradedMapelIds = Array.from(
-      new Set(
-        listNilai
-          .filter((n) => {
-            if (!n.Mapel) return false;
-            if (isPklMapel(n.Mapel.nama_mapel, n.Mapel.kode_mapel)) return false;
-            const normKey = (n.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-            if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
-              return false;
-            }
-            const existingPrimaryId = altIdToPrimaryId.get(n.mapel_id) || normNameToPrimaryId.get(normKey);
-            return !existingPrimaryId;
-          })
-          .map((n) => n.mapel_id)
-      )
-    );
-
-    const siblingMetaMap = new Map<string, { kelompok?: string | null; urutan?: number | null }>();
-    if (missingGradedMapelIds.length > 0 && kelasTingkat) {
-      const siblingStrukturs = await prisma.strukturKurikulum.findMany({
-        where: {
-          tenant_id: tenantId,
-          tahun_pelajaran_id: filter.tahun_pelajaran_id,
-          tingkat: kelasTingkat,
-          mapel_id: { in: missingGradedMapelIds },
-          is_active: true,
-        },
-        orderBy: { urutan: 'asc' },
-      });
-      siblingStrukturs.forEach((s) => {
-        if (!siblingMetaMap.has(s.mapel_id)) {
-          siblingMetaMap.set(s.mapel_id, { kelompok: s.kelompok, urutan: s.urutan });
-        }
-      });
-    }
-
-    // 6b. Tautkan nilai siswa (listNilai) ke mapel resmi di Struktur Kurikulum (atau rescue mapel bernilai yang valid)
+    // 6b. Tautkan nilai siswa (listNilai) murni berdasarkan mapel_id
     listNilai.forEach((n) => {
-      if (n.Mapel && isPklMapel(n.Mapel.nama_mapel, n.Mapel.kode_mapel)) {
+      if (n.Mapel && this.isPklMapel(n.Mapel.nama_mapel, n.Mapel.kode_mapel)) {
         return;
       }
-      const normKey = (n.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
+      if (deactivatedMapelIds.has(n.mapel_id)) {
         return;
       }
 
-      let primaryId = altIdToPrimaryId.get(n.mapel_id) || normNameToPrimaryId.get(normKey);
-
-      if ((!primaryId || !mapelGrades[primaryId]) && n.Mapel) {
-        const siblingMeta = siblingMetaMap.get(n.mapel_id);
-        const masterGrp = (n.Mapel.kelompok_mapel || '').trim();
-        // Jika master Mapel masih bertanda generik 'UMUM' dan belum ada baris StrukturKurikulum,
-        // biarkan kelompok kosong ('') agar SSOT resolveRaporKelompok dapat mengklasifikasikan PKK/PKL/KK/MPP secara akurat.
-        const isGenericMasterUmum = !masterGrp || masterGrp.toUpperCase() === 'UMUM';
-        const resolvedGrp = siblingMeta?.kelompok || (isGenericMasterUmum ? '' : masterGrp);
-        primaryId = registerOrGetMapel(
-          n.mapel_id,
-          n.Mapel.nama_mapel,
-          n.Mapel.kode_mapel || 'N/A',
-          resolvedGrp,
-          kkmMap.get(n.mapel_id) || 75,
-          siblingMeta?.urutan ?? 999
-        );
-      }
-
+      const primaryId = n.mapel_id;
       if (primaryId && mapelGrades[primaryId]) {
         mapelGrades[primaryId].nilai_components.push({
           jenis: n.JenisNilai?.nama || 'Sumatif',
@@ -1482,164 +1625,37 @@ export class RaporService {
       }
     }
 
-    // Ambil Struktur Kurikulum resmi untuk tingkat & jurusan kelas ini sebagai Single Source of Truth
-    let strukturList = await prisma.strukturKurikulum.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: params.tahun_pelajaran_id,
-        tingkat: kelas.tingkat,
-        ...(kelas.jurusan_id
-          ? {
-              OR: [
-                { jurusan_id: null },
-                { jurusan_id: kelas.jurusan_id },
-              ],
-            }
-          : {
-              jurusan_id: null,
-            }),
-      },
-      include: {
-        Mapel: true,
-      },
-      orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }],
-    });
-
-    if (strukturList.length === 0 && kelas.tingkat) {
-      strukturList = await prisma.strukturKurikulum.findMany({
-        where: {
-          tenant_id: tenantId,
-          tingkat: kelas.tingkat,
-          ...(kelas.jurusan_id
-            ? {
-                OR: [
-                  { jurusan_id: null },
-                  { jurusan_id: kelas.jurusan_id },
-                ],
-              }
-            : {
-                jurusan_id: null,
-              }),
-        },
-        include: {
-          Mapel: true,
-        },
-        orderBy: [{ TahunPelajaran: { tahun: 'desc' } }, { urutan: 'asc' }],
-        distinct: ['mapel_id'],
-      });
-    }
-
+    // Resolusi mapel Leger mutlak berbasis mapel_id (selaras dengan Rapor Detail & NilaiMonitoringService)
     const listKkm = await prisma.kkmp.findMany({
       where: { tenant_id: tenantId, tingkat: kelas.tingkat },
     });
     const kkmMap = new Map<string, number>();
     listKkm.forEach((k) => kkmMap.set(k.mapel_id, k.kkm_nilai));
 
-    // Register mapel dari StrukturKurikulum (Deduplikasi cerdas by normalized name)
-    const mapelMap = new Map<string, { id: string; nama_mapel: string; kode_mapel: string; kelompok_mapel: string; kkm: number; urutan?: number }>();
-    const normNameToPrimaryId = new Map<string, string>();
-    const altIdToPrimaryId = new Map<string, string>();
-
-    const registerMapel = (mId: string, mName: string, mCode: string, grp: string, kkm: number, urutan = 999): string => {
-      const normKey = (mName || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      if (!normKey) return mId;
-
-      if (normNameToPrimaryId.has(normKey)) {
-        const primaryId = normNameToPrimaryId.get(normKey)!;
-        altIdToPrimaryId.set(mId, primaryId);
-        return primaryId;
-      }
-
-      normNameToPrimaryId.set(normKey, mId);
-      altIdToPrimaryId.set(mId, mId);
-      mapelMap.set(mId, {
-        id: mId,
-        nama_mapel: mName,
-        kode_mapel: mCode,
-        kelompok_mapel: grp,
-        kkm: kkm || 75,
-        urutan,
-      });
-      return mId;
-    };
-
-    const {
-      activeRows: activeStrukturRows,
-      deactivatedMapelIds,
-      deactivatedNormNames,
-    } = this.resolveStrukturForRombel(strukturList, kelas.jurusan_id);
-
-    activeStrukturRows.forEach((sk) => {
-      if (sk.Mapel) {
-        const grp = sk.kelompok || sk.Mapel.kelompok_mapel || 'Mata Pelajaran Umum';
-        registerMapel(
-          sk.mapel_id,
-          sk.Mapel.nama_mapel,
-          sk.Mapel.kode_mapel || 'N/A',
-          grp,
-          kkmMap.get(sk.mapel_id) || 75,
-          (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999
-        );
-      }
+    const { subjects: resolvedSubjects, deactivatedMapelIds } = await this.resolveClassSubjectsSsot({
+      tenantId,
+      kelasId: params.kelas_id,
+      tingkat: kelas.tingkat,
+      jurusanId: kelas.jurusan_id,
+      tahunPelajaranId: params.tahun_pelajaran_id,
+      semesterId: params.semester_id,
+      kkmMap,
+      classStudentIds: safeStudentIds,
+      extraGradedRecords: listNilai,
+      defaultKelompok: 'Mata Pelajaran Kejuruan',
+      excludePkl: false,
     });
 
-    // Rescue mapel yang SUDAH memiliki nilai di listNilai namun belum ada di StrukturKurikulum jurusan ini
-    const missingGradedMapelIds = Array.from(
-      new Set(
-        listNilai
-          .filter((n) => {
-            if (!n.Mapel) return false;
-            const normKey = (n.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-            if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
-              return false;
-            }
-            const existingPrimaryId = altIdToPrimaryId.get(n.mapel_id) || normNameToPrimaryId.get(normKey);
-            return !existingPrimaryId;
-          })
-          .map((n) => n.mapel_id)
-      )
-    );
-
-    const siblingLegerMetaMap = new Map<string, { kelompok?: string | null; urutan?: number | null }>();
-    if (missingGradedMapelIds.length > 0 && kelas.tingkat) {
-      const siblingStrukturs = await prisma.strukturKurikulum.findMany({
-        where: {
-          tenant_id: tenantId,
-          tahun_pelajaran_id: params.tahun_pelajaran_id,
-          tingkat: kelas.tingkat,
-          mapel_id: { in: missingGradedMapelIds },
-          is_active: true,
-        },
-        orderBy: { urutan: 'asc' },
+    const mapelMap = new Map<string, { id: string; nama_mapel: string; kode_mapel: string; kelompok_mapel: string; kkm: number; urutan?: number }>();
+    resolvedSubjects.forEach((subj) => {
+      mapelMap.set(subj.mapel_id, {
+        id: subj.mapel_id,
+        nama_mapel: subj.mapel_name,
+        kode_mapel: subj.mapel_code,
+        kelompok_mapel: subj.kelompok_mapel,
+        kkm: subj.kkm || 75,
+        urutan: subj.urutan,
       });
-      siblingStrukturs.forEach((s) => {
-        if (!siblingLegerMetaMap.has(s.mapel_id)) {
-          siblingLegerMetaMap.set(s.mapel_id, { kelompok: s.kelompok, urutan: s.urutan });
-        }
-      });
-    }
-
-    listNilai.forEach((n) => {
-      if (!n.Mapel) return;
-      const normKey = (n.Mapel.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      if (deactivatedMapelIds.has(n.mapel_id) || (normKey && deactivatedNormNames.has(normKey))) {
-        return;
-      }
-      const existingPrimaryId = altIdToPrimaryId.get(n.mapel_id) || normNameToPrimaryId.get(normKey);
-      if (!existingPrimaryId) {
-        const siblingMeta = siblingLegerMetaMap.get(n.mapel_id);
-        const masterGrp = (n.Mapel.kelompok_mapel || '').trim();
-        const isGenericMasterUmum = !masterGrp || masterGrp.toUpperCase() === 'UMUM';
-        const resolvedGrp = siblingMeta?.kelompok || (isGenericMasterUmum ? 'Mata Pelajaran Kejuruan' : masterGrp);
-        registerMapel(
-          n.mapel_id,
-          n.Mapel.nama_mapel,
-          n.Mapel.kode_mapel || 'N/A',
-          resolvedGrp,
-          kkmMap.get(n.mapel_id) || 75,
-          siblingMeta?.urutan ?? 999
-        );
-      }
     });
 
     // Urutan baku e-Rapor Kemendikbud multi-jenjang
@@ -1695,8 +1711,8 @@ export class RaporService {
     });
 
     listNilai.forEach((n) => {
-      const normKey = (n.Mapel?.nama_mapel || '').toLowerCase().replace(/[^a-z0-9]/g, '').trim();
-      const primaryId = altIdToPrimaryId.get(n.mapel_id) || normNameToPrimaryId.get(normKey);
+      if (deactivatedMapelIds.has(n.mapel_id)) return;
+      const primaryId = n.mapel_id;
 
       if (primaryId && studentGradesRaw[n.siswa_id] && studentGradesRaw[n.siswa_id][primaryId]) {
         const finalVal = n.nilai_rapor_final ?? n.nilai ?? 0;
