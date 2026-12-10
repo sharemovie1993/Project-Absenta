@@ -56,7 +56,7 @@ const NilaiTable: React.FC<NilaiTableProps> = ({ nilaiList, semLabel }) => (
                 {n?.Mapel?.nama_mapel || n?.nama_mapel || '-'}
               </td>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                {n?.nilai_akhir ?? '-'}
+                {n?.nilai_akhir ?? n?.nilai_rapor_final ?? n?.nilai ?? '-'}
               </td>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
                 {n?.predikat || '-'}
@@ -97,10 +97,10 @@ const P5Table: React.FC<P5TableProps> = ({ p5List, semLabel }) => (
           {p5List.map((p: any, i: number) => (
             <tr key={i}>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px' }}>
-                {p?.tema_p5 || p?.tema || '-'}
+                {p?.tema_p5 || p?.tema || p?.Projek?.judul || p?.dimensi || '-'}
               </td>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                {p?.predikat || p?.nilai || '-'}
+                {p?.predikat || p?.kualifikasi || p?.nilai || '-'}
               </td>
             </tr>
           ))}
@@ -129,18 +129,18 @@ export const BukuIndukSheet3: React.FC<BukuIndukSheet3Props> = ({ siswa }) => {
     const nilaiEskul: any[] = ak?.NilaiEskul || [];
     return nilaiEskul.map((e: any) => ({
       ...e,
-      tahunPelajaran: ak?.TahunPelajaran?.tahun || '-',
+      tahunPelajaran: ak?.TahunPelajaran?.tahun || ak?.tahunPelajaran?.tahun || '-',
     }));
   });
 
   const semLabel1 = sem1
-    ? `Semester 1 — ${sem1?.TahunPelajaran?.tahun || ''} (${sem1?.Kelas?.nama_kelas || ''})`
+    ? `Semester 1 — ${sem1?.TahunPelajaran?.tahun || sem1?.tahunPelajaran?.tahun || ''} (${sem1?.Kelas?.nama_kelas || sem1?.kelas?.nama_kelas || ''})`
     : 'Semester 1';
   const semLabel2 = sem2
-    ? `Semester 2 — ${sem2?.TahunPelajaran?.tahun || ''} (${sem2?.Kelas?.nama_kelas || ''})`
+    ? `Semester 2 — ${sem2?.TahunPelajaran?.tahun || sem2?.tahunPelajaran?.tahun || ''} (${sem2?.Kelas?.nama_kelas || sem2?.kelas?.nama_kelas || ''})`
     : 'Semester 2';
   const semLabel3 = sem3
-    ? `Semester 3 — ${sem3?.TahunPelajaran?.tahun || ''} (${sem3?.Kelas?.nama_kelas || ''})`
+    ? `Semester 3 — ${sem3?.TahunPelajaran?.tahun || sem3?.tahunPelajaran?.tahun || ''} (${sem3?.Kelas?.nama_kelas || sem3?.kelas?.nama_kelas || ''})`
     : 'Semester 3';
 
   return (

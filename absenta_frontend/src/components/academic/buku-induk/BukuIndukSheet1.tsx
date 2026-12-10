@@ -47,11 +47,15 @@ const Row: React.FC<RowProps> = ({ label, value }) => (
 );
 
 export const BukuIndukSheet1: React.FC<BukuIndukSheet1Props> = ({ siswa }) => {
-  const genderLabel =
-    siswa?.gender === 'L' ? 'Laki-laki' : siswa?.gender === 'P' ? 'Perempuan' : '-';
+  const rawGender = String(siswa?.gender || siswa?.jenis_kelamin || '').toUpperCase();
+  const genderLabel = rawGender.startsWith('L')
+    ? 'Laki-laki'
+    : rawGender.startsWith('P')
+    ? 'Perempuan'
+    : '-';
 
   const alamatParts = [
-    siswa?.alamat_jalan,
+    siswa?.alamat_jalan || siswa?.alamat,
     siswa?.rt ? `RT ${siswa.rt}` : null,
     siswa?.rw ? `RW ${siswa.rw}` : null,
   ]
@@ -79,7 +83,7 @@ export const BukuIndukSheet1: React.FC<BukuIndukSheet1Props> = ({ siswa }) => {
           <Row label="Alamat Jalan" value={alamatParts || '-'} />
           <Row label="Kelurahan / Desa" value={siswa?.kelurahan} />
           <Row label="Kecamatan" value={siswa?.kecamatan} />
-          <Row label="Kota / Kabupaten" value={siswa?.kota} />
+          <Row label="Kota / Kabupaten" value={siswa?.kota || siswa?.kabupaten} />
           <Row label="Kode Pos" value={siswa?.kode_pos} />
           <Row label="No. HP" value={siswa?.no_hp} />
           <Row label="Email" value={siswa?.email} />

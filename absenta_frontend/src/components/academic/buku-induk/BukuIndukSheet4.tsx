@@ -84,7 +84,7 @@ const NilaiTable: React.FC<NilaiTableProps> = ({ nilaiList, semLabel }) => (
                 {n?.Mapel?.nama_mapel || n?.nama_mapel || '-'}
               </td>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                {n?.nilai_akhir ?? '-'}
+                {n?.nilai_akhir ?? n?.nilai_rapor_final ?? n?.nilai ?? '-'}
               </td>
               <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
                 {n?.predikat || '-'}
@@ -108,29 +108,37 @@ export const BukuIndukSheet4: React.FC<BukuIndukSheet4Props> = ({ siswa, tenantI
   const nilaiSem6: any[] = sem6?.NilaiSiswa || [];
 
   const semLabel4 = sem4
-    ? `Semester 4 — ${sem4?.TahunPelajaran?.tahun || ''} (${sem4?.Kelas?.nama_kelas || ''})`
+    ? `Semester 4 — ${sem4?.TahunPelajaran?.tahun || sem4?.tahunPelajaran?.tahun || ''} (${sem4?.Kelas?.nama_kelas || sem4?.kelas?.nama_kelas || ''})`
     : 'Semester 4';
   const semLabel5 = sem5
-    ? `Semester 5 — ${sem5?.TahunPelajaran?.tahun || ''} (${sem5?.Kelas?.nama_kelas || ''})`
+    ? `Semester 5 — ${sem5?.TahunPelajaran?.tahun || sem5?.tahunPelajaran?.tahun || ''} (${sem5?.Kelas?.nama_kelas || sem5?.kelas?.nama_kelas || ''})`
     : 'Semester 5';
   const semLabel6 = sem6
-    ? `Semester 6 — ${sem6?.TahunPelajaran?.tahun || ''} (${sem6?.Kelas?.nama_kelas || ''})`
+    ? `Semester 6 — ${sem6?.TahunPelajaran?.tahun || sem6?.tahunPelajaran?.tahun || ''} (${sem6?.Kelas?.nama_kelas || sem6?.kelas?.nama_kelas || ''})`
     : 'Semester 6';
 
   // PKL
-  const pklList: any[] = Array.isArray(siswa?.SiswaPkl)
+  const rootPkl = Array.isArray(siswa?.SiswaPkl)
     ? siswa.SiswaPkl
     : siswa?.SiswaPkl
     ? [siswa.SiswaPkl]
     : [];
+  const pklList: any[] = rootPkl.length > 0
+    ? rootPkl
+    : akademikList.flatMap((ak: any) => (Array.isArray(ak?.SiswaPkl) ? ak.SiswaPkl : ak?.SiswaPkl ? [ak.SiswaPkl] : []));
 
   // UKK
-  const ukkList: any[] = siswa?.SertifikatUkk || [];
+  const ukkList: any[] =
+    (siswa?.SertifikatUkk && siswa.SertifikatUkk.length > 0
+      ? siswa.SertifikatUkk
+      : akademikList.flatMap((ak: any) => ak?.SertifikatUkk || []));
 
   // Kelulusan
-  const kelulusan = Array.isArray(siswa?.KelulusanSiswa)
+  const kelulusan = Array.isArray(siswa?.KelulusanSiswa) && siswa.KelulusanSiswa.length > 0
     ? siswa.KelulusanSiswa[0]
-    : siswa?.KelulusanSiswa || null;
+    : (!Array.isArray(siswa?.KelulusanSiswa) && siswa?.KelulusanSiswa) ||
+      akademikList.flatMap((ak: any) => ak?.KelulusanSiswa || [])[0] ||
+      null;
 
   // Tracer
   const tracer = Array.isArray(siswa?.HubinTracerStudy)

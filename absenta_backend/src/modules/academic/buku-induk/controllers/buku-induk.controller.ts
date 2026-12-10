@@ -24,21 +24,27 @@ export class BukuIndukController {
         angkatan,
         search,
         status,
+        gender,
         page,
         limit,
       } = request.query || {};
 
-      const result = await bukuIndukService.getBukuIndukList(tenantId, {
-        tahun_pelajaran_id,
-        kelas_id,
-        jurusan_id,
-        tingkat,
-        angkatan,
-        search,
-        status,
-        page: page ? parseInt(page, 10) : undefined,
-        limit: limit ? parseInt(limit, 10) : undefined,
-      });
+      const result = await bukuIndukService.getBukuIndukList(
+        tenantId,
+        {
+          tahun_pelajaran_id,
+          kelas_id,
+          jurusan_id,
+          tingkat,
+          angkatan,
+          search,
+          status,
+          gender,
+          page: page ? parseInt(page, 10) : undefined,
+          limit: limit ? parseInt(limit, 10) : undefined,
+        },
+        request.organizationalScope
+      );
 
       return reply.send({
         success: true,
@@ -78,7 +84,11 @@ export class BukuIndukController {
         });
       }
 
-      const result = await bukuIndukService.getBukuIndukDetail(tenantId, siswaId);
+      const result = await bukuIndukService.getBukuIndukDetail(
+        tenantId,
+        siswaId,
+        request.organizationalScope
+      );
 
       if (!result) {
         return reply.status(404).send({
@@ -122,24 +132,30 @@ export class BukuIndukController {
         tingkat,
         angkatan,
         status,
+        gender,
         search,
         huruf,
         page,
         limit,
       } = request.query || {};
 
-      const result = await bukuIndukService.getKlapperList(tenantId, {
-        tahun_pelajaran_id,
-        kelas_id,
-        jurusan_id,
-        tingkat,
-        angkatan,
-        status,
-        search,
-        huruf,
-        page: page ? parseInt(page, 10) : undefined,
-        limit: limit ? parseInt(limit, 10) : undefined,
-      });
+      const result = await bukuIndukService.getKlapperList(
+        tenantId,
+        {
+          tahun_pelajaran_id,
+          kelas_id,
+          jurusan_id,
+          tingkat,
+          angkatan,
+          status,
+          gender,
+          search,
+          huruf,
+          page: page ? parseInt(page, 10) : undefined,
+          limit: limit ? parseInt(limit, 10) : undefined,
+        },
+        request.organizationalScope
+      );
 
       return reply.send({
         success: true,

@@ -168,9 +168,9 @@ function BukuIndukTable({ data, isLoading, onDetail, onPrint }: BukuIndukTablePr
               </td>
               <td className="py-3 px-4">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  {siswa.foto_url ? (
+                  {(siswa.foto || siswa.foto_url) ? (
                     <img
-                      src={resolveProfilePhotoUrl(siswa.foto_url)}
+                      src={resolveProfilePhotoUrl(siswa.foto || siswa.foto_url)}
                       alt={siswa.nama_siswa}
                       className="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
                     />
@@ -231,9 +231,23 @@ interface KlapperTableProps {
   isLoading: boolean;
   selectedHuruf: string;
   onDetail: (id: string) => void;
+  onPrint: (id: string) => void;
 }
 
-function KlapperTable({ data, isLoading, selectedHuruf, onDetail }: KlapperTableProps) {
+function KlapperTable({ data, isLoading, selectedHuruf, onDetail, onPrint }: KlapperTableProps) {
+  // Group data by first letter if no huruf filter selected (selalu dipanggil sebelum early return)
+  const groupedData = useMemo(() => {
+    if (!data.length) return {};
+    if (selectedHuruf) return { [selectedHuruf]: data };
+    const groups: Record<string, KlapperListItem[]> = {};
+    data.forEach((item) => {
+      const letter = (item.nama_siswa || '?')[0].toUpperCase();
+      if (!groups[letter]) groups[letter] = [];
+      groups[letter].push(item);
+    });
+    return groups;
+  }, [data, selectedHuruf]);
+
   if (isLoading) {
     return (
       <div className="flex justify-center items-center py-20">
@@ -253,18 +267,6 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail }: KlapperTable
       </div>
     );
   }
-
-  // Group data by first letter if no huruf filter selected
-  const groupedData = useMemo(() => {
-    if (selectedHuruf) return { [selectedHuruf]: data };
-    const groups: Record<string, KlapperListItem[]> = {};
-    data.forEach((item) => {
-      const letter = (item.nama_siswa || '?')[0].toUpperCase();
-      if (!groups[letter]) groups[letter] = [];
-      groups[letter].push(item);
-    });
-    return groups;
-  }, [data, selectedHuruf]);
 
   return (
     <div className="overflow-x-auto">
@@ -298,13 +300,28 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail }: KlapperTable
                   className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                 >
                   <td className="py-3 px-4 text-xs text-slate-400 dark:text-slate-500 font-mono pl-8">
-                    {siswa.klapperNo ?? (idx + 1)}
+                    {siswa.klapperNo ?? siswa.klapper_no ?? (idx + 1)}
                   </td>
                   <td className="py-3 px-4 text-xs font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                     {siswa.nis || '-'}
                   </td>
-                  <td className="py-3 px-4 font-semibold text-slate-800 dark:text-slate-200 max-w-[200px] truncate">
-                    {siswa.nama_siswa}
+                  <td className="py-3 px-4">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {(siswa.foto || siswa.foto_url) ? (
+                        <img
+                          src={resolveProfilePhotoUrl(siswa.foto || siswa.foto_url)}
+                          alt={siswa.nama_siswa}
+                          className="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-slate-200 dark:ring-slate-700"
+                        />
+                      ) : (
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-400 to-violet-500 shrink-0 flex items-center justify-center text-white text-[10px] font-black">
+                          {(siswa.nama_siswa || '?')[0].toUpperCase()}
+                        </div>
+                      )}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 max-w-[180px] truncate">
+                        {siswa.nama_siswa}
+                      </span>
+                    </div>
                   </td>
                   <td className="py-3 px-4 text-xs font-mono text-slate-600 dark:text-slate-400">
                     {siswa.nisn || <span className="text-slate-300 dark:text-slate-600 italic">—</span>}
@@ -321,13 +338,22 @@ function KlapperTable({ data, isLoading, selectedHuruf, onDetail }: KlapperTable
                       : <span className="text-slate-300 dark:text-slate-600 italic">—</span>}
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => onDetail(siswa.id)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
-                    >
-                      <Eye size={13} />
-                      Detail
-                    </button>
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => onDetail(siswa.id)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
+                      >
+                        <Eye size={13} />
+                        Detail
+                      </button>
+                      <button
+                        onClick={() => onPrint(siswa.id)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors"
+                      >
+                        <Printer size={13} />
+                        Cetak
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -449,8 +475,8 @@ function DetailPanel360({ siswaId, onClose, onPrint, onTerbitkanSurat }: DetailP
           <div>
             {/* Foto + identitas singkat */}
             <div className="flex items-center gap-3 mb-4 p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl">
-              {siswa.foto ? (
-                <img src={resolveProfilePhotoUrl(siswa.foto)} alt={siswa.nama_siswa} className="w-14 h-14 rounded-full object-cover ring-2 ring-white dark:ring-slate-700 shrink-0" />
+              {(siswa.foto || siswa.foto_url) ? (
+                <img src={resolveProfilePhotoUrl(siswa.foto || siswa.foto_url)} alt={siswa.nama_siswa} className="w-14 h-14 rounded-full object-cover ring-2 ring-white dark:ring-slate-700 shrink-0" />
               ) : (
                 <div className="w-14 h-14 rounded-full bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center text-white text-xl font-black shrink-0">
                   {(siswa.nama_siswa || '?')[0].toUpperCase()}
@@ -530,26 +556,56 @@ function DetailPanel360({ siswaId, onClose, onPrint, onTerbitkanSurat }: DetailP
             {/* Riwayat Kelas */}
             {akademikList.length > 0 && (
               <>
-                <SectionTitle icon={GraduationCap} label="Riwayat Kelas" />
+                <SectionTitle icon={GraduationCap} label="Riwayat Kelas & Nilai" />
                 <div className="space-y-1">
-                  {akademikList.map((ak: any, i: number) => (
-                    <div key={i} className="flex items-center gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 min-w-[110px] shrink-0">
-                        {ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || '-'} · {ak?.semester?.nama_semester || ak?.Semester?.nama_semester || '-'}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                        {ak?.kelas?.nama_kelas || ak?.Kelas?.nama_kelas || '-'}
-                      </span>
-                    </div>
-                  ))}
+                  {akademikList.map((ak: any, i: number) => {
+                    const nilaiCount = Array.isArray(ak?.NilaiSiswa) ? ak.NilaiSiswa.length : 0;
+                    const eskulCount = Array.isArray(ak?.NilaiEskul) ? ak.NilaiEskul.length : 0;
+                    const abs = ak?.absensi_rekap;
+                    return (
+                      <div key={i} className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100 dark:border-slate-800 last:border-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 min-w-[110px] shrink-0">
+                            {ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || '-'} · {ak?.semester?.nama_semester || ak?.Semester?.nama_semester || '-'}
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+                            {ak?.kelas?.nama_kelas || ak?.Kelas?.nama_kelas || '-'}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0">
+                          {nilaiCount} Mapel{eskulCount ? ` · ${eskulCount} Eskul` : ''}{abs ? ` · S${abs.sakit}/I${abs.izin}/A${abs.alpa}` : ''}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </>
             )}
 
+            {/* Prestasi */}
+            {(() => {
+              const prestasiList = Array.isArray(siswa.PrestasiSiswa) && siswa.PrestasiSiswa.length > 0
+                ? siswa.PrestasiSiswa
+                : akademikList.flatMap((ak: any) => ak?.PrestasiSiswa || []);
+              if (!prestasiList.length) return null;
+              return (
+                <>
+                  <SectionTitle icon={Award} label="Prestasi Siswa" />
+                  {prestasiList.slice(0, 5).map((p: any, i: number) => (
+                    <InfoRow
+                      key={i}
+                      label={String(p?.tahun || (p?.tanggal ? new Date(p.tanggal).getFullYear() : `Prestasi ${i + 1}`))}
+                      value={`${p?.nama_kegiatan || p?.nama_prestasi || '-'}${p?.tingkat ? ` (${p.tingkat})` : ''}`}
+                    />
+                  ))}
+                </>
+              );
+            })()}
+
             {/* PKL */}
             {(() => {
-              const pklList = Array.isArray(siswa.SiswaPkl) ? siswa.SiswaPkl
-                : siswa.SiswaPkl ? [siswa.SiswaPkl]
+              const pklList = Array.isArray(siswa.SiswaPkl) && siswa.SiswaPkl.length > 0 ? siswa.SiswaPkl
+                : (!Array.isArray(siswa.SiswaPkl) && siswa.SiswaPkl) ? [siswa.SiswaPkl]
                 : akademikList.flatMap((ak: any) => Array.isArray(ak?.SiswaPkl) ? ak.SiswaPkl : ak?.SiswaPkl ? [ak.SiswaPkl] : []);
               if (!pklList.length) return null;
               return (
@@ -557,9 +613,28 @@ function DetailPanel360({ siswaId, onClose, onPrint, onTerbitkanSurat }: DetailP
                   <SectionTitle icon={Briefcase} label="PKL" />
                   {pklList.map((pkl: any, i: number) => (
                     <div key={i} className="mb-2">
-                      <InfoRow label="Nama DUDI" value={pkl?.nama_mitra || pkl?.nama_dudi} />
+                      <InfoRow label="Nama DUDI" value={pkl?.nama_mitra || pkl?.Mitra?.nama || pkl?.nama_dudi} />
                       <InfoRow label="Bidang" value={pkl?.bidang_keahlian} />
-                      <InfoRow label="Nilai PKL" value={pkl?.nilai_pkl} />
+                      <InfoRow label="Nilai PKL" value={pkl?.nilai_pkl ?? pkl?.nilai_akhir_pkl} />
+                    </div>
+                  ))}
+                </>
+              );
+            })()}
+
+            {/* UKK */}
+            {(() => {
+              const ukkList = Array.isArray(siswa.SertifikatUkk) && siswa.SertifikatUkk.length > 0
+                ? siswa.SertifikatUkk
+                : akademikList.flatMap((ak: any) => ak?.SertifikatUkk || []);
+              if (!ukkList.length) return null;
+              return (
+                <>
+                  <SectionTitle icon={Award} label="Uji Kompetensi Keahlian (UKK)" />
+                  {ukkList.map((u: any, i: number) => (
+                    <div key={i} className="mb-2">
+                      <InfoRow label="No. Sertifikat" value={u?.no_sertifikat || u?.nomor_sertifikat} />
+                      <InfoRow label="Nilai / Predikat" value={`${u?.nilai_ukk ?? u?.nilai_praktik ?? '-'} (${u?.predikat || '-'})`} />
                     </div>
                   ))}
                 </>
@@ -568,8 +643,9 @@ function DetailPanel360({ siswaId, onClose, onPrint, onTerbitkanSurat }: DetailP
 
             {/* Kelulusan */}
             {(() => {
-              const kel = Array.isArray(siswa.KelulusanSiswa) ? siswa.KelulusanSiswa[0]
-                : siswa.KelulusanSiswa || akademikList.flatMap((ak: any) => ak?.KelulusanSiswa || [])[0];
+              const kel = (Array.isArray(siswa.KelulusanSiswa) && siswa.KelulusanSiswa.length > 0 ? siswa.KelulusanSiswa[0] : null)
+                || (!Array.isArray(siswa.KelulusanSiswa) && siswa.KelulusanSiswa)
+                || akademikList.flatMap((ak: any) => ak?.KelulusanSiswa || [])[0];
               if (!kel) return null;
               return (
                 <>
@@ -585,12 +661,14 @@ function DetailPanel360({ siswaId, onClose, onPrint, onTerbitkanSurat }: DetailP
             {(() => {
               const tr = Array.isArray(siswa.HubinTracerStudy) ? siswa.HubinTracerStudy[0] : siswa.HubinTracerStudy;
               if (!tr) return null;
+              const instansi = tr.nama_instansi || tr.perusahaan_nama || tr.universitas_nama || tr.usaha_nama;
+              const jurusanPos = tr.jurusan || tr.divisi || tr.posisi || tr.program_studi || tr.usaha_bidang;
               return (
                 <>
                   <SectionTitle icon={Phone} label="Tracer Study / Alumni" />
                   <InfoRow label="Status Alumni" value={tr.status_alumni} />
-                  <InfoRow label="Instansi" value={tr.nama_instansi} />
-                  <InfoRow label="Jurusan/Divisi" value={tr.jurusan || tr.divisi} />
+                  <InfoRow label="Instansi" value={instansi} />
+                  <InfoRow label="Jurusan/Divisi" value={jurusanPos} />
                 </>
               );
             })()}
@@ -715,10 +793,42 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
     staleTime: 3 * 60 * 1000,
   });
 
+  const { data: klapperPrintRes, isLoading: isLoadingKlapperPrint } = useQuery({
+    queryKey: bukuIndukQueryKeys.klapper({
+      tpId: effectiveTpId,
+      kelasId: effectiveKelasId,
+      tingkat: effectiveTingkat,
+      gender: effectiveGender,
+      huruf: selectedHuruf,
+      search: effectiveSearch,
+      status: effectiveStatus,
+      angkatan: selectedAngkatan,
+      jurusanId,
+      mode: 'print-all',
+    }),
+    queryFn: () =>
+      bukuIndukApi.getKlapper({
+        tahun_pelajaran_id: effectiveTpId || undefined,
+        kelas_id: effectiveKelasId || undefined,
+        tingkat: effectiveTingkat ? String(effectiveTingkat) : undefined,
+        gender: effectiveGender || undefined,
+        jurusan_id: jurusanId || undefined,
+        huruf: selectedHuruf || undefined,
+        search: effectiveSearch || undefined,
+        status: effectiveStatus || undefined,
+        angkatan: selectedAngkatan || undefined,
+        page: 1,
+        limit: 2000,
+      }),
+    enabled: showKlapperPrint,
+    staleTime: 2 * 60 * 1000,
+  });
+
   const indukList = indukData?.data ?? [];
   const indukPagination = indukData?.pagination;
   const klapperList = klapperData?.data ?? [];
   const klapperPagination = klapperData?.pagination;
+  const fullKlapperPrintList = klapperPrintRes?.data ?? klapperList;
 
   const handleDetail = useCallback((id: string) => {
     setSelectedSiswaId(id);
@@ -868,6 +978,7 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
               isLoading={isLoadingKlapper}
               selectedHuruf={selectedHuruf}
               onDetail={handleDetail}
+              onPrint={handlePrint}
             />
             {klapperPagination && klapperPagination.totalPages > 1 && (
               <Pagination
@@ -895,7 +1006,8 @@ export const BukuIndukView: React.FC<UniversalBukuIndukViewProps> = React.memo((
       <KlapperPrintModal
         isOpen={showKlapperPrint}
         onClose={() => setShowKlapperPrint(false)}
-        klapperData={klapperList}
+        klapperData={fullKlapperPrintList}
+        isLoading={isLoadingKlapperPrint}
         huruf={selectedHuruf || undefined}
         tahunPelajaran={filter.activeTpYear?.tahun}
       />

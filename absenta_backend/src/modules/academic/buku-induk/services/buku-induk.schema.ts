@@ -20,7 +20,7 @@ export const getBukuIndukListSchema = z.object({
     .string()
     .regex(/^\d+$/)
     .transform(Number)
-    .refine((n) => n >= 1 && n <= 200)
+    .refine((n) => n >= 1 && n <= 2000)
     .optional(),
 });
 
@@ -51,7 +51,7 @@ export const getKlapperListSchema = z.object({
     .string()
     .regex(/^\d+$/)
     .transform(Number)
-    .refine((n) => n >= 1 && n <= 200)
+    .refine((n) => n >= 1 && n <= 2000)
     .optional(),
 });
 

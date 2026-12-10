@@ -123,13 +123,13 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
   sectionHeader('E. Prestasi');
   const prestasi = siswa?.PrestasiSiswa || akademikList.flatMap((ak: any) => ak?.PrestasiSiswa || []);
   if (prestasi.length > 0) {
-    const rows = prestasi.map((p: any, i: number) => [
-      String(i + 1),
-      p?.nama_kegiatan || '-',
-      p?.tingkat || '-',
-      p?.peringkat || '-',
-      p?.tahun || '-',
-    ]);
+      const rows = prestasi.map((p: any, i: number) => [
+        String(i + 1),
+        p?.nama_kegiatan || p?.nama_prestasi || '-',
+        p?.tingkat || p?.Jenis?.nama || '-',
+        p?.peringkat || (p?.poin ? `${p.poin} Poin` : p?.keterangan || '-'),
+        String(p?.tahun || (p?.tanggal ? new Date(p.tanggal).getFullYear() : '-')),
+      ]);
     autoTable(doc, {
       startY: y,
       head: [['No.', 'Nama Kegiatan', 'Tingkat', 'Peringkat', 'Tahun']],
@@ -158,11 +158,14 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
     doc.text(`Semester ${i + 1} — ${tpNama}`, margin, y);
     y += 4;
     if (nilaiList.length > 0) {
-      const rows = nilaiList.map((n: any) => [
-        n?.Mapel?.nama_mapel || n?.mapel?.nama_mapel || '-',
-        n?.nilai_akhir !== undefined ? String(n.nilai_akhir) : '-',
-        n?.predikat || '-',
-      ]);
+      const rows = nilaiList.map((n: any) => {
+        const score = n?.nilai_akhir ?? n?.nilai_rapor_final ?? n?.nilai;
+        return [
+          n?.Mapel?.nama_mapel || n?.mapel?.nama_mapel || n?.nama_mapel || '-',
+          score !== undefined && score !== null ? String(score) : '-',
+          n?.predikat || '-',
+        ];
+      });
       autoTable(doc, {
         startY: y,
         head: [['Mata Pelajaran', 'Nilai', 'Predikat']],
@@ -223,11 +226,14 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
     doc.text(`Semester ${i + 1} — ${tpNama}`, margin, y);
     y += 4;
     if (nilaiList.length > 0) {
-      const rows = nilaiList.map((n: any) => [
-        n?.Mapel?.nama_mapel || n?.mapel?.nama_mapel || '-',
-        n?.nilai_akhir !== undefined ? String(n.nilai_akhir) : '-',
-        n?.predikat || '-',
-      ]);
+      const rows = nilaiList.map((n: any) => {
+        const score = n?.nilai_akhir ?? n?.nilai_rapor_final ?? n?.nilai;
+        return [
+          n?.Mapel?.nama_mapel || n?.mapel?.nama_mapel || n?.nama_mapel || '-',
+          score !== undefined && score !== null ? String(score) : '-',
+          n?.predikat || '-',
+        ];
+      });
       autoTable(doc, {
         startY: y,
         head: [['Mata Pelajaran', 'Nilai', 'Predikat']],
@@ -262,13 +268,13 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
   sectionHeader('J. Uji Kompetensi Keahlian (UKK)');
   const ukkAll = (siswa?.SertifikatUkk || akademikList.flatMap((ak: any) => ak?.SertifikatUkk || []));
   if (ukkAll.length > 0) {
-    const rows = ukkAll.map((u: any) => [
-      u?.no_sertifikat || '-',
-      u?.tahun_ukk !== undefined ? String(u.tahun_ukk) : '-',
-      u?.nilai_ukk !== undefined ? String(u.nilai_ukk) : '-',
-      u?.predikat || '-',
-      u?.status_kelulusan_ukk || u?.status_kelulusan || '-',
-    ]);
+      const rows = ukkAll.map((u: any) => [
+        u?.no_sertifikat || u?.nomor_sertifikat || '-',
+        u?.tahun_ukk !== undefined ? String(u.tahun_ukk) : (u?.tanggal_terbit ? String(new Date(u.tanggal_terbit).getFullYear()) : '-'),
+        u?.nilai_ukk !== undefined ? String(u.nilai_ukk) : (u?.nilai_praktik !== undefined ? String(u.nilai_praktik) : '-'),
+        u?.predikat || '-',
+        u?.status_kelulusan_ukk || u?.status_kelulusan || '-',
+      ]);
     autoTable(doc, {
       startY: y,
       head: [['No. Sertifikat', 'Tahun', 'Nilai', 'Predikat', 'Status']],
@@ -296,8 +302,8 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
   const tracer = Array.isArray(siswa?.HubinTracerStudy) ? siswa.HubinTracerStudy[0] : siswa?.HubinTracerStudy;
   if (tracer) {
     addRow('Status Alumni', tracer.status_alumni || '-');
-    addRow('Instansi / Kampus', tracer.nama_instansi || '-');
-    addRow('Jurusan / Divisi', tracer.jurusan || tracer.divisi || '-');
+    addRow('Instansi / Kampus', tracer.nama_instansi || tracer.perusahaan_nama || tracer.universitas_nama || tracer.usaha_nama || '-');
+    addRow('Jurusan / Divisi', tracer.jurusan || tracer.divisi || tracer.posisi || tracer.program_studi || tracer.usaha_bidang || '-');
   } else {
     addRow('Tracer Study', 'Belum ada data');
   }

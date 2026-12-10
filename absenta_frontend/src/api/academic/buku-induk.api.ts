@@ -17,8 +17,14 @@ export interface BukuIndukListItem {
   status: string;
   gender?: string;
   tanggal_masuk?: string;
+  foto?: string;
   foto_url?: string;
-  Kelas?: { id: string; nama_kelas: string; tingkat: number };
+  Kelas?: {
+    id: string;
+    nama_kelas: string;
+    tingkat: number;
+    Jurusan?: { id: string; nama: string; kode?: string; singkatan?: string };
+  };
   TahunPelajaran?: { id: string; tahun: string };
   Semester?: { id: string; nama_semester: string };
 }
@@ -40,9 +46,13 @@ export interface KlapperListItem {
   nama_siswa: string;
   nisn?: string;
   status: string;
+  gender?: string;
   tanggal_masuk?: string;
+  foto?: string;
+  foto_url?: string;
   Kelas?: { id: string; nama_kelas: string; tingkat: number };
   klapperNo?: number;
+  klapper_no?: number;
 }
 
 export interface KlapperPaginatedResponse {

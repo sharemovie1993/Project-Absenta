@@ -48,15 +48,27 @@ const Row: React.FC<RowProps> = ({ label, value }) => (
 
 export const BukuIndukSheet2: React.FC<BukuIndukSheet2Props> = ({ siswa }) => {
   const akademikList: any[] = siswa?.SiswaAkademik || [];
+  const getSemRank = (nama?: string | null) => {
+    const s = (nama || '').toLowerCase();
+    if (s.includes('ganjil') || /\b1\b/.test(s)) return 1;
+    if (s.includes('genap') || /\b2\b/.test(s)) return 2;
+    return 3;
+  };
   const sortedAkademik = [...akademikList].sort((a, b) => {
-    const tpA = a?.TahunPelajaran?.tahun || '';
-    const tpB = b?.TahunPelajaran?.tahun || '';
-    return tpA.localeCompare(tpB);
+    const tpA = a?.TahunPelajaran?.tahun || a?.tahunPelajaran?.tahun || '';
+    const tpB = b?.TahunPelajaran?.tahun || b?.tahunPelajaran?.tahun || '';
+    const cmpTp = tpA.localeCompare(tpB);
+    if (cmpTp !== 0) return cmpTp;
+    const semA = a?.Semester?.nama_semester || a?.semester?.nama_semester;
+    const semB = b?.Semester?.nama_semester || b?.semester?.nama_semester;
+    return getSemRank(semA) - getSemRank(semB);
   });
 
-  const kelasAwal = sortedAkademik[0]?.Kelas?.nama_kelas || '-';
+  const kelasAwal = sortedAkademik[0]?.Kelas?.nama_kelas || sortedAkademik[0]?.kelas?.nama_kelas || '-';
 
-  const prestasiList: any[] = siswa?.PrestasiSiswa || [];
+  const rootPrestasi: any[] = siswa?.PrestasiSiswa || [];
+  const nestedPrestasi: any[] = akademikList.flatMap((ak: any) => ak?.PrestasiSiswa || []);
+  const prestasiList: any[] = rootPrestasi.length > 0 ? rootPrestasi : nestedPrestasi;
 
   return (
     <div style={{ fontFamily: "'Times New Roman', serif", fontSize: '11pt', lineHeight: 1.4 }}>
@@ -93,13 +105,13 @@ export const BukuIndukSheet2: React.FC<BukuIndukSheet2Props> = ({ siswa }) => {
               <tr key={i}>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>{i + 1}</td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px' }}>
-                  {ak?.TahunPelajaran?.tahun || '-'}
+                  {ak?.TahunPelajaran?.tahun || ak?.tahunPelajaran?.tahun || '-'}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px' }}>
-                  {ak?.Semester?.nama_semester || '-'}
+                  {ak?.Semester?.nama_semester || ak?.semester?.nama_semester || '-'}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px' }}>
-                  {ak?.Kelas?.nama_kelas || '-'}
+                  {ak?.Kelas?.nama_kelas || ak?.kelas?.nama_kelas || '-'}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
                   {ak?.status || '-'}
@@ -132,16 +144,16 @@ export const BukuIndukSheet2: React.FC<BukuIndukSheet2Props> = ({ siswa }) => {
               <tr key={i}>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>{i + 1}</td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px' }}>
-                  {p?.nama_kegiatan || '-'}
+                  {p?.nama_kegiatan || p?.nama_prestasi || '-'}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                  {p?.tingkat || '-'}
+                  {p?.tingkat || p?.Jenis?.nama || '-'}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                  {p?.peringkat || '-'}
+                  {p?.peringkat || (p?.poin ? `${p.poin} Poin` : p?.keterangan || '-')}
                 </td>
                 <td style={{ border: '0.5px solid #000', padding: '2px 6px', textAlign: 'center' }}>
-                  {p?.tahun || '-'}
+                  {p?.tahun || (p?.tanggal ? new Date(p.tanggal).getFullYear() : '-')}
                 </td>
               </tr>
             ))}

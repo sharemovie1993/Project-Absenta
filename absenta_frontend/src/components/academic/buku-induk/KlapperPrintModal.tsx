@@ -15,6 +15,7 @@ interface KlapperPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   klapperData: KlapperListItem[];
+  isLoading?: boolean;
   huruf?: string;
   tahunPelajaran?: string;
 }
@@ -30,6 +31,7 @@ export const KlapperPrintModal: React.FC<KlapperPrintModalProps> = ({
   isOpen,
   onClose,
   klapperData,
+  isLoading = false,
   huruf,
   tahunPelajaran,
 }) => {
@@ -99,7 +101,12 @@ export const KlapperPrintModal: React.FC<KlapperPrintModalProps> = ({
       orientation="portrait"
     >
       <div className="flex flex-col gap-8">
-        {klapperData.length === 0 ? (
+        {isLoading ? (
+          <div className="flex items-center justify-center h-[300px] text-slate-500 text-sm gap-2">
+            <div className="animate-spin rounded-full h-5 w-5 border-2 border-indigo-600 border-t-transparent" />
+            <span>Memuat seluruh data Buku Klapper...</span>
+          </div>
+        ) : klapperData.length === 0 ? (
           <div className="flex items-center justify-center h-[300px] text-slate-400 text-sm">
             Tidak ada data untuk dicetak
           </div>
