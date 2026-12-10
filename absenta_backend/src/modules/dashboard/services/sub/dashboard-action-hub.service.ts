@@ -2820,9 +2820,9 @@ export class DashboardActionHubService {
               variant: bioSummary.percent < 50 ? 'rose' : 'amber',
             },
             action: {
-              label: 'Pantau Siswa ➔',
+              label: 'Analitik Biodata ➔',
               type: 'NAVIGATE',
-              target: '/dashboard?tab=binaan&subtab=siswa',
+              target: '/dashboard?tab=binaan&subtab=siswa&view=biodata-analytics',
             },
             sourceModule: {
               table: 'Siswa',

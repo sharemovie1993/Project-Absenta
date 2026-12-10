@@ -503,3 +503,43 @@ export const getDuplicateSiswaIdentifiers = async (): Promise<{
 }> => {
   return requestWithFallback('get', '/academic/siswa/tools/duplicates');
 };
+
+export interface SiswaBiodataStudentItem {
+  id: string;
+  nama_siswa: string;
+  nis: string;
+  nisn: string | null;
+  foto: string | null;
+  kelas_id: string | null;
+  kelas_nama: string;
+  no_hp: string | null;
+  parent_phone: string | null;
+  filledCount: number;
+  totalFields: number;
+  percent: number;
+  isComplete: boolean;
+  missingFields: string[];
+}
+
+export interface SiswaBiodataAnalyticsResponse {
+  summary: {
+    totalSiswa: number;
+    completeCount: number;
+    incompleteCount: number;
+    percent: number;
+  };
+  fieldBreakdown: Array<{
+    label: string;
+    missingCount: number;
+    filledCount: number;
+    percent: number;
+  }>;
+  students: SiswaBiodataStudentItem[];
+}
+
+export const getSiswaBiodataAnalytics = async (
+  kelasId?: string
+): Promise<{ success: boolean; data: SiswaBiodataAnalyticsResponse }> => {
+  const qs = kelasId ? `?kelas_id=${encodeURIComponent(kelasId)}` : '';
+  return requestWithFallback('get', `/academic/siswa/biodata-analytics${qs}`);
+};

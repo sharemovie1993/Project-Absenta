@@ -395,5 +395,126 @@ async normalizeWaPhones(request: any, reply: any) {
         message: error?.message || 'Gagal memeriksa duplikasi NIS / NISN'
       });
     }
+  },
+
+  /**
+   * GET /academic/siswa/biodata-analytics
+   * Analitik kelengkapan biodata siswa per kelas binaan (SSOT 10 butir utama).
+   */
+  async getBiodataAnalytics(request: any, reply: any) {
+    try {
+      const tenantId = request.dataScope?.tenantId || request.user?.tenant_id;
+      const scopeKelasIds: string[] = Array.isArray(request.dataScope?.kelasIds)
+        ? request.dataScope.kelasIds
+        : [];
+      const requestedKelasId = request.query?.kelas_id ? String(request.query.kelas_id).trim() : undefined;
+
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant ID tidak ditemukan' });
+      }
+
+      const targetKelasIds = requestedKelasId
+        ? [requestedKelasId]
+        : scopeKelasIds;
+
+      const {
+        SISWA_BIODATA_SELECT,
+        evaluateSiswaBiodataCompleteness,
+      } = await import('../../services/siswa-biodata-completeness.helper');
+
+      const where: any = {
+        tenant_id: tenantId,
+        status: { in: ['AKTIF', 'ACTIVE', 'Aktif', 'active'] },
+        ...(targetKelasIds.length > 0 ? { kelas_id: { in: targetKelasIds } } : {}),
+      };
+
+      const students = await prisma.siswa.findMany({
+        where,
+        select: {
+          ...SISWA_BIODATA_SELECT,
+          foto: true,
+          no_hp_ayah: true,
+          no_hp_ibu: true,
+          Kelas: { select: { id: true, nama_kelas: true } },
+        },
+        orderBy: [{ nama_siswa: 'asc' }],
+      });
+
+      const fieldMissingCounter = new Map<string, number>();
+      const evaluatedStudents = students.map((s: any) => {
+        const res = evaluateSiswaBiodataCompleteness(s);
+        for (const f of res.missingFields) {
+          fieldMissingCounter.set(f, (fieldMissingCounter.get(f) || 0) + 1);
+        }
+        return {
+          id: s.id,
+          nama_siswa: s.nama_siswa,
+          nis: s.nis,
+          nisn: s.nisn || null,
+          foto: s.foto || null,
+          kelas_id: s.kelas_id,
+          kelas_nama: s.Kelas?.nama_kelas || '-',
+          no_hp: s.no_hp || null,
+          parent_phone: s.no_hp_ibu || s.no_hp_ayah || s.no_hp || null,
+          filledCount: res.filledCount,
+          totalFields: res.totalFields,
+          percent: res.percent,
+          isComplete: res.isComplete,
+          missingFields: res.missingFields,
+        };
+      });
+
+      // Urutkan: yang belum tuntas di paling atas (persen terendah dulu)
+      evaluatedStudents.sort((a, b) => a.percent - b.percent || a.nama_siswa.localeCompare(b.nama_siswa, 'id'));
+
+      const totalSiswa = evaluatedStudents.length;
+      const completeCount = evaluatedStudents.filter((s) => s.isComplete).length;
+      const incompleteCount = totalSiswa - completeCount;
+      const percent = totalSiswa > 0 ? Math.round((completeCount / totalSiswa) * 100) : 100;
+
+      const ALL_FIELDS = [
+        'NIK',
+        'NISN',
+        'Tempat Lahir',
+        'Tanggal Lahir',
+        'No. HP / WhatsApp',
+        'Alamat Tempat Tinggal',
+        'Tinggi Badan',
+        'Berat Badan',
+        'Nama Ayah Kandung',
+        'Nama Ibu Kandung',
+      ];
+
+      const fieldBreakdown = ALL_FIELDS.map((label) => {
+        const missingCount = fieldMissingCounter.get(label) || 0;
+        const filledCount = totalSiswa - missingCount;
+        return {
+          label,
+          missingCount,
+          filledCount,
+          percent: totalSiswa > 0 ? Math.round((filledCount / totalSiswa) * 100) : 100,
+        };
+      }).sort((a, b) => b.missingCount - a.missingCount);
+
+      return reply.status(200).send({
+        success: true,
+        data: {
+          summary: {
+            totalSiswa,
+            completeCount,
+            incompleteCount,
+            percent,
+          },
+          fieldBreakdown,
+          students: evaluatedStudents,
+        },
+      });
+    } catch (error: any) {
+      console.error('Error fetching biodata analytics:', error);
+      return reply.status(500).send({
+        success: false,
+        message: error?.message || 'Gagal memuat analitik kelengkapan biodata siswa',
+      });
+    }
   }
 };

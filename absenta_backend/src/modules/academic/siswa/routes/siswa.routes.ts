@@ -46,6 +46,17 @@ export default async function siswaRoutes(fastify: any) {
     return siswaController.getAppTelemetryStats(request, reply);
   });
 
+  // GET /siswa/biodata-analytics - Analitik kelengkapan biodata siswa per rombel
+  fastify.get('/biodata-analytics', {
+    preHandler: [
+        requireCapability('academic.students.view.list'),
+        organizationalScopeMiddleware,
+        determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return siswaController.getBiodataAnalytics(request, reply);
+  });
+
   // GET /siswa - Get all siswa (Scoped)
   fastify.get('/', {
     preHandler: [
