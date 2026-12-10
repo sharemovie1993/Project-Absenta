@@ -328,6 +328,12 @@ export class RaporFinalizationService {
     try {
       await cacheInvalidationService.invalidateRaporCache(tenantId);
     } catch {}
+    try {
+      const { clearDashboardActionHubCache } = await import(
+        '@/modules/dashboard/services/sub/dashboard-action-hub.service'
+      );
+      clearDashboardActionHubCache(tenantId);
+    } catch {}
 
     return saved;
   }

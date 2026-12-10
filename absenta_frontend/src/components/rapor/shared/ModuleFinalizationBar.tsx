@@ -92,6 +92,7 @@ export const ModuleFinalizationBar: React.FC<ModuleFinalizationBarProps> = ({
         queryKey: ['rapor-module-lock', moduleKey, scopeKey, tahunPelajaranId, semesterId],
       });
       queryClient.invalidateQueries({ queryKey: ['rapor-print-readiness'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
     },
     onError: (err: any) => {
       toast.error(err?.response?.data?.message || err?.message || 'Gagal memperbarui status kunci modul');

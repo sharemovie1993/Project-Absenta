@@ -46,6 +46,7 @@ export const RaporReadinessBanner: React.FC<RaporReadinessBannerProps> = React.m
       toast.success(res?.message || 'Seluruh modul kelas berhasil diverifikasi & dikunci untuk cetak rapor.');
       queryClient.invalidateQueries({ queryKey: ['rapor-print-readiness'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-module-lock'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       onRefetch?.();
     },
     onError: (err: any) => {
