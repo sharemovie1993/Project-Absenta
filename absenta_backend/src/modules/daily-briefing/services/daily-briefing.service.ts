@@ -163,83 +163,27 @@ export class DailyBriefingService {
    * Memformat template pesan WhatsApp
    */
   public formatWhatsappMessage(data: UniversalBriefingData, tokenUrl: string): string {
-    const lines: string[] = [];
+    const lines: string[] = [
+      `🤖 *[ABSENTA BOT • LAPORAN HARIAN]*`,
+      `📋 *${data.sekolahNama}*`,
+      `📅 ${data.tanggalStr}`,
+      ``,
+    ];
 
-    lines.push(`*LAPORAN EKSEKUTIF HARIAN SEKOLAH*`);
-    lines.push(`${data.sekolahNama}`);
-    lines.push(`📅 ${data.tanggalStr}`);
-    lines.push(``);
-    lines.push(`Yth. *${data.targetName}*,`);
-    lines.push(`Berikut ringkasan operasional harian sekolah hari ini:`);
     if (data.statusBadge) {
-      const icon = data.statusBadge.variant === 'success' ? '🟢' : (data.statusBadge.variant === 'warning' ? '🟡' : '🔴');
-      lines.push(`${icon} Status Operasional: *${data.statusBadge.label}* (Indeks: ${data.statusBadge.score}%)`);
+      const icon = data.statusBadge.variant === 'success' ? '🟢' : data.statusBadge.variant === 'warning' ? '🟡' : '🔴';
+      lines.push(`${icon} Status: *${data.statusBadge.label}* (${data.statusBadge.score}%)`);
     }
-    if (data.trend?.kehadiranDeltaPct !== null && data.trend?.kehadiranDeltaPct !== undefined) {
-      const sign = data.trend.kehadiranDeltaPct >= 0 ? '+' : '';
-      lines.push(`📈 Tren Siswa: *${sign}${data.trend.kehadiranDeltaPct}%* dibanding hari kemarin`);
-    }
-    lines.push(``);
 
-    // Ringkasan Metrics Utama
-    lines.push(`📊 *RINGKASAN UTAMA*`);
-    for (const m of data.metrics) {
-      lines.push(`• ${m.label}: *${m.value}* (${m.sub || ''})`);
+    for (const m of (data.metrics || []).slice(0, 3)) {
+      lines.push(`• ${m.label}: *${m.value}*`);
     }
 
     lines.push(``);
-
-    // Poin-poin Highlights
-    if (data.highlights && data.highlights.length > 0) {
-      lines.push(`⚡ *ATENSI & STATUS*`);
-      for (const h of data.highlights) {
-        lines.push(`• ${h}`);
-      }
-      lines.push(``);
-    }
-
-    // Progres Tiap Divisi (Ringkas)
-    const progressSections = (data.sections || []).filter((s) => s.progressBars && s.progressBars.length > 0);
-    if (progressSections.length > 0) {
-      lines.push(`🏛️ *PROGRES DIVISI HARI INI*`);
-      for (const sec of progressSections) {
-        const barsText = sec.progressBars!
-          .map((pb) => `${pb.label}: *${pb.value}%*`)
-          .join(' | ');
-        lines.push(`• *${sec.category}*: ${barsText}`);
-      }
-      lines.push(``);
-    }
-
-    // Leaderboard Guru & Siswa Terbaik + Galeri Bukti KBM
-    if (
-      (data.leaderboard &&
-        (data.leaderboard.topTeachers.length > 0 || data.leaderboard.topStudents.length > 0)) ||
-      (data.kbmGallery && data.kbmGallery.items.length > 0)
-    ) {
-      lines.push(`🏆 *APRESIASI & DOKUMENTASI KBM*`);
-      if (data.leaderboard?.topTeachers?.[0]) {
-        const topG = data.leaderboard.topTeachers[0];
-        lines.push(`• Guru Terbaik: *${topG.name}* (${topG.badge})`);
-      }
-      if (data.leaderboard?.topStudents?.[0]) {
-        const topS = data.leaderboard.topStudents[0];
-        lines.push(`• Siswa Terbaik: *${topS.name}* (${topS.subtitle} • ${topS.badge})`);
-      }
-      if (data.kbmGallery && data.kbmGallery.items.length > 0) {
-        lines.push(
-          `• Galeri Bukti KBM: *${data.kbmGallery.items.length} Foto Kegiatan* terlampir di tautan laporan`
-        );
-      }
-      lines.push(``);
-    }
-
-    // Tautan Akses Laporan Ber-token
-    lines.push(`🔗 *Laporan Lengkap & Rekapitulasi Divisi:*`);
-    lines.push(`${tokenUrl}`);
+    lines.push(`Detail lengkap klik link:`);
+    lines.push(`🔗 ${tokenUrl}`);
     lines.push(``);
-    lines.push(`_Tautan di atas aman, bersifat read-only, dan dapat langsung dibuka di ponsel tanpa login (berlaku 48 jam)._`);
-    lines.push(`_Sistem Absenta Otomatis - Pukul 19:00 WIB_`);
+    lines.push(`_Pesan ini dikirim otomatis oleh sistem (tautan berlaku 48 jam)._`);
 
     return lines.join('\n');
   }
