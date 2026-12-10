@@ -107,7 +107,8 @@ export const programKetarunaanController = {
         return reply.status(400).send({ message: 'Tenant ID required' });
       }
 
-      const res = await programKetarunaanService.getKepanitiaan(scope.tenantId);
+      const tahunPelajaranId = request.query?.tahun_pelajaran_id as string | undefined;
+      const res = await programKetarunaanService.getKepanitiaan(scope.tenantId, tahunPelajaranId);
       return reply.send({ success: true, data: res });
     } catch (error: any) {
       return reply.status(500).send({ success: false, message: error.message });

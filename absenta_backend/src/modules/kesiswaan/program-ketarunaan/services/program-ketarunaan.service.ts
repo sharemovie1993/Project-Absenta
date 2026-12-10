@@ -50,7 +50,23 @@ export class ProgramKetarunaanService {
 
   // ─── PLOTING KEPANITIAAN KETARUNAAN (ORGANIZATIONAL ASSIGNMENTS) ───────────
 
-  async getKepanitiaan(tenantId: string) {
+  private async resolveTargetTpId(tenantId: string, tahunPelajaranId?: string | null): Promise<string | null> {
+    if (tahunPelajaranId && String(tahunPelajaranId).trim().length > 0) {
+      return String(tahunPelajaranId).trim();
+    }
+    const activeTp = await prisma.tahunPelajaran.findFirst({
+      where: { tenant_id: tenantId, is_active: true },
+      select: { id: true },
+    });
+    return activeTp?.id || null;
+  }
+
+  async getKepanitiaan(tenantId: string, tahunPelajaranId?: string) {
+    const targetTpId = await this.resolveTargetTpId(tenantId, tahunPelajaranId);
+    const tpFilter = targetTpId
+      ? { OR: [{ tahun_pelajaran_id: targetTpId }, { tahun_pelajaran_id: null }] }
+      : {};
+
     // 1. Pastikan posisi KETUA_PEMBINA_TARUNA dan PEMBINA_TARUNA ada di tenant
     const posKetua = await prisma.organizationalPosition.upsert({
       where: { tenant_id_code: { tenant_id: tenantId, code: 'KETUA_PEMBINA_TARUNA' } },
@@ -80,22 +96,27 @@ export class ProgramKetarunaanService {
       update: {},
     });
 
-    // 2. Ambil seluruh penugasan panitia aktif
+    // 2. Ambil seluruh penugasan panitia aktif (terisolasi konteks Tahun Pelajaran)
     // Termasuk posisi khusus ketarunaan DAN penugasan kesiswaan yang memiliki flag/title ketarunaan/tatib/disiplin
     const panitiaAssigns = await prisma.organizationalAssignment.findMany({
       where: {
         tenant_id: tenantId,
         is_active: true,
-        OR: [
-          { position_id: { in: [posKetua.id, posAnggota.id] } },
-          { Position: { code: { in: ['KETUA_PEMBINA_TARUNA', 'PEMBINA_TARUNA', 'KETARUNAAN'] } } },
+        AND: [
+          tpFilter,
           {
-            Position: { code: 'KESISWAAN' },
             OR: [
-              { assignment_flag: { in: ['SUB_KEDISIPLINAN_TATIB', 'KETARUNAAN', 'PEMBINA_TARUNA', 'KETUA'] } },
-              { custom_title: { contains: 'disiplin', mode: 'insensitive' } },
-              { custom_title: { contains: 'tatib', mode: 'insensitive' } },
-              { custom_title: { contains: 'taruna', mode: 'insensitive' } },
+              { position_id: { in: [posKetua.id, posAnggota.id] } },
+              { Position: { code: { in: ['KETUA_PEMBINA_TARUNA', 'PEMBINA_TARUNA', 'KETARUNAAN'] } } },
+              {
+                Position: { code: 'KESISWAAN' },
+                OR: [
+                  { assignment_flag: { in: ['SUB_KEDISIPLINAN_TATIB', 'KETARUNAAN', 'PEMBINA_TARUNA', 'KETUA'] } },
+                  { custom_title: { contains: 'disiplin', mode: 'insensitive' } },
+                  { custom_title: { contains: 'tatib', mode: 'insensitive' } },
+                  { custom_title: { contains: 'taruna', mode: 'insensitive' } },
+                ],
+              },
             ],
           },
         ],
@@ -114,7 +135,7 @@ export class ProgramKetarunaanService {
       ],
     });
 
-    // De-duplicate berdasarkan user_id (prioritaskan posisi KETUA_PEMBINA_TARUNA / PEMBINA_TARUNA daripada KESISWAAN generic)
+    // De-duplicate berdasarkan user_id (prioritaskan TP spesifik & posisi KETUA_PEMBINA_TARUNA / PEMBINA_TARUNA)
     const uniqueMap = new Map<string, typeof panitiaAssigns[0]>();
     for (const a of panitiaAssigns) {
       if (!a.user_id) continue;
@@ -122,12 +143,18 @@ export class ProgramKetarunaanService {
       if (!existing) {
         uniqueMap.set(a.user_id, a);
       } else {
-        if (existing.Position?.code === 'KESISWAAN' && a.Position?.code !== 'KESISWAAN') {
+        const aExactTp = Boolean(targetTpId && a.tahun_pelajaran_id === targetTpId);
+        const existingExactTp = Boolean(targetTpId && existing.tahun_pelajaran_id === targetTpId);
+        if (aExactTp && !existingExactTp) {
           uniqueMap.set(a.user_id, a);
-        } else if (a.is_leader && !existing.is_leader) {
-          uniqueMap.set(a.user_id, a);
-        } else if (a.Position?.code === 'KETUA_PEMBINA_TARUNA') {
-          uniqueMap.set(a.user_id, a);
+        } else if (aExactTp === existingExactTp) {
+          if (existing.Position?.code === 'KESISWAAN' && a.Position?.code !== 'KESISWAAN') {
+            uniqueMap.set(a.user_id, a);
+          } else if (a.is_leader && !existing.is_leader) {
+            uniqueMap.set(a.user_id, a);
+          } else if (a.Position?.code === 'KETUA_PEMBINA_TARUNA') {
+            uniqueMap.set(a.user_id, a);
+          }
         }
       }
     }
@@ -139,6 +166,7 @@ export class ProgramKetarunaanService {
         tenant_id: tenantId,
         Position: { code: { in: ['KEPALA_SEKOLAH', 'KESISWAAN'] } },
         is_active: true,
+        ...tpFilter,
       },
       include: {
         User: {
@@ -207,12 +235,14 @@ export class ProgramKetarunaanService {
         is_leader: isLeader,
         assignment_flag: flag,
         custom_title: title,
+        tahun_pelajaran_id: a.tahun_pelajaran_id || null,
         is_active: a.is_active,
         created_at: a.created_at,
       };
     });
 
     return {
+      tahun_pelajaran_id: targetTpId,
       panitia: formattedPanitia,
       ex_officio: {
         penanggung_jawab: penanggungJawab ? {
@@ -293,12 +323,15 @@ export class ProgramKetarunaanService {
 
     const finalTitle = payload.custom_title?.trim() || titleMap[payload.role_type] || 'Pembina Ketarunaan';
 
-    // Cari penugasan existing guru ini di antara posisi ketarunaan
+    const targetTpId = await this.resolveTargetTpId(tenantId, payload.tahun_pelajaran_id);
+
+    // Cari penugasan existing guru ini pada konteks Tahun Pelajaran target
     const existing = await prisma.organizationalAssignment.findFirst({
       where: {
         tenant_id: tenantId,
         position_id: { in: [posKetua.id, posAnggota.id] },
         user_id: guru.user_id,
+        ...(targetTpId ? { OR: [{ tahun_pelajaran_id: targetTpId }, { tahun_pelajaran_id: null }] } : {}),
       },
     });
 
@@ -312,6 +345,7 @@ export class ProgramKetarunaanService {
           is_leader: isLeader,
           assignment_flag: payload.role_type,
           custom_title: finalTitle,
+          tahun_pelajaran_id: targetTpId,
           updated_at: new Date(),
         },
       });
@@ -324,6 +358,7 @@ export class ProgramKetarunaanService {
           is_leader: isLeader,
           assignment_flag: payload.role_type,
           custom_title: finalTitle,
+          tahun_pelajaran_id: targetTpId,
           is_active: true,
         },
       });

@@ -556,20 +556,63 @@ export const transformKetarunaanTabToTree = (
   const kesiswaanSortedMembers = [...(kesiswaanNode?.members || [])].sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
   const kesiswaanHead = kesiswaanSortedMembers[0];
 
-  // 3. Koordinator Utama: Ketua Pembina Taruna
+  // 3. Koordinator Utama: Ketua Pembina Taruna & Anggota Pembina Ketarunaan (SSOT)
   const tarunaNodes = data['KETUA_PEMBINA_TARUNA'] || [];
   const tarunaNode = tarunaNodes[0];
-  const tarunaSortedMembers = [...(tarunaNode?.members || [])].sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
-  const tarunaHead = tarunaSortedMembers[0];
+  const pembinaNodes = data['PEMBINA_TARUNA'] || [];
+  const pembinaNode = pembinaNodes[0];
 
-  // 4. Mitra Kesiswaan: Pembina OSIS (dari PEMBINA_ESKUL yang memiliki unit OSIS)
-  const eskulNodes = data['PEMBINA_ESKUL'] || [];
-  const osisNode = eskulNodes.find((n: any) => 
-    (n.eskul_name && n.eskul_name.toUpperCase().includes('OSIS')) ||
-    (n.nama && n.nama.toUpperCase().includes('OSIS'))
-  );
-  const osisSortedMembers = [...(osisNode?.members || [])].sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
-  const osisHead = osisSortedMembers[0];
+  const combinedRawMembers = [
+    ...(tarunaNode?.members || []).map((m: any) => ({
+      ...m,
+      sourceStrukturId: tarunaNode?.id,
+      sourceRoleCode: 'KETUA_PEMBINA_TARUNA',
+    })),
+    ...(pembinaNode?.members || []).map((m: any) => ({
+      ...m,
+      sourceStrukturId: pembinaNode?.id,
+      sourceRoleCode: 'PEMBINA_TARUNA',
+    })),
+  ];
+
+  // Deduplikasi berdasarkan userId (prioritaskan is_leader / KETUA_PEMBINA_TARUNA)
+  const dedupTarunaMap = new Map<string, any>();
+  for (const m of combinedRawMembers) {
+    const key = String(m.userId || m.id);
+    const existing = dedupTarunaMap.get(key);
+    if (!existing) {
+      dedupTarunaMap.set(key, m);
+    } else if (
+      (m.is_leader && !existing.is_leader) ||
+      (m.sourceRoleCode === 'KETUA_PEMBINA_TARUNA' && existing.sourceRoleCode !== 'KETUA_PEMBINA_TARUNA')
+    ) {
+      dedupTarunaMap.set(key, m);
+    }
+  }
+
+  const tarunaSortedMembers = Array.from(dedupTarunaMap.values()).sort((a, b) => {
+    const aLeader = Boolean(a.is_leader) || a.assignment_flag === 'KETUA' || a.sourceRoleCode === 'KETUA_PEMBINA_TARUNA';
+    const bLeader = Boolean(b.is_leader) || b.assignment_flag === 'KETUA' || b.sourceRoleCode === 'KETUA_PEMBINA_TARUNA';
+    if (aLeader && !bLeader) return -1;
+    if (!aLeader && bLeader) return 1;
+    return new Date(a.updated_at || 0).getTime() - new Date(b.updated_at || 0).getTime();
+  });
+
+  const tarunaHead =
+    tarunaSortedMembers.find((m: any) => m.is_leader || m.assignment_flag === 'KETUA') ||
+    tarunaSortedMembers.find((m: any) => m.sourceRoleCode === 'KETUA_PEMBINA_TARUNA') ||
+    undefined;
+
+  const tarunaRoleLabelMap: Record<string, string> = {
+    KETUA: 'Ketua Pembina Taruna',
+    WAKIL_KETUA: 'Wakil Ketua / Operasional',
+    SEKRETARIS: 'Sekretaris & Administrasi',
+    BENDAHARA: 'Bendahara & Logistik',
+    KORLAP: 'Pelatih PBB & Korlap',
+    SEKSI_DISIPLIN: 'Kedisiplinan & Tatib',
+    PENGUJI_FISIK: 'Penguji Kesamaptaan',
+    PEMBINA_POS: 'Pembina Posko',
+  };
 
   // Susun Node Ketua Pembina Taruna
   const tarunaTreeNode: TopologyNodeData = {
@@ -581,27 +624,42 @@ export const transformKetarunaanTabToTree = (
       roleCode: 'KETUA_PEMBINA_TARUNA',
       realStrukturId: tarunaNode?.id,
       realMemberId: tarunaHead?.id,
+      isLeader: true,
+      assignmentFlag: tarunaHead?.assignment_flag || 'KETUA',
+      customTitle: tarunaHead?.custom_title || 'Ketua Pembina Taruna',
       isUnassigned: !tarunaHead,
-      forceVertical: true
+      forceVertical: true,
     },
-    children: []
+    children: [],
   };
 
-  // Tambahkan anggota staf binaan jika ada (members ke-2 dst dari Ketua Pembina Taruna)
-  if (tarunaSortedMembers.length > 1) {
-    tarunaTreeNode.children = tarunaSortedMembers.slice(1).map((m: any, idx: number) => ({
+  // Tambahkan seluruh anggota panitia/pembina ketarunaan sebagai children dinamis
+  const subTarunaMembers = tarunaSortedMembers.filter((m: any) => m.id !== tarunaHead?.id);
+  if (subTarunaMembers.length > 0) {
+    tarunaTreeNode.children = subTarunaMembers.map((m: any, idx: number) => ({
       id: `member-taruna-${m.id}`,
-      label: `Staf Pembina ${idx + 1}`,
+      label: m.custom_title || (m.assignment_flag ? tarunaRoleLabelMap[m.assignment_flag] : null) || `Pembina Taruna ${idx + 1}`,
       subLabel: m.name,
       type: 'MEMBER' as any,
       data: {
-        roleCode: 'KETUA_PEMBINA_TARUNA',
+        roleCode: m.sourceRoleCode || 'PEMBINA_TARUNA',
         realMemberId: m.id,
-        realStrukturId: tarunaNode?.id,
-        details: cleanDetails(m.details)
-      }
+        realStrukturId: m.sourceStrukturId || pembinaNode?.id || tarunaNode?.id,
+        assignmentFlag: m.assignment_flag,
+        customTitle: m.custom_title,
+        details: cleanDetails(m.details),
+      },
     }));
   }
+
+  // 4. Mitra Kesiswaan: Pembina OSIS (dari PEMBINA_ESKUL yang memiliki unit OSIS)
+  const eskulNodes = data['PEMBINA_ESKUL'] || [];
+  const osisNode = eskulNodes.find((n: any) =>
+    (n.eskul_name && n.eskul_name.toUpperCase().includes('OSIS')) ||
+    (n.nama && n.nama.toUpperCase().includes('OSIS'))
+  );
+  const osisSortedMembers = [...(osisNode?.members || [])].sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime());
+  const osisHead = osisSortedMembers[0];
 
   // Node Waka Kesiswaan yang menaungi Ketua Pembina Taruna & Pembina OSIS
   const kesiswaanTreeNode: TopologyNodeData = {

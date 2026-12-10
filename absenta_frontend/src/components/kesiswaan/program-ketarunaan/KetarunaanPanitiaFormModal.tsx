@@ -21,6 +21,8 @@ interface KetarunaanPanitiaFormModalProps {
   onClose: () => void;
   onSuccess: () => void;
   initialData?: KetarunaanPanitiaMember | null;
+  tahunPelajaranId?: string;
+  defaultRoleType?: string;
 }
 
 export const KETARUNAAN_ROLES = [
@@ -39,6 +41,8 @@ export const KetarunaanPanitiaFormModal: React.FC<KetarunaanPanitiaFormModalProp
   onClose,
   onSuccess,
   initialData,
+  tahunPelajaranId,
+  defaultRoleType,
 }) => {
   const { rawList: guruList = [], isLoading: isLoadingGurus } = useGuruOptions({ jenisPtk: 'ALL' });
   
@@ -54,12 +58,14 @@ export const KetarunaanPanitiaFormModal: React.FC<KetarunaanPanitiaFormModalProp
       setRoleType(initialData.assignment_flag || (initialData.is_leader ? 'KETUA' : 'PEMBINA_POS'));
       setCustomTitle(initialData.custom_title || '');
     } else {
+      const initialRole = defaultRoleType || 'PEMBINA_POS';
+      const matchedRole = KETARUNAAN_ROLES.find(r => r.value === initialRole);
       setSelectedGuruId('');
-      setRoleType('PEMBINA_POS');
-      setCustomTitle('Pembina Pos Lapangan Taruna');
+      setRoleType(initialRole);
+      setCustomTitle(matchedRole?.defaultTitle || 'Pembina Pos Lapangan Taruna');
       setSearchGuruTerm('');
     }
-  }, [initialData, isOpen]);
+  }, [initialData, isOpen, defaultRoleType]);
 
   const handleRoleChange = (newRole: string) => {
     setRoleType(newRole);
@@ -92,6 +98,7 @@ export const KetarunaanPanitiaFormModal: React.FC<KetarunaanPanitiaFormModalProp
         role_type: roleType,
         custom_title: customTitle.trim() || undefined,
         is_leader: roleType === 'KETUA',
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
       });
 
       toast.success(res?.message || 'Ploting panitia berhasil disimpan!');

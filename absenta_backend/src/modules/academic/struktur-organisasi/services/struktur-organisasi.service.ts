@@ -125,6 +125,7 @@ export class StrukturOrganisasiService {
     // Self-healing: pastikan posisi baru selalu ada di database tenant
     const selfHealingDefs = [
       { code: 'KETUA_PEMBINA_TARUNA', name: 'Ketua Pembina Taruna', scope_type: 'global', unit_type: 'student', order: 50 },
+      { code: 'PEMBINA_TARUNA', name: 'Pembina Ketarunaan', scope_type: 'global', unit_type: 'student', order: 51 },
       { code: 'TU_KESISWAAN', name: 'Staf Adm. Kesiswaan', scope_type: 'global', unit_type: 'student', order: 19 },
       { code: 'TU_PERPUSTAKAAN', name: 'Staf Perpustakaan', scope_type: 'global', unit_type: 'facility', order: 19 },
       { code: 'TU_KURIKULUM', name: 'Staf Adm. Kurikulum', scope_type: 'global', unit_type: 'academic', order: 19 },

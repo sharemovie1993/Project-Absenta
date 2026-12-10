@@ -370,6 +370,7 @@ export interface KetarunaanPanitiaMember {
   is_leader: boolean;
   assignment_flag: string;
   custom_title: string;
+  tahun_pelajaran_id?: string | null;
   is_active: boolean;
   created_at?: string;
 }
@@ -382,6 +383,7 @@ export interface KetarunaanExOfficio {
 }
 
 export interface KetarunaanKepanitiaanData {
+  tahun_pelajaran_id?: string | null;
   panitia: KetarunaanPanitiaMember[];
   ex_officio: {
     penanggung_jawab: KetarunaanExOfficio | null;
@@ -390,11 +392,13 @@ export interface KetarunaanKepanitiaanData {
   positions: Array<{ id: string; code: string; name: string }>;
 }
 
-export async function getKetarunaanKepanitiaan(): Promise<KetarunaanKepanitiaanData> {
+export async function getKetarunaanKepanitiaan(params?: {
+  tahun_pelajaran_id?: string;
+}): Promise<KetarunaanKepanitiaanData> {
   return requestWithFallback(
     'get',
     '/kesiswaan/program-ketarunaan/kepanitiaan',
-    { unwrapData: true }
+    { params, unwrapData: true }
   );
 }
 
@@ -403,6 +407,7 @@ export async function assignKetarunaanPanitia(payload: {
   role_type: string;
   custom_title?: string;
   is_leader?: boolean;
+  tahun_pelajaran_id?: string;
 }): Promise<{ success: boolean; message: string; data?: any }> {
   return requestWithFallback(
     'post',

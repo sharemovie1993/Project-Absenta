@@ -47,6 +47,7 @@ const TABS = [
       'KEPALA_SEKOLAH',         // Pelindung (Puncak Hierarki)
       'KESISWAAN',              // Penanggung Jawab (Waka Kesiswaan & Staf)
       'KETUA_PEMBINA_TARUNA',   // Koordinator Pelaksana Ketarunaan
+      'PEMBINA_TARUNA',         // Anggota / Pembina Ketarunaan
       'PEMBINA_ESKUL'           // Sinergi Pembina OSIS
     ] 
   },

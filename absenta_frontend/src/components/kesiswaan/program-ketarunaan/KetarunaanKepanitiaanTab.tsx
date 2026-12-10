@@ -33,6 +33,7 @@ import {
   getKetarunaanPendamping,
   tapKetarunaanPendamping,
   getKetarunaanKepanitiaan,
+  removeKetarunaanPanitia,
   type KetarunaanPendamping,
   type KetarunaanPanitiaMember,
 } from '@/api/kesiswaan/programKetarunaan.api';
@@ -41,6 +42,8 @@ import { UnifiedKegiatanTerminalPanel } from '@/components/attendance/unified-ke
 import { KetarunaanOrgChart } from './KetarunaanOrgChart';
 import { KetarunaanPanitiaTable } from './KetarunaanPanitiaTable';
 import { KetarunaanPanitiaFormModal } from './KetarunaanPanitiaFormModal';
+import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
+import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 
 interface KetarunaanKepanitiaanTabProps {
   jadwalKegiatanId: string | null;
@@ -94,14 +97,18 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
   const viewMode = mode || internalViewMode;
   const setViewMode = setInternalViewMode;
 
-  // Kepanitiaan (Ploting Panitia) Query
+  // Konteks Akademik SSOT (Tahun Pelajaran) untuk READ & CRUD Struktur Ketarunaan
+  const academicFilter = useAcademicFilter({ enableTp: true });
+  const effectiveTpId = academicFilter.values.tahunPelajaranId || undefined;
+
+  // Kepanitiaan (Ploting Panitia) Query — terisolasi per Tahun Pelajaran
   const { 
     data: kepanitiaanRes, 
     isLoading: isLoadingKepanitiaan, 
     refetch: refetchKepanitiaan 
   } = useQuery({
-    queryKey: ['ketarunaan-kepanitiaan-structure'],
-    queryFn: getKetarunaanKepanitiaan,
+    queryKey: ['ketarunaan-kepanitiaan-structure', effectiveTpId],
+    queryFn: () => getKetarunaanKepanitiaan(effectiveTpId ? { tahun_pelajaran_id: effectiveTpId } : undefined),
     staleTime: 60_000,
   });
 
@@ -124,9 +131,11 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
   // Modal Ploting Form State
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<KetarunaanPanitiaMember | null>(null);
+  const [defaultRoleType, setDefaultRoleType] = useState<string | undefined>(undefined);
 
-  const handleOpenAdd = useCallback(() => {
+  const handleOpenAdd = useCallback((roleType?: string) => {
     setEditingMember(null);
+    setDefaultRoleType(typeof roleType === 'string' ? roleType : undefined);
     setIsFormModalOpen(true);
   }, []);
 
@@ -134,6 +143,23 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
     setEditingMember(member);
     setIsFormModalOpen(true);
   }, []);
+
+  const handleRemoveMember = useCallback(async (member: KetarunaanPanitiaMember) => {
+    if (!window.confirm(`Hapus ${member.nama_guru} dari struktur Korps Ketarunaan?`)) return;
+    try {
+      const res = await removeKetarunaanPanitia(member.id);
+      toast.success(res?.message || 'Anggota berhasil dihapus dari struktur.');
+      await syncStrukturCache(qc);
+      await refetchKepanitiaan();
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menghapus anggota.');
+    }
+  }, [qc, refetchKepanitiaan]);
+
+  const handlePanitiaSaved = useCallback(async () => {
+    await syncStrukturCache(qc);
+    await refetchKepanitiaan();
+  }, [qc, refetchKepanitiaan]);
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['ketarunaan-pendamping', sesiId, jadwalKegiatanId],
@@ -410,12 +436,22 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
       )}
 
       {/* ── VIEW 1: BAGAN STRUKTUR ORGANISASI ── */}
+      {(viewMode === 'STRUKTUR' || viewMode === 'PLOTING') && (
+        <AcademicFilterToolbar
+          filter={academicFilter}
+          showSearch={false}
+          className="bg-white dark:bg-slate-900/70 rounded-2xl border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5"
+        />
+      )}
+
       {viewMode === 'STRUKTUR' && (
         <div className="animate-in fade-in duration-150">
           <KetarunaanOrgChart
             panitiaList={panitiaMembers}
             exOfficio={exOfficioData}
             onOpenAddModal={handleOpenAdd}
+            onEditMember={handleOpenEdit}
+            onDeleteMember={handleRemoveMember}
           />
         </div>
       )}
@@ -426,8 +462,8 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
           <KetarunaanPanitiaTable
             panitiaList={panitiaMembers}
             isLoading={isLoadingKepanitiaan}
-            onRefresh={refetchKepanitiaan}
-            onOpenAddModal={handleOpenAdd}
+            onRefresh={handlePanitiaSaved}
+            onOpenAddModal={() => handleOpenAdd()}
             onEditMember={handleOpenEdit}
           />
         </div>
@@ -751,10 +787,12 @@ export const KetarunaanKepanitiaanTab: React.FC<KetarunaanKepanitiaanTabProps> =
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
         onSuccess={() => {
-          refetchKepanitiaan();
+          handlePanitiaSaved();
           refetch();
         }}
         initialData={editingMember}
+        tahunPelajaranId={effectiveTpId}
+        defaultRoleType={defaultRoleType}
       />
     </div>
   );
