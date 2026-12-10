@@ -129,6 +129,34 @@ export const raporApi = {
     const response = await api.get('/rapor/nilai/monitoring/guru', { params });
     return response.data;
   },
+  getRaporBroadcastConfig: async (params?: { tahun_pelajaran_id?: string; semester_id?: string }) => {
+    const response = await api.get('/rapor/nilai/monitoring/broadcast-config', { params });
+    return response.data;
+  },
+  saveRaporBroadcastConfig: async (payload: {
+    isEnabled?: boolean;
+    groupJid?: string;
+    groupSubject?: string;
+    scheduleTimes?: string[];
+    tokenTtlDays?: number;
+    customOpening?: string;
+    excludeNonKbm?: boolean;
+    regenerateToken?: boolean;
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
+  }) => {
+    const response = await api.put('/rapor/nilai/monitoring/broadcast-config', payload);
+    return response.data;
+  },
+  sendRaporBroadcastNow: async (payload?: {
+    groupJid?: string;
+    groupSubject?: string;
+    tahun_pelajaran_id?: string;
+    semester_id?: string;
+  }) => {
+    const response = await api.post('/rapor/nilai/monitoring/broadcast-send', payload || {});
+    return response.data;
+  },
   getClassSubjectProgress: async (kelasId: string, params?: { tahun_pelajaran_id?: string; semester_id?: string }) => {
     const response = await api.get(`/rapor/nilai/monitoring/kelas/${kelasId}`, { params });
     return response.data;
@@ -1238,5 +1266,21 @@ export interface ClassPrintReadinessResult {
   kokurikuler_source: 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
   gates: ReadinessGateItem[];
 }
+
+export const fetchPublicRaporProgress = async (token: string) => {
+  const baseUrl = (api.defaults.baseURL || '/api').replace(/\/+$/, '');
+  const res = await fetch(`${baseUrl}/public/rapor/progress/${encodeURIComponent(token)}`);
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.message || 'Tautan papan pantau tidak valid atau sudah berakhir.');
+  }
+  return json.data as {
+    school: { name: string; slug: string };
+    meta: any;
+    teachers: any[];
+    expires_at: string;
+    generated_at: string;
+  };
+};
 
 

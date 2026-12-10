@@ -62,6 +62,7 @@ const PublicEkologiPage = lazy(() => import('./pages/public/portal/programs/Publ
 const PublicEskulGlobalPage = lazy(() => import('./pages/public/portal/programs/PublicEskulGlobalPage'));
 const PublicEskulDetailPage = lazy(() => import('./pages/public/portal/programs/PublicEskulDetailPage'));
 const CbtPublicMatrixPage = lazy(() => import('./pages/public/CbtPublicMatrixPage'));
+const PublicRaporProgressPage = lazy(() => import('./pages/public/PublicRaporProgressPage'));
 const AttendanceOpsPage = lazy(() => import('./pages/attendance/ops/AttendanceOpsPage'));
 const MonitoringKbmPage = lazy(() => import('./pages/attendance/monitoring/MonitoringKbmPage'));
 // Removed GerbangPage import
@@ -580,6 +581,9 @@ function App() {
                 <Route path="/cbt/public-matrix/:tenantSlug" element={<CbtPublicMatrixPage />} />
                 <Route path="/cbt/matriks-publik" element={<CbtPublicMatrixPage />} />
                 <Route path="/cbt/matriks-publik/:tenantSlug" element={<CbtPublicMatrixPage />} />
+
+                {/* Public Papan Pantau Progres Input Nilai Rapor (Tokenized, tanpa login) */}
+                <Route path="/public/rapor-progres/:token" element={<PublicRaporProgressPage />} />
                 
                 {/* Error Routes */}
                 <Route path="/403" element={<ForbiddenPage />} />

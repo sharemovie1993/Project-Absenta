@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -11,17 +11,20 @@ import {
   Printer,
   Settings,
   RefreshCw,
+  Send,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { raporApi } from '@/api/rapor.api';
 import { TeacherMonitoringTable } from '@/components/rapor/dashboard/TeacherMonitoringTable';
+import { RaporBroadcastGroupModal } from './RaporBroadcastGroupModal';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 export const CurriculumRaporTab: React.FC = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
 
   // Konteks Akademik Terpusat (TP + Semester)
   const academicFilter = useAcademicFilter({
@@ -74,6 +77,17 @@ export const CurriculumRaporTab: React.FC = () => {
           >
             <RefreshCw size={13} className={isFetching ? 'animate-spin' : ''} />
             <span className="hidden sm:inline">Refresh</span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsBroadcastModalOpen(true)}
+            className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 hover:bg-emerald-100 dark:bg-emerald-950/30"
+            title="Bagikan tautan papan pantau progres rapor ke Grup WhatsApp"
+          >
+            <Send size={13} />
+            <span>Publish ke Grup WA</span>
           </Button>
 
           <Button
@@ -163,6 +177,13 @@ export const CurriculumRaporTab: React.FC = () => {
       <TeacherMonitoringTable
         teachers={schoolTeachers}
         isLoading={isLoadingSchool}
+        tahunPelajaranId={activeYear?.id}
+        semesterId={activeSemester?.id}
+      />
+
+      <RaporBroadcastGroupModal
+        isOpen={isBroadcastModalOpen}
+        onClose={() => setIsBroadcastModalOpen(false)}
         tahunPelajaranId={activeYear?.id}
         semesterId={activeSemester?.id}
       />

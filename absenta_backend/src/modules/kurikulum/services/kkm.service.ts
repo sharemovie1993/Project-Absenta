@@ -1,4 +1,6 @@
 import { prisma } from '../../../utils/prisma';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 
 export class KkmService {
   static async getAll(tenantId: string, filter: { mapel_id?: string; tingkat?: number }) {
@@ -19,7 +21,7 @@ export class KkmService {
   }
 
   static async upsert(tenantId: string, data: { mapel_id: string; tingkat: number; kkm_nilai: number }) {
-    return prisma.kkmp.upsert({
+    const result = await prisma.kkmp.upsert({
       where: {
         tenant_id_mapel_id_tingkat: {
           tenant_id: tenantId,
@@ -37,14 +39,20 @@ export class KkmService {
         kkm_nilai: data.kkm_nilai,
       },
     });
+    await cacheInvalidationService.invalidateRaporCache(tenantId).catch(() => null);
+    clearDashboardActionHubCache(tenantId);
+    return result;
   }
 
   static async delete(tenantId: string, id: string) {
-    return prisma.kkmp.deleteMany({
+    const result = await prisma.kkmp.deleteMany({
       where: {
         id,
         tenant_id: tenantId,
       },
     });
+    await cacheInvalidationService.invalidateRaporCache(tenantId).catch(() => null);
+    clearDashboardActionHubCache(tenantId);
+    return result;
   }
 }

@@ -173,6 +173,10 @@ export async function registerRoutes(fastify: any, prisma: any) {
         const { publicCbtRoutes } = await import('../modules/cbt/routes/cbt-public.routes');
         await fastify.register(publicCbtRoutes, { prefix: '/public/cbt' });
 
+        // Public Papan Pantau Progres Input Nilai Rapor (Tokenized, tanpa login)
+        const { raporPublicRoutes } = await import('../modules/rapor/routes/rapor-public.routes');
+        await fastify.register(raporPublicRoutes, { prefix: '/public/rapor' });
+
         // Public Kalender iCal Export (Sync for Google/Apple Calendar)
         fastify.get('/kurikulum/kalender/export', async (request: any, reply: any) => {
           const { KalenderAkademikController } = await import('../modules/kurikulum/controllers/kalender-akademik.controller');

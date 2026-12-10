@@ -460,5 +460,81 @@ export class NilaiController {
       return sendError(reply, 500, error.message || 'Gagal memuat matriks nilai lintas semester', error);
     }
   }
+
+  static async getBroadcastConfig(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { tahun_pelajaran_id, semester_id } = (req.query || {}) as {
+        tahun_pelajaran_id?: string;
+        semester_id?: string;
+      };
+      const originOverride = typeof req.headers?.origin === 'string' ? req.headers.origin : undefined;
+      const { raporProgressBroadcastService } = await import('../services/sub/rapor-progress-broadcast.service');
+      const [{ config, state }, link] = await Promise.all([
+        raporProgressBroadcastService.getConfig(tenant_id),
+        raporProgressBroadcastService.generatePublicLink(tenant_id, {
+          tahun_pelajaran_id,
+          semester_id,
+          originOverride,
+        }),
+      ]);
+      return sendResponse(reply, 200, true, 'Konfigurasi siaran progres rapor berhasil dimuat', {
+        config,
+        state,
+        link,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Rapor broadcast config error');
+      return sendError(reply, 500, error.message || 'Gagal memuat konfigurasi siaran rapor', error);
+    }
+  }
+
+  static async saveBroadcastConfig(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const body = (req.body || {}) as any;
+      const originOverride = typeof req.headers?.origin === 'string' ? req.headers.origin : undefined;
+      const { raporProgressBroadcastService } = await import('../services/sub/rapor-progress-broadcast.service');
+      const saved = await raporProgressBroadcastService.saveConfig(tenant_id, body);
+      const link = await raporProgressBroadcastService.generatePublicLink(tenant_id, {
+        tahun_pelajaran_id: body?.tahun_pelajaran_id,
+        semester_id: body?.semester_id,
+        originOverride,
+      });
+      return sendResponse(reply, 200, true, 'Konfigurasi siaran progres rapor disimpan', {
+        ...saved,
+        link,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Save rapor broadcast config error');
+      return sendError(reply, 400, error.message || 'Gagal menyimpan konfigurasi siaran rapor', error);
+    }
+  }
+
+  static async sendBroadcastNow(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const body = (req.body || {}) as {
+        groupJid?: string;
+        groupSubject?: string;
+        tahun_pelajaran_id?: string;
+        semester_id?: string;
+      };
+      const originOverride = typeof req.headers?.origin === 'string' ? req.headers.origin : undefined;
+      const { raporProgressBroadcastService } = await import('../services/sub/rapor-progress-broadcast.service');
+      const result = await raporProgressBroadcastService.sendBroadcastToGroup(tenant_id, {
+        groupJid: body.groupJid,
+        groupSubject: body.groupSubject,
+        tahun_pelajaran_id: body.tahun_pelajaran_id,
+        semester_id: body.semester_id,
+        originOverride,
+        triggerSource: 'MANUAL',
+      });
+      return sendResponse(reply, 200, true, 'Ringkasan & tautan papan pantau rapor berhasil dikirim ke Grup WA', result);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Send rapor broadcast error');
+      return sendError(reply, 400, error.message || 'Gagal mengirim siaran ke Grup WA', error);
+    }
+  }
 }
 

@@ -19,6 +19,9 @@ export default async function nilaiRoutes(fastify: any) {
   fastify.get('/export-erapor-kemendikbud', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.exportEraporKemendikbud);
   fastify.get('/progress', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getTeacherProgress);
   fastify.get('/monitoring/guru', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getSchoolWideTeacherProgress);
+  fastify.get('/monitoring/broadcast-config', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getBroadcastConfig);
+  fastify.put('/monitoring/broadcast-config', { preHandler: [requireCapability('academic.manage.academic'), determineDataScope()]}, NilaiController.saveBroadcastConfig);
+  fastify.post('/monitoring/broadcast-send', { preHandler: [requireCapability('academic.manage.academic'), determineDataScope()]}, NilaiController.sendBroadcastNow);
   fastify.get('/monitoring/kelas/:kelas_id', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getClassSubjectProgress);
   fastify.post('/import', { preHandler: [requireCapability('academic.schedules.manage'), determineDataScope()]}, NilaiController.importNilai);
   fastify.get('/import/template', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.downloadTemplate);
