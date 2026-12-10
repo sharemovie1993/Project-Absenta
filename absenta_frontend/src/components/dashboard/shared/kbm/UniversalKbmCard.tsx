@@ -1200,33 +1200,73 @@ const UniversalKbmCardComponent: React.FC<UniversalKbmCardProps> = ({
           </div>
         )}
 
-        {/* 3. POV GURU: Peringatan / Info Irisan Kegiatan + Tombol Aksi Guru */}
-        {mode === 'GURU' && isGuruKegiatanSelfieCard && !isTeacherPresent && !isFinished && !isOverdue && (
-          wajibTapTerminalGuru ? (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="p-2.5 sm:p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300/80 dark:border-amber-800/70 flex items-start gap-2.5"
-            >
-              <AlertCircle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-              <p className="text-[11px] sm:text-xs font-medium text-amber-950 dark:text-amber-100 leading-snug">
-                <span className="font-black">Wajib Tap di Terminal Kegiatan{jabatanKegiatanLabel ? ` (${jabatanKegiatanLabel})` : ''}:</span>{' '}
-                Silakan hadir fisik di lokasi <strong className="font-bold">{kegiatanNamaLabel}</strong> dan lakukan presensi tap melalui{' '}
-                <strong className="font-bold">Terminal Unified Kegiatan</strong>.
-              </p>
-            </div>
-          ) : (
+        {/* 3. POV GURU: Instruksi Pendampingan Kegiatan (Aktif, Terlewat, atau Tercatat) */}
+        {mode === 'GURU' && isGuruKegiatanSelfieCard && (() => {
+          const isOrgRole = Boolean(jabatanKegiatanLabel && jabatanKegiatanLabel !== 'Guru KBM Beririsan');
+          const dutyPrefix = isOrgRole
+            ? `Sebagai ${jabatanKegiatanLabel}, Anda wajib mengikuti dan mendampingi siswa pada sesi`
+            : 'Jam KBM Anda beririsan dengan sesi';
+
+          if (isTeacherPresent) {
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="p-2.5 sm:p-3 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/35 border border-emerald-300/80 dark:border-emerald-800/70 flex items-start gap-2.5"
+              >
+                <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs font-medium text-emerald-950 dark:text-emerald-100 leading-snug">
+                  <span className="font-black">Pendampingan Tercatat:</span>{' '}
+                  Kehadiran Anda{isOrgRole ? ` sebagai ${jabatanKegiatanLabel}` : ''} pada sesi{' '}
+                  <strong className="font-bold">{kegiatanNamaLabel}</strong> telah tercatat.
+                </p>
+              </div>
+            );
+          }
+
+          if (isOverdue || isFinished) {
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="p-2.5 sm:p-3 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/80 dark:border-rose-800/70 flex items-start gap-2.5"
+              >
+                <AlertCircle size={15} className="text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs font-medium text-rose-950 dark:text-rose-100 leading-snug">
+                  <span className="font-black">Instruksi Pendampingan Terlewat:</span>{' '}
+                  {dutyPrefix} <strong className="font-bold">{kegiatanNamaLabel}</strong>. Presensi kehadiran belum tercatat hingga sesi berakhir.
+                </p>
+              </div>
+            );
+          }
+
+          if (wajibTapTerminalGuru) {
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="p-2.5 sm:p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300/80 dark:border-amber-800/70 flex items-start gap-2.5"
+              >
+                <AlertCircle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-[11px] sm:text-xs font-medium text-amber-950 dark:text-amber-100 leading-snug">
+                  <span className="font-black">Instruksi Pendampingan:</span>{' '}
+                  {dutyPrefix} <strong className="font-bold">{kegiatanNamaLabel}</strong>. Silakan hadir fisik di lokasi dan lakukan presensi melalui{' '}
+                  <strong className="font-bold">Panitia {kegiatanNamaLabel}</strong>.
+                </p>
+              </div>
+            );
+          }
+
+          return (
             <div
               onClick={(e) => e.stopPropagation()}
               className="p-2.5 sm:p-3 rounded-xl bg-violet-50/90 dark:bg-violet-950/35 border border-violet-300/80 dark:border-violet-800/70 flex items-start gap-2.5"
             >
               <Camera size={15} className="text-violet-600 dark:text-violet-400 shrink-0 mt-0.5" />
               <p className="text-[11px] sm:text-xs font-medium text-violet-950 dark:text-violet-100 leading-snug">
-                <span className="font-black">Selfie Mandiri Kegiatan{jabatanKegiatanLabel ? ` (${jabatanKegiatanLabel})` : ''}:</span>{' '}
-                Ambil foto selfie di lokasi <strong className="font-bold">{kegiatanNamaLabel}</strong> untuk mencatat kehadiran pendampingan dan mengaktifkan pengampunan keterlambatan sesi KBM beririsan.
+                <span className="font-black">Instruksi Pendampingan:</span>{' '}
+                {dutyPrefix} <strong className="font-bold">{kegiatanNamaLabel}</strong>. Silakan ambil foto selfie kehadiran di lokasi kegiatan.
               </p>
             </div>
-          )
-        )}
+          );
+        })()}
 
         {mode === 'GURU' && !isGuruKegiatanSelfieCard && !isTeacherPresent && !isFinished && !isOverdue && prediksiRealtime?.kegiatanNama && (kegiatanWajibGuruBeririsan || guruHadirKegiatanBeririsan) && (
           guruHadirKegiatanBeririsan ? (
