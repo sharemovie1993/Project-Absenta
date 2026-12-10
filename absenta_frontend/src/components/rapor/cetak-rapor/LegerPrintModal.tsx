@@ -617,10 +617,10 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                             );
                           })}
 
-                          <th className="w-[62px] border border-slate-700 bg-[#374151] text-white font-bold text-[7px] text-center">
+                          <th className="w-[56px] border border-slate-700 bg-[#374151] text-white font-bold text-[7px] text-center">
                             EKSKUL-1
                           </th>
-                          <th className="w-[62px] border border-slate-700 bg-[#374151] text-white font-bold text-[7px] text-center">
+                          <th className="w-[56px] border border-slate-700 bg-[#374151] text-white font-bold text-[7px] text-center">
                             EKSKUL-2
                           </th>
 
@@ -646,14 +646,14 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                             </div>
                           </th>
 
-                          <th className="w-[32px] border border-slate-700 bg-[#f59e0b] text-white font-bold text-[7px] p-0.5 text-center">
+                          <th className="w-[40px] border border-slate-700 bg-[#f59e0b] text-white font-bold text-[7px] p-0.5 text-center">
                             <div className="flex items-center justify-center h-[68px]">
                               <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                                 JUMLAH
                               </span>
                             </div>
                           </th>
-                          <th className="w-[32px] border border-slate-700 bg-[#f59e0b] text-white font-bold text-[7px] p-0.5 text-center">
+                          <th className="w-[34px] border border-slate-700 bg-[#f59e0b] text-white font-bold text-[7px] p-0.5 text-center">
                             <div className="flex items-center justify-center h-[68px]">
                               <span style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>
                                 RATA-RATA
@@ -714,14 +714,17 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
 
                                 {mapelList.map((m, mIdx) => {
                                   const palette = MAPEL_PALETTE[mIdx % MAPEL_PALETTE.length];
-                                  const rawScore = s.grades?.[m.id];
+                                  const rawScore = Number(s.grades?.[m.id]);
                                   const displayScore =
-                                    typeof rawScore === 'number' && rawScore > 0 ? rawScore : '-';
+                                    Number.isFinite(rawScore) && rawScore > 0 ? Number(rawScore.toFixed(2)) : '-';
                                   return (
                                     <td
                                       key={m.id || mIdx}
                                       style={{ backgroundColor: palette.tint }}
-                                      className={cn('border border-slate-600 text-center font-medium', cellPy)}
+                                      className={cn(
+                                        'border border-slate-600 text-center font-medium overflow-hidden whitespace-nowrap tabular-nums px-0.5',
+                                        cellPy
+                                      )}
                                     >
                                       {displayScore}
                                     </td>
@@ -734,24 +737,26 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                                 <td className={cn('border border-slate-600 px-1 truncate text-left', cellPy)}>
                                   {s.ekskul_2 || ''}
                                 </td>
-                                <td className={cn('border border-slate-600 text-center', cellPy)}>
+                                <td className={cn('border border-slate-600 text-center overflow-hidden whitespace-nowrap tabular-nums', cellPy)}>
                                   {s.sakit || '-'}
                                 </td>
-                                <td className={cn('border border-slate-600 text-center', cellPy)}>
+                                <td className={cn('border border-slate-600 text-center overflow-hidden whitespace-nowrap tabular-nums', cellPy)}>
                                   {s.izin || '-'}
                                 </td>
-                                <td className={cn('border border-slate-600 text-center', cellPy)}>
+                                <td className={cn('border border-slate-600 text-center overflow-hidden whitespace-nowrap tabular-nums', cellPy)}>
                                   {s.alpa || '-'}
                                 </td>
-                                <td className={cn('border border-slate-600 bg-amber-50 text-center font-bold', cellPy)}>
-                                  {s.total ?? '-'}
+                                <td className={cn('border border-slate-600 bg-amber-50 text-center font-bold overflow-hidden whitespace-nowrap tabular-nums px-0.5', cellPy)}>
+                                  {s.total !== undefined && s.total !== null && Number.isFinite(Number(s.total))
+                                    ? Number(Number(s.total).toFixed(2))
+                                    : '-'}
                                 </td>
-                                <td className={cn('border border-slate-600 bg-amber-100/80 text-center font-bold', cellPy)}>
-                                  {s.rata_rata !== undefined && s.rata_rata !== null
+                                <td className={cn('border border-slate-600 bg-amber-100/80 text-center font-bold overflow-hidden whitespace-nowrap tabular-nums px-0.5', cellPy)}>
+                                  {s.rata_rata !== undefined && s.rata_rata !== null && Number.isFinite(Number(s.rata_rata))
                                     ? Math.round(Number(s.rata_rata))
                                     : '-'}
                                 </td>
-                                <td className={cn('border border-slate-600 text-center font-bold', cellPy, rankBgClass)}>
+                                <td className={cn('border border-slate-600 text-center font-bold overflow-hidden whitespace-nowrap tabular-nums px-0.5', cellPy, rankBgClass)}>
                                   {rankVal}
                                 </td>
                               </tr>

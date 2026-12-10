@@ -92,8 +92,8 @@ export const generateLegerPdf = async (options: {
   // Dynamic column width calculation for perfect horizontal centering on A4 Landscape (297 mm)
   const numMapels = mapelList.length || 1;
   const targetTotalWidth = 281; // gives equal 8 mm margins on left and right
-  const fixedColsWidth = 85.5;  // NO(6) + KELAS(12) + SEMESTER(13) + SAKIT(6.5) + IZIN(6.5) + TANPA(8) + JML(12) + RATA(12) + RANK(9.5)
-  const remainingForFlex = targetTotalWidth - fixedColsWidth; // 195.5 mm
+  const fixedColsWidth = 87;  // NO(6) + KELAS(12) + SEMESTER(13) + SAKIT(6.5) + IZIN(6.5) + TANPA(8) + JML(13.5) + RATA(12) + RANK(9.5)
+  const remainingForFlex = targetTotalWidth - fixedColsWidth; // 194 mm
 
   // Dynamically allocate width per mapel (fills space proportionately)
   const mapelWidth = Number(Math.min(9.5, Math.max(6.0, 104 / numMapels)).toFixed(1));
@@ -208,8 +208,8 @@ export const generateLegerPdf = async (options: {
   const numStudents = students.length || 1;
   const bodyRows = students.map((s, idx) => {
     const mapelScores = mapelList.map((m, mIdx) => {
-      const score = s.grades?.[m.id];
-      const val = typeof score === 'number' && score > 0 ? score : '-';
+      const score = Number(s.grades?.[m.id]);
+      const val = Number.isFinite(score) && score > 0 ? Number(score.toFixed(2)) : '-';
       const colColor = mapelPalette[mIdx % mapelPalette.length];
       return {
         content: val,
@@ -236,8 +236,14 @@ export const generateLegerPdf = async (options: {
       s.sakit > 0 ? s.sakit : '-',
       s.izin > 0 ? s.izin : '-',
       s.alpa > 0 ? s.alpa : '-',
-      { content: s.total ?? 0, styles: { fillColor: [254, 249, 195], fontStyle: 'bold', halign: 'center' } },
-      { content: s.rata_rata ? Math.round(s.rata_rata) : 0, styles: { fillColor: [254, 215, 170], fontStyle: 'bold', halign: 'center' } },
+      {
+        content:
+          s.total !== undefined && s.total !== null && Number.isFinite(Number(s.total))
+            ? Number(Number(s.total).toFixed(2))
+            : 0,
+        styles: { fillColor: [254, 249, 195], fontStyle: 'bold', halign: 'center' },
+      },
+      { content: s.rata_rata ? Math.round(Number(s.rata_rata)) : 0, styles: { fillColor: [254, 215, 170], fontStyle: 'bold', halign: 'center' } },
       { content: rankVal, styles: { fillColor: rankBg, fontStyle: 'bold', halign: 'center' } },
     ];
   });
@@ -265,7 +271,7 @@ export const generateLegerPdf = async (options: {
   cIdx++;
   columnStyles[cIdx] = { cellWidth: 8, halign: 'center' }; // TANPA KET
   cIdx++;
-  columnStyles[cIdx] = { cellWidth: 12, halign: 'center' }; // JUMLAH
+  columnStyles[cIdx] = { cellWidth: 13.5, halign: 'center' }; // JUMLAH
   cIdx++;
   columnStyles[cIdx] = { cellWidth: 12, halign: 'center' }; // RATA-RATA
   cIdx++;

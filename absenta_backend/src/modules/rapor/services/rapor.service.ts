@@ -1748,17 +1748,19 @@ export class RaporService {
 
       mapelList.forEach((m) => {
         const details = studentGradesRaw[siswa.id][m.id];
-        const score = details ? details.finalScore : 0;
+        const rawScore = details ? Number(details.finalScore) : 0;
+        const score = Number.isFinite(rawScore) ? Number(rawScore.toFixed(2)) : 0;
         grades[m.id] = score;
         gradeDetails[m.id] = details;
 
         if (score > 0) {
-          totalScore += score;
+          totalScore = Number((totalScore + score).toFixed(2));
           mapelCount++;
         }
       });
 
-      const averageScore = mapelCount > 0 ? Number((totalScore / mapelCount).toFixed(2)) : 0;
+      const roundedTotalScore = Number(totalScore.toFixed(2));
+      const averageScore = mapelCount > 0 ? Number((roundedTotalScore / mapelCount).toFixed(2)) : 0;
       const raporRec = raporSummaryMap.get(siswa.id);
       const refPresensi = referensiMap.get(siswa.id) || { sakit: 0, izin: 0, alpa: 0 };
       const studentNilaiEskul = nilaiEskulMap.get(siswa.id) || [];
