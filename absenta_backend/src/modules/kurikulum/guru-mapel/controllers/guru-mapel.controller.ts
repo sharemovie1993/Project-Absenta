@@ -489,6 +489,7 @@ export class GuruMapelController {
           tahun_pelajaran_id: body.tahun_pelajaran_id,
           semester_id: body.semester_id,
           assignments: body.assignments,
+          mode: body.mode,
           apply_to_siblings: Boolean(body.apply_to_siblings),
           dry_run: body.dry_run !== false,
           reason: body.reason,

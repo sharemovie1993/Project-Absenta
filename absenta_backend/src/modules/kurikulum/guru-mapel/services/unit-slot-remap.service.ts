@@ -39,9 +39,33 @@ export interface SlotRemapParams {
 
 export interface SlotRemapInput extends SlotRemapParams {
   assignments: Array<{ unit_id: string; slot: string }>;
+  /**
+   * RELABEL_ONLY       : hanya ubah label slot unit; nilai siswa & tugas Classroom TIDAK dipindah
+   *                      (nilai sudah berada di kolom milik penginput aslinya).
+   * RELABEL_AND_MOVE   : ubah label sekaligus memindahkan nilai & tugas Classroom mengikuti label lama→baru.
+   * Wajib dipilih eksplisit oleh eksekutor (tidak ada default diam-diam).
+   */
+  mode?: SlotRemapMode;
   apply_to_siblings?: boolean;
   dry_run?: boolean;
   reason?: string;
+}
+
+export type SlotRemapMode = 'RELABEL_ONLY' | 'RELABEL_AND_MOVE';
+
+export interface SlotEvidence {
+  /** Jumlah tugas Classroom per slot, dikelompokkan per guru (bukti kepemilikan slot oleh penginput asli). */
+  classroom_by_slot: Record<string, Array<{ guru_id: string; nama_guru: string; jumlah: number }>>;
+  /** Guru yang bukti Classroom-nya berada di slot lain dari label slotnya saat ini (indikasi label tertanam salah). */
+  mismatches: Array<{
+    unit_id: string;
+    guru_id: string;
+    nama_guru: string;
+    label_slot: SlotField;
+    bukti_slot: SlotField[];
+  }>;
+  /** Riwayat penyimpanan nilai kelas+mapel ini dari log audit (siapa, berapa kali, kapan terakhir). */
+  recent_savers: Array<{ nama: string; jumlah_simpan: number; terakhir: string }>;
 }
 
 interface ActorScope {
@@ -263,6 +287,102 @@ export class UnitSlotRemapService {
     }
   }
 
+  // ───────────────────────── Bukti Kepemilikan Nilai per Slot ─────────────────────────
+
+  /** Peta guru_id -> himpunan nomor slot pada tugas Classroom (bukti penginput asli per slot). */
+  private async classroomSlotsByGuru(
+    tenantId: string,
+    p: SlotRemapParams,
+    kelasId: string
+  ): Promise<Map<string, Map<number, number>>> {
+    const grouped = await prisma.classroomItem.groupBy({
+      by: ['guru_id', 'target_sumatif_slot'],
+      where: {
+        tenant_id: tenantId,
+        kelas_id: kelasId,
+        mapel_id: p.mapel_id,
+        tahun_pelajaran_id: p.tahun_pelajaran_id,
+        semester_id: p.semester_id,
+        target_sumatif_slot: { not: null },
+      },
+      _count: { _all: true },
+    });
+    const result = new Map<string, Map<number, number>>();
+    for (const g of grouped) {
+      if (g.target_sumatif_slot === null) continue;
+      const perGuru = result.get(g.guru_id) || new Map<number, number>();
+      perGuru.set(g.target_sumatif_slot, g._count._all);
+      result.set(g.guru_id, perGuru);
+    }
+    return result;
+  }
+
+  private async loadSlotEvidence(
+    tenantId: string,
+    p: SlotRemapParams,
+    kelasId: string,
+    units: Array<{ id: string; guru_id: string; nama_guru: string; slot: SlotField }>
+  ): Promise<SlotEvidence> {
+    const bySlot: SlotEvidence['classroom_by_slot'] = {};
+    for (const s of ALL_SLOTS) bySlot[s] = [];
+    const guruSlots = await this.classroomSlotsByGuru(tenantId, p, kelasId);
+    const guruName = new Map(units.map((u) => [u.guru_id, u.nama_guru]));
+
+    for (const [guruId, slots] of guruSlots.entries()) {
+      for (const [slotN, jumlah] of slots.entries()) {
+        const field = `sumatif_${slotN}` as SlotField;
+        if (!bySlot[field]) continue;
+        bySlot[field].push({ guru_id: guruId, nama_guru: guruName.get(guruId) || 'Guru', jumlah });
+      }
+    }
+
+    const mismatches: SlotEvidence['mismatches'] = [];
+    for (const u of units) {
+      const slots = guruSlots.get(u.guru_id);
+      if (!slots || slots.size === 0) continue;
+      if (slots.has(slotNumber(u.slot))) continue; // bukti sejalan dengan label
+      mismatches.push({
+        unit_id: u.id,
+        guru_id: u.guru_id,
+        nama_guru: u.nama_guru,
+        label_slot: u.slot,
+        bukti_slot: [...slots.keys()].sort((a, b) => a - b).map((n) => `sumatif_${n}` as SlotField),
+      });
+    }
+
+    const logs = await prisma.activityLog.findMany({
+      where: {
+        tenant_id: tenantId,
+        entity_id: kelasId,
+        action: { in: ['ACADEMIC_NILAI_BATCH_SAVED', 'ACADEMIC_NILAI_BULK_SAVED'] },
+        metadata: { contains: p.mapel_id },
+      },
+      orderBy: { created_at: 'desc' },
+      take: 50,
+      select: { user_id: true, created_at: true, User: { select: { full_name: true } } },
+    });
+    const savers = new Map<string, { nama: string; jumlah_simpan: number; terakhir: Date }>();
+    for (const l of logs) {
+      const key = l.user_id || 'unknown';
+      const cur = savers.get(key);
+      if (cur) {
+        cur.jumlah_simpan++;
+      } else {
+        savers.set(key, { nama: l.User?.full_name || 'Pengguna', jumlah_simpan: 1, terakhir: l.created_at });
+      }
+    }
+
+    return {
+      classroom_by_slot: bySlot,
+      mismatches,
+      recent_savers: [...savers.values()].map((s) => ({
+        nama: s.nama,
+        jumlah_simpan: s.jumlah_simpan,
+        terakhir: s.terakhir.toISOString(),
+      })),
+    };
+  }
+
   // ───────────────────────── Konteks untuk UI ─────────────────────────
 
   async getRemapContext(tenantId: string, p: SlotRemapParams, actor: SlotRemapActor) {
@@ -323,6 +443,7 @@ export class UnitSlotRemapService {
         is_shared: !u.kelas_id,
       })),
       filled_per_slot: filledPerSlot,
+      evidence: await this.loadSlotEvidence(tenantId, p, p.kelas_id, units),
       total_siswa: studentIds.length,
       can_apply: !lockedReason && units.length > 1,
       blocked_reason: lockedReason,
@@ -521,6 +642,15 @@ export class UnitSlotRemapService {
     };
     const dryRun = input.dry_run !== false; // aman secara default: pratinjau
     const reason = String(input.reason || '').trim() || 'Penyesuaian posisi slot sumatif';
+    if (input.mode !== 'RELABEL_ONLY' && input.mode !== 'RELABEL_AND_MOVE') {
+      throw new KurikulumPolicyError(
+        'Pilih mode pemetaan: "Ubah label saja" (nilai tidak dipindah) atau "Ubah label & pindahkan nilai".',
+        'MODE_REQUIRED',
+        400
+      );
+    }
+    const mode: SlotRemapMode = input.mode;
+    const moveScores = mode === 'RELABEL_AND_MOVE';
 
     const targetKelas = await this.getKelasInfo(tenantId, p.kelas_id);
     const targetUnits = await this.getEffectiveUnits(tenantId, p, p.kelas_id);
@@ -681,15 +811,36 @@ export class UnitSlotRemapService {
       studentRowsByKelas.set(plan.kelas_id, mapped);
 
       let moved = 0;
-      for (const r of mapped) {
-        if (plan.moves.some((m) => r.values[m.from] !== null && r.values[m.from] !== undefined)) moved++;
+      if (moveScores) {
+        for (const r of mapped) {
+          if (plan.moves.some((m) => r.values[m.from] !== null && r.values[m.from] !== undefined)) moved++;
+        }
+      }
+
+      // Bukti kepemilikan (tugas Classroom per guru per slot) untuk peringatan integritas
+      const guruSlotEvidence = await this.classroomSlotsByGuru(tenantId, p, plan.kelas_id);
+      for (const m of plan.moves) {
+        const slots = guruSlotEvidence.get(m.guru_id);
+        if (!slots || slots.size === 0) continue;
+        const fromN = slotNumber(m.from);
+        const toN = slotNumber(m.to);
+        if (moveScores && slots.has(toN) && !slots.has(fromN)) {
+          warnings.push(
+            `${plan.nama_kelas}: tugas Classroom ${m.nama_guru} sudah berada di ${m.to.replace('sumatif_', 'SUM ')} (slot tujuan). Nilainya kemungkinan sudah di kolom yang benar — pertimbangkan mode "Ubah label saja" agar nilai tidak tertukar kepemilikannya.`
+          );
+        }
+        if (!moveScores && slots.has(fromN) && !slots.has(toN)) {
+          warnings.push(
+            `${plan.nama_kelas}: tugas Classroom ${m.nama_guru} berada di ${m.from.replace('sumatif_', 'SUM ')} (slot asal), bukan di slot tujuan. Dengan "Ubah label saja", nilai guru ini tetap di ${m.from.replace('sumatif_', 'SUM ')} dan tidak mengikuti labelnya — pertimbangkan mode "Ubah label & pindahkan nilai".`
+          );
+        }
       }
 
       // Item Classroom (hanya slot 1..4 yang didukung sinkronisasi Classroom)
       let classroomCount = 0;
       const guruCounts = new Map<string, number>();
       for (const m of plan.moves) guruCounts.set(m.guru_id, (guruCounts.get(m.guru_id) || 0) + 1);
-      for (const m of plan.moves) {
+      for (const m of moveScores ? plan.moves : []) {
         const fromN = slotNumber(m.from);
         const toN = slotNumber(m.to);
         if (fromN > 4 || toN > 4 || (guruCounts.get(m.guru_id) || 0) > 1) {
@@ -724,11 +875,11 @@ export class UnitSlotRemapService {
 
     const noChange = plans.every((pl) => pl.moves.length === 0);
     if (noChange) {
-      return { dry_run: dryRun, applied: false, no_change: true, kelas: kelasReports, skipped, warnings };
+      return { dry_run: dryRun, mode, applied: false, no_change: true, kelas: kelasReports, skipped, warnings };
     }
 
     if (dryRun) {
-      return { dry_run: true, applied: false, no_change: false, kelas: kelasReports, skipped, warnings };
+      return { dry_run: true, mode, applied: false, no_change: false, kelas: kelasReports, skipped, warnings };
     }
 
     // ── Eksekusi atomik ──
@@ -746,8 +897,8 @@ export class UnitSlotRemapService {
           });
         }
 
-        // 2) Permutasi kolom nilai sumatif per siswa
-        for (const plan of plans) {
+        // 2) Permutasi kolom nilai sumatif per siswa (hanya mode RELABEL_AND_MOVE)
+        for (const plan of moveScores ? plans : []) {
           if (plan.moves.length === 0) continue;
           const rows = studentRowsByKelas.get(plan.kelas_id) || [];
           for (const r of rows) {
@@ -812,6 +963,8 @@ export class UnitSlotRemapService {
         kelas_name: targetKelas.nama_kelas,
         mapel_id: p.mapel_id,
         via: scope.via,
+        mode,
+        nilai_dipindah: moveScores,
         reason,
         total_kelas: plans.length,
         moves: plans.flatMap((pl) =>
@@ -826,7 +979,7 @@ export class UnitSlotRemapService {
       },
     });
 
-    return { dry_run: false, applied: true, no_change: false, kelas: kelasReports, skipped, warnings };
+    return { dry_run: false, mode, applied: true, no_change: false, kelas: kelasReports, skipped, warnings };
   }
 }
 

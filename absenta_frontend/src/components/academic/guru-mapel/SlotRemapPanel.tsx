@@ -24,6 +24,7 @@ import {
   setSlotRemapPolicy,
   type SlotRemapContextData,
   type SlotRemapField,
+  type SlotRemapMode,
   type SlotRemapResult,
   type SlotRemapTargetRow,
 } from '@/api/kurikulum/guru-mapel.api';
@@ -59,6 +60,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
 }) => {
   const [draft, setDraft] = useState<Record<string, SlotRemapField>>({});
   const [applyToSiblings, setApplyToSiblings] = useState(false);
+  const [mode, setMode] = useState<SlotRemapMode | null>(null);
   const [reason, setReason] = useState(DEFAULT_REMAP_REASON);
   const [preview, setPreview] = useState<SlotRemapResult | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -94,6 +96,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     setPreview(null);
     setReason(DEFAULT_REMAP_REASON);
     setApplyToSiblings(false);
+    setMode(null);
     setDraggedUnitId(null);
     setDragOverSlot(null);
   }, [ctx]);
@@ -130,9 +133,9 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     [ctx, draft]
   );
 
-  // Auto-preview dampak setiap kali susunan slot berubah atau opsi rombel saudara diubah
+  // Auto-preview dampak setiap kali susunan slot / mode / opsi rombel saudara berubah
   useEffect(() => {
-    if (!isOpen || !scopeParams || !ctx?.can_apply || !hasChange) {
+    if (!isOpen || !scopeParams || !ctx?.can_apply || !hasChange || !mode) {
       setPreview(null);
       setIsPreviewing(false);
       return;
@@ -149,6 +152,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
         const res = await applySlotRemap({
           ...scopeParams,
           assignments,
+          mode,
           apply_to_siblings: applyToSiblings,
           dry_run: true,
           reason: reason.trim() || DEFAULT_REMAP_REASON,
@@ -172,7 +176,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isOpen, scopeParams, ctx, draft, hasChange, applyToSiblings, reason]);
+  }, [isOpen, scopeParams, ctx, draft, hasChange, mode, applyToSiblings, reason]);
 
   // Pindahkan guru (unitId) ke targetSlot; jika targetSlot sudah terisi guru lain, otomatis tukar posisi (swap)
   const moveUnitToSlot = (unitId: string, targetSlot: SlotRemapField) => {
@@ -199,8 +203,8 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
 
   const applyMutation = useMutation({
     mutationFn: () => {
-      if (!scopeParams || !ctx) {
-        throw new Error('Konteks pemetaan belum siap.');
+      if (!scopeParams || !ctx || !mode) {
+        throw new Error('Pilih mode pemetaan terlebih dahulu.');
       }
       return applySlotRemap({
         ...scopeParams,
@@ -208,6 +212,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
           unit_id: u.unit_id,
           slot: draft[u.unit_id] || u.slot,
         })),
+        mode,
         apply_to_siblings: applyToSiblings,
         dry_run: false,
         reason: reason.trim() || DEFAULT_REMAP_REASON,
@@ -221,7 +226,16 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     onError: (err) => toast.error(errMsg(err, 'Gagal menerapkan pemetaan slot.')),
   });
 
-  const canApply = !!ctx?.can_apply && hasChange && !isPreviewing && !applyMutation.isPending;
+  const canApply =
+    !!ctx?.can_apply && hasChange && !!mode && !isPreviewing && !!preview && !applyMutation.isPending;
+
+  // Rekomendasi mode: jika bukti Classroom menunjukkan guru sudah menginput di slot tujuan barunya,
+  // berarti label tertanam salah dan nilai sudah berada di kolom yang benar -> cukup ubah label.
+  const recommendRelabelOnly = useMemo(() => {
+    const mismatches = ctx?.evidence?.mismatches ?? [];
+    if (mismatches.length === 0 || !hasChange) return false;
+    return mismatches.every((m) => m.bukti_slot.includes(draft[m.unit_id] || m.label_slot));
+  }, [ctx, draft, hasChange]);
 
   return (
     <Modal
@@ -368,6 +382,33 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
             </div>
           </div>
 
+          {/* Bukti Kepemilikan Nilai (integritas penginput asli) */}
+          {(ctx.evidence?.mismatches?.length ?? 0) > 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-100 space-y-1">
+              <div className="flex items-center gap-1.5 font-black">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                Indikasi label slot tidak sama dengan penginput asli
+              </div>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {ctx.evidence.mismatches?.map((m) => (
+                  <li key={m.unit_id}>
+                    Tugas Classroom <strong>{m.nama_guru}</strong> berada di{' '}
+                    {m.bukti_slot?.map((s) => SLOT_LABEL(s)).join(', ')}, tetapi labelnya sekarang {SLOT_LABEL(m.label_slot)}.
+                    Nilai guru ini kemungkinan masih di {m.bukti_slot?.map((s) => SLOT_LABEL(s)).join(', ')}.
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(ctx.evidence?.recent_savers?.length ?? 0) > 0 && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Riwayat simpan nilai kelas ini:{' '}
+              {ctx.evidence.recent_savers
+                ?.map((s) => `${s.nama} (${s.jumlah_simpan}×, terakhir ${new Date(s.terakhir).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })})`)
+                .join(' • ')}
+            </p>
+          )}
+
           <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
             <input
               type="checkbox"
@@ -378,10 +419,64 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
             Terapkan juga ke rombel sejurusan &amp; tingkat yang sama (jika susunan gurunya identik)
           </label>
 
+          {/* Pilihan Mode (wajib dipilih eksplisit) */}
+          {hasChange && (
+            <div className="space-y-1.5">
+              <div className="text-xs font-black text-slate-700 dark:text-slate-200">
+                Bagaimana perlakuan nilai yang sudah diinput?
+              </div>
+              {([
+                {
+                  id: 'RELABEL_ONLY' as SlotRemapMode,
+                  title: 'Ubah label saja',
+                  desc: 'Nilai tidak dipindah. Pilih jika nilai sudah berada di kolom milik penginput aslinya (kesepakatan awal), hanya labelnya yang salah.',
+                },
+                {
+                  id: 'RELABEL_AND_MOVE' as SlotRemapMode,
+                  title: 'Ubah label & pindahkan nilai',
+                  desc: 'Nilai ikut dipindah mengikuti label baru. Pilih jika label sudah benar tetapi guru menginput di kolom yang salah.',
+                },
+              ])?.map((opt) => (
+                <label
+                  key={opt.id}
+                  className={cn(
+                    'flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors',
+                    mode === opt.id
+                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/30'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="slot-remap-mode"
+                    checked={mode === opt.id}
+                    onChange={() => setMode(opt.id)}
+                    className="mt-0.5"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                      {opt.title}
+                      {opt.id === 'RELABEL_ONLY' && recommendRelabelOnly && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 text-[10px] font-black">
+                          Disarankan oleh bukti
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">{opt.desc}</div>
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+
           {/* Status & Pratinjau Otomatis */}
           {!hasChange ? (
             <p className="text-[11px] text-slate-400">
               Geser kartu guru ke slot SUM tujuan untuk mengaktifkan tombol Terapkan.
+            </p>
+          ) : !mode ? (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              Pilih salah satu mode di atas untuk melihat dampak dan mengaktifkan tombol Terapkan.
             </p>
           ) : isPreviewing ? (
             <div className="flex items-center gap-2 text-xs text-indigo-600 dark:text-indigo-400 py-1">
@@ -405,8 +500,9 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
                       'tanpa perubahan'}
                     <span className="text-slate-500">
                       {' '}
-                      • {k.siswa_nilai_dipindah}/{k.total_siswa} siswa nilainya dipindah
-                      {k.classroom_items_dipindah > 0 ? ` • ${k.classroom_items_dipindah} tugas Classroom` : ''}
+                      {preview.mode === 'RELABEL_ONLY'
+                        ? ' • hanya label diubah, nilai tidak dipindah'
+                        : ` • ${k.siswa_nilai_dipindah}/${k.total_siswa} siswa nilainya dipindah${k.classroom_items_dipindah > 0 ? ` • ${k.classroom_items_dipindah} tugas Classroom` : ''}`}
                     </span>
                   </li>
                 ))}
@@ -457,7 +553,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
               ) : (
                 <CheckCircle2 className="w-3.5 h-3.5" />
               )}
-              Terapkan &amp; Pindahkan Nilai
+              Terapkan {mode === 'RELABEL_ONLY' ? 'Label' : mode === 'RELABEL_AND_MOVE' ? '& Pindahkan Nilai' : ''}
             </Button>
           </div>
         </div>

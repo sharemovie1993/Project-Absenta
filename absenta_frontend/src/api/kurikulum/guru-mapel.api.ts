@@ -1,4 +1,4 @@
-import { requestWithFallback } from "../apiUtils";
+﻿import { requestWithFallback } from "../apiUtils";
 import { importDataFromExcel } from "../../utils/import.utils";
 import type { GuruMapel, TeachingMode, UnitPengajaran, SumatifSlot } from "../../types/academic";
 
@@ -217,9 +217,9 @@ export const copyUnitsFromSemester = async (payload: {
   return requestWithFallback('post', '/kurikulum/guru-mapel/units/copy-from-semester', { data: payload });
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Pemetaan Ulang Slot Sumatif (Kajur untuk jurusannya / Kurikulum / Admin)
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 export type SlotRemapField =
   | 'sumatif_1'
   | 'sumatif_2'
@@ -258,10 +258,25 @@ export interface SlotRemapContextData {
     is_shared: boolean;
   }>;
   filled_per_slot: Record<string, number>;
+  evidence: SlotRemapEvidence;
   total_siswa: number;
   can_apply: boolean;
   blocked_reason: string | null;
   policy: { kaprog_slot_remap_enabled: boolean };
+}
+
+export type SlotRemapMode = 'RELABEL_ONLY' | 'RELABEL_AND_MOVE';
+
+export interface SlotRemapEvidence {
+  classroom_by_slot: Record<string, Array<{ guru_id: string; nama_guru: string; jumlah: number }>>;
+  mismatches: Array<{
+    unit_id: string;
+    guru_id: string;
+    nama_guru: string;
+    label_slot: SlotRemapField;
+    bukti_slot: SlotRemapField[];
+  }>;
+  recent_savers: Array<{ nama: string; jumlah_simpan: number; terakhir: string }>;
 }
 
 export interface SlotRemapMove {
@@ -285,6 +300,7 @@ export interface SlotRemapKelasReport {
 
 export interface SlotRemapResult {
   dry_run: boolean;
+  mode: SlotRemapMode;
   applied: boolean;
   no_change: boolean;
   kelas: SlotRemapKelasReport[];
@@ -327,6 +343,7 @@ export const getSlotRemapContext = async (
 export const applySlotRemap = async (
   payload: SlotRemapScope & {
     assignments: Array<{ unit_id: string; slot: SlotRemapField }>;
+    mode: SlotRemapMode;
     apply_to_siblings?: boolean;
     dry_run: boolean;
     reason?: string;
