@@ -648,12 +648,31 @@ export class RaporService {
 
     let studentEkskuls: Array<{ nama_ekskul: string; predikat: string; keterangan: string }> = [];
 
+    const formatEkskulKeterangan = (nama: string, predikat?: string | null, rawDesc?: string | null): string => {
+      const cleanPred = String(predikat || '').trim();
+      const desc = String(rawDesc || '').trim();
+      if (desc && desc !== '-') {
+        if (cleanPred && cleanPred !== '-' && !/\bpredikat\b/i.test(desc)) {
+          const base = desc.replace(/\.+$/, '').trim();
+          return `${base}, dan memperoleh prestasi dengan predikat ${cleanPred}.`;
+        }
+        return desc;
+      }
+      if (cleanPred && cleanPred !== '-') {
+        return `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik, dan memperoleh prestasi dengan predikat ${cleanPred}.`;
+      }
+      return nama ? `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik.` : '-';
+    };
+
     if (listNilaiEskul.length > 0) {
-      studentEkskuls = listNilaiEskul.map((e) => ({
-        nama_ekskul: e.JenisKegiatanMaster?.nama || 'Ekstrakurikuler',
-        predikat: e.predikat,
-        keterangan: e.keterangan || `Melaksanakan kegiatan ekstrakurikuler ${e.JenisKegiatanMaster?.nama || ''} dengan predikat ${e.predikat}.`,
-      }));
+      studentEkskuls = listNilaiEskul.map((e) => {
+        const nama = e.JenisKegiatanMaster?.nama || 'Ekstrakurikuler';
+        return {
+          nama_ekskul: nama,
+          predikat: e.predikat,
+          keterangan: formatEkskulKeterangan(nama, e.predikat, e.keterangan),
+        };
+      });
     } else {
       // Fallback ke keanggotaan eskul siswa jika belum diisi nilai
       const eskulMembership = await prisma.anggotaKegiatanEskul.findMany({
@@ -680,7 +699,7 @@ export class RaporService {
       studentEkskuls = names.map((n) => ({
         nama_ekskul: n,
         predikat: 'A',
-        keterangan: `Melaksanakan kegiatan ekstrakurikuler ${n} dengan baik.`,
+        keterangan: formatEkskulKeterangan(n, 'A', null),
       }));
     }
 
@@ -716,6 +735,17 @@ export class RaporService {
 
     let effectiveCatatanKokurikuler = kokurikulerCfg?.value || '';
 
+    const appendKokurikulerPredikat = (rawDesc: string, predikatLabel: string): string => {
+      const stripped = rawDesc
+        .replace(/^predikat\s*:\s*[^—–\n-]+?\s*(?:—|–|-)\s*/i, '')
+        .replace(/\.+$/, '')
+        .trim();
+      if (!predikatLabel) return rawDesc.trim();
+      if (!stripped) return `Peserta didik memperoleh predikat ${predikatLabel}.`;
+      if (/\bpredikat\b/i.test(stripped)) return `${stripped}.`;
+      return `${stripped}, dan memperoleh predikat ${predikatLabel}.`;
+    };
+
     if (!effectiveTampilkanKokurikuler) {
       effectiveCatatanKokurikuler = '';
     } else if (kokurikulerSource === 'KETARUNAAN') {
@@ -739,14 +769,8 @@ export class RaporService {
         };
         const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
         const rawDesc = (ketarunaanRow.deskripsi_rapor || '').trim();
-        if (rawDesc) {
-          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
-          effectiveCatatanKokurikuler =
-            predikatLabel && !alreadyHasPredikat
-              ? `Predikat: ${predikatLabel} — ${rawDesc}`
-              : rawDesc;
-        } else if (predikatLabel) {
-          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel}`;
+        if (rawDesc || predikatLabel) {
+          effectiveCatatanKokurikuler = appendKokurikulerPredikat(rawDesc, predikatLabel);
         }
       }
     } else if (kokurikulerSource === 'KAIH') {
@@ -769,16 +793,9 @@ export class RaporService {
           D: 'Perlu Bimbingan (D)',
         };
         const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
-        const rawDesc = (kaihRekap.deskripsi_rapor || '').trim();
-        if (rawDesc) {
-          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
-          effectiveCatatanKokurikuler =
-            predikatLabel && !alreadyHasPredikat
-              ? `Predikat: ${predikatLabel} — ${rawDesc}`
-              : rawDesc;
-        } else if (predikatLabel) {
-          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel} — Aktif mengisi Jurnal 7 Kebiasaan Anak Indonesia Hebat sebanyak ${kaihRekap.total_hari_isi} hari pada semester ini.`;
-        }
+        const rawDesc = (kaihRekap.deskripsi_rapor || '').trim() ||
+          `Aktif mengisi Jurnal 7 Kebiasaan Anak Indonesia Hebat sebanyak ${kaihRekap.total_hari_isi} hari pada semester ini`;
+        effectiveCatatanKokurikuler = appendKokurikulerPredikat(rawDesc, predikatLabel);
       }
     } else if (kokurikulerSource === 'EKOLOGI') {
       // Realtime menarik predikat & narasi Ekologi & Adiwiyata siswa pada periode akademik ini
@@ -800,16 +817,9 @@ export class RaporService {
           D: 'Perlu Bimbingan (D)',
         };
         const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
-        const rawDesc = (ekologiRekap.deskripsi_rapor || '').trim();
-        if (rawDesc) {
-          const alreadyHasPredikat = /^predikat\s*:/i.test(rawDesc);
-          effectiveCatatanKokurikuler =
-            predikatLabel && !alreadyHasPredikat
-              ? `Predikat: ${predikatLabel} — ${rawDesc}`
-              : rawDesc;
-        } else if (predikatLabel) {
-          effectiveCatatanKokurikuler = `Predikat: ${predikatLabel} — Menunjukkan kepedulian ekologis dan penerapan Perilaku Ramah Lingkungan Hidup (PRLH) dengan ${ekologiRekap.total_aksi_verified} aksi terverifikasi.`;
-        }
+        const rawDesc = (ekologiRekap.deskripsi_rapor || '').trim() ||
+          `Menunjukkan kepedulian ekologis dan penerapan Perilaku Ramah Lingkungan Hidup (PRLH) dengan ${ekologiRekap.total_aksi_verified} aksi terverifikasi`;
+        effectiveCatatanKokurikuler = appendKokurikulerPredikat(rawDesc, predikatLabel);
       }
     } else if (kokurikulerSource === 'P5') {
       // Realtime merangkum capaian Projek P5 siswa pada periode akademik ini

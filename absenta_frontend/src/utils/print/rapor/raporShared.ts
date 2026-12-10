@@ -485,3 +485,99 @@ export const resolveCapaianKompetensi = (
   };
 };
 
+export interface FormattedKokurikulerParts {
+  body: string;
+  boldSuffix: string;
+}
+
+/**
+ * SSOT Normalisasi Teks Kokurikuler:
+ * Memindahkan "Predikat: X — ..." dari depan ke akhir sebagai kalimat penutup
+ * agar konsisten tampil bold di belakang pada Preset 2 Kelompok & Preset 4 Kelompok.
+ */
+export const formatKokurikulerParts = (rawText?: string | null): FormattedKokurikulerParts => {
+  const text = String(rawText || '').trim();
+  if (!text) return { body: '', boldSuffix: '' };
+
+  const legacyMatch = text.match(/^predikat\s*:\s*(.+?)\s*(?:—|–|-)\s*(.+)$/i);
+  if (legacyMatch) {
+    const pred = legacyMatch[1].trim();
+    const desc = legacyMatch[2].replace(/\.+$/, '').trim();
+    return {
+      body: desc ? `${desc}, ` : '',
+      boldSuffix: `dan memperoleh predikat ${pred}.`,
+    };
+  }
+
+  const soloMatch = text.match(/^predikat\s*:\s*(.+)$/i);
+  if (soloMatch) {
+    return {
+      body: 'Peserta didik ',
+      boldSuffix: `memperoleh predikat ${soloMatch[1].trim()}.`,
+    };
+  }
+
+  const suffixMatch = text.match(
+    /^(.*?)(?:,\s*)?((?:dan\s+)?memperoleh\s+(?:prestasi\s+)?(?:dengan\s+)?predikat\s+[^.]+|dengan\s+(?:perolehan\s+)?predikat\s+[^.]+)\.?$/i
+  );
+  if (suffixMatch) {
+    const bodyPart = suffixMatch[1].replace(/[,\s]+$/, '').trim();
+    const clausePart = suffixMatch[2].trim();
+    return {
+      body: bodyPart ? `${bodyPart}, ` : '',
+      boldSuffix: `${clausePart}.`,
+    };
+  }
+
+  return { body: text, boldSuffix: '' };
+};
+
+export interface FormattedEkskulKeteranganParts {
+  body: string;
+  boldSuffix: string;
+  fullText: string;
+}
+
+/**
+ * SSOT Keterangan Ekstrakurikuler:
+ * Memastikan setiap baris ekstrakurikuler selalu membawa predikat jika tersedia.
+ */
+export const formatEkskulKeterangan = (item: {
+  nama_ekskul?: string | null;
+  nama?: string | null;
+  predikat?: string | null;
+  keterangan?: string | null;
+}): FormattedEkskulKeteranganParts => {
+  const nama = String(item.nama_ekskul || item.nama || '').trim();
+  const pred = String(item.predikat || '').trim();
+  const rawDesc = String(item.keterangan || '').trim();
+
+  let fullText = '';
+  if (rawDesc && rawDesc !== '-') {
+    if (pred && pred !== '-' && !/\bpredikat\b/i.test(rawDesc)) {
+      fullText = `${rawDesc.replace(/\.+$/, '').trim()}, dan memperoleh prestasi dengan predikat ${pred}.`;
+    } else {
+      fullText = rawDesc;
+    }
+  } else if (pred && pred !== '-') {
+    fullText = `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik, dan memperoleh prestasi dengan predikat ${pred}.`;
+  } else {
+    return { body: '-', boldSuffix: '', fullText: '-' };
+  }
+
+  const suffixMatch = fullText.match(
+    /^(.*?)(?:,\s*)?((?:dan\s+)?memperoleh\s+(?:prestasi\s+)?(?:dengan\s+)?predikat\s+[^.]+|dengan\s+predikat\s+[^.]+)\.?$/i
+  );
+  if (suffixMatch) {
+    const bodyPart = suffixMatch[1].replace(/[,\s]+$/, '').trim();
+    const clausePart = suffixMatch[2].trim();
+    return {
+      body: bodyPart ? `${bodyPart}, ` : '',
+      boldSuffix: `${clausePart}.`,
+      fullText,
+    };
+  }
+
+  return { body: fullText, boldSuffix: '', fullText };
+};
+

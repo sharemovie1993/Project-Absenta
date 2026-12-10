@@ -10,7 +10,12 @@ import {
 import { raporApi } from '@/api/rapor.api';
 import { generateRaporPdf, generateRaporPdfFromData, generateRaporKelasBatchPdf } from '@/utils/print/rapor/renderRaporCk';
 import { toast } from 'react-hot-toast';
-import { getMapelCanonicalPriority, resolveCapaianKompetensi } from '@/utils/print/rapor/raporShared';
+import {
+  formatEkskulKeterangan,
+  formatKokurikulerParts,
+  getMapelCanonicalPriority,
+  resolveCapaianKompetensi,
+} from '@/utils/print/rapor/raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 import { Loader2, CalendarRange } from 'lucide-react';
 import type { LegerStudent, SemesterDocumentOption } from '../../../types/cetakRapor.types';
@@ -660,16 +665,20 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               />
 
               {/* Section II: KOKURIKULER (Hanya jika tampilkan_kokurikuler aktif) */}
-              {showKokurikuler && (
-                <div className="mb-[4mm]">
-                  <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
-                    {isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER'}
+              {showKokurikuler && (() => {
+                const kokuParts = formatKokurikulerParts(catatanKokurikuler);
+                return (
+                  <div className="mb-[4mm]">
+                    <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
+                      {isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER'}
+                    </div>
+                    <div className="border border-black p-2.5 text-[8.5pt] leading-normal text-justify">
+                      {kokuParts.body}
+                      {kokuParts.boldSuffix && <strong className="font-bold">{kokuParts.boldSuffix}</strong>}
+                    </div>
                   </div>
-                  <div className="border border-black p-2.5 text-[8.5pt] leading-normal text-justify">
-                    {catatanKokurikuler}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Section: EKSTRAKURIKULER */}
               <div className="mb-[4mm]">
@@ -691,13 +700,19 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                   </thead>
                   <tbody>
                     {ekskulList.length > 0 ? (
-                      ekskulList.map((e: any, idx: number) => (
-                        <tr key={`ekskul-${idx}`} className="border-b border-black">
-                          <td className="py-[1.8mm] text-center border-r border-black">{idx + 1}</td>
-                          <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black font-medium">{e.nama_ekskul || e.nama || '-'}</td>
-                          <td className="py-[1.8mm] px-[2.5mm] text-left">{e.keterangan || (e.predikat ? `Melaksanakan kegiatan ekstrakurikuler dengan predikat ${e.predikat}.` : '-')}</td>
-                        </tr>
-                      ))
+                      ekskulList?.map((e: any, idx: number) => {
+                        const ekParts = formatEkskulKeterangan(e);
+                        return (
+                          <tr key={`ekskul-${idx}`} className="border-b border-black">
+                            <td className="py-[1.8mm] text-center border-r border-black">{idx + 1}</td>
+                            <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black font-medium">{e.nama_ekskul || e.nama || '-'}</td>
+                            <td className="py-[1.8mm] px-[2.5mm] text-left">
+                              {ekParts.body}
+                              {ekParts.boldSuffix && <strong className="font-bold">{ekParts.boldSuffix}</strong>}
+                            </td>
+                          </tr>
+                        );
+                      })
                     ) : (
                       <tr className="border-b border-black">
                         <td className="py-[1.8mm] text-center border-r border-black">1</td>

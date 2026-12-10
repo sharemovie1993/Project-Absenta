@@ -28,7 +28,11 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
 import { generateRaporPdfFromData } from '@/utils/print/rapor/renderRaporCk';
-import { getMapelCanonicalPriority } from '@/utils/print/rapor/raporShared';
+import {
+  formatEkskulKeterangan,
+  formatKokurikulerParts,
+  getMapelCanonicalPriority,
+} from '@/utils/print/rapor/raporShared';
 
 const RaporSemesterPrintModal = lazy(() =>
   import('@/components/rapor/cetak-rapor/RaporSemesterPrintModal').then((m) => ({
@@ -662,7 +666,19 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                     <span>Kokurikuler</span>
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {rapor.catatan_kokurikuler}
+                    {(() => {
+                      const kokuParts = formatKokurikulerParts(rapor.catatan_kokurikuler);
+                      return (
+                        <>
+                          {kokuParts.body}
+                          {kokuParts.boldSuffix && (
+                            <strong className="font-bold text-slate-800 dark:text-slate-100">
+                              {kokuParts.boldSuffix}
+                            </strong>
+                          )}
+                        </>
+                      );
+                    })()}
                   </p>
                 </Card>
               )}
@@ -677,28 +693,36 @@ export default function ParentRapor({ embedded = false }: { embedded?: boolean }
                 </h3>
                 {rapor.ekskul && rapor.ekskul.length > 0 ? (
                   <div className="space-y-1.5">
-                    {rapor.ekskul.map((e, i) => (
-                      <div
-                        key={`${e.nama_ekskul}-${i}`}
-                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                            {e.nama_ekskul}
-                          </span>
-                          {e.predikat && (
-                            <Badge className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-none text-[10px] font-bold">
-                              Predikat {e.predikat}
-                            </Badge>
+                    {rapor.ekskul?.map((e, i) => {
+                      const ekParts = formatEkskulKeterangan(e);
+                      return (
+                        <div
+                          key={`${e.nama_ekskul}-${i}`}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                              {e.nama_ekskul}
+                            </span>
+                            {e.predikat && (
+                              <Badge className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border-none text-[10px] font-bold">
+                                Predikat {e.predikat}
+                              </Badge>
+                            )}
+                          </div>
+                          {ekParts.fullText && ekParts.fullText !== '-' && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                              {ekParts.body}
+                              {ekParts.boldSuffix && (
+                                <strong className="font-bold text-slate-700 dark:text-slate-200">
+                                  {ekParts.boldSuffix}
+                                </strong>
+                              )}
+                            </p>
                           )}
                         </div>
-                        {e.keterangan && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                            {e.keterangan}
-                          </p>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs text-slate-400 italic">

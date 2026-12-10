@@ -4,6 +4,8 @@ import { raporApi } from '../../../api/rapor.api';
 import { sekolahApi } from '../../../api/academic/sekolah.api';
 import { getMyTenant } from '../../../api/tenants.api';
 import {
+  formatEkskulKeterangan,
+  formatKokurikulerParts,
   getMapelCanonicalPriority,
   PrintRaporBatchOptions,
   PrintRaporOptions,
@@ -497,18 +499,55 @@ export const renderStudentRaporPages = (
     doc.text(isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER', 15, y);
     y += 4;
 
-    const kokurikulerText = data?.catatan_kokurikuler ||
+    const rawKokurikulerText = data?.catatan_kokurikuler ||
       'Peserta didik menunjukkan sikap disiplin dan tanggung jawab (Mandiri), mampu bekerja sama dan saling menghargai (Gotong Royong), serta menerapkan nilai-nilai akhlak mulia dalam kegiatan sekolah (Beriman dan Bertakwa kepada Tuhan YME serta Berakhlak Mulia).';
+    const kokuParts = formatKokurikulerParts(rawKokurikulerText);
+    const segments = [
+      ...(kokuParts.body ? [{ text: kokuParts.body, bold: false }] : []),
+      ...(kokuParts.boldSuffix ? [{ text: kokuParts.boldSuffix, bold: true }] : []),
+    ];
 
-    const kokurikulerBoxHeight = 22;
+    doc.setFontSize(8.5);
+    const maxW = 174;
+    const lineH = 4.2;
+    type RichLine = Array<{ text: string; bold: boolean }>;
+    const richLines: RichLine[] = [[]];
+    let curLineW = 0;
+
+    for (const seg of segments) {
+      doc.setFont(font, seg.bold ? 'bold' : 'normal');
+      const tokens = seg.text.split(/(\s+)/).filter(Boolean);
+      for (const tok of tokens) {
+        const w = doc.getTextWidth(tok);
+        if (curLineW > 0 && curLineW + w > maxW && !/^\s+$/.test(tok)) {
+          richLines.push([]);
+          curLineW = 0;
+        }
+        if (richLines[richLines.length - 1].length === 0 && /^\s+$/.test(tok)) {
+          continue;
+        }
+        richLines[richLines.length - 1].push({ text: tok, bold: seg.bold });
+        curLineW += w;
+      }
+    }
+
+    const nonEmptyLines = richLines.filter((l) => l.length > 0);
+    const kokurikulerBoxHeight = Math.max(20, nonEmptyLines.length * lineH + 5);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
     doc.rect(15, y, 180, kokurikulerBoxHeight);
 
-    doc.setFont(font, 'normal');
-    doc.setFontSize(8.5);
-    const kokurikulerLines = doc.splitTextToSize(kokurikulerText, 174);
-    doc.text(kokurikulerLines.slice(0, 4), 18, y + 4.5);
+    let lineY = y + 4.8;
+    for (const line of nonEmptyLines) {
+      let curX = 18;
+      for (const run of line) {
+        doc.setFont(font, run.bold ? 'bold' : 'normal');
+        doc.text(run.text, curX, lineY);
+        curX += doc.getTextWidth(run.text);
+      }
+      lineY += lineH;
+    }
+
     y += kokurikulerBoxHeight + 6;
     sectionIdx = 3;
   }
@@ -522,10 +561,10 @@ export const renderStudentRaporPages = (
 
   const ekskulList: any[] = data?.ekskul || [];
   const ekskulRows = ekskulList.length > 0
-    ? ekskulList.map((e: any, idx: number) => [
+    ? ekskulList?.map((e: any, idx: number) => [
         idx + 1,
         e.nama_ekskul || e.nama || '-',
-        e.keterangan || (e.predikat ? `Melaksanakan kegiatan ekstrakurikuler dengan predikat ${e.predikat}.` : '-')
+        formatEkskulKeterangan(e).fullText,
       ])
     : [
         [1, '-', '-'],

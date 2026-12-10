@@ -732,14 +732,34 @@ export class PdfRaporService {
     let sectionIdx = 2;
     const defaultKokurikuler =
       'Peserta didik secara konsisten mengikuti Pembiasaan Pagi dengan disiplin (Mandiri), aktif menjaga ketertiban dan bekerja sama dengan teman (Gotong Royong), serta menunjukkan sikap hormat, sopan, dan peduli terhadap lingkungan sekolah (Beriman dan Bertakwa serta Berakhlak Mulia, Berkebinekaan Global).';
-    const kokurikulerText = (data as any).catatan_kokurikuler || defaultKokurikuler;
+    const rawKokurikulerText = String((data as any).catatan_kokurikuler || defaultKokurikuler).trim();
+
+    const formatKokurikulerHtml = (text: string): string => {
+      const legacyMatch = text.match(/^predikat\s*:\s*(.+?)\s*(?:—|–|-)\s*(.+)$/i);
+      if (legacyMatch) {
+        const pred = legacyMatch[1].trim();
+        const desc = legacyMatch[2].replace(/\.+$/, '').trim();
+        return `${desc}, <strong>dan memperoleh predikat ${pred}.</strong>`;
+      }
+      const soloMatch = text.match(/^predikat\s*:\s*(.+)$/i);
+      if (soloMatch) {
+        return `Peserta didik <strong>memperoleh predikat ${soloMatch[1].trim()}.</strong>`;
+      }
+      const suffixMatch = text.match(/^(.*?)(?:,\s*)?((?:dan\s+)?memperoleh\s+(?:prestasi\s+)?(?:dengan\s+)?predikat\s+[^.]+|dengan\s+(?:perolehan\s+)?predikat\s+[^.]+)\.?$/i);
+      if (suffixMatch) {
+        const bodyPart = suffixMatch[1].replace(/[,\s]+$/, '').trim();
+        const clausePart = suffixMatch[2].trim();
+        return bodyPart ? `${bodyPart}, <strong>${clausePart}.</strong>` : `<strong>${clausePart}.</strong>`;
+      }
+      return text;
+    };
 
     const kokurikulerSectionHtml = showKokurikuler
       ? `
         <div style="margin-bottom: 12px;">
-          <div style="font-weight: bold; font-size: 11px; margin-bottom: 4px;">II. KOKURIKULER</div>
+          <div style="font-weight: bold; font-size: 11px; margin-bottom: 4px;">${isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER'}</div>
           <div style="border: 1px solid #111; padding: 8px 10px; font-size: 10.5px; text-align: justify; line-height: 1.45;">
-            ${kokurikulerText}
+            ${formatKokurikulerHtml(rawKokurikulerText)}
           </div>
         </div>
       `
@@ -747,21 +767,52 @@ export class PdfRaporService {
 
     if (showKokurikuler) sectionIdx++;
 
-    const ekskul1 = student.ekskul_1 || '-';
-    const ekskul2 = student.ekskul_2 || '-';
-    const ekskulTitle = `${showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER`;
-    const ekskulRowsHtml = `
+    const formatEkskulKeteranganHtml = (item: { nama_ekskul?: string; nama?: string; predikat?: string | null; keterangan?: string | null }): string => {
+      const nama = String(item.nama_ekskul || item.nama || '').trim();
+      const pred = String(item.predikat || '').trim();
+      const rawDesc = String(item.keterangan || '').trim();
+      let finalDesc = '';
+      if (rawDesc && rawDesc !== '-') {
+        if (pred && pred !== '-' && !/\bpredikat\b/i.test(rawDesc)) {
+          finalDesc = `${rawDesc.replace(/\.+$/, '').trim()}, dan memperoleh prestasi dengan predikat ${pred}.`;
+        } else {
+          finalDesc = rawDesc;
+        }
+      } else if (pred && pred !== '-') {
+        finalDesc = `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik, dan memperoleh prestasi dengan predikat ${pred}.`;
+      } else {
+        return '-';
+      }
+      return finalDesc.replace(/(predikat\s+[^.,;]+)/gi, '<strong>$1</strong>');
+    };
+
+    const rawEkskulList: Array<{ nama_ekskul?: string; nama?: string; predikat?: string | null; keterangan?: string | null }> =
+      Array.isArray((data as any).ekskul) && (data as any).ekskul.length > 0
+        ? (data as any).ekskul
+        : [
+            ...(student.ekskul_1 ? [{ nama_ekskul: student.ekskul_1, predikat: 'A', keterangan: '' }] : []),
+            ...(student.ekskul_2 ? [{ nama_ekskul: student.ekskul_2, predikat: 'A', keterangan: '' }] : []),
+          ];
+
+    const ekskulTitle = isLegacyEra ? 'EKSTRA KURIKULER' : `${showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER`;
+    const ekskulRowsHtml =
+      rawEkskulList.length > 0
+        ? rawEkskulList
+            .map(
+              (ek, idx) => `
+      <tr>
+        <td style="text-align: center; width: 6%;">${idx + 1}.</td>
+        <td style="width: 34%; font-weight: 500;">${ek.nama_ekskul || ek.nama || '-'}</td>
+        <td style="width: 60%; font-size: 10.5px;">${formatEkskulKeteranganHtml(ek)}</td>
+      </tr>`
+            )
+            .join('')
+        : `
       <tr>
         <td style="text-align: center; width: 6%;">1.</td>
-        <td style="width: 34%; font-weight: 500;">${ekskul1 !== '-' ? ekskul1 : 'Sepak bola'}</td>
-        <td style="width: 60%; font-size: 10.5px;">Melaksanakan kegiatan ekstrakurikuler dengan baik dan disiplin.</td>
-      </tr>
-      <tr>
-        <td style="text-align: center;">2.</td>
-        <td style="font-weight: 500;">${ekskul2 !== '-' ? ekskul2 : '-'}</td>
-        <td style="font-size: 10.5px;">${ekskul2 !== '-' ? 'Melaksanakan kegiatan ekstrakurikuler dengan baik.' : '-'}</td>
-      </tr>
-    `;
+        <td style="width: 34%; font-weight: 500;">-</td>
+        <td style="width: 60%; font-size: 10.5px;">-</td>
+      </tr>`;
 
     const fmtAbsence = (val: unknown, unit: 'hari' | 'Hari') => {
       const n = Number(val);
