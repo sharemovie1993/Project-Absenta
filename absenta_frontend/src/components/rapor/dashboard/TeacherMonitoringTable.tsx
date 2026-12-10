@@ -33,7 +33,9 @@ export interface TeacherTaskDetail {
   kode_mapel: string | null;
   total_siswa: number;
   siswa_terisi: number;
-  status: 'completed' | 'partial' | 'empty';
+  siswa_remedial?: number;
+  kkm?: number;
+  status: 'completed' | 'needs_remedial' | 'partial' | 'empty';
 }
 
 export interface TeacherProgressSummary {
@@ -44,10 +46,12 @@ export interface TeacherProgressSummary {
   foto: string | null;
   total_tugas: number;
   tuntas_tugas: number;
+  remedial_tugas?: number;
   partial_tugas: number;
   empty_tugas: number;
+  total_siswa_remedial?: number;
   percentage: number;
-  status: 'completed' | 'partial' | 'empty' | 'no_task';
+  status: 'completed' | 'needs_remedial' | 'partial' | 'empty' | 'no_task';
   tasks: TeacherTaskDetail[];
 }
 
@@ -89,7 +93,13 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
       .map(
         (t, i) =>
           `${i + 1}. ${t.nama_kelas} — *${t.nama_mapel}* (${t.siswa_terisi}/${t.total_siswa} siswa • ${
-            t.status === 'partial' ? 'PROSES' : t.status === 'completed' ? 'TUNTAS' : 'BELUM'
+            t.status === 'needs_remedial'
+              ? `REMEDIAL (${t.siswa_remedial || 0} siswa < KKM)`
+              : t.status === 'partial'
+              ? 'PROSES'
+              : t.status === 'completed'
+              ? 'TUNTAS'
+              : 'BELUM'
           })`
       );
 
@@ -138,7 +148,7 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
     });
   };
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'partial' | 'empty'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'needs_remedial' | 'partial' | 'empty'>('all');
   const [expandedGuruIds, setExpandedGuruIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(isMobile ? 10 : 15);
@@ -221,7 +231,7 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
         valA = a.tuntas_tugas;
         valB = b.tuntas_tugas;
       } else if (sortBy === 'status') {
-        const statusWeight: Record<string, number> = { completed: 3, partial: 2, empty: 1, no_task: 0 };
+        const statusWeight: Record<string, number> = { completed: 4, needs_remedial: 3, partial: 2, empty: 1, no_task: 0 };
         valA = statusWeight[a.status] || 0;
         valB = statusWeight[b.status] || 0;
       } else {
@@ -355,6 +365,18 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
         </button>
         <button
           type="button"
+          onClick={() => setStatusFilter('needs_remedial')}
+          className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            statusFilter === 'needs_remedial'
+              ? 'bg-orange-600 text-white shadow-xs'
+              : 'text-orange-700 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40 hover:bg-orange-100'
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+          Perlu Remedial ({teachers.filter((g) => g.status === 'needs_remedial').length})
+        </button>
+        <button
+          type="button"
           onClick={() => setStatusFilter('partial')}
           className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             statusFilter === 'partial'
@@ -454,12 +476,20 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                       className={`inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase shrink-0 ${
                         guru.status === 'completed'
                           ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : guru.status === 'needs_remedial'
+                          ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300'
                           : guru.status === 'partial'
                           ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                           : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                       }`}
                     >
-                      {guru.status === 'completed' ? 'Tuntas' : guru.status === 'partial' ? 'Proses' : 'Belum'}
+                      {guru.status === 'completed'
+                        ? 'Tuntas'
+                        : guru.status === 'needs_remedial'
+                        ? `Remedial${guru.total_siswa_remedial ? ` (${guru.total_siswa_remedial})` : ''}`
+                        : guru.status === 'partial'
+                        ? 'Proses'
+                        : 'Belum'}
                     </span>
                   </div>
                 </div>
@@ -533,6 +563,8 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                         className={`p-2 rounded-xl border text-[10px] cursor-pointer hover:shadow-md active:scale-95 transition-all group ${
                           t.status === 'completed'
                             ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900'
+                            : t.status === 'needs_remedial'
+                            ? 'bg-orange-50/70 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900'
                             : t.status === 'partial'
                             ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'
                             : 'bg-rose-50/70 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900'
@@ -704,6 +736,8 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                           className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
                             guru.status === 'completed'
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : guru.status === 'needs_remedial'
+                              ? 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300'
                               : guru.status === 'partial'
                               ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                               : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
@@ -711,6 +745,8 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                         >
                           {guru.status === 'completed'
                             ? 'Tuntas'
+                            : guru.status === 'needs_remedial'
+                            ? `Remedial${guru.total_siswa_remedial ? ` (${guru.total_siswa_remedial})` : ''}`
                             : guru.status === 'partial'
                             ? 'Proses'
                             : 'Belum'}
@@ -760,6 +796,8 @@ export const TeacherMonitoringTable: React.FC<TeacherMonitoringTableProps> = ({
                                   className={`p-2.5 rounded-xl border text-[11px] cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.98] transition-all group ${
                                     t.status === 'completed'
                                       ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/50 hover:border-emerald-400'
+                                      : t.status === 'needs_remedial'
+                                      ? 'bg-orange-50/60 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900/50 hover:border-orange-400'
                                       : t.status === 'partial'
                                       ? 'bg-amber-50/60 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50 hover:border-amber-400'
                                       : 'bg-rose-50/60 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/50 hover:border-rose-400'

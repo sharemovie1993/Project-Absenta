@@ -8,6 +8,11 @@ import {
   resolveEffectiveExcludedKelasSet,
   resolveExcludedPklNonKbmKelas,
 } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import {
+  evaluateStudentNilaiRecord,
+  resolveTaskStatus,
+  resolveTeacherOverallStatus,
+} from './nilai-progress-ssot.helper';
 
 export class NilaiMonitoringService {
   /**
@@ -18,7 +23,7 @@ export class NilaiMonitoringService {
     params: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }
   ) {
     const excludeSuffix = params.exclude_non_kbm ? ':excl-nonkbm-v2' : '';
-    const cacheKey = `rapor:${tenantId}:progress:school:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
+    const cacheKey = `rapor:${tenantId}:progress:school:ssot-v3:${params.tahun_pelajaran_id || 'active'}:${params.semester_id || 'active'}${excludeSuffix}`;
 
     return await cacheService.getOrSet(
       cacheKey,
@@ -75,11 +80,40 @@ export class NilaiMonitoringService {
       excludedPklNonKbm = await resolveExcludedPklNonKbmKelas(tenantId, todayLocal);
     }
 
-    const schedules = await prisma.jadwalKBM.findMany({
+    let schedules = await prisma.jadwalKBM.findMany({
       where: {
         tenant_id: tenantId,
         tahun_pelajaran_id: tp.id,
         semester_id: sem.id,
+      },
+      include: {
+        Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+        Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+        UnitPengajaran: { select: { guru_id: true, is_active: true } },
+      },
+    });
+
+    if (schedules.length === 0) {
+      schedules = await prisma.jadwalKBM.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+        },
+        include: {
+          Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
+          Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+          UnitPengajaran: { select: { guru_id: true, is_active: true } },
+        },
+      });
+    }
+
+    const activeUnits = await prisma.unitPengajaran.findMany({
+      where: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id: tp.id,
+        semester_id: sem.id,
+        is_active: true,
+        guru_id: { not: null },
       },
       include: {
         Kelas: { select: { id: true, nama_kelas: true, tingkat: true } },
@@ -91,41 +125,83 @@ export class NilaiMonitoringService {
     schedules.forEach((s) => {
       if (s.kelas_id) scheduledKelasIds.add(s.kelas_id);
     });
+    activeUnits.forEach((u) => {
+      if (u.kelas_id) scheduledKelasIds.add(u.kelas_id);
+    });
     const effectiveExcludedKelasIds = params.exclude_non_kbm
       ? resolveEffectiveExcludedKelasSet(scheduledKelasIds, excludedPklNonKbm)
       : new Set<string>();
 
-    // 3. Petakan task unik per guru (guru_id -> Set key kelas_id + mapel_id)
-    const teacherTaskMap = new Map<string, Map<string, { kelas_id: string; nama_kelas: string; mapel_id: string; nama_mapel: string; kode_mapel: string | null }>>();
+    // 3. Petakan task unik per guru (guru_id, guru_pelaksana_id, UnitPengajaran.guru_id) -> Map key kelas_id + mapel_id
+    const teacherTaskMap = new Map<
+      string,
+      Map<
+        string,
+        {
+          kelas_id: string;
+          nama_kelas: string;
+          tingkat: number;
+          mapel_id: string;
+          nama_mapel: string;
+          kode_mapel: string | null;
+        }
+      >
+    >();
     const allClassIds = new Set<string>();
+    const allMapelIds = new Set<string>();
+    const classTingkatMap = new Map<string, number>();
     const excludedClassIdsHit = new Set<string>();
 
+    const registerTaskForTeacher = (
+      gId: string | null | undefined,
+      kelas: { id: string; nama_kelas: string; tingkat: number },
+      mapel: { id: string; nama_mapel: string; kode_mapel: string | null }
+    ) => {
+      if (!gId) return;
+      if (params.exclude_non_kbm && effectiveExcludedKelasIds.has(kelas.id)) {
+        excludedClassIdsHit.add(kelas.id);
+        return;
+      }
+      allClassIds.add(kelas.id);
+      allMapelIds.add(mapel.id);
+      classTingkatMap.set(kelas.id, kelas.tingkat || 10);
+
+      if (!teacherTaskMap.has(gId)) {
+        teacherTaskMap.set(gId, new Map());
+      }
+      const gTasks = teacherTaskMap.get(gId)!;
+      const key = `${kelas.id}_${mapel.id}`;
+      if (!gTasks.has(key)) {
+        gTasks.set(key, {
+          kelas_id: kelas.id,
+          nama_kelas: kelas.nama_kelas,
+          tingkat: kelas.tingkat || 10,
+          mapel_id: mapel.id,
+          nama_mapel: mapel.nama_mapel,
+          kode_mapel: mapel.kode_mapel,
+        });
+      }
+    };
+
     schedules.forEach((s) => {
-      if (s.guru_id && s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
-        if (params.exclude_non_kbm && effectiveExcludedKelasIds.has(s.kelas_id)) {
-          excludedClassIdsHit.add(s.kelas_id);
-          return;
+      if (s.kelas_id && s.mapel_id && s.Kelas && s.Mapel) {
+        registerTaskForTeacher(s.guru_id, s.Kelas, s.Mapel);
+        registerTaskForTeacher(s.guru_pelaksana_id, s.Kelas, s.Mapel);
+        if (s.UnitPengajaran?.is_active && s.UnitPengajaran.guru_id) {
+          registerTaskForTeacher(s.UnitPengajaran.guru_id, s.Kelas, s.Mapel);
         }
-        allClassIds.add(s.kelas_id);
-        if (!teacherTaskMap.has(s.guru_id)) {
-          teacherTaskMap.set(s.guru_id, new Map());
-        }
-        const gTasks = teacherTaskMap.get(s.guru_id)!;
-        const key = `${s.kelas_id}_${s.mapel_id}`;
-        if (!gTasks.has(key)) {
-          gTasks.set(key, {
-            kelas_id: s.kelas_id,
-            nama_kelas: s.Kelas.nama_kelas,
-            mapel_id: s.mapel_id,
-            nama_mapel: s.Mapel.nama_mapel,
-            kode_mapel: s.Mapel.kode_mapel,
-          });
-        }
+      }
+    });
+
+    activeUnits.forEach((u) => {
+      if (u.guru_id && u.kelas_id && u.mapel_id && u.Kelas && u.Mapel) {
+        registerTaskForTeacher(u.guru_id, u.Kelas, u.Mapel);
       }
     });
 
     // 4. Hitung jumlah siswa per kelas
     const classIdList = Array.from(allClassIds);
+    const mapelIdList = Array.from(allMapelIds);
     const students = await prisma.siswa.findMany({
       where: {
         tenant_id: tenantId,
@@ -144,53 +220,68 @@ export class NilaiMonitoringService {
       }
     });
 
-    // 5. Ambil nilai siswa pada TP & Semester ini
-    const existingNilai = await prisma.nilaiSiswa.findMany({
-      where: {
-        tenant_id: tenantId,
-        tahun_pelajaran_id: tp.id,
-        semester_id: sem.id,
-        siswa_id: { in: students.map((s) => s.id) },
-      },
-      select: {
-        siswa_id: true,
-        mapel_id: true,
-        nilai: true,
-        sumatif_1: true,
-        sumatif_2: true,
-        sumatif_3: true,
-        sumatif_4: true,
-        nilai_akhir_sumatif: true,
-      },
+    // 5. Ambil nilai siswa + KKMP pada TP & Semester ini (paralel, SSOT dengan getTeacherProgress)
+    const [existingNilai, kkmpList, kkmGlobalCfg] = await Promise.all([
+      prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          semester_id: sem.id,
+          siswa_id: { in: students.map((s) => s.id) },
+        },
+        select: {
+          siswa_id: true,
+          mapel_id: true,
+          nilai: true,
+          nilai_rapor_final: true,
+          sumatif_1: true,
+          sumatif_2: true,
+          sumatif_3: true,
+          sumatif_4: true,
+          nilai_akhir_sumatif: true,
+        },
+      }),
+      prisma.kkmp.findMany({
+        where: { tenant_id: tenantId, mapel_id: { in: mapelIdList } },
+        select: { mapel_id: true, tingkat: true, kkm_nilai: true },
+      }),
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: 'RAPOR_KKM' },
+        select: { value: true },
+      }),
+    ]);
+
+    const defaultKkm = Number(kkmGlobalCfg?.value) || 70;
+    const kkmpMap = new Map<string, number>();
+    kkmpList.forEach((k) => {
+      kkmpMap.set(`${k.mapel_id}_${k.tingkat}`, Number(k.kkm_nilai) || defaultKkm);
     });
 
-    const completeSet = new Set<string>(); // key: `${kelas_id}_${mapel_id}_${siswa_id}` (Sumatif Harian + Sumatif Akhir lengkap)
+    const completeSet = new Set<string>(); // key: `${kelas_id}_${mapel_id}_${siswa_id}`
     const partialSet = new Set<string>();
+    const remedialSet = new Set<string>();
     existingNilai.forEach((n) => {
-      const hasHarian =
-        [n.sumatif_1, n.sumatif_2, n.sumatif_3, n.sumatif_4].some(
-          (v) => v !== null && v !== undefined && !isNaN(Number(v))
-        );
-      const hasAkhir =
-        n.nilai_akhir_sumatif !== null &&
-        n.nilai_akhir_sumatif !== undefined &&
-        !isNaN(Number(n.nilai_akhir_sumatif));
-      const isComplete = hasHarian && hasAkhir;
-      const isAnyFilled =
-        hasHarian || hasAkhir || (n.nilai !== null && n.nilai !== undefined && n.nilai > 0);
-
       const kId = studentClassMap.get(n.siswa_id);
-      if (kId && n.mapel_id) {
-        const key = `${kId}_${n.mapel_id}_${n.siswa_id}`;
-        if (isComplete) completeSet.add(key);
-        if (isAnyFilled) partialSet.add(key);
+      if (!kId || !n.mapel_id || !n.siswa_id) return;
+
+      const tingkat = classTingkatMap.get(kId) || 10;
+      const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
+      const evalResult = evaluateStudentNilaiRecord(n, kkm);
+
+      const key = `${kId}_${n.mapel_id}_${n.siswa_id}`;
+      if (evalResult.isComplete) completeSet.add(key);
+      if (evalResult.isAnyFilled) {
+        partialSet.add(key);
+        if (evalResult.hasRedScore) remedialSet.add(key);
       }
     });
 
     // 6. Agregasi per Guru
     let schoolTotalTasks = 0;
     let schoolCompletedTasks = 0;
+    let schoolRemedialTasks = 0;
     let schoolGuruCompleted = 0;
+    let schoolGuruRemedial = 0;
     let schoolGuruPartial = 0;
     let schoolGuruEmpty = 0;
     let schoolTotalSiswa = 0;
@@ -202,37 +293,46 @@ export class NilaiMonitoringService {
         const tasks = taskMap ? Array.from(taskMap.values()) : [];
 
         let completed = 0;
+        let remedial = 0;
         let partial = 0;
         let empty = 0;
+        let teacherRemedialSiswa = 0;
 
         const detailedTasks = tasks.map((t) => {
           const totalSiswa = studentsPerClass.get(t.kelas_id) || 0;
+          const kkm = kkmpMap.get(`${t.mapel_id}_${t.tingkat}`) ?? defaultKkm;
           let filledCount = 0;
           let anyFilledCount = 0;
+          let remedialCount = 0;
 
           students.forEach((s) => {
             if (s.kelas_id === t.kelas_id) {
               const k = `${t.kelas_id}_${t.mapel_id}_${s.id}`;
               if (completeSet.has(k)) filledCount++;
               if (partialSet.has(k)) anyFilledCount++;
+              if (remedialSet.has(k)) remedialCount++;
             }
           });
 
-          let status: 'completed' | 'partial' | 'empty' = 'empty';
-          if (filledCount >= totalSiswa && totalSiswa > 0) {
-            status = 'completed';
-            completed++;
-          } else if (anyFilledCount > 0) {
-            status = 'partial';
-            partial++;
-          } else {
-            empty++;
-          }
+          const status = resolveTaskStatus({
+            completeStudents: filledCount,
+            totalStudents: totalSiswa,
+            anyFilledStudents: anyFilledCount,
+            remedialStudents: remedialCount,
+          });
+          if (status === 'needs_remedial') remedial++;
+          else if (status === 'completed') completed++;
+          else if (status === 'partial') partial++;
+          else empty++;
+
+          teacherRemedialSiswa += remedialCount;
 
           return {
             ...t,
             total_siswa: totalSiswa,
             siswa_terisi: filledCount,
+            siswa_remedial: remedialCount,
+            kkm,
             status,
           };
         });
@@ -250,20 +350,21 @@ export class NilaiMonitoringService {
           ? Number(((teacherFilledSiswa / teacherTotalSiswa) * 100).toFixed(1)) 
           : 0;
 
-        let guruStatus: 'completed' | 'partial' | 'empty' | 'no_task' = 'no_task';
+        const guruStatus = resolveTeacherOverallStatus({
+          totalTasks,
+          completed,
+          remedial,
+          partial,
+        });
         if (totalTasks > 0) {
-          if (completed === totalTasks) {
-            guruStatus = 'completed';
-            schoolGuruCompleted++;
-          } else if (completed > 0 || partial > 0) {
-            guruStatus = 'partial';
-            schoolGuruPartial++;
-          } else {
-            guruStatus = 'empty';
-            schoolGuruEmpty++;
-          }
+          if (guruStatus === 'completed') schoolGuruCompleted++;
+          else if (guruStatus === 'needs_remedial') schoolGuruRemedial++;
+          else if (guruStatus === 'partial') schoolGuruPartial++;
+          else schoolGuruEmpty++;
+
           schoolTotalTasks += totalTasks;
           schoolCompletedTasks += completed;
+          schoolRemedialTasks += remedial;
           schoolTotalSiswa += teacherTotalSiswa;
           schoolFilledSiswa += teacherFilledSiswa;
         }
@@ -277,10 +378,12 @@ export class NilaiMonitoringService {
 
           total_tugas: totalTasks,
           tuntas_tugas: completed,
+          remedial_tugas: remedial,
           partial_tugas: partial,
           empty_tugas: empty,
           total_siswa: teacherTotalSiswa,
           siswa_terisi: teacherFilledSiswa,
+          total_siswa_remedial: teacherRemedialSiswa,
           percentage,
           status: guruStatus,
           tasks: detailedTasks,
@@ -302,10 +405,12 @@ export class NilaiMonitoringService {
             semester: { id: sem.id, nama_semester: sem.nama_semester },
             total_guru: teacherProgressList.length,
             guru_completed: schoolGuruCompleted,
+            guru_remedial: schoolGuruRemedial,
             guru_partial: schoolGuruPartial,
             guru_empty: schoolGuruEmpty,
             total_tasks: schoolTotalTasks,
             completed_tasks: schoolCompletedTasks,
+            remedial_tasks: schoolRemedialTasks,
             total_siswa: schoolTotalSiswa,
             siswa_terisi: schoolFilledSiswa,
             percentage: schoolPercentage,

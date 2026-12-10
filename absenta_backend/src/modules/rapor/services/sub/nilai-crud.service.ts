@@ -4,6 +4,10 @@ import {
   resolveEffectiveExcludedKelasSet,
   resolveExcludedPklNonKbmKelas,
 } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import {
+  evaluateStudentNilaiRecord,
+  resolveTaskStatus,
+} from './nilai-progress-ssot.helper';
 import { appLogger } from '@/utils/app-logger';
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
@@ -1261,63 +1265,33 @@ export class NilaiCrudService {
     const remedialMap = new Map<string, Set<string>>();
 
     existingNilai.forEach(n => {
-      const harianComponents = [
-        n.sumatif_1,
-        n.sumatif_2,
-        n.sumatif_3,
-        n.sumatif_4,
-      ].filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
-
-      const hasSumatifHarian = harianComponents.length > 0;
-      const hasSumatifAkhir =
-        n.nilai_akhir_sumatif !== null &&
-        n.nilai_akhir_sumatif !== undefined &&
-        !isNaN(Number(n.nilai_akhir_sumatif));
-
-      const components = [
-        ...harianComponents,
-        n.nilai_akhir_sumatif,
-        n.nilai_rapor_final,
-      ].filter((v): v is number => v !== null && v !== undefined && !isNaN(Number(v)));
-
-      const isComplete = hasSumatifHarian && hasSumatifAkhir;
-      const isAnyFilled =
-        components.length > 0 ||
-        (n.nilai !== null && n.nilai !== undefined && n.nilai > 0);
-
       const kelasId = studentClassMap.get(n.siswa_id);
-      if (isAnyFilled && kelasId && n.mapel_id && n.siswa_id) {
+      if (!kelasId || !n.mapel_id || !n.siswa_id) return;
+
+      const tingkat = classTingkatMap.get(kelasId) || 10;
+      const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
+      const evalResult = evaluateStudentNilaiRecord(n, kkm);
+
+      if (evalResult.isAnyFilled) {
         const key = `${kelasId}_${n.mapel_id}`;
         if (!anyFilledMap.has(key)) anyFilledMap.set(key, new Set());
         anyFilledMap.get(key)!.add(n.siswa_id);
 
-        if (isComplete) {
+        if (evalResult.isComplete) {
           if (!completeMap.has(key)) completeMap.set(key, new Set());
           completeMap.get(key)!.add(n.siswa_id);
         } else {
-          if (!hasSumatifHarian) {
+          if (!evalResult.hasSumatifHarian) {
             if (!missingHarianMap.has(key)) missingHarianMap.set(key, new Set());
             missingHarianMap.get(key)!.add(n.siswa_id);
           }
-          if (!hasSumatifAkhir) {
+          if (!evalResult.hasSumatifAkhir) {
             if (!missingAkhirMap.has(key)) missingAkhirMap.set(key, new Set());
             missingAkhirMap.get(key)!.add(n.siswa_id);
           }
         }
 
-        const tingkat = classTingkatMap.get(kelasId) || 10;
-        const kkm = kkmpMap.get(`${n.mapel_id}_${tingkat}`) ?? defaultKkm;
-
-        // Periksa SEMUA komponen nilai yang terisi: tidak boleh ada satupun yang merah (< KKM)
-        const valuesToCheck =
-          components.length > 0
-            ? components
-            : n.nilai !== null && n.nilai !== undefined
-              ? [Number(n.nilai)]
-              : [];
-
-        const hasRedScore = valuesToCheck.some((val) => Number(val) < kkm);
-        if (hasRedScore) {
+        if (evalResult.hasRedScore) {
           if (!remedialMap.has(key)) remedialMap.set(key, new Set());
           remedialMap.get(key)!.add(n.siswa_id);
         }
@@ -1342,21 +1316,16 @@ export class NilaiCrudService {
       const remedialStudents = remedialSet ? remedialSet.size : 0;
       const kkm = kkmpMap.get(`${t.mapel_id}_${t.tingkat}`) ?? defaultKkm;
 
-      let status: 'completed' | 'needs_remedial' | 'partial' | 'empty' = 'empty';
-      if (completeStudents >= totalStudents && totalStudents > 0) {
-        if (remedialStudents > 0) {
-          status = 'needs_remedial';
-          remedialTasks++;
-        } else {
-          status = 'completed';
-          completedTasks++;
-        }
-      } else if (anyFilledStudents > 0) {
-        status = 'partial';
-        partialTasks++;
-      } else {
-        emptyTasks++;
-      }
+      const status = resolveTaskStatus({
+        completeStudents,
+        totalStudents,
+        anyFilledStudents,
+        remedialStudents,
+      });
+      if (status === 'needs_remedial') remedialTasks++;
+      else if (status === 'completed') completedTasks++;
+      else if (status === 'partial') partialTasks++;
+      else emptyTasks++;
 
       return {
         ...t,
