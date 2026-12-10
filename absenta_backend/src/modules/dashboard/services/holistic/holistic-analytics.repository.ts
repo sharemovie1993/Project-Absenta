@@ -611,7 +611,7 @@ export class HolisticAnalyticsRepository {
         FROM "AbsenSiswa" a
         INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
         WHERE ${whereSql}
         GROUP BY 1, 2, 3
         HAVING COUNT(*) > 0
@@ -630,8 +630,8 @@ export class HolisticAnalyticsRepository {
         FROM "AbsenSiswa" a
         INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
-        LEFT JOIN "Jurusan" j ON j.id = k.jurusan_id
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
+        LEFT JOIN "Jurusan" j ON j.id = COALESCE(k.jurusan_id, st.jurusan_id)
         WHERE ${whereSql}
         GROUP BY 1, 2
         HAVING COUNT(*) > 0
@@ -648,7 +648,7 @@ export class HolisticAnalyticsRepository {
         INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
         INNER JOIN "Mapel" m ON m.id = s.mapel_id
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
         WHERE ${whereSql} AND s.jenis_kegiatan = 'KBM'
         GROUP BY m.id, m.nama_mapel
         HAVING COUNT(*) > 0
@@ -664,7 +664,7 @@ export class HolisticAnalyticsRepository {
         FROM "AbsenSiswa" a
         INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
         LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id)
+        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
         WHERE ${whereSql}
         GROUP BY day_of_week
         ORDER BY day_of_week ASC
