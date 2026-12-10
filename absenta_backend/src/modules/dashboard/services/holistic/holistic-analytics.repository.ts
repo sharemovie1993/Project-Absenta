@@ -63,6 +63,7 @@ export interface UnitDisparityRaw {
   alpa_count: number;
   sakit_count: number;
   izin_count: number;
+  dispen_count?: number;
 }
 
 export interface MapelRiskRaw {
@@ -599,43 +600,77 @@ export class HolisticAnalyticsRepository {
         ORDER BY 1 ASC
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
+        WITH daily_kelas AS (
+          SELECT
+            COALESCE(k.id, a.kelas_id_snapshot, 'unknown') AS unit_id,
+            COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-') AS unit_nama,
+            COALESCE(k.tingkat, a.tingkat_snapshot) AS unit_tingkat,
+            COALESCE(a.siswa_id, a.id) AS student_key,
+            (s.tanggal AT TIME ZONE ${tz})::date AS tgl,
+            CASE
+              WHEN BOOL_OR(a.status IN ('HADIR', 'TERLAMBAT')) THEN 'HADIR'
+              WHEN BOOL_OR(a.status IN ('DISPEN', 'DISPENSASI')) THEN 'DISPEN'
+              WHEN BOOL_OR(a.status = 'IZIN') THEN 'IZIN'
+              WHEN BOOL_OR(a.status = 'SAKIT') THEN 'SAKIT'
+              ELSE 'ALPA'
+            END AS final_status
+          FROM "AbsenSiswa" a
+          INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
+          LEFT JOIN "Siswa" st ON st.id = a.siswa_id
+          LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
+          WHERE ${whereSql}
+          GROUP BY 1, 2, 3, 4, 5
+        )
         SELECT
-          COALESCE(k.id, a.kelas_id_snapshot, 'unknown') AS unit_id,
-          COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-') AS unit_nama,
-          COALESCE(k.tingkat, a.tingkat_snapshot) AS unit_tingkat,
+          unit_id,
+          unit_nama,
+          unit_tingkat,
           COUNT(*)::int AS total_records,
-          COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
-          COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_count,
-          COUNT(*) FILTER (WHERE a.status = 'SAKIT')::int AS sakit_count,
-          COUNT(*) FILTER (WHERE a.status = 'IZIN')::int AS izin_count
-        FROM "AbsenSiswa" a
-        INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
-        LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
-        WHERE ${whereSql}
+          COUNT(*) FILTER (WHERE final_status = 'HADIR')::int AS hadir_count,
+          COUNT(*) FILTER (WHERE final_status = 'ALPA')::int AS alpa_count,
+          COUNT(*) FILTER (WHERE final_status = 'SAKIT')::int AS sakit_count,
+          COUNT(*) FILTER (WHERE final_status = 'IZIN')::int AS izin_count
+        FROM daily_kelas
         GROUP BY 1, 2, 3
         HAVING COUNT(*) > 0
-        ORDER BY (COUNT(*) FILTER (WHERE a.status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
+        ORDER BY (COUNT(*) FILTER (WHERE final_status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
         LIMIT 20
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
+        WITH daily_jurusan AS (
+          SELECT
+            COALESCE(j.id, 'umum') AS unit_id,
+            COALESCE(j.nama, 'Umum / Tanpa Jurusan') AS unit_nama,
+            COALESCE(a.siswa_id, a.id) AS student_key,
+            (s.tanggal AT TIME ZONE ${tz})::date AS tgl,
+            CASE
+              WHEN BOOL_OR(a.status IN ('HADIR', 'TERLAMBAT')) THEN 'HADIR'
+              WHEN BOOL_OR(a.status IN ('DISPEN', 'DISPENSASI')) THEN 'DISPEN'
+              WHEN BOOL_OR(a.status = 'IZIN') THEN 'IZIN'
+              WHEN BOOL_OR(a.status = 'SAKIT') THEN 'SAKIT'
+              ELSE 'ALPA'
+            END AS final_status
+          FROM "AbsenSiswa" a
+          INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
+          LEFT JOIN "Siswa" st ON st.id = a.siswa_id
+          LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
+          LEFT JOIN "Jurusan" j ON j.id = COALESCE(k.jurusan_id, st.jurusan_id)
+          WHERE ${whereSql}
+          GROUP BY 1, 2, 3, 4
+        )
         SELECT
-          COALESCE(j.id, 'umum') AS unit_id,
-          COALESCE(j.nama, 'Umum / Tanpa Jurusan') AS unit_nama,
+          unit_id,
+          unit_nama,
           COUNT(*)::int AS total_records,
-          COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_count,
-          COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_count,
-          COUNT(*) FILTER (WHERE a.status = 'SAKIT')::int AS sakit_count,
-          COUNT(*) FILTER (WHERE a.status = 'IZIN')::int AS izin_count
-        FROM "AbsenSiswa" a
-        INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
-        LEFT JOIN "Siswa" st ON st.id = a.siswa_id
-        LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
-        LEFT JOIN "Jurusan" j ON j.id = COALESCE(k.jurusan_id, st.jurusan_id)
-        WHERE ${whereSql}
+          COUNT(*) FILTER (WHERE final_status = 'HADIR')::int AS hadir_count,
+          COUNT(*) FILTER (WHERE final_status = 'ALPA')::int AS alpa_count,
+          COUNT(*) FILTER (WHERE final_status = 'SAKIT')::int AS sakit_count,
+          COUNT(*) FILTER (WHERE final_status = 'IZIN')::int AS izin_count,
+          COUNT(*) FILTER (WHERE final_status = 'DISPEN')::int AS dispen_count
+        FROM daily_jurusan
         GROUP BY 1, 2
         HAVING COUNT(*) > 0
-        ORDER BY (COUNT(*) FILTER (WHERE a.status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
+        ORDER BY (COUNT(*) FILTER (WHERE final_status = 'ALPA')::float / NULLIF(COUNT(*), 0)) DESC
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
         SELECT

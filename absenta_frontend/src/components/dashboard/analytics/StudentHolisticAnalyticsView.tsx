@@ -1866,7 +1866,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                                       {row.unit_nama}
                                     </span>
                                     <span className="hidden sm:inline-block text-[10px] text-slate-400 font-medium shrink-0">
-                                      S: {row.sakit_count} • I: {row.izin_count} • A: {row.alpa_count}
+                                      S: {row.sakit_count} hr • I: {row.izin_count} hr • A: {row.alpa_count} hr
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2.5 shrink-0 text-[11px]">

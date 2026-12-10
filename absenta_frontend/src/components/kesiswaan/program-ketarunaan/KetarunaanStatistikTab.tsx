@@ -1283,8 +1283,15 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                             {st.nama_kelas} • {st.nis}
                           </p>
                         </div>
-                        <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 text-[11px] font-black shrink-0">
-                          {st.total_alpa} Alpa
+                        <span
+                          title={
+                            (st as { total_alpa_sessions?: number }).total_alpa_sessions
+                              ? `${st.total_alpa} hari (${(st as { total_alpa_sessions?: number }).total_alpa_sessions} sesi) Alpa`
+                              : `${st.total_alpa} hari Alpa`
+                          }
+                          className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 text-[11px] font-black shrink-0"
+                        >
+                          {st.total_alpa} hr Alpa
                         </span>
                       </div>
                     ))}

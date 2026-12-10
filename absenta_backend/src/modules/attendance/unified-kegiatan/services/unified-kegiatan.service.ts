@@ -1,5 +1,5 @@
 import { prisma } from '@/utils/prisma';
-import { Hari } from '@prisma/client';
+import { Hari, Prisma } from '@prisma/client';
 import {
   getTenantTimezone,
   getTenantOffsetString,
@@ -2686,22 +2686,49 @@ export class UnifiedKegiatanService {
       }))
       .sort((a, b) => a.day_index - b.day_index);
 
-    // ── ANALITIK TAMBAHAN 4 & 5: Early Warning & Barometer Sertifikasi (Dari ketStudentMap) ──
-    const atRiskAll: Array<{ siswa_id: string; total_alpa: number }> = [];
+    // ── ANALITIK TAMBAHAN 4 & 5: Early Warning (Status Harian) & Barometer Sertifikasi ──
+    const dailyAtRiskRows =
+      sesiIds.length > 0
+        ? await prisma.$queryRaw<Array<{ siswa_id: string; alpa_days: number; alpa_sessions: number }>>(Prisma.sql`
+            WITH daily_ket AS (
+              SELECT
+                a.siswa_id,
+                (s.tanggal AT TIME ZONE ${tenantTz})::date AS tgl,
+                BOOL_OR(a.status <> 'ALPA') AS has_non_alpa,
+                COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_sesi
+              FROM "AbsenSiswa" a
+              INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
+              WHERE a.tenant_id = ${tenantId}
+                AND a.sesi_id IN (${Prisma.join(sesiIds)})
+                AND a.siswa_id IS NOT NULL
+              GROUP BY 1, 2
+            )
+            SELECT
+              siswa_id,
+              COUNT(*) FILTER (WHERE NOT has_non_alpa)::int AS alpa_days,
+              COALESCE(SUM(alpa_sesi) FILTER (WHERE NOT has_non_alpa), 0)::int AS alpa_sessions
+            FROM daily_ket
+            GROUP BY siswa_id
+            HAVING COUNT(*) FILTER (WHERE NOT has_non_alpa) >= 2
+            ORDER BY alpa_days DESC, alpa_sessions DESC
+          `).catch(() => [])
+        : [];
+
+    const at_risk_total = dailyAtRiskRows.length;
+    const atRiskRaw = dailyAtRiskRows.slice(0, 8).map((r) => ({
+      siswa_id: r.siswa_id,
+      total_alpa: Number(r.alpa_days || 0),
+      total_alpa_sessions: Number(r.alpa_sessions || 0),
+    }));
+
     let siapSertifikasi = 0;
     let butuhPendampingan = 0;
 
-    for (const [siswaId, ks] of ketStudentMap.entries()) {
-      if (ks.ALPA >= 2) {
-        atRiskAll.push({ siswa_id: siswaId, total_alpa: ks.ALPA });
-      }
+    for (const ks of ketStudentMap.values()) {
       const pct = ks.total > 0 ? ((ks.HADIR + ks.DISPENSASI) / ks.total) * 100 : 0;
       if (pct >= 80) siapSertifikasi++;
       else butuhPendampingan++;
     }
-    atRiskAll.sort((a, b) => b.total_alpa - a.total_alpa);
-    const at_risk_total = atRiskAll.length;
-    const atRiskRaw = atRiskAll.slice(0, 8);
 
     const totalTarunaPartisipan = siapSertifikasi + butuhPendampingan;
     const totalStudentsTarget = totalTarunaPartisipan > 0 ? totalTarunaPartisipan : totalSiswaMaster;
@@ -2816,6 +2843,7 @@ export class UnifiedKegiatanService {
         foto: st?.foto || null,
         nama_kelas: st?.Kelas?.nama_kelas || '-',
         total_alpa: r.total_alpa,
+        total_alpa_sessions: (r as { total_alpa_sessions?: number }).total_alpa_sessions ?? r.total_alpa,
       };
     });
 

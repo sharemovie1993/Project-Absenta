@@ -109,7 +109,7 @@ export class DashboardHolisticAnalyticsService {
 
     const tenantTz = await getTenantTimezone(tenantId);
     const scopeFingerprint = allowedKelasIds ? `k:${allowedKelasIds.slice(0, 5).join(',')}:${allowedKelasIds.length}` : 'all';
-    const cacheKey = `dashboard:holistic:student:v5:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
+    const cacheKey = `dashboard:holistic:student:v6:${tenantId}:${scope}:${tingkat || ''}:${jurusanId || ''}:${kelasId || ''}:${scopeFingerprint}`;
 
     return cacheService.getOrSet(
       cacheKey,
@@ -159,7 +159,23 @@ export class DashboardHolisticAnalyticsService {
           totalLateMinutes: currentSummary.total_late_minutes,
         });
 
-        const absenceMix = computeAbsenceMix(combinedCounts);
+        const dailyAbsenceTotals = breakdowns.byJurusan.reduce(
+          (acc, u) => {
+            acc.hadir += Number(u.hadir_count || 0);
+            acc.sakit += Number(u.sakit_count || 0);
+            acc.izin += Number(u.izin_count || 0);
+            acc.alpa += Number(u.alpa_count || 0);
+            acc.dispen += Number(u.dispen_count || 0);
+            return acc;
+          },
+          { hadir: 0, sakit: 0, izin: 0, alpa: 0, dispen: 0 }
+        );
+        const dailyAbsSum =
+          dailyAbsenceTotals.sakit +
+          dailyAbsenceTotals.izin +
+          dailyAbsenceTotals.alpa +
+          dailyAbsenceTotals.dispen;
+        const absenceMix = computeAbsenceMix(dailyAbsSum > 0 ? dailyAbsenceTotals : combinedCounts);
         const { quadrants, ewsList, streakAlertCount } = evaluateStudentsHolistic(studentRows, ewsPolicy);
         const signalsMap = await HolisticAnalyticsRepository.fetchStudentSignalsBulk(
           tenantId,
