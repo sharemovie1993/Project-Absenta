@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getSesiAbsensiList, getSesiAbsenSiswa, sendKbmReminderApi, updateAbsenGuru } from '../../../api/attendanceGerbang.api';
+import { getSesiAbsensiList, getSesiAbsenSiswa, sendKbmReminderApi, updateAbsenGuru, getKbmAttendanceAnomaliesApi } from '../../../api/attendanceGerbang.api';
 import { normalizeFromSesiAbsensi, KbmItem, getKbmStatusKey } from '../../../utils/kbm-normalizer';
 import { toLocalDate, formatLocalTimeFromISO, getTimezoneLabel } from '../../../utils/attendance/time';
 import { useSocket } from '../../../hooks/useSocket';
@@ -13,6 +13,9 @@ import { RekapSesiKbmPrintModal } from '../../kurikulum/rekap-kbm/RekapSesiKbmPr
 
 const KejadianKhususPanel = lazy(() =>
   import('../../attendance/settings/KejadianKhususPanel').then((m) => ({ default: m.KejadianKhususPanel }))
+);
+const KbmAttendanceAnomalyPanel = lazy(() =>
+  import('./kbm/KbmAttendanceAnomalyPanel').then((m) => ({ default: m.KbmAttendanceAnomalyPanel }))
 );
 import { useAuthStore } from '../../../store/authStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -132,6 +135,7 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'LIVE' | 'FINISHED' | 'UPCOMING' | 'JURNAL'>('ALL');
   const [viewMode, setViewMode] = useState<'GRID' | 'LIST' | 'TABLE'>('LIST');
   const [isInlineCommandCenterOpen, setIsInlineCommandCenterOpen] = useState(false);
+  const [showAnomalyRadar, setShowAnomalyRadar] = useState(() => searchParams.get('view') === 'anomalies');
   const [selectedKelasId, setSelectedKelasId] = useState<string>('ALL');
   const [selectedJurusanId, setSelectedJurusanId] = useState<string>('ALL');
   const [teacherStatusFilter, setTeacherStatusFilter] = useState<string>(initialTeacherFilter);
@@ -143,7 +147,18 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
     } else if (defaultTeacherFilter) {
       setTeacherStatusFilter(defaultTeacherFilter);
     }
+    if (searchParams.get('view') === 'anomalies') {
+      setShowAnomalyRadar(true);
+    }
   }, [searchParams, defaultTeacherFilter]);
+
+  const { data: anomalyCountRes } = useQuery({
+    queryKey: ['kbm-attendance-anomalies-count'],
+    queryFn: () => getKbmAttendanceAnomaliesApi({ days_back: 14, limit: 50 }),
+    staleTime: 120 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const anomalyTotal = anomalyCountRes?.data?.summary?.total ?? 0;
 
   const triggerOpenCommandCenter = useCallback((preset?: {
     statusFilter?: 'ALL' | 'LIVE' | 'FINISHED' | 'UPCOMING' | 'JURNAL';
@@ -560,10 +575,13 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
       <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/90 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 shadow-2xs overflow-x-auto max-w-full">
         <button
           type="button"
-          onClick={() => setSessionCategoryFilter('KBM')}
+          onClick={() => {
+            setShowAnomalyRadar(false);
+            setSessionCategoryFilter('KBM');
+          }}
           className={cn(
             "flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
-            sessionCategoryFilter === 'KBM'
+            !showAnomalyRadar && sessionCategoryFilter === 'KBM'
               ? "bg-indigo-600 text-white shadow-xs"
               : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/50"
           )}
@@ -668,10 +686,13 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
 
         <button
           type="button"
-          onClick={() => setSessionCategoryFilter('ALL')}
+          onClick={() => {
+            setShowAnomalyRadar(false);
+            setSessionCategoryFilter('ALL');
+          }}
           className={cn(
             "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
-            sessionCategoryFilter === 'ALL'
+            !showAnomalyRadar && sessionCategoryFilter === 'ALL'
               ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-xs"
               : "text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/50"
           )}
@@ -680,10 +701,33 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
           <span>Semua Sesi</span>
           <span className={cn(
             "px-1.5 py-0.5 rounded-md text-[10px] font-black",
-            sessionCategoryFilter === 'ALL' ? "bg-white/20 text-white dark:bg-slate-800 dark:text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300"
+            !showAnomalyRadar && sessionCategoryFilter === 'ALL' ? "bg-white/20 text-white dark:bg-slate-800 dark:text-white" : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300"
           )}>
             {categoryCounts.all}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowAnomalyRadar((prev) => !prev)}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
+            showAnomalyRadar
+              ? "bg-rose-600 text-white shadow-xs"
+              : "text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+          )}
+          title="Deteksi sesi KBM di mana guru hadir namun siswa terlewat diabsensi"
+        >
+          <AlertTriangle size={14} />
+          <span>Radar Anomali</span>
+          {anomalyTotal > 0 && (
+            <span className={cn(
+              "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+              showAnomalyRadar ? "bg-white/20 text-white" : "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300"
+            )}>
+              {anomalyTotal}
+            </span>
+          )}
         </button>
       </div>
     </div>
@@ -705,8 +749,14 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
 
   return (
     <div className="space-y-4 relative rounded-2xl overflow-visible min-h-[260px]">
-      {/* ── LEVEL 1: EXECUTIVE KBM DIRECT STAT CARDS ── */}
-      {isExecutive && !isInlineCommandCenterOpen ? (
+      {showAnomalyRadar ? (
+        <>
+          {renderCategoryFilterBar()}
+          <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Radar Anomali Presensi...</div>}>
+            <KbmAttendanceAnomalyPanel />
+          </Suspense>
+        </>
+      ) : isExecutive && !isInlineCommandCenterOpen ? (
         <div className="space-y-3.5">
           {/* Header 1 Baris Bersih */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-0.5">
@@ -776,6 +826,21 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
                   )}>
                     {categoryCounts.all}
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAnomalyRadar(true)}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                  title="Buka Radar Anomali Presensi Siswa KBM"
+                >
+                  <AlertTriangle size={12} />
+                  <span>Radar Anomali</span>
+                  {anomalyTotal > 0 && (
+                    <span className="px-1.5 py-0.2 rounded text-[10px] font-black bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                      {anomalyTotal}
+                    </span>
+                  )}
                 </button>
               </div>
             </div>

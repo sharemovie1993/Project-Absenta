@@ -143,6 +143,7 @@ export class DashboardActionHubService {
       guruId ? this.detectCbtPengawasTasks(tenantId, guruId) : Promise.resolve([]),
       this.detectKaprogTpDudiTasks(tenantId, userId, guruId),
       this.detectHubinStaffPklReminderTasks(tenantId, userId),
+      this.detectKurikulumKbmAnomalySummary(tenantId, userId, guruId, timeZone),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -409,6 +410,101 @@ export class DashboardActionHubService {
       });
     } catch (err) {
       console.error('[ActionHub] Error detectKbmAttendanceAnomalies:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR 1D: Ringkasan Radar Anomali Presensi KBM (Untuk Kurikulum / Admin / Kepsek / Piket) ---
+  private async detectKurikulumKbmAnomalySummary(
+    tenantId: string,
+    userId: string,
+    guruId: string | undefined,
+    timeZone?: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, strukturRecord, piketRecord] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { role: true },
+        }),
+        prisma.organizationalAssignment.findFirst({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+            Position: {
+              OR: [
+                { code: STRUKTUR_CODES.KURIKULUM },
+                { code: STRUKTUR_CODES.TU_KURIKULUM },
+                { code: { contains: 'KURIKULUM', mode: 'insensitive' } },
+                { code: { contains: 'KEPSEK', mode: 'insensitive' } },
+                { code: { contains: 'PIKET', mode: 'insensitive' } },
+                { name: { contains: 'Kurikulum', mode: 'insensitive' } },
+                { name: { contains: 'Kepala Sekolah', mode: 'insensitive' } },
+                { name: { contains: 'Piket', mode: 'insensitive' } },
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+        guruId
+          ? prisma.jadwalPiketGuru.findFirst({
+              where: { tenant_id: tenantId, guru_id: guruId, is_active: true },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const role = String(userRecord?.role || '').toUpperCase();
+      const isPrivileged =
+        role === 'ADMIN' ||
+        role === 'KEPALA_SEKOLAH' ||
+        role === 'SUPER_ADMIN' ||
+        Boolean(strukturRecord) ||
+        Boolean(piketRecord);
+
+      if (!isPrivileged) {
+        return [];
+      }
+
+      const result = await KbmAttendanceAnomalyService.detectAnomalies(tenantId, {
+        daysBack: 14,
+        limit: 50,
+        timeZone: timeZone || 'Asia/Jakarta',
+      });
+
+      if (!result?.summary || result.summary.total === 0) {
+        return [];
+      }
+
+      const { total, cross_check_conflict, mass_alpa, empty_student_log } = result.summary;
+
+      return [
+        {
+          id: 'kurikulum_kbm_anomaly_summary',
+          division: 'KURIKULUM',
+          urgency: 'TODAY',
+          title: 'Radar Anomali Presensi KBM',
+          subtitle: `${total} sesi KBM terindikasi lupa absen siswa dalam 14 hari terakhir (Konflik Gerbang: ${cross_check_conflict}, Alpa Massal: ${mass_alpa}, 0 Log: ${empty_student_log})`,
+          badgeText: `${total} Sesi`,
+          action: {
+            label: 'Buka Radar ➔',
+            type: 'NAVIGATE',
+            target: '/attendance/monitoring?view=anomalies',
+          },
+          sourceModule: {
+            table: 'SesiAbsensi',
+            entityId: 'kbm_anomaly_summary',
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectKurikulumKbmAnomalySummary:', err);
       return [];
     }
   }

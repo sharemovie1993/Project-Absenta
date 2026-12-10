@@ -973,5 +973,66 @@ export async function deleteSecurityLog(id: string): Promise<any> {
   return requestWithFallback('delete', `/attendance/gerbang/log-akses/${id}`);
 }
 
+export type KbmAnomalyType = 'MASS_ALPA' | 'EMPTY_STUDENT_LOG' | 'CROSS_CHECK_CONFLICT';
+
+export interface KbmAttendanceAnomalyItem {
+  sesi_id: string;
+  tanggal: string;
+  local_date: string;
+  waktu_mulai: string | null;
+  slot_kbm: number | null;
+  kelas_id: string;
+  kelas_nama: string;
+  mapel_id: string | null;
+  mapel_label: string;
+  guru_id: string | null;
+  guru_nama: string;
+  anomaly_type: KbmAnomalyType;
+  total_siswa: number;
+  hadir_siswa: number;
+  alpa_siswa: number;
+  izin_sakit_dispen_siswa: number;
+  alpa_pct: number;
+  same_day_gate_hadir: number;
+  same_day_other_kbm_hadir: number;
+  same_day_present_pct: number;
+  reason_short: string;
+  reason_detail: string;
+}
+
+export interface KbmAttendanceAnomalySummary {
+  total: number;
+  mass_alpa: number;
+  empty_student_log: number;
+  cross_check_conflict: number;
+  days_back: number;
+}
+
+export interface KbmAttendanceAnomalyResponse {
+  success: boolean;
+  data: {
+    summary: KbmAttendanceAnomalySummary;
+    items: KbmAttendanceAnomalyItem[];
+  };
+}
+
+export async function getKbmAttendanceAnomaliesApi(params?: {
+  guru_id?: string;
+  kelas_id?: string;
+  days_back?: number;
+  limit?: number;
+  mine_only?: boolean;
+}): Promise<KbmAttendanceAnomalyResponse> {
+  return requestWithFallback<KbmAttendanceAnomalyResponse>(
+    'get',
+    '/attendance/sesi-absensi/anomalies',
+    {
+      params,
+      headers: { 'X-Skip-403-Redirect': 'true' },
+    }
+  );
+}
+
+
 
 
