@@ -438,32 +438,158 @@ export class JenisKegiatanMasterService {
       },
     })
 
-    // Invalidasi cache konteks organisasi bagi guru internal yang dipasang/dilepas sebagai Pelatih
+    // Sinkronkan Pelatih Guru Internal ke OrganizationalAssignment (PEMBINA_ESKUL • flag PELATIH_ESKUL)
+    // serta invalidasi cache konteks organisasi guru terkait.
     try {
+      const pelatihPos = positions.find((p: any) => p?.category === 'PELATIH' || p?.roleCode === 'PELATIH')
+      const resolvedPelatihGurus: Array<{ id: string; user_id: string }> = []
+
+      if (pelatihPos) {
+        const explicitGuruIds = Array.isArray(pelatihPos.assignedGuruIds)
+          ? pelatihPos.assignedGuruIds.filter((gid: unknown): gid is string => typeof gid === 'string' && Boolean(gid.trim()))
+          : []
+        const rawNames = Array.isArray(pelatihPos.assignedStudentNames)
+          ? pelatihPos.assignedStudentNames
+              .map((n: unknown) => String(n || '').replace(/\s+/g, ' ').trim())
+              .filter(Boolean)
+          : []
+
+        const allTenantGurus = await prisma.guru.findMany({
+          where: { tenant_id: tenantId, User: { status: 'AKTIF' } },
+          select: { id: true, user_id: true, nama_guru: true },
+        })
+
+        const matchedSet = new Set<string>()
+        for (const gid of explicitGuruIds) {
+          const found = allTenantGurus.find((g) => g.id === gid)
+          if (found?.user_id && !matchedSet.has(found.id)) {
+            matchedSet.add(found.id)
+            resolvedPelatihGurus.push({ id: found.id, user_id: String(found.user_id) })
+          }
+        }
+        for (const rawName of rawNames) {
+          const lower = rawName.toLowerCase()
+          const found = allTenantGurus.find(
+            (g) => g.nama_guru.replace(/\s+/g, ' ').trim().toLowerCase() === lower
+          )
+          if (found?.user_id && !matchedSet.has(found.id)) {
+            matchedSet.add(found.id)
+            resolvedPelatihGurus.push({ id: found.id, user_id: String(found.user_id) })
+          }
+        }
+      }
+
+      const pembinaPos = await prisma.organizationalPosition.findFirst({
+        where: { tenant_id: tenantId, code: 'PEMBINA_ESKUL' },
+        select: { id: true },
+      })
+
+      const affectedUserIds = new Set<string>(resolvedPelatihGurus.map((g) => g.user_id))
+
+      if (pembinaPos) {
+        const currentCoachUserIds = new Set(resolvedPelatihGurus.map((g) => g.user_id))
+
+        // Nonaktifkan assignment PELATIH_ESKUL lama yang sudah dilepas dari posisi Pelatih
+        const existingCoachAssigns = await prisma.organizationalAssignment.findMany({
+          where: {
+            tenant_id: tenantId,
+            position_id: pembinaPos.id,
+            jenis_kegiatan_id: id,
+            assignment_flag: 'PELATIH_ESKUL',
+            is_active: true,
+          },
+          select: { id: true, user_id: true },
+        })
+
+        const removedCoachAssignIds: string[] = []
+        for (const a of existingCoachAssigns) {
+          const uid = String(a.user_id)
+          affectedUserIds.add(uid)
+          if (!currentCoachUserIds.has(uid)) {
+            removedCoachAssignIds.push(a.id)
+          }
+        }
+
+        if (removedCoachAssignIds.length > 0) {
+          await prisma.organizationalAssignment.updateMany({
+            where: { id: { in: removedCoachAssignIds } },
+            data: { is_active: false, end_date: new Date(), updated_at: new Date() },
+          })
+        }
+
+        // Upsert PELATIH_ESKUL untuk guru internal yang belum menjadi Pembina resmi di eskul ini
+        const coachTitle = String(pelatihPos?.roleTitle || 'Pelatih Ekstrakurikuler').trim() || 'Pelatih Ekstrakurikuler'
+        for (const g of resolvedPelatihGurus) {
+          const existingAssign = await prisma.organizationalAssignment.findUnique({
+            where: {
+              user_id_position_id_jenis_kegiatan_id: {
+                user_id: g.user_id,
+                position_id: pembinaPos.id,
+                jenis_kegiatan_id: id,
+              },
+            },
+            select: { id: true, is_active: true, assignment_flag: true },
+          })
+
+          if (!existingAssign) {
+            await prisma.organizationalAssignment.create({
+              data: {
+                tenant_id: tenantId,
+                position_id: pembinaPos.id,
+                user_id: g.user_id,
+                jenis_kegiatan_id: id,
+                ...(targetTpId ? { tahun_pelajaran_id: targetTpId } : {}),
+                is_active: true,
+                is_leader: false,
+                assignment_flag: 'PELATIH_ESKUL',
+                custom_title: coachTitle,
+                start_date: new Date(),
+              },
+            })
+          } else if (!existingAssign.is_active || existingAssign.assignment_flag === 'PELATIH_ESKUL') {
+            await prisma.organizationalAssignment.update({
+              where: { id: existingAssign.id },
+              data: {
+                is_active: true,
+                end_date: null,
+                ...(targetTpId ? { tahun_pelajaran_id: targetTpId } : {}),
+                assignment_flag: 'PELATIH_ESKUL',
+                custom_title: coachTitle,
+                updated_at: new Date(),
+              },
+            })
+          }
+        }
+      }
+
       const oldPositions = Array.isArray(prevRaw.positions) ? prevRaw.positions : []
       const tpOldPositions = targetTpId && Array.isArray(prevByTp[targetTpId]?.positions)
         ? prevByTp[targetTpId].positions
         : []
-      const affectedGuruIds = Array.from(
+      const extraGuruIds = Array.from(
         new Set([
           ...extractPelatihGuruIds(oldPositions),
           ...extractPelatihGuruIds(tpOldPositions),
           ...extractPelatihGuruIds(positions),
         ])
       )
-      if (affectedGuruIds.length > 0) {
+      if (extraGuruIds.length > 0) {
         const gurus = await prisma.guru.findMany({
-          where: { id: { in: affectedGuruIds }, tenant_id: tenantId },
+          where: { id: { in: extraGuruIds }, tenant_id: tenantId },
           select: { user_id: true },
         })
-        await Promise.all(
-          gurus
-            .filter((g) => Boolean(g.user_id))
-            .map((g) => organizationalContextCache.invalidateUser(String(g.user_id)))
-        )
+        gurus.forEach((g) => {
+          if (g.user_id) affectedUserIds.add(String(g.user_id))
+        })
       }
+
+      const userIdList = Array.from(affectedUserIds)
+      if (userIdList.length > 0) {
+        await Promise.all(userIdList.map((uid) => organizationalContextCache.invalidateUser(uid)))
+      }
+      await cacheInvalidationService.invalidateStrukturTree(tenantId, userIdList)
     } catch {
-      // Cache invalidation non-blocking
+      // Cache & assignment sync non-blocking
     }
 
     return {

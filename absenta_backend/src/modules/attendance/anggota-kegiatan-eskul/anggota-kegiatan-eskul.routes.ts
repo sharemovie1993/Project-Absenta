@@ -25,6 +25,14 @@ export async function anggotaKegiatanEskulRoutes(fastify: any) {
     ]
   }, anggotaKegiatanEskulController.moveMembers);
 
+  // POST /api/attendance/anggota-kegiatan-eskul/:jenisKegiatanId/pull
+  fastify.post('/:jenisKegiatanId/pull', {
+    preHandler: [
+      requireCapability(['attendance.schedules.create', 'attendance.schedules.update', 'kesiswaan.schedules.create', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, anggotaKegiatanEskulController.pullMembers);
+
   // POST /api/attendance/anggota-kegiatan-eskul/:jenisKegiatanId/add
   fastify.post('/:jenisKegiatanId/add', {
     preHandler: [

@@ -9,6 +9,7 @@ import {
   addAnggotaKegiatanEskul,
   removeAnggotaKegiatanEskul,
   moveAnggotaKegiatanEskul,
+  pullAnggotaFromOtherEskul,
   getSiswaAkademikPickerList,
   type AnggotaKegiatanEskulItem,
   type SiswaAkademikPickerItem,
@@ -101,6 +102,15 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false);
   const [moveTargetEskulId, setMoveTargetEskulId] = useState('');
   const [singleMoveItem, setSingleMoveItem] = useState<AnggotaKegiatanEskulItem | null>(null);
+
+  // Pull Member(s) from another Eskul (e.g. Pelatih Futsal menarik anggota dari Olahraga)
+  const [isPullModalOpen, setIsPullModalOpen] = useState(false);
+  const [pullTargetEskulId, setPullTargetEskulId] = useState('');
+  const [pullSourceEskulId, setPullSourceEskulId] = useState('');
+  const [pullMode, setPullMode] = useState<'MOVE' | 'COPY'>('MOVE');
+  const [pullSearch, setPullSearch] = useState('');
+  const [pullKelasFilter, setPullKelasFilter] = useState('');
+  const [selectedPullIds, setSelectedPullIds] = useState<Set<string>>(new Set());
 
   // -- Master data eskul Query
   const eskulQuery = useQuery({
@@ -278,6 +288,26 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     onError: (err: unknown) => {
       const errObj = err as { message?: string };
       toast.error(errObj.message || 'Gagal memindahkan anggota');
+    }
+  });
+
+  const pullAnggotaMutation = useMutation({
+    mutationFn: (payload: { targetEskulId: string; sourceAnggotaIds: string[]; mode: 'MOVE' | 'COPY' }) =>
+      pullAnggotaFromOtherEskul(payload.targetEskulId, payload.sourceAnggotaIds, payload.mode),
+    onSuccess: async (res) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] }),
+        queryClient.invalidateQueries({ queryKey: ['anggota-kegiatan-eskul-summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-options'] }),
+        queryClient.invalidateQueries({ queryKey: ['rapor-eskul-matrix'] }),
+      ]);
+      toast.success(`${res?.affected || 0} siswa berhasil dimasukkan ke ${res?.target_nama || 'eskul tujuan'}`);
+      setIsPullModalOpen(false);
+      setSelectedPullIds(new Set());
+    },
+    onError: (err: unknown) => {
+      const errObj = err as { message?: string };
+      toast.error(errObj.message || 'Gagal menarik anggota dari eskul lain');
     }
   });
 
@@ -459,6 +489,82 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     });
   }, [singleMoveItem, selectedMoveIds, moveTargetEskulId, moveAnggotaMutation]);
 
+  const handleOpenPullModal = useCallback(() => {
+    const defaultTarget = eskulList[0]?.id || '';
+    const candidateSources = allEskulList.filter((e) => e.id !== defaultTarget);
+    const preferredSource =
+      candidateSources.find((e) =>
+        rawMembers.some((m) => (m.jenis_kegiatan_id || m.eskul_id) === e.id)
+      ) || candidateSources[0];
+    setPullTargetEskulId(defaultTarget);
+    setPullSourceEskulId(preferredSource?.id || '');
+    setPullMode('MOVE');
+    setPullSearch('');
+    setPullKelasFilter('');
+    setSelectedPullIds(new Set());
+    setIsPullModalOpen(true);
+  }, [eskulList, allEskulList, rawMembers]);
+
+  const pullSourceMembers = useMemo(() => {
+    if (!pullSourceEskulId) return [];
+    const targetMemberSiswaIds = new Set(
+      rawMembers
+        .filter((m) => (m.jenis_kegiatan_id || m.eskul_id) === pullTargetEskulId)
+        .map((m) => m.siswa_akademik_id)
+    );
+    const q = pullSearch.trim().toLowerCase();
+    return rawMembers
+      .filter((m) => (m.jenis_kegiatan_id || m.eskul_id) === pullSourceEskulId)
+      .filter((m) => (!pullKelasFilter ? true : m.kelas_id === pullKelasFilter))
+      .filter((m) => {
+        if (!q) return true;
+        return (
+          m.nama_siswa?.toLowerCase().includes(q) ||
+          m.nis?.toLowerCase().includes(q) ||
+          (m.nama_kelas || m.kelas || '').toLowerCase().includes(q)
+        );
+      })
+      .map((m) => ({
+        ...m,
+        alreadyInTarget: targetMemberSiswaIds.has(m.siswa_akademik_id),
+      }));
+  }, [rawMembers, pullSourceEskulId, pullTargetEskulId, pullKelasFilter, pullSearch]);
+
+  const handleTogglePullSelect = useCallback((anggotaId: string) => {
+    setSelectedPullIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(anggotaId)) next.delete(anggotaId);
+      else next.add(anggotaId);
+      return next;
+    });
+  }, []);
+
+  const handleTogglePullSelectAll = useCallback(() => {
+    const selectableIds = pullSourceMembers
+      .filter((m) => !(pullMode === 'COPY' && m.alreadyInTarget))
+      .map((m) => m.id);
+    if (selectableIds.length === 0) return;
+    setSelectedPullIds((prev) => {
+      const allChecked = selectableIds.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allChecked) selectableIds.forEach((id) => next.delete(id));
+      else selectableIds.forEach((id) => next.add(id));
+      return next;
+    });
+  }, [pullSourceMembers, pullMode]);
+
+  const handleConfirmPull = useCallback(async () => {
+    if (!pullTargetEskulId || selectedPullIds.size === 0) {
+      toast.error('Pilih eskul tujuan dan minimal 1 siswa');
+      return;
+    }
+    await pullAnggotaMutation.mutateAsync({
+      targetEskulId: pullTargetEskulId,
+      sourceAnggotaIds: Array.from(selectedPullIds),
+      mode: pullMode,
+    });
+  }, [pullTargetEskulId, selectedPullIds, pullMode, pullAnggotaMutation]);
+
   const handleDeletePembina = useCallback(async (item: PembinaKegiatanEskulItem) => {
     const ok = await confirm({
       title: 'Hapus Pembina Ekstrakurikuler?',
@@ -557,7 +663,19 @@ export default React.memo(function AnggotaKegiatanEskulPage({
   ], []);
 
   const topToolbar = (
-    <div className="flex items-center justify-end gap-2">
+    <div className="flex items-center justify-end gap-2 flex-wrap">
+      {activeTab === 'ANGGOTA' && allEskulList.length > 1 && eskulList.length > 0 && (
+        <Button
+          type="button"
+          variant="toolbarOutline"
+          size="toolbar"
+          onClick={handleOpenPullModal}
+          className="flex items-center gap-1.5 font-bold rounded-xl"
+        >
+          <ArrowRightLeft className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          Tarik dari Eskul Lain
+        </Button>
+      )}
       <Button
         variant="toolbarOutline"
         size="toolbar"
@@ -1124,6 +1242,215 @@ export default React.memo(function AnggotaKegiatanEskulPage({
               >
                 <Check className="w-3.5 h-3.5 mr-1.5" />
                 {moveAnggotaMutation.isPending ? 'Memindahkan...' : 'Pindahkan Sekarang'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+
+        {/* Modal Tarik Anggota dari Eskul Lain (untuk Pembina & Pelatih Guru Internal) */}
+        <Modal
+          isOpen={isPullModalOpen}
+          onClose={() => !pullAnggotaMutation.isPending && setIsPullModalOpen(false)}
+          title="Tarik Anggota dari Eskul Lain"
+          size="lg"
+        >
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Dari Eskul Asal
+                </label>
+                <SearchableSelect
+                  value={pullSourceEskulId}
+                  onValueChange={(val) => {
+                    setPullSourceEskulId(val);
+                    setSelectedPullIds(new Set());
+                  }}
+                  options={allEskulList
+                    ?.filter((e) => e.id !== pullTargetEskulId)
+                    ?.map((e) => {
+                      const count = rawMembers.filter((m) => (m.jenis_kegiatan_id || m.eskul_id) === e.id).length;
+                      return {
+                        value: e.id,
+                        label: `${e.nama} (${count} Siswa)`,
+                      };
+                    }) ?? []}
+                  placeholder="Pilih eskul sumber (mis. Olahraga)..."
+                  triggerClassName="h-10 text-xs font-bold rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Masukkan ke Eskul Tujuan
+                </label>
+                <SearchableSelect
+                  value={pullTargetEskulId}
+                  onValueChange={(val) => {
+                    setPullTargetEskulId(val);
+                    if (val === pullSourceEskulId) {
+                      const alt = allEskulList.find((e) => e.id !== val);
+                      setPullSourceEskulId(alt?.id || '');
+                    }
+                    setSelectedPullIds(new Set());
+                  }}
+                  options={eskulList?.map((e) => ({
+                    value: e.id,
+                    label: e.nama,
+                  })) ?? []}
+                  placeholder="Pilih eskul binaan Anda..."
+                  triggerClassName="h-10 text-xs font-bold rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPullMode('MOVE')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  pullMode === 'MOVE'
+                    ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  Pindahkan (Keluar dari Eskul Asal)
+                </p>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Cocok untuk memecah anggota lama (mis. dari Olahraga ke Futsal).
+                </p>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPullMode('COPY')}
+                className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  pullMode === 'COPY'
+                    ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <p className="text-xs font-extrabold text-slate-900 dark:text-white">
+                  Salin Saja (Tetap Ada di Eskul Asal)
+                </p>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Siswa terdaftar ganda di kedua ekstrakurikuler.
+                </p>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={pullSearch}
+                  onChange={(e) => setPullSearch(e.target.value)}
+                  placeholder="Cari nama siswa, NIS, atau kelas..."
+                  className="w-full pl-9 pr-3 h-9 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+              <SearchableSelect
+                value={pullKelasFilter}
+                onValueChange={setPullKelasFilter}
+                options={[
+                  { value: '', label: 'Semua Kelas' },
+                  ...(classes?.map((c) => ({ value: c.id, label: c.nama_kelas })) ?? []),
+                ]}
+                placeholder="Filter kelas..."
+                triggerClassName="h-9 text-xs font-semibold rounded-xl sm:w-48"
+              />
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={
+                      pullSourceMembers.length > 0 &&
+                      pullSourceMembers
+                        .filter((m) => !(pullMode === 'COPY' && m.alreadyInTarget))
+                        .every((m) => selectedPullIds.has(m.id))
+                    }
+                    onChange={handleTogglePullSelectAll}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <span>Pilih Semua Tampil ({pullSourceMembers.length})</span>
+                </label>
+                <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                  {selectedPullIds.size} dipilih
+                </span>
+              </div>
+
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {pullSourceMembers.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    Tidak ada siswa yang sesuai di eskul sumber terpilih.
+                  </div>
+                ) : (
+                  pullSourceMembers?.map((m) => {
+                    const isDisabled = pullMode === 'COPY' && m.alreadyInTarget;
+                    const isChecked = selectedPullIds.has(m.id);
+                    return (
+                      <label
+                        key={m.id}
+                        className={`px-4 py-2.5 flex items-center justify-between gap-3 text-xs transition-colors ${
+                          isDisabled
+                            ? 'opacity-50 cursor-not-allowed bg-slate-50/40 dark:bg-slate-900'
+                            : 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={isDisabled}
+                            checked={isChecked}
+                            onChange={() => handleTogglePullSelect(m.id)}
+                            className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0 cursor-pointer"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {m.nama_siswa}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              NIS: {m.nis || '-'} • {m.nama_kelas || m.kelas || '-'}
+                            </p>
+                          </div>
+                        </div>
+                        {m.alreadyInTarget && (
+                          <span className="px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 shrink-0">
+                            Sudah Terdaftar
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pullAnggotaMutation.isPending}
+                onClick={() => setIsPullModalOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={pullAnggotaMutation.isPending || !pullTargetEskulId || selectedPullIds.size === 0}
+                onClick={handleConfirmPull}
+              >
+                <Check className="w-3.5 h-3.5 mr-1.5" />
+                {pullAnggotaMutation.isPending
+                  ? 'Memproses...'
+                  : `Tarik ${selectedPullIds.size} Siswa`}
               </Button>
             </div>
           </div>

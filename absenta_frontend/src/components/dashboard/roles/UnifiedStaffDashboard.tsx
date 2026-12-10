@@ -188,6 +188,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isWaliKelas: isWaliKelasFromCaps,
     isKesiswaan,
     isPembinaEskul,
+    isPelatihEskul,
     isKetarunaan,
     isPembinaDhuha,
     isEkologi,
@@ -867,6 +868,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
     if (isToolman)   parts.push('Toolman Lab');
     if (isPembinaEskul) parts.push('Pembina Ekskul');
+    else if (isPelatihEskul) parts.push('Pelatih Ekskul');
     if (isKaprog)    parts.push('Ketua Program');
     if (isKabeng)    parts.push('Kepala Bengkel');
     if (isBpbk)      parts.push('Guru BK');
@@ -891,7 +893,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     return isTuStaff ? 'Tenaga Kependidikan' : 'Guru Mata Pelajaran';
   }, [
     jabatan, isKepsek, isWaliKelas, waliKelasNama, isKurikulum, isKesiswaan, isSarpras,
-    isHubin, isPembimbingPkl, isToolman, isPembinaEskul, isKaprog, isKabeng, isBpbk, isBkk, isGerbang,
+    isHubin, isPembimbingPkl, isToolman, isPembinaEskul, isPelatihEskul, isKaprog, isKabeng, isBpbk, isBkk, isGerbang,
     isKoperasi, isKoperasiHead, isKoperasiFinance, isKoperasiSecretary, isKoperasiAuditor, isKoperasiStore,
     isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus, isTU, isTuStaff
   ]);
@@ -999,6 +1001,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
     }
     if (isPembinaEskul) {
       badges.push({ label: 'Pembina Ekskul', icon: Compass, color: 'bg-indigo-500/25 text-indigo-100 border-indigo-400/30' });
+    } else if (isPelatihEskul) {
+      badges.push({ label: 'Pelatih Ekskul', icon: Compass, color: 'bg-rose-500/25 text-rose-100 border-rose-400/30' });
     }
     if (isBpbk) {
       badges.push({ label: 'Guru BK', icon: UserCheck, color: 'bg-emerald-500/25 text-emerald-100 border-emerald-400/30' });
@@ -1058,7 +1062,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   }, [
     isKepsek, isWaliKelas, waliKelasNama, isPembimbingPkl, isFasilitatorP5Actual, p5ProjectCount,
     isKoperasi, isKoperasiHead, isKoperasiFinance, isKoperasiSecretary, isKoperasiAuditor, isKoperasiStore,
-    isKurikulum, isKesiswaan, isPembinaEskul, isSarpras, isHubin, isKaprog, isKabeng, isToolman, isBpbk, isBkk,
+    isKurikulum, isKesiswaan, isPembinaEskul, isPelatihEskul, isSarpras, isHubin, isKaprog, isKabeng, isToolman, isBpbk, isBkk,
     isGerbang, isTUKepala, isTUKepegawaian, isTUPersuratan, isTUKeuangan, isTUSarpras, isTUKesiswaan, isTUPerpustakaan, isTUKurikulum, isTUHumas, isTUIt, isTULayananKhusus, isTU,
     jabatan, isTuStaff,
   ]);
@@ -1225,8 +1229,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
-    // 4.10 Ekstrakurikuler (Pembina Ekskul & Kesiswaan)
-    if ((isPembinaEskul || isKesiswaan || (isAdminRole && !isKepsek) || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
+    // 4.10 Ekstrakurikuler (Pembina Ekskul, Pelatih Guru Internal & Kesiswaan)
+    if ((isPembinaEskul || isPelatihEskul || isKesiswaan || (isAdminRole && !isKepsek) || can('kesiswaan.view') || can('kesiswaan.manage')) && !isKepsek) {
       list.push({ 
         id: 'ekskul', 
         label: 'Dashboard Ekstrakurikuler', 
@@ -1353,6 +1357,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     isToolman,
     isKabeng,
     isPembinaEskul,
+    isPelatihEskul,
     isKetarunaan,
     isPembinaDhuha,
     isEkologi,
@@ -1415,7 +1420,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (activeTab === 'bpbk' && (isBpbk || isAdminRole || can('bpbk.view') || can('bpbk.manage'))) return;
     if (activeTab === 'bkk' && (isBkk || isHubin || isAdminRole || can('bkk.view') || can('bkk.manage') || can('hubin.view'))) return;
     if (activeTab === 'toolman' && (isToolman || isKabeng || isAdminRole || can('sarpras.view') || can('sarpras.manage'))) return;
-    if (activeTab === 'ekskul' && (isPembinaEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
+    if (activeTab === 'ekskul' && (isPembinaEskul || isPelatihEskul || isKesiswaan || isAdminRole || can('kesiswaan.view') || can('kesiswaan.manage'))) return;
     if (activeTab === 'koperasi' && (isKoperasi || isDelegatedChairman || isAdminRole || can('coop.pos.access') || can('coop.manage'))) return;
     if (activeTab === 'satpam' && (hasGerbangDuty || isGerbang || isPureGerbangStaff || isAdminRole || can('attendance.gate.scan'))) return;
 
@@ -1428,7 +1433,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
         setSearchParams({ tab: fallback }, { replace: true });
       }
     }
-  }, [tabs, activeTab, defaultTabId, setSearchParams, isWaliKelas, waliKelasId, isKaprog, isBpbk, isTuStaff, isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isTU, isAdminRole, isPembimbingPkl, isPiketGuruActual, isPureGerbangStaff]);
+  }, [tabs, activeTab, defaultTabId, setSearchParams, isWaliKelas, waliKelasId, isKaprog, isBpbk, isTuStaff, isTUKepala, isTUPersuratan, isTUKepegawaian, isTUKeuangan, isTUSarpras, isTU, isAdminRole, isPembimbingPkl, isPembinaEskul, isPelatihEskul, isPiketGuruActual, isPureGerbangStaff]);
 
   // ── 6. Quick Actions ──────────────────────────────────────────────────────────
   const quickActions = useMemo(() => {

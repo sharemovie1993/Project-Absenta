@@ -477,6 +477,152 @@ export const anggotaKegiatanEskulService = {
   },
 
   /**
+   * Tarik anggota dari eskul lain (mis. Olahraga) masuk ke eskul binaan tujuan (mis. Futsal).
+   * Cukup membutuhkan hak kelola Pembina/Pelatih pada eskul TUJUAN, dengan opsi MOVE (keluarkan dari eskul asal)
+   * atau COPY (tetap tercatat di eskul asal).
+   */
+  async pullMembers(
+    tenantId: string,
+    targetJenisKegiatanId: string,
+    sourceAnggotaIds: string[],
+    mode: 'MOVE' | 'COPY' = 'MOVE',
+    currentUser?: any
+  ) {
+    const uniqueSourceIds = Array.from(new Set(sourceAnggotaIds.filter(Boolean)));
+    if (uniqueSourceIds.length === 0) {
+      const err: any = new Error('Minimal satu siswa harus dipilih.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const targetMaster = await prisma.jenisKegiatanMaster.findFirst({
+      where: { id: targetJenisKegiatanId, tenant_id: tenantId, aktif: true },
+      select: { id: true, nama: true },
+    });
+    if (!targetMaster) {
+      const err: any = new Error('Ekstrakurikuler tujuan tidak ditemukan atau tidak aktif.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // Cukup validasi bahwa pengguna berhak mengelola eskul TUJUAN
+    await assertCanManageEskulMembers(tenantId, targetJenisKegiatanId, currentUser);
+
+    const sourceRows = await prisma.anggotaKegiatanEskul.findMany({
+      where: { id: { in: uniqueSourceIds }, tenant_id: tenantId },
+      include: {
+        JenisKegiatanMaster: { select: { id: true, nama: true } },
+        SiswaAkademik: { select: { id: true, siswa_id: true } },
+      },
+    });
+
+    if (sourceRows.length === 0) {
+      const err: any = new Error('Data anggota sumber tidak ditemukan.');
+      err.statusCode = 404;
+      throw err;
+    }
+
+    let affectedCount = 0;
+    let skippedCount = 0;
+
+    await prisma.$transaction(async (tx) => {
+      for (const row of sourceRows) {
+        if (row.jenis_kegiatan_id === targetJenisKegiatanId) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const alreadyInTarget = await tx.anggotaKegiatanEskul.findFirst({
+          where: {
+            tenant_id: tenantId,
+            jenis_kegiatan_id: targetJenisKegiatanId,
+            siswa_akademik_id: row.siswa_akademik_id,
+          },
+          select: { id: true },
+        });
+
+        if (mode === 'MOVE') {
+          if (alreadyInTarget) {
+            await tx.anggotaKegiatanEskul.delete({ where: { id: row.id } });
+          } else {
+            await tx.anggotaKegiatanEskul.update({
+              where: { id: row.id },
+              data: { jenis_kegiatan_id: targetJenisKegiatanId },
+            });
+          }
+        } else {
+          if (!alreadyInTarget) {
+            await tx.anggotaKegiatanEskul.create({
+              data: {
+                tenant_id: tenantId,
+                jenis_kegiatan_id: targetJenisKegiatanId,
+                siswa_akademik_id: row.siswa_akademik_id,
+              },
+            });
+          } else {
+            skippedCount += 1;
+            continue;
+          }
+        }
+
+        // Sinkronkan biodata Siswa agar konsisten dengan status terbaru
+        const siswaId = row.SiswaAkademik?.siswa_id;
+        if (siswaId) {
+          const siswa = await tx.siswa.findUnique({
+            where: { id: siswaId },
+            select: { id: true, ekskul_1: true, ekskul_2: true },
+          });
+          if (siswa) {
+            const sourceName = (row.JenisKegiatanMaster?.nama || '').trim().toLowerCase();
+            const targetName = targetMaster.nama.trim();
+            const targetLower = targetName.toLowerCase();
+            const e1 = siswa.ekskul_1?.trim() || '';
+            const e2 = siswa.ekskul_2?.trim() || '';
+
+            const updateData: { ekskul_1?: string | null; ekskul_2?: string | null } = {};
+            if (mode === 'MOVE') {
+              if (e1.toLowerCase() === sourceName) {
+                updateData.ekskul_1 = targetName;
+                if (e2.toLowerCase() === targetLower) {
+                  updateData.ekskul_2 = null;
+                }
+              } else if (e2.toLowerCase() === sourceName) {
+                updateData.ekskul_2 = e1.toLowerCase() === targetLower ? null : targetName;
+              } else if (!e1) {
+                updateData.ekskul_1 = targetName;
+              } else if (!e2 && e1.toLowerCase() !== targetLower) {
+                updateData.ekskul_2 = targetName;
+              }
+            } else {
+              if (!e1) {
+                updateData.ekskul_1 = targetName;
+              } else if (!e2 && e1.toLowerCase() !== targetLower) {
+                updateData.ekskul_2 = targetName;
+              }
+            }
+
+            if (Object.keys(updateData).length > 0) {
+              await tx.siswa.update({
+                where: { id: siswa.id },
+                data: updateData,
+              });
+            }
+          }
+        }
+
+        affectedCount += 1;
+      }
+    });
+
+    return {
+      affected: affectedCount,
+      skipped: skippedCount,
+      mode,
+      target_nama: targetMaster.nama,
+    };
+  },
+
+  /**
    * Cek apakah siswa terdaftar sebagai anggota eskul (digunakan oleh sesi.service)
    */
   async getMemberSiswaAkademikIds(tenantId: string, jenisKegiatanId: string): Promise<string[]> {

@@ -249,9 +249,14 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
   );
 
   // Isolasi Pembina & Anggota HANYA untuk eskul yang sedang aktif dipilih
+  // (assignment_flag PELATIH_ESKUL ditampilkan khusus pada kartu Level 1B Pelatih agar tidak duplikat)
   const activePembinas = useMemo(() => {
     if (!activeEskul) return [];
-    return (pembinaList || []).filter((p: any) => (p.jenis_kegiatan_id || p.eskul_id) === activeEskul.id);
+    return (pembinaList || []).filter(
+      (p: any) =>
+        (p.jenis_kegiatan_id || p.eskul_id) === activeEskul.id &&
+        p.assignment_flag !== 'PELATIH_ESKUL'
+    );
   }, [pembinaList, activeEskul]);
 
   const activeMembers = useMemo(() => {
@@ -290,7 +295,7 @@ export const EkskulStrukturTab: React.FC<EkskulStrukturTabProps> = React.memo(({
     },
     onSuccess: async () => {
       toast.success(`Struktur organisasi ${activeEskul?.nama || 'eskul'} berhasil disimpan`);
-      await queryClient.invalidateQueries({ queryKey: ['eskul-struktur-organisasi', activeEskul?.id, tahunPelajaranId] });
+      await syncStrukturCache(queryClient);
       setEditingPos(null);
     },
     onError: (err: any) => {

@@ -82,3 +82,28 @@ export async function moveAnggotaKegiatanEskul(
   return res.data;
 }
 
+export interface PullAnggotaEskulResponse {
+  affected: number;
+  skipped: number;
+  mode: 'MOVE' | 'COPY';
+  target_nama: string;
+}
+
+export async function pullAnggotaFromOtherEskul(
+  targetJenisKegiatanId: string,
+  sourceAnggotaIds: string[],
+  mode: 'MOVE' | 'COPY' = 'MOVE'
+): Promise<PullAnggotaEskulResponse> {
+  const res = await requestWithFallback<{ success: boolean; data: PullAnggotaEskulResponse }>(
+    'post',
+    `/attendance/anggota-kegiatan-eskul/${targetJenisKegiatanId}/pull`,
+    {
+      data: {
+        source_anggota_ids: sourceAnggotaIds,
+        mode,
+      },
+    }
+  );
+  return res.data;
+}
+
