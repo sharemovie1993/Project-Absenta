@@ -424,6 +424,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
           rt: data.rt || undefined,
           rw: data.rw || undefined,
           kode_pos: data.kode_pos || undefined,
+          tempat_lahir: formatBiodataText(data.tempat_lahir, 'capitalize', { trim: true }) || undefined,
           tanggal_lahir: data.tanggal_lahir?.trim() ? data.tanggal_lahir : undefined,
           jenis_kelamin: data.jenis_kelamin,
           agama: data.agama,
@@ -478,6 +479,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
           rt: data.rt || undefined,
           rw: data.rw || undefined,
           kode_pos: data.kode_pos || undefined,
+          tempat_lahir: formatBiodataText(data.tempat_lahir, 'capitalize', { trim: true }) || undefined,
           tanggal_lahir: data.tanggal_lahir?.trim() ? data.tanggal_lahir : '1990-01-01',
           jenis_kelamin: data.jenis_kelamin,
           agama: data.agama || 'ISLAM',
@@ -520,6 +522,7 @@ export const GuruForm = React.memo<GuruFormProps>(({
       queryClient.invalidateQueries({ queryKey: ['guru'] });
       queryClient.invalidateQueries({ queryKey: ['guru-profile-me'] });
       queryClient.invalidateQueries({ queryKey: ['guru-me'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['guru-options'] });
       queryClient.invalidateQueries({ queryKey: ['guru-options-list'] });
       queryClient.invalidateQueries({ queryKey: ['wali-kelas-options-list'] });

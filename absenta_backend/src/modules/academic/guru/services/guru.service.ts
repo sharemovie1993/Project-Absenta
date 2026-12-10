@@ -183,23 +183,40 @@ export class GuruService {
       });
     }
 
-    return this.updateGuru(existingGuru.id, input, { tenantId });
+    const updated = await this.updateGuru(existingGuru.id, input, { tenantId });
+    await cacheInvalidationService.invalidateDashboardCache(tenantId).catch(() => {});
+    return updated;
   }
 
   async createGuru(input: CreateGuruInput, scope: DataScope): Promise<GuruResponse> {
-    return createGuruCommand(input, scope);
+    const created = await createGuruCommand(input, scope);
+    if (scope.tenantId) {
+      await cacheInvalidationService.invalidateDashboardCache(scope.tenantId).catch(() => {});
+    }
+    return created;
   }
 
   async updateGuru(guruId: string, input: UpdateGuruInput, scope: DataScope): Promise<GuruResponse> {
-    return updateGuruCommand(guruId, input, scope);
+    const updated = await updateGuruCommand(guruId, input, scope);
+    if (scope.tenantId) {
+      await cacheInvalidationService.invalidateDashboardCache(scope.tenantId).catch(() => {});
+    }
+    return updated;
   }
 
   async deleteGuru(guruId: string, scope: DataScope): Promise<void> {
-    return deleteGuruCommand(guruId, scope);
+    await deleteGuruCommand(guruId, scope);
+    if (scope.tenantId) {
+      await cacheInvalidationService.invalidateDashboardCache(scope.tenantId).catch(() => {});
+    }
   }
 
   async importFromExcel(data: any[], scope: DataScope, onProgress?: (current: number, total: number) => void) {
-    return importGuruExcelCommand(data, scope, onProgress);
+    const result = await importGuruExcelCommand(data, scope, onProgress);
+    if (scope.tenantId) {
+      await cacheInvalidationService.invalidateDashboardCache(scope.tenantId).catch(() => {});
+    }
+    return result;
   }
 
   async uploadGuruDocument(params: { tenantId?: string; guruId: string; file: any; judul: string; kategori?: string; uploadedByUserId?: string; actorUserId?: string }) {

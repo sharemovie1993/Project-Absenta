@@ -10,6 +10,13 @@ import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { formatRecordMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 import { KbmAttendanceAnomalyService } from '@/modules/attendance/sesi-absensi/services/kbm-attendance-anomaly.service';
 import { classifyPetugasSlot } from '@/modules/attendance/petugas/services/petugas.service';
+import {
+  SISWA_BIODATA_SELECT,
+  GURU_BIODATA_SELECT,
+  evaluateSiswaBiodataCompleteness,
+  summarizeStudentsBiodata,
+  evaluateGuruBiodataCompleteness,
+} from '@/modules/academic/siswa/services/siswa-biodata-completeness.helper';
 
 export interface UnifiedActionItem {
   id: string;
@@ -52,7 +59,8 @@ export interface ActionRoleGroup {
  * (mis. KURIKULUM, WALIKELAS, KESISWAAN).
  */
 const ROLE_GROUP_RULES: Array<{ prefixes: string[]; group: ActionRoleGroup }> = [
-  { prefixes: ['kbm_anomaly_', 'kbm_journal_', 'kbm_backfill_', 'perangkat_', 'rapor_task_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
+  { prefixes: ['siswa_'], group: { key: 'SISWA', label: 'Sebagai Siswa', order: 1 } },
+  { prefixes: ['kbm_anomaly_', 'kbm_journal_', 'kbm_backfill_', 'perangkat_', 'rapor_task_', 'guru_biodata_', 'cbt_bank_soal_', 'cbt_author_live_'], group: { key: 'GURU', label: 'Sebagai Guru', order: 1 } },
   { prefixes: ['kaprog_'], group: { key: 'KAPROG', label: 'Sebagai Kajur', order: 2 } },
   { prefixes: ['hubin_staff_'], group: { key: 'HUBIN', label: 'Sebagai Staf Hubin', order: 3 } },
   { prefixes: ['kurikulum_'], group: { key: 'KURIKULUM', label: 'Sebagai Kurikulum', order: 4 } },
@@ -118,17 +126,28 @@ export class DashboardActionHubService {
       return cached.data;
     }
 
-    // 1. Resolve Guru Profile
-    const guru = await prisma.guru.findFirst({
-      where: { user_id: userId, tenant_id: tenantId },
-      select: { id: true, nama_guru: true, nip: true }
-    });
+    // 1. Resolve User Role & Guru Profile
+    const [userRow, guru] = await Promise.all([
+      prisma.user.findFirst({
+        where: { id: userId, tenant_id: tenantId },
+        select: { role: true },
+      }),
+      prisma.guru.findFirst({
+        where: { user_id: userId, tenant_id: tenantId },
+        select: { id: true, nama_guru: true, nip: true }
+      }),
+    ]);
     const guruId = guru?.id;
+    const isSiswaAccount = String(userRow?.role || '').toUpperCase() === 'SISWA';
 
     const { startOfDay, endOfDay, dateStr, timeZone } = await this.helper.resolveDayRange(tenantId);
 
     // 2. Query seluruh modul secara paralel (Promise.allSettled)
-    const results = await Promise.allSettled([
+    const results = isSiswaAccount
+      ? await Promise.allSettled([
+          this.detectSiswaBiodataTasks(tenantId, userId),
+        ])
+      : await Promise.allSettled([
       guruId ? this.detectKbmAttendanceAnomalies(tenantId, guruId, timeZone) : Promise.resolve([]),
       guruId ? this.detectKbmJournalDebts(tenantId, guruId, startOfDay, endOfDay, timeZone) : Promise.resolve([]),
       guruId ? this.detectKbmBackfillTasks(tenantId, guruId, userId) : Promise.resolve([]),
@@ -139,12 +158,14 @@ export class DashboardActionHubService {
       this.detectRaporTasks(tenantId, userId, guruId),
       this.detectSarprasLoanTasks(tenantId, userId, startOfDay),
       guruId ? this.detectPerangkatAjarTasks(tenantId, guruId) : Promise.resolve([]),
+      guruId ? this.detectGuruBiodataTasks(tenantId, guruId) : Promise.resolve([]),
       guruId ? this.detectCbtBankSoalTasks(tenantId, guruId) : Promise.resolve([]),
       guruId ? this.detectCbtLiveAuthorTasks(tenantId, guruId) : Promise.resolve([]),
       guruId ? this.detectCbtPengawasTasks(tenantId, guruId) : Promise.resolve([]),
       this.detectKaprogTpDudiTasks(tenantId, userId, guruId),
       this.detectHubinStaffPklReminderTasks(tenantId, userId),
       this.detectKurikulumKbmAnomalySummary(tenantId, userId, guruId, timeZone),
+      this.detectStaffBiodataTasks(tenantId, userId),
       this.detectWalasStrukturAndPiketTasks(tenantId, userId),
     ]);
 
@@ -2756,11 +2777,247 @@ export class DashboardActionHubService {
             });
           }
         }
+
+        // D. Progres Kelengkapan Biodata Siswa Kelas Binaan (10 Butir Inti Rapor & Buku Induk)
+        const activeClassStudents = await prisma.siswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            kelas_id: kelas.id,
+            status: 'AKTIF',
+          },
+          select: SISWA_BIODATA_SELECT,
+        });
+        const bioSummary = summarizeStudentsBiodata(activeClassStudents);
+        if (bioSummary.totalSiswa > 0 && bioSummary.incompleteCount > 0) {
+          const sampleNames = bioSummary.incompleteStudents
+            .slice(0, 2)
+            .map((s) => s.nama_siswa)
+            .join(', ');
+          const extraText =
+            bioSummary.incompleteStudents.length > 2
+              ? ` +${bioSummary.incompleteStudents.length - 2} siswa lainnya`
+              : '';
+          items.push({
+            id: `walas_biodata_siswa_${kelas.id}`,
+            division: 'RAPOR',
+            urgency: bioSummary.percent < 70 ? 'TODAY' : 'UPCOMING',
+            title: `Pantau Kelengkapan Biodata Siswa ${kelas.nama_kelas}`,
+            subtitle: `${bioSummary.incompleteCount} dari ${bioSummary.totalSiswa} siswa belum melengkapi biodata inti (${sampleNames}${extraText}). Dibutuhkan untuk Sampul Biodata Rapor & Buku Induk.`,
+            badgeText: `${bioSummary.incompleteCount} Belum Lengkap`,
+            progress: {
+              current: bioSummary.completeCount,
+              total: bioSummary.totalSiswa,
+              percent: bioSummary.percent,
+              label: `${bioSummary.completeCount}/${bioSummary.totalSiswa} siswa lengkap`,
+              variant: bioSummary.percent < 70 ? 'amber' : 'indigo',
+            },
+            action: {
+              label: 'Pantau Siswa ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=binaan&subtab=siswa',
+            },
+            sourceModule: {
+              table: 'Siswa',
+              entityId: kelas.id,
+            },
+          });
+        }
       }
 
       return items;
     } catch (err) {
       console.error('[ActionHub] Error detectWalasStrukturAndPiketTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR BIODATA 1: Kelengkapan Biodata Pribadi Siswa (Untuk Akun Siswa) ---
+  private async detectSiswaBiodataTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const siswa = await prisma.siswa.findFirst({
+        where: { user_id: userId, tenant_id: tenantId, status: 'AKTIF' },
+        select: SISWA_BIODATA_SELECT,
+      });
+      if (!siswa) return [];
+
+      const comp = evaluateSiswaBiodataCompleteness(siswa);
+      if (comp.isComplete) return [];
+
+      const missingSample = comp.missingFields.slice(0, 4).join(', ');
+      const extraCount =
+        comp.missingFields.length > 4 ? ` +${comp.missingFields.length - 4} butir lainnya` : '';
+
+      return [
+        {
+          id: `siswa_biodata_${siswa.id}`,
+          division: 'RAPOR',
+          urgency: comp.percent < 50 ? 'CRITICAL' : 'TODAY',
+          title: 'Lengkapi Biodata Pribadi & Rapor (10 Butir Utama)',
+          subtitle: `Kelengkapan baru ${comp.percent}% (${comp.filledCount}/${comp.totalFields} terisi). Belum diisi: ${missingSample}${extraCount}. Data ini digunakan untuk Sampul Biodata Rapor & Buku Induk.`,
+          badgeText: `${comp.missingFields.length} Data Kosong`,
+          progress: {
+            current: comp.filledCount,
+            total: comp.totalFields,
+            percent: comp.percent,
+            label: `${comp.filledCount}/${comp.totalFields} butir (${comp.percent}%)`,
+            variant: comp.percent < 50 ? 'rose' : 'amber',
+          },
+          action: {
+            label: 'Lengkapi Biodata ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=profil',
+          },
+          sourceModule: {
+            table: 'Siswa',
+            entityId: siswa.id,
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectSiswaBiodataTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR BIODATA 2: Kelengkapan Biodata Pribadi Guru / Staf ---
+  private async detectGuruBiodataTasks(
+    tenantId: string,
+    guruId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const guru = await prisma.guru.findFirst({
+        where: { id: guruId, tenant_id: tenantId },
+        select: GURU_BIODATA_SELECT,
+      });
+      if (!guru) return [];
+
+      const comp = evaluateGuruBiodataCompleteness(guru);
+      if (comp.isComplete) return [];
+
+      const missingSample = comp.missingFields.slice(0, 3).join(', ');
+      const extraCount =
+        comp.missingFields.length > 3 ? ` +${comp.missingFields.length - 3} lainnya` : '';
+
+      return [
+        {
+          id: `guru_biodata_${guru.id}`,
+          division: 'TU',
+          urgency: 'UPCOMING',
+          title: 'Lengkapi Profil & Biodata Kepegawaian',
+          subtitle: `Kelengkapan data inti Anda ${comp.percent}% (${comp.filledCount}/${comp.totalFields}). Belum diisi: ${missingSample}${extraCount}.`,
+          badgeText: `${comp.missingFields.length} Data Kosong`,
+          progress: {
+            current: comp.filledCount,
+            total: comp.totalFields,
+            percent: comp.percent,
+            label: `${comp.filledCount}/${comp.totalFields} terisi (${comp.percent}%)`,
+            variant: comp.percent < 50 ? 'amber' : 'indigo',
+          },
+          action: {
+            label: 'Lengkapi Profil ➔',
+            type: 'NAVIGATE',
+            target: '/dashboard?tab=profil',
+          },
+          sourceModule: {
+            table: 'Guru',
+            entityId: guru.id,
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectGuruBiodataTasks:', err);
+      return [];
+    }
+  }
+
+  // --- DETECTOR BIODATA 3: Rekap Kelengkapan Biodata Siswa Sekolah (Admin / Kurikulum / Kepsek / TU) ---
+  private async detectStaffBiodataTasks(
+    tenantId: string,
+    userId: string
+  ): Promise<UnifiedActionItem[]> {
+    try {
+      const now = new Date();
+      const [userRecord, strukturRecord] = await Promise.all([
+        prisma.user.findFirst({
+          where: { id: userId, tenant_id: tenantId },
+          select: { role: true },
+        }),
+        prisma.organizationalAssignment.findFirst({
+          where: {
+            user_id: userId,
+            tenant_id: tenantId,
+            is_active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+            Position: {
+              OR: [
+                { code: STRUKTUR_CODES.KURIKULUM },
+                { code: STRUKTUR_CODES.TU_KURIKULUM },
+                { code: { contains: 'KURIKULUM', mode: 'insensitive' } },
+                { code: { contains: 'KEPSEK', mode: 'insensitive' } },
+                { code: { contains: 'TATA_USAHA', mode: 'insensitive' } },
+                { name: { contains: 'Kurikulum', mode: 'insensitive' } },
+                { name: { contains: 'Kepala Sekolah', mode: 'insensitive' } },
+                { name: { contains: 'Tata Usaha', mode: 'insensitive' } },
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+      ]);
+
+      const role = String(userRecord?.role || '').toUpperCase();
+      const isManager =
+        role === 'ADMIN' ||
+        role === 'SUPERADMIN' ||
+        role === 'SUPER_ADMIN' ||
+        role === 'KEPALA_SEKOLAH' ||
+        role === 'TU' ||
+        Boolean(strukturRecord);
+
+      if (!isManager) return [];
+
+      const activeStudents = await prisma.siswa.findMany({
+        where: { tenant_id: tenantId, status: 'AKTIF' },
+        select: SISWA_BIODATA_SELECT,
+      });
+
+      const summary = summarizeStudentsBiodata(activeStudents);
+      if (summary.totalSiswa === 0 || summary.incompleteCount === 0) return [];
+
+      return [
+        {
+          id: `kurikulum_biodata_siswa_${tenantId}`,
+          division: 'RAPOR',
+          urgency: summary.percent < 60 ? 'TODAY' : 'UPCOMING',
+          title: 'Kelengkapan Biodata Induk Siswa Sekolah',
+          subtitle: `${summary.incompleteCount} dari ${summary.totalSiswa} siswa aktif masih memiliki biodata inti yang kosong (NIK/NISN/TTL/HP/Alamat/Ortu). Diperlukan untuk Rapor & Buku Induk.`,
+          badgeText: `${summary.incompleteCount} Belum Lengkap`,
+          progress: {
+            current: summary.completeCount,
+            total: summary.totalSiswa,
+            percent: summary.percent,
+            label: `${summary.completeCount}/${summary.totalSiswa} lengkap (${summary.percent}%)`,
+            variant: summary.percent < 60 ? 'amber' : 'indigo',
+          },
+          action: {
+            label: 'Kelola Data Siswa ➔',
+            type: 'NAVIGATE',
+            target: '/academic/siswa',
+          },
+          sourceModule: {
+            table: 'Siswa',
+            entityId: tenantId,
+          },
+        },
+      ];
+    } catch (err) {
+      console.error('[ActionHub] Error detectStaffBiodataTasks:', err);
       return [];
     }
   }

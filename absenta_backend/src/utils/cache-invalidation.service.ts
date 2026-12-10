@@ -40,6 +40,12 @@ export class CacheInvalidationService {
         : `dashboard:overview:*`;
       await cacheService.deletePattern(pattern);
     }
+    try {
+      const { clearDashboardActionHubCache } = await import(
+        '@/modules/dashboard/services/sub/dashboard-action-hub.service'
+      );
+      clearDashboardActionHubCache(tenantId || undefined);
+    } catch {}
   }
 
   /**

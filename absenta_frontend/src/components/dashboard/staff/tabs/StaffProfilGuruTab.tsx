@@ -920,19 +920,19 @@ export const StaffProfilGuruTab: React.FC<StaffProfilGuruTabProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-semibold text-slate-400 block">Agama</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{editAgama}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{editAgama || '-'}</span>
             </div>
             <div>
               <span className="text-[10px] font-semibold text-slate-400 block">Tempat Lahir</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{editTempatLahir}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{editTempatLahir || '-'}</span>
             </div>
             <div>
               <span className="text-[10px] font-semibold text-slate-400 block">Tanggal Lahir</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{editTanggalLahir}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{editTanggalLahir || '-'}</span>
             </div>
             <div className="col-span-2">
               <span className="text-[10px] font-semibold text-slate-400 block">Pendidikan Terakhir</span>
-              <span className="font-bold text-slate-800 dark:text-slate-200">{editPendidikanTerakhir}</span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">{editPendidikanTerakhir || '-'}</span>
             </div>
             <div>
               <div className="flex items-center justify-between">

@@ -669,6 +669,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
         queryClient.invalidateQueries({ queryKey: ['walas-siswa'] });
         queryClient.invalidateQueries({ queryKey: ['walas-dashboard'] });
         queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
         toast.success('Siswa baru berhasil ditambahkan!');
         onSuccess?.();
         onClose();
@@ -702,14 +703,17 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
         queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
         queryClient.invalidateQueries({ queryKey: ['siswa-detail', targetSiswaId] });
         queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       } else if (targetSiswaId && !isSiswa) {
         await updateSiswa(targetSiswaId, payload as any);
         queryClient.invalidateQueries({ queryKey: siswaQueryKeys.all });
         queryClient.invalidateQueries({ queryKey: ['siswa-detail', targetSiswaId] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       } else {
         await updateMutationMe.mutateAsync(payload as any);
         queryClient.invalidateQueries({ queryKey: SISWA_ME_QUERY_KEY });
         queryClient.invalidateQueries({ queryKey: ['eskul-members-pembinas-global'] });
+        queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       }
       
       toast.success('Biodata siswa berhasil diperbarui!');
@@ -1654,6 +1658,23 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
               transition={{ duration: 0.2 }}
               className="space-y-4 text-xs"
             >
+              {(activeSection === 'alamat' || activeSection === 'kontak') && (
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5 flex-wrap">
+                    <Phone size={13} className="text-emerald-500" />
+                    <span>No. HP / WhatsApp Siswa</span>
+                    {renderFieldStatusBadge(formData.no_hp)}
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.no_hp}
+                    onChange={e => setFormData({ ...formData, no_hp: e.target.value })}
+                    placeholder="Contoh: 087713346462"
+                    className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* 1. PROVINSI (Paling Utama / Pertama) */}
                 <div className="space-y-1.5">

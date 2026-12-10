@@ -54,6 +54,7 @@ const DIVISION_ICON: Record<string, any> = {
 };
 
 const ROLE_GROUP_ICON: Record<string, any> = {
+  SISWA: GraduationCap,
   GURU: BookOpen,
   KAPROG: Briefcase,
   KURIKULUM: Layers,

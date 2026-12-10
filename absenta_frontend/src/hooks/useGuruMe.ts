@@ -107,6 +107,7 @@ export function useUpdateGuruMe() {
       queryClient.invalidateQueries({ queryKey: ['profile-me'] });
       queryClient.invalidateQueries({ queryKey: ['auth-user'] });
       queryClient.invalidateQueries({ queryKey: ['user-me'] });
+      queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
     },
   });
 }

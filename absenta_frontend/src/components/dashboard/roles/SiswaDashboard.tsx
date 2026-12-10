@@ -45,6 +45,7 @@ import { kaihApi } from '@/api/kaih.api';
 import { ekologiApi } from '@/api/kesiswaan/ekologi.api';
 import { p5Api } from '@/api/p5.api';
 import { bkAsesmenDigitalApi, bkAsesmenDigitalQueryKeys } from '@/api/bkAsesmenDigital.api';
+import { getMyActionHub, type UnifiedActionItem } from '@/api/dashboard.api';
 import { isSosialisasiInSchedule } from '@/helpers/sosialisasiHelper';
 import { sendStudentAppTelemetryPing } from '@/services/appTelemetryService';
 
@@ -438,6 +439,20 @@ export const SiswaDashboard: React.FC = () => {
     ).length;
   }, [bkDigitalSessionsRes?.data]);
 
+  const { data: siswaActionHubRes } = useQuery({
+    queryKey: ['my-action-hub-dashboard'],
+    queryFn: () =>
+      getMyActionHub().catch(() => ({
+        success: true,
+        data: { summary: { total: 0, critical: 0, today: 0, upcoming: 0 }, actions: [] },
+      })),
+    enabled: !isExamLockdown && !isExamsLoading,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const siswaActionHubItems: UnifiedActionItem[] = siswaActionHubRes?.data?.actions || [];
+
   const navTabs: SiswaNavTabItem[] = useMemo(() => {
     if (isExamLockdown) {
       return [
@@ -807,6 +822,73 @@ export const SiswaDashboard: React.FC = () => {
               className={cn('w-full min-w-0', activeTab === 'ringkasan' ? 'block' : 'hidden')}
             >
               <StudentRefleksiKelasCard />
+              {siswaActionHubItems.length > 0 && (
+                <div className="mb-4 rounded-2xl border border-amber-200/80 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 space-y-2.5 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <ClipboardCheck className="w-3.5 h-3.5" />
+                      Action Hub Siswa ({siswaActionHubItems.length})
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-amber-700/80 dark:text-amber-300/80">
+                      Perlu dilengkapi segera
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {siswaActionHubItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200/70 dark:border-amber-800/60 bg-white dark:bg-slate-900 p-3"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                                item.urgency === 'CRITICAL'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                              )}
+                            >
+                              {item.badgeText}
+                            </span>
+                            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                              {item.title}
+                            </h4>
+                          </div>
+                          <p className="text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {item.subtitle}
+                          </p>
+                          {item.progress && (
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <div className="flex-1 max-w-[220px] h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div
+                                  className={cn(
+                                    'h-full rounded-full transition-all',
+                                    item.progress.variant === 'rose'
+                                      ? 'bg-rose-500'
+                                      : 'bg-amber-500'
+                                  )}
+                                  style={{ width: `${Math.min(100, Math.max(0, item.progress.percent))}%` }}
+                                />
+                              </div>
+                              <span className="text-[10.5px] font-bold text-slate-500 dark:text-slate-400">
+                                {item.progress.label}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleTabChange('profil')}
+                          className="shrink-0 h-8 px-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                        >
+                          {item.action.label}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <SiswaRingkasanTab
                 isAktifPkl={data.isAktifPkl}
                 todayFormattedDate={data.todayFormattedDate}

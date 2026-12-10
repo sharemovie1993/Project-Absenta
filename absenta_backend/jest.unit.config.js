@@ -17,6 +17,7 @@ module.exports = {
     '<rootDir>/src/modules/attendance/staging/services/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/dashboard/services/holistic/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/dashboard/services/sub/__tests__/dashboard-action-hub-rapor-lock.test.ts',
+    '<rootDir>/src/modules/dashboard/services/sub/__tests__/dashboard-action-hub-biodata.test.ts',
     '<rootDir>/src/modules/cooperative/audit/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/academic/shared/__tests__/**/*.test.ts',
     '<rootDir>/src/modules/academic/siswa/services/helpers/__tests__/**/*.test.ts',
