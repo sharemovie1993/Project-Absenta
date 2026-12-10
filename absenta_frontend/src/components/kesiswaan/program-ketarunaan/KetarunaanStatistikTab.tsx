@@ -761,7 +761,7 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                 <p className="text-xs text-slate-400 py-6 text-center">Belum ada data jurusan</p>
               ) : (
                 <div className="space-y-2">
-                  {byJurusan.slice(0, 6).map((j, idx) => (
+                  {byJurusan?.map((j, idx) => (
                     <div key={j.jurusan_id || idx} className="flex items-center gap-2 text-xs">
                       {/* Logo / Rank Badge */}
                       <div className="w-7 h-7 rounded-lg shrink-0 overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
