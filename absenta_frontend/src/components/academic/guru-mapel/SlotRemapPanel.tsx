@@ -227,6 +227,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
+      size="lg"
       title={target ? `Atur Slot Nilai — ${target.nama_mapel} • ${target.nama_kelas}` : 'Atur Slot Nilai'}
     >
       {isLoading || !ctx ? (
@@ -274,7 +275,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
                       handleDropOnSlot(slot);
                     }}
                     className={cn(
-                      'flex items-center gap-3 p-2.5 rounded-xl border transition-all',
+                      'flex items-center gap-3 p-2.5 rounded-xl border min-w-0 overflow-hidden transition-all',
                       isOver
                         ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40 ring-2 ring-indigo-500/20'
                         : isChanged
@@ -304,17 +305,20 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
                           setDragOverSlot(null);
                         }}
                         className={cn(
-                          'flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border bg-white dark:bg-slate-900 shadow-2xs select-none transition-opacity',
+                          'flex-1 min-w-0 overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-lg border bg-white dark:bg-slate-900 shadow-2xs select-none transition-opacity',
                           ctx.can_apply ? 'cursor-grab active:cursor-grabbing' : 'opacity-75',
                           draggedUnitId === unit.unit_id
                             ? 'opacity-40 border-dashed border-indigo-400'
                             : 'border-slate-200 dark:border-slate-700'
                         )}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           {ctx.can_apply && <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />}
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                          <div className="min-w-0 flex-1">
+                            <div
+                              title={unit.nama_guru}
+                              className="font-bold text-slate-800 dark:text-slate-100 truncate"
+                            >
                               {unit.nama_guru}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -354,7 +358,7 @@ export const SlotRemapModal: React.FC<SlotRemapModalProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div className="flex-1 flex items-center justify-center py-2.5 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] text-slate-400">
+                      <div className="flex-1 min-w-0 flex items-center justify-center py-2.5 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] text-slate-400 text-center">
                         Lepas guru di sini untuk memindahkan ke {SLOT_LABEL(slot)}
                       </div>
                     )}
