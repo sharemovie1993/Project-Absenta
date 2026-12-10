@@ -1,4 +1,5 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { 
   GitBranch, 
   Leaf,
@@ -59,7 +60,20 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
   });
 
   // Active view switcher: Langsung fokus ke 'struktur' (Bagan), 'piket' (Jadwal Piket), atau 'kader_ekologi' (Struktur Kader Ekologi)
-  const [activeSection, setActiveSection] = useState<'struktur' | 'piket' | 'kader_ekologi'>('struktur');
+  const [searchParams] = useSearchParams();
+  const sectionParam = searchParams.get('section');
+  const [activeSection, setActiveSection] = useState<'struktur' | 'piket' | 'kader_ekologi'>(() => {
+    if (sectionParam === 'piket' || sectionParam === 'kader_ekologi' || sectionParam === 'struktur') {
+      return sectionParam;
+    }
+    return 'struktur';
+  });
+
+  useEffect(() => {
+    if (sectionParam === 'piket' || sectionParam === 'kader_ekologi' || sectionParam === 'struktur') {
+      setActiveSection(sectionParam);
+    }
+  }, [sectionParam]);
 
   const totalSiswaRombel = studentsList.length || kelasInfo?.totalSiswa || 0;
 

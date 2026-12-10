@@ -210,6 +210,7 @@ model Tenant {
   KaihJurnalHarian         KaihJurnalHarian[]
   KaihRekapSemester        KaihRekapSemester[]
   RaporSetting             RaporSetting[]
+  RaporModuleFinalization  RaporModuleFinalization[]
   HubinSetting             HubinSetting[]
   CbtEvent                 CbtEvent[]
   EkologiConfig            EkologiConfig[]
@@ -877,8 +878,9 @@ model Kelas {
   // Konfigurasi Absensi Spesifik Kelas (Override Tenant)
   jam_masuk  String? // Opsional: "13:00" untuk shift siang
   jam_pulang String? // Opsional: "17:00"
-  is_active  Boolean @default(true)
-  asc_id     String?
+  is_active         Boolean  @default(true)
+  asc_id            String?
+  jadwal_piket_json Json?
 
   created_at                DateTime                   @default(now())
   updated_at                DateTime                   @updatedAt
@@ -1079,8 +1081,9 @@ model TahunPelajaran {
   KetarunaanNilaiSiswa   KetarunaanNilaiSiswa[]
   KaihJurnalHarian       KaihJurnalHarian[]
   KaihRekapSemester      KaihRekapSemester[]
-  RaporSetting           RaporSetting[]
-  HubinSetting           HubinSetting[]
+  RaporSetting            RaporSetting[]
+  RaporModuleFinalization RaporModuleFinalization[]
+  HubinSetting            HubinSetting[]
   CbtEvent               CbtEvent[]
   EkologiConfig          EkologiConfig[]
   BkSnbpConfig           BkSnbpConfig[]
@@ -1135,6 +1138,7 @@ model Semester {
   KaihJurnalHarian       KaihJurnalHarian[]
   KaihRekapSemester      KaihRekapSemester[]
   RaporSetting           RaporSetting[]
+  RaporModuleFinalization RaporModuleFinalization[]
   EkologiConfig          EkologiConfig[]
   EkologiRekapSemester   EkologiRekapSemester[]
   RapatMaster            RapatMaster[]
@@ -1810,10 +1814,11 @@ model RaporSetting {
   tampilkan_qr          Boolean        @default(true)
   tampilkan_kokurikuler   Boolean        @default(false)
   kokurikuler_per_tingkat Json?          // Sumber kokurikuler per tingkat, mis. { "10": "KETARUNAAN", "11": "MANUAL", "12": "P5" | "NONAKTIF" }
-  mode_cetak_rapor        String?        @default("SUMATIF_AND_CP")
-  sumber_nilai_rapor    String?        @default("FORMULA_SUMATIF")
-  created_at            DateTime       @default(now())
-  updated_at            DateTime       @updatedAt
+  mode_cetak_rapor             String?        @default("SUMATIF_AND_CP")
+  sumber_nilai_rapor           String?        @default("FORMULA_SUMATIF")
+  require_module_lock_for_print Boolean       @default(true)
+  created_at                   DateTime       @default(now())
+  updated_at                   DateTime       @updatedAt
 
   Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
   TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
@@ -1822,6 +1827,33 @@ model RaporSetting {
   @@unique([tenant_id, tahun_pelajaran_id, semester_id])
   @@index([tenant_id])
   @@index([tahun_pelajaran_id, semester_id])
+}
+
+model RaporModuleFinalization {
+  id                 String   @id @default(uuid())
+  tenant_id          String
+  tahun_pelajaran_id String
+  semester_id        String
+  module_key         String
+  scope_key          String
+  kelas_id           String?
+  mapel_id           String?
+  jenis_kegiatan_id  String?
+  is_locked          Boolean  @default(true)
+  locked_at          DateTime @default(now()) @db.Timestamptz
+  locked_by_user_id  String?
+  locked_by_name     String?
+  note               String?
+  created_at         DateTime @default(now()) @db.Timestamptz
+  updated_at         DateTime @updatedAt @db.Timestamptz
+
+  Tenant         Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  TahunPelajaran TahunPelajaran @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: Cascade)
+  Semester       Semester       @relation(fields: [semester_id], references: [id], onDelete: Cascade)
+
+  @@unique([tenant_id, tahun_pelajaran_id, semester_id, module_key, scope_key], name: "unique_rapor_module_finalization")
+  @@index([tenant_id, tahun_pelajaran_id, semester_id, module_key])
+  @@index([tenant_id, kelas_id])
 }
 
 model HubinSetting {

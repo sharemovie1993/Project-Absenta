@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Crown, 
   UserCheck, 
@@ -184,6 +184,7 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
   isLoadingStudents = false,
 }) => {
   const storageKey = `absenta_walas_struktur_${kelasId}`;
+  const queryClient = useQueryClient();
 
   // Fetch real OrganizationalAssignment (PETUGAS_KELAS) dari backend
   const {
@@ -372,6 +373,7 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
           siswa_ids: newIds,
         });
         await refetchPetugas();
+        await queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
         toast.success(
           newIds.length > 0
             ? `${editingPosition.roleTitle} berhasil disimpan & disinkronkan ke OrganizationalAssignment!`
@@ -426,6 +428,7 @@ export const BaganStrukturOrganisasi: React.FC<BaganStrukturOrganisasiProps> = R
       localStorage.removeItem(storageKey);
       setPositions(DEFAULT_POSITIONS);
       await refetchPetugas();
+      await queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       toast.success('Struktur organisasi kelas & data OrganizationalAssignment berhasil direset bersih.');
     } catch (err: unknown) {
       const message =

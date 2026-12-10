@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getKelasJadwalPiket, saveKelasJadwalPiket } from '@/api/academic/kelas.api';
 import { 
   Sparkles, 
   Calendar, 
@@ -53,6 +55,8 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
   isLoadingStudents = false,
 }) => {
   const storageKey = `absenta_walas_piket_${kelasId}`;
+  const queryClient = useQueryClient();
+  const hasRealKelasId = Boolean(kelasId && kelasId !== 'default');
 
   // Deteksi Hari Ini (1: Senin, 2: Selasa, 3: Rabu, 4: Kamis, 5: Jumat)
   const currentDayOfWeek = useMemo(() => {
@@ -103,7 +107,15 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
     });
   }, []);
 
-  // State Jadwal Piket
+  // Fetch Jadwal Piket dari DB (SSOT)
+  const { data: remoteSlots, isFetched: isRemoteFetched } = useQuery({
+    queryKey: ['kelas-jadwal-piket', kelasId],
+    queryFn: () => getKelasJadwalPiket(kelasId),
+    enabled: hasRealKelasId,
+    staleTime: 60 * 1000,
+  });
+
+  // State Jadwal Piket (kosong sampai disusun & disimpan oleh Wali Kelas agar progres Action Hub jujur)
   const [slots, setSlots] = useState<PiketDaySlot[]>(() => {
     try {
       const saved = localStorage.getItem(storageKey);
@@ -117,31 +129,37 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
     return DEFAULT_DAYS.map((d) => ({ ...d, members: [] }));
   });
 
-  // Otomatis generate jika baru pertama kali atau slots kosong dan studentsList tersedia
+  // Sinkronkan state dari DB saat tersedia
   useEffect(() => {
-    if (studentsList.length > 0) {
-      const isCompletelyEmpty = slots.every((s) => s.members.length === 0);
-      if (isCompletelyEmpty) {
-        const balanced = generateBalancedSlots(studentsList);
-        setSlots(balanced);
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(balanced));
-        } catch {
-          // ignore
-        }
+    if (!isRemoteFetched) return;
+    if (Array.isArray(remoteSlots) && remoteSlots.length === 5) {
+      setSlots(remoteSlots);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(remoteSlots));
+      } catch {
+        // ignore
       }
     }
-  }, [studentsList, slots, generateBalancedSlots, storageKey]);
+  }, [isRemoteFetched, remoteSlots, storageKey]);
 
-  // Save to state & storage
-  const handleSaveSlots = useCallback((newSlots: PiketDaySlot[]) => {
+  // Save to state, localStorage cache & DB backend + invalidate Action Hub
+  const handleSaveSlots = useCallback(async (newSlots: PiketDaySlot[]) => {
     setSlots(newSlots);
     try {
       localStorage.setItem(storageKey, JSON.stringify(newSlots));
     } catch {
       // ignore
     }
-  }, [storageKey]);
+    if (hasRealKelasId) {
+      try {
+        await saveKelasJadwalPiket(kelasId, newSlots);
+        await queryClient.invalidateQueries({ queryKey: ['kelas-jadwal-piket', kelasId] });
+        await queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
+      } catch (err: any) {
+        toast.error(err?.message || 'Gagal menyimpan jadwal piket ke server');
+      }
+    }
+  }, [storageKey, hasRealKelasId, kelasId, queryClient]);
 
   // Aksi Cepat: Bagi Rata Otomatis Ulang
   const handleAutoDistribute = useCallback(() => {

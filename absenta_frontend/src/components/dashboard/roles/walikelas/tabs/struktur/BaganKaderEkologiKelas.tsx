@@ -143,6 +143,7 @@ export const BaganKaderEkologiKelas: React.FC<BaganKaderEkologiKelasProps> = Rea
     queryClient.invalidateQueries({ queryKey: ['ekologi-kaders'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-overview'] });
     queryClient.invalidateQueries({ queryKey: ['ekologi-my-portal'] });
+    queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
   };
 
   const removeMut = useMutation({

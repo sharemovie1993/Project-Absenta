@@ -265,6 +265,10 @@ class EkologiService {
   ) {
     try {
       await cacheInvalidationService.invalidateEkologiCache(tenantId, options);
+      const { clearDashboardActionHubCache } = await import(
+        '@/modules/dashboard/services/sub/dashboard-action-hub.service'
+      );
+      clearDashboardActionHubCache(tenantId);
     } catch {}
   }
 

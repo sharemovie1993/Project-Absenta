@@ -112,3 +112,27 @@ export const downloadKelasImportTemplate = async (): Promise<Blob> => {
 export const exportKelasToExcel = async (): Promise<Blob> => {
   return downloadBlob('/academic/kelas/export');
 };
+
+export interface KelasJadwalPiketResponse {
+  success: boolean;
+  message?: string;
+  data: {
+    kelas_id: string;
+    nama_kelas?: string;
+    slots: any[];
+  };
+}
+
+// Get Jadwal Piket Harian Kelas - GET /api/academic/kelas/:id/jadwal-piket
+export const getKelasJadwalPiket = async (kelasId: string): Promise<any[]> => {
+  const res = await requestWithFallback<KelasJadwalPiketResponse>('get', `/academic/kelas/${kelasId}/jadwal-piket`);
+  return Array.isArray(res?.data?.slots) ? res.data.slots : [];
+};
+
+// Save Jadwal Piket Harian Kelas - PUT /api/academic/kelas/:id/jadwal-piket
+export const saveKelasJadwalPiket = async (kelasId: string, slots: any[]): Promise<any[]> => {
+  const res = await requestWithFallback<KelasJadwalPiketResponse>('put', `/academic/kelas/${kelasId}/jadwal-piket`, {
+    data: { slots },
+  });
+  return Array.isArray(res?.data?.slots) ? res.data.slots : slots;
+};

@@ -49,6 +49,26 @@ export default async function kelasRoutes(fastify: any) {
     return kelasController.getAllKelas(request, reply);
   });
 
+  // GET /kelas/:id/jadwal-piket - Get jadwal piket harian kelas (Senin-Jumat)
+  fastify.get('/:id/jadwal-piket', {
+    preHandler: [
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    return kelasController.getJadwalPiket(request, reply);
+  });
+
+  // PUT /kelas/:id/jadwal-piket - Save jadwal piket harian kelas (Senin-Jumat)
+  fastify.put('/:id/jadwal-piket', {
+    preHandler: [
+      organizationalScopeMiddleware,
+      determineDataScope(),
+    ]
+  }, async (request: any, reply: any) => {
+    return kelasController.saveJadwalPiket(request, reply);
+  });
+
   // GET /kelas/:id - Get kelas by ID
   fastify.get('/:id', {
     preHandler: [

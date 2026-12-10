@@ -1021,6 +1021,69 @@ export class KelasService {
 
     return { created, updated, errors };
   }
+
+  async getJadwalPiket(tenantId: string, kelasId: string) {
+    const kelas = await prisma.kelas.findFirst({
+      where: { id: kelasId, tenant_id: tenantId },
+      select: { id: true, nama_kelas: true, jadwal_piket_json: true },
+    });
+    if (!kelas) {
+      throw new Error('Kelas tidak ditemukan');
+    }
+    const slots = Array.isArray(kelas.jadwal_piket_json) ? kelas.jadwal_piket_json : [];
+    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, slots };
+  }
+
+  async saveJadwalPiket(tenantId: string, kelasId: string, slots: any[], userId?: string) {
+    const kelas = await prisma.kelas.findFirst({
+      where: { id: kelasId, tenant_id: tenantId },
+      select: { id: true, nama_kelas: true },
+    });
+    if (!kelas) {
+      throw new Error('Kelas tidak ditemukan');
+    }
+
+    // Jika userId diberikan, pastikan admin/struktural atau wali kelas aktif kelas ini
+    if (userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { Role: { select: { name: true } } },
+      });
+      const isPrivileged = ['SUPER_ADMIN', 'ADMIN', 'KEPALA_SEKOLAH', 'KURIKULUM', 'KESISWAAN'].includes(
+        String(user?.Role?.name || '').toUpperCase()
+      );
+      if (!isPrivileged) {
+        const walasAssign = await prisma.organizationalAssignment.findFirst({
+          where: {
+            tenant_id: tenantId,
+            user_id: userId,
+            kelas_id: kelasId,
+            is_active: true,
+            Position: { code: 'WALIKELAS' },
+          },
+          select: { id: true },
+        });
+        if (!walasAssign) {
+          throw new Error('Anda tidak memiliki izin mengubah jadwal piket kelas ini');
+        }
+      }
+    }
+
+    const sanitizedSlots = Array.isArray(slots) ? slots : [];
+    await prisma.kelas.update({
+      where: { id: kelasId },
+      data: { jadwal_piket_json: sanitizedSlots },
+    });
+
+    try {
+      const { clearDashboardActionHubCache } = await import(
+        '@/modules/dashboard/services/sub/dashboard-action-hub.service'
+      );
+      clearDashboardActionHubCache(tenantId);
+    } catch {}
+
+    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, slots: sanitizedSlots };
+  }
 }
 
 export const kelasService = new KelasService();

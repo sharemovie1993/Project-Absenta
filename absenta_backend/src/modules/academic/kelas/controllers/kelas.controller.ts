@@ -431,5 +431,42 @@ export const kelasController = {
       console.error('Error exporting kelas:', error);
       return reply.status(500).send({ success: false, message: 'Failed to export kelas' });
     }
+  },
+
+  async getJadwalPiket(request: any, reply: any) {
+    try {
+      const tenantId = request.dataScope?.tenantId || request.user?.tenant_id;
+      const kelasId = request.params?.id;
+      if (!tenantId || !kelasId) {
+        return reply.status(400).send({ success: false, message: 'Tenant & Kelas ID wajib diisi' });
+      }
+      const data = await kelasService.getJadwalPiket(tenantId, kelasId);
+      return reply.send({ success: true, data });
+    } catch (error: any) {
+      return reply.status(error?.message?.includes('tidak ditemukan') ? 404 : 500).send({
+        success: false,
+        message: error?.message || 'Gagal memuat jadwal piket kelas',
+      });
+    }
+  },
+
+  async saveJadwalPiket(request: any, reply: any) {
+    try {
+      const tenantId = request.dataScope?.tenantId || request.user?.tenant_id;
+      const userId = request.user?.id || request.user?.userId;
+      const kelasId = request.params?.id;
+      const slots = request.body?.slots;
+      if (!tenantId || !kelasId || !Array.isArray(slots)) {
+        return reply.status(400).send({ success: false, message: 'Payload jadwal piket (slots) tidak valid' });
+      }
+      const data = await kelasService.saveJadwalPiket(tenantId, kelasId, slots, userId);
+      return reply.send({ success: true, message: 'Jadwal piket kelas berhasil disimpan', data });
+    } catch (error: any) {
+      const status = error?.message?.includes('izin') ? 403 : 500;
+      return reply.status(status).send({
+        success: false,
+        message: error?.message || 'Gagal menyimpan jadwal piket kelas',
+      });
+    }
   }
 };

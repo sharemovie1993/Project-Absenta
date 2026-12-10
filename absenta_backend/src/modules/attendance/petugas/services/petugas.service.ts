@@ -3,6 +3,7 @@ import { DataScope } from '../../../../types/fastify';
 import { organizationalContextCache } from '@/modules/auth/services/organizational-context-cache';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { applyDataScope } from '@/utils/applyDataScope';
+import { clearDashboardActionHubCache } from '@/modules/dashboard/services/sub/dashboard-action-hub.service';
 
 export type PetugasSlotType = 'km' | 'wkm' | 'sekretaris' | 'bendahara';
 
@@ -295,6 +296,7 @@ export class PetugasService {
     const affectedUid = String((result as any).user_id);
     await organizationalContextCache.invalidateUser(affectedUid);
     await cacheInvalidationService.invalidateStrukturTree(tenantId, [affectedUid]).catch(() => null);
+    clearDashboardActionHubCache(tenantId);
     return result;
   }
 
@@ -479,6 +481,7 @@ export class PetugasService {
     const userIdList = Array.from(affectedUserIds);
     await Promise.all(userIdList.map((uid) => organizationalContextCache.invalidateUser(uid)));
     await cacheInvalidationService.invalidateStrukturTree(tenantId, userIdList).catch(() => null);
+    clearDashboardActionHubCache(tenantId);
 
     return this.getAll(scope, { page: 1, limit: 50, kelas_id: input.kelas_id });
   }
@@ -516,6 +519,7 @@ export class PetugasService {
       const userIds = Array.from(new Set(existing.map((e) => String(e.user_id)).filter(Boolean)));
       await Promise.all(userIds.map((uid) => organizationalContextCache.invalidateUser(uid)));
       await cacheInvalidationService.invalidateStrukturTree(tenantId, userIds).catch(() => null);
+      clearDashboardActionHubCache(tenantId);
     }
 
     return { deletedCount: existing.length };
@@ -547,6 +551,7 @@ export class PetugasService {
     const uid = String(existing.user_id);
     await organizationalContextCache.invalidateUser(uid);
     await cacheInvalidationService.invalidateStrukturTree(tenantId, [uid]).catch(() => null);
+    clearDashboardActionHubCache(tenantId);
   }
 }
 

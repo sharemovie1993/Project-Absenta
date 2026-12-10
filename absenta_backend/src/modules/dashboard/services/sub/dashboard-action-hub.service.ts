@@ -9,6 +9,7 @@ import { HubinPenilaianService } from '@/modules/hubin/services/sub/hubin-penila
 import { STRUKTUR_CODES } from '@/config/organization-structure';
 import { formatRecordMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 import { KbmAttendanceAnomalyService } from '@/modules/attendance/sesi-absensi/services/kbm-attendance-anomaly.service';
+import { classifyPetugasSlot } from '@/modules/attendance/petugas/services/petugas.service';
 
 export interface UnifiedActionItem {
   id: string;
@@ -144,6 +145,7 @@ export class DashboardActionHubService {
       this.detectKaprogTpDudiTasks(tenantId, userId, guruId),
       this.detectHubinStaffPklReminderTasks(tenantId, userId),
       this.detectKurikulumKbmAnomalySummary(tenantId, userId, guruId, timeZone),
+      this.detectWalasStrukturAndPiketTasks(tenantId, userId),
     ]);
 
     // 3. Konsolidasi seluruh item yang sukses diambil
@@ -2327,6 +2329,232 @@ export class DashboardActionHubService {
         };
       });
     } catch (e) {
+      return [];
+    }
+  }
+
+  // --- DETECTOR WALAS: Struktur Organisasi Kelas, Jadwal Piket & Kader Ekologi ---
+  private async detectWalasStrukturAndPiketTasks(tenantId: string, userId: string): Promise<UnifiedActionItem[]> {
+    try {
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+      const activeSem = activeTp?.id
+        ? await prisma.semester.findFirst({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
+            select: { id: true },
+          })
+        : null;
+
+      const walasAssignments = await prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: tenantId,
+          user_id: userId,
+          is_active: true,
+          kelas_id: { not: null },
+          Position: { code: 'WALIKELAS' },
+          Kelas: { is_active: true },
+          ...(activeTp?.id ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+        },
+        select: {
+          kelas_id: true,
+          Kelas: { select: { id: true, nama_kelas: true, jadwal_piket_json: true } },
+        },
+      });
+
+      const kelasMap = new Map<string, { id: string; nama_kelas: string; jadwal_piket_json: any }>();
+      for (const a of walasAssignments) {
+        if (a.Kelas?.id && !kelasMap.has(a.Kelas.id)) {
+          kelasMap.set(a.Kelas.id, a.Kelas);
+        }
+      }
+      if (kelasMap.size === 0) return [];
+
+      const kelasList = Array.from(kelasMap.values());
+      const kelasIds = kelasList.map((k) => k.id);
+
+      // Cek keaktifan Program Ekologi (harus eksplisit is_enabled === true)
+      const ekologiConfig = activeTp?.id
+        ? (await prisma.ekologiConfig.findFirst({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: activeTp.id,
+              ...(activeSem?.id ? { semester_id: activeSem.id } : {}),
+            },
+            select: { is_enabled: true },
+          })) ||
+          (await prisma.ekologiConfig.findFirst({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, semester_id: null },
+            select: { is_enabled: true },
+          }))
+        : await prisma.ekologiConfig.findFirst({
+            where: { tenant_id: tenantId },
+            orderBy: { created_at: 'desc' },
+            select: { is_enabled: true },
+          });
+
+      const isEkologiActive = Boolean(ekologiConfig?.is_enabled === true);
+
+      const [petugasAssigns, kaderList] = await Promise.all([
+        prisma.organizationalAssignment.findMany({
+          where: {
+            tenant_id: tenantId,
+            is_active: true,
+            kelas_id: { in: kelasIds },
+            Position: { code: 'PETUGAS_KELAS' },
+            ...(activeTp?.id ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] } : {}),
+          },
+          select: { kelas_id: true, assignment_flag: true, custom_title: true, is_leader: true },
+        }),
+        isEkologiActive && activeTp?.id
+          ? prisma.ekologiKader.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: activeTp.id,
+                kelas_id: { in: kelasIds },
+                is_active: true,
+              },
+              select: { kelas_id: true, divisi: true, jabatan: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const items: UnifiedActionItem[] = [];
+      const POKJA_KEYS = new Set(['KEBERSIHAN', 'BANK_SAMPAH', 'TAMAN', 'ENERGI_AIR', 'KAMPANYE']);
+      const SLOT_LABELS: Record<string, string> = {
+        km: 'KM',
+        wkm: 'Wakil KM',
+        sekretaris: 'Sekretaris',
+        bendahara: 'Bendahara',
+      };
+
+      for (const kelas of kelasList) {
+        // A. Progres Struktur Organisasi Kelas (4 pengurus inti: KM, WKM, Sekretaris, Bendahara)
+        const kelasPetugas = petugasAssigns.filter((p) => p.kelas_id === kelas.id);
+        const filledSet = new Set<string>();
+        for (const p of kelasPetugas) {
+          const slot = classifyPetugasSlot(p);
+          if (slot) filledSet.add(slot);
+        }
+        const filledSlots = filledSet.size;
+        if (filledSlots < 4) {
+          const missingLabels = (['km', 'wkm', 'sekretaris', 'bendahara'] as const)
+            .filter((k) => !filledSet.has(k))
+            .map((k) => SLOT_LABELS[k]);
+          items.push({
+            id: `walas_struktur_kelas_${kelas.id}`,
+            division: 'KESISWAAN',
+            urgency: filledSlots === 0 ? 'TODAY' : 'UPCOMING',
+            title: `Lengkapi Struktur Organisasi Kelas ${kelas.nama_kelas}`,
+            subtitle: `Belum terisi: ${missingLabels.join(', ')}. Lengkapi pengurus inti kelas di Bagan Struktur.`,
+            badgeText: filledSlots === 0 ? 'BELUM DISUSUN' : `${filledSlots}/4 PENGURUS`,
+            progress: {
+              current: filledSlots,
+              total: 4,
+              percent: Math.round((filledSlots / 4) * 100),
+              label: `${filledSlots}/4 pengurus inti`,
+              variant: filledSlots === 0 ? 'rose' : 'amber',
+            },
+            action: {
+              label: 'Susun Struktur ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=binaan&subtab=struktur&section=struktur',
+            },
+            sourceModule: {
+              table: 'OrganizationalAssignment',
+              entityId: kelas.id,
+            },
+          });
+        }
+
+        // B. Progres Jadwal Piket Kelas (5 hari: Senin-Jumat)
+        const rawSlots = Array.isArray(kelas.jadwal_piket_json) ? kelas.jadwal_piket_json : [];
+        const filledDays = Math.min(
+          5,
+          rawSlots.filter((s: any) => Array.isArray(s?.members) && s.members.length > 0).length
+        );
+        if (filledDays < 5) {
+          const missingDays = 5 - filledDays;
+          items.push({
+            id: `walas_jadwal_piket_${kelas.id}`,
+            division: 'KESISWAAN',
+            urgency: filledDays === 0 ? 'TODAY' : 'UPCOMING',
+            title: `Susun Jadwal Piket Kelas ${kelas.nama_kelas}`,
+            subtitle:
+              filledDays === 0
+                ? 'Jadwal piket kebersihan 5 hari (Senin–Jumat) belum disusun atau disimpan ke sistem.'
+                : `Masih ada ${missingDays} hari piket yang belum memiliki regu siswa.`,
+            badgeText: filledDays === 0 ? 'BELUM DISUSUN' : `${filledDays}/5 HARI`,
+            progress: {
+              current: filledDays,
+              total: 5,
+              percent: Math.round((filledDays / 5) * 100),
+              label: `${filledDays}/5 hari piket`,
+              variant: filledDays === 0 ? 'rose' : 'amber',
+            },
+            action: {
+              label: 'Susun Piket ➔',
+              type: 'NAVIGATE',
+              target: '/dashboard?tab=binaan&subtab=struktur&section=piket',
+            },
+            sourceModule: {
+              table: 'Kelas',
+              entityId: kelas.id,
+            },
+          });
+        }
+
+        // C. Progres Kader Ekologi Kelas (HANYA jika Program Ekologi aktif di sekolah)
+        if (isEkologiActive) {
+          const kelasKaders = kaderList.filter((k) => k.kelas_id === kelas.id);
+          const pokjaSet = new Set<string>();
+          let hasLeader = false;
+          for (const k of kelasKaders) {
+            if (POKJA_KEYS.has(String(k.divisi || '').toUpperCase())) {
+              pokjaSet.add(String(k.divisi).toUpperCase());
+            }
+            if (k.jabatan === 'KETUA' || k.jabatan === 'KOORDINATOR_KELAS') {
+              hasLeader = true;
+            }
+          }
+          const filledPokja = pokjaSet.size;
+          const filledTargets = filledPokja + (hasLeader ? 1 : 0);
+          if (filledTargets < 6) {
+            items.push({
+              id: `walas_kader_ekologi_${kelas.id}`,
+              division: 'KESISWAAN',
+              urgency: kelasKaders.length === 0 ? 'TODAY' : 'UPCOMING',
+              title: `Susun Kader Ekologi Kelas ${kelas.nama_kelas}`,
+              subtitle:
+                kelasKaders.length === 0
+                  ? 'Program Ekologi aktif — tentukan Koordinator & 5 Pokja Kader Adiwiyata kelas.'
+                  : `${hasLeader ? 'Koordinator sudah ada' : 'Belum ada Koordinator'}, ${filledPokja}/5 Pokja terisi.`,
+              badgeText: kelasKaders.length === 0 ? 'EKOLOGI AKTIF' : `${filledPokja}/5 POKJA`,
+              progress: {
+                current: filledTargets,
+                total: 6,
+                percent: Math.round((filledTargets / 6) * 100),
+                label: `${filledPokja}/5 Pokja${hasLeader ? ' + Pimpinan' : ''}`,
+                variant: kelasKaders.length === 0 ? 'rose' : 'emerald',
+              },
+              action: {
+                label: 'Susun Kader ➔',
+                type: 'NAVIGATE',
+                target: '/dashboard?tab=binaan&subtab=struktur&section=kader_ekologi',
+              },
+              sourceModule: {
+                table: 'EkologiKader',
+                entityId: kelas.id,
+              },
+            });
+          }
+        }
+      }
+
+      return items;
+    } catch (err) {
+      console.error('[ActionHub] Error detectWalasStrukturAndPiketTasks:', err);
       return [];
     }
   }
