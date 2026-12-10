@@ -437,10 +437,11 @@ export const kelasController = {
     try {
       const tenantId = request.dataScope?.tenantId || request.user?.tenant_id;
       const kelasId = request.params?.id;
+      const tahunPelajaranId = request.query?.tahun_pelajaran_id as string | undefined;
       if (!tenantId || !kelasId) {
         return reply.status(400).send({ success: false, message: 'Tenant & Kelas ID wajib diisi' });
       }
-      const data = await kelasService.getJadwalPiket(tenantId, kelasId);
+      const data = await kelasService.getJadwalPiket(tenantId, kelasId, tahunPelajaranId);
       return reply.send({ success: true, data });
     } catch (error: any) {
       return reply.status(error?.message?.includes('tidak ditemukan') ? 404 : 500).send({
@@ -456,10 +457,11 @@ export const kelasController = {
       const userId = request.user?.id || request.user?.userId;
       const kelasId = request.params?.id;
       const slots = request.body?.slots;
+      const tahunPelajaranId = request.body?.tahun_pelajaran_id as string | undefined;
       if (!tenantId || !kelasId || !Array.isArray(slots)) {
         return reply.status(400).send({ success: false, message: 'Payload jadwal piket (slots) tidak valid' });
       }
-      const data = await kelasService.saveJadwalPiket(tenantId, kelasId, slots, userId);
+      const data = await kelasService.saveJadwalPiket(tenantId, kelasId, slots, userId, tahunPelajaranId);
       return reply.send({ success: true, message: 'Jadwal piket kelas berhasil disimpan', data });
     } catch (error: any) {
       const status = error?.message?.includes('izin') ? 403 : 500;

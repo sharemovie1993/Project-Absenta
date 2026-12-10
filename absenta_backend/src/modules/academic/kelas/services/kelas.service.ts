@@ -1022,7 +1022,29 @@ export class KelasService {
     return { created, updated, errors };
   }
 
-  async getJadwalPiket(tenantId: string, kelasId: string) {
+  private async resolveActiveTpId(tenantId: string, tahunPelajaranId?: string | null): Promise<string | null> {
+    if (tahunPelajaranId && String(tahunPelajaranId).trim().length > 0) {
+      return String(tahunPelajaranId).trim();
+    }
+    const activeTp = await prisma.tahunPelajaran.findFirst({
+      where: { tenant_id: tenantId, is_active: true },
+      select: { id: true },
+    });
+    return activeTp?.id || null;
+  }
+
+  private extractPiketSlotsForTp(rawJson: any, tpId: string | null): any[] {
+    if (rawJson && typeof rawJson === 'object' && !Array.isArray(rawJson) && rawJson.by_tp && typeof rawJson.by_tp === 'object') {
+      const key = tpId || 'default';
+      return Array.isArray(rawJson.by_tp[key]) ? rawJson.by_tp[key] : [];
+    }
+    if (Array.isArray(rawJson)) {
+      return tpId ? [] : rawJson;
+    }
+    return [];
+  }
+
+  async getJadwalPiket(tenantId: string, kelasId: string, tahunPelajaranId?: string) {
     const kelas = await prisma.kelas.findFirst({
       where: { id: kelasId, tenant_id: tenantId },
       select: { id: true, nama_kelas: true, jadwal_piket_json: true },
@@ -1030,14 +1052,15 @@ export class KelasService {
     if (!kelas) {
       throw new Error('Kelas tidak ditemukan');
     }
-    const slots = Array.isArray(kelas.jadwal_piket_json) ? kelas.jadwal_piket_json : [];
-    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, slots };
+    const targetTpId = await this.resolveActiveTpId(tenantId, tahunPelajaranId);
+    const slots = this.extractPiketSlotsForTp(kelas.jadwal_piket_json, targetTpId);
+    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, tahun_pelajaran_id: targetTpId, slots };
   }
 
-  async saveJadwalPiket(tenantId: string, kelasId: string, slots: any[], userId?: string) {
+  async saveJadwalPiket(tenantId: string, kelasId: string, slots: any[], userId?: string, tahunPelajaranId?: string) {
     const kelas = await prisma.kelas.findFirst({
       where: { id: kelasId, tenant_id: tenantId },
-      select: { id: true, nama_kelas: true },
+      select: { id: true, nama_kelas: true, jadwal_piket_json: true },
     });
     if (!kelas) {
       throw new Error('Kelas tidak ditemukan');
@@ -1069,10 +1092,18 @@ export class KelasService {
       }
     }
 
+    const targetTpId = await this.resolveActiveTpId(tenantId, tahunPelajaranId);
     const sanitizedSlots = Array.isArray(slots) ? slots : [];
+    const existingRaw: any = kelas.jadwal_piket_json;
+    const existingByTp =
+      existingRaw && typeof existingRaw === 'object' && !Array.isArray(existingRaw) && existingRaw.by_tp && typeof existingRaw.by_tp === 'object'
+        ? { ...existingRaw.by_tp }
+        : {};
+    existingByTp[targetTpId || 'default'] = sanitizedSlots;
+
     await prisma.kelas.update({
       where: { id: kelasId },
-      data: { jadwal_piket_json: sanitizedSlots },
+      data: { jadwal_piket_json: { by_tp: existingByTp } },
     });
 
     try {
@@ -1082,7 +1113,7 @@ export class KelasService {
       clearDashboardActionHubCache(tenantId);
     } catch {}
 
-    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, slots: sanitizedSlots };
+    return { kelas_id: kelas.id, nama_kelas: kelas.nama_kelas, tahun_pelajaran_id: targetTpId, slots: sanitizedSlots };
   }
 }
 

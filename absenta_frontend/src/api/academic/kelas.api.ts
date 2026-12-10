@@ -119,20 +119,26 @@ export interface KelasJadwalPiketResponse {
   data: {
     kelas_id: string;
     nama_kelas?: string;
+    tahun_pelajaran_id?: string | null;
     slots: any[];
   };
 }
 
 // Get Jadwal Piket Harian Kelas - GET /api/academic/kelas/:id/jadwal-piket
-export const getKelasJadwalPiket = async (kelasId: string): Promise<any[]> => {
-  const res = await requestWithFallback<KelasJadwalPiketResponse>('get', `/academic/kelas/${kelasId}/jadwal-piket`);
+export const getKelasJadwalPiket = async (kelasId: string, tahunPelajaranId?: string): Promise<any[]> => {
+  const qs = tahunPelajaranId ? `?tahun_pelajaran_id=${encodeURIComponent(tahunPelajaranId)}` : '';
+  const res = await requestWithFallback<KelasJadwalPiketResponse>('get', `/academic/kelas/${kelasId}/jadwal-piket${qs}`);
   return Array.isArray(res?.data?.slots) ? res.data.slots : [];
 };
 
 // Save Jadwal Piket Harian Kelas - PUT /api/academic/kelas/:id/jadwal-piket
-export const saveKelasJadwalPiket = async (kelasId: string, slots: any[]): Promise<any[]> => {
+export const saveKelasJadwalPiket = async (
+  kelasId: string,
+  slots: any[],
+  tahunPelajaranId?: string
+): Promise<any[]> => {
   const res = await requestWithFallback<KelasJadwalPiketResponse>('put', `/academic/kelas/${kelasId}/jadwal-piket`, {
-    data: { slots },
+    data: { slots, ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}) },
   });
   return Array.isArray(res?.data?.slots) ? res.data.slots : slots;
 };

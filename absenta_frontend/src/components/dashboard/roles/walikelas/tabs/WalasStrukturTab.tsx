@@ -148,6 +148,7 @@ export const WalasStrukturTab: React.FC<WalasStrukturTabProps> = React.memo(({
             kelasNama={effectiveKelasNama}
             waliKelasNama={waliKelasNama}
             waliKelasNip={waliKelasNip}
+            tahunPelajaranId={data?.academicContext?.selectedTahunPelajaranId}
             tahunPelajaran={tahunPelajaran}
             studentsList={studentsList}
             isLoadingStudents={isLoadingStudents}

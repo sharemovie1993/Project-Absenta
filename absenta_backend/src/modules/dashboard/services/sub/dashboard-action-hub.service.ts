@@ -1567,10 +1567,47 @@ export class DashboardActionHubService {
     }
   }
 
-  // --- DETECTOR 5: Rapor & Penginputan Nilai (Modul Rapor) ---
+  // --- DETECTOR 5: Rapor & Penginputan Nilai + Ceklis Tuntas & Kunci (Modul Rapor) ---
   private async detectRaporTasks(tenantId: string, userId: string, guruId?: string): Promise<UnifiedActionItem[]> {
     try {
-      // Panggil engine resmi yang sama persis dengan halaman /rapor/input-nilai (kecualikan kelas PKL/Non-KBM aktif)
+      const items: UnifiedActionItem[] = [];
+
+      // Resolusi periode aktif & kebijakan kunci RaporSetting
+      const [activeTp, activeSem] = await Promise.all([
+        prisma.tahunPelajaran.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, tahun: true },
+        }),
+        prisma.semester.findFirst({
+          where: { tenant_id: tenantId, is_active: true },
+          select: { id: true, nama_semester: true },
+        }),
+      ]);
+
+      let requireModuleLock = true;
+      if (activeTp?.id && activeSem?.id) {
+        const [raporSettingRow, lockCfg] = await Promise.all([
+          prisma.raporSetting.findFirst({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: activeTp.id,
+              semester_id: activeSem.id,
+            },
+            select: { require_module_lock_for_print: true },
+          }),
+          prisma.config.findFirst({
+            where: { tenant_id: tenantId, key: `RAPOR_REQUIRE_MODULE_LOCK_${activeTp.id}` },
+            select: { value: true },
+          }),
+        ]);
+        if (raporSettingRow) {
+          requireModuleLock = raporSettingRow.require_module_lock_for_print !== false;
+        } else if (lockCfg?.value !== undefined) {
+          requireModuleLock = lockCfg.value !== 'false';
+        }
+      }
+
+      // 5A. Nilai Mapel Guru (engine resmi sama dengan /rapor/nilai, kecualikan kelas PKL/Non-KBM aktif)
       const progress = await NilaiService.getTeacherProgress(
         tenantId,
         { id: userId, roleName: 'GURU' },
@@ -1578,17 +1615,43 @@ export class DashboardActionHubService {
       );
 
       if (progress && progress.tasks && progress.total_tasks > 0) {
-        const tasks = progress.tasks;
+        const tasks: any[] = progress.tasks;
         const uniqueMapelNames = Array.from(new Set(tasks.map((t: any) => t.nama_mapel).filter(Boolean)));
-        const mapelLabel = uniqueMapelNames.length === 1 
-          ? uniqueMapelNames[0] 
-          : uniqueMapelNames.length > 1 
-          ? `${uniqueMapelNames.length} Mata Pelajaran`
-          : 'Akademik';
+        const mapelLabel =
+          uniqueMapelNames.length === 1
+            ? uniqueMapelNames[0]
+            : uniqueMapelNames.length > 1
+            ? `${uniqueMapelNames.length} Mata Pelajaran`
+            : 'Akademik';
 
         const uncompletedCount = (progress.empty_tasks || 0) + (progress.partial_tasks || 0);
 
-        return [{
+        // Cek mapel yang sudah tuntas diinput (status === 'completed') namun belum dikunci
+        let unlockedCompletedTasks: any[] = [];
+        let lockedCompletedCount = 0;
+        const completedTasks = tasks.filter((t: any) => t.status === 'completed');
+
+        if (requireModuleLock && activeTp?.id && activeSem?.id && completedTasks.length > 0) {
+          const scopeKeys = completedTasks.map((t: any) => `${t.kelas_id}::${t.mapel_id}`);
+          const lockedRows = await prisma.raporModuleFinalization.findMany({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: activeTp.id,
+              semester_id: activeSem.id,
+              module_key: 'NILAI_MAPEL',
+              scope_key: { in: scopeKeys },
+              is_locked: true,
+            },
+            select: { scope_key: true },
+          });
+          const lockedSet = new Set(lockedRows.map((r: any) => r.scope_key));
+          unlockedCompletedTasks = completedTasks.filter(
+            (t: any) => !lockedSet.has(`${t.kelas_id}::${t.mapel_id}`)
+          );
+          lockedCompletedCount = completedTasks.length - unlockedCompletedTasks.length;
+        }
+
+        items.push({
           id: `rapor_task_${userId}`,
           division: 'RAPOR',
           urgency: uncompletedCount > 0 ? 'UPCOMING' : 'INFO',
@@ -1599,22 +1662,152 @@ export class DashboardActionHubService {
             current: progress.completed_tasks || 0,
             total: progress.total_tasks,
             percent: progress.percentage || 0,
-            label: `${progress.completed_tasks || 0}/${progress.total_tasks} Dinilai`
+            label: `${progress.completed_tasks || 0}/${progress.total_tasks} Dinilai`,
           },
           action: {
             label: 'Input Nilai ➔',
             type: 'NAVIGATE',
-            target: '/dashboard?tab=ringkasan&subtab=nilai'
+            target: '/dashboard?tab=ringkasan&subtab=nilai',
           },
           sourceModule: {
             table: 'NilaiSiswa',
-            entityId: userId
-          }
-        }];
+            entityId: userId,
+          },
+        });
+
+        if (unlockedCompletedTasks.length > 0) {
+          const firstTarget = unlockedCompletedTasks[0];
+          const sampleNames = unlockedCompletedTasks
+            .slice(0, 2)
+            .map((t: any) => `${t.nama_kelas || 'Kelas'} · ${t.nama_mapel || 'Mapel'}`)
+            .join(', ');
+          const extraText =
+            unlockedCompletedTasks.length > 2
+              ? ` +${unlockedCompletedTasks.length - 2} rombel lainnya`
+              : '';
+          const totalCompleted = completedTasks.length;
+          const lockPercent = totalCompleted > 0 ? Math.round((lockedCompletedCount / totalCompleted) * 100) : 0;
+
+          items.push({
+            id: `rapor_task_lock_${userId}`,
+            division: 'RAPOR',
+            urgency: 'TODAY',
+            title: 'Ceklis Tuntas & Kunci Nilai Rapor',
+            subtitle: `${unlockedCompletedTasks.length} rombel nilai sudah 100% terisi namun belum dikunci (${sampleNames}${extraText}). Klik "Tuntas & Kunci" agar wali kelas dapat mencetak rapor.`,
+            badgeText: `${unlockedCompletedTasks.length} Belum Dikunci`,
+            progress: {
+              current: lockedCompletedCount,
+              total: totalCompleted,
+              percent: lockPercent,
+              label: `${lockedCompletedCount}/${totalCompleted} Dikunci`,
+              variant: 'amber',
+            },
+            action: {
+              label: 'Kunci Nilai ➔',
+              type: 'NAVIGATE',
+              target: `/rapor/nilai?kelas_id=${firstTarget.kelas_id}&mapel_id=${firstTarget.mapel_id}`,
+            },
+            sourceModule: {
+              table: 'RaporModuleFinalization',
+              entityId: userId,
+            },
+          });
+        }
       }
 
-      // STRICT: Tidak menggunakan fallback. Jika tidak ada tugas aktif dari NilaiService, return empty.
-      return [];
+      // 5B. Ceklis Tuntas & Kunci untuk Pembina/Pelatih Ekstrakurikuler
+      if (requireModuleLock && guruId && activeTp?.id && activeSem?.id) {
+        try {
+          const { resolveUserEskulAccess } = await import(
+            '@/modules/academic/jenis-kegiatan-master/utils/eskul-access.helper'
+          );
+          const eskulAccess = await resolveUserEskulAccess(tenantId, userId);
+          const assignedEskulIds = eskulAccess?.allEskulIds || [];
+
+          if (assignedEskulIds.length > 0) {
+            const [eskulList, existingLocks] = await Promise.all([
+              prisma.jenisKegiatanMaster.findMany({
+                where: {
+                  tenant_id: tenantId,
+                  id: { in: assignedEskulIds },
+                  tipe: 'ESKUL',
+                  aktif: true,
+                },
+                select: { id: true, nama: true },
+              }),
+              prisma.raporModuleFinalization.findMany({
+                where: {
+                  tenant_id: tenantId,
+                  tahun_pelajaran_id: activeTp.id,
+                  semester_id: activeSem.id,
+                  module_key: 'ESKUL',
+                  scope_key: { in: assignedEskulIds },
+                  is_locked: true,
+                },
+                select: { scope_key: true },
+              }),
+            ]);
+
+            const lockedEskulSet = new Set(existingLocks.map((r: any) => r.scope_key));
+            const unlockedReadyEskul: Array<{ id: string; nama: string }> = [];
+
+            for (const esk of eskulList) {
+              if (lockedEskulSet.has(esk.id)) continue;
+              const members = await prisma.anggotaKegiatanEskul.findMany({
+                where: {
+                  tenant_id: tenantId,
+                  jenis_kegiatan_id: esk.id,
+                  SiswaAkademik: { siswa: { status: 'AKTIF' } },
+                },
+                select: { SiswaAkademik: { select: { siswa_id: true } } },
+              });
+              const siswaIds = Array.from(
+                new Set(members.map((m: any) => m.SiswaAkademik?.siswa_id).filter(Boolean) as string[])
+              );
+              if (siswaIds.length === 0) continue;
+
+              const gradedCount = await prisma.nilaiEskul.count({
+                where: {
+                  tenant_id: tenantId,
+                  jenis_kegiatan_id: esk.id,
+                  tahun_pelajaran_id: activeTp.id,
+                  semester_id: activeSem.id,
+                  siswa_id: { in: siswaIds },
+                },
+              });
+              if (gradedCount >= siswaIds.length) {
+                unlockedReadyEskul.push(esk);
+              }
+            }
+
+            if (unlockedReadyEskul.length > 0) {
+              const names = unlockedReadyEskul.slice(0, 2).map((e) => e.nama).join(', ');
+              const extra = unlockedReadyEskul.length > 2 ? ` +${unlockedReadyEskul.length - 2} lainnya` : '';
+              items.push({
+                id: `rapor_task_eskul_lock_${userId}`,
+                division: 'RAPOR',
+                urgency: 'TODAY',
+                title: 'Ceklis Tuntas & Kunci Nilai Ekstrakurikuler',
+                subtitle: `Nilai eskul ${names}${extra} sudah lengkap diisi namun belum dikunci ke Rapor.`,
+                badgeText: `${unlockedReadyEskul.length} Eskul`,
+                action: {
+                  label: 'Kunci Ekskul ➔',
+                  type: 'NAVIGATE',
+                  target: '/rapor/eskul',
+                },
+                sourceModule: {
+                  table: 'RaporModuleFinalization',
+                  entityId: unlockedReadyEskul[0].id,
+                },
+              });
+            }
+          }
+        } catch {
+          // Abaikan bila modul eskul tidak relevan
+        }
+      }
+
+      return items;
     } catch (e) {
       return [];
     }
@@ -2468,8 +2661,21 @@ export class DashboardActionHubService {
           });
         }
 
-        // B. Progres Jadwal Piket Kelas (5 hari: Senin-Jumat)
-        const rawSlots = Array.isArray(kelas.jadwal_piket_json) ? kelas.jadwal_piket_json : [];
+        // B. Progres Jadwal Piket Kelas (5 hari: Senin-Jumat, terisolasi per Tahun Pelajaran aktif)
+        const rawPiketJson: any = kelas.jadwal_piket_json;
+        let rawSlots: any[] = [];
+        if (
+          rawPiketJson &&
+          typeof rawPiketJson === 'object' &&
+          !Array.isArray(rawPiketJson) &&
+          rawPiketJson.by_tp &&
+          typeof rawPiketJson.by_tp === 'object'
+        ) {
+          const tpKey = activeTp?.id || 'default';
+          rawSlots = Array.isArray(rawPiketJson.by_tp[tpKey]) ? rawPiketJson.by_tp[tpKey] : [];
+        } else if (Array.isArray(rawPiketJson) && !activeTp?.id) {
+          rawSlots = rawPiketJson;
+        }
         const filledDays = Math.min(
           5,
           rawSlots.filter((s: any) => Array.isArray(s?.members) && s.members.length > 0).length

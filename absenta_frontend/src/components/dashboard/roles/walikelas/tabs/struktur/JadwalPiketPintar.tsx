@@ -32,6 +32,7 @@ interface JadwalPiketPintarProps {
   kelasNama?: string;
   waliKelasNama?: string;
   waliKelasNip?: string;
+  tahunPelajaranId?: string;
   tahunPelajaran?: string;
   studentsList: Siswa[];
   isLoadingStudents?: boolean;
@@ -50,11 +51,12 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
   kelasNama = 'Kelas',
   waliKelasNama = 'Wali Kelas',
   waliKelasNip,
+  tahunPelajaranId,
   tahunPelajaran,
   studentsList = [],
   isLoadingStudents = false,
 }) => {
-  const storageKey = `absenta_walas_piket_${kelasId}`;
+  const storageKey = `absenta_walas_piket_${kelasId}_${tahunPelajaranId || 'active'}`;
   const queryClient = useQueryClient();
   const hasRealKelasId = Boolean(kelasId && kelasId !== 'default');
 
@@ -107,10 +109,10 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
     });
   }, []);
 
-  // Fetch Jadwal Piket dari DB (SSOT)
+  // Fetch Jadwal Piket dari DB (SSOT, terisolasi per Tahun Pelajaran)
   const { data: remoteSlots, isFetched: isRemoteFetched } = useQuery({
-    queryKey: ['kelas-jadwal-piket', kelasId],
-    queryFn: () => getKelasJadwalPiket(kelasId),
+    queryKey: ['kelas-jadwal-piket', kelasId, tahunPelajaranId],
+    queryFn: () => getKelasJadwalPiket(kelasId, tahunPelajaranId),
     enabled: hasRealKelasId,
     staleTime: 60 * 1000,
   });
@@ -129,13 +131,21 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
     return DEFAULT_DAYS.map((d) => ({ ...d, members: [] }));
   });
 
-  // Sinkronkan state dari DB saat tersedia
+  // Sinkronkan state dari DB saat tersedia (termasuk mengosongkan bila TP baru belum punya jadwal)
   useEffect(() => {
     if (!isRemoteFetched) return;
     if (Array.isArray(remoteSlots) && remoteSlots.length === 5) {
       setSlots(remoteSlots);
       try {
         localStorage.setItem(storageKey, JSON.stringify(remoteSlots));
+      } catch {
+        // ignore
+      }
+    } else if (Array.isArray(remoteSlots) && remoteSlots.length === 0) {
+      const emptySlots = DEFAULT_DAYS.map((d) => ({ ...d, members: [] }));
+      setSlots(emptySlots);
+      try {
+        localStorage.removeItem(storageKey);
       } catch {
         // ignore
       }
@@ -152,14 +162,14 @@ export const JadwalPiketPintar: React.FC<JadwalPiketPintarProps> = React.memo(({
     }
     if (hasRealKelasId) {
       try {
-        await saveKelasJadwalPiket(kelasId, newSlots);
-        await queryClient.invalidateQueries({ queryKey: ['kelas-jadwal-piket', kelasId] });
+        await saveKelasJadwalPiket(kelasId, newSlots, tahunPelajaranId);
+        await queryClient.invalidateQueries({ queryKey: ['kelas-jadwal-piket', kelasId, tahunPelajaranId] });
         await queryClient.invalidateQueries({ queryKey: ['my-action-hub-dashboard'] });
       } catch (err: any) {
         toast.error(err?.message || 'Gagal menyimpan jadwal piket ke server');
       }
     }
-  }, [storageKey, hasRealKelasId, kelasId, queryClient]);
+  }, [storageKey, hasRealKelasId, kelasId, tahunPelajaranId, queryClient]);
 
   // Aksi Cepat: Bagi Rata Otomatis Ulang
   const handleAutoDistribute = useCallback(() => {
