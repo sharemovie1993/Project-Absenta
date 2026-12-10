@@ -858,14 +858,16 @@ export const KetarunaanStatistikTab: React.FC<KetarunaanStatistikTabProps> = ({
                   Tingkat &amp; Rombel
                 </h4>
                 <div className="flex items-center gap-1.5">
-                  {tingkatList.map((t) => (
-                    <span
-                      key={String(t.tingkat)}
-                      className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300"
-                    >
-                      {t.tingkat}: <span className="font-black text-amber-600 dark:text-amber-400">{t.persen}%</span>
-                    </span>
-                  ))}
+                  {tingkatList
+                    ?.filter((t) => (t.total || 0) > 0 || (t.persen || 0) > 0)
+                    ?.map((t) => (
+                      <span
+                        key={String(t.tingkat)}
+                        className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300"
+                      >
+                        {t.tingkat}: <span className="font-black text-amber-600 dark:text-amber-400">{t.persen}%</span>
+                      </span>
+                    ))}
                 </div>
               </div>
 
