@@ -107,6 +107,8 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   >('ALL');
   const [disparityMode, setDisparityMode] = useState<'kelas' | 'jurusan'>('kelas');
   const [ewsSearch, setEwsSearch] = useState('');
+  const [ewsPage, setEwsPage] = useState(1);
+  const EWS_PAGE_SIZE = 15;
   const [isEwsPolicyOpen, setIsEwsPolicyOpen] = useState(false);
 
   const handleQuickRujukBk = () => {
@@ -1475,7 +1477,10 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     <button
                       key={f.id}
                       type="button"
-                      onClick={() => setEwsFilter(f.id)}
+                      onClick={() => {
+                        setEwsFilter(f.id);
+                        setEwsPage(1);
+                      }}
                       className={cn(
                         'px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer',
                         ewsFilter === f.id
@@ -1491,7 +1496,10 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                     <input
                       type="text"
                       value={ewsSearch}
-                      onChange={(e) => setEwsSearch(e.target.value)}
+                      onChange={(e) => {
+                        setEwsSearch(e.target.value);
+                        setEwsPage(1);
+                      }}
                       placeholder="Cari siswa..."
                       className="w-40 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-7 pr-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
@@ -1510,29 +1518,37 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
             </div>
 
             {detailTab === 'ews' ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                    <tr>
-                      <th className="py-2 pr-3">Siswa &amp; Kelas</th>
-                      <th className="py-2 px-2">KBM</th>
-                      <th className="py-2 px-2">Non-KBM</th>
-                      <th className="py-2 px-2">Alpa</th>
-                      <th className="py-2 px-2">Streak</th>
-                      <th className="py-2 px-2">Skor &amp; Sinyal 360°</th>
-                      <th className="py-2 pl-2">Tindakan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {filteredEws.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-slate-400">
-                          Tidak ada siswa yang masuk kategori peringatan.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredEws?.slice(0, 25)?.map((s) => (
-                        <tr key={s.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              (() => {
+                const ewsTotalPages = Math.max(1, Math.ceil(filteredEws.length / EWS_PAGE_SIZE));
+                const safeEwsPage = Math.min(ewsPage, ewsTotalPages);
+                const startIdx = (safeEwsPage - 1) * EWS_PAGE_SIZE;
+                const paginatedEws = filteredEws.slice(startIdx, startIdx + EWS_PAGE_SIZE);
+
+                return (
+                  <div className="space-y-3">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                          <tr>
+                            <th className="py-2 pr-3">Siswa &amp; Kelas</th>
+                            <th className="py-2 px-2">KBM</th>
+                            <th className="py-2 px-2">Non-KBM</th>
+                            <th className="py-2 px-2">Alpa</th>
+                            <th className="py-2 px-2">Streak</th>
+                            <th className="py-2 px-2">Skor &amp; Sinyal 360°</th>
+                            <th className="py-2 pl-2">Tindakan</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {filteredEws.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="py-8 text-center text-slate-400">
+                                Tidak ada siswa yang masuk kategori peringatan.
+                              </td>
+                            </tr>
+                          ) : (
+                            paginatedEws?.map((s) => (
+                              <tr key={s.siswa_id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                           <td className="py-2 pr-3">
                             <span className="font-bold text-slate-800 dark:text-slate-100">{s.nama_siswa}</span>
                             {!isClassScoped && (
@@ -1615,9 +1631,11 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                               <span
                                 className={cn(
                                   'rounded-md px-2 py-0.5 text-[10px] font-bold',
-                                  s.risk_level === 'HIGH'
-                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
-                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
+                                  s.recommended_action?.includes('SP2/SP3') || s.recommended_action?.includes('Kritis')
+                                    ? 'bg-rose-600 text-white shadow-2xs'
+                                    : s.recommended_action?.includes('SP1')
+                                    ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60'
+                                    : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60'
                                 )}
                               >
                                 {s.recommended_action}
@@ -1651,7 +1669,39 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                   </tbody>
                 </table>
               </div>
-            ) : isClassScoped ? (
+              {filteredEws.length > EWS_PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500">
+                  <span>
+                    Menampilkan <strong className="text-slate-700 dark:text-slate-200">{startIdx + 1}–{Math.min(startIdx + EWS_PAGE_SIZE, filteredEws.length)}</strong> dari{' '}
+                    <strong className="text-slate-700 dark:text-slate-200">{filteredEws.length}</strong> siswa
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeEwsPage <= 1}
+                      onClick={() => setEwsPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-slate-50"
+                    >
+                      Sebelumnya
+                    </button>
+                    <span className="px-2 font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                      Hal {safeEwsPage} / {ewsTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeEwsPage >= ewsTotalPages}
+                      onClick={() => setEwsPage((p) => Math.min(ewsTotalPages, p + 1))}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-slate-700 dark:text-slate-200 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed hover:bg-slate-50"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()
+      ) : isClassScoped ? (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-7 space-y-2">
                   <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">

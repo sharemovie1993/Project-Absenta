@@ -563,7 +563,13 @@ export function evaluateStudentsHolistic(
       let riskLevel: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
       let action = 'Monitoring Wali Kelas';
 
-      if (streak >= policy.threshold_panggil_ortu_streak || totalAlpa >= policy.threshold_panggil_ortu_alpa) {
+      if (
+        streak >= Math.max(10, policy.threshold_panggil_ortu_streak * 3) ||
+        totalAlpa >= Math.max(15, policy.threshold_panggil_ortu_alpa * 3)
+      ) {
+        riskLevel = 'HIGH';
+        action = 'Panggilan Ortu & SP2/SP3 (Kritis)';
+      } else if (streak >= policy.threshold_panggil_ortu_streak || totalAlpa >= policy.threshold_panggil_ortu_alpa) {
         riskLevel = 'HIGH';
         action = 'SP1 / Home Visit & BK';
       } else if (quadrant === 'Q4_AT_RISK' && hasEnoughKbmSample) {
@@ -697,13 +703,25 @@ export function resolveRecommendedAction(
   policy: EwsPolicyConfig = DEFAULT_EWS_POLICY
 ): string {
   if (
+    params.score >= 75 ||
+    params.totalAlpa >= Math.max(15, policy.threshold_panggil_ortu_alpa * 3) ||
+    params.alpaStreak >= Math.max(10, policy.threshold_panggil_ortu_streak * 3)
+  ) {
+    return 'Panggilan Ortu & SP2/SP3 (Kritis)';
+  }
+  if (
+    params.score >= 60 ||
+    params.totalAlpa >= Math.max(8, policy.threshold_panggil_ortu_alpa * 2) ||
+    params.alpaStreak >= Math.max(5, policy.threshold_panggil_ortu_streak * 2)
+  ) {
+    return 'SP1 / Home Visit & BK';
+  }
+  if (
     params.alpaStreak >= policy.threshold_panggil_ortu_streak ||
     params.totalAlpa >= policy.threshold_panggil_ortu_alpa ||
     params.score >= policy.threshold_panggil_ortu_score
   ) {
-    return params.alpaStreak >= policy.threshold_panggil_ortu_streak || params.totalAlpa >= policy.threshold_panggil_ortu_alpa
-      ? 'SP1 / Home Visit & BK'
-      : 'Panggil Ortu & Konseling BK';
+    return 'Panggil Ortu & Konseling BK';
   }
   if (params.score >= policy.threshold_high_score) {
     return 'Konseling Individu BK';
