@@ -16,6 +16,9 @@ import { BukuIndukSheet2 } from './BukuIndukSheet2';
 import { BukuIndukSheet3 } from './BukuIndukSheet3';
 import { BukuIndukSheet4 } from './BukuIndukSheet4';
 import { generateBukuIndukPdf } from '@/utils/print/modules/pdfBukuInduk';
+import { capturePrintSheetsToPdfBlob, sanitizePdfFileName } from '@/utils/print/capturePrintSheetsToPdf';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
+import { toast } from 'react-hot-toast';
 
 interface BukuIndukPrintModalProps {
   isOpen: boolean;
@@ -30,6 +33,7 @@ export const BukuIndukPrintModal: React.FC<BukuIndukPrintModalProps> = ({
 }) => {
   const { tenantInfo } = usePrintHeaderData();
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: bukuIndukQueryKeys.detail(siswaId),
@@ -40,33 +44,74 @@ export const BukuIndukPrintModal: React.FC<BukuIndukPrintModalProps> = ({
   const siswa = data?.data;
   const normalizedStudent = siswa ? normalizeStudentIdentity(siswa) : null;
 
-  const handleDownload = useCallback(async () => {
-    if (!siswa || isDownloading) return;
-    setIsDownloading(true);
-    try {
-      const { blobUrl, filename } = await generateBukuIndukPdf(siswa, tenantInfo);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = filename;
-      link.click();
-      URL.revokeObjectURL(blobUrl);
-    } catch (err) {
-      console.error('[BukuInduk] PDF generation failed:', err);
-    } finally {
-      setIsDownloading(false);
-    }
-  }, [siswa, tenantInfo, isDownloading]);
+  const producePdf = useCallback(
+    async (mode: 'print' | 'download') => {
+      if (!siswa) return;
+      if (mode === 'print') {
+        if (isPrinting) return;
+        setIsPrinting(true);
+      } else {
+        if (isDownloading) return;
+        setIsDownloading(true);
+      }
+
+      const defaultFileName = sanitizePdfFileName(
+        `Buku_Induk_${normalizedStudent?.nama || siswa.nama_siswa || 'Siswa'}_${normalizedStudent?.nis || siswa.nis || ''}`
+      );
+
+      try {
+        const containerEl = document.getElementById('print-desk-canvas-area');
+        if (containerEl) {
+          const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+            orientation: 'portrait',
+            fileName: defaultFileName,
+          });
+          const blobUrl = URL.createObjectURL(captured.blob);
+          if (mode === 'print') {
+            printPdfBlobUrl(blobUrl, { fileName: captured.fileName });
+          } else {
+            downloadPdfBlobUrl(blobUrl, captured.fileName);
+          }
+          return;
+        }
+
+        // Fallback programmatic PDF bila DOM canvas belum siap
+        const { blobUrl, filename } = await generateBukuIndukPdf(siswa, tenantInfo);
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: filename });
+        } else {
+          downloadPdfBlobUrl(blobUrl, filename);
+        }
+      } catch (err) {
+        console.error('[BukuInduk] PDF generation failed:', err);
+        toast.error(`Gagal menyiapkan PDF Buku Induk untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrinting(false);
+        else setIsDownloading(false);
+      }
+    },
+    [siswa, normalizedStudent, tenantInfo, isPrinting, isDownloading]
+  );
+
+  const handlePrint = useCallback(() => producePdf('print'), [producePdf]);
+  const handleDownload = useCallback(() => producePdf('download'), [producePdf]);
 
   return (
     <UniversalDocumentModal
       isOpen={isOpen}
       onClose={onClose}
       title={`Buku Induk Siswa${normalizedStudent ? ` — ${normalizedStudent.nama}` : ''}`}
-      subtitle={normalizedStudent ? `NIS: ${normalizedStudent.nis} | NISN: ${normalizedStudent.nisn || '-'} | ${normalizedStudent.namaKelas} | ${normalizedStudent.namaJurusan}` : undefined}
+      subtitle={
+        normalizedStudent
+          ? `NIS: ${normalizedStudent.nis} | NISN: ${normalizedStudent.nisn || '-'} | ${normalizedStudent.namaKelas} | ${normalizedStudent.namaJurusan}`
+          : undefined
+      }
       allowLogoToggles={true}
       orientation="portrait"
+      onPrint={siswa ? handlePrint : undefined}
+      printButtonText={isPrinting ? 'Menyiapkan...' : 'Cetak'}
       onDownloadPdf={siswa ? handleDownload : undefined}
-      downloadPdfText={isDownloading ? 'Mengunduh...' : 'Unduh PDF'}
+      downloadPdfText={isDownloading ? 'Menyusun PDF...' : 'Unduh PDF'}
     >
       <div className="flex flex-col gap-8">
         {isLoading ? (
@@ -94,7 +139,7 @@ export const BukuIndukPrintModal: React.FC<BukuIndukPrintModalProps> = ({
               <BukuIndukSheet3 siswa={siswa} />
             </PrintDocumentSheet>
 
-            {/* Sheet 4: Nilai Semester 4-6, PKL, UKK, Kelulusan, Tracer */}
+            {/* Sheet 4: Nilai Semester 4-6+, PKL, UKK, Kelulusan, Tracer */}
             <PrintDocumentSheet pageNumber={4} totalPages={4} footerText="Buku Induk Siswa">
               <PrintHeader documentTitle="BUKU INDUK PESERTA DIDIK" tenantInfo={tenantInfo} />
               <BukuIndukSheet4 siswa={siswa} tenantInfo={tenantInfo} />

@@ -103,6 +103,9 @@ export const CACHE_KEYS = {
     LEGER: (tenantId: string, kelasId: string, tahunId: string, semesterId: string) => `academic:${tenantId}:leger:v2:${kelasId}:${tahunId}:${semesterId}`,
     NILAI_KELAS: (tenantId: string, kelasId: string, tahunId: string, semesterId: string) => `academic:${tenantId}:nilai_kelas:${kelasId}:${tahunId}:${semesterId}`,
     TRANSKRIP: (tenantId: string, siswaId: string) => `academic:${tenantId}:transkrip:${siswaId}`,
+    BUKU_INDUK_LIST: (tenantId: string, scopeKey: string, queryHash: string) => `academic:${tenantId}:buku_induk:list:${scopeKey}:${queryHash}`,
+    BUKU_INDUK_KLAPPER: (tenantId: string, scopeKey: string, queryHash: string) => `academic:${tenantId}:buku_induk:klapper:${scopeKey}:${queryHash}`,
+    BUKU_INDUK_DETAIL: (tenantId: string, siswaId: string) => `academic:${tenantId}:buku_induk:detail:${siswaId}`,
     ALL: (tenantId: string) => `academic:${tenantId}:*`
   },
 

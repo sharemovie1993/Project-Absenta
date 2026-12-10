@@ -135,6 +135,7 @@ export class BukuIndukController {
         gender,
         search,
         huruf,
+        all,
         page,
         limit,
       } = request.query || {};
@@ -151,6 +152,7 @@ export class BukuIndukController {
           gender,
           search,
           huruf,
+          all: all === 'true',
           page: page ? parseInt(page, 10) : undefined,
           limit: limit ? parseInt(limit, 10) : undefined,
         },

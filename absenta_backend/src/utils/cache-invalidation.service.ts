@@ -77,10 +77,14 @@ export class CacheInvalidationService {
    */
   async invalidateSiswaCache(tenantId: string, siswaId?: string) {
     await cacheService.deletePattern(`academic:${tenantId}:siswa_list:*`);
+    await cacheService.deletePattern(`academic:${tenantId}:buku_induk:list:*`);
+    await cacheService.deletePattern(`academic:${tenantId}:buku_induk:klapper:*`);
     if (siswaId) {
       await cacheService.delete(CACHE_KEYS.ACADEMIC.SISWA_DETAIL(tenantId, siswaId));
+      await cacheService.deletePattern(`academic:${tenantId}:buku_induk:detail:${siswaId}*`);
     } else {
       await cacheService.deletePattern(`academic:${tenantId}:siswa_detail:*`);
+      await cacheService.deletePattern(`academic:${tenantId}:buku_induk:detail:*`);
     }
     await this.invalidateRekapCache(tenantId);
     await this.invalidateDashboardCache(tenantId);
@@ -159,6 +163,7 @@ export class CacheInvalidationService {
     await cacheService.deletePattern(`academic:${tenantId}:leger:*`);
     await cacheService.deletePattern(`academic:${tenantId}:nilai_kelas:*`);
     await cacheService.deletePattern(`academic:${tenantId}:transkrip:*`);
+    await cacheService.deletePattern(`academic:${tenantId}:buku_induk:detail:*`);
     await cacheService.deletePattern(`rapor:${tenantId}:*`);
     if (kelasId) {
       await cacheService.deletePattern(`rapor:${tenantId}:leger:${kelasId}*`);
@@ -171,6 +176,7 @@ export class CacheInvalidationService {
    */
   async invalidatePklCache(tenantId: string) {
     await cacheService.deletePattern(`hubin:${tenantId}:*`);
+    await cacheService.deletePattern(`academic:${tenantId}:buku_induk:detail:*`);
   }
 
   /**

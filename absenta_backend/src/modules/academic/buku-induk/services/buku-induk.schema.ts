@@ -41,6 +41,7 @@ export const getKlapperListSchema = z.object({
     .length(1)
     .regex(/^[a-zA-Z]$/)
     .optional(),
+  all: z.enum(['true', 'false']).optional(),
   page: z
     .string()
     .regex(/^\d+$/)
@@ -51,7 +52,7 @@ export const getKlapperListSchema = z.object({
     .string()
     .regex(/^\d+$/)
     .transform(Number)
-    .refine((n) => n >= 1 && n <= 2000)
+    .refine((n) => n >= 1 && n <= 5000)
     .optional(),
 });
 

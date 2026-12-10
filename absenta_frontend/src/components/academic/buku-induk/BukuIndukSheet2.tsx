@@ -1,68 +1,13 @@
 import React from 'react';
+import { SectionHeader, Row, formatTanggal, sortAkademikChronological } from './BukuIndukSheetShared';
 
 interface BukuIndukSheet2Props {
   siswa: any;
 }
 
-const SectionHeader: React.FC<{ title: string }> = ({ title }) => (
-  <div
-    style={{
-      fontWeight: 'bold',
-      textTransform: 'uppercase',
-      borderBottom: '1px solid #000',
-      marginBottom: '6px',
-      marginTop: '16px',
-      fontSize: '10.5pt',
-      letterSpacing: '0.5px',
-    }}
-  >
-    {title}
-  </div>
-);
-
-function formatTanggal(val: string | null | undefined): string {
-  if (!val) return '-';
-  try {
-    return new Date(val).toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return val;
-  }
-}
-
-interface RowProps {
-  label: string;
-  value: React.ReactNode;
-}
-
-const Row: React.FC<RowProps> = ({ label, value }) => (
-  <tr>
-    <td style={{ width: '40%', padding: '1.5px 4px', verticalAlign: 'top', fontWeight: 500 }}>{label}</td>
-    <td style={{ width: '2%', padding: '1.5px 2px', verticalAlign: 'top' }}>:</td>
-    <td style={{ padding: '1.5px 4px', verticalAlign: 'top' }}>{value || '-'}</td>
-  </tr>
-);
-
 export const BukuIndukSheet2: React.FC<BukuIndukSheet2Props> = ({ siswa }) => {
   const akademikList: any[] = siswa?.SiswaAkademik || [];
-  const getSemRank = (nama?: string | null) => {
-    const s = (nama || '').toLowerCase();
-    if (s.includes('ganjil') || /\b1\b/.test(s)) return 1;
-    if (s.includes('genap') || /\b2\b/.test(s)) return 2;
-    return 3;
-  };
-  const sortedAkademik = [...akademikList].sort((a, b) => {
-    const tpA = a?.TahunPelajaran?.tahun || a?.tahunPelajaran?.tahun || '';
-    const tpB = b?.TahunPelajaran?.tahun || b?.tahunPelajaran?.tahun || '';
-    const cmpTp = tpA.localeCompare(tpB);
-    if (cmpTp !== 0) return cmpTp;
-    const semA = a?.Semester?.nama_semester || a?.semester?.nama_semester;
-    const semB = b?.Semester?.nama_semester || b?.semester?.nama_semester;
-    return getSemRank(semA) - getSemRank(semB);
-  });
+  const sortedAkademik = sortAkademikChronological(akademikList);
 
   const kelasAwal = sortedAkademik[0]?.Kelas?.nama_kelas || sortedAkademik[0]?.kelas?.nama_kelas || '-';
 

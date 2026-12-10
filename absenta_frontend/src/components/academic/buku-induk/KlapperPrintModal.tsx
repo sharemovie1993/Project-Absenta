@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -8,6 +8,9 @@ import {
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
 import type { KlapperListItem } from '@/api/academic/buku-induk.api';
+import { capturePrintSheetsToPdfBlob, sanitizePdfFileName } from '@/utils/print/capturePrintSheetsToPdf';
+import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
+import { toast } from 'react-hot-toast';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,6 +39,49 @@ export const KlapperPrintModal: React.FC<KlapperPrintModalProps> = ({
   tahunPelajaran,
 }) => {
   const { tenantInfo } = usePrintHeaderData();
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const producePdf = useCallback(
+    async (mode: 'print' | 'download') => {
+      if (klapperData.length === 0) return;
+      if (mode === 'print') {
+        if (isPrinting) return;
+        setIsPrinting(true);
+      } else {
+        if (isDownloading) return;
+        setIsDownloading(true);
+      }
+
+      const fileName = sanitizePdfFileName(
+        `Buku_Klapper_${huruf || 'Semua'}_${tahunPelajaran || 'Aktif'}`
+      );
+
+      try {
+        const containerEl = document.getElementById('print-desk-canvas-area');
+        const captured = await capturePrintSheetsToPdfBlob(containerEl, {
+          orientation: 'portrait',
+          fileName,
+        });
+        const blobUrl = URL.createObjectURL(captured.blob);
+        if (mode === 'print') {
+          printPdfBlobUrl(blobUrl, { fileName: captured.fileName });
+        } else {
+          downloadPdfBlobUrl(blobUrl, captured.fileName);
+        }
+      } catch (err) {
+        console.error('[Klapper] PDF generation failed:', err);
+        toast.error(`Gagal menyiapkan PDF Buku Klapper untuk ${mode === 'print' ? 'dicetak' : 'diunduh'}.`);
+      } finally {
+        if (mode === 'print') setIsPrinting(false);
+        else setIsDownloading(false);
+      }
+    },
+    [klapperData.length, huruf, tahunPelajaran, isPrinting, isDownloading]
+  );
+
+  const handlePrint = useCallback(() => producePdf('print'), [producePdf]);
+  const handleDownload = useCallback(() => producePdf('download'), [producePdf]);
 
   // ── Group by first letter ──
   const grouped = React.useMemo<Record<string, KlapperListItem[]>>(() => {
@@ -99,6 +145,10 @@ export const KlapperPrintModal: React.FC<KlapperPrintModalProps> = ({
       subtitle={subtitle}
       allowLogoToggles={true}
       orientation="portrait"
+      onPrint={klapperData.length > 0 && !isLoading ? handlePrint : undefined}
+      printButtonText={isPrinting ? 'Menyiapkan...' : 'Cetak'}
+      onDownloadPdf={klapperData.length > 0 && !isLoading ? handleDownload : undefined}
+      downloadPdfText={isDownloading ? 'Menyusun PDF...' : 'Unduh PDF'}
     >
       <div className="flex flex-col gap-8">
         {isLoading ? (

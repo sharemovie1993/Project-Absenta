@@ -91,9 +91,14 @@ export const bukuIndukApi = {
     gender?: string;
     search?: string;
     huruf?: string;
+    all?: boolean | 'true' | 'false';
     page?: number;
     limit?: number;
   }): Promise<KlapperPaginatedResponse> => {
-    return requestWithFallback<KlapperPaginatedResponse>('get', '/academic/buku-induk-klapper/buku-klapper', { params });
+    const cleanParams = {
+      ...params,
+      ...(params.all !== undefined ? { all: String(params.all) } : {}),
+    };
+    return requestWithFallback<KlapperPaginatedResponse>('get', '/academic/buku-induk-klapper/buku-klapper', { params: cleanParams });
   },
 };

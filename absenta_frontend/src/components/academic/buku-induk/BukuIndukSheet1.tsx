@@ -1,50 +1,9 @@
 import React from 'react';
+import { SectionHeader, Row, formatTanggal } from './BukuIndukSheetShared';
 
 interface BukuIndukSheet1Props {
   siswa: any; // full 360° data from detail endpoint
 }
-
-const SectionHeader: React.FC<{ title: string }> = ({ title }) => (
-  <div
-    style={{
-      fontWeight: 'bold',
-      textTransform: 'uppercase',
-      borderBottom: '1px solid #000',
-      marginBottom: '6px',
-      marginTop: '16px',
-      fontSize: '10.5pt',
-      letterSpacing: '0.5px',
-    }}
-  >
-    {title}
-  </div>
-);
-
-function formatTanggal(val: string | null | undefined): string {
-  if (!val) return '-';
-  try {
-    return new Date(val).toLocaleDateString('id-ID', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
-  } catch {
-    return val;
-  }
-}
-
-interface RowProps {
-  label: string;
-  value: React.ReactNode;
-}
-
-const Row: React.FC<RowProps> = ({ label, value }) => (
-  <tr>
-    <td style={{ width: '40%', padding: '1.5px 4px', verticalAlign: 'top', fontWeight: 500 }}>{label}</td>
-    <td style={{ width: '2%', padding: '1.5px 2px', verticalAlign: 'top' }}>:</td>
-    <td style={{ padding: '1.5px 4px', verticalAlign: 'top' }}>{value || '-'}</td>
-  </tr>
-);
 
 export const BukuIndukSheet1: React.FC<BukuIndukSheet1Props> = ({ siswa }) => {
   const rawGender = String(siswa?.gender || siswa?.jenis_kelamin || '').toUpperCase();

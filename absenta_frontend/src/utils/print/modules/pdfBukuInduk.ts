@@ -148,14 +148,19 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
   y = 14;
   sectionHeader('F. Nilai Akademik (Semester 1 – 3)');
 
-  for (let i = 0; i < 3; i++) {
-    const ak = akademikList[i];
+  // Map akademikList secara dinamis berdasarkan semester_no kanonik (mendukung siswa pindahan & SMK 4 tahun)
+  const getSemSlot = (targetSemNo: number, fallbackIdx: number) =>
+    akademikList.find((ak: any) => ak?.semester_no === targetSemNo) ||
+    (!akademikList.some((ak: any) => typeof ak?.semester_no === 'number') ? akademikList[fallbackIdx] : undefined);
+
+  for (let semNo = 1; semNo <= 3; semNo++) {
+    const ak = getSemSlot(semNo, semNo - 1);
     const nilaiList = ak?.NilaiSiswa || [];
-    const tpNama = ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || `Semester ${i + 1}`;
+    const tpNama = ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || `Semester ${semNo}`;
     if (y > 230) { doc.addPage(); y = 14; }
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'bold');
-    doc.text(`Semester ${i + 1} — ${tpNama}`, margin, y);
+    doc.text(`Semester ${semNo} — ${tpNama}`, margin, y);
     y += 4;
     if (nilaiList.length > 0) {
       const rows = nilaiList.map((n: any) => {
@@ -215,15 +220,16 @@ export async function generateBukuIndukPdf(siswa: any, tenantInfo: any): Promise
   y = 14;
   sectionHeader('H. Nilai Akademik (Semester 4 – 6)');
 
-  for (let i = 3; i < 6; i++) {
-    const ak = akademikList[i];
+  for (let semNo = 4; semNo <= 8; semNo++) {
+    const ak = getSemSlot(semNo, semNo - 1);
+    if (!ak && semNo > 6) continue;
     if (!ak) continue;
     const nilaiList = ak?.NilaiSiswa || [];
-    const tpNama = ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || `Semester ${i + 1}`;
+    const tpNama = ak?.tahunPelajaran?.tahun || ak?.TahunPelajaran?.tahun || `Semester ${semNo}`;
     if (y > 230) { doc.addPage(); y = 14; }
     doc.setFontSize(9.5);
     doc.setFont('helvetica', 'bold');
-    doc.text(`Semester ${i + 1} — ${tpNama}`, margin, y);
+    doc.text(`Semester ${semNo} — ${tpNama}`, margin, y);
     y += 4;
     if (nilaiList.length > 0) {
       const rows = nilaiList.map((n: any) => {
