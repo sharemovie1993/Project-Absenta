@@ -610,6 +610,8 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
             const baikPct = Math.round((ac.distribution.baik / distTotal) * 100);
             const tuntasPct = Math.round((ac.distribution.tuntas / distTotal) * 100);
             const merahPct = Math.max(0, 100 - unggulPct - baikPct - tuntasPct);
+            const displayPassRatePct =
+              ac.distribution.total_entries > 0 ? Math.max(0, 100 - merahPct) : null;
 
             const academicDonutData =
               ac.distribution.total_entries > 0
@@ -711,9 +713,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                         </ResponsiveContainer>
                         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                           <span className="text-sm font-black text-slate-800 dark:text-slate-100 leading-none">
-                            {ac.pass_rate_pct != null ? `${Math.round(ac.pass_rate_pct)}%` : '—'}
+                            {displayPassRatePct != null ? `${displayPassRatePct}%` : '—'}
                           </span>
-                          <span className="text-[9px] font-bold text-slate-400 mt-0.5">Tuntas</span>
+                          <span className="text-[8.5px] font-bold text-slate-400 mt-0.5">Nilai Tuntas</span>
                         </div>
                       </div>
 
@@ -731,7 +733,9 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                             <span className="text-sm font-black text-slate-800 dark:text-slate-100">
                               {ac.students_fully_passed.toLocaleString()}
                             </span>
-                            <span className="text-[9.5px] text-slate-400">/{ac.students_graded.toLocaleString()}</span>
+                            <span className="text-[9.5px] text-slate-400">
+                              /{ac.students_graded.toLocaleString()} siswa
+                            </span>
                           </div>
                         </div>
 
@@ -759,7 +763,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
                               title={`${ac.students_with_red} siswa memiliki nilai di bawah KKTP`}
                             >
                               <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
-                              &lt;KKTP: {merahPct}% ({ac.students_with_red})
+                              &lt;KKTP: {merahPct}% ({ac.students_with_red} siswa)
                             </button>
                           </div>
                         )}
