@@ -771,7 +771,6 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
                 kelasId={targetKelasId}
                 titimangsaCity={raporItem?.sekolah.kota || resolvedKota}
                 titimangsaDate={raporItem?.tanggal_terbit || resolvedTitimangsa}
-                parentName={selectedStudent?.nama_ayah || (selectedStudent as any)?.nama_wali || '..................................................'}
                 overrideSignerRight={{
                   personName: raporItem?.wali_kelas?.nama || resolvedWalas.nama,
                   nip: raporItem?.wali_kelas?.nip || resolvedWalas.nip,

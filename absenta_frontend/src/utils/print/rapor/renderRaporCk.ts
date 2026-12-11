@@ -297,6 +297,7 @@ export const renderStudentRaporPages = (
           name: string;
           score: string;
           isMissing: boolean;
+          isBelowKktp: boolean;
           capText: string;
           isCapFallback: boolean;
         };
@@ -328,6 +329,8 @@ export const renderStudentRaporPages = (
       items.forEach((n: any, idx: number) => {
         const hasScore = (n.nilai_akhir && n.nilai_akhir > 0) || (n.nilai_components && n.nilai_components.length > 0);
         const score = hasScore ? n.nilai_akhir : '-';
+        const kktp = Number(n.kkm) > 0 ? Number(n.kkm) : 75;
+        const isBelowKktp = hasScore && Number(n.nilai_akhir) < kktp;
         const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(n, score);
         rowSpecs.push({
           kind: 'mapel',
@@ -335,6 +338,7 @@ export const renderStudentRaporPages = (
           name: n.mapel_name || '-',
           score: String(score),
           isMissing: !hasScore,
+          isBelowKktp,
           capText,
           isCapFallback,
         });
@@ -430,7 +434,7 @@ export const renderStudentRaporPages = (
             halign: 'center',
             valign: 'middle',
             fontStyle: r.isMissing ? 'italic' : 'bold',
-            textColor: r.isMissing ? [220, 38, 38] : [0, 0, 0],
+            textColor: r.isMissing || r.isBelowKktp ? [220, 38, 38] : [0, 0, 0],
           },
         },
         {

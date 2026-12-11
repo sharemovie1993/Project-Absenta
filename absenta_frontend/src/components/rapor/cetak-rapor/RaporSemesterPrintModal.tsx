@@ -657,6 +657,8 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                             const hasScore = (m.nilai_akhir && m.nilai_akhir > 0) || (m.nilai_components && m.nilai_components.length > 0);
                             const score = hasScore ? m.nilai_akhir : '-';
                             const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(m, score);
+                            const kktp = Number(m.kkm) > 0 ? Number(m.kkm) : 75;
+                            const isBelowKktp = hasScore && Number(m.nilai_akhir) < kktp;
 
                             return (
                               <tr key={`mapel-${mIdx}`} className="border-b border-black">
@@ -666,7 +668,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                                 <td className="px-[2.5mm] text-left align-middle border-r border-black font-normal" style={CK1_CELL_PAD}>
                                   {m.mapel_name || '-'}
                                 </td>
-                                <td className={`text-center align-middle border-r border-black font-bold ${!hasScore ? 'text-red-600 italic' : ''}`} style={CK1_CELL_PAD}>
+                                <td className={`text-center align-middle border-r border-black font-bold ${!hasScore || isBelowKktp ? 'text-red-600' : ''} ${!hasScore ? 'italic' : ''}`} style={CK1_CELL_PAD}>
                                   {score}
                                 </td>
                                 <td className={`px-[2.5mm] text-left align-middle font-normal text-justify ${isCapFallback ? 'text-red-600 font-semibold italic' : 'text-black'}`} style={CK1_CELL_PAD}>
@@ -893,7 +895,6 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                 kelasId={(siswa as any)?.kelas_id}
                 titimangsaCity={kota}
                 titimangsaDate={dateStr}
-                parentName={siswa?.nama_ayah || siswa?.nama_wali || '......................................................'}
                 overrideSignerRight={{
                   personName: waliKelasNama,
                   nip: waliKelasNip,

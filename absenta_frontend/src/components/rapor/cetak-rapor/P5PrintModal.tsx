@@ -532,7 +532,6 @@ export const P5PrintModal: React.FC<P5PrintModalProps> = React.memo(({
                 kelasId={effectiveKelasId}
                 titimangsaCity={effectiveKota}
                 titimangsaDate={dateStr}
-                parentName={siswa?.nama_ayah || siswa?.nama_wali || '....................................................'}
                 fontFamilyClass="font-cambria"
                 spacingHeightMm={20}
               />
