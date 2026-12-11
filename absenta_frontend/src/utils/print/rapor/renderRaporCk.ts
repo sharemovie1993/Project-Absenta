@@ -331,7 +331,11 @@ export const renderStudentRaporPages = (
         const score = hasScore ? n.nilai_akhir : '-';
         const kktp = Number(n.kkm) > 0 ? Number(n.kkm) : 75;
         const isBelowKktp = hasScore && Number(n.nilai_akhir) < kktp;
-        const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(n, score);
+        const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(
+          n,
+          score,
+          (effectiveSettings as any)?.cp_prefix_config
+        );
         rowSpecs.push({
           kind: 'mapel',
           no: String(idx + 1),

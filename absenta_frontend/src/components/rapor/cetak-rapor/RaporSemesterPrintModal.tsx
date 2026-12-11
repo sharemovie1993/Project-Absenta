@@ -656,7 +656,11 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                           {items.map((m: any, mIdx: number) => {
                             const hasScore = (m.nilai_akhir && m.nilai_akhir > 0) || (m.nilai_components && m.nilai_components.length > 0);
                             const score = hasScore ? m.nilai_akhir : '-';
-                            const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(m, score);
+                            const { text: capText, isFallback: isCapFallback } = resolveCapaianKompetensi(
+                              m,
+                              score,
+                              (settingsData as any)?.cp_prefix_config
+                            );
                             const kktp = Number(m.kkm) > 0 ? Number(m.kkm) : 75;
                             const isBelowKktp = hasScore && Number(m.nilai_akhir) < kktp;
 

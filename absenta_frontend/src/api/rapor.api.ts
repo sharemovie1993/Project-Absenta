@@ -1,5 +1,8 @@
 import api, { resolvePublicApiBaseUrl } from '../lib/axiosInstance';
 import { useAuthStore } from '../store/authStore';
+import type { CpPrefixTier } from '../utils/print/rapor/raporShared';
+
+export type { CpPrefixTier };
 
 export type TeamTeachingSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
@@ -1028,6 +1031,7 @@ export interface RaporSettingSummaryRow {
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   require_module_lock_for_print?: boolean;
+  cp_prefix_config?: CpPrefixTier[] | null;
 }
 
 export interface RaporSettings {
@@ -1063,6 +1067,7 @@ export interface RaporSettings {
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   require_module_lock_for_print?: boolean;
+  cp_prefix_config?: CpPrefixTier[] | null;
 }
 
 export interface P5FasilitatorItem {

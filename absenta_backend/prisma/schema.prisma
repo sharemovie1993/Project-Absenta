@@ -1817,6 +1817,7 @@ model RaporSetting {
   mode_cetak_rapor             String?        @default("SUMATIF_AND_CP")
   sumber_nilai_rapor           String?        @default("FORMULA_SUMATIF")
   require_module_lock_for_print Boolean       @default(true)
+  cp_prefix_config             Json?          // Ambang & redaksi prefix CP rapor, mis. [{ "min": 91, "prefix": "Siswa sangat mampu " }, ...]
   created_at                   DateTime       @default(now())
   updated_at                   DateTime       @updatedAt
 

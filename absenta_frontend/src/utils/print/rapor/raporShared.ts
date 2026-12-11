@@ -401,6 +401,60 @@ export const formatAnakKe = (val: any): string => {
   return String(val);
 };
 
+/** Tingkatan prefix kalimat Capaian Kompetensi (CP) pada rapor. */
+export interface CpPrefixTier {
+  min: number;
+  prefix: string;
+}
+
+/** Default sesuai template resmi rapor sekolah (formula Excel: 91/81/71/61). */
+export const DEFAULT_CP_PREFIX_TIERS: CpPrefixTier[] = [
+  { min: 91, prefix: 'Siswa sangat mampu ' },
+  { min: 81, prefix: 'Siswa mampu ' },
+  { min: 71, prefix: 'Siswa cukup mampu ' },
+  { min: 61, prefix: 'Siswa perlu bimbingan ' },
+  { min: 0, prefix: 'Siswa belum mampu ' },
+];
+
+/** Preset alternatif: redaksi lebih halus & bertutur (mengutamakan penguasaan, bukan penghakiman). */
+export const SOFT_CP_PREFIX_TIERS: CpPrefixTier[] = [
+  { min: 91, prefix: 'Peserta didik menunjukkan penguasaan yang sangat baik dalam ' },
+  { min: 81, prefix: 'Peserta didik menunjukkan penguasaan yang baik dalam ' },
+  { min: 71, prefix: 'Peserta didik mulai menguasai dengan cukup baik dalam ' },
+  { min: 61, prefix: 'Peserta didik perlu bimbingan dalam ' },
+  { min: 0, prefix: 'Peserta didik perlu pendampingan lebih lanjut dalam ' },
+];
+
+/** Katalog preset siap pakai untuk editor Setting Rapor. */
+export const CP_PREFIX_PRESETS: Array<{ id: string; label: string; description: string; tiers: CpPrefixTier[] }> = [
+  {
+    id: 'standar',
+    label: 'Standar',
+    description: 'Ringkas: "Siswa mampu …"',
+    tiers: DEFAULT_CP_PREFIX_TIERS,
+  },
+  {
+    id: 'halus',
+    label: 'Versi Halus',
+    description: 'Bertutur: "Peserta didik menunjukkan penguasaan …"',
+    tiers: SOFT_CP_PREFIX_TIERS,
+  },
+];
+
+/**
+ * Resolusi prefix CP berdasarkan nilai & konfigurasi tingkatan (dinamis dari Setting Rapor).
+ * Bila konfigurasi kosong/tidak valid → memakai DEFAULT_CP_PREFIX_TIERS.
+ */
+export const resolveCpPrefix = (score: number, tiers?: CpPrefixTier[] | null): string => {
+  const list =
+    Array.isArray(tiers) && tiers.length > 0 && tiers.every((t) => typeof t?.prefix === 'string')
+      ? tiers
+      : DEFAULT_CP_PREFIX_TIERS;
+  const sorted = [...list].sort((a, b) => Number(b.min) - Number(a.min));
+  const match = sorted.find((t) => score >= Number(t.min));
+  return (match || sorted[sorted.length - 1])?.prefix ?? '';
+};
+
 export interface CapaianKompetensiResolution {
   text: string;
   isFallback: boolean;
@@ -424,7 +478,8 @@ export const resolveCapaianKompetensi = (
     nilai_akhir?: number | null;
     kkm?: number | null;
   },
-  scoreVal?: number | string | null
+  scoreVal?: number | string | null,
+  cpPrefixTiers?: CpPrefixTier[] | null
 ): CapaianKompetensiResolution => {
   const hasScore =
     (mapel.nilai_akhir !== undefined && mapel.nilai_akhir !== null && Number(mapel.nilai_akhir) > 0) ||
@@ -457,10 +512,9 @@ export const resolveCapaianKompetensi = (
   // 2. Kasus: Nilai ada, periksa apakah ada teks capaian kompetensi nyata
   if (rawText && rawText !== '-' && !/^(null|undefined|kosong|-|belum ada)$/i.test(rawText)) {
     const numScore = Number(scoreVal ?? mapel.nilai_akhir ?? 0);
-    const kkm = mapel.kkm ?? 75;
 
     // Jika sudah berupa kalimat lengkap (misal: "Siswa menunjukkan...", "Menunjukkan...", "Peserta didik...")
-    if (/^(siswa|peserta didik|menunjukkan|mampu|cukup mampu|perlu bimbingan)\b/i.test(rawText)) {
+    if (/^(siswa|peserta didik|menunjukkan|mampu|cukup mampu|perlu bimbingan|belum mampu)\b/i.test(rawText)) {
       return {
         text: rawText,
         isFallback: false,
@@ -468,16 +522,10 @@ export const resolveCapaianKompetensi = (
       };
     }
 
-    // Jika berupa frasa kompetensi (misal: "menganalisis teks anekdot"), bungkus naratif standar
+    // Jika berupa frasa kompetensi (misal: "menganalisis teks anekdot"), bungkus naratif standar.
+    // Ambang & redaksi dapat dikonfigurasi dinamis via Setting Rapor (default: 91/81/71/61).
     const lowerFirst = rawText.charAt(0).toLowerCase() + rawText.slice(1);
-    let formattedText = '';
-    if (numScore >= 85) {
-      formattedText = `Siswa menunjukkan penguasaan yang sangat baik dalam ${lowerFirst}`;
-    } else if (numScore >= kkm) {
-      formattedText = `Siswa menunjukkan penguasaan yang baik dalam ${lowerFirst}`;
-    } else {
-      formattedText = `Siswa cukup mampu dalam ${lowerFirst}, perlu bimbingan lebih lanjut.`;
-    }
+    const formattedText = `${resolveCpPrefix(numScore, cpPrefixTiers)}${lowerFirst}`;
 
     return {
       text: formattedText,

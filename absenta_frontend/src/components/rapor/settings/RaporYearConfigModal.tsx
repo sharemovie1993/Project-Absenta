@@ -7,6 +7,9 @@ import {
   Printer,
   Save,
   Layers,
+  Plus,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Modal, Button, Input } from '@/components/ui';
@@ -14,6 +17,7 @@ import { raporApi, type RaporSettingSummaryRow } from '@/api/rapor.api';
 import { RaporMapelOrderingPanel } from './RaporMapelOrderingPanel';
 import { useJenjang } from '@/hooks/useJenjang';
 import { cn } from '@/lib/utils';
+import { DEFAULT_CP_PREFIX_TIERS, CP_PREFIX_PRESETS, type CpPrefixTier } from '@/utils/print/rapor/raporShared';
 
 type KokurikulerSourceType = 'KETARUNAAN' | 'KAIH' | 'EKOLOGI' | 'MANUAL' | 'P5' | 'NONAKTIF';
 
@@ -74,6 +78,8 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   const [modeCetakRapor, setModeCetakRapor] = useState<'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY'>('CP_ONLY');
   const [sumberNilaiRapor, setSumberNilaiRapor] = useState<'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL'>('FORMULA_SUMATIF');
   const [requireModuleLockForPrint, setRequireModuleLockForPrint] = useState(true);
+  // Ambang & redaksi prefix Capaian Kompetensi (CP) — konfigurasi dinamis per slot
+  const [cpPrefixConfig, setCpPrefixConfig] = useState<CpPrefixTier[]>(DEFAULT_CP_PREFIX_TIERS);
 
   // Populate state when modal opens or row changes
   useEffect(() => {
@@ -106,6 +112,16 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       setModeCetakRapor(yearRow.mode_cetak_rapor || 'CP_ONLY');
       setSumberNilaiRapor(yearRow.sumber_nilai_rapor || 'FORMULA_SUMATIF');
       setRequireModuleLockForPrint((yearRow as any).require_module_lock_for_print !== false);
+      const savedCpPrefix = (yearRow as any).cp_prefix_config as CpPrefixTier[] | null | undefined;
+      if (Array.isArray(savedCpPrefix) && savedCpPrefix.length > 0) {
+        setCpPrefixConfig(
+          [...savedCpPrefix]
+            .map((t) => ({ min: Number(t?.min) || 0, prefix: String(t?.prefix ?? '') }))
+            .sort((a, b) => b.min - a.min)
+        );
+      } else {
+        setCpPrefixConfig(DEFAULT_CP_PREFIX_TIERS);
+      }
       setModalTab('titimangsa');
       setShowAdvancedDates(Boolean(yearRow.tanggal_p5_ganjil || yearRow.tanggal_pts_ganjil || yearRow.tanggal_pleno_genap));
     }
@@ -171,6 +187,9 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       mode_cetak_rapor: modeCetakRapor,
       sumber_nilai_rapor: sumberNilaiRapor,
       require_module_lock_for_print: requireModuleLockForPrint,
+      cp_prefix_config: [...cpPrefixConfig]
+        .map((t) => ({ min: Number(t.min) || 0, prefix: String(t.prefix ?? '') }))
+        .sort((a, b) => b.min - a.min),
     });
   }, [
     yearRow,
@@ -194,6 +213,7 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     modeCetakRapor,
     sumberNilaiRapor,
     requireModuleLockForPrint,
+    cpPrefixConfig,
     saveMutation,
   ]);
 
@@ -545,6 +565,134 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Konfigurasi Dinamis Prefix Capaian Kompetensi (CP) */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
+                      Ambang &amp; Redaksi Capaian Kompetensi (CP)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Atur tingkatan predikat dan kalimat awalan deskripsi CP berdasarkan nilai akhir siswa. Nilai
+                      dibandingkan dari ambang tertinggi ke terendah.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCpPrefixConfig((prev) => [...prev, { min: 0, prefix: '' }])
+                      }
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Tambah</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCpPrefixConfig(DEFAULT_CP_PREFIX_TIERS)}
+                      className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[10.5px] font-bold text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Preset cepat */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    Preset:
+                  </span>
+                  {CP_PREFIX_PRESETS.map((preset) => {
+                    const isActive =
+                      cpPrefixConfig.length === preset.tiers.length &&
+                      [...cpPrefixConfig]
+                        .sort((a, b) => Number(b.min) - Number(a.min))
+                        .every((t, i) => {
+                          const ref = [...preset.tiers].sort((a, b) => Number(b.min) - Number(a.min))[i];
+                          return ref && Number(t.min) === Number(ref.min) && t.prefix === ref.prefix;
+                        });
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setCpPrefixConfig(preset.tiers)}
+                        title={preset.description}
+                        className={cn(
+                          'h-7 px-2.5 rounded-full text-[10.5px] font-bold border transition-colors',
+                          isActive
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-1.5">
+                  {[...cpPrefixConfig]
+                    .sort((a, b) => Number(b.min) - Number(a.min))
+                    .map((tier, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">≥</span>
+                          <Input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={Number.isFinite(Number(tier.min)) ? String(tier.min) : ''}
+                            onChange={(e) =>
+                              setCpPrefixConfig((prev) => {
+                                const min = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+                                return prev.map((t, i) => (i === idx ? { ...t, min } : t));
+                              })
+                            }
+                            className="h-8 w-16 text-xs font-bold text-center"
+                          />
+                        </div>
+                        <Input
+                          value={tier.prefix}
+                          onChange={(e) =>
+                            setCpPrefixConfig((prev) =>
+                              prev.map((t, i) => (i === idx ? { ...t, prefix: e.target.value } : t))
+                            )
+                          }
+                          placeholder="Contoh: Siswa mampu "
+                          className="h-8 text-xs font-medium flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCpPrefixConfig((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          disabled={cpPrefixConfig.length <= 1}
+                          className="shrink-0 p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                          title="Hapus tingkatan"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                </div>
+
+                <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
+                  <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                    Pratinjau kalimat CP (nilai 88, teks kompetensi: menganalisis teks anekdot)
+                  </p>
+                  <p className="text-[11px] font-medium text-slate-800 dark:text-slate-200 italic">
+                    {(() => {
+                      const sorted = [...cpPrefixConfig].sort((a, b) => Number(b.min) - Number(a.min));
+                      const match = sorted.find((t) => 88 >= Number(t.min));
+                      const prefix = (match || sorted[sorted.length - 1])?.prefix ?? '';
+                      return `${prefix}menganalisis teks anekdot`;
+                    })()}
+                  </p>
+                </div>
               </div>
             </div>
           )}

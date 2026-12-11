@@ -2617,6 +2617,19 @@ export class RaporService {
           sumber_nilai_rapor: resolvedSumberNilaiRapor,
           require_module_lock_for_print:
             requireLockTpCfgVal !== undefined ? requireLockTpCfgVal !== 'false' : true,
+          cp_prefix_config:
+            (activeRow as any)?.cp_prefix_config ??
+            (() => {
+              const rawJson = tpId ? getCfg(`RAPOR_CP_PREFIX_${tpId}`) : undefined;
+              if (rawJson) {
+                try {
+                  return JSON.parse(rawJson);
+                } catch {
+                  return null;
+                }
+              }
+              return null;
+            })(),
         };
       },
       CACHE_TTL.SEMI_STATIC
@@ -2829,6 +2842,19 @@ export class RaporService {
           : tpRequireLock !== undefined
           ? tpRequireLock !== 'false'
           : true,
+        cp_prefix_config:
+          (tpRow as any)?.cp_prefix_config ??
+          (() => {
+            const rawJson = configMap.get(`RAPOR_CP_PREFIX_${tpId}`);
+            if (rawJson) {
+              try {
+                return JSON.parse(rawJson);
+              } catch {
+                return null;
+              }
+            }
+            return null;
+          })(),
       };
     });
   }
@@ -2866,6 +2892,7 @@ export class RaporService {
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
       require_module_lock_for_print?: boolean;
+      cp_prefix_config?: Array<{ min: number; prefix: string }> | null;
     }
   ) {
     const tpId = payload.tahun_pelajaran_id;
@@ -2991,6 +3018,9 @@ export class RaporService {
         ...(payload.require_module_lock_for_print !== undefined
           ? { require_module_lock_for_print: Boolean(payload.require_module_lock_for_print) }
           : {}),
+        ...(payload.cp_prefix_config !== undefined
+          ? { cp_prefix_config: (payload.cp_prefix_config ?? null) as any }
+          : {}),
       };
 
       const upsertRaporRow = async (targetSemId: string, semFields: Record<string, any>) => {
@@ -3076,6 +3106,13 @@ export class RaporService {
           tenantId,
           `RAPOR_REQUIRE_MODULE_LOCK_${tpId}`,
           String(Boolean(payload.require_module_lock_for_print))
+        );
+      }
+      if (payload.cp_prefix_config !== undefined) {
+        await this.updateConfig(
+          tenantId,
+          `RAPOR_CP_PREFIX_${tpId}`,
+          JSON.stringify(payload.cp_prefix_config || [])
         );
       }
     }
