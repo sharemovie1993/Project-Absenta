@@ -170,19 +170,15 @@ export class KetarunaanPenilaianService {
 
     let narasi = '';
     if (mode === 'FULL_TARUNA') {
-      if (predikat === 'A') {
-        narasi =
-          'Menunjukkan keunggulan kesamaptaan jasmani yang prima dan kepemimpinan baris-berbaris (PBB) yang sangat tangguh. Disiplin atribut ketarunaan dan jiwa korsa terpelihara dengan sangat baik.';
-      } else if (predikat === 'B') {
-        narasi =
-          'Menunjukkan kebugaran jasmani yang baik dan menguasai peraturan baris-berbaris (PBB) dengan tertib. Mematuhi tata tertib atribut ketarunaan dan menunjukkan kerja sama tim yang solid.';
-      } else if (predikat === 'C') {
-        narasi =
-          'Memenuhi standar minimal kesamaptaan fisik dan baris-berbaris. Perlu peningkatan disiplin kehadiran dan konsistensi sikap taruna.';
-      } else {
-        narasi =
-          'Belum memenuhi standar kualifikasi kesamaptaan jasmani dan kedisiplinan ketarunaan. Memerlukan bimbingan intensif dan pembinaan ulang.';
-      }
+      // Template default narasi Ketarunaan (FULL_TARUNA). Kata predikat mengikuti grade A/B/C/D.
+      const predikatAdjective =
+        predikat === 'A' ? 'sangat baik' :
+        predikat === 'B' ? 'baik' :
+        predikat === 'C' ? 'cukup' : 'perlu bimbingan';
+      narasi =
+        'Ananda telah mengikuti kegiatan ketarunaan, melaksanakan PBB, menunjukkan sikap disiplin, serta memiliki mental yang kuat, percaya diri dan bertanggung jawab dengan ' +
+        predikatAdjective +
+        '.';
     } else {
       // SEMI_TARUNA
       if (predikat === 'A') {

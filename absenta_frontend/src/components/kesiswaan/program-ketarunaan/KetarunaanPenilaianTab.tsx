@@ -265,19 +265,15 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
 
       let autoNarasi = '';
       if (mode === 'FULL_TARUNA') {
-        if (grade === 'A') {
-          autoNarasi =
-            'Menunjukkan keunggulan kesamaptaan jasmani yang prima dan kepemimpinan baris-berbaris (PBB) yang sangat tangguh. Disiplin atribut ketarunaan dan jiwa korsa terpelihara dengan sangat baik.';
-        } else if (grade === 'B') {
-          autoNarasi =
-            'Menunjukkan kebugaran jasmani yang baik dan menguasai peraturan baris-berbaris (PBB) dengan tertib. Mematuhi tata tertib atribut ketarunaan dan menunjukkan kerja sama tim yang solid.';
-        } else if (grade === 'C') {
-          autoNarasi =
-            'Memenuhi standar minimal kesamaptaan fisik dan baris-berbaris. Perlu peningkatan disiplin kehadiran dan konsistensi sikap taruna.';
-        } else {
-          autoNarasi =
-            'Belum memenuhi standar kualifikasi kesamaptaan jasmani dan kedisiplinan ketarunaan. Memerlukan bimbingan intensif dan pembinaan ulang.';
-        }
+        // Template default narasi Ketarunaan (FULL_TARUNA). Kata predikat mengikuti grade A/B/C/D.
+        const predikatAdjective =
+          grade === 'A' ? 'sangat baik' :
+          grade === 'B' ? 'baik' :
+          grade === 'C' ? 'cukup' : 'perlu bimbingan';
+        autoNarasi =
+          'Ananda telah mengikuti kegiatan ketarunaan, melaksanakan PBB, menunjukkan sikap disiplin, serta memiliki mental yang kuat, percaya diri dan bertanggung jawab dengan ' +
+          predikatAdjective +
+          '.';
       } else {
         if (grade === 'A') {
           autoNarasi =

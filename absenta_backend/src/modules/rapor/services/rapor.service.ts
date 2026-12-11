@@ -924,7 +924,12 @@ export class RaporService {
         const predikatLabel = predikatLabelMap[predikatCode] || predikatCode;
         const rawDesc = (ketarunaanRow.deskripsi_rapor || '').trim();
         if (rawDesc || predikatLabel) {
-          effectiveCatatanKokurikuler = appendKokurikulerPredikat(rawDesc, predikatLabel);
+          // Narasi default baru (FULL_TARUNA) sudah memuat kata predikat di akhir
+          // (… dengan sangat baik / baik / cukup / perlu bimbingan) → jangan ditempel ulang.
+          const alreadyHasPredikat = /dengan\s+(sangat\s+baik|baik|cukup|perlu\s+bimbingan)\.?$/i.test(rawDesc);
+          effectiveCatatanKokurikuler = alreadyHasPredikat
+            ? `${rawDesc.replace(/\.+$/, '').trim()}.`
+            : appendKokurikulerPredikat(rawDesc, predikatLabel);
         }
       }
     } else if (kokurikulerSource === 'KAIH') {
