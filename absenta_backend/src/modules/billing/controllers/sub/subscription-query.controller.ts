@@ -105,6 +105,7 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
 
     let remoteSubs: any[] = [];
     let isLicenseRevokedOrNotFound = false;
+    let licenseServerUnreachableDuringSync = false;
     const seenRemoteSubIds = new Set<string>();
 
     for (const key of candidateKeys) {
@@ -133,6 +134,7 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
           console.warn(`[SYNC SUBSCRIPTION] Key ${trimmedKey} returned 404 from license server (muted 1h).`);
         } else {
           licenseServerUnreachableUntil = Date.now() + UNREACHABLE_COOLDOWN_MS;
+          licenseServerUnreachableDuringSync = true;
           console.error(`[SYNC SUBSCRIPTION] Error reaching license server for key ${trimmedKey}: ${fetchErr.message} (cooldown 15m)`);
         }
       }
@@ -337,6 +339,8 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
             end_date: endDate,
             next_billing_date: endDate,
             pricing_meta: updatedMeta as any,
+            // Bersihkan alasan pencabutan lama saat langganan kembali ACTIVE
+            expired_reason: localStatus === 'ACTIVE' ? null : undefined,
           }
         });
       } else {
@@ -372,13 +376,20 @@ export async function syncLocalSubscriptionsWithLicensingServer(tenantId: string
     }
 
     // 2. Cari langganan komersial lokal yang saat ini ACTIVE tetapi TIDAK ADA di Server Lisensi
-    const localCommercialSubs = await prisma.subscription.findMany({
+    //    GUARD: pencabutan hanya boleh dijalankan bila kita BENAR-BENAR menerima data dari Server
+    //    Lisensi. Jika server tak terjangkau atau seluruh key balas 404, JANGAN cabut apa pun
+    //    (mencegah mass-revocation / "langganan mendadak putus" saat Server Lisensi down).
+    const canPrune = !licenseServerUnreachableDuringSync && remoteSubs.length > 0;
+    if (!canPrune) {
+      console.warn(`[TWO-WAY PRUNING] Dilewati untuk tenant ${tenantId}: data Server Lisensi tidak tersedia (unreachable=${licenseServerUnreachableDuringSync}, remoteSubs=${remoteSubs.length}).`);
+    }
+    const localCommercialSubs = canPrune ? await prisma.subscription.findMany({
       where: {
         tenant_id: tenantId,
         service_code: { notIn: ['CORE', 'ACADEMIC', 'KESISWAAN', 'KURIKULUM'] },
         status: 'ACTIVE' as any
       }
-    });
+    }) : [];
 
     for (const deadSub of localCommercialSubs) {
       if (!remoteActiveCommercialCodes.has(deadSub.service_code.toUpperCase())) {
