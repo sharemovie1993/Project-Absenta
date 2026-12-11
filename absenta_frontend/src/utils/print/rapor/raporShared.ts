@@ -297,7 +297,8 @@ export const formatAlamatDuaBaris = (
   rw?: string,
   kelurahan?: string,
   kecamatan?: string,
-  kabupaten?: string
+  kabupaten?: string,
+  provinsi?: string
 ): string => {
   const cleanStr = (v?: string) => (v || '').trim().replace(/\s+/g, ' ');
   const alamat = cleanStr(rawAlamat);
@@ -324,10 +325,14 @@ export const formatAlamatDuaBaris = (
   const kecBase = kecClean.replace(/^kec(amatan)?\.?\s*/i, '').trim();
   const kabBase = kabClean.replace(/^(kota|kab\.?|kabupaten)\s+/i, '').trim();
 
+  const provClean = cleanStr(provinsi);
+  const provBase = provClean.replace(/^(prov\.?|provinsi)\s+/i, '').trim();
+
   const alreadyHasRtRw = Boolean(alamat && /\bRT\.?\s*\d/i.test(alamat));
   const alreadyHasKel = Boolean(kelBase && alamatLower.includes(kelBase.toLowerCase()));
   const alreadyHasKec = Boolean(kecBase && alamatLower.includes(kecBase.toLowerCase()));
   const alreadyHasKab = Boolean(kabBase && alamatLower.includes(kabBase.toLowerCase()));
+  const alreadyHasProv = Boolean(provBase && alamatLower.includes(provBase.toLowerCase()));
 
   // Jika rawAlamat sudah memuat wilayah lengkap (misal dari tombol "Sama Dengan Siswa" tanpa prefiks Kec./Kab.),
   // jangan tempel ulang RT/RW/Desa/Kec/Kab; cukup rapikan menjadi 2 baris.
@@ -351,7 +356,7 @@ export const formatAlamatDuaBaris = (
 
   const kelFormatted =
     !alreadyHasKel && kelBase
-      ? `Desa ${kelBase}`
+      ? `Des. ${kelBase}`
       : '';
 
   const kecFormatted =
@@ -366,8 +371,12 @@ export const formatAlamatDuaBaris = (
         : `Kab. ${kabClean}`
       : '';
 
+  // Kabupaten ke Provinsi dirapatkan dengan pemisah " - " tanpa awalan "Prov."
+  const provFormatted = !alreadyHasProv && provBase ? provBase : '';
+  const kabProvFormatted = [kabFormatted, provFormatted].filter(Boolean).join(' - ');
+
   const p1 = [alamat, rtRwFormatted].filter(Boolean);
-  const p2 = [kelFormatted, kecFormatted, kabFormatted].filter(Boolean);
+  const p2 = [kelFormatted, kecFormatted, kabProvFormatted].filter(Boolean);
 
   const l1 = p1.join(', ');
   const l2 = p2.join(', ');

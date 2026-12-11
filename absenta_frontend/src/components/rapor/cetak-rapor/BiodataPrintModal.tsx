@@ -305,7 +305,8 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     siswa.rw,
     siswa.kelurahan,
     siswa.kecamatan,
-    siswa.kabupaten
+    siswa.kabupaten,
+    siswa.provinsi
   );
 
   const rawAlamatSiswa = String(siswa.alamat || '').trim().toLowerCase();
