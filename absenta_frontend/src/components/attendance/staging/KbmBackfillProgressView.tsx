@@ -19,6 +19,7 @@ import { attendanceStagingApi } from '@/api/attendance-staging.api';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
+import { KbmGuruBackfillProgressPanel } from './KbmGuruBackfillProgressPanel';
 
 type RangePreset = '1M' | '3M' | '1S';
 type StatusFilter = 'ALL' | 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETE';
@@ -46,7 +47,14 @@ function formatShortDateTime(iso: string | null): string {
   }
 }
 
-export const KbmBackfillProgressView: React.FC = React.memo(() => {
+type ProgressTabMode = 'SISWA_BY_GURU' | 'GURU_BY_KURIKULUM';
+
+interface KbmBackfillProgressViewProps {
+  onOpenGuruBackfill?: () => void;
+}
+
+export const KbmBackfillProgressView: React.FC<KbmBackfillProgressViewProps> = React.memo(({ onOpenGuruBackfill }) => {
+  const [tabMode, setTabMode] = useState<ProgressTabMode>('SISWA_BY_GURU');
   const initialRange = useMemo(() => computePresetDates('1S'), []);
   const [preset, setPreset] = useState<RangePreset>('1S');
   const [startDate, setStartDate] = useState<string>(initialRange.start);
@@ -120,6 +128,40 @@ export const KbmBackfillProgressView: React.FC = React.memo(() => {
 
   return (
     <div className="space-y-4">
+      {/* Sub-Tab Selector: Presensi Siswa (oleh Guru) vs Kehadiran Guru (oleh Kurikulum) */}
+      <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70">
+        <button
+          type="button"
+          onClick={() => setTabMode('SISWA_BY_GURU')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer',
+            tabMode === 'SISWA_BY_GURU'
+              ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+          )}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>Presensi Siswa (oleh Guru)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTabMode('GURU_BY_KURIKULUM')}
+          className={cn(
+            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer',
+            tabMode === 'GURU_BY_KURIKULUM'
+              ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+          )}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Kehadiran Guru (oleh Kurikulum)</span>
+        </button>
+      </div>
+
+      {tabMode === 'GURU_BY_KURIKULUM' ? (
+        <KbmGuruBackfillProgressPanel onOpenGuruBackfill={onOpenGuruBackfill} />
+      ) : (
+        <>
       {/* Filter & Rentang Tanggal */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3.5 shadow-2xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -475,6 +517,8 @@ export const KbmBackfillProgressView: React.FC = React.memo(() => {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 });

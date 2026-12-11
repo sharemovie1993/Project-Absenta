@@ -863,4 +863,297 @@ export class KbmGuruBackfillService {
       };
     });
   }
+
+  /**
+   * Analitik & monitoring progres Backfill Kehadiran Guru KBM (yang diinput Kurikulum vs Live KBM).
+   */
+  static async getGuruBackfillProgress(
+    tenantId: string,
+    user: any,
+    params?: { start_date?: string; end_date?: string }
+  ) {
+    assertKurikulumOrAdmin(user);
+
+    const nowWib = toWibDateStr(new Date());
+    const defaultEnd = nowWib;
+    const endDt = new Date(`${defaultEnd}T00:00:00.000Z`);
+    endDt.setUTCDate(endDt.getUTCDate() - 150);
+    const defaultStart = endDt.toISOString().slice(0, 10);
+
+    const startDate = String(params?.start_date || defaultStart).slice(0, 10);
+    const endDate = String(params?.end_date || defaultEnd).slice(0, 10);
+
+    const scheduled = await this.getScheduledDates(tenantId, user, {
+      start_date: startDate,
+      end_date: endDate,
+    });
+
+    if (scheduled.teachers.length === 0 || scheduled.dates.length === 0 || !scheduled.tahun_pelajaran || !scheduled.semester) {
+      return {
+        summary: {
+          start_date: startDate,
+          end_date: endDate,
+          total_effective_days: scheduled.dates.length,
+          filled_days: 0,
+          partial_days: 0,
+          empty_days: scheduled.dates.length,
+          total_teachers: scheduled.teachers.length,
+          complete_teachers: 0,
+          in_progress_teachers: 0,
+          not_started_teachers: scheduled.teachers.length,
+          total_expected_sessions: 0,
+          total_filled_sessions: 0,
+          total_live_sessions: 0,
+          total_backfill_sessions: 0,
+          overall_progress_pct: 0,
+          total_expected_jp: 0,
+          total_filled_jp: 0,
+          status_breakdown: { HADIR: 0, SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 },
+          last_backfill_at: null,
+          last_backfill_by: null,
+        },
+        teachers: [],
+      };
+    }
+
+    const startUtc = new Date(`${startDate}T00:00:00.000Z`);
+    const endInclusive = new Date(`${endDate}T23:59:59.999Z`);
+
+    const [absenGuruMetaRows, lastBackfillLog] = await Promise.all([
+      prisma.absenGuru.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: scheduled.tahun_pelajaran.id,
+          semester_id: scheduled.semester.id,
+          SesiAbsensi: {
+            jenis_kegiatan: 'KBM',
+            tanggal: { gte: startUtc, lte: endInclusive },
+          },
+        },
+        select: {
+          guru_id: true,
+          status: true,
+          catatan: true,
+          created_at: true,
+          SesiAbsensi: {
+            select: {
+              tanggal: true,
+              kelas_id: true,
+              mapel_id: true,
+              keterangan: true,
+            },
+          },
+        },
+      }),
+      (prisma as any).activityLog
+        ? (prisma as any).activityLog
+            .findFirst({
+              where: {
+                tenant_id: tenantId,
+                action: 'ATTENDANCE_KBM_GURU_BACKFILL',
+              },
+              orderBy: { created_at: 'desc' },
+              select: {
+                created_at: true,
+                User: { select: { username: true, role: true } },
+              },
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const metaBySessionKey = new Map<string, { isBackfill: boolean; createdAt: string | null }>();
+    for (const row of absenGuruMetaRows) {
+      const tgl = row.SesiAbsensi?.tanggal;
+      if (!tgl) continue;
+      const statusNorm = String(row.status || '').trim().toUpperCase();
+      if (PLACEHOLDER_GURU_STATUSES.has(statusNorm)) continue;
+      const wibDate = toWibDateStr(tgl);
+      const key = `${wibDate}::${row.guru_id}::${row.SesiAbsensi?.kelas_id || ''}::${row.SesiAbsensi?.mapel_id || ''}`;
+      const catatan = String(row.catatan || '');
+      const ket = String(row.SesiAbsensi?.keterangan || '');
+      const isBackfill =
+        catatan.includes('Backfill Guru KBM') || ket.includes('Backfill Kehadiran Guru KBM');
+      metaBySessionKey.set(key, {
+        isBackfill,
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+      });
+    }
+
+    type TeacherAcc = {
+      guru_id: string;
+      nama_guru: string;
+      nip: string | null;
+      expected_days: number;
+      filled_days: number;
+      expected_sessions: number;
+      filled_sessions: number;
+      live_sessions: number;
+      backfill_sessions: number;
+      expected_jp: number;
+      filled_jp: number;
+      non_hadir: { SAKIT: number; IZIN: number; ALPA: number; DISPEN: number };
+      last_filled_at: string | null;
+    };
+
+    const teacherAccMap = new Map<string, TeacherAcc>();
+    for (const t of scheduled.teachers) {
+      teacherAccMap.set(t.guru_id, {
+        guru_id: t.guru_id,
+        nama_guru: t.nama_guru,
+        nip: t.nip,
+        expected_days: 0,
+        filled_days: 0,
+        expected_sessions: 0,
+        filled_sessions: 0,
+        live_sessions: 0,
+        backfill_sessions: 0,
+        expected_jp: 0,
+        filled_jp: 0,
+        non_hadir: { SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 },
+        last_filled_at: null,
+      });
+    }
+
+    let filledDays = 0;
+    let partialDays = 0;
+    let emptyDays = 0;
+    let totalExpectedSessions = 0;
+    let totalFilledSessions = 0;
+    let totalLiveSessions = 0;
+    let totalBackfillSessions = 0;
+    let totalExpectedJp = 0;
+    let totalFilledJp = 0;
+    const statusBreakdown = { HADIR: 0, SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 };
+
+    for (const d of scheduled.dates) {
+      if (d.fully_filled) filledDays += 1;
+      else if (d.existing_absen_guru_count > 0) partialDays += 1;
+      else emptyDays += 1;
+
+      for (const guruId of d.scheduled_guru_ids) {
+        const acc = teacherAccMap.get(guruId);
+        if (!acc) continue;
+        const sessions = d.guru_sessions[guruId] || [];
+        if (sessions.length === 0) continue;
+
+        acc.expected_days += 1;
+        let guruDayFilled = 0;
+
+        for (const s of sessions) {
+          acc.expected_sessions += 1;
+          acc.expected_jp += s.jp;
+          totalExpectedSessions += 1;
+          totalExpectedJp += s.jp;
+
+          if (s.existing_status) {
+            acc.filled_sessions += 1;
+            acc.filled_jp += s.jp;
+            totalFilledSessions += 1;
+            totalFilledJp += s.jp;
+            guruDayFilled += 1;
+
+            const st = String(s.existing_status).toUpperCase();
+            if (st === 'SAKIT') {
+              acc.non_hadir.SAKIT += 1;
+              statusBreakdown.SAKIT += 1;
+            } else if (st === 'IZIN') {
+              acc.non_hadir.IZIN += 1;
+              statusBreakdown.IZIN += 1;
+            } else if (st === 'ALPA') {
+              acc.non_hadir.ALPA += 1;
+              statusBreakdown.ALPA += 1;
+            } else if (st === 'DISPEN') {
+              acc.non_hadir.DISPEN += 1;
+              statusBreakdown.DISPEN += 1;
+            } else {
+              statusBreakdown.HADIR += 1;
+            }
+
+            const meta = metaBySessionKey.get(`${d.tanggal}::${guruId}::${s.kelas_id}::${s.mapel_id}`);
+            if (meta?.isBackfill) {
+              acc.backfill_sessions += 1;
+              totalBackfillSessions += 1;
+            } else {
+              acc.live_sessions += 1;
+              totalLiveSessions += 1;
+            }
+            if (meta?.createdAt && (!acc.last_filled_at || meta.createdAt > acc.last_filled_at)) {
+              acc.last_filled_at = meta.createdAt;
+            }
+          }
+        }
+
+        if (guruDayFilled >= sessions.length) {
+          acc.filled_days += 1;
+        }
+      }
+    }
+
+    let completeTeachers = 0;
+    let inProgressTeachers = 0;
+    let notStartedTeachers = 0;
+
+    const teachers = Array.from(teacherAccMap.values())
+      .filter((t) => t.expected_sessions > 0)
+      .map((t) => {
+        const missingSessions = Math.max(0, t.expected_sessions - t.filled_sessions);
+        const missingDays = Math.max(0, t.expected_days - t.filled_days);
+        const progressPct =
+          t.expected_sessions > 0 ? Math.round((t.filled_sessions / t.expected_sessions) * 1000) / 10 : 0;
+        const status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED' =
+          t.filled_sessions === 0
+            ? 'NOT_STARTED'
+            : progressPct >= 90
+              ? 'COMPLETE'
+              : 'IN_PROGRESS';
+
+        if (status === 'COMPLETE') completeTeachers += 1;
+        else if (status === 'IN_PROGRESS') inProgressTeachers += 1;
+        else notStartedTeachers += 1;
+
+        return {
+          ...t,
+          missing_days: missingDays,
+          missing_sessions: missingSessions,
+          progress_pct: progressPct,
+          status,
+        };
+      })
+      .sort((a, b) => {
+        if (a.progress_pct !== b.progress_pct) return a.progress_pct - b.progress_pct;
+        return b.missing_sessions - a.missing_sessions;
+      });
+
+    const overallProgressPct =
+      totalExpectedSessions > 0 ? Math.round((totalFilledSessions / totalExpectedSessions) * 1000) / 10 : 0;
+
+    return {
+      summary: {
+        start_date: startDate,
+        end_date: endDate,
+        total_effective_days: scheduled.dates.length,
+        filled_days: filledDays,
+        partial_days: partialDays,
+        empty_days: emptyDays,
+        total_teachers: teachers.length,
+        complete_teachers: completeTeachers,
+        in_progress_teachers: inProgressTeachers,
+        not_started_teachers: notStartedTeachers,
+        total_expected_sessions: totalExpectedSessions,
+        total_filled_sessions: totalFilledSessions,
+        total_live_sessions: totalLiveSessions,
+        total_backfill_sessions: totalBackfillSessions,
+        overall_progress_pct: overallProgressPct,
+        total_expected_jp: totalExpectedJp,
+        total_filled_jp: totalFilledJp,
+        status_breakdown: statusBreakdown,
+        last_backfill_at: lastBackfillLog?.created_at
+          ? new Date(lastBackfillLog.created_at).toISOString()
+          : null,
+        last_backfill_by: lastBackfillLog?.User?.username || null,
+      },
+      teachers,
+    };
+  }
 }

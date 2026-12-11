@@ -359,6 +359,7 @@ export const KbmGuruExceptionBackfillModal: React.FC<KbmGuruExceptionBackfillMod
       toast.success(res.message || 'Backfill kehadiran guru KBM berhasil disimpan!');
       queryClient.invalidateQueries({ queryKey: ['rekap-kbm-guru'] });
       queryClient.invalidateQueries({ queryKey: ['kbm-guru-backfill-dates'] });
+      queryClient.invalidateQueries({ queryKey: ['kbm-guru-backfill-progress'] });
       onSuccess?.();
       if (embedded) {
         setStep(1);

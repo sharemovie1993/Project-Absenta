@@ -1029,7 +1029,9 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
               className={cn('w-full min-w-0', activeTab === 'progres_backfill' ? 'block' : 'hidden')}
             >
               <Suspense fallback={<TabFallback label="Memuat Progres Backfill KBM Guru..." />}>
-                <KbmBackfillProgressView />
+                <KbmBackfillProgressView
+                  onOpenGuruBackfill={() => handleTabSelect('backfill_guru')}
+                />
               </Suspense>
             </div>
           )}

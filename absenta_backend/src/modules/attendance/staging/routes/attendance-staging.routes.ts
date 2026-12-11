@@ -122,6 +122,26 @@ export default async function attendanceStagingRoutes(fastify: any) {
     }
   });
 
+  // GET /attendance/staging/kbm-guru-backfill-progress - Monitoring progres Backfill Kehadiran Guru KBM (Kurikulum / Admin)
+  fastify.get('/kbm-guru-backfill-progress', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const actor = { ...req.user, organizationalScope: req.organizationalScope };
+      const q = (req.query as any) || {};
+      const { KbmGuruBackfillService } = await import('../services/kbm-guru-backfill.service');
+      const data = await KbmGuruBackfillService.getGuruBackfillProgress(tenantId, actor, {
+        start_date: q.start_date || undefined,
+        end_date: q.end_date || undefined,
+      });
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      return reply.status(err?.statusCode || 400).send({
+        success: false,
+        message: err?.message || 'Gagal memuat progres backfill kehadiran guru KBM',
+      });
+    }
+  });
+
   // POST /attendance/staging/kbm-guru-backfill - Commit Backfill Kehadiran Guru KBM (Kurikulum / Admin)
   fastify.post('/kbm-guru-backfill', async (req: any, reply: any) => {
     try {

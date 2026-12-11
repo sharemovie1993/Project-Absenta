@@ -337,6 +337,17 @@ export const attendanceStagingApi = {
     return response.data;
   },
 
+  getKbmGuruBackfillProgress: async (params?: {
+    start_date?: string;
+    end_date?: string;
+  }): Promise<{
+    success: boolean;
+    data: KbmGuruBackfillProgressResponse;
+  }> => {
+    const response = await api.get('/attendance/staging/kbm-guru-backfill-progress', { params });
+    return response.data;
+  },
+
   previewManualBackfillRollback: async (
     payload: ManualBackfillRollbackPayload
   ): Promise<{
@@ -531,4 +542,50 @@ export interface KbmBackfillProgressResponse {
     overall_progress_pct: number;
   };
   teachers: KbmBackfillTeacherProgress[];
+}
+
+export interface KbmGuruBackfillTeacherProgress {
+  guru_id: string;
+  nama_guru: string;
+  nip: string | null;
+  expected_days: number;
+  filled_days: number;
+  missing_days: number;
+  expected_sessions: number;
+  filled_sessions: number;
+  live_sessions: number;
+  backfill_sessions: number;
+  missing_sessions: number;
+  expected_jp: number;
+  filled_jp: number;
+  progress_pct: number;
+  status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED';
+  non_hadir: { SAKIT: number; IZIN: number; ALPA: number; DISPEN: number };
+  last_filled_at: string | null;
+}
+
+export interface KbmGuruBackfillProgressResponse {
+  summary: {
+    start_date: string;
+    end_date: string;
+    total_effective_days: number;
+    filled_days: number;
+    partial_days: number;
+    empty_days: number;
+    total_teachers: number;
+    complete_teachers: number;
+    in_progress_teachers: number;
+    not_started_teachers: number;
+    total_expected_sessions: number;
+    total_filled_sessions: number;
+    total_live_sessions: number;
+    total_backfill_sessions: number;
+    overall_progress_pct: number;
+    total_expected_jp: number;
+    total_filled_jp: number;
+    status_breakdown: { HADIR: number; SAKIT: number; IZIN: number; ALPA: number; DISPEN: number };
+    last_backfill_at: string | null;
+    last_backfill_by: string | null;
+  };
+  teachers: KbmGuruBackfillTeacherProgress[];
 }
