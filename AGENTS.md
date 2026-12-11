@@ -18,6 +18,9 @@ Karena codebase Absenta tumbuh organik, satu aturan bisnis yang sama sering memi
 
 - **Dilarang menjalankan build produksi di komputer lokal.** Deployment dilakukan pengguna melalui server staging/cluster deployer.
 - Cukup verifikasi perubahan dengan typecheck (`npx tsc --noEmit`) atau syntax check (`esbuild`), lalu `commit` hanya file yang relevan dan `push` ke `origin/main`.
+- **Protokol Deployment & Akses VPS**:
+  - Setiap tugas yang berkaitan dengan deployment, sinkronisasi server, staging, produksi, atau VPS **WAJIB membaca skill `absenta-deployment-protocol` terlebih dahulu** sebelum menjalankan perintah apa pun.
+  - Daftar server dan kredensial VPS tersimpan di `CredentialVPS.md` (di root repo). Hanya baca `CredentialVPS.md` saat benar-benar diperlukan untuk tugas deploy, dan **jangan pernah** menyalin atau meng-commit isi kredensial/secret ke git maupun menampilkannya di respons.
 
 ## 3. Referensi Aturan Spesifik Lainnya
 
