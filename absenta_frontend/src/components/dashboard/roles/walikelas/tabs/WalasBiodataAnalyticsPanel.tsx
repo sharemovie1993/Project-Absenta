@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   CheckCircle2,
   ClipboardCheck,
   Filter,
   MessageCircle,
+  Pencil,
   RefreshCw,
   Search,
   Send,
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
+import { SiswaOnboardingModal } from '@/components/academic/siswa/SiswaOnboardingModal';
 import {
   getSiswaBiodataAnalytics,
   type SiswaBiodataStudentItem,
@@ -35,6 +37,8 @@ export const WalasBiodataAnalyticsPanel: React.FC<WalasBiodataAnalyticsPanelProp
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'incomplete' | 'all' | 'complete'>('incomplete');
   const [selectedMissingField, setSelectedMissingField] = useState<string>('ALL');
+  const [editSiswaId, setEditSiswaId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const [waModal, setWaModal] = useState<{
     isOpen: boolean;
@@ -357,8 +361,8 @@ export const WalasBiodataAnalyticsPanel: React.FC<WalasBiodataAnalyticsPanelProp
                 </div>
               </div>
 
-              {!s.isComplete && (
-                <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {!s.isComplete && (
                   <Button
                     type="button"
                     variant="outline"
@@ -369,8 +373,19 @@ export const WalasBiodataAnalyticsPanel: React.FC<WalasBiodataAnalyticsPanelProp
                     <MessageCircle size={12} />
                     <span>Kirim WA</span>
                   </Button>
-                </div>
-              )}
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setEditSiswaId(s.id)}
+                  className="h-7 px-2.5 text-[11px] font-bold text-indigo-700 border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 rounded-xl gap-1"
+                  title={`Edit biodata lengkap ${s.nama_siswa}`}
+                >
+                  <Pencil size={12} />
+                  <span>Edit Biodata</span>
+                </Button>
+              </div>
             </div>
           ))}
         </div>
@@ -386,6 +401,20 @@ export const WalasBiodataAnalyticsPanel: React.FC<WalasBiodataAnalyticsPanelProp
         defaultRecipientLabel={waModal.defaultRecipientLabel}
         defaultMessage={waModal.defaultMessage}
       />
+
+      {/* Pintasan Edit Biodata Lengkap (form yang sama dengan Siswa & Admin) */}
+      {editSiswaId && (
+        <SiswaOnboardingModal
+          isOpen={Boolean(editSiswaId)}
+          onClose={() => setEditSiswaId(null)}
+          siswaId={editSiswaId}
+          mode="edit"
+          activeSection="all"
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ['walas-biodata-analytics', kelasId] });
+          }}
+        />
+      )}
     </div>
   );
 });
