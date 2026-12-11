@@ -1248,6 +1248,8 @@ export interface ReadinessGateItem {
     label: string;
     pic?: string | null;
     detail?: string | null;
+    /** Nomor WA PIC (guru pengampu/pembina) untuk fitur "Colek WA". */
+    phone?: string | null;
   }>;
 }
 

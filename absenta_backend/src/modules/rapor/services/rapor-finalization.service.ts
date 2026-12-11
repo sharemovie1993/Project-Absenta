@@ -78,6 +78,8 @@ export interface ReadinessGateItem {
     label: string;
     pic?: string | null;
     detail?: string | null;
+    /** Nomor WA PIC (guru pengampu/pembina) untuk fitur "Colek WA" oleh wali kelas. */
+    phone?: string | null;
   }>;
 }
 
@@ -790,7 +792,11 @@ export class RaporFinalizationService {
       if (isLocked) {
         lockedMapelCount++;
       } else {
-        const filled = Number(subj.filled_count ?? subj.complete_count ?? 0);
+        // SSOT: NilaiMonitoringService mengirim field `siswa_terisi` (siswa tuntas harian+akhir).
+        // Sinkronkan agar rincian "Terisi X/Y" benar-benar mencerminkan data nilai nyata.
+        const filled = Number(
+          subj.siswa_terisi ?? subj.filled_count ?? subj.complete_count ?? 0
+        );
         const target = Number(subj.total_siswa ?? classSubjectsData?.total_siswa ?? 0);
         pendingMapelItems.push({
           id: String(subj.mapel_id),
@@ -800,6 +806,7 @@ export class RaporFinalizationService {
             target > 0
               ? `Terisi ${filled}/${target} siswa · Belum dikunci`
               : 'Belum ditandai Tuntas & Kunci',
+          phone: subj.no_telepon_guru || null,
         });
       }
     }

@@ -11,11 +11,14 @@ import {
   Unlock,
   Loader2,
   AlertTriangle,
+  MessageCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { raporApi, type ClassPrintReadinessResult, type ReadinessGateItem } from '@/api/rapor.api';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { useAuthStore } from '@/store/authStore';
 import { Button } from '@/components/ui/Button';
+import { UniversalSendWaModal } from '@/components/ui/UniversalSendWaModal';
 import { cn } from '@/lib/utils';
 
 export interface RaporReadinessBannerProps {
@@ -31,7 +34,21 @@ export const RaporReadinessBanner: React.FC<RaporReadinessBannerProps> = React.m
 }) => {
   const [expanded, setExpanded] = useState(false);
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
   const { isAdmin, isKepalaSekolah, hasCapability } = useCapabilities();
+  const [waModal, setWaModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    defaultMessage: string;
+    defaultRecipientTarget?: string;
+    defaultRecipientLabel?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    subtitle: '',
+    defaultMessage: '',
+  });
   const canKurikulumBulkLock =
     isAdmin || isKepalaSekolah || hasCapability('academic.manage.academic');
 
@@ -80,6 +97,36 @@ export const RaporReadinessBanner: React.FC<RaporReadinessBannerProps> = React.m
     );
     if (!confirmed) return;
     bulkLockMutation.mutate();
+  };
+
+  // Colek WA ke guru pengampu mapel agar bersedia menekan "Tuntas & Kunci".
+  const handleColekWa = (item: ReadinessGateItem['pending_items'][number]) => {
+    const className = readiness?.kelas_nama || 'Kelas Binaan';
+    const guruName = item.pic || 'Bapak/Ibu Guru Pengampu';
+    const senderName = (user as any)?.full_name || (user as any)?.nama || 'Wali Kelas';
+    const msg = [
+      `Assalamu'alaikum / Salam hormat, Bapak/Ibu *${guruName}*.`,
+      ``,
+      `Sebagai wali kelas *${className}*, kami mohon kesediaan Bapak/Ibu untuk menuntaskan input nilai rapor mata pelajaran *${item.label}*${
+        item.detail ? ` (${item.detail})` : ''
+      }.`,
+      ``,
+      `Mohon setelah nilai lengkap, dapat menekan tombol *Tuntas & Kunci* pada modul mapel tersebut agar rapor kelas ini dapat segera dicetak.`,
+      ``,
+      `Terima kasih atas kerja samanya.`,
+      `— ${senderName}`,
+    ].join('\n');
+
+    setWaModal({
+      isOpen: true,
+      title: `Colek WA • ${guruName}`,
+      subtitle: `Pengingat kunci nilai ${item.label} (${className})`,
+      defaultMessage: msg,
+      defaultRecipientTarget: item.phone || undefined,
+      defaultRecipientLabel: item.pic
+        ? `${item.pic}${item.phone ? ` (${item.phone})` : ' (No. WA belum terdaftar)'}`
+        : undefined,
+    });
   };
 
   const renderChip = (gate: ReadinessGateItem) => {
@@ -232,17 +279,45 @@ export const RaporReadinessBanner: React.FC<RaporReadinessBannerProps> = React.m
                         </span>
                       )}
                     </div>
-                    {item.pic && (
-                      <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 shrink-0 text-right">
-                        {item.pic}
-                      </span>
-                    )}
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {item.pic && (
+                        <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 text-right">
+                          {item.pic}
+                        </span>
+                      )}
+                      {gate.key === 'NILAI_MAPEL' && (
+                        <button
+                          type="button"
+                          onClick={() => handleColekWa(item)}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9.5px] font-bold transition-colors cursor-pointer"
+                          title={`Colek ${item.pic || 'guru pengampu'} via WA untuk mengunci nilai ${item.label}`}
+                        >
+                          <MessageCircle size={10} />
+                          <span>Colek WA</span>
+                        </button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
         </div>
+      )}
+
+      {waModal.isOpen && (
+        <UniversalSendWaModal
+          isOpen={waModal.isOpen}
+          onClose={() => setWaModal((prev) => ({ ...prev, isOpen: false }))}
+          mode="PERSONAL"
+          zIndex={90}
+          title={waModal.title}
+          subtitle={waModal.subtitle}
+          defaultMessage={waModal.defaultMessage}
+          defaultRecipientType="GURU"
+          defaultRecipientTarget={waModal.defaultRecipientTarget}
+          defaultRecipientLabel={waModal.defaultRecipientLabel}
+        />
       )}
     </div>
   );
