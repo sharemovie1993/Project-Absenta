@@ -10,6 +10,18 @@ import { formatTenantTime, getTenantTimezone, getTenantOffsetString } from '@/ut
 
 const cacheService = CacheService.getInstance();
 
+// Pemetaan tipe izin (PermohonanIzinSiswa) ke status harian presensi
+const mapTipeIzinToStatus = (tipeIzin?: string | null): string => {
+  const tipe = (tipeIzin || '').toUpperCase();
+  if (tipe.includes('SAKIT')) return 'SAKIT';
+  if (tipe.includes('DISPENSASI')) return 'DISPEN';
+  return 'IZIN';
+};
+
+// Kunci tanggal (YYYY-MM-DD) berbasis UTC, dipakai untuk kolom @db.Date
+const formatDateKeyUTC = (date: Date): string =>
+  `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+
 export interface RekapHarianSiswaResponse {
   nama_siswa: string;
   tanggal: string;
@@ -314,7 +326,7 @@ export class SiswaRekapCalculator {
     // Get tenant mode
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { absensi_mode: true },
+      select: { absensi_mode: true, hari_sekolah: true },
     });
 
     if (!tenant) {
@@ -493,6 +505,39 @@ export class SiswaRekapCalculator {
         isPklActive = true;
       }
 
+      // 2c. Fetch Permohonan Izin/Sakit yang sudah disetujui (surat sah dari wali kelas / ortu)
+      const approvedLeaves = await prisma.permohonanIzinSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          siswa_id: siswaId,
+          status: 'DISETUJUI',
+          tanggal_mulai: { lte: endOfMonth },
+          tanggal_selesai: { gte: startOfMonth },
+        },
+        select: { tipe_izin: true, tanggal_mulai: true, tanggal_selesai: true },
+      });
+
+      // Map tanggal (YYYY-MM-DD) -> status harian hasil surat izin
+      const approvedLeaveStatusByDate = new Map<string, string>();
+      approvedLeaves.forEach((leave) => {
+        const mappedStatus = mapTipeIzinToStatus(leave.tipe_izin);
+        const cursor = new Date(Date.UTC(
+          leave.tanggal_mulai.getUTCFullYear(),
+          leave.tanggal_mulai.getUTCMonth(),
+          leave.tanggal_mulai.getUTCDate()
+        ));
+        const lastDate = new Date(Date.UTC(
+          leave.tanggal_selesai.getUTCFullYear(),
+          leave.tanggal_selesai.getUTCMonth(),
+          leave.tanggal_selesai.getUTCDate()
+        ));
+        while (cursor <= lastDate) {
+          const key = formatDateKeyUTC(cursor);
+          if (!approvedLeaveStatusByDate.has(key)) approvedLeaveStatusByDate.set(key, mappedStatus);
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+      });
+
       // 3. Group by Date
       const byDate = new Map<string, { class: any[], gate: any[], pkl: any | null }>();
       
@@ -526,6 +571,19 @@ export class SiswaRekapCalculator {
           }
       });
 
+      // Pastikan tanggal yang tercakup surat izin tetap punya rekaman harian
+      // (walau siswa tidak punya tap apa pun pada hari itu), kecuali hari non-sekolah
+      const HARI_BY_JS_DAY = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+      const hariSekolah: string[] = Array.isArray((tenant as any)?.hari_sekolah)
+        ? (tenant as any).hari_sekolah
+        : ['SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT'];
+      approvedLeaveStatusByDate.forEach((_status, date) => {
+        const [y, m, d] = date.split('-').map(Number);
+        const namaHari = HARI_BY_JS_DAY[new Date(y, m - 1, d).getDay()];
+        if (!hariSekolah.includes(namaHari)) return;
+        if (!byDate.has(date)) getDayRecord(date);
+      });
+
       // 4. Calculate Daily Status & Points
       byDate.forEach((data, date) => {
         const classTaps = data.class;
@@ -551,10 +609,45 @@ export class SiswaRekapCalculator {
             dbPoin = Math.max(...gateTaps.map(c => c.poin_kehadiran || 0));
         }
 
+        // Surat izin/sakit yang sudah disetujui bersifat mengikat untuk hari tersebut
+        const approvedLeaveStatus = approvedLeaveStatusByDate.get(date);
+        const hasHadirEvidence = (gateStatus === 'HADIR') || classHasHadir || (data.pkl?.status === 'HADIR');
+
+        // Status akhir ditentukan oleh kelompok yang paling dominan (suara terbanyak antar rekam
+        // kehadiran hari itu), supaya satu rekam HADIR - misalnya hasil rekap massal - tidak
+        // menutup ketidakhadiran yang tercatat di sesi atau kanal lain.
+        const KELOMPOK_HADIR = ['TERLAMBAT', 'HADIR'];
+        const KELOMPOK_ABSEN = ['SAKIT', 'IZIN', 'DISPEN', 'ALPA']; // urut dari alasan paling spesifik
+        const votesStatus: Record<string, number> = {};
+        const voteStatus = (status?: string | null) => {
+            if (!status) return;
+            const normalized = status === 'TEPAT_WAKTU' ? 'HADIR' : status;
+            if (!KELOMPOK_HADIR.includes(normalized) && !KELOMPOK_ABSEN.includes(normalized)) return;
+            votesStatus[normalized] = (votesStatus[normalized] || 0) + 1;
+        };
+
+        // Satu suara per rekam kehadiran: tiap sesi/kegiatan kelas, gerbang datang, dan PKL
+        classTaps.forEach(c => voteStatus(c.status));
+        if (gateTaps.length > 0) voteStatus(gateStatus);
+        if (data.pkl?.status) voteStatus(data.pkl.status);
+
+        const jumlahSuara = (kelompok: string[]) => kelompok.reduce((total, s) => total + (votesStatus[s] || 0), 0);
+        const statusTerspesifik = (kelompok: string[]) => kelompok.find(s => (votesStatus[s] || 0) > 0);
+
+        const suaraHadir = jumlahSuara(KELOMPOK_HADIR);
+        const suaraAbsen = jumlahSuara(KELOMPOK_ABSEN);
+
+        // Bila jumlah suara hadir dan absen imbang, ketidakhadiran yang diutamakan
+        const statusDominan = suaraHadir > suaraAbsen
+            ? statusTerspesifik(KELOMPOK_HADIR)
+            : statusTerspesifik(KELOMPOK_ABSEN);
+
         // Logic
-        if ((gateStatus === 'HADIR') || classHasHadir || (data.pkl?.status === 'HADIR')) {
-            finalStatus = 'HADIR';
-            if (gateLate || classHasLate) isLate = true;
+        if (approvedLeaveStatus) {
+            finalStatus = approvedLeaveStatus;
+        } else if (statusDominan) {
+            finalStatus = statusDominan;
+            if (finalStatus === 'HADIR' && (gateLate || classHasLate)) isLate = true;
         } else if (gateStatus === 'SAKIT' || classHasSakit) {
             finalStatus = 'SAKIT';
         } else if (gateStatus === 'IZIN' || classHasIzin) {
@@ -694,7 +787,11 @@ export class SiswaRekapCalculator {
         let anomaliTipe: string | undefined = undefined;
         let anomaliPesan: string | undefined = undefined;
 
-        if (hasGateTap && channelKbm.alpa_sesi > 0) {
+        if (approvedLeaveStatus && hasHadirEvidence) {
+          isAnomali = true;
+          anomaliTipe = 'TAP_SAAT_IZIN';
+          anomaliPesan = `Ada rekam HADIR di gerbang/sesi padahal surat ${approvedLeaveStatus === 'SAKIT' ? 'sakit' : approvedLeaveStatus === 'DISPEN' ? 'dispensasi' : 'izin'} disetujui untuk tanggal ini`;
+        } else if (hasGateTap && channelKbm.alpa_sesi > 0) {
           isAnomali = true;
           anomaliTipe = 'CABUT_KBM';
           anomaliPesan = `Tap gerbang (${channelGerbang.waktu_masuk || 'Pagi'}), tapi Alpa di ${channelKbm.alpa_sesi} sesi KBM`;
@@ -759,7 +856,8 @@ export class SiswaRekapCalculator {
             calculatedPoin = ATTENDANCE_POINTS.ALPA;
         }
 
-        const totalDayPoin = dbPoin > 0 ? dbPoin : calculatedPoin;
+        // Poin mengikuti status sah: bila surat izin/sakit menang, abaikan poin tap yang menyimpang
+        const totalDayPoin = (approvedLeaveStatus || dbPoin <= 0) ? calculatedPoin : dbPoin;
         total_poin += totalDayPoin;
       });
     }

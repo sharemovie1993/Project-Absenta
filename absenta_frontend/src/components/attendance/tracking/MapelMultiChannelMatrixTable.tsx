@@ -626,6 +626,12 @@ export const MapelMultiChannelMatrixTable: React.FC<MapelMultiChannelMatrixTable
                         <span className="text-emerald-600 dark:text-emerald-400">H</span>
                       ) : r.final_status === 'TERLAMBAT' ? (
                         <span className="text-purple-600 dark:text-purple-400">T</span>
+                      ) : r.final_status === 'SAKIT' ? (
+                        <span className="text-blue-600 dark:text-blue-400">S</span>
+                      ) : r.final_status === 'IZIN' ? (
+                        <span className="text-sky-600 dark:text-sky-400">I</span>
+                      ) : r.final_status === 'DISPEN' ? (
+                        <span className="text-cyan-600 dark:text-cyan-400">D</span>
                       ) : r.final_status === 'ALPA' ? (
                         <span className="text-rose-600 dark:text-rose-400">A</span>
                       ) : r.is_weekend ? (
@@ -723,6 +729,14 @@ if (isLoading) {
           <span className="inline-flex items-center gap-1">
             <span className="w-3.5 h-3.5 rounded bg-purple-500 text-white font-bold inline-flex items-center justify-center text-[8.5px]">T</span>
             <span>Telat</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-3.5 h-3.5 rounded bg-blue-500 text-white font-bold inline-flex items-center justify-center text-[8.5px]">S</span>
+            <span>Sakit</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-3.5 h-3.5 rounded bg-sky-500 text-white font-bold inline-flex items-center justify-center text-[8.5px]">I</span>
+            <span>Izin</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-3.5 h-3.5 rounded bg-rose-500 text-white font-bold inline-flex items-center justify-center text-[8.5px]">A</span>
