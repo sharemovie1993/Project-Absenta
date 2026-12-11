@@ -20,6 +20,83 @@ import {
 import { renderOfficialCoverRaporPage } from './renderCover';
 
 /**
+ * Render halaman profil sekolah setelah sampul rapor.
+ */
+export const renderOfficialSchoolProfilePage = (
+  doc: jsPDF,
+  sekolah: any,
+  tenantInfo: any,
+  fontFamily: string
+) => {
+  const pageWidth = 210;
+  const schoolName = sekolah?.nama || tenantInfo?.name || '-';
+  const schoolAddress = sekolah?.alamat || tenantInfo?.address || '-';
+  const addressDetails = [
+    sekolah?.kode_pos || tenantInfo?.kode_pos
+      ? `Kode Pos ${sekolah?.kode_pos || tenantInfo?.kode_pos}`
+      : '',
+    sekolah?.telepon || tenantInfo?.phone
+      ? `Telp. ${sekolah?.telepon || tenantInfo?.phone}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const rows: Array<[string, string]> = [
+    ['Nama Sekolah', schoolName],
+    ['NPSN', sekolah?.npsn || tenantInfo?.npsn || '-'],
+    ['NIS/NSS/NDS', sekolah?.nss || sekolah?.kode_sekolah || tenantInfo?.nss || tenantInfo?.kode_sekolah || '-'],
+    ['Alamat Sekolah', schoolAddress],
+    ['Desa', sekolah?.kelurahan || '-'],
+    ['Kecamatan', sekolah?.kecamatan || '-'],
+    ['Kabupaten', sekolah?.kota || '-'],
+    ['Provinsi', sekolah?.provinsi || '-'],
+    ['Website', sekolah?.website || tenantInfo?.website || '-'],
+    ['Email', sekolah?.email || tenantInfo?.email || '-'],
+  ];
+  const { jenjangLine1, jenjangLine2 } = resolveJenjangLines(sekolah, tenantInfo, {});
+
+  doc.setFont(fontFamily, 'bold');
+  doc.setFontSize(13);
+  doc.setTextColor(0, 0, 0);
+  doc.text(jenjangLine1, pageWidth / 2, 24, { align: 'center' });
+  doc.text(jenjangLine2, pageWidth / 2, 33, { align: 'center' });
+
+  const labelX = 50;
+  const colonX = 102;
+  const valueX = 104;
+  let currentY = 57;
+  const rowGap = 12.5;
+
+  rows.forEach(([label, value]) => {
+    const isWebsite = label === 'Website' && value !== '-';
+    doc.setFont(fontFamily, 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text(label, labelX, currentY);
+    doc.text(':', colonX, currentY);
+
+    if (isWebsite) {
+      doc.setTextColor(0, 102, 204);
+      doc.textWithLink(value, valueX, currentY, { url: value.startsWith('http') ? value : `https://${value}` });
+      const websiteWidth = doc.getTextWidth(value);
+      doc.setDrawColor(0, 102, 204);
+      doc.setLineWidth(0.15);
+      doc.line(valueX, currentY + 0.7, valueX + websiteWidth, currentY + 0.7);
+    } else {
+      const valueLines = doc.splitTextToSize(value, 90);
+      doc.text(valueLines, valueX, currentY);
+      currentY += Math.max(0, valueLines.length - 1) * 5;
+    }
+
+    if (label === 'Alamat Sekolah' && addressDetails) {
+      currentY += 12.5;
+      doc.text(addressDetails, valueX, currentY, { maxWidth: 90 });
+    }
+    currentY += rowGap;
+  });
+};
+
+/**
  * 📇 Render Halaman Biodata Siswa 17 Butir Resmi
  */
 export const renderOfficialBiodataPage = (
@@ -325,7 +402,11 @@ export const generateBiodataSiswaPdf = async (options: {
     fontFamily,
   });
 
-  // ── HALAMAN 2: BIODATA SISWA 17 BUTIR RESMI ──
+  // ── HALAMAN 2: PROFIL SEKOLAH ──
+  doc.addPage();
+  renderOfficialSchoolProfilePage(doc, sekolah, tenantInfo, fontFamily);
+
+  // ── HALAMAN 3: BIODATA SISWA 17 BUTIR RESMI ──
   doc.addPage();
   renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, settingsData, photoBase64);
 
@@ -424,11 +505,15 @@ export const generateBiodataKelasBatchPdf = async (
         fontFamily,
       });
 
+      // Halaman 2: Profil sekolah
+      doc.addPage();
+      renderOfficialSchoolProfilePage(doc, sekolah, tenantInfo, fontFamily);
+
       const identity = normalizeStudentIdentity(siswa);
       const photoUrl = effectiveIncludePhoto && identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
       const photoBase64 = photoUrl ? await resolveCoverImageBase64(photoUrl) : null;
 
-      // Halaman 2: Biodata
+      // Halaman 3: Biodata
       doc.addPage();
       renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, settingsData, photoBase64);
       renderedCount++;

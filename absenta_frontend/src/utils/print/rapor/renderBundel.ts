@@ -14,7 +14,7 @@ import {
   resolveJenjangLines,
 } from './raporShared';
 import { renderOfficialCoverRaporPage } from './renderCover';
-import { renderOfficialBiodataPage } from './renderBiodata';
+import { renderOfficialBiodataPage, renderOfficialSchoolProfilePage } from './renderBiodata';
 import { renderStudentRaporPages } from './renderRaporCk';
 
 /**
@@ -96,7 +96,11 @@ export const generateBundelRaporKelasBatchPdf = async (options: PrintRaporBatchO
         fontFamily,
       });
 
-      // 2. Biodata
+      // 2. Profil sekolah
+      doc.addPage();
+      renderOfficialSchoolProfilePage(doc, sekolah, tenantInfo, fontFamily);
+
+      // 3. Biodata
       const identity = normalizeStudentIdentity(siswa);
       const photoUrl = identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
       const photoBase64 = photoUrl ? await resolveCoverImageBase64(photoUrl) : null;
@@ -104,7 +108,7 @@ export const generateBundelRaporKelasBatchPdf = async (options: PrintRaporBatchO
       doc.addPage();
       renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, raporSettings, photoBase64);
 
-      // 3. Rapor Semester (CK1-CK2)
+      // 4. Rapor Semester (CK1-CK2)
       if (data) {
         renderStudentRaporPages(doc, data, sekolah, tenantInfo, tahunPelajaranNama, semesterNama, false, raporSettings, 'Helvetica');
       }

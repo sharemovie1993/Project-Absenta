@@ -253,8 +253,8 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
 
   // Resolusi Jenjang Judul Sampul (e.g. SEKOLAH MENENGAH KEJURUAN / (SMK))
   const { jenjangLine1, jenjangLine2 } = useMemo(() => {
-    return resolveJenjangLines(rawSekolah, tenantInfo, siswa);
-  }, [rawSekolah, tenantInfo, siswa]);
+    return resolveJenjangLines(rawSekolah, tenantInfo, siswa, jenjang);
+  }, [rawSekolah, tenantInfo, siswa, jenjang]);
 
   // SSoT Universal Academic Identity Siswa (Wajib sebelum early return)
   const studentIdentity = useMemo(() => {
@@ -280,6 +280,27 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     : formatIndoDate(new Date());
 
   const titimangsa = `${kota}, ${titimangsaDate}`;
+
+  const profilSekolahItems: Array<[string, string]> = [
+    ['Nama Sekolah', rawSekolah?.nama || tenantInfo.name || '-'],
+    ['NPSN', rawSekolah?.npsn || '-'],
+    ['NIS/NSS/NDS', rawSekolah?.nss || rawSekolah?.kode_sekolah || '-'],
+    ['Alamat Sekolah', rawSekolah?.alamat || tenantInfo.address || '-'],
+    ['Desa', rawSekolah?.kelurahan || '-'],
+    ['Kecamatan', rawSekolah?.kecamatan || '-'],
+    ['Kabupaten', rawSekolah?.kota || '-'],
+    ['Provinsi', rawSekolah?.provinsi || '-'],
+    ['Website', rawSekolah?.website || tenantInfo.website || '-'],
+    ['Email', rawSekolah?.email || tenantInfo.email || '-'],
+  ];
+  const alamatKontakSekolah = [
+    rawSekolah?.kode_pos ? `Kode Pos ${rawSekolah.kode_pos}` : '',
+    rawSekolah?.telepon || tenantInfo.phone
+      ? `Telp. ${rawSekolah?.telepon || tenantInfo.phone}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   const kepalaSekolahNama =
     raporSettings?.kepsek_nama ||
@@ -374,7 +395,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     <UniversalDocumentModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Pratinjau Sampul & Biodata Siswa"
+      title="Pratinjau Sampul, Profil Sekolah & Biodata Siswa"
       subtitle={`${siswa.nama_siswa || 'Siswa'} (NIS: ${siswa.nis || '-'}) • ${siswa.nama_kelas || 'Kelas'}`}
       orientation="portrait"
       allowLogoToggles={true}
@@ -605,8 +626,55 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
           </div>
         </PrintDocumentSheet>
 
+        {/* LEMBAR 2: PROFIL SEKOLAH */}
+        <PrintDocumentSheet
+          orientation="portrait"
+          style={{ padding: '24mm 20mm 20mm 20mm', letterSpacing: 'normal' }}
+          className="bg-white text-black font-cambria select-none border-none shadow-2xl print:shadow-none print:m-0"
+        >
+          <div className="w-full h-full text-black">
+            <div className="text-center font-bold text-[13pt] leading-[1.7]">
+              <div>{jenjangLine1}</div>
+              <div>{jenjangLine2}</div>
+            </div>
+
+            <div className="ml-[30mm] mt-[16mm] grid grid-cols-[48mm_4mm_minmax(0,1fr)] gap-y-[7mm] text-[10pt] leading-[1.5]">
+              {profilSekolahItems?.map(([label, value]) => {
+                const isWebsite = label === 'Website' && value !== '-';
+                return (
+                  <React.Fragment key={label}>
+                    <div>{label}</div>
+                    <div>:</div>
+                    <div className="min-w-0 whitespace-pre-wrap break-words">
+                      {isWebsite ? (
+                        <a
+                          href={value.startsWith('http') ? value : `https://${value}`}
+                          className="text-blue-700 underline"
+                        >
+                          {value}
+                        </a>
+                      ) : (
+                        value
+                      )}
+                    </div>
+                    {label === 'Alamat Sekolah' && alamatKontakSekolah && (
+                      <>
+                        <div />
+                        <div />
+                        <div className="min-w-0 whitespace-pre-wrap break-words">
+                          {alamatKontakSekolah}
+                        </div>
+                      </>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        </PrintDocumentSheet>
+
         {/* ═════════════════════════════════════════════════════════════ */}
-        {/* LEMBAR 2: KETERANGAN TENTANG DIRI PESERTA DIDIK (17 BUTIR)   */}
+        {/* LEMBAR 3: KETERANGAN TENTANG DIRI PESERTA DIDIK (17 BUTIR)   */}
         {/* Desain, Kolom & Ukuran Sesuai renderOfficialBiodataPage       */}
         {/* ═════════════════════════════════════════════════════════════ */}
         <PrintDocumentSheet

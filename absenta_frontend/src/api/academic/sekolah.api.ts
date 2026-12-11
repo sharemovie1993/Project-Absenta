@@ -3,9 +3,16 @@ import { requestWithFallback } from '../apiUtils';
 export interface Sekolah {
   id: string;
   npsn: string;
+  nss?: string;
+  kode_sekolah?: string;
   nama: string;
+  jenjang?: string;
   alamat?: string;
+  kelurahan?: string;
+  kecamatan?: string;
   kota?: string;
+  provinsi?: string;
+  kode_pos?: string;
   logo_url?: string;
   logo_daerah_url?: string;
   logo_daerah?: string;

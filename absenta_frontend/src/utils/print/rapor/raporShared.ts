@@ -272,20 +272,30 @@ export const ensureCambriaFont = async (doc: jsPDF): Promise<string> => {
   return 'Times';
 };
 
-export const resolveJenjangLines = (sekolah: any, tenantInfo: any, siswa: any) => {
+export const resolveJenjangLines = (
+  sekolah: any,
+  tenantInfo: any,
+  siswa: any,
+  jenjangOverride?: string
+) => {
   const tingkatNum = Number(siswa?.tingkat || 10);
-  const jenjangRaw = String(sekolah?.jenjang || tenantInfo?.jenjang || siswa?.jenjang || '').toUpperCase();
+  const jenjangRaw = String(
+    jenjangOverride || tenantInfo?.jenjang || sekolah?.jenjang || siswa?.jenjang || ''
+  ).toUpperCase();
   let jenjangLine1 = 'SEKOLAH MENENGAH KEJURUAN';
   let jenjangLine2 = '(SMK)';
-  if (jenjangRaw.includes('SD') || jenjangRaw.includes('MI') || (tingkatNum >= 1 && tingkatNum <= 6)) {
+  if (/^(SD|MI)(\b|$)/.test(jenjangRaw) || (!jenjangRaw && tingkatNum >= 1 && tingkatNum <= 6)) {
     jenjangLine1 = 'SEKOLAH DASAR';
     jenjangLine2 = '(SD)';
-  } else if (jenjangRaw.includes('SMP') || jenjangRaw.includes('MTS') || (tingkatNum >= 7 && tingkatNum <= 9)) {
+  } else if (/^(SMP|MTS)(\b|$)/.test(jenjangRaw) || (!jenjangRaw && tingkatNum >= 7 && tingkatNum <= 9)) {
     jenjangLine1 = 'SEKOLAH MENENGAH PERTAMA';
     jenjangLine2 = '(SMP)';
-  } else if (jenjangRaw.includes('SMA') || jenjangRaw.includes('MA')) {
+  } else if (/^(SMA|MA)(\b|$)/.test(jenjangRaw)) {
     jenjangLine1 = 'SEKOLAH MENENGAH ATAS';
     jenjangLine2 = '(SMA)';
+  } else if (/^MAK(\b|$)/.test(jenjangRaw)) {
+    jenjangLine1 = 'MADRASAH ALIYAH KEJURUAN';
+    jenjangLine2 = '(MAK)';
   }
   return { jenjangLine1, jenjangLine2 };
 };
@@ -637,4 +647,3 @@ export const formatEkskulKeterangan = (item: {
 
   return { body: fullText, boldSuffix: '', fullText };
 };
-
