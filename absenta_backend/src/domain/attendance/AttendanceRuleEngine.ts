@@ -24,46 +24,102 @@ export interface CalculatedHybridResult {
  * Centralized Single Source of Truth for hybrid attendance status resolution and point calculations.
  * Completely pure (Zero DB I/O) for lightning fast execution and 100% deterministic results.
  */
+
+// Kelompok status untuk penentuan status dominan harian.
+// TERLAMBAT tetap dihitung sebagai kelompok hadir, dan penandanya dikembalikan lewat isLate
+// supaya pemanggil lama (yang hanya mengenal HADIR/SAKIT/IZIN/ALPA) tidak salah menafsirkan.
+const KELOMPOK_HADIR = ['HADIR'];
+// Diurutkan dari alasan paling spesifik supaya keterangan Sakit/Izin tidak
+// tertutup oleh banyaknya Alpa pada hari yang sama
+const KELOMPOK_ABSEN = ['SAKIT', 'IZIN', 'DISPEN', 'ALPA'];
+
 export class AttendanceRuleEngine {
   /**
+   * Normalisasi status mentah ke status kanonik yang dipakai perhitungan.
+   */
+  public static normalizeStatus(status?: string | null): string | null {
+    if (!status) return null;
+    const raw = String(status).toUpperCase();
+    if (raw === 'TEPAT_WAKTU' || raw === 'TAP_MASUK' || raw === 'TERLAMBAT') return 'HADIR';
+    if (raw === 'DISPENSASI') return 'DISPEN';
+    if (KELOMPOK_HADIR.includes(raw) || KELOMPOK_ABSEN.includes(raw)) return raw;
+    return null;
+  }
+
+  /**
+   * Pemetaan tipe izin (PermohonanIzinSiswa) ke status harian presensi.
+   */
+  public static mapTipeIzinToStatus(tipeIzin?: string | null): string {
+    const tipe = String(tipeIzin || '').toUpperCase();
+    if (tipe.includes('SAKIT')) return 'SAKIT';
+    if (tipe.includes('DISPENSASI')) return 'DISPEN';
+    return 'IZIN';
+  }
+
+  /**
    * Resolves hybrid attendance status across Gate, Classroom, and PKL taps.
+   *
+   * Aturan: surat izin/sakit yang sudah disetujui mengikat untuk hari tersebut. Bila tidak ada,
+   * status harian ditentukan oleh status paling dominan (suara terbanyak antar rekam kehadiran),
+   * bukan oleh satu rekam HADIR saja - supaya rekap massal "hadir semua" di satu sesi tidak
+   * menutup ketidakhadiran yang tercatat di sesi atau kanal lain. Bila jumlah suara hadir dan
+   * absen imbang, ketidakhadiran yang diutamakan.
    */
   public static calculateHybridStatus(
     gateTaps: GateTapItem[] = [],
     classTaps: ClassTapItem[] = [],
-    pklAbsen?: { status: string } | null
+    pklAbsen?: { status: string } | null,
+    approvedLeaveStatus?: string | null
   ): CalculatedHybridResult {
-    const hasGateHadir = gateTaps.some(g => g.status === 'HADIR');
-    const hasGateLate = gateTaps.some(g => g.is_terlambat === true);
-
-    const hasClassHadir = classTaps.some(c => c.status === 'HADIR');
-    const hasClassLate = classTaps.some(c => c.is_terlambat === true);
-
-    const hasClassSakit = classTaps.some(c => c.status === 'SAKIT');
-    const hasClassIzin = classTaps.some(c => c.status === 'IZIN');
-    const hasGateSakit = gateTaps.some(g => g.status === 'SAKIT');
-    const hasGateIzin = gateTaps.some(g => g.status === 'IZIN');
-
-    let finalStatus = 'ALPA';
-    let isLate = false;
-
-    if (hasGateHadir || hasClassHadir || (pklAbsen && pklAbsen.status === 'HADIR')) {
-      finalStatus = 'HADIR';
-      if (hasGateLate || hasClassLate) {
-        isLate = true;
-      }
-    } else if (hasGateSakit || hasClassSakit || (pklAbsen && pklAbsen.status === 'SAKIT')) {
-      finalStatus = 'SAKIT';
-    } else if (hasGateIzin || hasClassIzin || (pklAbsen && pklAbsen.status === 'IZIN')) {
-      finalStatus = 'IZIN';
+    const statusIzin = this.normalizeStatus(approvedLeaveStatus);
+    if (statusIzin) {
+      return {
+        status: statusIzin,
+        isLate: false,
+        points: this.calculateAttendancePoints(statusIzin, false)
+      };
     }
 
-    const points = this.calculateAttendancePoints(finalStatus, isLate);
+    const votes: Record<string, number> = {};
+    const vote = (status?: string | null) => {
+      const normalized = this.normalizeStatus(status);
+      if (!normalized) return;
+      votes[normalized] = (votes[normalized] || 0) + 1;
+    };
+
+    // Satu suara per rekam kehadiran: tiap sesi/kegiatan kelas, gerbang datang, dan PKL
+    classTaps.forEach(c => vote(c.status));
+    gateTaps.filter(g => g.arah !== 'PULANG').forEach(g => vote(g.status));
+    if (pklAbsen) vote(pklAbsen.status);
+
+    const hasGateLate = gateTaps.some(g => g.is_terlambat === true);
+    const hasClassLate = classTaps.some(c => c.is_terlambat === true || String(c.status).toUpperCase() === 'TERLAMBAT');
+
+    const jumlahSuara = (kelompok: string[]) => kelompok.reduce((total, s) => total + (votes[s] || 0), 0);
+    const statusTerspesifik = (kelompok: string[]) => kelompok.find(s => (votes[s] || 0) > 0);
+
+    const suaraHadir = jumlahSuara(KELOMPOK_HADIR);
+    const suaraAbsen = jumlahSuara(KELOMPOK_ABSEN);
+
+    const finalStatus = suaraHadir > suaraAbsen
+      ? statusTerspesifik(KELOMPOK_HADIR)
+      : statusTerspesifik(KELOMPOK_ABSEN);
+
+    if (!finalStatus) {
+      return {
+        status: 'ALPA',
+        isLate: false,
+        points: this.calculateAttendancePoints('ALPA', false)
+      };
+    }
+
+    // Keterlambatan hanya relevan bila siswa memang hadir pada hari itu
+    const isLate = finalStatus === 'HADIR' && (hasGateLate || hasClassLate);
 
     return {
       status: finalStatus,
       isLate,
-      points
+      points: this.calculateAttendancePoints(finalStatus, isLate)
     };
   }
 

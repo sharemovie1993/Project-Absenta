@@ -2690,11 +2690,15 @@ export class UnifiedKegiatanService {
     const dailyAtRiskRows =
       sesiIds.length > 0
         ? await prisma.$queryRaw<Array<{ siswa_id: string; alpa_days: number; alpa_sessions: number }>>(Prisma.sql`
-            WITH daily_ket AS (
+            WITH daily_votes AS (
               SELECT
                 a.siswa_id,
                 (s.tanggal AT TIME ZONE ${tenantTz})::date AS tgl,
-                BOOL_OR(a.status <> 'ALPA') AS has_non_alpa,
+                COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_votes,
+                COUNT(*) FILTER (WHERE a.status IN ('SAKIT', 'IZIN', 'DISPEN', 'DISPENSASI', 'ALPA'))::int AS absen_votes,
+                COUNT(*) FILTER (WHERE a.status = 'SAKIT')::int AS sakit_votes,
+                COUNT(*) FILTER (WHERE a.status = 'IZIN')::int AS izin_votes,
+                COUNT(*) FILTER (WHERE a.status IN ('DISPEN', 'DISPENSASI'))::int AS dispen_votes,
                 COUNT(*) FILTER (WHERE a.status = 'ALPA')::int AS alpa_sesi
               FROM "AbsenSiswa" a
               INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
@@ -2702,14 +2706,42 @@ export class UnifiedKegiatanService {
                 AND a.sesi_id IN (${Prisma.join(sesiIds)})
                 AND a.siswa_id IS NOT NULL
               GROUP BY 1, 2
+            ),
+            daily_ket AS (
+              SELECT
+                v.siswa_id,
+                v.tgl,
+                CASE
+                  WHEN lv.status_izin IS NOT NULL THEN lv.status_izin
+                  WHEN v.hadir_votes > v.absen_votes THEN 'HADIR'
+                  WHEN v.sakit_votes > 0 THEN 'SAKIT'
+                  WHEN v.izin_votes > 0 THEN 'IZIN'
+                  WHEN v.dispen_votes > 0 THEN 'DISPEN'
+                  ELSE 'ALPA'
+                END AS final_status,
+                v.alpa_sesi
+              FROM daily_votes v
+              LEFT JOIN LATERAL (
+                SELECT CASE
+                  WHEN p.tipe_izin ILIKE '%SAKIT%' THEN 'SAKIT'
+                  WHEN p.tipe_izin ILIKE '%DISPENSASI%' THEN 'DISPEN'
+                  ELSE 'IZIN'
+                END AS status_izin
+                FROM "PermohonanIzinSiswa" p
+                WHERE p.siswa_id = v.siswa_id
+                  AND p.status = 'DISETUJUI'
+                  AND v.tgl BETWEEN p.tanggal_mulai AND p.tanggal_selesai
+                ORDER BY p.tanggal_mulai DESC
+                LIMIT 1
+              ) lv ON TRUE
             )
             SELECT
               siswa_id,
-              COUNT(*) FILTER (WHERE NOT has_non_alpa)::int AS alpa_days,
-              COALESCE(SUM(alpa_sesi) FILTER (WHERE NOT has_non_alpa), 0)::int AS alpa_sessions
+              COUNT(*) FILTER (WHERE final_status = 'ALPA')::int AS alpa_days,
+              COALESCE(SUM(alpa_sesi) FILTER (WHERE final_status = 'ALPA'), 0)::int AS alpa_sessions
             FROM daily_ket
             GROUP BY siswa_id
-            HAVING COUNT(*) FILTER (WHERE NOT has_non_alpa) >= 2
+            HAVING COUNT(*) FILTER (WHERE final_status = 'ALPA') >= 2
             ORDER BY alpa_days DESC, alpa_sessions DESC
           `).catch(() => [])
         : [];

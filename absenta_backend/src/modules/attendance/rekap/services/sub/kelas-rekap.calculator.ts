@@ -361,6 +361,41 @@ export class KelasRekapCalculator {
         : Promise.resolve([]),
     ]);
 
+    // Surat izin/sakit yang sudah disetujui mengikat untuk seluruh rentang tanggal surat
+    const approvedLeaves = await prisma.permohonanIzinSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        siswa_id: { in: studentIds },
+        status: 'DISETUJUI',
+        tanggal_mulai: { lte: endDate },
+        tanggal_selesai: { gte: startDate },
+      },
+      select: { siswa_id: true, tipe_izin: true, tanggal_mulai: true, tanggal_selesai: true },
+    });
+    const approvedLeaveStatusBySiswaDate = new Map<string, Map<string, string>>();
+    approvedLeaves.forEach((leave: any) => {
+      const mappedStatus = AttendanceRuleEngine.mapTipeIzinToStatus(leave.tipe_izin);
+      const cursor = new Date(Date.UTC(
+        leave.tanggal_mulai.getUTCFullYear(),
+        leave.tanggal_mulai.getUTCMonth(),
+        leave.tanggal_mulai.getUTCDate()
+      ));
+      const lastDate = new Date(Date.UTC(
+        leave.tanggal_selesai.getUTCFullYear(),
+        leave.tanggal_selesai.getUTCMonth(),
+        leave.tanggal_selesai.getUTCDate()
+      ));
+      if (!approvedLeaveStatusBySiswaDate.has(leave.siswa_id)) {
+        approvedLeaveStatusBySiswaDate.set(leave.siswa_id, new Map());
+      }
+      const studentLeaveMap = approvedLeaveStatusBySiswaDate.get(leave.siswa_id)!;
+      while (cursor <= lastDate) {
+        const key = formatDateKey(cursor);
+        if (!studentLeaveMap.has(key)) studentLeaveMap.set(key, mappedStatus);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+    });
+
     const dailyRecords = new Map<
       string,
       Map<string, { gate: any; class: { status: string; poin: number; is_terlambat: boolean }[]; pkl: any | null }>
@@ -424,7 +459,12 @@ export class KelasRekapCalculator {
           status: c.status === 'TERLAMBAT' ? 'HADIR' : c.status,
           is_terlambat: c.is_terlambat || c.status === 'TERLAMBAT',
         }));
-        const hybridRes = AttendanceRuleEngine.calculateHybridStatus(gateItems, classItems, rec.pkl);
+        const hybridRes = AttendanceRuleEngine.calculateHybridStatus(
+          gateItems,
+          classItems,
+          rec.pkl,
+          approvedLeaveStatusBySiswaDate.get(sid)?.get(dateKey) || null
+        );
 
         const finalStatus = hybridRes.status;
         const isLate = hybridRes.isLate;
@@ -1147,7 +1187,7 @@ export class KelasRekapCalculator {
     const gateTaps = isGerbangEnabled
       ? await prisma.absenGerbangSiswa.findMany({
           where: gateWhere,
-          select: { siswa_id: true, status: true, is_terlambat: true, poin_kehadiran: true }
+          select: { siswa_id: true, status: true, is_terlambat: true, poin_kehadiran: true, arah: true }
         })
       : [];
 
@@ -1175,6 +1215,25 @@ export class KelasRekapCalculator {
         tanggal: { gte: startOfDay, lte: endOfDay },
       },
       select: { SiswaPkl: { select: { siswa_id: true } }, status: true }
+    });
+
+    // 6b. Surat izin/sakit yang sudah disetujui bersifat mengikat untuk tanggal ini
+    const dayKeyDate = new Date(`${dayStr}T00:00:00.000Z`);
+    const approvedLeaves = await prisma.permohonanIzinSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        siswa_id: { in: studentIds },
+        status: 'DISETUJUI',
+        tanggal_mulai: { lte: dayKeyDate },
+        tanggal_selesai: { gte: dayKeyDate },
+      },
+      select: { siswa_id: true, tipe_izin: true },
+    });
+    const approvedLeaveStatusBySiswa = new Map<string, string>();
+    approvedLeaves.forEach((leave) => {
+      if (!approvedLeaveStatusBySiswa.has(leave.siswa_id)) {
+        approvedLeaveStatusBySiswa.set(leave.siswa_id, AttendanceRuleEngine.mapTipeIzinToStatus(leave.tipe_izin));
+      }
     });
 
     // 7. Map for fast lookup
@@ -1207,35 +1266,22 @@ export class KelasRekapCalculator {
       const sClassTaps = classTapsMap.get(siswa.id) || [];
       const sPklAbsen = pklAbsensMap.get(siswa.id) || null;
 
-      let finalStatus = 'ALPA';
-      let isLate = false;
       let dbPoin = 0;
 
-      const gateStatus = sGateTaps.find(t => t.status === 'HADIR')?.status || sGateTaps[0]?.status;
-      const gateLate = sGateTaps.some(t => t.is_terlambat);
       const gatePoin = sGateTaps.reduce((acc, t) => acc + (t.poin_kehadiran || 0), 0);
-      
-      const pklStatus = sPklAbsen?.status;
       const pklPoin = sPklAbsen?.status === 'HADIR' ? ATTENDANCE_POINTS.HADIR_TEPAT_WAKTU : 0;
-      
       const classPoinSum = sClassTaps.reduce((sum, c) => sum + (c.poin_kehadiran || 0), 0);
 
-      const classHasHadir = sClassTaps.some(c => c.status === 'HADIR' || c.status === 'TERLAMBAT');
-      const classHasLate = sClassTaps.some(c => c.is_terlambat || c.status === 'TERLAMBAT');
-      const classHasSakit = sClassTaps.some(c => c.status === 'SAKIT');
-      const classHasIzin = sClassTaps.some(c => c.status === 'IZIN' || c.status === 'DISPEN');
-      const classHasDispen = sClassTaps.some(c => c.status === 'DISPEN');
-
-      if (gateStatus === 'HADIR' || classHasHadir || pklStatus === 'HADIR') {
-          finalStatus = 'HADIR';
-          if (gateLate || classHasLate) isLate = true;
-      } else if (gateStatus === 'SAKIT' || classHasSakit) {
-          finalStatus = 'SAKIT';
-      } else if (gateStatus === 'IZIN' || classHasIzin) {
-          finalStatus = 'IZIN';
-      } else if (gateStatus === 'DISPEN' || classHasDispen) {
-          finalStatus = 'DISPEN';
-      }
+      // Status akhir harian diselesaikan AttendanceRuleEngine (SSOT domain): status dominan
+      // antar kanal/sesi, dengan surat izin/sakit disetujui sebagai penentu mutlak.
+      const hybridRes = AttendanceRuleEngine.calculateHybridStatus(
+          sGateTaps.map((t: any) => ({ arah: t.arah, status: t.status, is_terlambat: t.is_terlambat })),
+          sClassTaps.map((c: any) => ({ status: c.status, is_terlambat: c.is_terlambat })),
+          sPklAbsen ? { status: sPklAbsen.status } : null,
+          approvedLeaveStatusBySiswa.get(siswa.id) || null
+      );
+      const finalStatus = hybridRes.status;
+      const isLate = hybridRes.isLate;
 
       if (sGateTaps.length > 0 || sClassTaps.length > 0 || sPklAbsen) {
           dbPoin = gatePoin + classPoinSum + pklPoin;

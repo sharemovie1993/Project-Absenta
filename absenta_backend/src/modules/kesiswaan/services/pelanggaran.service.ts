@@ -6,6 +6,7 @@ import { cacheService } from '../../../utils/cache.service';
 import { cacheInvalidationService } from '../../../utils/cache-invalidation.service';
 import { CACHE_KEYS, CACHE_TTL } from '../../../constants/cache-keys';
 import { getTenantTimezone, getTenantDayRangeUTC } from '../../../utils/timezone.utils';
+import { AttendanceRuleEngine } from '../../../domain/attendance/AttendanceRuleEngine';
 
 export class PelanggaranService {
   static async create(tenantId: string, data: {
@@ -603,33 +604,54 @@ export class PelanggaranService {
 
     const totalSiswaAktif = scopedSiswaCount > 0 ? scopedSiswaCount : fallbackSiswaCount;
 
-    // Deduplicate status kehadiran per siswa unik (prioritas: HADIR > SAKIT > IZIN > ALPA)
-    const statusPriority: Record<string, number> = { HADIR: 4, TERLAMBAT: 4, SAKIT: 3, IZIN: 2, ALPA: 1 };
+    // Deduplikasi status kehadiran per siswa unik - status akhir harian diselesaikan
+    // AttendanceRuleEngine (SSOT domain): status dominan antar sesi, dengan surat izin/sakit
+    // disetujui sebagai penentu mutlak.
+    const approvedLeaves = await prisma.permohonanIzinSiswa.findMany({
+      where: {
+        tenant_id: tenantId,
+        status: 'DISETUJUI',
+        tanggal_mulai: { lte: new Date(`${tanggal}T00:00:00.000Z`) },
+        tanggal_selesai: { gte: new Date(`${tanggal}T00:00:00.000Z`) },
+      },
+      select: { siswa_id: true, tipe_izin: true },
+    });
+    const approvedLeaveStatusBySiswa = new Map<string, string>();
+    approvedLeaves.forEach((l) => {
+      if (l.siswa_id && !approvedLeaveStatusBySiswa.has(l.siswa_id)) {
+        approvedLeaveStatusBySiswa.set(l.siswa_id, AttendanceRuleEngine.mapTipeIzinToStatus(l.tipe_izin));
+      }
+    });
+
+    const siswaTapsMap = new Map<string, any[]>();
+    const siswaMetaMap = new Map<string, { nama: string; kelas: string }>();
+    for (const row of todayAbsenList) {
+      if (!row.siswa_id) continue;
+      if (!siswaTapsMap.has(row.siswa_id)) siswaTapsMap.set(row.siswa_id, []);
+      siswaTapsMap.get(row.siswa_id)!.push({ status: row.status });
+      if (!siswaMetaMap.has(row.siswa_id)) {
+        siswaMetaMap.set(row.siswa_id, {
+          nama: row.Siswa?.nama_siswa || row.SiswaAkademik?.siswa?.nama_siswa || 'Siswa',
+          kelas: row.kelas_nama_snapshot || row.SiswaAkademik?.kelas?.nama_kelas || 'Kelas',
+        });
+      }
+    }
+
     const siswaStatusMap = new Map<
       string,
       { status: 'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA'; nama: string; kelas: string }
     >();
-
-    for (const row of todayAbsenList) {
-      if (!row.siswa_id) continue;
-      const raw = (row.status || '').toUpperCase();
-      const normalized: 'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA' =
-        raw === 'HADIR' || raw === 'TERLAMBAT'
-          ? 'HADIR'
-          : raw === 'SAKIT'
-          ? 'SAKIT'
-          : raw === 'IZIN'
-          ? 'IZIN'
-          : 'ALPA';
-      const prio = statusPriority[normalized] || 1;
-      const existing = siswaStatusMap.get(row.siswa_id);
-      if (!existing || prio > (statusPriority[existing.status] || 0)) {
-        const nama =
-          row.Siswa?.nama_siswa || row.SiswaAkademik?.siswa?.nama_siswa || 'Siswa';
-        const kelas =
-          row.kelas_nama_snapshot || row.SiswaAkademik?.kelas?.nama_kelas || 'Kelas';
-        siswaStatusMap.set(row.siswa_id, { status: normalized, nama, kelas });
-      }
+    for (const [siswaId, taps] of siswaTapsMap.entries()) {
+      const meta = siswaMetaMap.get(siswaId) || { nama: 'Siswa', kelas: 'Kelas' };
+      const res = AttendanceRuleEngine.calculateHybridStatus(
+        [],
+        taps,
+        null,
+        approvedLeaveStatusBySiswa.get(siswaId) || null
+      );
+      const status: 'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA' =
+        res.status === 'DISPEN' ? 'IZIN' : (res.status as 'HADIR' | 'SAKIT' | 'IZIN' | 'ALPA');
+      siswaStatusMap.set(siswaId, { status, nama: meta.nama, kelas: meta.kelas });
     }
 
     let siswaHadir = 0;

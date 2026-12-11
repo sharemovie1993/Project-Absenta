@@ -6,6 +6,7 @@ import { sesiLifecycleService, SesiLifecycleService } from '@/modules/attendance
 import { CACHE_KEYS, CACHE_TTL } from '@/constants/cache-keys';
 import { cacheService } from '@/utils/cache.service';
 import { applyDataScope } from '@/utils/applyDataScope';
+import { AttendanceRuleEngine } from '@/domain/attendance/AttendanceRuleEngine';
 import { DashboardCommonHelper } from './dashboard-common.helper';
 
 export class DashboardExecutiveService {
@@ -153,24 +154,56 @@ export class DashboardExecutiveService {
       }
     };
 
-    // Deduplikasi per siswa unik (1 siswa = maksimal 1 status per hari)
-    const studentStatusMap = new Map<string, CanonicalStatus>();
+    // Deduplikasi per siswa unik (1 siswa = maksimal 1 status per hari).
+    // Status siswa diselesaikan AttendanceRuleEngine (SSOT domain): status dominan antar
+    // kanal/sesi, dengan surat izin/sakit disetujui sebagai penentu mutlak.
+    const approvedLeaves = await prisma.permohonanIzinSiswa.findMany({
+      where: {
+        ...(tenantId ? { tenant_id: tenantId } : {}),
+        status: 'DISETUJUI',
+        tanggal_mulai: { lte: endOfDay },
+        tanggal_selesai: { gte: startOfDay },
+      },
+      select: { siswa_id: true, tipe_izin: true },
+    });
+    const approvedLeaveStatusBySiswa = new Map<string, string>();
+    approvedLeaves.forEach((l) => {
+      if (l.siswa_id && !approvedLeaveStatusBySiswa.has(l.siswa_id)) {
+        approvedLeaveStatusBySiswa.set(l.siswa_id, AttendanceRuleEngine.mapTipeIzinToStatus(l.tipe_izin));
+      }
+    });
+
+    const studentTapsMap = new Map<string, { gate: any[]; class: any[] }>();
+    const getStudentTaps = (key: string) => {
+      if (!studentTapsMap.has(key)) studentTapsMap.set(key, { gate: [], class: [] });
+      return studentTapsMap.get(key)!;
+    };
     for (const row of absenSiswaRows) {
-      mergeStatus(studentStatusMap, row.siswa_id || row.siswa_akademik_id, row.status);
+      const key = row.siswa_id || row.siswa_akademik_id;
+      if (!key) continue;
+      getStudentTaps(key).class.push({ status: row.status });
     }
     for (const row of gerbangSiswaRows) {
-      mergeStatus(studentStatusMap, row.siswa_id, row.status);
+      if (!row.siswa_id) continue;
+      getStudentTaps(row.siswa_id).gate.push({ arah: 'GERBANG_DATANG', status: row.status });
     }
 
     let siswaHadir = 0;
     let siswaSakit = 0;
     let siswaIzin = 0;
     let siswaAlpa = 0;
-    for (const st of studentStatusMap.values()) {
+    for (const [siswaKey, taps] of studentTapsMap.entries()) {
+      const res = AttendanceRuleEngine.calculateHybridStatus(
+        taps.gate,
+        taps.class,
+        null,
+        approvedLeaveStatusBySiswa.get(siswaKey) || null
+      );
+      const st = res.status === 'DISPEN' ? 'IZIN' : res.status;
       if (st === 'HADIR') siswaHadir++;
       else if (st === 'SAKIT') siswaSakit++;
       else if (st === 'IZIN') siswaIzin++;
-      else if (st === 'ALPA') siswaAlpa++;
+      else siswaAlpa++;
     }
 
     // Deduplikasi per guru unik (gabungkan KBM & Gerbang Datang)

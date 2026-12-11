@@ -4,6 +4,7 @@ import { AbsensiMode } from '@/constants/enums';
 import { formatTenantTime, getTenantTimezone, getTenantOffsetString, getTenantDayRange, getTenantDayRangeUTC, formatDateInTenantTimezone } from '@/utils/timezone.utils';
 import { sesiLifecycleService, SesiLifecycleService } from '@/modules/attendance/sesi-absensi/services/sesi-lifecycle.service';
 import { applyDataScope } from '@/utils/applyDataScope';
+import { AttendanceRuleEngine } from '@/domain/attendance/AttendanceRuleEngine';
 import { DashboardCommonHelper } from './dashboard-common.helper';
 
 export class DashboardAttendanceStatsService {
@@ -143,57 +144,69 @@ export class DashboardAttendanceStatsService {
       : [];
 
     type KelasStatusKey = 'HADIR' | 'TERLAMBAT' | 'IZIN' | 'SAKIT' | 'ALPA';
-    const kelasStatusPriority: Record<KelasStatusKey, number> = {
-      HADIR: 5,
-      TERLAMBAT: 4,
-      SAKIT: 3,
-      IZIN: 2,
-      ALPA: 1,
-    };
 
-    // Deduplikasi per (kelas_id_snapshot, siswa unik)
-    const studentMapByKelas = new Map<string, Map<string, KelasStatusKey>>();
+    // Surat izin/sakit disetujui mengikat untuk hari target
+    const approvedLeaves = absenRows.length > 0
+      ? await prisma.permohonanIzinSiswa.findMany({
+          where: {
+            ...(tenantId ? { tenant_id: tenantId } : {}),
+            status: 'DISETUJUI',
+            tanggal_mulai: { lte: endOfDay },
+            tanggal_selesai: { gte: startOfDay },
+          },
+          select: { siswa_id: true, tipe_izin: true },
+        })
+      : [];
+    const approvedLeaveStatusBySiswa = new Map<string, string>();
+    approvedLeaves.forEach((l) => {
+      if (l.siswa_id && !approvedLeaveStatusBySiswa.has(l.siswa_id)) {
+        approvedLeaveStatusBySiswa.set(l.siswa_id, AttendanceRuleEngine.mapTipeIzinToStatus(l.tipe_izin));
+      }
+    });
+
+    // Kumpulkan rekam per (kelas_id_snapshot, siswa unik), lalu selesaikan lewat SSOT AttendanceRuleEngine
+    const tapsByKelas = new Map<string, Map<string, { status: string; is_terlambat?: boolean }[]>>();
     for (const row of absenRows) {
       const kid = String(row.kelas_id_snapshot || '');
       const studentKey = String(row.siswa_id || row.siswa_akademik_id || '');
       if (!kid || !studentKey) continue;
 
-      const st = String(row.status || '').toUpperCase();
-      const isLate = Boolean(row.is_terlambat);
-      let statusKey: KelasStatusKey | null = null;
-      if (st === 'HADIR') {
-        statusKey = isLate ? 'TERLAMBAT' : 'HADIR';
-      } else if (st === 'TERLAMBAT') {
-        statusKey = 'TERLAMBAT';
-      } else if (st === 'SAKIT' || st === 'IZIN' || st === 'ALPA') {
-        statusKey = st;
-      } else if (st === 'ALPHA') {
-        statusKey = 'ALPA';
-      } else if (st === 'DISPEN') {
-        statusKey = 'IZIN';
+      let kelasTaps = tapsByKelas.get(kid);
+      if (!kelasTaps) {
+        kelasTaps = new Map();
+        tapsByKelas.set(kid, kelasTaps);
       }
-      if (!statusKey) continue;
-
-      let kelasMap = studentMapByKelas.get(kid);
-      if (!kelasMap) {
-        kelasMap = new Map<string, KelasStatusKey>();
-        studentMapByKelas.set(kid, kelasMap);
+      let studentTaps = kelasTaps.get(studentKey);
+      if (!studentTaps) {
+        studentTaps = [];
+        kelasTaps.set(studentKey, studentTaps);
       }
-      const prev = kelasMap.get(studentKey);
-      if (!prev || kelasStatusPriority[statusKey] > kelasStatusPriority[prev]) {
-        kelasMap.set(studentKey, statusKey);
-      }
+      studentTaps.push({ status: row.status, is_terlambat: Boolean(row.is_terlambat) });
     }
 
     const countsByKelas: Record<string, { HADIR: number; TERLAMBAT: number; IZIN: number; SAKIT: number; ALPA: number }> = {};
     const distinctPerKelas: Record<string, number> = {};
-    for (const [kid, kelasMap] of studentMapByKelas.entries()) {
+    for (const [kid, kelasTaps] of tapsByKelas.entries()) {
       const tally = { HADIR: 0, TERLAMBAT: 0, IZIN: 0, SAKIT: 0, ALPA: 0 };
-      for (const statusKey of kelasMap.values()) {
+      for (const [studentKey, studentTaps] of kelasTaps.entries()) {
+        const res = AttendanceRuleEngine.calculateHybridStatus(
+          [],
+          studentTaps,
+          null,
+          approvedLeaveStatusBySiswa.get(studentKey) || null
+        );
+        let statusKey: KelasStatusKey = 'ALPA';
+        if (res.status === 'HADIR') {
+          statusKey = res.isLate ? 'TERLAMBAT' : 'HADIR';
+        } else if (res.status === 'SAKIT') {
+          statusKey = 'SAKIT';
+        } else if (res.status === 'IZIN' || res.status === 'DISPEN') {
+          statusKey = 'IZIN';
+        }
         tally[statusKey]++;
       }
       countsByKelas[kid] = tally;
-      distinctPerKelas[kid] = kelasMap.size;
+      distinctPerKelas[kid] = kelasTaps.size;
     }
 
     const list = kelasData.map(kelas => {
@@ -503,40 +516,76 @@ export class DashboardAttendanceStatsService {
       return null;
     };
 
-    const statusPriority: Record<string, number> = {
-      Hadir: 4,
-      Sakit: 3,
-      Izin: 2,
-      Alpha: 1,
-    };
+    // Surat izin/sakit disetujui mengikat untuk seluruh rentang tanggal surat
+    const approvedLeaves = tenantId
+      ? await prisma.permohonanIzinSiswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            status: 'DISETUJUI',
+            tanggal_mulai: { lte: endOfMonthWithTime },
+            tanggal_selesai: { gte: startOfMonth },
+          },
+          select: { siswa_id: true, tipe_izin: true, tanggal_mulai: true, tanggal_selesai: true },
+        })
+      : [];
+    const approvedLeaveStatusBySiswaDate = new Map<string, Map<string, string>>();
+    approvedLeaves.forEach((leave) => {
+      const mappedStatus = AttendanceRuleEngine.mapTipeIzinToStatus(leave.tipe_izin);
+      const cursor = new Date(Date.UTC(
+        leave.tanggal_mulai.getUTCFullYear(),
+        leave.tanggal_mulai.getUTCMonth(),
+        leave.tanggal_mulai.getUTCDate()
+      ));
+      const lastDate = new Date(Date.UTC(
+        leave.tanggal_selesai.getUTCFullYear(),
+        leave.tanggal_selesai.getUTCMonth(),
+        leave.tanggal_selesai.getUTCDate()
+      ));
+      if (!approvedLeaveStatusBySiswaDate.has(leave.siswa_id)) {
+        approvedLeaveStatusBySiswaDate.set(leave.siswa_id, new Map());
+      }
+      const studentLeaveMap = approvedLeaveStatusBySiswaDate.get(leave.siswa_id)!;
+      while (cursor <= lastDate) {
+        const key = cursor.toISOString().split('T')[0];
+        if (!studentLeaveMap.has(key)) studentLeaveMap.set(key, mappedStatus);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+    });
 
-    // Deduplicate per (dayIndex, studentKey) based on SesiAbsensi.tanggal / SesiGerbang.tanggal
-    const dailyStudentStatus = Array.from({ length: daysInMonth }, () => new Map<string, string>());
+    // Deduplicate per (dayIndex, studentKey): status akhir harian diselesaikan
+    // AttendanceRuleEngine (SSOT domain) - status dominan antar kanal/sesi.
+    const dailyStudentTaps = Array.from(
+      { length: daysInMonth },
+      () => new Map<string, { gate: any[]; class: any[] }>()
+    );
 
-    const recordStudentDay = (eventDate: Date | undefined, studentKey: string | null | undefined, status: unknown) => {
+    const recordStudentDay = (eventDate: Date | undefined, studentKey: string | null | undefined, status: unknown, isGate: boolean) => {
       if (!eventDate || !studentKey) return;
       const localDateStr = formatDateInTenantTimezone(eventDate, tz);
       if (!localDateStr.startsWith(yearMonthPrefix)) return;
       const dayIndex = Number(localDateStr.slice(8, 10)) - 1;
       if (dayIndex < 0 || dayIndex >= daysInMonth) return;
-      const label = statusToDatasetLabel(status);
-      if (!label) return;
-      const dayMap = dailyStudentStatus[dayIndex]!;
-      const existing = dayMap.get(studentKey);
-      if (!existing || (statusPriority[label] ?? 0) > (statusPriority[existing] ?? 0)) {
-        dayMap.set(studentKey, label);
-      }
+      const dayMap = dailyStudentTaps[dayIndex]!;
+      if (!dayMap.has(studentKey)) dayMap.set(studentKey, { gate: [], class: [] });
+      const rec = dayMap.get(studentKey)!;
+      if (isGate) rec.gate.push({ arah: 'GERBANG_DATANG', status });
+      else rec.class.push({ status });
     };
 
     rawKbmData.forEach((row) => {
-      recordStudentDay(sesiDateMap.get(row.sesi_id), row.siswa_id || row.siswa_akademik_id, row.status);
+      recordStudentDay(sesiDateMap.get(row.sesi_id), row.siswa_id || row.siswa_akademik_id, row.status, false);
     });
     rawGerbangData.forEach((row) => {
-      recordStudentDay(gerbangDateMap.get(row.sesi_gerbang_id), row.siswa_id, row.status);
+      recordStudentDay(gerbangDateMap.get(row.sesi_gerbang_id), row.siswa_id, row.status, true);
     });
 
-    dailyStudentStatus.forEach((dayMap, dayIndex) => {
-      dayMap.forEach((label) => {
+    dailyStudentTaps.forEach((dayMap, dayIndex) => {
+      const dateStr = `${yearMonthPrefix}${String(dayIndex + 1).padStart(2, '0')}`;
+      dayMap.forEach((taps, studentKey) => {
+        const approvedLeaveStatus = approvedLeaveStatusBySiswaDate.get(studentKey)?.get(dateStr) || null;
+        const res = AttendanceRuleEngine.calculateHybridStatus(taps.gate, taps.class, null, approvedLeaveStatus);
+        const label = statusToDatasetLabel(res.status);
+        if (!label) return;
         const dataset = datasets.find((d) => d.label === label);
         if (dataset) {
           dataset.data[dayIndex]++;

@@ -600,26 +600,54 @@ export class HolisticAnalyticsRepository {
         ORDER BY 1 ASC
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
-        WITH daily_kelas AS (
+        WITH kelas_votes AS (
           SELECT
             COALESCE(k.id, a.kelas_id_snapshot, 'unknown') AS unit_id,
             COALESCE(k.nama_kelas, a.kelas_nama_snapshot, '-') AS unit_nama,
             COALESCE(k.tingkat, a.tingkat_snapshot) AS unit_tingkat,
             COALESCE(a.siswa_id, a.id) AS student_key,
             (s.tanggal AT TIME ZONE ${tz})::date AS tgl,
-            CASE
-              WHEN BOOL_OR(a.status IN ('HADIR', 'TERLAMBAT')) THEN 'HADIR'
-              WHEN BOOL_OR(a.status IN ('DISPEN', 'DISPENSASI')) THEN 'DISPEN'
-              WHEN BOOL_OR(a.status = 'IZIN') THEN 'IZIN'
-              WHEN BOOL_OR(a.status = 'SAKIT') THEN 'SAKIT'
-              ELSE 'ALPA'
-            END AS final_status
+            COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_votes,
+            COUNT(*) FILTER (WHERE a.status IN ('SAKIT', 'IZIN', 'DISPEN', 'DISPENSASI', 'ALPA'))::int AS absen_votes,
+            COUNT(*) FILTER (WHERE a.status = 'SAKIT')::int AS sakit_votes,
+            COUNT(*) FILTER (WHERE a.status = 'IZIN')::int AS izin_votes,
+            COUNT(*) FILTER (WHERE a.status IN ('DISPEN', 'DISPENSASI'))::int AS dispen_votes
           FROM "AbsenSiswa" a
           INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
           LEFT JOIN "Siswa" st ON st.id = a.siswa_id
           LEFT JOIN "Kelas" k ON k.id = COALESCE(a.kelas_id_snapshot, st.kelas_id, s.kelas_id)
           WHERE ${whereSql}
           GROUP BY 1, 2, 3, 4, 5
+        ),
+        daily_kelas AS (
+          SELECT
+            v.unit_id,
+            v.unit_nama,
+            v.unit_tingkat,
+            v.student_key,
+            v.tgl,
+            CASE
+              WHEN lv.status_izin IS NOT NULL THEN lv.status_izin
+              WHEN v.hadir_votes > v.absen_votes THEN 'HADIR'
+              WHEN v.sakit_votes > 0 THEN 'SAKIT'
+              WHEN v.izin_votes > 0 THEN 'IZIN'
+              WHEN v.dispen_votes > 0 THEN 'DISPEN'
+              ELSE 'ALPA'
+            END AS final_status
+          FROM kelas_votes v
+          LEFT JOIN LATERAL (
+            SELECT CASE
+              WHEN p.tipe_izin ILIKE '%SAKIT%' THEN 'SAKIT'
+              WHEN p.tipe_izin ILIKE '%DISPENSASI%' THEN 'DISPEN'
+              ELSE 'IZIN'
+            END AS status_izin
+            FROM "PermohonanIzinSiswa" p
+            WHERE p.siswa_id = v.student_key
+              AND p.status = 'DISETUJUI'
+              AND v.tgl BETWEEN p.tanggal_mulai AND p.tanggal_selesai
+            ORDER BY p.tanggal_mulai DESC
+            LIMIT 1
+          ) lv ON TRUE
         )
         SELECT
           unit_id,
@@ -637,19 +665,17 @@ export class HolisticAnalyticsRepository {
         LIMIT 20
       `),
       prisma.$queryRaw<any[]>(Prisma.sql`
-        WITH daily_jurusan AS (
+        WITH jurusan_votes AS (
           SELECT
             COALESCE(j.id, 'umum') AS unit_id,
             COALESCE(j.nama, 'Umum / Tanpa Jurusan') AS unit_nama,
             COALESCE(a.siswa_id, a.id) AS student_key,
             (s.tanggal AT TIME ZONE ${tz})::date AS tgl,
-            CASE
-              WHEN BOOL_OR(a.status IN ('HADIR', 'TERLAMBAT')) THEN 'HADIR'
-              WHEN BOOL_OR(a.status IN ('DISPEN', 'DISPENSASI')) THEN 'DISPEN'
-              WHEN BOOL_OR(a.status = 'IZIN') THEN 'IZIN'
-              WHEN BOOL_OR(a.status = 'SAKIT') THEN 'SAKIT'
-              ELSE 'ALPA'
-            END AS final_status
+            COUNT(*) FILTER (WHERE a.status IN ('HADIR', 'TERLAMBAT'))::int AS hadir_votes,
+            COUNT(*) FILTER (WHERE a.status IN ('SAKIT', 'IZIN', 'DISPEN', 'DISPENSASI', 'ALPA'))::int AS absen_votes,
+            COUNT(*) FILTER (WHERE a.status = 'SAKIT')::int AS sakit_votes,
+            COUNT(*) FILTER (WHERE a.status = 'IZIN')::int AS izin_votes,
+            COUNT(*) FILTER (WHERE a.status IN ('DISPEN', 'DISPENSASI'))::int AS dispen_votes
           FROM "AbsenSiswa" a
           INNER JOIN "SesiAbsensi" s ON s.id = a.sesi_id
           LEFT JOIN "Siswa" st ON st.id = a.siswa_id
@@ -657,6 +683,35 @@ export class HolisticAnalyticsRepository {
           LEFT JOIN "Jurusan" j ON j.id = COALESCE(k.jurusan_id, st.jurusan_id)
           WHERE ${whereSql}
           GROUP BY 1, 2, 3, 4
+        ),
+        daily_jurusan AS (
+          SELECT
+            v.unit_id,
+            v.unit_nama,
+            v.student_key,
+            v.tgl,
+            CASE
+              WHEN lv.status_izin IS NOT NULL THEN lv.status_izin
+              WHEN v.hadir_votes > v.absen_votes THEN 'HADIR'
+              WHEN v.sakit_votes > 0 THEN 'SAKIT'
+              WHEN v.izin_votes > 0 THEN 'IZIN'
+              WHEN v.dispen_votes > 0 THEN 'DISPEN'
+              ELSE 'ALPA'
+            END AS final_status
+          FROM jurusan_votes v
+          LEFT JOIN LATERAL (
+            SELECT CASE
+              WHEN p.tipe_izin ILIKE '%SAKIT%' THEN 'SAKIT'
+              WHEN p.tipe_izin ILIKE '%DISPENSASI%' THEN 'DISPEN'
+              ELSE 'IZIN'
+            END AS status_izin
+            FROM "PermohonanIzinSiswa" p
+            WHERE p.siswa_id = v.student_key
+              AND p.status = 'DISETUJUI'
+              AND v.tgl BETWEEN p.tanggal_mulai AND p.tanggal_selesai
+            ORDER BY p.tanggal_mulai DESC
+            LIMIT 1
+          ) lv ON TRUE
         )
         SELECT
           unit_id,

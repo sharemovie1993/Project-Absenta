@@ -10,17 +10,35 @@ import { formatTenantTime, getTenantTimezone, getTenantOffsetString } from '@/ut
 
 const cacheService = CacheService.getInstance();
 
-// Pemetaan tipe izin (PermohonanIzinSiswa) ke status harian presensi
-const mapTipeIzinToStatus = (tipeIzin?: string | null): string => {
-  const tipe = (tipeIzin || '').toUpperCase();
-  if (tipe.includes('SAKIT')) return 'SAKIT';
-  if (tipe.includes('DISPENSASI')) return 'DISPEN';
-  return 'IZIN';
-};
-
 // Kunci tanggal (YYYY-MM-DD) berbasis UTC, dipakai untuk kolom @db.Date
 const formatDateKeyUTC = (date: Date): string =>
   `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+
+// Status surat izin/sakit yang sudah disetujui pada satu tanggal tertentu.
+// Dipakai fungsi rekap harian agar aturannya sejalan dengan rekap bulanan.
+const getApprovedLeaveStatusForDate = async (
+  tenantId: string,
+  siswaId: string,
+  tanggal: Date | string
+): Promise<string | null> => {
+  const target = formatDateKeyUTC(
+    typeof tanggal === 'string' ? new Date(`${tanggal.slice(0, 10)}T00:00:00.000Z`) : tanggal
+  );
+  if (Number.isNaN(new Date(`${target}T00:00:00.000Z`).getTime())) return null;
+
+  const leave = await prisma.permohonanIzinSiswa.findFirst({
+    where: {
+      tenant_id: tenantId,
+      siswa_id: siswaId,
+      status: 'DISETUJUI',
+      tanggal_mulai: { lte: new Date(`${target}T00:00:00.000Z`) },
+      tanggal_selesai: { gte: new Date(`${target}T00:00:00.000Z`) },
+    },
+    select: { tipe_izin: true },
+  });
+
+  return leave ? AttendanceRuleEngine.mapTipeIzinToStatus(leave.tipe_izin) : null;
+};
 
 export interface RekapHarianSiswaResponse {
   nama_siswa: string;
@@ -520,7 +538,7 @@ export class SiswaRekapCalculator {
       // Map tanggal (YYYY-MM-DD) -> status harian hasil surat izin
       const approvedLeaveStatusByDate = new Map<string, string>();
       approvedLeaves.forEach((leave) => {
-        const mappedStatus = mapTipeIzinToStatus(leave.tipe_izin);
+        const mappedStatus = AttendanceRuleEngine.mapTipeIzinToStatus(leave.tipe_izin);
         const cursor = new Date(Date.UTC(
           leave.tanggal_mulai.getUTCFullYear(),
           leave.tanggal_mulai.getUTCMonth(),
@@ -597,11 +615,7 @@ export class SiswaRekapCalculator {
         const gateLate = gateTaps.some(t => t.is_terlambat);
         
         const classHasHadir = classTaps.some(c => c.status === 'HADIR' || c.status === 'TERLAMBAT');
-        const classHasLate = classTaps.some(c => c.is_terlambat || c.status === 'TERLAMBAT');
-        const classHasSakit = classTaps.some(c => c.status === 'SAKIT');
-        const classHasIzin = classTaps.some(c => c.status === 'IZIN' || c.status === 'DISPEN');
-        const classHasDispen = classTaps.some(c => c.status === 'DISPEN');
-        
+
         // DB Poin Priority: Class > Gate
         if (classTaps.length > 0) {
             dbPoin = Math.max(...classTaps.map(c => c.poin_kehadiran || 0));
@@ -613,48 +627,19 @@ export class SiswaRekapCalculator {
         const approvedLeaveStatus = approvedLeaveStatusByDate.get(date);
         const hasHadirEvidence = (gateStatus === 'HADIR') || classHasHadir || (data.pkl?.status === 'HADIR');
 
-        // Status akhir ditentukan oleh kelompok yang paling dominan (suara terbanyak antar rekam
-        // kehadiran hari itu), supaya satu rekam HADIR - misalnya hasil rekap massal - tidak
-        // menutup ketidakhadiran yang tercatat di sesi atau kanal lain.
-        const KELOMPOK_HADIR = ['TERLAMBAT', 'HADIR'];
-        const KELOMPOK_ABSEN = ['SAKIT', 'IZIN', 'DISPEN', 'ALPA']; // urut dari alasan paling spesifik
-        const votesStatus: Record<string, number> = {};
-        const voteStatus = (status?: string | null) => {
-            if (!status) return;
-            const normalized = status === 'TEPAT_WAKTU' ? 'HADIR' : status;
-            if (!KELOMPOK_HADIR.includes(normalized) && !KELOMPOK_ABSEN.includes(normalized)) return;
-            votesStatus[normalized] = (votesStatus[normalized] || 0) + 1;
-        };
+        // Status harian diselesaikan oleh AttendanceRuleEngine (SSOT domain): surat izin/sakit
+        // yang disetujui menang mutlak, selain itu status paling dominan antar kanal/sesi yang
+        // dipakai - supaya satu rekam HADIR (mis. hasil rekap massal) tidak menutup ketidakhadiran
+        // yang tercatat di sesi atau kanal lain.
+        const hybridRes = AttendanceRuleEngine.calculateHybridStatus(
+            gateTaps.map((g) => ({ arah: g.arah, status: g.status, is_terlambat: g.is_terlambat })),
+            classTaps.map((c) => ({ status: c.status, is_terlambat: c.is_terlambat })),
+            data.pkl ? { status: data.pkl.status } : null,
+            approvedLeaveStatus
+        );
 
-        // Satu suara per rekam kehadiran: tiap sesi/kegiatan kelas, gerbang datang, dan PKL
-        classTaps.forEach(c => voteStatus(c.status));
-        if (gateTaps.length > 0) voteStatus(gateStatus);
-        if (data.pkl?.status) voteStatus(data.pkl.status);
-
-        const jumlahSuara = (kelompok: string[]) => kelompok.reduce((total, s) => total + (votesStatus[s] || 0), 0);
-        const statusTerspesifik = (kelompok: string[]) => kelompok.find(s => (votesStatus[s] || 0) > 0);
-
-        const suaraHadir = jumlahSuara(KELOMPOK_HADIR);
-        const suaraAbsen = jumlahSuara(KELOMPOK_ABSEN);
-
-        // Bila jumlah suara hadir dan absen imbang, ketidakhadiran yang diutamakan
-        const statusDominan = suaraHadir > suaraAbsen
-            ? statusTerspesifik(KELOMPOK_HADIR)
-            : statusTerspesifik(KELOMPOK_ABSEN);
-
-        // Logic
-        if (approvedLeaveStatus) {
-            finalStatus = approvedLeaveStatus;
-        } else if (statusDominan) {
-            finalStatus = statusDominan;
-            if (finalStatus === 'HADIR' && (gateLate || classHasLate)) isLate = true;
-        } else if (gateStatus === 'SAKIT' || classHasSakit) {
-            finalStatus = 'SAKIT';
-        } else if (gateStatus === 'IZIN' || classHasIzin) {
-            finalStatus = 'IZIN';
-        } else if (gateStatus === 'DISPEN' || classHasDispen) {
-            finalStatus = 'DISPEN';
-        }
+        finalStatus = hybridRes.status;
+        isLate = hybridRes.isLate;
 
         const firstClass = classTaps[0];
         const firstGate = gateTaps[0];
@@ -1258,27 +1243,6 @@ export class SiswaRekapCalculator {
       }));
     }
 
-    // Calculate final daily status
-    let finalStatus = 'ALPA';
-    let isLate = false;
-
-    // Gate status
-    const gateStatus = gerbangTaps.find(t => t.status === 'HADIR')?.status || gerbangTaps[0]?.status;
-    const gateLate = gerbangTaps.some(t => t.is_terlambat);
-
-    // Class status
-    let classHasHadir = false;
-    let classHasLate = false;
-    let classHasSakit = false;
-    let classHasIzin = false;
-
-    if (typeof sessionTaps !== 'undefined' && sessionTaps.length > 0) {
-      classHasHadir = sessionTaps.some((c: any) => c.status === 'HADIR' || c.status === 'TERLAMBAT');
-      classHasLate = sessionTaps.some((c: any) => c.is_terlambat || c.status === 'TERLAMBAT');
-      classHasSakit = sessionTaps.some((c: any) => c.status === 'SAKIT');
-      classHasIzin = sessionTaps.some((c: any) => c.status === 'IZIN' || c.status === 'DISPEN');
-    }
-
     // 3. PKL status & activities
     const pklAbsenList = await prisma.absensiPkl.findMany({
       where: {
@@ -1334,17 +1298,19 @@ export class SiswaRekapCalculator {
       return new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
     });
 
+    // Status akhir harian - diselesaikan AttendanceRuleEngine (SSOT domain)
     const pklAbsen = pklAbsenList[0] || null;
-    const pklStatus = pklAbsen?.status;
+    const approvedLeaveStatus = await getApprovedLeaveStatusForDate(tenantId, siswaId, tanggal);
 
-    if (gateStatus === 'HADIR' || classHasHadir || pklStatus === 'HADIR') {
-      finalStatus = 'HADIR';
-      if (gateLate || classHasLate) isLate = true;
-    } else if (gateStatus === 'SAKIT' || classHasSakit) {
-      finalStatus = 'SAKIT';
-    } else if (gateStatus === 'IZIN' || classHasIzin) {
-      finalStatus = 'IZIN';
-    }
+    const hybridRes = AttendanceRuleEngine.calculateHybridStatus(
+      gerbangTaps.map((g: any) => ({ arah: g.arah, status: g.status, is_terlambat: g.is_terlambat })),
+      sessionTaps.map((c: any) => ({ status: c.status, is_terlambat: c.is_terlambat })),
+      pklAbsen ? { status: pklAbsen.status } : null,
+      approvedLeaveStatus
+    );
+
+    const finalStatus = hybridRes.status;
+    const isLate = hybridRes.isLate;
 
     // If there are no activities logged at all, check if they are ALPA
     const overallStatus = kegiatan.length > 0 ? (isLate && finalStatus === 'HADIR' ? 'TERLAMBAT' : finalStatus) : 'ALPA';
@@ -1453,35 +1419,20 @@ export class SiswaRekapCalculator {
 
     const pklPoin = pklAbsen?.status === 'HADIR' ? ATTENDANCE_POINTS.HADIR_TEPAT_WAKTU : 0;
 
-    // Gate Status Logic
-    const gateStatus = gateTaps.find(t => t.status === 'HADIR')?.status || gateTaps[0]?.status;
-    const gateLate = gateTaps.some(t => t.is_terlambat);
-
-    // Class Status Logic
-    const classHasHadir = classTaps.some(c => c.status === 'HADIR' || c.status === 'TERLAMBAT');
-    const classHasLate = classTaps.some(c => c.is_terlambat || c.status === 'TERLAMBAT');
-    const classHasSakit = classTaps.some(c => c.status === 'SAKIT');
-    const classHasIzin = classTaps.some(c => c.status === 'IZIN' || c.status === 'DISPEN');
-    const classHasDispen = classTaps.some(c => c.status === 'DISPEN');
-
     const gatePoin = gateTaps.reduce((acc, t) => acc + (t.poin_kehadiran || 0), 0);
     const classPoinSum = classTaps.reduce((sum, c) => sum + (c.poin_kehadiran || 0), 0);
     let dbPoin = 0;
 
-    // Combined Status
-    let finalStatus = 'ALPA';
-    let isLate = false;
-
-    if ((gateStatus === 'HADIR') || classHasHadir || (pklAbsen?.status === 'HADIR')) {
-        finalStatus = 'HADIR';
-        if (gateLate || classHasLate) isLate = true;
-    } else if (gateStatus === 'SAKIT' || classHasSakit) {
-        finalStatus = 'SAKIT';
-    } else if (gateStatus === 'IZIN' || classHasIzin) {
-        finalStatus = 'IZIN';
-    } else if (gateStatus === 'DISPEN' || classHasDispen) {
-        finalStatus = 'DISPEN';
-    }
+    // Combined Status - diselesaikan AttendanceRuleEngine (SSOT domain)
+    const approvedLeaveStatus = await getApprovedLeaveStatusForDate(tenantId, siswaId, tanggal);
+    const hybridRes = AttendanceRuleEngine.calculateHybridStatus(
+        gateTaps.map((t: any) => ({ arah: t.arah, status: t.status, is_terlambat: t.is_terlambat })),
+        classTaps.map((c: any) => ({ status: c.status, is_terlambat: c.is_terlambat })),
+        pklAbsen ? { status: pklAbsen.status } : null,
+        approvedLeaveStatus
+    );
+    const finalStatus = hybridRes.status;
+    const isLate = hybridRes.isLate;
 
     // DB Poin: Accumulation (Gate + Class + PKL)
     if (gateTaps.length > 0 || classTaps.length > 0 || pklAbsen) {
