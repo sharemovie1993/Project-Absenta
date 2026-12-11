@@ -168,10 +168,15 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {analytics?.punctuality && (
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                Live {analytics.punctuality.live_coverage_pct}% &bull; Backfill {analytics.punctuality.backfill_coverage_pct}%
+              <span
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300"
+                title="Live: sesi langsung • Backfill Siswa: melekat ke backfill presensi siswa oleh guru • Backfill Kurikulum: catatan manual keberadaan guru oleh Kurikulum"
+              >
+                Live {analytics.punctuality.live_coverage_pct}% &bull; Backfill Siswa{' '}
+                {analytics.punctuality.backfill_siswa_pct ?? analytics.punctuality.backfill_coverage_pct}% &bull; Backfill Kurikulum{' '}
+                {analytics.punctuality.backfill_kurikulum_pct ?? 0}%
               </span>
             )}
             <Button

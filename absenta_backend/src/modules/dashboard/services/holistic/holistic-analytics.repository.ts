@@ -818,6 +818,8 @@ export class HolisticAnalyticsRepository {
     totals: {
       total_records: number;
       live_records: number;
+      backfill_siswa_records: number;
+      backfill_kurikulum_records: number;
       live_late_records: number;
       total_late_minutes: number;
       kbm: AttendanceStatusCounts;
@@ -846,7 +848,8 @@ export class HolisticAnalyticsRepository {
           s.mapel_id,
           s.tanggal,
           COALESCE(s.slot_kbm, 1)::int AS slot_jp,
-          (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND COALESCE(s.keterangan, '') NOT ILIKE '%Backfill%')) AS is_live,
+          (ag.id IS NOT NULL AND (COALESCE(ag.catatan, '') ILIKE '%Backfill Guru KBM%' OR COALESCE(s.keterangan, '') ILIKE '%Backfill Kehadiran Guru KBM%')) AS is_backfill_kurikulum,
+          (s.sumber_sesi <> 'MANUAL' OR (ag.waktu_tap IS NOT NULL AND NOT (ag.id IS NOT NULL AND (COALESCE(ag.catatan, '') ILIKE '%Backfill Guru KBM%' OR COALESCE(s.keterangan, '') ILIKE '%Backfill Kehadiran Guru KBM%')))) AS is_live,
           COALESCE(ag.is_terlambat, false) OR UPPER(COALESCE(ag.status, '')) = 'TERLAMBAT' AS is_late,
           COALESCE(ag.menit_keterlambatan, 0)::int AS late_minutes,
           CASE
@@ -909,6 +912,8 @@ export class HolisticAnalyticsRepository {
           COUNT(*) FILTER (WHERE es.resolved_status = 'ALPA')::int AS kbm_alpa,
           COUNT(*) FILTER (WHERE es.resolved_status = 'DISPEN')::int AS kbm_dispen,
           COUNT(*) FILTER (WHERE es.is_live)::int AS live_records,
+          COUNT(*) FILTER (WHERE NOT es.is_live AND es.is_backfill_kurikulum)::int AS backfill_kurikulum_records,
+          COUNT(*) FILTER (WHERE NOT es.is_live AND NOT es.is_backfill_kurikulum)::int AS backfill_siswa_records,
           COUNT(*) FILTER (WHERE es.is_live AND es.is_late)::int AS live_late_records,
           COALESCE(SUM(es.late_minutes) FILTER (WHERE es.is_live AND es.is_late), 0)::int AS total_late_minutes
         FROM effective_sessions es
@@ -984,6 +989,8 @@ export class HolisticAnalyticsRepository {
     const totals = {
       total_records: 0,
       live_records: 0,
+      backfill_siswa_records: 0,
+      backfill_kurikulum_records: 0,
       live_late_records: 0,
       total_late_minutes: 0,
       kbm: { hadir: 0, sakit: 0, izin: 0, alpa: 0, dispen: 0 },
@@ -1004,6 +1011,8 @@ export class HolisticAnalyticsRepository {
 
       totals.total_records += rowTotal;
       totals.live_records += Number(r.live_records || 0);
+      totals.backfill_siswa_records += Number(r.backfill_siswa_records || 0);
+      totals.backfill_kurikulum_records += Number(r.backfill_kurikulum_records || 0);
       totals.live_late_records += Number(r.live_late_records || 0);
       totals.total_late_minutes += Number(r.total_late_minutes || 0);
       totals.kbm.hadir += kbm.hadir;

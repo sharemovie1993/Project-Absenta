@@ -43,13 +43,19 @@ export interface LivePunctualityInput {
   liveRecords: number;
   liveLateRecords: number;
   totalLateMinutes?: number;
+  backfillSiswaRecords?: number;
+  backfillKurikulumRecords?: number;
 }
 
 export interface LivePunctualitySummary {
   live_records: number;
   backfill_records: number;
+  backfill_siswa_records?: number;
+  backfill_kurikulum_records?: number;
   live_coverage_pct: number;
   backfill_coverage_pct: number;
+  backfill_siswa_pct?: number;
+  backfill_kurikulum_pct?: number;
   late_count: number;
   late_pct: number | null; // null jika tidak ada data live
   on_time_pct: number | null;
@@ -401,6 +407,18 @@ export function computeLivePunctuality(input: LivePunctualityInput): LivePunctua
 
   const liveCoverage = total > 0 ? round1((live / total) * 100) : 0;
   const backfillCoverage = total > 0 ? round1(100 - liveCoverage) : 0;
+  const backfillSiswa =
+    typeof input.backfillSiswaRecords === 'number'
+      ? Math.min(backfill, Math.max(0, input.backfillSiswaRecords))
+      : undefined;
+  const backfillKurikulum =
+    typeof input.backfillKurikulumRecords === 'number'
+      ? Math.min(backfill, Math.max(0, input.backfillKurikulumRecords))
+      : undefined;
+  const backfillSiswaPct =
+    typeof backfillSiswa === 'number' ? (total > 0 ? round1((backfillSiswa / total) * 100) : 0) : undefined;
+  const backfillKurikulumPct =
+    typeof backfillKurikulum === 'number' ? (total > 0 ? round1((backfillKurikulum / total) * 100) : 0) : undefined;
   const latePct = live > 0 ? round1((late / live) * 100) : null;
   const onTimePct = latePct !== null ? round1(100 - latePct) : null;
   const avgLateMin =
@@ -411,8 +429,12 @@ export function computeLivePunctuality(input: LivePunctualityInput): LivePunctua
   return {
     live_records: live,
     backfill_records: backfill,
+    ...(typeof backfillSiswa === 'number' ? { backfill_siswa_records: backfillSiswa } : {}),
+    ...(typeof backfillKurikulum === 'number' ? { backfill_kurikulum_records: backfillKurikulum } : {}),
     live_coverage_pct: liveCoverage,
     backfill_coverage_pct: backfillCoverage,
+    ...(typeof backfillSiswaPct === 'number' ? { backfill_siswa_pct: backfillSiswaPct } : {}),
+    ...(typeof backfillKurikulumPct === 'number' ? { backfill_kurikulum_pct: backfillKurikulumPct } : {}),
     late_count: late,
     late_pct: latePct,
     on_time_pct: onTimePct,

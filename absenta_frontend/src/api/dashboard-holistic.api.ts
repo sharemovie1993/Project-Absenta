@@ -18,8 +18,12 @@ export type TeacherQuadrantCode =
 export interface LivePunctualitySummary {
   live_records: number;
   backfill_records: number;
+  backfill_siswa_records?: number;
+  backfill_kurikulum_records?: number;
   live_coverage_pct: number;
   backfill_coverage_pct: number;
+  backfill_siswa_pct?: number;
+  backfill_kurikulum_pct?: number;
   late_count: number;
   late_pct: number | null;
   on_time_pct: number | null;

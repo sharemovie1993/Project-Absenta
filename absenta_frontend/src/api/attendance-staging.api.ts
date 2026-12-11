@@ -502,6 +502,7 @@ export interface KbmBackfillAssignmentProgress {
   filled_sessions: number;
   live_sessions: number;
   backfill_sessions: number;
+  backfill_siswa_sessions: number;
   missing_sessions: number;
   progress_pct: number;
   last_filled_at: string | null;
@@ -517,6 +518,7 @@ export interface KbmBackfillTeacherProgress {
   filled_sessions: number;
   live_sessions: number;
   backfill_sessions: number;
+  backfill_siswa_sessions: number;
   missing_sessions: number;
   progress_pct: number;
   status: 'COMPLETE' | 'IN_PROGRESS' | 'NOT_STARTED';
@@ -539,6 +541,7 @@ export interface KbmBackfillProgressResponse {
     total_filled_sessions: number;
     total_live_sessions: number;
     total_backfill_sessions: number;
+    total_backfill_siswa_sessions: number;
     overall_progress_pct: number;
   };
   teachers: KbmBackfillTeacherProgress[];
@@ -555,6 +558,7 @@ export interface KbmGuruBackfillTeacherProgress {
   filled_sessions: number;
   live_sessions: number;
   backfill_sessions: number;
+  backfill_siswa_sessions: number;
   missing_sessions: number;
   expected_jp: number;
   filled_jp: number;
@@ -580,6 +584,7 @@ export interface KbmGuruBackfillProgressResponse {
     total_filled_sessions: number;
     total_live_sessions: number;
     total_backfill_sessions: number;
+    total_backfill_siswa_sessions: number;
     overall_progress_pct: number;
     total_expected_jp: number;
     total_filled_jp: number;

@@ -905,6 +905,7 @@ export class KbmGuruBackfillService {
           total_filled_sessions: 0,
           total_live_sessions: 0,
           total_backfill_sessions: 0,
+          total_backfill_siswa_sessions: 0,
           overall_progress_pct: 0,
           total_expected_jp: 0,
           total_filled_jp: 0,
@@ -919,7 +920,7 @@ export class KbmGuruBackfillService {
     const startUtc = new Date(`${startDate}T00:00:00.000Z`);
     const endInclusive = new Date(`${endDate}T23:59:59.999Z`);
 
-    const [absenGuruMetaRows, lastBackfillLog] = await Promise.all([
+    const [absenGuruMetaRows, studentBackfillSessions, lastBackfillLog] = await Promise.all([
       prisma.absenGuru.findMany({
         where: {
           tenant_id: tenantId,
@@ -943,6 +944,25 @@ export class KbmGuruBackfillService {
               keterangan: true,
             },
           },
+        },
+      }),
+      prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: scheduled.tahun_pelajaran.id,
+          semester_id: scheduled.semester.id,
+          jenis_kegiatan: 'KBM',
+          sumber_sesi: 'MANUAL',
+          status: { in: ['SELESAI', 'CLOSED'] },
+          tanggal: { gte: startUtc, lte: endInclusive },
+        },
+        select: {
+          guru_id: true,
+          guru_pelaksana_id: true,
+          kelas_id: true,
+          mapel_id: true,
+          tanggal: true,
+          keterangan: true,
         },
       }),
       (prisma as any).activityLog
@@ -980,6 +1000,16 @@ export class KbmGuruBackfillService {
       });
     }
 
+    const studentBackfillSessionKeys = new Set<string>();
+    for (const s of studentBackfillSessions) {
+      const effGuruId = s.guru_pelaksana_id || s.guru_id;
+      if (!effGuruId || !s.tanggal) continue;
+      const ket = String(s.keterangan || '');
+      if (ket.includes('Backfill Kehadiran Guru KBM')) continue;
+      const wibDate = toWibDateStr(s.tanggal);
+      studentBackfillSessionKeys.add(`${wibDate}::${effGuruId}::${s.kelas_id || ''}::${s.mapel_id || ''}`);
+    }
+
     type TeacherAcc = {
       guru_id: string;
       nama_guru: string;
@@ -990,6 +1020,7 @@ export class KbmGuruBackfillService {
       filled_sessions: number;
       live_sessions: number;
       backfill_sessions: number;
+      backfill_siswa_sessions: number;
       expected_jp: number;
       filled_jp: number;
       non_hadir: { SAKIT: number; IZIN: number; ALPA: number; DISPEN: number };
@@ -1008,6 +1039,7 @@ export class KbmGuruBackfillService {
         filled_sessions: 0,
         live_sessions: 0,
         backfill_sessions: 0,
+        backfill_siswa_sessions: 0,
         expected_jp: 0,
         filled_jp: 0,
         non_hadir: { SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 },
@@ -1022,6 +1054,7 @@ export class KbmGuruBackfillService {
     let totalFilledSessions = 0;
     let totalLiveSessions = 0;
     let totalBackfillSessions = 0;
+    let totalBackfillSiswaSessions = 0;
     let totalExpectedJp = 0;
     let totalFilledJp = 0;
     const statusBreakdown = { HADIR: 0, SAKIT: 0, IZIN: 0, ALPA: 0, DISPEN: 0 };
@@ -1081,6 +1114,9 @@ export class KbmGuruBackfillService {
             if (meta?.createdAt && (!acc.last_filled_at || meta.createdAt > acc.last_filled_at)) {
               acc.last_filled_at = meta.createdAt;
             }
+          } else if (studentBackfillSessionKeys.has(`${d.tanggal}::${guruId}::${s.kelas_id}::${s.mapel_id}`)) {
+            acc.backfill_siswa_sessions += 1;
+            totalBackfillSiswaSessions += 1;
           }
         }
 
@@ -1144,6 +1180,7 @@ export class KbmGuruBackfillService {
         total_filled_sessions: totalFilledSessions,
         total_live_sessions: totalLiveSessions,
         total_backfill_sessions: totalBackfillSessions,
+        total_backfill_siswa_sessions: totalBackfillSiswaSessions,
         overall_progress_pct: overallProgressPct,
         total_expected_jp: totalExpectedJp,
         total_filled_jp: totalFilledJp,

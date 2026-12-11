@@ -241,7 +241,8 @@ export const KbmGuruBackfillProgressPanel: React.FC<KbmGuruBackfillProgressPanel
             </div>
             <div className="mt-0.5 text-[11px] font-semibold text-slate-500">
               <span className="text-emerald-600 dark:text-emerald-400">{summary?.total_live_sessions ?? 0} Live</span> •{' '}
-              <span className="text-indigo-600 dark:text-indigo-400">{summary?.total_backfill_sessions ?? 0} Backfill</span>
+              <span className="text-sky-600 dark:text-sky-400">{summary?.total_backfill_siswa_sessions ?? 0} BF Siswa</span> •{' '}
+              <span className="text-indigo-600 dark:text-indigo-400">{summary?.total_backfill_sessions ?? 0} BF Kurikulum</span>
             </div>
           </button>
 
@@ -332,7 +333,7 @@ export const KbmGuruBackfillProgressPanel: React.FC<KbmGuruBackfillProgressPanel
                     <th className="py-2.5 px-3">Nama Guru</th>
                     <th className="py-2.5 px-3">Hari Terisi</th>
                     <th className="py-2.5 px-3">Sesi / JP</th>
-                    <th className="py-2.5 px-3">Live / Backfill</th>
+                    <th className="py-2.5 px-3">Sumber (Live / BF Siswa / BF Kurikulum)</th>
                     <th className="py-2.5 px-3">Non-Hadir</th>
                     <th className="py-2.5 px-3 min-w-[130px]">Progres</th>
                     <th className="py-2.5 px-3">Terakhir Isi</th>
@@ -364,10 +365,16 @@ export const KbmGuruBackfillProgressPanel: React.FC<KbmGuruBackfillProgressPanel
                           {t.filled_jp}/{t.expected_jp} JP
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-[11px] font-semibold">
+                      <td className="py-2.5 px-3 text-[11px] font-semibold whitespace-nowrap">
                         <span className="text-emerald-600 dark:text-emerald-400">{t.live_sessions} Live</span>
                         <span className="text-slate-300 mx-1">•</span>
-                        <span className="text-indigo-600 dark:text-indigo-400">{t.backfill_sessions} Backfill</span>
+                        <span className="text-sky-600 dark:text-sky-400" title="Sesi backfill presensi siswa oleh guru (belum ada catatan Kurikulum di AbsenGuru)">
+                          {t.backfill_siswa_sessions} Siswa
+                        </span>
+                        <span className="text-slate-300 mx-1">•</span>
+                        <span className="text-indigo-600 dark:text-indigo-400" title="Catatan manual keberadaan guru oleh Kurikulum (AbsenGuru)">
+                          {t.backfill_sessions} Kurikulum
+                        </span>
                       </td>
                       <td className="py-2.5 px-3 text-[11px] font-bold">
                         {t.non_hadir.SAKIT + t.non_hadir.IZIN + t.non_hadir.ALPA + t.non_hadir.DISPEN === 0 ? (

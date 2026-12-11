@@ -361,6 +361,8 @@ export class DashboardHolisticAnalyticsService {
           liveRecords: currentRaw.totals.live_records,
           liveLateRecords: currentRaw.totals.live_late_records,
           totalLateMinutes: currentRaw.totals.total_late_minutes,
+          backfillSiswaRecords: currentRaw.totals.backfill_siswa_records,
+          backfillKurikulumRecords: currentRaw.totals.backfill_kurikulum_records,
         });
 
         const absenceMix = computeAbsenceMix(currentRaw.totals.kbm);
