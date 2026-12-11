@@ -815,7 +815,7 @@ export class RaporService {
       if (cleanPred && cleanPred !== '-') {
         return `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik, dan memperoleh prestasi dengan predikat ${cleanPred}.`;
       }
-      return nama ? `Melaksanakan kegiatan ekstrakurikuler ${nama} dengan baik.` : '-';
+      return '-';
     };
 
     if (listNilaiEskul.length > 0) {
@@ -852,8 +852,8 @@ export class RaporService {
 
       studentEkskuls = names.map((n) => ({
         nama_ekskul: n,
-        predikat: 'A',
-        keterangan: formatEkskulKeterangan(n, 'A', null),
+        predikat: '',
+        keterangan: '',
       }));
     }
 

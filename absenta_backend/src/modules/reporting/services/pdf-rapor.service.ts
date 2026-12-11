@@ -790,8 +790,8 @@ export class PdfRaporService {
       Array.isArray((data as any).ekskul) && (data as any).ekskul.length > 0
         ? (data as any).ekskul
         : [
-            ...(student.ekskul_1 ? [{ nama_ekskul: student.ekskul_1, predikat: 'A', keterangan: '' }] : []),
-            ...(student.ekskul_2 ? [{ nama_ekskul: student.ekskul_2, predikat: 'A', keterangan: '' }] : []),
+            ...(student.ekskul_1 ? [{ nama_ekskul: student.ekskul_1, predikat: '', keterangan: '' }] : []),
+            ...(student.ekskul_2 ? [{ nama_ekskul: student.ekskul_2, predikat: '', keterangan: '' }] : []),
           ];
 
     const ekskulTitle = isLegacyEra ? 'EKSTRA KURIKULER' : `${showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER`;

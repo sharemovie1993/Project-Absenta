@@ -378,10 +378,6 @@ export const SiswaEkskulTab: React.FC<SiswaEkskulTabProps> = ({ studentProfile }
             kelas: studentProfile?.kelas_nama,
             foto_url: studentProfile?.foto || studentProfile?.foto_url,
           }}
-          raporGrade={{
-            predikat: 'A',
-            keterangan: 'Aktif dan berkontribusi secara konsisten dalam seluruh latihan dan kegiatan.',
-          }}
         />
       )}
     </div>

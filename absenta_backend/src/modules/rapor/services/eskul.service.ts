@@ -165,8 +165,6 @@ export class EskulService {
         if (!siswa) return null;
 
         const grade = gradeMap.get(siswa.id);
-        const defaultKeterangan = `Aktif melaksanakan kegiatan ekstrakurikuler ${eskulMaster.nama} dengan predikat ${grade?.predikat || 'A'}.`;
-
         return {
           siswa_id: siswa.id,
           nama_siswa: siswa.nama_siswa,
@@ -175,8 +173,8 @@ export class EskulService {
           kelas_id: kelas?.id || siswa.kelas_id || '-',
           kelas_nama: kelas?.nama_kelas || '—',
           tingkat: kelas?.tingkat || 10,
-          predikat: grade?.predikat || 'A',
-          keterangan: grade?.keterangan || defaultKeterangan,
+          predikat: grade?.predikat || null,
+          keterangan: grade?.keterangan || null,
           is_saved: Boolean(grade),
         };
       })

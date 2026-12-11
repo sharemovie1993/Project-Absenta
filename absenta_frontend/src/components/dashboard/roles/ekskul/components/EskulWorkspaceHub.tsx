@@ -791,18 +791,23 @@ export const EskulWorkspaceHub: React.FC<EskulWorkspaceHubProps> = ({
                   <div>
                     <span className="text-[10px] font-bold text-slate-500 uppercase block">Predikat Capaian Rapor</span>
                     <span className="text-2xl font-black text-indigo-700 dark:text-indigo-300">
-                      {raporGrade?.predikat || 'A (Sangat Baik)'}
+                      {raporGrade?.predikat || 'Belum dinilai'}
                     </span>
                   </div>
-                  <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    Tuntas Semester
+                  <span className={cn(
+                    'text-[10px] font-black uppercase px-2.5 py-1 rounded-full',
+                    raporGrade?.predikat
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                  )}>
+                    {raporGrade?.predikat ? 'Sudah Dinilai' : 'Perlu Penilaian'}
                   </span>
                 </div>
 
                 <div className="pt-2 border-t border-indigo-100 dark:border-indigo-900/40">
                   <span className="text-[10px] font-bold text-slate-500 uppercase block mb-1">Catatan Deskripsi Resmi:</span>
                   <p className="text-xs text-slate-700 dark:text-slate-200 italic leading-relaxed">
-                    "{raporGrade?.keterangan || 'Sangat aktif dalam kegiatan latihan rutin mingguan, menunjukkan disiplin dan kekompakan tim yang luar biasa serta menguasai teknik dasar dengan sangat baik.'}"
+                    "{raporGrade?.keterangan || 'Belum ada catatan penilaian untuk periode ini.'}"
                   </p>
                 </div>
               </div>

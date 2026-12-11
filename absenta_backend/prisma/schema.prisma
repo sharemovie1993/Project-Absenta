@@ -5730,7 +5730,7 @@ model NilaiEskul {
   jenis_kegiatan_id  String
   tahun_pelajaran_id String
   semester_id        String
-  predikat           String              @default("A")
+  predikat           String
   keterangan         String?             @db.Text
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
@@ -7441,4 +7441,3 @@ model EkologiRekapSemester {
   @@index([tenant_id, kelas_id, tahun_pelajaran_id, semester_id])
   @@map("ekologi_rekap_semesters")
 }
-

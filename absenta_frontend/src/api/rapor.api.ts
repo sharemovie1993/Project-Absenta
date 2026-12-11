@@ -1110,8 +1110,8 @@ export interface EskulMatrixMember {
   kelas_id: string;
   kelas_nama: string;
   tingkat: number;
-  predikat: 'A' | 'B' | 'C' | 'D';
-  keterangan: string;
+  predikat: 'A' | 'B' | 'C' | 'D' | null;
+  keterangan: string | null;
   is_saved: boolean;
 }
 
@@ -1291,5 +1291,4 @@ export const fetchPublicRaporProgress = async (token: string) => {
     generated_at: string;
   };
 };
-
 

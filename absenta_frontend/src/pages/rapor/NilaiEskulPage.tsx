@@ -284,20 +284,10 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
     (siswaId: string, predikat: 'A' | 'B' | 'C' | 'D') => {
       if (isReadOnly) return;
       setScores((prev) =>
-        prev.map((s) => {
-          if (s.siswa_id !== siswaId) return s;
-          const defaultKeterangan = currentEskulObj
-            ? `Aktif melaksanakan kegiatan ekstrakurikuler ${currentEskulObj.nama} dengan predikat ${predikat}.`
-            : s.keterangan;
-          return {
-            ...s,
-            predikat,
-            keterangan: s.keterangan ? s.keterangan : defaultKeterangan,
-          };
-        })
+        prev.map((s) => s.siswa_id === siswaId ? { ...s, predikat } : s)
       );
     },
-    [isReadOnly, currentEskulObj]
+    [isReadOnly]
   );
 
   // Handler: Ubah Keterangan 1 Siswa
@@ -319,14 +309,11 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
         prev.map((s) => ({
           ...s,
           predikat,
-          keterangan: currentEskulObj
-            ? `Aktif melaksanakan kegiatan ekstrakurikuler ${currentEskulObj.nama} dengan predikat ${predikat}.`
-            : s.keterangan,
         }))
       );
       toast.success(`Berhasil menerapkan predikat ${predikat} untuk seluruh anggota!`);
     },
-    [isReadOnly, scores.length, currentEskulObj]
+    [isReadOnly, scores.length]
   );
 
   // Quick Action: Salin Catatan Baris 1 ke Semua
@@ -341,7 +328,7 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
     toast.success('Catatan baris pertama berhasil disalin ke seluruh siswa!');
   }, [isReadOnly, scores]);
 
-  // Handler: Simpan Semua Nilai Matriks
+  // Simpan hanya baris yang sudah diberi predikat agar yang kosong tidak masuk rapor.
   const handleSaveMatrix = () => {
     if (isReadOnly) {
       toast.error('Anda berada dalam Mode Hanya Baca.');
@@ -356,13 +343,19 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
       return;
     }
 
+    const gradedScores = scores.filter((s) => s.predikat);
+    if (gradedScores.length === 0) {
+      toast.error('Pilih predikat untuk minimal satu siswa sebelum menyimpan');
+      return;
+    }
+
     const payload = {
       jenis_kegiatan_id: selectedEskul,
       tahun_pelajaran_id: academicCtx.selectedTahunPelajaran,
       semester_id: academicCtx.selectedSemester,
-      grades: scores.map((s) => ({
+      grades: gradedScores.map((s) => ({
         siswa_id: s.siswa_id,
-        predikat: s.predikat,
+        predikat: s.predikat!,
         keterangan: s.keterangan || null,
       })),
     };
@@ -475,10 +468,11 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-[10px] font-bold uppercase text-slate-400">
-                      Status Tersimpan:
+                      Progres Penilaian:
                     </span>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-indigo-700 dark:text-indigo-300 shadow-2xs">
-                      {scores.filter((s) => s.is_saved).length} / {scores.length} Siswa
+                      {scores.filter((s) => s.predikat).length} / {scores.length} Dinilai
+                      {scores.some((s) => !s.predikat) && ` • ${scores.filter((s) => !s.predikat).length} Perlu Diisi`}
                     </span>
                   </div>
                 </div>
@@ -579,7 +573,7 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
                       ) : (
                         <Save className="w-3.5 h-3.5 mr-1.5" />
                       )}
-                      <span>Simpan Seluruh Nilai Ekstrakurikuler</span>
+                      <span>Simpan Nilai Terisi ({scores.filter((s) => s.predikat).length})</span>
                     </Button>
 
                     {!academicCtx.isArchivedAcademic &&
@@ -664,10 +658,10 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
                             <td className="py-3 px-4">
                               <input
                                 type="text"
-                                disabled={isReadOnly}
+                                disabled={isReadOnly || !row.predikat}
                                 value={row.keterangan || ''}
                                 onChange={(e) => handleKeteranganChange(row.siswa_id, e.target.value)}
-                                placeholder="Contoh: Sangat aktif dan bertanggung jawab dalam kegiatan..."
+                                placeholder={row.predikat ? 'Tulis deskripsi capaian...' : 'Pilih predikat terlebih dahulu'}
                                 className="w-full text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 focus:ring-1 focus:ring-indigo-500"
                               />
                             </td>
@@ -725,10 +719,10 @@ export const NilaiEskulPage: React.FC<NilaiEskulPageProps> = React.memo(({ hideL
                           <label className="text-[10px] font-bold text-slate-500 uppercase block">Keterangan Capaian Rapor:</label>
                           <input
                             type="text"
-                            disabled={isReadOnly}
+                            disabled={isReadOnly || !row.predikat}
                             value={row.keterangan || ''}
                             onChange={(e) => handleKeteranganChange(row.siswa_id, e.target.value)}
-                            placeholder="Tulis deskripsi..."
+                            placeholder={row.predikat ? 'Tulis deskripsi...' : 'Pilih predikat terlebih dahulu'}
                             className="w-full text-xs px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50"
                           />
                         </div>
