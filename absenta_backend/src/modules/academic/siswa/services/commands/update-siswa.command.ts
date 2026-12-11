@@ -710,7 +710,7 @@ export async function updateSiswaCommand(
 
       if (activeSa) {
         const eskulMasters = await siswaDb.jenisKegiatanMaster.findMany({
-          where: { tenant_id: existingSiswa.tenant_id, aktif: true, tipe: { not: 'KBM' } }
+          where: { tenant_id: existingSiswa.tenant_id, aktif: true, tipe: 'ESKUL' }
         });
 
         const targetEskulNames = [dataToUpdate.ekskul_1, dataToUpdate.ekskul_2]

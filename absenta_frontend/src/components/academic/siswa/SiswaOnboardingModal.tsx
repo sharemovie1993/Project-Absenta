@@ -406,7 +406,7 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     queryKey: ['jenis-kegiatan-eskul-options'],
     queryFn: async () => {
       const res = await jenisKegiatanMasterApi.getAll({ limit: 100 });
-      const eskulOnly = (res.data ?? []).filter(e => e.tipe !== 'KBM' && e.aktif);
+      const eskulOnly = (res.data ?? []).filter(e => e.tipe === 'ESKUL' && e.aktif);
       return eskulOnly.map(e => ({ value: e.nama, label: e.nama }));
     },
     staleTime: 5 * 60 * 1000,
