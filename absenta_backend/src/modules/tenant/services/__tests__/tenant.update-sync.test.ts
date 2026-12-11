@@ -10,6 +10,8 @@ jest.mock('@/utils/prisma', () => ({
     },
     sekolah: {
       findFirst: jest.fn(),
+      update: jest.fn(),
+      create: jest.fn(),
       updateMany: jest.fn(),
     },
   },
@@ -78,7 +80,7 @@ describe('TenantService.updateTenant license & Caddy sync', () => {
     (prisma.tenant.findUnique as jest.Mock).mockResolvedValue(baseTenant);
     (prisma.tenant.findFirst as jest.Mock).mockResolvedValue(null);
     (prisma.config.findMany as jest.Mock).mockResolvedValue([]);
-    (prisma.sekolah.findFirst as jest.Mock).mockResolvedValue({ npsn: '20217401' });
+    (prisma.sekolah.findFirst as jest.Mock).mockResolvedValue({ id: 'school-1', npsn: '20217401' });
     (prisma.sekolah.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   });
 
@@ -210,6 +212,36 @@ describe('TenantService.updateTenant license & Caddy sync', () => {
       synced: false,
       caddy_synced: false,
       message: 'fetch failed',
+    });
+  });
+
+  it('saves school identity and administrative address fields to the Sekolah profile', async () => {
+    (prisma.tenant.update as jest.Mock).mockResolvedValue({
+      ...baseTenant,
+      _count: { users: 5 },
+    });
+
+    await service.updateTenant({}, 'tenant-1', {
+      nss: '2020201500',
+      kode_sekolah: '2020201500',
+      kelurahan: 'Rawasari',
+      kecamatan: 'Plered',
+      kota: 'Purwakarta',
+      provinsi: 'Jawa Barat',
+      kode_pos: '41162',
+    });
+
+    expect(prisma.sekolah.update).toHaveBeenCalledWith({
+      where: { id: 'school-1' },
+      data: expect.objectContaining({
+        nss: '2020201500',
+        kode_sekolah: '2020201500',
+        kelurahan: 'Rawasari',
+        kecamatan: 'Plered',
+        kota: 'Purwakarta',
+        provinsi: 'Jawa Barat',
+        kode_pos: '41162',
+      }),
     });
   });
 });

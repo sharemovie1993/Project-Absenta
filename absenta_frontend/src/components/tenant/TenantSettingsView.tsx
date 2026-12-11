@@ -158,6 +158,12 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
   const [kepalaSekolah, setKepalaSekolah] = useState('');
   const [nipKepala, setNipKepala] = useState('');
   const [jenjang, setJenjang] = useState('');
+  const [nssNds, setNssNds] = useState('');
+  const [kelurahan, setKelurahan] = useState('');
+  const [kecamatan, setKecamatan] = useState('');
+  const [kabupaten, setKabupaten] = useState('');
+  const [provinsi, setProvinsi] = useState('');
+  const [kodePos, setKodePos] = useState('');
   const [kurikulum, setKurikulum] = useState('MERDEKA');
   const [durasiSmk, setDurasiSmk] = useState<'3_TAHUN' | '4_TAHUN'>('3_TAHUN');
   const [gurus, setGurus] = useState<any[]>([]);
@@ -297,6 +303,12 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
         setNipKepala(data.nip_kepala || '');
         setSelectedGuruId((data as any).kepala_sekolah_guru_id || '');
         setJenjang(data.jenjang || '');
+        setNssNds(data.nss || data.kode_sekolah || '');
+        setKelurahan(data.kelurahan || '');
+        setKecamatan(data.kecamatan || '');
+        setKabupaten(data.kota || '');
+        setProvinsi(data.provinsi || '');
+        setKodePos(data.kode_pos || '');
         setKurikulum((data as any).kurikulum || 'MERDEKA');
         setDurasiSmk((data as any).durasi_smk || '3_TAHUN');
         
@@ -396,6 +408,7 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
       const serializedLines = headerLines
         .filter(line => line.text.trim() !== '')
         .map(line => JSON.stringify(line));
+      const schoolIdentityNumber = nssNds.trim() || null;
 
       const payload = {
         name,
@@ -409,6 +422,13 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
         kepala_sekolah: kepalaSekolah,
         nip_kepala: nipKepala,
         jenjang: jenjang || null,
+        nss: schoolIdentityNumber,
+        kode_sekolah: schoolIdentityNumber ? undefined : null,
+        kelurahan: kelurahan.trim() || null,
+        kecamatan: kecamatan.trim() || null,
+        kota: kabupaten.trim() || null,
+        provinsi: provinsi.trim() || null,
+        kode_pos: kodePos.trim() || null,
         kurikulum: kurikulum || 'MERDEKA',
         durasi_smk: durasiSmk,
         kepala_sekolah_guru_id: selectedGuruId || null,
@@ -425,6 +445,8 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
       if (response.success) {
         toast.success('Profil sekolah & Kop Surat berhasil disimpan!');
         queryClient.invalidateQueries({ queryKey: ['tenant-profile-jenjang'] });
+        queryClient.invalidateQueries({ queryKey: ['tenant-info-profile', tenant.id] });
+        queryClient.invalidateQueries({ queryKey: ['sekolah-profile-data'] });
         setIsEditing(false);
         fetchTenant();
         onSaveSuccess?.();
@@ -837,6 +859,73 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="(0264) 8315211"
                   />
+                </div>
+              </div>
+
+              <div className="space-y-3 border-t pt-4 border-slate-100 dark:border-slate-800">
+                <div>
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Identitas & Wilayah untuk Cetak Biodata
+                  </h3>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Data ini digunakan pada halaman Profil Sekolah di cetak biodata rapor.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_nss_nds" className="text-xs font-bold text-slate-500 uppercase">NSS / NDS</Label>
+                    <Input
+                      id="school_nss_nds"
+                      value={nssNds}
+                      onChange={(e) => setNssNds(e.target.value)}
+                      placeholder="Nomor NSS / NDS"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_kelurahan" className="text-xs font-bold text-slate-500 uppercase">Desa / Kelurahan</Label>
+                    <Input
+                      id="school_kelurahan"
+                      value={kelurahan}
+                      onChange={(e) => setKelurahan(e.target.value)}
+                      placeholder="Contoh: Rawasari"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_kecamatan" className="text-xs font-bold text-slate-500 uppercase">Kecamatan</Label>
+                    <Input
+                      id="school_kecamatan"
+                      value={kecamatan}
+                      onChange={(e) => setKecamatan(e.target.value)}
+                      placeholder="Contoh: Plered"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_kabupaten" className="text-xs font-bold text-slate-500 uppercase">Kabupaten / Kota</Label>
+                    <Input
+                      id="school_kabupaten"
+                      value={kabupaten}
+                      onChange={(e) => setKabupaten(e.target.value)}
+                      placeholder="Contoh: Purwakarta"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_provinsi" className="text-xs font-bold text-slate-500 uppercase">Provinsi</Label>
+                    <Input
+                      id="school_provinsi"
+                      value={provinsi}
+                      onChange={(e) => setProvinsi(e.target.value)}
+                      placeholder="Contoh: Jawa Barat"
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="school_kode_pos" className="text-xs font-bold text-slate-500 uppercase">Kode Pos</Label>
+                    <Input
+                      id="school_kode_pos"
+                      value={kodePos}
+                      onChange={(e) => setKodePos(e.target.value)}
+                      placeholder="Contoh: 41162"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1354,6 +1443,34 @@ export const TenantSettingsView: React.FC<UniversalTenantSettingsViewProps> = ({
                     </p>
                   </div>
                 </div>
+
+                <div className="sm:col-span-2 rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950 p-4">
+                  <div className="mb-3 flex items-center gap-2">
+                    <MapPin className="h-4 w-4 text-indigo-500" />
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                      Detail untuk Cetak Biodata Rapor
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-5 gap-y-3">
+                    {[
+                      { label: 'NSS / NDS', value: nssNds },
+                      { label: 'Desa / Kelurahan', value: kelurahan },
+                      { label: 'Kecamatan', value: kecamatan },
+                      { label: 'Kabupaten / Kota', value: kabupaten },
+                      { label: 'Provinsi', value: provinsi },
+                      { label: 'Kode Pos', value: kodePos },
+                    ].map((item) => (
+                      <div key={item.label} className="min-w-0">
+                        <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                          {item.label}
+                        </span>
+                        <p className="break-words text-xs font-semibold text-slate-700 dark:text-slate-300">
+                          {item.value || '-'}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1779,4 +1896,3 @@ const TenantThemeCard: React.FC<TenantThemeCardProps> = ({
     </Card>
   );
 };
-

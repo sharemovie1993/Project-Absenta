@@ -71,6 +71,13 @@ export interface UpdateTenantInput {
   phone?: string;
   email?: string;
   website?: string;
+  nss?: string | null;
+  kode_sekolah?: string | null;
+  kelurahan?: string | null;
+  kecamatan?: string | null;
+  kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
   kepala_sekolah?: string;
   nip_kepala?: string;
   allow_manual_hadir_gate?: boolean;
@@ -105,6 +112,13 @@ export interface TenantResponse {
   toleransi_kbm_guru_inval_menit?: number | null;
   hari_sekolah?: any;
   deletion_requested_at?: Date | null;
+  nss?: string | null;
+  kode_sekolah?: string | null;
+  kelurahan?: string | null;
+  kecamatan?: string | null;
+  kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
 }
 
 export interface GetTenantsParams {
@@ -312,6 +326,12 @@ export class TenantService {
     let sekolahEmail = null;
     let sekolahWebsite = null;
     let sekolahLogo = null;
+    let sekolahNss: string | null = null;
+    let sekolahKode: string | null = null;
+    let sekolahKelurahan: string | null = null;
+    let sekolahKecamatan: string | null = null;
+    let sekolahProvinsi: string | null = null;
+    let sekolahKodePos: string | null = null;
     try {
       const sekolah = await prisma.sekolah.findFirst({
         where: { tenant_id: id }
@@ -326,6 +346,12 @@ export class TenantService {
         sekolahEmail = sekolah.email;
         sekolahWebsite = sekolah.website;
         sekolahLogo = sekolah.logo_url;
+        sekolahNss = sekolah.nss;
+        sekolahKode = sekolah.kode_sekolah;
+        sekolahKelurahan = sekolah.kelurahan;
+        sekolahKecamatan = sekolah.kecamatan;
+        sekolahProvinsi = sekolah.provinsi;
+        sekolahKodePos = sekolah.kode_pos;
       }
 
       // Smart Fallback jika data jenjang di profil sekolah masih kosong/null
@@ -386,6 +412,12 @@ export class TenantService {
       nip_kepala: kepalaSekolahNip || null,
       kepala_sekolah_guru_id: kepalaSekolahGuruId || null,
       kota: sekolahKota || null,
+      nss: sekolahNss || null,
+      kode_sekolah: sekolahKode || null,
+      kelurahan: sekolahKelurahan || null,
+      kecamatan: sekolahKecamatan || null,
+      provinsi: sekolahProvinsi || null,
+      kode_pos: sekolahKodePos || null,
       jenjang: sekolahJenjang || null,
       kurikulum: sekolahKurikulum || 'MERDEKA',
       features: resolvedFeatures || [],
@@ -479,6 +511,13 @@ export class TenantService {
       phone,
       email,
       website,
+      nss,
+      kode_sekolah,
+      kelurahan,
+      kecamatan,
+      kota,
+      provinsi,
+      kode_pos,
       kepala_sekolah,
       nip_kepala,
       allow_manual_hadir_gate,
@@ -598,7 +637,7 @@ export class TenantService {
       await syncJadwalKBMTimes(tenantId, prisma);
     }
 
-    // Save kepala_sekolah, nip_kepala, jenjang, kurikulum, durasi_smk, address, phone, email, website in Sekolah table
+    // Save tenant profile and official school identity fields in Sekolah.
     if (
       kepala_sekolah !== undefined ||
       nip_kepala !== undefined ||
@@ -608,7 +647,14 @@ export class TenantService {
       address !== undefined ||
       phone !== undefined ||
       email !== undefined ||
-      website !== undefined
+      website !== undefined ||
+      nss !== undefined ||
+      kode_sekolah !== undefined ||
+      kelurahan !== undefined ||
+      kecamatan !== undefined ||
+      kota !== undefined ||
+      provinsi !== undefined ||
+      kode_pos !== undefined
     ) {
       const sekolah = await prisma.sekolah.findFirst({
         where: { tenant_id: tenantId }
@@ -626,6 +672,13 @@ export class TenantService {
             telepon: phone !== undefined ? phone : undefined,
             email: email !== undefined ? email : undefined,
             website: website !== undefined ? website : undefined,
+            nss: nss !== undefined ? nss : undefined,
+            kode_sekolah: kode_sekolah !== undefined ? kode_sekolah : undefined,
+            kelurahan: kelurahan !== undefined ? kelurahan : undefined,
+            kecamatan: kecamatan !== undefined ? kecamatan : undefined,
+            kota: kota !== undefined ? kota : undefined,
+            provinsi: provinsi !== undefined ? provinsi : undefined,
+            kode_pos: kode_pos !== undefined ? kode_pos : undefined,
           }
         });
       } else {
@@ -642,6 +695,13 @@ export class TenantService {
             telepon: phone || null,
             email: email || null,
             website: website || null,
+            nss: nss || null,
+            kode_sekolah: kode_sekolah || null,
+            kelurahan: kelurahan || null,
+            kecamatan: kecamatan || null,
+            kota: kota || null,
+            provinsi: provinsi || null,
+            kode_pos: kode_pos || null,
           }
         });
       }

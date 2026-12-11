@@ -67,7 +67,13 @@ interface Tenant {
   updated_at: string;
   kepala_sekolah?: string | null;
   nip_kepala?: string | null;
+  nss?: string | null;
+  kode_sekolah?: string | null;
+  kelurahan?: string | null;
+  kecamatan?: string | null;
   kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
   jenjang?: string | null;
   kurikulum?: string | null;
 }
@@ -142,6 +148,13 @@ export interface UpdateTenantRequest {
   hari_sekolah?: string[];
   kepala_sekolah?: string;
   nip_kepala?: string;
+  nss?: string | null;
+  kode_sekolah?: string | null;
+  kelurahan?: string | null;
+  kecamatan?: string | null;
+  kota?: string | null;
+  provinsi?: string | null;
+  kode_pos?: string | null;
   allow_manual_hadir_gate?: boolean;
   allow_attendance_staging_backfill?: boolean;
   jenjang?: string | null;
