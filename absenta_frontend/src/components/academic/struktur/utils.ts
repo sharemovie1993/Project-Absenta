@@ -386,7 +386,10 @@ export const transformDataToTree = (
           id: `role-header-${kode}`,
           label: kode.replace('_', ' '),
           type: 'GROUP' as any,
-          data: { forceVertical: true },
+          data: {
+            ...(kode === 'PEMBINA_ESKUL' ? { roleCode: kode } : {}),
+            forceVertical: true
+          },
           children: instanceNodes
         });
       }
@@ -705,4 +708,3 @@ export const transformKetarunaanTabToTree = (
   // Fallback: Waka Kesiswaan sebagai Root
   return kesiswaanTreeNode;
 };
-

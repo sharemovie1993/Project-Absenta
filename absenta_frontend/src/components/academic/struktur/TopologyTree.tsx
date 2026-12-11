@@ -15,6 +15,14 @@ interface TopologyTreeProps {
   isReadOnly?: boolean;
 }
 
+const getPembinaEskulDividerClasses = (index: number, total: number) => cn(
+  index < total - 1 && 'border-b border-slate-200 dark:border-slate-700',
+  Math.floor(index / 2) < Math.floor((total - 1) / 2) ? 'sm:border-b' : 'sm:border-b-0',
+  index % 2 === 0 && index < total - 1 ? 'sm:border-r' : 'sm:border-r-0',
+  Math.floor(index / 3) < Math.floor((total - 1) / 3) ? 'lg:border-b' : 'lg:border-b-0',
+  index % 3 !== 2 && index < total - 1 ? 'lg:border-r' : 'lg:border-r-0'
+);
+
 export const TopologyTree = React.memo<TopologyTreeProps>(({ 
   data, 
   onAction,
@@ -22,6 +30,8 @@ export const TopologyTree = React.memo<TopologyTreeProps>(({
   isVerticalLayout = false,
   isReadOnly = false
 }) => {
+  const isPembinaEskulTree = data.type === 'GROUP' && data.data?.roleCode === 'PEMBINA_ESKUL';
+
   if (data.type === 'ROOT' && data.children) {
     return (
       <div className="w-full overflow-x-auto overflow-y-hidden bg-slate-50/50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 shadow-inner custom-scrollbar">
@@ -62,7 +72,12 @@ export const TopologyTree = React.memo<TopologyTreeProps>(({
 
   return (
     <div className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar">
-      <div className={cn("inline-block min-w-max mx-auto p-4 sm:p-8 flex flex-col items-center", isVerticalLayout && "w-full max-w-xl")}>
+      <div className={cn(
+        isPembinaEskulTree
+          ? "w-full min-w-0 max-w-full p-3 sm:p-6 flex flex-col items-center"
+          : "inline-block min-w-max mx-auto p-4 sm:p-8 flex flex-col items-center",
+        isVerticalLayout && !isPembinaEskulTree && "w-full max-w-xl"
+      )}>
         <TreeNode 
           node={data} 
           depth={0} 
@@ -121,6 +136,8 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
   const isEditing = node.id === editingId;
   const hasChildren = node.children && node.children.length > 0;
   const isUnassigned = node.data?.isUnassigned || node.subLabel === 'Belum diisi' || node.id?.startsWith('unassigned-');
+  const isPembinaEskulGridGroup = node.type === 'GROUP' && node.data?.roleCode === 'PEMBINA_ESKUL';
+  const isPembinaEskulPosition = node.type === 'STRUCT' && node.data?.roleCode === 'PEMBINA_ESKUL' && depth > 0;
   const isStructuralNode = node.type === 'STRUCT' || node.type === 'ROOT' || node.type === 'GROUP' || node.type === 'LEADER' || node.type === 'CATEGORY';
   const isActionNode = node.type === 'ACTION' || node.actionType === 'MEMBER_ADD';
   const isActionable = !isReadOnly && (node.type === 'MEMBER' || node.type === 'STRUCT' || isActionNode || isUnassigned) && node.type !== 'CATEGORY';
@@ -167,7 +184,11 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
       layout
       initial={false}
       transition={cfg.animations.spring}
-      className={cn("flex flex-col items-center", isEditing ? "z-[500] relative" : "relative")}
+      className={cn(
+        "flex flex-col items-center",
+        (isPembinaEskulGridGroup || isPembinaEskulPosition) && "w-full min-w-0",
+        isEditing ? "z-[500] relative" : "relative"
+      )}
       role="none"
     >
       <div className={cn("relative flex flex-col items-center w-full")} role="none">
@@ -183,7 +204,9 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
             "relative z-10 flex flex-col transition-all select-none border focus-visible:ring-4 focus-visible:ring-blue-500 focus-visible:outline-none", 
             (node.type === 'STRUCT' || node.type === 'ROOT' || node.type === 'GROUP' || node.type === 'CATEGORY') && !isUnassigned ? "rounded-none" : "rounded-xl",
             isStructuralNode ? (node.type === 'CATEGORY' ? "min-h-[70px]" : "min-h-[64px]") : "min-h-[52px]",
-            node.type !== 'MEMBER' && !shouldBeVertical ? "min-w-[220px] max-w-[280px]" : "w-full min-w-[220px]",
+            isPembinaEskulPosition
+              ? "w-full min-w-0 max-w-full"
+              : node.type !== 'MEMBER' && !shouldBeVertical ? "min-w-[220px] max-w-[280px]" : "w-full min-w-[220px]",
             getNodeStyles(node.type),
             isUnassigned && (isReadOnly
               ? "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
@@ -193,7 +216,9 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
             node.type === 'CATEGORY' ? "border-none shadow-none" : ""
           )}
           style={{
-            width: node.type === 'MEMBER' ? cfg.member.minWidth : cfg.leadership.minWidth,
+            width: isPembinaEskulPosition
+              ? '100%'
+              : node.type === 'MEMBER' ? cfg.member.minWidth : cfg.leadership.minWidth,
             height: node.type === 'CATEGORY' ? 70 : (node.type === 'MEMBER' ? cfg.member.minHeight : cfg.leadership.minHeight),
           }}
           ref={nodeRef}
@@ -283,15 +308,25 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
 
             <div 
               className={cn(
-                "relative flex w-full",
-                shouldBeVertical 
-                  ? "flex-col items-center gap-0" 
-                  : "flex-row justify-center gap-8 pt-0" // Rapatkan Gap
+                "relative w-full",
+                isPembinaEskulGridGroup
+                  ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border-t border-slate-200 dark:border-slate-700"
+                  : shouldBeVertical
+                  ? "flex flex-col items-center gap-0"
+                  : "flex flex-row justify-center gap-8 pt-0"
               )}
               role="group"
             >
               {(node.children || []).map((child, idx) => (
-                <div key={child.id} className={cn("relative flex flex-col items-center", shouldBeVertical ? "w-full" : "")}>
+                <div
+                  key={child.id}
+                  className={cn(
+                    "relative flex flex-col items-center",
+                    shouldBeVertical && "w-full",
+                    isPembinaEskulGridGroup && "min-w-0 px-3 py-4",
+                    isPembinaEskulGridGroup && getPembinaEskulDividerClasses(idx, node.children?.length || 0)
+                  )}
+                >
                   
                   {/* Horizontal Wings (Bleeding into Gaps to Connect) */}
                   {!shouldBeVertical && (node.children || []).length > 1 && (
@@ -315,7 +350,9 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
                   )}
 
                   {/* Vertical Connection (Continuous line for both modes) */}
-                  <div className={cn("w-[2px] bg-slate-300 dark:bg-slate-700", shouldBeVertical ? "h-8" : "h-10 mb-0")}></div>
+                  {!isPembinaEskulGridGroup && (
+                    <div className={cn("w-[2px] bg-slate-300 dark:bg-slate-700", shouldBeVertical ? "h-8" : "h-10 mb-0")}></div>
+                  )}
 
                   <TreeNode 
                     node={child} 
@@ -333,7 +370,7 @@ const TreeNode: React.FC<TreeNodeProps> = React.memo(({
               {!isReadOnly && (
                 node.data?.roleCode?.includes('WAKIL') || 
                 ['KURIKULUM', 'KESISWAAN', 'HUBIN', 'SARPRAS', 'TU_KEPALA', 'TU', 'BKK', 'BPBK', 'GERBANG', 'KETUA_PEMBINA_TARUNA', 'PEMBINA_ESKUL'].includes(node.data?.roleCode)
-              ) && !(node.data?.roleCode === 'PEMBINA_ESKUL' && isUnassigned) && !(node.type === 'CATEGORY' && node.children?.[0]?.data?.forceVertical === false) && !isEditing && (
+              ) && !isPembinaEskulGridGroup && !(node.data?.roleCode === 'PEMBINA_ESKUL' && isUnassigned) && !(node.type === 'CATEGORY' && node.children?.[0]?.data?.forceVertical === false) && !isEditing && (
                 shouldBeVertical ? (
                   <div className="relative flex flex-col w-full items-center pt-4 group">
                     <div className={cn("w-[2px] h-8 mb-0", connectorColor, "opacity-50")}></div>
