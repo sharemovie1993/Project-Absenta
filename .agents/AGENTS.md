@@ -9,3 +9,14 @@ When you are instructed to register, define, or add a new hardening pillar or st
 5. **Verify Compilation**: Execute `npx tsc --noEmit` inside the `absenta_frontend` directory to verify there are no TypeScript errors quickly, then commit and push.
 
 Refer to the developer guide at [hardening_tools_guide.md](file:///d:/BarayaProject/Project%20Absenta/docs/hardening_tools_guide.md) for full architecture context and guidelines.
+
+---
+
+# Audit Jalur Paralel & Penyatuan SSOT (Anti-Parsial)
+
+Karena codebase Absenta tumbuh organik, satu aturan bisnis yang sama sering memiliki jalur paralel di beberapa modul atau query SQL. Oleh karena itu, setiap perubahan yang menyentuh **aturan bisnis, kalkulasi/agregasi data (presensi, nilai, rekap, poin, dll.), otorisasi/RBAC, atau perilaku lintas modul** **WAJIB** mengikuti langkah berikut:
+
+1. **Audit Menyeluruh Sebelum Edit**: Cari di seluruh repositori (service backend, query SQL mentah/`$queryRaw`, dan komponen frontend) semua tempat yang menghitung atau memproses aturan tersebut—jangan berhenti hanya di file atau halaman yang dilaporkan pengguna.
+2. **Pusatkan ke Single Source of Truth (SSOT)**: Satukan logika ke satu engine/helper domain (mis. `AttendanceRuleEngine`) dan arahkan semua pemanggil ke sana. Untuk query SQL agregasi yang tidak dapat memanggil fungsi domain, selaraskan rumusnya agar identik.
+3. **Dilarang Menambal Secara Parsial**: Sebelum selesai, pastikan tidak ada modul lain (rekap, dashboard, analitik holistik, kesiswaan, portal orang tua, dll.) yang masih memakai aturan lama.
+4. **Tanpa Build Lokal**: Jangan menjalankan build produksi di komputer lokal; verifikasi cukup dengan `tsc --noEmit` / syntax check, lalu commit & push untuk di-deploy melalui server staging.

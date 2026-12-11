@@ -63,3 +63,14 @@ Batas fungsional dan keamanan antara modul **Bimbingan Konseling (BPBK)** dan **
 * Modul Kesiswaan adalah modul independen; **DILARANG** memiliki dependensi impor kode atau API langsung terhadap modul BPBK.
 * Modul BPBK diperbolehkan membaca data agregat pelanggaran dan prestasi dari modul Kesiswaan (misal: untuk kalkulasi EWS dan statistik risiko), namun status konsumsinya adalah **Read-Only Consumer** (kueri langsung ke tabel DB bersama). BPBK dilarang melakukan operasi write/manipulasi terhadap data pelanggaran atau prestasi.
 
+---
+
+## 🎯 Aturan Audit Jalur Paralel & Penyatuan SSOT (Anti-Parsial)
+
+Setiap perubahan pada **aturan bisnis, kalkulasi/agregasi data (presensi, nilai, rekap, poin, dll.), otorisasi/RBAC, atau perilaku lintas modul** **WAJIB** dilakukan di akar (SSOT), bukan tambalan parsial:
+
+1. **Audit Semua Jalur Terlebih Dahulu**: Sebelum mengedit kode, telusuri seluruh repositori (service backend, query SQL mentah/`$queryRaw`, dan frontend) untuk memetakan semua modul yang memakai atau menghitung aturan yang sama.
+2. **Gunakan & Pusatkan ke SSOT**: Arahkan seluruh pemanggil ke satu sumber kebenaran domain (mis. `AttendanceRuleEngine`), dan selaraskan query SQL agregasi bila tidak bisa memanggil fungsi TypeScript secara langsung.
+3. **Verifikasi Cakupan Lintas Modul**: Pastikan seluruh modul terkait (rekap, dashboard, analitik holistik, kesiswaan, portal orang tua, dll.) sudah seragam sebelum commit & push.
+4. **Tanpa Build Lokal**: Verifikasi cukup menggunakan typecheck (`tsc --noEmit`) / syntax check; deployment dilakukan melalui server staging.
+
