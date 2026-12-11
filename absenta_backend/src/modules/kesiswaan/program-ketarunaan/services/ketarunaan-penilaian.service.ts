@@ -171,6 +171,7 @@ export class KetarunaanPenilaianService {
     let narasi = '';
     if (mode === 'FULL_TARUNA') {
       // Template default narasi Ketarunaan (FULL_TARUNA). Kata predikat mengikuti grade A/B/C/D.
+      // SSOT sinkron: absenta_frontend/src/utils/ketarunaan/ketarunaanNarasi.ts (jaga redaksi tetap sama).
       const predikatAdjective =
         predikat === 'A' ? 'sangat baik' :
         predikat === 'B' ? 'baik' :

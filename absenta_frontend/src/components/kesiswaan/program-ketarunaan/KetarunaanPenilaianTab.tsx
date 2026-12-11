@@ -45,6 +45,7 @@ import { KetarunaanSkemaSettingsModal } from './KetarunaanSkemaSettingsModal';
 import { SertifikatKetarunaanModal } from './SertifikatKetarunaanModal';
 import { KetarunaanExportModal } from './KetarunaanExportModal';
 import { KetarunaanArchiveCorrectionModal } from './KetarunaanArchiveCorrectionModal';
+import { buildKetarunaanNarasi } from '@/utils/ketarunaan/ketarunaanNarasi';
 
 export interface KetarunaanPenilaianTabProps {
   tahunPelajaranId?: string;
@@ -263,32 +264,8 @@ export const KetarunaanPenilaianTab: React.FC<KetarunaanPenilaianTabProps> = ({
       else if (final >= 71) grade = 'B';
       else if (final >= 56) grade = 'C';
 
-      let autoNarasi = '';
-      if (mode === 'FULL_TARUNA') {
-        // Template default narasi Ketarunaan (FULL_TARUNA). Kata predikat mengikuti grade A/B/C/D.
-        const predikatAdjective =
-          grade === 'A' ? 'sangat baik' :
-          grade === 'B' ? 'baik' :
-          grade === 'C' ? 'cukup' : 'perlu bimbingan';
-        autoNarasi =
-          'Ananda telah mengikuti kegiatan ketarunaan, melaksanakan PBB, menunjukkan sikap disiplin, serta memiliki mental yang kuat, percaya diri dan bertanggung jawab dengan ' +
-          predikatAdjective +
-          '.';
-      } else {
-        if (grade === 'A') {
-          autoNarasi =
-            'Menunjukkan komitmen kedisiplinan dan kepatuhan tata tertib yang sangat tinggi. Kebugaran jasmani terpelihara dengan prima serta menerapkan budaya kerja 5R dan etos tanggung jawab secara konsisten.';
-        } else if (grade === 'B') {
-          autoNarasi =
-            'Memiliki kedisiplinan dan kebugaran jasmani yang baik. Mampu mengikuti apel dan kegiatan pembiasaan sekolah dengan tertib serta berakhlak mulia.';
-        } else if (grade === 'C') {
-          autoNarasi =
-            'Cukup tertib dalam mengikuti pembiasaan sekolah dan kebugaran dasar. Perlu meningkatkan ketepatan waktu dan kerapian atribut seragam.';
-        } else {
-          autoNarasi =
-            'Perlu pembinaan khusus dalam hal kedisiplinan, kehadiran pembiasaan pagi, dan pembentukan karakter etos kerja.';
-        }
-      }
+      // Narasi default (SSOT) mengikuti mode pelatihan & predikat.
+      const autoNarasi = buildKetarunaanNarasi(mode, grade);
 
       return { final, grade, autoNarasi };
     },

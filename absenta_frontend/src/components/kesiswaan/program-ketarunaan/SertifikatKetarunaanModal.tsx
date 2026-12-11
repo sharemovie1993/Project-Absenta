@@ -25,6 +25,7 @@ import {
   SertifikatKetarunaanPrintData,
 } from '@/utils/print/modules/pdfSertifikatKetarunaan';
 import { KetarunaanNilaiStudent, KetarunaanSkema } from '@/api/kesiswaan/programKetarunaan.api';
+import { buildKetarunaanNarasi } from '@/utils/ketarunaan/ketarunaanNarasi';
 import { toast } from 'sonner';
 
 export type KetarunaanSigPresetId = '3_PIHAK' | '2_PIHAK' | '1_PIHAK_KEPSEK' | 'CUSTOM';
@@ -393,7 +394,7 @@ export const SertifikatKetarunaanModal: React.FC<SertifikatKetarunaanModalProps>
         predikat: finalPredikat,
         deskripsi_rapor:
           s?.deskripsi_rapor ||
-          'Menunjukkan komitmen kedisiplinan, kesamaptaan jasmani, dan penguasaan baris-berbaris sesuai standar ketarunaan sekolah.',
+          buildKetarunaanNarasi(skema?.mode_pelatihan, finalPredikat),
         bobot_samapta: bSamapta,
         bobot_pbb: bPbb,
         bobot_disiplin: bDisiplin,

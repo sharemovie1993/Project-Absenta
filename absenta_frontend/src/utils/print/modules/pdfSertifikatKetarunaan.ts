@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { buildKetarunaanNarasi } from '@/utils/ketarunaan/ketarunaanNarasi';
 
 export interface SertifikatKetarunaanPrintData {
   nomor_sertifikat?: string;
@@ -467,7 +468,7 @@ export const generateSertifikatKetarunaanPdf = (
     doc.setFontSize(7.5);
     doc.setTextColor(71, 85, 105);
     const narasiLines = doc.splitTextToSize(
-      p.deskripsi_rapor || 'Menunjukkan komitmen kedisiplinan dan kebugaran fisik yang baik sesuai standar program ketarunaan sekolah.',
+      p.deskripsi_rapor || buildKetarunaanNarasi(data.mode_pelatihan, p.predikat),
       pageWidth - 44
     );
     doc.text(narasiLines, 22, finalY + 8.5);
