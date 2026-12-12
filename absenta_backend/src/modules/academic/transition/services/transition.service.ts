@@ -1,5 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
+import { rolloverKurikulumAndPlotting } from '@/modules/academic/shared/academic-rollover.helper';
 import { DataScope } from '../../../../types/fastify';
 
 export interface ClassMapping { fromKelasId: string; toKelasId: string }
@@ -574,11 +576,33 @@ export class TransitionService {
         data: { is_active: true }
       });
 
+      // 4. Rollover StrukturKurikulum, GuruMapel + UnitPengajaran, dan GuruTimeOff ke Tapel baru
+      if (tenantId) {
+        await rolloverKurikulumAndPlotting(tx, {
+          tenantId,
+          sourceTpId: tahunLama.id,
+          sourceSemId: semesterAktifLama.id,
+          targetTpId: tahunBaru.id,
+          targetSemId: semesterGanjilBaru.id,
+          includeTapelLevelStruktur: true,
+          includeGuruMapel: true,
+          includeTimeOff: true,
+        });
+      }
+
       return count;
     }, {
       maxWait: 45000,
       timeout: 180000, // 3 menit timeout agar aman untuk jumlah siswa besar (ribuan)
     });
+
+    if (tenantId) {
+      await Promise.all([
+        cacheInvalidationService.invalidateStrukturTree(tenantId),
+        cacheInvalidationService.invalidateBebanGuruCache(tenantId),
+        cacheInvalidationService.invalidateAcademicCache(tenantId),
+      ]);
+    }
 
     if (userId) {
       try {
