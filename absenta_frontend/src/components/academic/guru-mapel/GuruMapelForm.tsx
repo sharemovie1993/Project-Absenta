@@ -35,7 +35,7 @@ export const GuruMapelForm = React.memo<Props>(({ onSuccess, onCancel }) => {
   // Scope Plotting States
   const [scopeMode, setScopeMode] = useState<'GLOBAL' | 'JURUSAN' | 'KELAS'>('GLOBAL');
   const [scopeJurusanId, setScopeJurusanId] = useState<string>('');
-  const [scopeKelasId, setScopeKelasId] = useState<string>('');
+  const [scopeKelasIds, setScopeKelasIds] = useState<string[]>([]);
   const [teachingMode, setTeachingMode] = useState<TeachingMode>('SINGLE');
   const [unitDrafts, setUnitDrafts] = useState<EditableUnitDraft[]>([
     { nama_unit: 'Sub-Materi 1', guru_id: '', jp_alokasi: 2, target_sumatif_slot: 'sumatif_1', is_active: true },
@@ -91,33 +91,80 @@ export const GuruMapelForm = React.memo<Props>(({ onSuccess, onCancel }) => {
         }
       }
 
-      const payload = {
-        ...data,
-        jurusan_id: scopeMode === 'JURUSAN' ? scopeJurusanId || null : null,
-        kelas_id: scopeMode === 'KELAS' ? scopeKelasId || null : null,
-        teaching_mode: teachingMode,
-        units:
-          teachingMode === 'COLLABORATION'
-            ? unitDrafts.map((u, idx) => ({
-                nama_unit: u.nama_unit.trim(),
-                guru_id: u.guru_id,
-                jp_alokasi: Number(u.jp_alokasi || 2),
-                target_sumatif_slot: u.target_sumatif_slot || null,
-                urutan: idx + 1,
-              }))
-            : undefined,
-      };
-      const res = await assignGuruMapel(payload);
-      if (res.success) {
+      if (scopeMode === 'JURUSAN' && !scopeJurusanId) {
+        setError('Pilih target jurusan terlebih dahulu.');
+        return;
+      }
+      if (scopeMode === 'KELAS' && scopeKelasIds.length === 0) {
+        setError('Pilih minimal satu rombel / kelas terlebih dahulu.');
+        return;
+      }
+
+      const unitsPayload =
+        teachingMode === 'COLLABORATION'
+          ? unitDrafts.map((u, idx) => ({
+              nama_unit: u.nama_unit.trim(),
+              guru_id: u.guru_id,
+              jp_alokasi: Number(u.jp_alokasi || 2),
+              target_sumatif_slot: u.target_sumatif_slot || null,
+              urutan: idx + 1,
+            }))
+          : undefined;
+
+      const targetKelasList: Array<string | null> =
+        scopeMode === 'KELAS' ? scopeKelasIds : [null];
+
+      let createdCount = 0;
+      let skippedCount = 0;
+      let firstError: string | null = null;
+
+      for (const targetKelasId of targetKelasList) {
+        const payload = {
+          ...data,
+          jurusan_id: scopeMode === 'JURUSAN' ? scopeJurusanId || null : null,
+          kelas_id: targetKelasId,
+          teaching_mode: teachingMode,
+          units: unitsPayload,
+        };
+        try {
+          const res = await assignGuruMapel(payload);
+          if (res.success) {
+            createdCount += 1;
+          } else if (String(res.message || '').toLowerCase().includes('sudah ada')) {
+            skippedCount += 1;
+          } else if (!firstError) {
+            firstError = res.message || 'Gagal menyimpan';
+          }
+        } catch (err: any) {
+          const errMsg = String(err?.response?.data?.message || err?.message || '');
+          if (errMsg.toLowerCase().includes('sudah ada')) {
+            skippedCount += 1;
+          } else if (!firstError) {
+            firstError = errMsg || 'Gagal menyimpan';
+          }
+        }
+      }
+
+      if (createdCount > 0 || skippedCount > 0) {
         queryClient.invalidateQueries({ queryKey: ['beban-guru-list'] });
         queryClient.invalidateQueries({ queryKey: ['jadwal-kbm-grid'] });
         queryClient.invalidateQueries({ queryKey: ['jadwal-guru-timeline'] });
         queryClient.invalidateQueries({ queryKey: ['evaluasi-kinerja-guru'] });
 
-        toast.success('Penugasan berhasil disimpan');
+        if (createdCount > 0 && skippedCount > 0) {
+          toast.success(`${createdCount} penugasan disimpan (${skippedCount} kelas dilewati karena sudah ada)`);
+        } else if (createdCount > 0) {
+          toast.success(
+            createdCount > 1
+              ? `${createdCount} penugasan kelas berhasil disimpan`
+              : 'Penugasan berhasil disimpan'
+          );
+        } else {
+          toast.success(`Semua (${skippedCount}) kelas yang dipilih sudah ter-plot sebelumnya`);
+        }
         onSuccess?.();
       } else {
-        setError(res.message || 'Gagal menyimpan');
+        setError(firstError || 'Gagal menyimpan');
       }
     } catch (e: any) {
       setError(e?.message || 'Gagal menyimpan');
@@ -142,8 +189,8 @@ export const GuruMapelForm = React.memo<Props>(({ onSuccess, onCancel }) => {
           setScopeMode={setScopeMode}
           scopeJurusanId={scopeJurusanId}
           setScopeJurusanId={setScopeJurusanId}
-          scopeKelasId={scopeKelasId}
-          setScopeKelasId={setScopeKelasId}
+          scopeKelasIds={scopeKelasIds}
+          setScopeKelasIds={setScopeKelasIds}
           loading={loadingOptions}
         />
 

@@ -1,9 +1,9 @@
-import React from 'react';
-import { User, BookOpen, Layers } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Search, CheckSquare, Square } from 'lucide-react';
 import { Label } from '../../../ui/Label';
 import { Controller } from 'react-hook-form';
 import { cn } from '../../../../lib/utils';
-import { GuruSelect, MapelSelect, JurusanSelect, KelasSelect } from '../../../../components/common';
+import { GuruSelect, MapelSelect, JurusanSelect } from '../../../../components/common';
 
 interface GuruMapelAssignmentSectionProps {
   control: any;
@@ -16,22 +16,44 @@ interface GuruMapelAssignmentSectionProps {
   setScopeMode: (val: 'GLOBAL' | 'JURUSAN' | 'KELAS') => void;
   scopeJurusanId: string;
   setScopeJurusanId: (val: string) => void;
-  scopeKelasId: string;
-  setScopeKelasId: (val: string) => void;
+  scopeKelasIds: string[];
+  setScopeKelasIds: React.Dispatch<React.SetStateAction<string[]>>;
   loading: boolean;
 }
 
 export const GuruMapelAssignmentSection = React.memo<GuruMapelAssignmentSectionProps>(({
   control,
   errors,
+  kelasOptions = [],
   scopeMode,
   setScopeMode,
   scopeJurusanId,
   setScopeJurusanId,
-  scopeKelasId,
-  setScopeKelasId,
+  scopeKelasIds,
+  setScopeKelasIds,
   loading
 }) => {
+  const [kelasSearch, setKelasSearch] = useState('');
+
+  const filteredKelasOptions = useMemo(() => {
+    const q = kelasSearch.trim().toLowerCase();
+    if (!q) return kelasOptions;
+    return kelasOptions.filter((k) => {
+      const label = String(k.label || k.nama_kelas || '').toLowerCase();
+      return label.includes(q);
+    });
+  }, [kelasOptions, kelasSearch]);
+
+  const toggleKelas = (kelasId: string) => {
+    setScopeKelasIds((prev) =>
+      prev.includes(kelasId) ? prev.filter((id) => id !== kelasId) : [...prev, kelasId]
+    );
+  };
+
+  const selectAllFiltered = () => {
+    const filteredIds = filteredKelasOptions.map((k) => String(k.value || k.id)).filter(Boolean);
+    setScopeKelasIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+  };
   return (
     <div className="flex flex-col gap-5 overflow-visible">
       <div className="space-y-2 group">
@@ -140,13 +162,75 @@ export const GuruMapelAssignmentSection = React.memo<GuruMapelAssignmentSectionP
         )}
 
         {scopeMode === 'KELAS' && (
-          <div className="pt-1">
-            <KelasSelect
-              value={scopeKelasId}
-              onValueChange={(val) => setScopeKelasId(val)}
-              placeholder="-- Pilih Target Rombel / Kelas --"
-              triggerClassName="h-10 text-[13px] font-bold tracking-tight rounded-xl"
-            />
+          <div className="pt-1 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={kelasSearch}
+                  onChange={(e) => setKelasSearch(e.target.value)}
+                  placeholder="Cari rombel / tingkat..."
+                  disabled={loading}
+                  className="w-full h-8 pl-8 pr-3 text-xs bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-purple-500/40"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={selectAllFiltered}
+                  disabled={loading || filteredKelasOptions.length === 0}
+                  className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 disabled:opacity-50"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScopeKelasIds([])}
+                  disabled={loading || scopeKelasIds.length === 0}
+                  className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Reset ({scopeKelasIds.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 p-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl">
+              {filteredKelasOptions.length === 0 ? (
+                <p className="text-xs text-slate-400 col-span-full text-center py-3">
+                  Tidak ada kelas yang cocok.
+                </p>
+              ) : (
+                filteredKelasOptions.map((k) => {
+                  const id = String(k.value || k.id);
+                  const checked = scopeKelasIds.includes(id);
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => toggleKelas(id)}
+                      disabled={loading}
+                      className={cn(
+                        'flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs font-semibold border transition-all',
+                        checked
+                          ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-400 text-purple-800 dark:text-purple-200'
+                          : 'bg-slate-50/70 dark:bg-slate-900/50 border-slate-200/70 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300'
+                      )}
+                    >
+                      {checked ? (
+                        <CheckSquare className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                      ) : (
+                        <Square className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      )}
+                      <span className="truncate">{k.label || k.nama_kelas}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 px-1">
+              Terpilih <span className="font-bold text-purple-600">{scopeKelasIds.length}</span> rombel — sistem akan membuat plotting terpisah untuk setiap rombel.
+            </p>
           </div>
         )}
       </div>
