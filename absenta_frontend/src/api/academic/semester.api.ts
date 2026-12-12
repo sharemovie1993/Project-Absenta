@@ -172,6 +172,8 @@ export interface ExecuteSemesterTransitionResult {
   createdNewSemester: boolean;
   carriedOverStudents: number;
   upgradedStudents: number;
+  clonedGuruMapelCount?: number;
+  clonedUnitCount?: number;
   clonedJadwalCount: number;
   closedSesiCount: number;
 }

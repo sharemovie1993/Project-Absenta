@@ -662,13 +662,21 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
           </div>
 
           {executionResult && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 text-center">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                   Siswa Diteruskan / Aktif
                 </div>
                 <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">
                   {executionResult.carriedOverStudents + executionResult.upgradedStudents}
+                </div>
+              </div>
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 text-center">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Ploting Guru Disalin
+                </div>
+                <div className="text-lg font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                  {executionResult.clonedGuruMapelCount ?? 0}
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3 text-center">

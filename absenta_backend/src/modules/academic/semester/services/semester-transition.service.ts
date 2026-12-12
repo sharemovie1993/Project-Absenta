@@ -72,6 +72,8 @@ export interface ExecuteSemesterTransitionResult {
   createdNewSemester: boolean;
   carriedOverStudents: number;
   upgradedStudents: number;
+  clonedGuruMapelCount: number;
+  clonedUnitCount: number;
   clonedJadwalCount: number;
   closedSesiCount: number;
 }
@@ -552,7 +554,10 @@ export class SemesterTransitionService {
         let closedSesiCount = 0;
         let createdNewSemester = false;
         let carriedOverStudents = 0;
+        let clonedGuruMapelCount = 0;
+        let clonedUnitCount = 0;
         let clonedJadwalCount = 0;
+        const unitIdMap = new Map<string, string>();
 
         // 1. Tutup sesi presensi yang masih menggantung BERLANGSUNG di semester lama
         if (shouldCloseOpenSesi && sourceTp && sourceSem) {
@@ -637,6 +642,177 @@ export class SemesterTransitionService {
           }
         }
 
+        // 3B. Rollover Ploting Guru (GuruMapel + UnitPengajaran), StrukturKurikulum semester-spesifik, & GuruTimeOff
+        if (precheck.mode === 'IN_YEAR' && sourceTp && sourceSem) {
+          const [sourceGuruMapels, existingTargetGuruMapels] = await Promise.all([
+            tx.guruMapel.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: sourceTp.id,
+                semester_id: sourceSem.id,
+              },
+              include: {
+                UnitPengajaran: { orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }] },
+              },
+            }),
+            tx.guruMapel.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: targetTp.id,
+                semester_id: targetSem.id,
+              },
+              include: {
+                UnitPengajaran: { orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }] },
+              },
+            }),
+          ]);
+
+          const gmKey = (g: {
+            guru_id: string;
+            mapel_id: string;
+            kelas_id: string | null;
+            jurusan_id: string | null;
+          }) => `${g.guru_id}::${g.mapel_id}::${g.kelas_id || 'null'}::${g.jurusan_id || 'null'}`;
+
+          const targetGmByKey = new Map(existingTargetGuruMapels.map((g) => [gmKey(g), g]));
+
+          for (const srcGm of sourceGuruMapels) {
+            let targetGm = targetGmByKey.get(gmKey(srcGm));
+
+            if (!targetGm) {
+              targetGm = await tx.guruMapel.create({
+                data: {
+                  tenant_id: tenantId,
+                  guru_id: srcGm.guru_id,
+                  mapel_id: srcGm.mapel_id,
+                  kelas_id: srcGm.kelas_id,
+                  jurusan_id: srcGm.jurusan_id,
+                  tahun_pelajaran_id: targetTp.id,
+                  semester_id: targetSem.id,
+                  teaching_mode: srcGm.teaching_mode,
+                },
+                include: {
+                  UnitPengajaran: { orderBy: [{ urutan: 'asc' }, { created_at: 'asc' }] },
+                },
+              });
+              targetGmByKey.set(gmKey(targetGm), targetGm);
+              clonedGuruMapelCount += 1;
+            }
+
+            const existingTargetUnits = targetGm.UnitPengajaran || [];
+            for (const srcUnit of srcGm.UnitPengajaran || []) {
+              const matchedUnit = existingTargetUnits.find(
+                (tu) =>
+                  tu.guru_id === srcUnit.guru_id &&
+                  tu.urutan === srcUnit.urutan &&
+                  (tu.nama_unit || '') === (srcUnit.nama_unit || '')
+              );
+              if (matchedUnit) {
+                unitIdMap.set(srcUnit.id, matchedUnit.id);
+              } else {
+                const createdUnit = await tx.unitPengajaran.create({
+                  data: {
+                    tenant_id: tenantId,
+                    tahun_pelajaran_id: targetTp.id,
+                    semester_id: targetSem.id,
+                    guru_mapel_id: targetGm.id,
+                    mapel_id: srcUnit.mapel_id,
+                    kelas_id: srcUnit.kelas_id,
+                    jurusan_id: srcUnit.jurusan_id,
+                    nama_unit: srcUnit.nama_unit,
+                    guru_id: srcUnit.guru_id,
+                    jp_alokasi: srcUnit.jp_alokasi,
+                    target_sumatif_slot: srcUnit.target_sumatif_slot,
+                    urutan: srcUnit.urutan,
+                    is_active: srcUnit.is_active,
+                  },
+                });
+                unitIdMap.set(srcUnit.id, createdUnit.id);
+                existingTargetUnits.push(createdUnit);
+                clonedUnitCount += 1;
+              }
+            }
+          }
+
+          // Rollover GuruTimeOff yang terikat semester sumber secara idempoten
+          const [sourceTimeOffs, existingTargetTimeOffs] = await Promise.all([
+            tx.guruTimeOff.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: sourceTp.id,
+                semester_id: sourceSem.id,
+              },
+            }),
+            tx.guruTimeOff.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: targetTp.id,
+                semester_id: targetSem.id,
+              },
+              select: { guru_id: true, hari: true, slot_index: true },
+            }),
+          ]);
+
+          const existingTimeOffKeys = new Set(
+            existingTargetTimeOffs.map((t) => `${t.guru_id}::${t.hari}::${t.slot_index ?? 'ALL'}`)
+          );
+          const timeOffsToCreate = sourceTimeOffs
+            .filter((t) => !existingTimeOffKeys.has(`${t.guru_id}::${t.hari}::${t.slot_index ?? 'ALL'}`))
+            .map((t) => ({
+              tenant_id: tenantId,
+              guru_id: t.guru_id,
+              tahun_pelajaran_id: targetTp.id,
+              semester_id: targetSem!.id,
+              hari: t.hari,
+              slot_index: t.slot_index,
+              keterangan: t.keterangan,
+            }));
+          if (timeOffsToCreate.length > 0) {
+            await tx.guruTimeOff.createMany({ data: timeOffsToCreate, skipDuplicates: true });
+          }
+
+          // Rollover StrukturKurikulum yang semester-spesifik (semester_id = sourceSem.id)
+          const [sourceStrukturSem, existingTargetStrukturSem] = await Promise.all([
+            tx.strukturKurikulum.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: sourceTp.id,
+                semester_id: sourceSem.id,
+                is_active: true,
+              },
+            }),
+            tx.strukturKurikulum.findMany({
+              where: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: targetTp.id,
+                semester_id: targetSem.id,
+              },
+              select: { mapel_id: true, tingkat: true, jurusan_id: true },
+            }),
+          ]);
+
+          const existingStrukturKeys = new Set(
+            existingTargetStrukturSem.map((s) => `${s.mapel_id}::${s.tingkat}::${s.jurusan_id || 'null'}`)
+          );
+          const strukturToCreate = sourceStrukturSem
+            .filter((s) => !existingStrukturKeys.has(`${s.mapel_id}::${s.tingkat}::${s.jurusan_id || 'null'}`))
+            .map((s) => ({
+              tenant_id: tenantId,
+              mapel_id: s.mapel_id,
+              tahun_pelajaran_id: targetTp.id,
+              semester_id: targetSem!.id,
+              tingkat: s.tingkat,
+              jurusan_id: s.jurusan_id,
+              jp_per_minggu: s.jp_per_minggu,
+              kelompok: s.kelompok,
+              urutan: s.urutan,
+              is_active: s.is_active,
+            }));
+          if (strukturToCreate.length > 0) {
+            await tx.strukturKurikulum.createMany({ data: strukturToCreate, skipDuplicates: true });
+          }
+        }
+
         // 4. Salin JadwalKBM jika diminta dan jadwal di semester tujuan masih kosong
         if (shouldCopyJadwal && sourceTp && sourceSem) {
           const existingTargetJadwal = await tx.jadwalKBM.count({
@@ -683,7 +859,9 @@ export class SemesterTransitionService {
                   jam_mulai: row.jam_mulai,
                   jam_selesai: row.jam_selesai,
                   mapel_id: row.mapel_id,
-                  unit_pengajaran_id: row.unit_pengajaran_id,
+                  unit_pengajaran_id: row.unit_pengajaran_id
+                    ? unitIdMap.get(row.unit_pengajaran_id) ?? row.unit_pengajaran_id
+                    : null,
                   guru_id: row.guru_id,
                   guru_pelaksana_id: row.guru_pelaksana_id,
                   jenis_kegiatan: row.jenis_kegiatan,
@@ -792,6 +970,8 @@ export class SemesterTransitionService {
           createdNewSemester,
           carriedOverStudents,
           upgradedStudents: upgraded.count,
+          clonedGuruMapelCount,
+          clonedUnitCount,
           clonedJadwalCount,
           closedSesiCount,
         };
@@ -802,7 +982,10 @@ export class SemesterTransitionService {
     if (precheck.mode === 'CROSS_YEAR') {
       await cacheInvalidationService.invalidateStrukturTree(tenantId);
     }
-    await cacheInvalidationService.invalidateAcademicCache(tenantId);
+    await Promise.all([
+      cacheInvalidationService.invalidateAcademicCache(tenantId),
+      cacheInvalidationService.invalidateBebanGuruCache(tenantId),
+    ]);
     return txResult;
   }
 
