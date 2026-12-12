@@ -513,9 +513,74 @@ export class NilaiCrudService {
       effectiveUnits = namedUnits;
     }
 
+    const isCollaborationMode = (mode?: string | null) =>
+      mode === 'COLLABORATION' || mode === 'TEAM_TEACHING';
+
+    // Jika unit berasal dari fallback scope bersama (kelas_id = null, misal scope Jurusan/Umum)
+    // dan terdapat > 1 unit dari beberapa GuruMapel bertipe SINGLE, jangan langsung dianggap Team Teaching.
+    // Saring berdasarkan JadwalKBM aktual di kelas terkait (jika tersedia) agar guru yang tampil akurat.
+    if (classSpecificUnits.length === 0 && effectiveUnits.length > 1) {
+      const hasCollabUnit = effectiveUnits.some((u) =>
+        isCollaborationMode(u.GuruMapel?.teaching_mode)
+      );
+      const uniqueGuruMapelCount = new Set(effectiveUnits.map((u) => u.guru_mapel_id)).size;
+
+      if (!hasCollabUnit && uniqueGuruMapelCount === effectiveUnits.length) {
+        const jadwalKelas = await prisma.jadwalKBM.findMany({
+          where: {
+            tenant_id: tenantId,
+            kelas_id: params.kelas_id,
+            mapel_id: params.mapel_id,
+            tahun_pelajaran_id: params.tahun_pelajaran_id,
+            semester_id: params.semester_id,
+          },
+          select: {
+            unit_pengajaran_id: true,
+            guru_id: true,
+            guru_pelaksana_id: true,
+          },
+        });
+
+        const scheduledUnitIds = new Set(
+          jadwalKelas.map((j) => j.unit_pengajaran_id).filter((id): id is string => Boolean(id))
+        );
+        const scheduledGuruIds = new Set(
+          jadwalKelas
+            .flatMap((j) => [j.guru_pelaksana_id, j.guru_id])
+            .filter((id): id is string => Boolean(id))
+        );
+
+        const byScheduledUnit = effectiveUnits.filter((u) => scheduledUnitIds.has(u.id));
+        if (byScheduledUnit.length > 0) {
+          effectiveUnits = byScheduledUnit;
+        } else {
+          const byScheduledGuru = effectiveUnits.filter((u) => scheduledGuruIds.has(u.guru_id));
+          if (byScheduledGuru.length > 0) {
+            effectiveUnits = byScheduledGuru;
+          } else if (currentGuruId) {
+            const mineUnits = effectiveUnits.filter((u) => u.guru_id === currentGuruId);
+            if (mineUnits.length > 0) {
+              effectiveUnits = mineUnits;
+            }
+          }
+        }
+      }
+    }
+
+    const hasExplicitCollaboration = effectiveUnits.some((u) =>
+      isCollaborationMode(u.GuruMapel?.teaching_mode)
+    );
+    const hasSplitUnitsInSameGuruMapel =
+      effectiveUnits.length > 1 &&
+      new Set(effectiveUnits.map((u) => u.guru_mapel_id)).size < effectiveUnits.length;
+    const hasMultipleClassSpecificTeachers =
+      classSpecificUnits.length > 1 &&
+      new Set(classSpecificUnits.map((u) => u.guru_id)).size > 1;
+
     const isTeamTeaching =
-      effectiveUnits.length > 1 ||
-      effectiveUnits.some((u) => u.GuruMapel?.teaching_mode === 'TEAM_TEACHING');
+      hasExplicitCollaboration ||
+      hasSplitUnitsInSameGuruMapel ||
+      hasMultipleClassSpecificTeachers;
 
     const slotMap: Record<
       SumatifSlotField,
