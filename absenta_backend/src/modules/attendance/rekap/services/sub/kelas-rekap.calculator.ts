@@ -749,10 +749,12 @@ export class KelasRekapCalculator {
     mapelId: string,
     bulan: string,
     tenantId: string,
-    tahunPelajaranId?: string
-  ): Promise<RekapMapelBulananData> {
-    const cacheKey = CACHE_KEYS.ACADEMIC.REKAP_MAPEL_BULANAN(tenantId, kelasId, mapelId, bulan, tahunPelajaranId);
-    const cached = await cacheService.get<RekapMapelBulananData>(cacheKey);
+    tahunPelajaranId?: string,
+    unitPengajaranId?: string
+  ): Promise<RekapMapelBulananData & { team_pengajar?: any[]; unit_options?: any[]; date_meta?: Record<string, { unit_nama?: string | null; guru_nama?: string | null }> }> {
+    const baseCacheKey = CACHE_KEYS.ACADEMIC.REKAP_MAPEL_BULANAN(tenantId, kelasId, mapelId, bulan, tahunPelajaranId);
+    const cacheKey = unitPengajaranId ? `${baseCacheKey}:unit:${unitPengajaranId}` : baseCacheKey;
+    const cached = await cacheService.get<any>(cacheKey);
     if (cached) return cached;
 
     const [yearStr, monthStr] = bulan.split('-');
@@ -795,14 +797,15 @@ export class KelasRekapCalculator {
 
     const studentIds = students.map(s => s.id);
 
-    // 3. Fetch Sessions for this Mapel & Class in Month
+    // 3. Fetch Sessions for this Mapel & Class in Month (termasuk UnitPengajaran & Guru pengampu)
     const sesis = await prisma.sesiAbsensi.findMany({
       where: {
         tenant_id: tenantId,
         kelas_id: kelasId,
         mapel_id: mapelId,
         tanggal: { gte: startOfMonth, lte: endOfMonth },
-        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {})
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        ...(unitPengajaranId ? { unit_pengajaran_id: unitPengajaranId } : {}),
       },
       include: {
         AbsenSiswa: {
@@ -811,26 +814,22 @@ export class KelasRekapCalculator {
         },
         AbsenGuru: {
           take: 1,
-          include: { Guru: { select: { nama_guru: true, nip: true } } }
-        }
+          include: { Guru: { select: { id: true, nama_guru: true, nip: true } } }
+        },
+        Guru: { select: { id: true, nama_guru: true, nip: true } },
+        UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
       },
       orderBy: { tanggal: 'asc' }
     });
 
-    // 4. Resolve Guru Mapel info from sessions or GuruMapel relation
-    let guruMapelData: { nama_guru: string; nip: string | null } | null = null;
-    const guruFromSesi = sesis.find(s => s.AbsenGuru?.[0]?.Guru?.nama_guru)?.AbsenGuru?.[0]?.Guru;
-    if (guruFromSesi?.nama_guru) {
-      guruMapelData = { nama_guru: guruFromSesi.nama_guru, nip: guruFromSesi.nip || null };
-    } else {
-      const guruMapelAssign = await prisma.guruMapel.findFirst({
-        where: { mapel_id: mapelId, tenant_id: tenantId },
-        include: { Guru: { select: { nama_guru: true, nip: true } } }
-      });
-      if (guruMapelAssign?.Guru?.nama_guru) {
-        guruMapelData = { nama_guru: guruMapelAssign.Guru.nama_guru, nip: guruMapelAssign.Guru.nip || null };
-      }
-    }
+    // 4. Resolve Tim Pengajar & Unit Pengajaran (dari sesi + JadwalKBM kelas+mapel)
+    const { guruMapelData, teamPengajar, unitOptions } = await this.resolveMapelTeamAndUnits({
+      tenantId,
+      kelasId,
+      mapelId,
+      tahunPelajaranId,
+      sesis,
+    });
 
     // 5. Resolve Wali Kelas
     let waliKelasData: { nama_guru: string; nip: string | null } | null = null;
@@ -856,9 +855,15 @@ export class KelasRekapCalculator {
     });
 
     // Process each session
+    const dateMeta: Record<string, { unit_nama?: string | null; guru_nama?: string | null }> = {};
     sesis.forEach(sesi => {
       const dateObj = new Date(sesi.tanggal);
       const dayNum = dateObj.getDate().toString();
+      const unitLabel = (sesi as any).UnitPengajaran?.nama_unit || (sesi as any).UnitPengajaran?.kode_unit || null;
+      const guruLabel = sesi.AbsenGuru?.[0]?.Guru?.nama_guru || (sesi as any).Guru?.nama_guru || null;
+      if (unitLabel || guruLabel) {
+        dateMeta[dayNum] = { unit_nama: unitLabel, guru_nama: guruLabel };
+      }
 
       sesi.AbsenSiswa.forEach(absen => {
         if (!absen.siswa_id) return;
@@ -920,13 +925,16 @@ export class KelasRekapCalculator {
       };
     });
 
-    const result: RekapMapelBulananData = {
+    const result = {
       kelas_id: kelasId,
       mapel_id: mapelId,
       bulan,
       total_sesi: sesis.length,
       mapel: mapelObj ? { id: mapelObj.id, nama_mapel: mapelObj.nama_mapel, kode_mapel: mapelObj.kode_mapel } : null,
       guru_mapel: guruMapelData,
+      team_pengajar: teamPengajar,
+      unit_options: unitOptions,
+      date_meta: dateMeta,
       wali_kelas: waliKelasData,
       students: studentList
     };
@@ -940,14 +948,16 @@ export class KelasRekapCalculator {
     mapelId: string,
     tenantId: string,
     semesterId?: string,
-    tahunPelajaranId?: string
+    tahunPelajaranId?: string,
+    unitPengajaranId?: string
   ): Promise<any> {
     // 1. Resolve Active Semester & TP jika belum ada
     let semObj: any = semesterId
       ? await prisma.semester.findFirst({ where: { id: semesterId, tenant_id: tenantId } })
       : await prisma.semester.findFirst({ where: { tenant_id: tenantId, is_active: true } });
 
-    const cacheKey = `rekap:mapel:semester:${tenantId}:${kelasId}:${mapelId}:${semObj?.id || 'ACTIVE'}:${tahunPelajaranId || 'ACTIVE'}`;
+    const baseSemKey = `rekap:mapel:semester:${tenantId}:${kelasId}:${mapelId}:${semObj?.id || 'ACTIVE'}:${tahunPelajaranId || 'ACTIVE'}`;
+    const cacheKey = unitPengajaranId ? `${baseSemKey}:unit:${unitPengajaranId}` : baseSemKey;
     const cached = await cacheService.get<any>(cacheKey);
     if (cached) return cached;
 
@@ -986,7 +996,8 @@ export class KelasRekapCalculator {
         kelas_id: kelasId,
         mapel_id: mapelId,
         ...(semObj?.id ? { semester_id: semObj.id } : {}),
-        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {})
+        ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        ...(unitPengajaranId ? { unit_pengajaran_id: unitPengajaranId } : {}),
       },
       include: {
         AbsenSiswa: {
@@ -995,26 +1006,22 @@ export class KelasRekapCalculator {
         },
         AbsenGuru: {
           take: 1,
-          include: { Guru: { select: { nama_guru: true, nip: true } } }
-        }
+          include: { Guru: { select: { id: true, nama_guru: true, nip: true } } }
+        },
+        Guru: { select: { id: true, nama_guru: true, nip: true } },
+        UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
       },
       orderBy: { tanggal: 'asc' }
     });
 
-    // 5. Resolve Guru Mapel info
-    let guruMapelData: { nama_guru: string; nip: string | null } | null = null;
-    const guruFromSesi = sesis.find(s => s.AbsenGuru?.[0]?.Guru?.nama_guru)?.AbsenGuru?.[0]?.Guru;
-    if (guruFromSesi?.nama_guru) {
-      guruMapelData = { nama_guru: guruFromSesi.nama_guru, nip: guruFromSesi.nip || null };
-    } else {
-      const guruMapelAssign = await prisma.guruMapel.findFirst({
-        where: { mapel_id: mapelId, tenant_id: tenantId },
-        include: { Guru: { select: { nama_guru: true, nip: true } } }
-      });
-      if (guruMapelAssign?.Guru?.nama_guru) {
-        guruMapelData = { nama_guru: guruMapelAssign.Guru.nama_guru, nip: guruMapelAssign.Guru.nip || null };
-      }
-    }
+    // 5. Resolve Tim Pengajar & Unit Pengajaran
+    const { guruMapelData, teamPengajar, unitOptions } = await this.resolveMapelTeamAndUnits({
+      tenantId,
+      kelasId,
+      mapelId,
+      tahunPelajaranId,
+      sesis,
+    });
 
     // 6. Resolve Wali Kelas
     let waliKelasData: { nama_guru: string; nip: string | null } | null = null;
@@ -1097,12 +1104,101 @@ export class KelasRekapCalculator {
       total_sesi: sesis.length,
       mapel: mapelObj ? { id: mapelObj.id, nama_mapel: mapelObj.nama_mapel, kode_mapel: mapelObj.kode_mapel } : null,
       guru_mapel: guruMapelData,
+      team_pengajar: teamPengajar,
+      unit_options: unitOptions,
       wali_kelas: waliKelasData,
       students: studentList
     };
 
     await cacheService.set(cacheKey, result, 300);
     return result;
+  }
+
+  private async resolveMapelTeamAndUnits(params: {
+    tenantId: string;
+    kelasId: string;
+    mapelId: string;
+    tahunPelajaranId?: string;
+    sesis: any[];
+  }) {
+    const { tenantId, kelasId, mapelId, tahunPelajaranId, sesis } = params;
+    const teamMap = new Map<string, { guru_id: string; nama_guru: string; nip: string | null; unit_id: string | null; nama_unit: string | null }>();
+    const unitMap = new Map<string, { id: string; nama_unit: string; guru_id: string | null; guru_nama: string | null }>();
+
+    const registerEntry = (guru: any, unit: any) => {
+      const unitId = unit?.id || null;
+      const unitNama = unit?.nama_unit || unit?.kode_unit || null;
+      if (unitId && unitNama && !unitMap.has(unitId)) {
+        unitMap.set(unitId, {
+          id: unitId,
+          nama_unit: unitNama,
+          guru_id: guru?.id || null,
+          guru_nama: guru?.nama_guru || null,
+        });
+      }
+      if (guru?.nama_guru) {
+        const key = `${guru.id || guru.nama_guru}::${unitId || 'NO_UNIT'}`;
+        if (!teamMap.has(key)) {
+          teamMap.set(key, {
+            guru_id: guru.id || '',
+            nama_guru: guru.nama_guru,
+            nip: guru.nip || null,
+            unit_id: unitId,
+            nama_unit: unitNama,
+          });
+        }
+      }
+    };
+
+    sesis.forEach((s) => {
+      const g = s.AbsenGuru?.[0]?.Guru || s.Guru;
+      registerEntry(g, s.UnitPengajaran);
+    });
+
+    const jadwalRows = await prisma.jadwalKBM
+      .findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: kelasId,
+          mapel_id: mapelId,
+          ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+        },
+        select: {
+          Guru: { select: { id: true, nama_guru: true, nip: true } },
+          UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
+        },
+      })
+      .catch(() => []);
+
+    jadwalRows.forEach((j) => registerEntry(j.Guru, j.UnitPengajaran));
+
+    if (teamMap.size === 0) {
+      const guruMapelAssigns = await prisma.guruMapel
+        .findMany({
+          where: { mapel_id: mapelId, kelas_id: kelasId, tenant_id: tenantId },
+          include: { Guru: { select: { id: true, nama_guru: true, nip: true } } },
+        })
+        .catch(() => []);
+      guruMapelAssigns.forEach((gm) => registerEntry(gm.Guru, null));
+    }
+
+    const teamPengajar = Array.from(teamMap.values());
+    const unitOptions = Array.from(unitMap.values());
+    let guruMapelData: { nama_guru: string; nip: string | null } | null = null;
+    if (teamPengajar.length === 1) {
+      const t = teamPengajar[0];
+      guruMapelData = {
+        nama_guru: t.nama_unit ? `${t.nama_guru} (${t.nama_unit})` : t.nama_guru,
+        nip: t.nip,
+      };
+    } else if (teamPengajar.length > 1) {
+      guruMapelData = {
+        nama_guru: teamPengajar.map((t) => (t.nama_unit ? `${t.nama_guru} (${t.nama_unit})` : t.nama_guru)).join(', '),
+        nip: null,
+      };
+    }
+
+    return { guruMapelData, teamPengajar, unitOptions };
   }
 
   async getRekapBulananSekolah(tenantId: string, bulan: string, jurusanId?: string): Promise<{ students: any[] }> {

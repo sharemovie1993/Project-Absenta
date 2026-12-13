@@ -22,6 +22,8 @@ export class HistoricalBackfillController {
 
       const bulan = query.bulan ? Number(query.bulan) : undefined;
       const mapelId = query.mapel_id || query.mapelId;
+      const guruId = query.guru_id || query.guruId;
+      const unitPengajaranId = query.unit_pengajaran_id || query.unitPengajaranId;
       const jenisKegiatan = query.jenis_kegiatan || query.jenisKegiatan;
       const jadwalKegiatanId = query.jadwal_kegiatan_id || query.jadwalKegiatanId;
       const hari = query.hari;
@@ -33,6 +35,8 @@ export class HistoricalBackfillController {
       const { buffer, fileName } = await historicalBackfillService.generateTemplate(tenantId, {
         kelasId,
         mapelId,
+        guruId,
+        unitPengajaranId,
         jenisKegiatan,
         jadwalKegiatanId,
         hari,
@@ -132,6 +136,8 @@ export class HistoricalBackfillController {
         mapel_id,
         guruId,
         guru_id,
+        unitPengajaranId,
+        unit_pengajaran_id,
         jenisKegiatan,
         jenis_kegiatan,
         jadwalKegiatanId,
@@ -153,6 +159,7 @@ export class HistoricalBackfillController {
         kelasId,
         mapelId: mapelId || mapel_id,
         guruId: guruId || guru_id,
+        unitPengajaranId: unitPengajaranId || unit_pengajaran_id,
         jenisKegiatan: jenisKegiatan || jenis_kegiatan,
         jadwalKegiatanId: jadwalKegiatanId || jadwal_kegiatan_id,
         tahunPelajaranId,
@@ -172,6 +179,7 @@ export class HistoricalBackfillController {
           kelas_id: kelasId,
           mapel_id: mapelId || mapel_id || null,
           guru_id: guruId || guru_id || null,
+          unit_pengajaran_id: unitPengajaranId || unit_pengajaran_id || null,
           jenis_kegiatan: jenisKegiatan || jenis_kegiatan || null,
           dates_count: Array.isArray(dateList) ? dateList.length : 0,
           students_count: Array.isArray(students) ? students.length : 0,

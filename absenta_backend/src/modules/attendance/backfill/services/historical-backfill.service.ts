@@ -6,6 +6,8 @@ import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 export interface GenerateTemplateParams {
   kelasId: string;
   mapelId?: string;
+  guruId?: string;
+  unitPengajaranId?: string;
   jenisKegiatan?: string;
   jadwalKegiatanId?: string;
   hari?: string;
@@ -47,20 +49,60 @@ export class HistoricalBackfillService {
       throw new Error('Data kelas tidak ditemukan.');
     }
 
-    // 2b. Ambil data mapel jika mode Backfill Per Mapel
+    // 2b. Ambil data mapel, unit pengajaran, & guru pengampu jika mode Backfill Per Mapel
     let mapelObj: any = null;
     let guruObj: any = null;
+    let unitObj: any = null;
+    let mapelScheduleDays: string[] = [];
     if (params.mapelId) {
       mapelObj = await prisma.mapel.findFirst({
         where: { id: params.mapelId, tenant_id: tenantId },
         select: { id: true, nama_mapel: true, kode_mapel: true },
       });
-      const guruMapel = await prisma.guruMapel.findFirst({
-        where: { tenant_id: tenantId, mapel_id: params.mapelId, kelas_id: kelasId },
-        include: { Guru: { select: { id: true, nama_guru: true } } },
+      if (params.unitPengajaranId) {
+        unitObj = await prisma.unitPengajaran.findFirst({
+          where: { id: params.unitPengajaranId, tenant_id: tenantId },
+          select: { id: true, nama_unit: true },
+        });
+      }
+      if (params.guruId) {
+        guruObj = await prisma.guru.findFirst({
+          where: { id: params.guruId, tenant_id: tenantId },
+          select: { id: true, nama_guru: true },
+        });
+      }
+      const jadwalRows = await prisma.jadwalKBM.findMany({
+        where: {
+          tenant_id: tenantId,
+          kelas_id: kelasId,
+          mapel_id: params.mapelId,
+          ...(params.unitPengajaranId ? { unit_pengajaran_id: params.unitPengajaranId } : {}),
+          ...(params.guruId ? { guru_id: params.guruId } : {}),
+        },
+        select: {
+          hari: true,
+          Guru: { select: { id: true, nama_guru: true } },
+          UnitPengajaran: { select: { id: true, nama_unit: true } },
+        },
       });
-      if (guruMapel?.Guru) {
-        guruObj = guruMapel.Guru;
+      if (jadwalRows.length > 0) {
+        mapelScheduleDays = Array.from(new Set(jadwalRows.map((j) => String(j.hari || '').toUpperCase()).filter(Boolean)));
+        if (!guruObj && jadwalRows[0]?.Guru) guruObj = jadwalRows[0].Guru;
+        if (!unitObj && jadwalRows[0]?.UnitPengajaran) unitObj = jadwalRows[0].UnitPengajaran;
+      }
+      if (!guruObj) {
+        const guruMapel = await prisma.guruMapel.findFirst({
+          where: {
+            tenant_id: tenantId,
+            mapel_id: params.mapelId,
+            kelas_id: kelasId,
+            ...(params.guruId ? { guru_id: params.guruId } : {}),
+          },
+          include: { Guru: { select: { id: true, nama_guru: true } } },
+        });
+        if (guruMapel?.Guru) {
+          guruObj = guruMapel.Guru;
+        }
       }
     }
 
@@ -218,6 +260,12 @@ export class HistoricalBackfillService {
             includeDate = hariEnum === params.hari.toUpperCase();
           } else if (jadwalKegiatan?.hari && Array.isArray(jadwalKegiatan.hari) && jadwalKegiatan.hari.length > 0) {
             includeDate = (jadwalKegiatan.hari as string[]).includes(hariEnum);
+          }
+        } else if (params.mapelId) {
+          if (params.hari && params.hari !== 'SEMUA') {
+            includeDate = hariEnum === params.hari.toUpperCase();
+          } else if (mapelScheduleDays.length > 0) {
+            includeDate = mapelScheduleDays.includes(hariEnum);
           }
         }
 
@@ -524,6 +572,7 @@ export class HistoricalBackfillService {
       kelasId: string;
       mapelId?: string;
       guruId?: string;
+      unitPengajaranId?: string;
       jenisKegiatan?: string;
       jadwalKegiatanId?: string;
       tahunPelajaranId?: string;
@@ -545,14 +594,44 @@ export class HistoricalBackfillService {
     });
     if (!kelas) throw new Error('Kelas tidak ditemukan.');
 
-    // 1b. Resolve Mapel & Guru jika Backfill Per Mapel
+    // 1b. Resolve Mapel, Unit Pengajaran & Guru jika Backfill Per Mapel
     let mapelObj: any = null;
     let resolvedGuruId = payload.guruId || null;
+    let resolvedUnitPengajaranId = payload.unitPengajaranId || null;
+    let resolvedUnitNama: string | null = null;
     if (mapelId && !isKetarunaan) {
       mapelObj = await prisma.mapel.findFirst({
         where: { id: mapelId, tenant_id: tenantId },
         select: { id: true, nama_mapel: true },
       });
+      if (resolvedUnitPengajaranId) {
+        const unitRow = await prisma.unitPengajaran.findFirst({
+          where: { id: resolvedUnitPengajaranId, tenant_id: tenantId },
+          select: { id: true, nama_unit: true },
+        });
+        resolvedUnitNama = unitRow?.nama_unit || null;
+      }
+      if (!resolvedGuruId || !resolvedUnitPengajaranId) {
+        const jadwalMatch = await prisma.jadwalKBM.findFirst({
+          where: {
+            tenant_id: tenantId,
+            kelas_id: kelasId,
+            mapel_id: mapelId,
+            ...(resolvedUnitPengajaranId ? { unit_pengajaran_id: resolvedUnitPengajaranId } : {}),
+            ...(resolvedGuruId ? { guru_id: resolvedGuruId } : {}),
+          },
+          select: {
+            guru_id: true,
+            unit_pengajaran_id: true,
+            UnitPengajaran: { select: { nama_unit: true } },
+          },
+        });
+        if (!resolvedGuruId && jadwalMatch?.guru_id) resolvedGuruId = jadwalMatch.guru_id;
+        if (!resolvedUnitPengajaranId && jadwalMatch?.unit_pengajaran_id) {
+          resolvedUnitPengajaranId = jadwalMatch.unit_pengajaran_id;
+          resolvedUnitNama = jadwalMatch.UnitPengajaran?.nama_unit || resolvedUnitNama;
+        }
+      }
       if (!resolvedGuruId) {
         const gm = await prisma.guruMapel.findFirst({
           where: { tenant_id: tenantId, mapel_id: mapelId, kelas_id: kelasId },
@@ -693,6 +772,11 @@ export class HistoricalBackfillService {
         ];
       } else {
         sesiWhere.mapel_id = mapelId || null;
+        if (resolvedUnitPengajaranId) {
+          sesiWhere.unit_pengajaran_id = resolvedUnitPengajaranId;
+        } else if (resolvedGuruId) {
+          sesiWhere.guru_id = resolvedGuruId;
+        }
       }
 
       let sesi = await prisma.sesiAbsensi.findFirst({ where: sesiWhere });
@@ -714,6 +798,7 @@ export class HistoricalBackfillService {
             kelas_id: kelasId,
             mapel_id: isKetarunaan ? null : (mapelId || null),
             guru_id: isKetarunaan ? null : (resolvedGuruId || null),
+            unit_pengajaran_id: isKetarunaan ? null : (resolvedUnitPengajaranId || null),
             jadwal_kegiatan_id: isKetarunaan ? resolvedJadwalKegiatanId : null,
             tahun_pelajaran_id: tpId,
             semester_id: semId,
@@ -726,7 +811,7 @@ export class HistoricalBackfillService {
             keterangan: isKetarunaan
               ? `[BACKFILL_SEMESTER_GANJIL] Presensi Kegiatan Ketarunaan`
               : (mapelObj
-                ? `[BACKFILL_SEMESTER_GANJIL] Presensi Mapel: ${mapelObj.nama_mapel}`
+                ? `[BACKFILL_SEMESTER_GANJIL] Presensi Mapel: ${mapelObj.nama_mapel}${resolvedUnitNama ? ` (${resolvedUnitNama})` : ''}`
                 : '[BACKFILL_SEMESTER_GANJIL] Inisialisasi rekap presensi historis'),
             created_by_user_id: userId,
           },

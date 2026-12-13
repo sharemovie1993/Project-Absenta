@@ -370,13 +370,16 @@ export async function getKelasCohortLineage(
 }
 
 export async function getRekapBulananMapel(
-  params: { kelas_id: string; mapel_id: string; bulan: string; tahun_pelajaran_id?: string }
+  params: { kelas_id: string; mapel_id: string; bulan: string; tahun_pelajaran_id?: string; unit_pengajaran_id?: string }
 ): Promise<{
   success: boolean;
   message?: string;
   total_sesi?: number;
   mapel?: { id: string; nama_mapel: string; kode_mapel?: string | null } | null;
   guru_mapel?: { nama_guru: string; nip?: string | null } | null;
+  team_pengajar?: Array<{ guru_id: string; nama_guru: string; nip?: string | null; unit_id?: string | null; nama_unit?: string | null }>;
+  unit_options?: Array<{ id: string; nama_unit: string; guru_id?: string | null; guru_nama?: string | null }>;
+  date_meta?: Record<string, { unit_nama?: string | null; guru_nama?: string | null }>;
   wali_kelas?: { nama_guru: string; nip?: string | null } | null;
   data: Array<{
     siswa_id: string;
@@ -398,7 +401,7 @@ export async function getRekapBulananMapel(
 }
 
 export async function getRekapSemesterMapel(
-  params: { kelas_id: string; mapel_id: string; semester_id?: string; tahun_pelajaran_id?: string }
+  params: { kelas_id: string; mapel_id: string; semester_id?: string; tahun_pelajaran_id?: string; unit_pengajaran_id?: string }
 ): Promise<{
   success: boolean;
   message?: string;
@@ -407,6 +410,8 @@ export async function getRekapSemesterMapel(
   total_sesi?: number;
   mapel?: { id: string; nama_mapel: string; kode_mapel?: string | null } | null;
   guru_mapel?: { nama_guru: string; nip?: string | null } | null;
+  team_pengajar?: Array<{ guru_id: string; nama_guru: string; nip?: string | null; unit_id?: string | null; nama_unit?: string | null }>;
+  unit_options?: Array<{ id: string; nama_unit: string; guru_id?: string | null; guru_nama?: string | null }>;
   wali_kelas?: { nama_guru: string; nip?: string | null } | null;
   data: Array<{
     siswa_id: string;

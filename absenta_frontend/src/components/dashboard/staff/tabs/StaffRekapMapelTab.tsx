@@ -91,6 +91,11 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
   const [viewMode, setViewMode] = useState<ViewMode>('MATRIX');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
   const [isBackfillModalOpen, setIsBackfillModalOpen] = useState<boolean>(false);
+  const [unitPengajaranId, setUnitPengajaranId] = useState<string>('');
+
+  useEffect(() => {
+    setUnitPengajaranId('');
+  }, [kelasId, mapelId]);
 
   const { isAdmin } = useCapabilities();
 
@@ -327,7 +332,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
 
   // 4a. Fetch Data Rekap Presensi Mapel Bulanan (Untuk Matriks Sesi)
   const rekapQuery = useQuery({
-    queryKey: ['staff-rekap-mapel-content', kelasId, mapelId, bulan, tahunPelajaranId],
+    queryKey: ['staff-rekap-mapel-content', kelasId, mapelId, bulan, tahunPelajaranId, unitPengajaranId],
     queryFn: async () => {
       if (!kelasId || !mapelId || !bulan) return null;
       return getRekapBulananMapel({
@@ -335,6 +340,7 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
         mapel_id: mapelId,
         bulan,
         tahun_pelajaran_id: tahunPelajaranId || undefined,
+        unit_pengajaran_id: unitPengajaranId || undefined,
       });
     },
     enabled: Boolean(kelasId && mapelId && bulan && viewMode === 'MATRIX'),
@@ -343,13 +349,14 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
 
   // 4b. Fetch Data Rekap Presensi Mapel 1 Semester Penuh (Untuk Akumulasi Rapor)
   const semesterRekapQuery = useQuery({
-    queryKey: ['staff-rekap-mapel-semester', kelasId, mapelId, tahunPelajaranId],
+    queryKey: ['staff-rekap-mapel-semester', kelasId, mapelId, tahunPelajaranId, unitPengajaranId],
     queryFn: async () => {
       if (!kelasId || !mapelId) return null;
       return getRekapSemesterMapel({
         kelas_id: kelasId,
         mapel_id: mapelId,
         tahun_pelajaran_id: tahunPelajaranId || undefined,
+        unit_pengajaran_id: unitPengajaranId || undefined,
       });
     },
     enabled: Boolean(kelasId && mapelId && viewMode === 'SUMMARY'),
@@ -369,6 +376,8 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
 
   const totalSesi = activeQuery.data?.total_sesi ?? 0;
   const guruMapelInfo = activeQuery.data?.guru_mapel || { nama_guru: myGuruData?.nama_guru || user?.full_name, nip: myGuruData?.nip };
+  const unitOptions = activeQuery.data?.unit_options || [];
+  const dateMeta = (rekapQuery.data as any)?.date_meta || {};
   const waliKelasInfo = activeQuery.data?.wali_kelas || null;
   const namaSemester = (semesterRekapQuery.data as any)?.nama_semester || 'Semester Aktif';
 
@@ -854,6 +863,23 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
               </button>
             </div>
 
+            {/* Filter Opsional Unit Pengajaran (jika mapel diampu multi-unit) */}
+            {unitOptions.length > 1 && (
+              <select
+                value={unitPengajaranId}
+                onChange={(e) => setUnitPengajaranId(e.target.value)}
+                aria-label="Filter Unit Pengajaran"
+                className="h-7.5 px-2.5 text-[11px] font-semibold rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+              >
+                <option value="">Semua Unit (Gabungan)</option>
+                {unitOptions.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    Unit: {u.nama_unit}{u.guru_nama ? ` (${u.guru_nama})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {/* Input Search Siswa */}
             <div className="relative min-w-[180px] sm:min-w-[220px] flex-1 sm:flex-initial">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -959,9 +985,16 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
                     {/* 30/31 Kolom Tanggal Kalender (Propsional Rata 1 Bulan) */}
                     {fullMonthDays.map(d => {
                       const isSunday = getDayOfWeek(d) === 0;
+                      const dMeta = dateMeta[String(d)];
+                      const metaTitle = dMeta
+                        ? [dMeta.unit_nama ? `Unit: ${dMeta.unit_nama}` : '', dMeta.guru_nama ? `Guru: ${dMeta.guru_nama}` : '']
+                            .filter(Boolean)
+                            .join(' • ')
+                        : undefined;
                       return (
                         <th
                           key={d}
+                          title={metaTitle}
                           className={cn(
                             "text-center py-2 px-0 font-mono font-bold border-l border-slate-100 dark:border-slate-800/50",
                             isSunday && "bg-rose-50/70 dark:bg-rose-950/30 text-rose-500"

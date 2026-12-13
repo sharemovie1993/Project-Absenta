@@ -27,12 +27,12 @@ export class KelasRekapService {
     return rekapImplService.getRekapBulananSekolah(tenantId, bulan, jurusanId);
   }
 
-  async getRekapBulananMapel(kelasId: string, mapelId: string, bulan: string, tenantId: string, tahunPelajaranId?: string) {
-    return rekapImplService.getRekapBulananMapel(kelasId, mapelId, bulan, tenantId, tahunPelajaranId);
+  async getRekapBulananMapel(kelasId: string, mapelId: string, bulan: string, tenantId: string, tahunPelajaranId?: string, unitPengajaranId?: string) {
+    return rekapImplService.getRekapBulananMapel(kelasId, mapelId, bulan, tenantId, tahunPelajaranId, unitPengajaranId);
   }
 
-  async getRekapSemesterMapel(kelasId: string, mapelId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string) {
-    return rekapImplService.getRekapSemesterMapel(kelasId, mapelId, tenantId, semesterId, tahunPelajaranId);
+  async getRekapSemesterMapel(kelasId: string, mapelId: string, tenantId: string, semesterId?: string, tahunPelajaranId?: string, unitPengajaranId?: string) {
+    return rekapImplService.getRekapSemesterMapel(kelasId, mapelId, tenantId, semesterId, tahunPelajaranId, unitPengajaranId);
   }
 
   async getKelasCohortLineage(kelasId: string, tenantId: string, tahunPelajaranId?: string) {

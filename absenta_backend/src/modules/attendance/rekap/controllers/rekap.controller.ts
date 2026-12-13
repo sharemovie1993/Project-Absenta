@@ -572,11 +572,12 @@ export async function getKelasCohortLineage(request: AuthenticatedRequest, reply
 // GET /api/attendance/rekap/mapel/bulanan?kelas_id=...&mapel_id=...&bulan=YYYY-MM
 export async function getRekapBulananMapel(request: AuthenticatedRequest, reply: any) {
   try {
-    const { kelas_id, mapel_id, bulan, tahun_pelajaran_id } = request.query as {
+    const { kelas_id, mapel_id, bulan, tahun_pelajaran_id, unit_pengajaran_id } = request.query as {
       kelas_id?: string;
       mapel_id?: string;
       bulan?: string;
       tahun_pelajaran_id?: string;
+      unit_pengajaran_id?: string;
     };
     const tenantId = (request as any).tenantId ?? request.tenant?.id;
     const userId = request.user?.id;
@@ -597,13 +598,16 @@ export async function getRekapBulananMapel(request: AuthenticatedRequest, reply:
       return reply.status(400).send({ success: false, message: 'Format bulan harus YYYY-MM' });
     }
 
-    const data = await rekapService.getRekapBulananMapel(kelas_id, mapel_id, bulan, tenantId, tahun_pelajaran_id);
+    const data = await rekapService.getRekapBulananMapel(kelas_id, mapel_id, bulan, tenantId, tahun_pelajaran_id, unit_pengajaran_id);
     await rekapService.logActivity(userId, tenantId, 'VIEW_REKAP_BULANAN_MAPEL', mapel_id);
 
     return reply.status(200).send({
       success: true,
       mapel: data.mapel,
       guru_mapel: data.guru_mapel,
+      team_pengajar: (data as any).team_pengajar || [],
+      unit_options: (data as any).unit_options || [],
+      date_meta: (data as any).date_meta || {},
       wali_kelas: data.wali_kelas,
       total_sesi: data.total_sesi,
       data: data.students,
@@ -617,11 +621,12 @@ export async function getRekapBulananMapel(request: AuthenticatedRequest, reply:
 // GET /api/attendance/rekap/mapel/semester?kelas_id=...&mapel_id=...&semester_id=...
 export async function getRekapSemesterMapel(request: AuthenticatedRequest, reply: any) {
   try {
-    const { kelas_id, mapel_id, semester_id, tahun_pelajaran_id } = request.query as {
+    const { kelas_id, mapel_id, semester_id, tahun_pelajaran_id, unit_pengajaran_id } = request.query as {
       kelas_id?: string;
       mapel_id?: string;
       semester_id?: string;
       tahun_pelajaran_id?: string;
+      unit_pengajaran_id?: string;
     };
     const tenantId = (request as any).tenantId ?? request.tenant?.id;
     const userId = request.user?.id;
@@ -637,7 +642,7 @@ export async function getRekapSemesterMapel(request: AuthenticatedRequest, reply
       });
     }
 
-    const data = await rekapService.getRekapSemesterMapel(kelas_id, mapel_id, tenantId, semester_id, tahun_pelajaran_id);
+    const data = await rekapService.getRekapSemesterMapel(kelas_id, mapel_id, tenantId, semester_id, tahun_pelajaran_id, unit_pengajaran_id);
     await rekapService.logActivity(userId, tenantId, 'VIEW_REKAP_SEMESTER_MAPEL', mapel_id);
 
     return reply.status(200).send({
@@ -646,6 +651,8 @@ export async function getRekapSemesterMapel(request: AuthenticatedRequest, reply
       nama_semester: data.nama_semester,
       mapel: data.mapel,
       guru_mapel: data.guru_mapel,
+      team_pengajar: (data as any).team_pengajar || [],
+      unit_options: (data as any).unit_options || [],
       wali_kelas: data.wali_kelas,
       total_sesi: data.total_sesi,
       data: data.students,
