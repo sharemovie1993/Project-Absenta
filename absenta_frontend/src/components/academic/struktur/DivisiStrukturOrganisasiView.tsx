@@ -9,6 +9,7 @@ import { getJurusanList } from '@/api/academic/jurusan.api';
 import { TopologyTree } from './TopologyTree';
 import { StrukturMobileCardTree } from './StrukturMobileCardTree';
 import { LiveNodeEditor } from './LiveNodeEditor';
+import { StrukturQuickPlottingList } from './StrukturQuickPlottingList';
 import { TreeErrorBoundary } from './TreeErrorBoundary';
 import { TreeSkeleton } from './NodeSkeleton';
 import { transformManagementToTree, transformTuTabToTree } from './utils';
@@ -22,7 +23,9 @@ import {
   ShieldCheck, 
   X,
   Sparkles,
-  Printer
+  Printer,
+  Network,
+  ListChecks
 } from 'lucide-react';
 import { StrukturDivisiPrintModal } from './StrukturDivisiPrintModal';
 import { cn } from '@/lib/utils';
@@ -104,6 +107,7 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
   const [editingNode, setEditingNode] = useState<{ node: TopologyNodeData; element: HTMLElement | null } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'TREE' | 'LIST'>('TREE');
 
   // Konteks Akademik SSOT (Tahun Pelajaran) untuk READ & CRUD StrukturOrganisasiAssignment
   const academicFilter = useAcademicFilter({
@@ -360,12 +364,42 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
           <div className="space-y-0.5">
             <p className="font-bold">Formasi Mandiri Tim Divisi</p>
             <p className="text-[11px] text-blue-700 dark:text-blue-300/90 leading-relaxed">
-              Klik langsung pada kartu formasi bertuliskan <strong>+ Klik Isi Slot</strong> untuk menugaskan guru pembantu sub-bidang Anda. Waka/Koordinator dapat secara leluasa mengatur penugasan tim tanpa perlu menunggu administrator.
+              Klik langsung pada kartu formasi bertuliskan <strong>Pilih / Tugaskan</strong> untuk menugaskan guru pembantu sub-bidang Anda, atau gunakan mode <strong>Plotting Cepat</strong> untuk pemetaan massal.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-center">
+          {!readOnly && (
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-white/90 dark:bg-slate-900 border border-blue-200 dark:border-blue-800">
+              <button
+                type="button"
+                onClick={() => setViewMode('TREE')}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-colors',
+                  viewMode === 'TREE'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-blue-800 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800'
+                )}
+              >
+                <Network size={13} />
+                <span>Bagan</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('LIST')}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-colors',
+                  viewMode === 'LIST'
+                    ? 'bg-blue-600 text-white shadow-2xs'
+                    : 'text-blue-800 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-slate-800'
+                )}
+              >
+                <ListChecks size={13} />
+                <span>Plotting Cepat</span>
+              </button>
+            </div>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -391,7 +425,13 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
         </div>
       </div>
 
-      {/* 3. Main Topology Diagram / Mobile Cards */}
+      {/* 3. Main Topology Diagram / Quick Plotting List / Mobile Cards */}
+      {!readOnly && viewMode === 'LIST' && divisionTreeData ? (
+        <StrukturQuickPlottingList
+          trees={[{ title: effectiveTitle, tree: divisionTreeData }]}
+          onAction={handleNodeAction}
+        />
+      ) : (
       <div className="w-full bg-white dark:bg-slate-900/60 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3 sm:p-6 shadow-xs overflow-x-auto min-h-[420px] flex items-center justify-start xl:justify-center custom-scrollbar">
         {isTreeLoading ? (
           <TreeSkeleton />
@@ -425,8 +465,9 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
           </div>
         )}
       </div>
+      )}
 
-      {/* 4. Live Node Editor (Singleton Drawer) */}
+      {/* 4. Live Node Editor (Singleton Modal) */}
       {editingNode && (
         <LiveNodeEditor
           key={editingNode.node.id}
@@ -438,6 +479,18 @@ export const DivisiStrukturOrganisasiView: React.FC<UniversalDivisiStrukturViewP
               val,
             });
           }}
+          onAddMember={(targetNode) =>
+            handleNodeAction(
+              {
+                ...targetNode,
+                id: `add-new-${targetNode.id}`,
+                actionType: 'MEMBER_ADD',
+                parentStrukturId: targetNode.data?.realStrukturId,
+              },
+              'MEMBER_ADD',
+              null
+            )
+          }
           onClose={() => setEditingNode(null)}
         />
       )}
