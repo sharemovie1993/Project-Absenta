@@ -81,7 +81,8 @@ export class PrestasiService {
 
   // === Prestasi Siswa ===
   static async createPrestasiSiswa(tenantId: string, data: {
-    siswa_id: string;
+    siswa_id?: string;
+    siswa_ids?: string[];
     tanggal: Date;
     jenis_prestasi_id?: string;
     jenis_kegiatan_id?: string;
@@ -90,42 +91,58 @@ export class PrestasiService {
     keterangan?: string;
     foto_url?: string;
   }) {
-    const siswa = await prisma.siswa.findUnique({
-      where: { id: data.siswa_id },
-      select: { kelas_id: true, tahun_pelajaran_id: true, semester_id: true }
-    });
-
-    let siswaAkademikId: string | undefined;
-    if (siswa && siswa.tahun_pelajaran_id && siswa.semester_id) {
-      const sa = await prisma.siswaAkademik.findFirst({
-        where: {
-          siswa_id: data.siswa_id,
-          kelas_id: siswa.kelas_id || undefined,
-          tahun_pelajaran_id: siswa.tahun_pelajaran_id,
-          semester_id: siswa.semester_id
-        }
-      });
-      siswaAkademikId = sa?.id;
+    const targetIds = Array.from(
+      new Set([...(data.siswa_ids || []), ...(data.siswa_id ? [data.siswa_id] : [])].filter(Boolean))
+    );
+    if (targetIds.length === 0) {
+      throw new Error('Minimal satu siswa wajib dipilih');
     }
 
-    const created = await prisma.prestasiSiswa.create({
-      data: {
-        tenant_id: tenantId,
-        siswa_id: data.siswa_id,
-        siswa_akademik_id: siswaAkademikId,
-        kelas_id: siswa?.kelas_id || undefined,
-        tanggal: data.tanggal,
-        jenis_prestasi_id: data.jenis_prestasi_id,
-        jenis_kegiatan_id: data.jenis_kegiatan_id,
-        nama_prestasi: data.nama_prestasi,
-        poin: data.poin,
-        keterangan: data.keterangan,
-        foto_url: data.foto_url
-      }
+    const siswaList = await prisma.siswa.findMany({
+      where: { tenant_id: tenantId, id: { in: targetIds } },
+      select: { id: true, kelas_id: true, tahun_pelajaran_id: true, semester_id: true }
+    });
+    const siswaById = new Map(siswaList.map((s) => [s.id, s]));
+
+    const saList = await prisma.siswaAkademik.findMany({
+      where: { siswa_id: { in: targetIds } },
+      select: { id: true, siswa_id: true, kelas_id: true, tahun_pelajaran_id: true, semester_id: true }
     });
 
-    await cacheInvalidationService.invalidatePrestasiCache(tenantId, data.siswa_id);
-    return created;
+    const createdList = await prisma.$transaction(
+      targetIds.map((sid) => {
+        const siswa = siswaById.get(sid);
+        const matchedSa = siswa && siswa.tahun_pelajaran_id && siswa.semester_id
+          ? saList.find(
+              (sa) =>
+                sa.siswa_id === sid &&
+                sa.kelas_id === (siswa.kelas_id || null) &&
+                sa.tahun_pelajaran_id === siswa.tahun_pelajaran_id &&
+                sa.semester_id === siswa.semester_id
+            )
+          : undefined;
+        return prisma.prestasiSiswa.create({
+          data: {
+            tenant_id: tenantId,
+            siswa_id: sid,
+            siswa_akademik_id: matchedSa?.id,
+            kelas_id: siswa?.kelas_id || undefined,
+            tanggal: data.tanggal,
+            jenis_prestasi_id: data.jenis_prestasi_id,
+            jenis_kegiatan_id: data.jenis_kegiatan_id,
+            nama_prestasi: data.nama_prestasi,
+            poin: data.poin,
+            keterangan: data.keterangan,
+            foto_url: data.foto_url
+          }
+        });
+      })
+    );
+
+    await Promise.all(
+      targetIds.map((sid) => cacheInvalidationService.invalidatePrestasiCache(tenantId, sid))
+    );
+    return targetIds.length === 1 ? createdList[0] : { count: createdList.length, items: createdList };
   }
 
   static async updatePrestasiSiswa(tenantId: string, id: string, data: {

@@ -72,9 +72,8 @@ export const updateJenisPrestasiSchema = z.object({
 
 // === Prestasi Siswa ===
 export const createPrestasiSiswaSchema = z.object({
-  siswa_id: z.string({
-    required_error: 'siswa_id wajib diisi'
-  }).uuid({ message: 'siswa_id harus berupa UUID yang valid' }),
+  siswa_id: z.string().uuid({ message: 'siswa_id harus berupa UUID yang valid' }).optional(),
+  siswa_ids: z.array(z.string().uuid({ message: 'siswa_ids harus berisi UUID yang valid' })).min(1, 'Minimal pilih 1 siswa').optional(),
   tanggal: z.preprocess((val) => {
     if (!val) return undefined;
     return new Date(String(val));
@@ -91,6 +90,9 @@ export const createPrestasiSiswaSchema = z.object({
   }).min(0, 'Poin tidak boleh kurang dari 0'),
   keterangan: z.string().nullable().optional().transform(v => v === null ? undefined : v),
   foto_url: z.string().nullable().optional().transform(v => v === null ? undefined : v)
+}).refine((data) => Boolean(data.siswa_id || (data.siswa_ids && data.siswa_ids.length > 0)), {
+  message: 'Minimal satu siswa wajib dipilih',
+  path: ['siswa_id'],
 });
 
 export const updatePrestasiSiswaSchema = z.object({

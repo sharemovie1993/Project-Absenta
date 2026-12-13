@@ -150,7 +150,9 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
   const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; title: string } | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [participantMode, setParticipantMode] = useState<'INDIVIDU' | 'KELOMPOK'>('INDIVIDU');
   const [selectedSiswa, setSelectedSiswa] = useState<StudentRef | null>(null);
+  const [selectedStudents, setSelectedStudents] = useState<StudentRef[]>([]);
   const [formData, setFormData] = useState({
     siswa_id: '',
     tanggal: new Date().toISOString().split('T')[0],
@@ -359,11 +361,15 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       foto_url: ''
     });
     setSelectedSiswa(null);
+    setSelectedStudents([]);
+    setParticipantMode('INDIVIDU');
     setSelectedId(null);
   }, [jenisKegiatanId]);
 
   const handleEdit = useCallback((item: PrestasiSiswa) => {
     setSelectedId(item.id);
+    setParticipantMode('INDIVIDU');
+    setSelectedStudents([]);
     setSelectedSiswa(item.Siswa ? {
       id: item.siswa_id,
       nama_siswa: item.Siswa.nama_siswa,
@@ -415,7 +421,13 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.siswa_id) {
+    const isGroupCreate = !selectedId && participantMode === 'KELOMPOK';
+    if (isGroupCreate) {
+      if (selectedStudents.length === 0) {
+        toast.error('Harap pilih minimal satu siswa untuk prestasi kelompok');
+        return;
+      }
+    } else if (!formData.siswa_id) {
       toast.error('Harap pilih siswa terlebih dahulu');
       return;
     }
@@ -429,14 +441,17 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
     }
 
     try {
-      const payload = {
-        siswa_id: formData.siswa_id,
+      const groupPrefix = isGroupCreate ? `[Kelompok - ${selectedStudents.length} Siswa] ` : '';
+      const payload: any = {
+        ...(isGroupCreate
+          ? { siswa_ids: selectedStudents.map((s) => s.id) }
+          : { siswa_id: formData.siswa_id }),
         tanggal: formData.tanggal,
         jenis_prestasi_id: formData.jenis_prestasi_id || undefined,
         jenis_kegiatan_id: formData.jenis_kegiatan_id || jenisKegiatanId || undefined,
         nama_prestasi: formData.nama_prestasi,
         poin: formData.poin,
-        keterangan: `[Tingkat: ${formData.tingkat}] [${formData.peringkat}] ${formData.keterangan}`.trim(),
+        keterangan: `${groupPrefix}[Tingkat: ${formData.tingkat}] [${formData.peringkat}] ${formData.keterangan}`.trim(),
         foto_url: formData.foto_url || undefined,
       };
 
@@ -445,7 +460,11 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
         toast.success('Catatan prestasi berhasil diperbarui');
       } else {
         await kesiswaanApi.createPrestasiSiswa(payload);
-        toast.success('Catatan prestasi baru berhasil disimpan');
+        toast.success(
+          isGroupCreate
+            ? `Catatan prestasi kelompok (${selectedStudents.length} siswa) berhasil disimpan`
+            : 'Catatan prestasi baru berhasil disimpan'
+        );
       }
       queryClient.invalidateQueries({ queryKey: ['kesiswaan-prestasi-scoped'] });
       queryClient.invalidateQueries({ queryKey: kesiswaanQueryKeys.all });
@@ -455,7 +474,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
     } catch (err: any) {
       toast.error(err?.message || 'Gagal menyimpan catatan prestasi');
     }
-  }, [selectedId, formData, queryClient, refetch, resetForm]);
+  }, [selectedId, participantMode, selectedStudents, formData, jenisKegiatanId, queryClient, refetch, resetForm]);
 
   const handlePhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1241,9 +1260,100 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">Pilih Siswa</Label>
-                {selectedSiswa ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    {participantMode === 'KELOMPOK' && !selectedId ? 'Pilih Anggota Tim / Kelompok' : 'Pilih Siswa'}
+                  </Label>
+                  {!selectedId && (
+                    <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setParticipantMode('INDIVIDU')}
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                          participantMode === 'INDIVIDU'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        )}
+                      >
+                        Individual
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setParticipantMode('KELOMPOK')}
+                        className={cn(
+                          'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                          participantMode === 'KELOMPOK'
+                            ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        )}
+                      >
+                        <Users className="w-3 h-3" />
+                        <span>Kelompok / Tim</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {participantMode === 'KELOMPOK' && !selectedId ? (
+                  <div className="space-y-2">
+                    <Suspense fallback={<div className="h-10 bg-slate-100 animate-pulse rounded-xl" />}>
+                      <SmartStudentPicker
+                        scope={kelasId ? "walas" : "piket"}
+                        initialKelasId={kelasId}
+                        onSelect={(s) => {
+                          setSelectedStudents((prev) =>
+                            prev.some((item) => item.id === s.id) ? prev : [...prev, s]
+                          );
+                        }}
+                        mode="siswa"
+                        placeholder="Ketik nama/NIS untuk menambah anggota tim..."
+                      />
+                    </Suspense>
+                    {selectedStudents.length > 0 ? (
+                      <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-200/70 dark:border-indigo-800/50 space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          <span>{selectedStudents.length} siswa dipilih</span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStudents([])}
+                            className="text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Kosongkan
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                          {selectedStudents.map((st) => (
+                            <span
+                              key={st.id}
+                              className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-[11px] font-semibold text-slate-800 dark:text-slate-100 shadow-2xs"
+                            >
+                              <span>{st.nama_siswa}</span>
+                              {st.Kelas?.nama_kelas && (
+                                <span className="text-[10px] text-slate-400">({st.Kelas.nama_kelas})</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedStudents((prev) => prev.filter((item) => item.id !== st.id))
+                                }
+                                className="p-0.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                title="Hapus dari daftar"
+                              >
+                                <X size={12} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 italic">
+                        Pilih beberapa siswa di atas untuk dicatat sekaligus dalam satu prestasi tim.
+                      </p>
+                    )}
+                  </div>
+                ) : selectedSiswa ? (
                   <div className="flex items-center justify-between p-3.5 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold shrink-0 text-xs">
