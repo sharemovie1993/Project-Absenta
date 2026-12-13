@@ -460,6 +460,8 @@ export const renderStudentRaporPages = (
       theme: 'grid',
       styles: {
         font,
+        lineColor: [0, 0, 0],
+        lineWidth: 0.28,
       },
       headStyles: {
         fillColor: isLegacyEra ? [179, 215, 164] : [205, 205, 205],
@@ -469,6 +471,8 @@ export const renderStudentRaporPages = (
         halign: 'center',
         valign: 'middle',
         minCellHeight: CK1_HEAD_HEIGHT,
+        lineColor: [0, 0, 0],
+        lineWidth: 0.28,
       },
       bodyStyles: {
         fontSize: 7.8 * s,
@@ -583,8 +587,8 @@ export const renderStudentRaporPages = (
     head: [['No', 'Ekstrakurikuler', 'Keterangan']],
     body: ekskulRows,
     theme: 'grid',
-    styles: { font },
-    headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center' },
+    styles: { font, lineColor: [0, 0, 0], lineWidth: 0.28 },
+    headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.28 },
     bodyStyles: { fontSize: 8.5, cellPadding: 3.5 },
     columnStyles: {
       0: { halign: 'center', cellWidth: 12 },
@@ -621,7 +625,7 @@ export const renderStudentRaporPages = (
       didDrawCell: (hookData) => {
         const { cell, row } = hookData;
         doc.setDrawColor(0, 0, 0);
-        doc.setLineWidth(0.25);
+        doc.setLineWidth(0.28);
         // Garis horizontal antar baris + bingkai luar tabel
         if (row.index > 0) {
           doc.line(cell.x, cell.y, cell.x + cell.width, cell.y);
@@ -687,8 +691,8 @@ export const renderStudentRaporPages = (
         ],
       ],
       theme: 'grid',
-      styles: { font },
-      headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 8 },
+      styles: { font, lineColor: [0, 0, 0], lineWidth: 0.28 },
+      headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 8, lineColor: [0, 0, 0], lineWidth: 0.28 },
       bodyStyles: { fontSize: 8.5, cellPadding: 3.5, textColor: 0, valign: 'middle', minCellHeight: 9 },
       columnStyles: {
         0: { cellWidth: 38 },
