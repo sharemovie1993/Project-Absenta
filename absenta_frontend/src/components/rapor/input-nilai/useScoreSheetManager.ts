@@ -101,6 +101,24 @@ export function useScoreSheetManager({
     setAutoSaveStatus('pending');
   }, []);
 
+  const invalidateNilaiRelatedCaches = useCallback(
+    (includeGrades = false) => {
+      if (includeGrades) {
+        queryClient.invalidateQueries({ queryKey: ['grades'] });
+        queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+      }
+      queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress-input'] });
+      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-leger'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-data'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-class-readiness'] });
+    },
+    [queryClient]
+  );
+
   // SSOT KKM Threshold Sync dari Server (kkmp per mapel + tingkat, fallback RAPOR_KKM / 70)
   const kkmSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -149,13 +167,8 @@ export function useScoreSheetManager({
             kelas_id: selectedKelas,
             kkm_nilai: validVal,
           });
-          await Promise.all([
-            queryClient.invalidateQueries({ queryKey: ['rapor-subject-kkm', selectedKelas, selectedMapel] }),
-            queryClient.invalidateQueries({ queryKey: ['rapor-data'] }),
-            queryClient.invalidateQueries({ queryKey: ['rapor-leger'] }),
-            queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] }),
-            queryClient.invalidateQueries({ queryKey: ['teacher-progress'] }),
-          ]);
+          await queryClient.invalidateQueries({ queryKey: ['rapor-subject-kkm', selectedKelas, selectedMapel] });
+          invalidateNilaiRelatedCaches(false);
         } catch (err: any) {
           toast.error(err?.response?.data?.message || 'Gagal menyinkronkan KKM ke server');
         }
@@ -633,13 +646,7 @@ export function useScoreSheetManager({
       setLastAutoSavedAt(
         new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
       );
-      queryClient.invalidateQueries({ queryKey: ['grades'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress-input'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      invalidateNilaiRelatedCaches(true);
       setSaveSuccessMsg('Seluruh nilai Sumatif & Capaian Kompetensi berhasil disimpan ke database!');
       toast.success('Penyimpanan Nilai Berhasil!');
     },
@@ -657,13 +664,7 @@ export function useScoreSheetManager({
       setLastAutoSavedAt(
         new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
       );
-      queryClient.invalidateQueries({ queryKey: ['grades'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress-input'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      invalidateNilaiRelatedCaches(true);
       setSaveSuccessMsg('Nilai Kategori berhasil disimpan ke database!');
       toast.success('Penyimpanan Nilai Bulk Berhasil!');
     },
@@ -779,13 +780,7 @@ export function useScoreSheetManager({
   const uploadExcelMutation = useMutation({
     mutationFn: (formData: FormData) => raporApi.importExcel(formData),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['grades'] });
-      queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
-      queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
-      queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress-input'] });
-      queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+      invalidateNilaiRelatedCaches(true);
       toast.success('Impor Excel Massal Berhasil!');
       setExcelFile(null);
     },
@@ -941,10 +936,7 @@ export function useScoreSheetManager({
         setLastAutoSavedAt(
           new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
         );
-        queryClient.invalidateQueries({ queryKey: ['teacher-progress'] });
-        queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
-        queryClient.invalidateQueries({ queryKey: ['rapor-teacher-progress'] });
-        queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+        invalidateNilaiRelatedCaches(false);
       } catch {
         setAutoSaveStatus('error');
       }
