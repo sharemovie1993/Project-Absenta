@@ -517,7 +517,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                     ) : (
                       <Edit3 className="w-3 h-3 mr-1 text-indigo-500" />
                     )}
-                    <span>Catatan</span>
+                    <span>Catatan &amp; Kehadiran</span>
                   </Button>
                 )}
 
@@ -673,7 +673,7 @@ export const AcademicOrchestratorTable: React.FC<AcademicOrchestratorTableProps>
                         ) : (
                           <Edit3 className="w-3 h-3 mr-1 text-indigo-500" />
                         )}
-                        <span>Catatan</span>
+                        <span>Catatan &amp; Kehadiran</span>
                       </Button>
                     </td>
                   )}
