@@ -63,13 +63,17 @@ export const transformManagementToTree = (
           const leaderFlagDef = flags.find(f => f.isLeader);
           const subFlags = flags.filter(f => !f.isLeader);
 
-          // 1. Identifikasi Leader (Waka / Ka.)
-          let leaderMember = members.find((m: any) => m.is_leader === true);
-          if (!leaderMember && leaderFlagDef) {
-            leaderMember = members.find((m: any) => m.assignment_flag === leaderFlagDef.flag);
-          }
-          if (!leaderMember && members.length > 0) {
-            leaderMember = members[0];
+          // 1. Identifikasi Leader (Waka / Ka.) secara ketat — dilarang mempromosikan staf ke slot Waka
+          const nonLeaderFlagSet = new Set(subFlags.map((sf) => sf.flag));
+          let leaderMember = leaderFlagDef
+            ? members.find((m: any) => m.assignment_flag === leaderFlagDef.flag)
+            : undefined;
+          if (!leaderMember) {
+            leaderMember = members.find(
+              (m: any) =>
+                m.is_leader === true &&
+                (!m.assignment_flag || !nonLeaderFlagSet.has(m.assignment_flag))
+            );
           }
 
           const defaultLeaderTitle = leaderFlagDef?.label || (isKoordinatorTu ? 'Koordinator TU' : `WAKA ${area}`);
@@ -185,12 +189,12 @@ export const transformManagementToTree = (
           }
 
         } else {
-          // Fallback jalur non-flags
+          // Fallback jalur non-flags — slot pimpinan tetap terpisah dari staf (tidak ada auto-promosi idx === 0)
           const hasExplicitLeader = members.some((m: any) => m.is_leader === true);
-          if (members.length === 0 && options.hideEmptySubSlots) {
+          if (!hasExplicitLeader) {
             memberSlots.push({
               id: `slot-empty-leader-${kode}-${n.id}`,
-              label: shortenPosition(isKoordinatorTu ? 'Koordinator TU' : `Koordinator ${area}`),
+              label: shortenPosition(isKoordinatorTu ? 'Koordinator TU' : `WAKA ${area}`),
               subLabel: 'Belum Ditugaskan',
               type: 'STRUCT' as any,
               data: {
@@ -202,29 +206,28 @@ export const transformManagementToTree = (
                 isSlot: true,
               }
             });
-          } else {
-            members.forEach((m: any, idx: number) => {
-              const isBoss = m.is_leader === true || (!hasExplicitLeader && idx === 0);
-              const rawLabel = m.custom_title || (isKoordinatorTu ? (isBoss ? 'Koordinator TU' : 'Staf TU') : (isBoss ? `WAKA ${area}` : `STAF ${area}`));
-              memberSlots.push({
-                id: isBoss ? `boss-${kode}-${n.id}-${m.id}` : `staff-${kode}-${n.id}-${m.id}`,
-                label: shortenPosition(rawLabel),
-                subLabel: m.name,
-                type: 'STRUCT' as any,
-                data: {
-                  roleCode: kode,
-                  realMemberId: m.id,
-                  realStrukturId: n.id,
-                  foto: m.foto || null,
-                  details: m.details || null,
-                  unit_id: n.unit_id,
-                  isLeader: isBoss,
-                  assignmentFlag: m.assignment_flag,
-                  customTitle: m.custom_title,
-                }
-              });
-            });
           }
+          members.forEach((m: any) => {
+            const isBoss = m.is_leader === true;
+            const rawLabel = m.custom_title || (isKoordinatorTu ? (isBoss ? 'Koordinator TU' : 'Staf TU') : (isBoss ? `WAKA ${area}` : `STAF ${area}`));
+            memberSlots.push({
+              id: isBoss ? `boss-${kode}-${n.id}-${m.id}` : `staff-${kode}-${n.id}-${m.id}`,
+              label: shortenPosition(rawLabel),
+              subLabel: m.name,
+              type: 'STRUCT' as any,
+              data: {
+                roleCode: kode,
+                realMemberId: m.id,
+                realStrukturId: n.id,
+                foto: m.foto || null,
+                details: m.details || null,
+                unit_id: n.unit_id,
+                isLeader: isBoss,
+                assignmentFlag: m.assignment_flag,
+                customTitle: m.custom_title,
+              }
+            });
+          });
         }
 
         if (flags.length === 0) {
