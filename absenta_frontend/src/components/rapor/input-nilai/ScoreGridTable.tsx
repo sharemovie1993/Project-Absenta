@@ -92,6 +92,28 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   readOnlyReason,
   teamTeachingContext,
 }) => {
+  const [kkmDraft, setKkmDraft] = useState<string>(String(kkmThreshold));
+
+  useEffect(() => {
+    setKkmDraft(String(kkmThreshold));
+  }, [kkmThreshold]);
+
+  const commitKkmDraft = useCallback(
+    (rawValue: string) => {
+      const parsed = parseInt(rawValue, 10);
+      if (isNaN(parsed)) {
+        setKkmDraft(String(kkmThreshold));
+        return;
+      }
+      const clamped = Math.max(50, Math.min(95, parsed));
+      setKkmDraft(String(clamped));
+      if (clamped !== kkmThreshold) {
+        onKkmThresholdChange(clamped);
+      }
+    },
+    [kkmThreshold, onKkmThresholdChange]
+  );
+
   const visibleSumatifCols = useMemo(() => {
     const activeFields: TeamTeachingSlotField[] =
       teamTeachingContext?.is_team_teaching && (teamTeachingContext.active_slots?.length ?? 0) > 0
@@ -433,16 +455,53 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
               {isReadOnly ? (
                 <span className="font-bold text-slate-700 dark:text-slate-200">{kkmThreshold}</span>
               ) : (
-                <input
-                  id="kkm-threshold-input"
-                  aria-label="Batas KKM Mapel Ini"
-                  type="number"
-                  min={50}
-                  max={95}
-                  value={kkmThreshold}
-                  onChange={(e) => onKkmThresholdChange(parseInt(e.target.value, 10) || 70)}
-                  className="w-10 text-center bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-bold text-indigo-600 dark:text-indigo-400 py-0.5"
-                />
+                <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => onKkmThresholdChange(Math.max(50, kkmThreshold - 1))}
+                    disabled={kkmThreshold <= 50}
+                    aria-label="Kurangi KKM"
+                    className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center text-xs font-black text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 active:bg-slate-300 disabled:opacity-40 transition-colors"
+                  >
+                    −
+                  </button>
+                  <input
+                    id="kkm-threshold-input"
+                    aria-label="Batas KKM Mapel Ini"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={kkmDraft}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setKkmDraft(clean);
+                      if (clean.length === 2) {
+                        const num = parseInt(clean, 10);
+                        if (num >= 50 && num <= 95) {
+                          onKkmThresholdChange(num);
+                        }
+                      }
+                    }}
+                    onBlur={() => commitKkmDraft(kkmDraft)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        commitKkmDraft(kkmDraft);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-9 text-center bg-transparent border-x border-slate-200 dark:border-slate-700 font-bold text-indigo-600 dark:text-indigo-400 py-0.5 text-xs focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onKkmThresholdChange(Math.min(95, kkmThreshold + 1))}
+                    disabled={kkmThreshold >= 95}
+                    aria-label="Tambah KKM"
+                    className="w-7 h-7 sm:w-6 sm:h-6 flex items-center justify-center text-xs font-black text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 active:bg-slate-300 disabled:opacity-40 transition-colors"
+                  >
+                    +
+                  </button>
+                </div>
               )}
             </div>
 
