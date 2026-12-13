@@ -86,6 +86,8 @@ export const transformManagementToTree = (
                 roleCode: kode,
                 realMemberId: leaderMember.id,
                 realStrukturId: n.id,
+                foto: leaderMember.foto || null,
+                details: leaderMember.details || null,
                 unit_id: n.unit_id,
                 isLeader: true,
                 assignmentFlag: leaderMember.assignment_flag || leaderFlagDef?.flag,
@@ -141,6 +143,8 @@ export const transformManagementToTree = (
                 roleCode: kode,
                 realMemberId: member.id,
                 realStrukturId: n.id,
+                foto: member.foto || null,
+                details: member.details || null,
                 unit_id: n.unit_id,
                 isLeader: false,
                 assignmentFlag: member.assignment_flag || (subFlags.length === 1 ? subFlags[0].flag : undefined),
@@ -211,6 +215,8 @@ export const transformManagementToTree = (
                   roleCode: kode,
                   realMemberId: m.id,
                   realStrukturId: n.id,
+                  foto: m.foto || null,
+                  details: m.details || null,
                   unit_id: n.unit_id,
                   isLeader: isBoss,
                   assignmentFlag: m.assignment_flag,
@@ -287,13 +293,13 @@ export const transformDataToTree = (
                  label: shortenPosition(n.kelas_name || n.nama),
                  subLabel: headMember ? headMember.name : 'Belum diisi',
                  type: 'STRUCT' as any,
-                 data: { roleCode: kode, isUnassigned: !headMember, realMemberId: headMember?.id, realStrukturId: n.id, kelas_id: n.kelas_id, tingkat },
+                 data: { roleCode: kode, isUnassigned: !headMember, realMemberId: headMember?.id, realStrukturId: n.id, kelas_id: n.kelas_id, tingkat, foto: headMember?.foto || null, details: headMember?.details || null },
                  children: sortedMembers.slice(1).map((m: any) => ({
                    id: `member-${kode}-${n.id}-${m.id}`,
                    label: m.name,
                    subLabel: cleanDetails(m.details),
                    type: 'MEMBER' as any,
-                   data: { roleCode: kode, realMemberId: m.id, realStrukturId: n.id, kelas_id: n.kelas_id, tingkat }
+                   data: { roleCode: kode, realMemberId: m.id, realStrukturId: n.id, kelas_id: n.kelas_id, tingkat, foto: m.foto || null }
                  }))
                };
             })
@@ -338,6 +344,8 @@ export const transformDataToTree = (
               roleCode: kode,
               realMemberId: headMember?.id,
               realStrukturId: n.id,
+              foto: headMember?.foto || null,
+              details: headMember?.details || null,
               unit_id: n.unit_id,
               jenis_kegiatan_id: n.jenis_kegiatan_id,
               eskulName: n.eskul_name,
@@ -369,6 +377,8 @@ export const transformDataToTree = (
                       roleCode: kode,
                       realMemberId: m.id,
                       realStrukturId: n.id,
+                      foto: m.foto || null,
+                      details: m.details || null,
                       unit_id: n.unit_id,
                       jenis_kegiatan_id: n.jenis_kegiatan_id,
                       eskulName: n.eskul_name,
@@ -422,6 +432,8 @@ export const transformDataToTree = (
             roleCode: kode, 
             realStrukturId: node.id, 
             realMemberId: headMember?.id, 
+            foto: headMember?.foto || null,
+            details: headMember?.details || null,
             isUnassigned: !headMember, 
             isLeader: Boolean(headMember?.is_leader),
             assignmentFlag: headMember?.assignment_flag,
@@ -441,6 +453,7 @@ export const transformDataToTree = (
                   roleCode: kode, 
                   realMemberId: m.id, 
                   realStrukturId: node.id,
+                  foto: m.foto || null,
                   isLeader: Boolean(m.is_leader),
                   assignmentFlag: m.assignment_flag,
                   customTitle: m.custom_title,
@@ -515,6 +528,7 @@ export const transformTuTabToTree = (
       roleCode: 'TU_KEPALA', 
       realStrukturId: tuKepalaNode.id, 
       realMemberId: headMember?.id, 
+      foto: headMember?.foto || null,
       isUnassigned: !headMember 
     },
     children: []
@@ -619,6 +633,7 @@ export const transformKetarunaanTabToTree = (
       roleCode: 'KETUA_PEMBINA_TARUNA',
       realStrukturId: tarunaNode?.id,
       realMemberId: tarunaHead?.id,
+      foto: tarunaHead?.foto || null,
       isLeader: true,
       assignmentFlag: tarunaHead?.assignment_flag || 'KETUA',
       customTitle: tarunaHead?.custom_title || 'Ketua Pembina Taruna',
@@ -640,6 +655,7 @@ export const transformKetarunaanTabToTree = (
         roleCode: m.sourceRoleCode || 'PEMBINA_TARUNA',
         realMemberId: m.id,
         realStrukturId: m.sourceStrukturId || pembinaNode?.id || tarunaNode?.id,
+        foto: m.foto || null,
         assignmentFlag: m.assignment_flag,
         customTitle: m.custom_title,
         details: cleanDetails(m.details),
@@ -666,6 +682,7 @@ export const transformKetarunaanTabToTree = (
       roleCode: 'KESISWAAN',
       realStrukturId: kesiswaanNode?.id,
       realMemberId: kesiswaanHead?.id,
+      foto: kesiswaanHead?.foto || null,
       isUnassigned: !kesiswaanHead
     },
     children: [tarunaTreeNode]
@@ -682,6 +699,7 @@ export const transformKetarunaanTabToTree = (
         roleCode: 'PEMBINA_ESKUL',
         realStrukturId: osisNode.id,
         realMemberId: osisHead?.id,
+        foto: osisHead?.foto || null,
         jenis_kegiatan_id: osisNode.jenis_kegiatan_id,
         isUnassigned: !osisHead
       }
@@ -699,6 +717,7 @@ export const transformKetarunaanTabToTree = (
         roleCode: 'KEPALA_SEKOLAH',
         realStrukturId: kepsekNode.id,
         realMemberId: kepsekHead?.id,
+        foto: kepsekHead?.foto || null,
         isUnassigned: !kepsekHead
       },
       children: [kesiswaanTreeNode]

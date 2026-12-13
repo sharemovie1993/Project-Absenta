@@ -14,6 +14,7 @@ import toast from 'react-hot-toast';
 import { TopologyTree } from './TopologyTree';
 import { StrukturMobileCardTree } from './StrukturMobileCardTree';
 import { LiveNodeEditor } from './LiveNodeEditor';
+import { StrukturQuickPlottingList } from './StrukturQuickPlottingList';
 import { TreeErrorBoundary } from './TreeErrorBoundary';
 import { TreeSkeleton } from './NodeSkeleton';
 import { GROUP_CONFIG } from './constants';
@@ -21,7 +22,7 @@ import { transformDataToTree, transformManagementToTree, transformTuTabToTree, t
 import type { GroupedStruktur, StrukturDiagramProps, TopologyNodeData } from './types';
 import { useConfirm } from '@/providers/ConfirmProvider';
 import { useJenjang } from '@/hooks/useJenjang';
-import { LayoutGrid, Network, Smartphone, Sparkles } from 'lucide-react';
+import { LayoutGrid, ListChecks, Network, Smartphone, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { syncStrukturCache } from '@/helpers/strukturQuerySync';
 
@@ -39,6 +40,7 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
   const queryClient = useQueryClient();
   const [editingNode, setEditingNode] = useState<{ node: TopologyNodeData; element: HTMLElement | null } | null>(null);
   const [internalRefreshKey, setInternalRefreshKey] = useState(0);
+  const [viewMode, setViewMode] = useState<'TREE' | 'LIST'>('TREE');
 
   // Strict Screen Detection: Mobile will ONLY render StrukturMobileCardTree, Desktop will ONLY render TopologyTree
   const [isMobile, setIsMobile] = useState<boolean>(() => 
@@ -397,14 +399,78 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
     );
   }, [stableTreeDataMap, renderTreeOrCards]);
 
+  const isTabularDiagram = Boolean(activeTab && activeCodes && activeCodes.length > 0);
+
+  const quickPlottingTrees = useMemo(() => {
+    if (isTabularDiagram) {
+      if (activeTab === 'PIMPINAN') {
+        return [
+          { title: 'Pimpinan & Bidang Utama', tree: currentTreeData1 },
+          { title: 'Bidang Sarana & Operasional', tree: currentTreeData2 }
+        ].filter((t) => Boolean(t.tree));
+      }
+      return currentTreeData ? [{ title: activeTab || 'Struktur', tree: currentTreeData }] : [];
+    }
+
+    const items: Array<{ title?: string; tree: TopologyNodeData | null | undefined }> = [];
+    GROUP_CONFIG.forEach((group) => {
+      if (stableTreeDataMap[group.id]) items.push({ title: group.title, tree: stableTreeDataMap[group.id] });
+      if (stableTreeDataMap[`${group.id}_TOP`]) items.push({ title: group.title, tree: stableTreeDataMap[`${group.id}_TOP`] });
+      if (stableTreeDataMap[`${group.id}_BOTTOM`]) items.push({ title: group.title, tree: stableTreeDataMap[`${group.id}_BOTTOM`] });
+    });
+    if (stableTreeDataMap['other']) {
+      items.push({ title: 'Jabatan Lainnya', tree: stableTreeDataMap['other'] });
+    }
+    return items;
+  }, [isTabularDiagram, activeTab, currentTreeData1, currentTreeData2, currentTreeData, stableTreeDataMap]);
+
   if (isTreeLoading && !initialTreeData) return <TreeSkeleton />;
   if (Object.keys(data).length === 0) return <div className="text-center p-8 text-gray-500">Tidak ada data struktur organisasi.</div>;
 
-  const isTabularDiagram = activeTab && activeCodes && activeCodes.length > 0;
-
   return (
-    <div className={cn("space-y-8", !isReadOnly && "pb-20 min-h-screen")} onClick={() => !isReadOnly && setEditingNode(null)} role="tree">
-      {isTabularDiagram ? (
+    <div className={cn("space-y-6", !isReadOnly && "pb-20 min-h-screen")} onClick={() => !isReadOnly && setEditingNode(null)} role="tree">
+      {!isReadOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs" onClick={(e) => e.stopPropagation()}>
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+            Klik kartu jabatan untuk menugaskan atau mengganti guru, atau gunakan <span className="font-bold text-slate-700 dark:text-slate-200">Plotting Cepat</span> untuk pemetaan massal.
+          </div>
+          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setViewMode('TREE')}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                viewMode === 'TREE'
+                  ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              )}
+            >
+              <Network size={14} />
+              <span>Mode Bagan</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('LIST')}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                viewMode === 'LIST'
+                  ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              )}
+            >
+              <ListChecks size={14} />
+              <span>Plotting Cepat</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isReadOnly && viewMode === 'LIST' ? (
+        <StrukturQuickPlottingList
+          trees={quickPlottingTrees}
+          onAction={handleNodeAction}
+        />
+      ) : isTabularDiagram ? (
         activeTab === 'PIMPINAN' ? (
           <div className="flex flex-col gap-4 sm:gap-12">
             {currentTreeData1 && renderTreeOrCards(currentTreeData1, 'pimpinan_g1')}
@@ -446,6 +512,18 @@ export const StrukturDiagram: React.FC<StrukturDiagramProps> = React.memo(({
           node={editingNode.node}
           anchorEl={editingNode.element}
           onSave={async (val) => await handleLiveSave(editingNode.node, val)}
+          onAddMember={(targetNode) =>
+            handleNodeAction(
+              {
+                ...targetNode,
+                id: `add-new-${targetNode.id}`,
+                actionType: 'MEMBER_ADD',
+                parentStrukturId: targetNode.data?.realStrukturId
+              },
+              'MEMBER_ADD',
+              null
+            )
+          }
           onClose={() => setEditingNode(null)}
         />
       )}

@@ -110,8 +110,8 @@ export class StrukturOrganisasiService {
           include: {
             User: {
               include: {
-                Guru: { select: { id: true, nama_guru: true, nip: true } },
-                Siswa: { select: { id: true, nama_siswa: true, nis: true } },
+                Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+                Siswa: { select: { id: true, nama_siswa: true, nis: true, foto: true } },
               },
             },
             Unit: { select: { id: true, nama: true, singkatan: true, kode: true } },
@@ -162,8 +162,8 @@ export class StrukturOrganisasiService {
                 include: {
                   User: {
                     include: {
-                      Guru: { select: { id: true, nama_guru: true, nip: true } },
-                      Siswa: { select: { id: true, nama_siswa: true, nis: true } },
+                      Guru: { select: { id: true, nama_guru: true, nip: true, foto: true } },
+                      Siswa: { select: { id: true, nama_siswa: true, nis: true, foto: true } },
                     },
                   },
                   Unit: { select: { id: true, nama: true, singkatan: true, kode: true } },
@@ -242,6 +242,7 @@ export class StrukturOrganisasiService {
           type: a.User?.Guru ? 'GURU' : 'SISWA',
           name,
           details,
+          foto: a.User?.Guru?.foto || a.User?.Siswa?.foto || null,
           is_leader: a.is_leader ?? false,
           assignment_flag: a.assignment_flag || null,
           custom_title: a.custom_title || null,

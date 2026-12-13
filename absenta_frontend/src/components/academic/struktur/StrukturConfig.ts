@@ -28,21 +28,21 @@ export const STRUKTUR_CONFIG = {
       }
     },
     leadership: {
-      minHeight: '70px',
-      minWidth: '220px',
-      maxWidth: '280px',
-      rounded: 'rounded-none',
+      minHeight: '76px',
+      minWidth: '236px',
+      maxWidth: '290px',
+      rounded: 'rounded-xl',
       colors: {
         top: 'bg-indigo-600 dark:bg-indigo-500',
-        bottom: 'bg-slate-50 dark:bg-slate-800/50',
-        border: 'border-slate-200 dark:border-slate-700',
+        bottom: 'bg-white dark:bg-slate-900',
+        border: 'border-slate-200 dark:border-slate-700/80',
         textTop: 'text-white',
-        textBottom: 'text-slate-700 dark:text-slate-200',
+        textBottom: 'text-slate-800 dark:text-slate-100',
       },
     },
     member: {
-      minHeight: '52px',
-      minWidth: '220px',
+      minHeight: '58px',
+      minWidth: '236px',
       rounded: 'rounded-xl',
       colors: {
         bg: 'bg-white dark:bg-slate-900',
