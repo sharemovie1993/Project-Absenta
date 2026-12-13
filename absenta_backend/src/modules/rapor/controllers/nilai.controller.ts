@@ -1,6 +1,8 @@
 import { appLogger } from '@/utils/app-logger';
+import { prisma } from '@/utils/prisma';
 import { sendResponse, sendError } from '../../../utils/response';
 import { NilaiService } from '../services/nilai.service';
+import { KkmService } from '../../kurikulum/services/kkm.service';
 import {
   jenisNilaiCreateSchema,
   jenisNilaiUpdateSchema,
@@ -546,6 +548,106 @@ export class NilaiController {
     } catch (error: any) {
       appLogger.error({ err: error }, 'Send rapor broadcast error');
       return sendError(reply, 400, error.message || 'Gagal mengirim siaran ke Grup WA', error);
+    }
+  }
+
+  static async getSubjectKkm(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { mapel_id, kelas_id, tingkat } = req.query as {
+        mapel_id?: string;
+        kelas_id?: string;
+        tingkat?: string;
+      };
+
+      if (!mapel_id) {
+        return sendError(reply, 400, 'Parameter mapel_id wajib disertakan');
+      }
+
+      let resolvedTingkat = tingkat ? Number(tingkat) : undefined;
+      if (!resolvedTingkat && kelas_id) {
+        const kelasRow = await prisma.kelas.findFirst({
+          where: { id: kelas_id, tenant_id },
+          select: { tingkat: true },
+        });
+        if (kelasRow?.tingkat) {
+          resolvedTingkat = Number(kelasRow.tingkat);
+        }
+      }
+
+      const [kkmpRow, kkmGlobalCfg] = await Promise.all([
+        resolvedTingkat
+          ? prisma.kkmp.findFirst({
+              where: { tenant_id, mapel_id, tingkat: resolvedTingkat },
+              select: { kkm_nilai: true },
+            })
+          : Promise.resolve(null),
+        prisma.config.findFirst({
+          where: { tenant_id, key: 'RAPOR_KKM' },
+          select: { value: true },
+        }),
+      ]);
+
+      const globalKkm = Number(kkmGlobalCfg?.value) || 70;
+      const kkm = kkmpRow?.kkm_nilai ? Number(kkmpRow.kkm_nilai) : globalKkm;
+      const source = kkmpRow?.kkm_nilai ? 'KKMP' : kkmGlobalCfg?.value ? 'GLOBAL' : 'DEFAULT';
+
+      return sendResponse(reply, 200, true, 'KKM mapel berhasil dimuat', {
+        mapel_id,
+        tingkat: resolvedTingkat ?? null,
+        kkm,
+        source,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Get subject KKM error');
+      return sendError(reply, 500, error.message || 'Gagal memuat KKM mapel', error);
+    }
+  }
+
+  static async upsertSubjectKkm(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const body = z
+        .object({
+          mapel_id: z.string().min(1),
+          kelas_id: z.string().optional(),
+          tingkat: z.coerce.number().int().min(1).max(12).optional(),
+          kkm_nilai: z.coerce.number().int().min(50).max(95),
+        })
+        .parse(req.body);
+
+      let resolvedTingkat = body.tingkat;
+      if (!resolvedTingkat && body.kelas_id) {
+        const kelasRow = await prisma.kelas.findFirst({
+          where: { id: body.kelas_id, tenant_id },
+          select: { tingkat: true },
+        });
+        if (kelasRow?.tingkat) {
+          resolvedTingkat = Number(kelasRow.tingkat);
+        }
+      }
+
+      if (!resolvedTingkat) {
+        return sendError(reply, 400, 'Tingkat kelas tidak ditemukan untuk menyimpan KKM');
+      }
+
+      const saved = await KkmService.upsert(tenant_id, {
+        mapel_id: body.mapel_id,
+        tingkat: resolvedTingkat,
+        kkm_nilai: body.kkm_nilai,
+      });
+
+      return sendResponse(reply, 200, true, 'KKM mapel berhasil disinkronkan ke server', {
+        mapel_id: saved.mapel_id,
+        tingkat: saved.tingkat,
+        kkm: saved.kkm_nilai,
+      });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        return sendError(reply, 400, error.errors.map((e) => e.message).join(', '), error);
+      }
+      appLogger.error({ err: error }, 'Upsert subject KKM error');
+      return sendError(reply, 500, error.message || 'Gagal menyimpan KKM mapel', error);
     }
   }
 }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { StudentScoreItem, ClassItem, SubjectItem } from '../../../types/inputNilai.types';
 import { KkmThresholdSchema } from '../../../schemas/inputNilai.schema';
@@ -101,27 +101,68 @@ export function useScoreSheetManager({
     setAutoSaveStatus('pending');
   }, []);
 
-  // Persistent KKM Threshold Sync per selected mapel
-  useEffect(() => {
-    if (selectedMapel) {
-      const stored = localStorage.getItem(`absenta_kkm_mapel_${selectedMapel}`);
-      if (stored) {
-        const val = parseInt(stored, 10);
-        if (!isNaN(val)) setKkmThreshold(val);
-      } else {
-        setKkmThreshold(70);
-      }
-    }
-  }, [selectedMapel]);
+  // SSOT KKM Threshold Sync dari Server (kkmp per mapel + tingkat, fallback RAPOR_KKM / 70)
+  const kkmSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleKkmThresholdChange = useCallback((newVal: number) => {
-    const parsed = KkmThresholdSchema.safeParse(newVal);
-    const validVal = parsed.success ? parsed.data : 70;
-    setKkmThreshold(validVal);
-    if (selectedMapel) {
-      localStorage.setItem(`absenta_kkm_mapel_${selectedMapel}`, validVal.toString());
+  const { data: subjectKkmRes } = useQuery({
+    queryKey: ['rapor-subject-kkm', selectedKelas, selectedMapel],
+    queryFn: () =>
+      raporApi.getSubjectKkm({
+        mapel_id: selectedMapel,
+        kelas_id: selectedKelas || undefined,
+      }),
+    enabled: Boolean(selectedMapel),
+    staleTime: 60 * 1000,
+  });
+
+  useEffect(() => {
+    const serverKkm = Number(subjectKkmRes?.data?.kkm);
+    if (selectedMapel && Number.isFinite(serverKkm) && serverKkm > 0) {
+      setKkmThreshold(serverKkm);
+    } else if (!selectedMapel) {
+      setKkmThreshold(70);
     }
-  }, [selectedMapel]);
+  }, [selectedMapel, selectedKelas, subjectKkmRes?.data?.kkm]);
+
+  useEffect(() => {
+    return () => {
+      if (kkmSyncTimerRef.current) {
+        clearTimeout(kkmSyncTimerRef.current);
+      }
+    };
+  }, [selectedKelas, selectedMapel]);
+
+  const handleKkmThresholdChange = useCallback(
+    (newVal: number) => {
+      const parsed = KkmThresholdSchema.safeParse(newVal);
+      const validVal = parsed.success ? parsed.data : 70;
+      setKkmThreshold(validVal);
+
+      if (isReadOnly || !selectedMapel || !selectedKelas) return;
+      if (kkmSyncTimerRef.current) {
+        clearTimeout(kkmSyncTimerRef.current);
+      }
+      kkmSyncTimerRef.current = setTimeout(async () => {
+        try {
+          await raporApi.upsertSubjectKkm({
+            mapel_id: selectedMapel,
+            kelas_id: selectedKelas,
+            kkm_nilai: validVal,
+          });
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['rapor-subject-kkm', selectedKelas, selectedMapel] }),
+            queryClient.invalidateQueries({ queryKey: ['rapor-data'] }),
+            queryClient.invalidateQueries({ queryKey: ['rapor-leger'] }),
+            queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] }),
+            queryClient.invalidateQueries({ queryKey: ['teacher-progress'] }),
+          ]);
+        } catch (err: any) {
+          toast.error(err?.response?.data?.message || 'Gagal menyinkronkan KKM ke server');
+        }
+      }, 600);
+    },
+    [isReadOnly, selectedMapel, selectedKelas, queryClient]
+  );
 
   // Combine students and existing grades into scores state
   useEffect(() => {

@@ -128,6 +128,20 @@ export const raporApi = {
     const response = await api.get('/rapor/nilai/team-teaching-context', { params });
     return response.data;
   },
+  getSubjectKkm: async (params: { mapel_id: string; kelas_id?: string; tingkat?: number }) => {
+    const response = await api.get('/rapor/nilai/kkm', { params });
+    return response.data as {
+      success: boolean;
+      data: { mapel_id: string; tingkat: number | null; kkm: number; source: 'KKMP' | 'GLOBAL' | 'DEFAULT' };
+    };
+  },
+  upsertSubjectKkm: async (payload: { mapel_id: string; kelas_id?: string; tingkat?: number; kkm_nilai: number }) => {
+    const response = await api.put('/rapor/nilai/kkm', payload);
+    return response.data as {
+      success: boolean;
+      data: { mapel_id: string; tingkat: number; kkm: number };
+    };
+  },
   getMonitoringProgressGuru: async (params?: { tahun_pelajaran_id?: string; semester_id?: string; exclude_non_kbm?: boolean }) => {
     const response = await api.get('/rapor/nilai/monitoring/guru', { params });
     return response.data;
