@@ -52,6 +52,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   const [section, setSection] = useState<InfoSection>('holistic');
   const [raporSubView, setRaporSubView] = useState<'readiness' | 'input' | 'eskul'>('readiness');
   const [searchQuery, setSearchQuery] = useState('');
+  const [opsScope, setOpsScope] = useState<'1_minggu' | '1_bulan' | '1_semester' | '1_tahun'>('1_bulan');
 
   const { data: infoRes, isLoading: loadingInfo, isFetching, refetch } = useQuery({
     queryKey: ['informasi-umum-school-output'],
@@ -61,8 +62,8 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   });
 
   const { data: opsRes, isLoading: loadingOps, isFetching: fetchingOps, refetch: refetchOps } = useQuery({
-    queryKey: ['informasi-umum-operasional'],
-    queryFn: () => dashboardHolisticApi.getInformasiUmumOperasional(),
+    queryKey: ['informasi-umum-operasional', opsScope],
+    queryFn: () => dashboardHolisticApi.getInformasiUmumOperasional(opsScope),
     enabled: section === 'operasional' || section === 'struktur',
     staleTime: 3 * 60 * 1000,
   });
@@ -81,7 +82,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
 
   const readinessClasses: any[] = Array.isArray(readiness?.classes) ? readiness.classes : [];
   const inputTeachers: any[] = Array.isArray(inputNilai?.teachers) ? inputNilai.teachers : [];
-  const eskulItems: any[] = Array.isArray(eskul?.items) ? eskul.items : [];
+  const eskulItems: any[] = Array.isArray(eskul?.eskuls) ? eskul.eskuls : [];
 
   const q = searchQuery.trim().toLowerCase();
 
@@ -89,7 +90,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     (c) =>
       !q ||
       String(c.nama_kelas || '').toLowerCase().includes(q) ||
-      String(c.wali_kelas_nama || '').toLowerCase().includes(q)
+      String(c.wali_kelas?.nama_guru || '').toLowerCase().includes(q)
   );
 
   const filteredTeachers = inputTeachers.filter(
@@ -102,8 +103,10 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   const filteredEskul = eskulItems.filter(
     (e) =>
       !q ||
-      String(e.nama || '').toLowerCase().includes(q) ||
-      String(e.pembina_names || '').toLowerCase().includes(q)
+      String(e.nama_eskul || '').toLowerCase().includes(q) ||
+      (Array.isArray(e.pembina_list)
+        ? e.pembina_list.map((p: any) => p.nama_guru).join(' ').toLowerCase().includes(q)
+        : false)
   );
 
   const opsData = opsRes?.data;
@@ -377,20 +380,46 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
 
       {section === 'operasional' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Hari: <span className="font-bold text-slate-800 dark:text-slate-200">{opsData?.hari || '-'}</span> • Tanggal:{' '}
               <span className="font-bold text-slate-800 dark:text-slate-200">{opsData?.today || '-'}</span>
             </p>
-            <button
-              type="button"
-              onClick={() => refetchOps()}
-              disabled={fetchingOps}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
-            >
-              <RefreshCw className={cn('w-3.5 h-3.5', fetchingOps && 'animate-spin')} />
-              <span>Muat Ulang</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700">
+                {(
+                  [
+                    { id: '1_minggu', label: '1 Minggu' },
+                    { id: '1_bulan', label: '1 Bulan' },
+                    { id: '1_semester', label: '1 Semester' },
+                    { id: '1_tahun', label: '1 Tahun' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setOpsScope(opt.id)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer',
+                      opsScope === opt.id
+                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => refetchOps()}
+                disabled={fetchingOps}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', fetchingOps && 'animate-spin')} />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
           </div>
 
           {loadingOps ? (
@@ -507,7 +536,15 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-indigo-600" />
                     <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                      Ringkasan Kehadiran Bulan Ini ({opsData?.bulan || '-'})
+                      Ringkasan Kehadiran (
+                      {opsScope === '1_minggu'
+                        ? `1 Minggu Terakhir • ${opsData?.bulan || '-'}`
+                        : opsScope === '1_bulan'
+                        ? `Bulan ${opsData?.bulan || '-'}`
+                        : opsScope === '1_semester'
+                        ? '1 Semester Aktif'
+                        : '1 Tahun Pelajaran'}
+                      )
                     </h3>
                   </div>
                   <span className="text-[11px] font-semibold text-slate-400">
@@ -575,7 +612,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                  {readiness?.summary?.ready_classes ?? 0}/{readiness?.summary?.total_classes ?? 0}
+                  {readiness?.meta?.clear_count ?? 0}/{readiness?.meta?.total_kelas ?? 0}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">Kelas Siap</span>
               </div>
@@ -602,7 +639,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                  {inputNilai?.summary?.completed_teachers ?? 0}/{inputNilai?.summary?.total_teachers ?? 0}
+                  {inputNilai?.meta?.guru_completed ?? 0}/{inputNilai?.meta?.total_guru ?? 0}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">Guru Tuntas</span>
               </div>
@@ -629,7 +666,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="text-2xl font-black text-slate-900 dark:text-slate-100">
-                  {eskul?.summary?.locked_eskuls ?? 0}/{eskul?.summary?.total_eskuls ?? 0}
+                  {eskul?.meta?.locked_count ?? 0}/{eskul?.meta?.total_eskul ?? 0}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">Eskul Dikunci</span>
               </div>
@@ -696,33 +733,36 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                           <span
                             className={cn(
                               'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                              c.allow_official_print
+                              c.is_ready_to_print
                                 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                                 : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
                             )}
                           >
-                            {c.allow_official_print ? 'Siap Cetak' : `${c.blocking_count || 0} Belum Siap`}
+                            {c.is_ready_to_print ? 'Siap Cetak' : `${c.pending_gates?.length ?? 0} Belum Siap`}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                          Wali Kelas: {c.wali_kelas_nama || 'Belum ditentukan'}
+                          Wali Kelas: {c.wali_kelas?.nama_guru || 'Belum ditentukan'}
                         </p>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {(c.gates || []).map((g: any) => (
+                        <span
+                          className={cn(
+                            'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
+                            c.is_ready_to_print
+                              ? 'bg-emerald-50/70 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                          )}
+                        >
+                          Gate: {c.gates_ok ?? 0}/{c.gates_total ?? 0} Siap
+                        </span>
+                        {(c.pending_gates || []).map((g: any) => (
                           <span
                             key={g.key}
-                            className={cn(
-                              'px-2 py-0.5 rounded-md text-[10px] font-semibold border',
-                              g.status === 'READY'
-                                ? 'bg-emerald-50/70 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800'
-                                : g.status === 'NOT_APPLICABLE'
-                                ? 'bg-slate-50 text-slate-400 border-slate-200 dark:bg-slate-800 dark:border-slate-700'
-                                : 'bg-amber-50/70 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800'
-                            )}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-amber-50/70 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800"
                           >
-                            {g.label}: {g.summary}
+                            {g.label}: {g.detail || 'Belum tuntas'}
                           </span>
                         ))}
                       </div>
@@ -738,7 +778,9 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                   </div>
                 ) : (
                   filteredTeachers.map((t: any) => {
-                    const isDone = t.completed_tasks >= t.total_tasks && t.total_tasks > 0;
+                    const tuntas = t.tuntas_tugas ?? 0;
+                    const total = t.total_tugas ?? 0;
+                    const isDone = t.status === 'completed' || (tuntas >= total && total > 0);
                     return (
                       <div
                         key={t.guru_id}
@@ -749,7 +791,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                             {t.nama_guru}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {t.completed_tasks}/{t.total_tasks} rombel-mapel tuntas
+                            {tuntas}/{total} rombel-mapel tuntas
                           </div>
                         </div>
                         <span
@@ -761,7 +803,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                           )}
                         >
                           {isDone ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                          {t.completion_pct ?? 0}%
+                          {t.percentage ?? 0}%
                         </span>
                       </div>
                     );
@@ -775,31 +817,36 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                     Belum ada data progres ekstrakurikuler.
                   </div>
                 ) : (
-                  filteredEskul.map((e: any) => (
-                    <div
-                      key={e.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {e.nama}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          Pembina: {e.pembina_names || '-'} • {e.filled_count ?? 0}/{e.total_members ?? 0} anggota dinilai
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          'px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0',
-                          e.is_locked
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
-                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
-                        )}
+                  filteredEskul.map((e: any) => {
+                    const pembinaNames = Array.isArray(e.pembina_list) && e.pembina_list.length > 0
+                      ? e.pembina_list.map((p: any) => p.nama_guru).filter(Boolean).join(', ')
+                      : '-';
+                    return (
+                      <div
+                        key={e.jenis_kegiatan_id}
+                        className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
                       >
-                        {e.is_locked ? 'Dikunci' : 'Belum Dikunci'}
-                      </span>
-                    </div>
-                  ))
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {e.nama_eskul}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            Pembina: {pembinaNames} • {e.graded_count ?? 0}/{e.total_anggota ?? 0} anggota dinilai
+                          </div>
+                        </div>
+                        <span
+                          className={cn(
+                            'px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0',
+                            e.is_locked
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                          )}
+                        >
+                          {e.is_locked ? 'Dikunci' : 'Belum Dikunci'}
+                        </span>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             )}

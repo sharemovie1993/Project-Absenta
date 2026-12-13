@@ -480,9 +480,12 @@ export const dashboardHolisticApi = {
     return res.data;
   },
 
-  getInformasiUmumOperasional: async (): Promise<{
+  getInformasiUmumOperasional: async (
+    scope: '1_minggu' | '1_bulan' | '1_semester' | '1_tahun' = '1_bulan'
+  ): Promise<{
     success: boolean;
     data: {
+      scope: string;
       today: string;
       hari: string;
       bulan: string;
@@ -493,7 +496,7 @@ export const dashboardHolisticApi = {
       kehadiran_sekolah: { students: any[] };
     };
   }> => {
-    const res = await api.get('/dashboard/analytics/informasi-umum/operasional');
+    const res = await api.get('/dashboard/analytics/informasi-umum/operasional', { params: { scope } });
     return res.data;
   },
 

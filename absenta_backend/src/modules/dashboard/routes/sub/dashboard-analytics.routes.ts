@@ -323,6 +323,12 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
         return reply.status(403).send({ success: false, message: 'Akses khusus pegawai/guru/manajemen.' });
       }
 
+      const rawScope = String(req.query?.scope || '1_bulan').toLowerCase();
+      const scope: '1_minggu' | '1_bulan' | '1_semester' | '1_tahun' =
+        rawScope === '1_minggu' || rawScope === '1_semester' || rawScope === '1_tahun'
+          ? (rawScope as any)
+          : '1_bulan';
+
       const { prisma } = await import('@/utils/prisma');
       const { getTenantTimezone, getTenantNowParts } = await import('@/utils/timezone.utils');
       const { strukturOrganisasiService } = await import('@/modules/academic/struktur-organisasi/services/struktur-organisasi.service');
@@ -337,20 +343,45 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
 
       const activeTp = await prisma.tahunPelajaran.findFirst({
         where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, tahun: true },
+        select: { id: true, tahun: true, tanggal_mulai: true, tanggal_selesai: true },
       });
       const activeSem = activeTp
         ? await prisma.semester.findFirst({
             where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
-            select: { id: true, nama_semester: true },
+            select: { id: true, nama_semester: true, tanggal_mulai: true, tanggal_selesai: true },
           })
         : null;
 
-      const [kalender, periodeOps, piketRows, strukturTree, jurusanRows, rekapSekolah] = await Promise.all([
+      const todayUtc = new Date(`${nowParts.dateStr}T00:00:00.000Z`);
+      let rangeStart = new Date(todayUtc);
+      let rangeEnd = new Date(todayUtc);
+      if (scope === '1_minggu') {
+        rangeStart.setUTCDate(rangeStart.getUTCDate() - 7);
+        rangeEnd.setUTCDate(rangeEnd.getUTCDate() + 7);
+      } else if (scope === '1_bulan') {
+        rangeStart = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), 1));
+        rangeEnd = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth() + 1, 0, 23, 59, 59));
+      } else if (scope === '1_semester' && activeSem?.tanggal_mulai && activeSem?.tanggal_selesai) {
+        rangeStart = new Date(activeSem.tanggal_mulai);
+        rangeEnd = new Date(activeSem.tanggal_selesai);
+      } else if (scope === '1_tahun' && activeTp?.tanggal_mulai && activeTp?.tanggal_selesai) {
+        rangeStart = new Date(activeTp.tanggal_mulai);
+        rangeEnd = new Date(activeTp.tanggal_selesai);
+      } else {
+        rangeStart.setUTCMonth(rangeStart.getUTCMonth() - (scope === '1_tahun' ? 12 : 6));
+        rangeEnd.setUTCMonth(rangeEnd.getUTCMonth() + 1);
+      }
+
+      const [kalender, periodeOps, piketRows, strukturTree, jurusanRows] = await Promise.all([
         activeTp?.id
           ? prisma.kalenderAkademik
               .findMany({
-                where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id },
+                where: {
+                  tenant_id: tenantId,
+                  tahun_pelajaran_id: activeTp.id,
+                  tanggal_selesai: { gte: rangeStart },
+                  tanggal_mulai: { lte: rangeEnd },
+                },
                 orderBy: { tanggal_mulai: 'asc' },
                 take: 40,
               })
@@ -385,8 +416,39 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
             select: { id: true, nama: true, kode: true, singkatan: true },
           })
           .catch(() => []),
-        kelasRekapService.getRekapBulananSekolah(tenantId, currentMonthStr).catch(() => ({ students: [] })),
       ]);
+
+      let rekapSekolah: { students: any[] } = { students: [] };
+      if (scope === '1_semester' || scope === '1_tahun') {
+        const activeClasses = await prisma.kelas
+          .findMany({
+            where: { tenant_id: tenantId, is_active: true },
+            select: { id: true, nama_kelas: true },
+            orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
+          })
+          .catch(() => []);
+        const semFilter = scope === '1_semester' ? activeSem?.id : undefined;
+        const chunkedStudents: any[] = [];
+        for (let i = 0; i < activeClasses.length; i += 8) {
+          const chunk = activeClasses.slice(i, i + 8);
+          const resChunk = await Promise.all(
+            chunk.map((c) =>
+              kelasRekapService
+                .getRekapSemesterKelas(c.id, tenantId, semFilter, activeTp?.id)
+                .then((r: any) =>
+                  (r?.students || []).map((st: any) => ({ ...st, nama_kelas: c.nama_kelas }))
+                )
+                .catch(() => [])
+            )
+          );
+          resChunk.forEach((arr) => chunkedStudents.push(...arr));
+        }
+        rekapSekolah = { students: chunkedStudents };
+      } else {
+        rekapSekolah = await kelasRekapService
+          .getRekapBulananSekolah(tenantId, currentMonthStr)
+          .catch(() => ({ students: [] }));
+      }
 
       const jurusansMap: Record<string, string> = {};
       jurusanRows.forEach((j: any) => {
@@ -396,6 +458,7 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
       return reply.send({
         success: true,
         data: {
+          scope,
           today: nowParts.dateStr,
           hari: todayHari,
           bulan: currentMonthStr,
