@@ -36,9 +36,14 @@ export interface ClassReadinessSummaryRow {
 interface Props {
   classes: ClassReadinessSummaryRow[];
   isLoading?: boolean;
+  onOpenCetakRapor?: (kelasId: string) => void;
 }
 
-export const ClassPrintReadinessTable: React.FC<Props> = ({ classes = [], isLoading = false }) => {
+export const ClassPrintReadinessTable: React.FC<Props> = ({
+  classes = [],
+  isLoading = false,
+  onOpenCetakRapor,
+}) => {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const [search, setSearch] = useState('');
@@ -197,7 +202,11 @@ export const ClassPrintReadinessTable: React.FC<Props> = ({ classes = [], isLoad
                       size="sm"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/rapor/cetak?kelas_id=${row.kelas_id}`);
+                        if (onOpenCetakRapor) {
+                          onOpenCetakRapor(row.kelas_id);
+                        } else {
+                          navigate(`/rapor/cetak?kelas_id=${row.kelas_id}`);
+                        }
                       }}
                       className="h-7 px-2.5 text-[11px] font-bold rounded-lg"
                     >

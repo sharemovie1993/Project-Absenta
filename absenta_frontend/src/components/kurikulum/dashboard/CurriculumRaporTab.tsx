@@ -14,6 +14,7 @@ import {
   Send,
   Users,
   Trophy,
+  ArrowLeft,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
@@ -23,6 +24,7 @@ import { TeacherMonitoringTable } from '@/components/rapor/dashboard/TeacherMoni
 import { ClassPrintReadinessTable } from './ClassPrintReadinessTable';
 import { EskulMonitoringTable } from './EskulMonitoringTable';
 import { RaporBroadcastGroupModal } from './RaporBroadcastGroupModal';
+import { CetakRaporView } from '@/components/rapor/cetak-rapor/CetakRaporView';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 export const CurriculumRaporTab: React.FC = () => {
@@ -30,6 +32,7 @@ export const CurriculumRaporTab: React.FC = () => {
   const isMobile = useIsMobile();
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<'GURU_MAPEL' | 'WALI_KELAS' | 'ESKUL'>('GURU_MAPEL');
+  const [inlineCetakKelasId, setInlineCetakKelasId] = useState<string | undefined>(undefined);
 
   // Konteks Akademik Terpusat (TP + Semester)
   const academicFilter = useAcademicFilter({
@@ -93,6 +96,35 @@ export const CurriculumRaporTab: React.FC = () => {
     enabled: !!activeYear?.id && !!activeSemester?.id && activeSubTab === 'ESKUL',
   });
 
+  if (inlineCetakKelasId !== undefined) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setInlineCetakKelasId(undefined)}
+            className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl"
+          >
+            <ArrowLeft size={14} />
+            <span>Kembali ke Progres Rapor</span>
+          </Button>
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Cetak Rapor ({activeYear?.nama} • {activeSemester?.nama})
+          </span>
+        </div>
+
+        <CetakRaporView
+          hideLayout={true}
+          kelasId={inlineCetakKelasId || undefined}
+          tahunPelajaranId={activeYear?.id}
+          semesterId={activeSemester?.id}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* ── TOOLBAR & FILTER KHUSUS RAPOR ── */}
@@ -143,7 +175,7 @@ export const CurriculumRaporTab: React.FC = () => {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate('/rapor/cetak')}
+            onClick={() => setInlineCetakKelasId('')}
             className="h-8 px-3 text-xs font-bold gap-1.5 rounded-xl text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700"
           >
             <Printer size={13} />
@@ -267,6 +299,7 @@ export const CurriculumRaporTab: React.FC = () => {
         <ClassPrintReadinessTable
           classes={classReadinessRes?.data?.classes || []}
           isLoading={isLoadingClassReadiness}
+          onOpenCetakRapor={(kelasId) => setInlineCetakKelasId(kelasId)}
         />
       )}
 
