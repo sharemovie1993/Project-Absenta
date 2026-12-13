@@ -817,7 +817,7 @@ export class KelasRekapCalculator {
           include: { Guru: { select: { id: true, nama_guru: true, nip: true } } }
         },
         Guru: { select: { id: true, nama_guru: true, nip: true } },
-        UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
+        UnitPengajaran: { select: { id: true, nama_unit: true } },
       },
       orderBy: { tanggal: 'asc' }
     });
@@ -859,7 +859,7 @@ export class KelasRekapCalculator {
     sesis.forEach(sesi => {
       const dateObj = new Date(sesi.tanggal);
       const dayNum = dateObj.getDate().toString();
-      const unitLabel = (sesi as any).UnitPengajaran?.nama_unit || (sesi as any).UnitPengajaran?.kode_unit || null;
+      const unitLabel = (sesi as any).UnitPengajaran?.nama_unit || null;
       const guruLabel = sesi.AbsenGuru?.[0]?.Guru?.nama_guru || (sesi as any).Guru?.nama_guru || null;
       if (unitLabel || guruLabel) {
         dateMeta[dayNum] = { unit_nama: unitLabel, guru_nama: guruLabel };
@@ -1009,7 +1009,7 @@ export class KelasRekapCalculator {
           include: { Guru: { select: { id: true, nama_guru: true, nip: true } } }
         },
         Guru: { select: { id: true, nama_guru: true, nip: true } },
-        UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
+        UnitPengajaran: { select: { id: true, nama_unit: true } },
       },
       orderBy: { tanggal: 'asc' }
     });
@@ -1127,7 +1127,7 @@ export class KelasRekapCalculator {
 
     const registerEntry = (guru: any, unit: any) => {
       const unitId = unit?.id || null;
-      const unitNama = unit?.nama_unit || unit?.kode_unit || null;
+      const unitNama = unit?.nama_unit || null;
       if (unitId && unitNama && !unitMap.has(unitId)) {
         unitMap.set(unitId, {
           id: unitId,
@@ -1165,7 +1165,7 @@ export class KelasRekapCalculator {
         },
         select: {
           Guru: { select: { id: true, nama_guru: true, nip: true } },
-          UnitPengajaran: { select: { id: true, nama_unit: true, kode_unit: true } },
+          UnitPengajaran: { select: { id: true, nama_unit: true } },
         },
       })
       .catch(() => []);
