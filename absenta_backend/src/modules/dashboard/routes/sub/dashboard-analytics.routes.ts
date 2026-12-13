@@ -177,10 +177,11 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
         return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
       }
       const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const isPublicView = String(req.query?.public_view || '').toLowerCase() === 'true';
       const data = await DashboardHolisticAnalyticsService.getStudentHolisticAnalytics(
         tenantId,
         req.query || {},
-        req.dataScope
+        isPublicView ? undefined : req.dataScope
       );
       return reply.send({ success: true, data });
     } catch (err: any) {
@@ -199,10 +200,11 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
         return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
       }
       const { DashboardHolisticAnalyticsService } = await import('../../services/holistic/dashboard-holistic-analytics.service');
+      const isPublicView = String(req.query?.public_view || '').toLowerCase() === 'true';
       const data = await DashboardHolisticAnalyticsService.getTeacherHolisticAnalytics(
         tenantId,
         req.query || {},
-        req.dataScope
+        isPublicView ? undefined : req.dataScope
       );
       return reply.send({ success: true, data });
     } catch (err: any) {
@@ -229,6 +231,83 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     } catch (err: any) {
       req.log?.error?.(err);
       return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat analitik holistik BKK.' });
+    }
+  });
+
+  // 1️⃣4️⃣ Informasi Umum Sekolah (Public-to-Staff: Progres Rapor, Kesiapan Walas, Eskul, & Input Nilai tanpa filter role)
+  fastify.get('/analytics/informasi-umum', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const roleUpper = String(req.user?.roleName || req.user?.role || '').toUpperCase();
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      if (roleUpper === 'SISWA' || roleUpper === 'ORANG_TUA') {
+        return reply.status(403).send({ success: false, message: 'Akses khusus pegawai/guru/manajemen.' });
+      }
+
+      const { prisma } = await import('@/utils/prisma');
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      });
+      const activeSem = activeTp
+        ? await prisma.semester.findFirst({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
+            select: { id: true, nama_semester: true },
+          })
+        : null;
+
+      if (!activeTp?.id || !activeSem?.id) {
+        return reply.send({
+          success: true,
+          data: {
+            periode: null,
+            readiness: null,
+            eskul: null,
+            input_nilai: null,
+          },
+        });
+      }
+
+      const [{ RaporFinalizationService }, { NilaiService }] = await Promise.all([
+        import('@/modules/rapor/services/rapor-finalization.service'),
+        import('@/modules/rapor/services/nilai.service'),
+      ]);
+
+      const [readiness, eskul, inputNilai] = await Promise.all([
+        RaporFinalizationService.getSchoolClassReadinessSummary(tenantId, {
+          tahun_pelajaran_id: activeTp.id,
+          semester_id: activeSem.id,
+        }).catch(() => null),
+        RaporFinalizationService.getSchoolEskulProgressSummary(tenantId, {
+          tahun_pelajaran_id: activeTp.id,
+          semester_id: activeSem.id,
+        }).catch(() => null),
+        NilaiService.getSchoolWideTeacherProgress(tenantId, {
+          tahun_pelajaran_id: activeTp.id,
+          semester_id: activeSem.id,
+          exclude_non_kbm: true,
+        }).catch(() => null),
+      ]);
+
+      return reply.send({
+        success: true,
+        data: {
+          periode: {
+            tahun_pelajaran_id: activeTp.id,
+            tahun: activeTp.tahun,
+            semester_id: activeSem.id,
+            nama_semester: activeSem.nama_semester,
+          },
+          readiness,
+          eskul,
+          input_nilai: inputNilai,
+        },
+      });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat Informasi Umum.' });
     }
   });
 

@@ -14,12 +14,14 @@ export interface HolisticAnalyticsDualTabProps {
   defaultMode?: 'student' | 'teacher';
   defaultScope?: HolisticScope;
   fixedJurusanId?: string;
+  publicView?: boolean;
 }
 
 export const HolisticAnalyticsDualTab: React.FC<HolisticAnalyticsDualTabProps> = React.memo(({
   defaultMode = 'student',
   defaultScope = '1M',
   fixedJurusanId,
+  publicView = false,
 }) => {
   const [mode, setMode] = useState<'student' | 'teacher'>(defaultMode);
 
@@ -56,9 +58,9 @@ export const HolisticAnalyticsDualTab: React.FC<HolisticAnalyticsDualTabProps> =
 
       <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
         {mode === 'student' ? (
-          <StudentHolisticAnalyticsView defaultScope={defaultScope} fixedJurusanId={fixedJurusanId} />
+          <StudentHolisticAnalyticsView defaultScope={defaultScope} fixedJurusanId={fixedJurusanId} publicView={publicView} />
         ) : (
-          <TeacherHolisticAnalyticsView defaultScope={defaultScope} fixedJurusanId={fixedJurusanId} />
+          <TeacherHolisticAnalyticsView defaultScope={defaultScope} fixedJurusanId={fixedJurusanId} publicView={publicView} />
         )}
       </Suspense>
     </div>

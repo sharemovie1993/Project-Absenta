@@ -57,7 +57,8 @@ import {
   Compass,
   Medal,
   Moon,
-  Leaf
+  Leaf,
+  Globe
 } from 'lucide-react';
 
 // Components
@@ -123,6 +124,8 @@ const EkologiDashboard = React.lazy(() => import('./EkologiDashboard').then(m =>
 const PembimbingPklDashboard = React.lazy(() => import('./PembimbingPklDashboard').then(m => ({ default: m.PembimbingPklDashboard })));
 // Satpam / Gerbang Dashboard — clean role-patterned architecture
 const SatpamDashboard = React.lazy(() => import('./SatpamDashboard').then(m => ({ default: m.SatpamDashboard })));
+// Informasi Umum Sekolah (Public-to-Staff: Analitik Holistik & Progres Rapor tanpa filter)
+const InformasiUmumDashboardTab = React.lazy(() => import('../analytics/InformasiUmumDashboardTab').then(m => ({ default: m.InformasiUmumDashboardTab })));
 
 // Executive Principal Dashboard — dirender di tab Overview Eksekutif untuk KEPALA_SEKOLAH
 const KepalaSekolahDashboard = React.lazy(() => import('./KepalaSekolahDashboard').then(m => ({ default: m.KepalaSekolahDashboard })));
@@ -1129,6 +1132,13 @@ export const UnifiedStaffDashboard: React.FC = () => {
       });
     }
 
+    // 1.2 Informasi Umum (Public-to-Staff untuk SEMUA role: Guru, Staf TU, & Manajemen tanpa filter)
+    list.push({
+      id: 'informasi_umum',
+      label: 'Informasi Umum',
+      icon: Globe,
+    });
+
     // 3. Wali Kelas (Khusus Guru Wali Kelas Rombel Binaan)
     if ((isWaliKelas || Boolean(waliKelasId)) && !isKepsek) {
       list.push({ 
@@ -1405,7 +1415,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   // Normalisasi tab aktif jika tab di URL tidak termasuk dalam daftar kapabilitas user
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
-    if (activeTab === 'ringkasan' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
+    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
     if (activeTab === 'sosialisasi_view' && isSosialisasiActive && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
@@ -1926,6 +1936,19 @@ export const UnifiedStaffDashboard: React.FC = () => {
       {/* TAB CONTENT AREA (Keep-Alive Lazy-Mount Engine: 0ms Switch)       */}
       {/* ────────────────────────────────────────────────────────────────── */}
       <div className="w-full min-w-0">
+        {/* 🌐 TAB INFORMASI UMUM (TERBUKA UNTUK SEMUA ROLE TANPA FILTER) */}
+        {visitedTabs.has('informasi_umum') && (
+          <div
+            key="tab-informasi_umum"
+            role="tabpanel"
+            aria-hidden={activeTab !== 'informasi_umum'}
+            className={cn("w-full min-w-0", activeTab === 'informasi_umum' ? "block" : "hidden")}
+          >
+            <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+              <InformasiUmumDashboardTab />
+            </Suspense>
+          </div>
+        )}
         {/* ⚡ TAB KELOLA RAPAT SOSIALISASI (HANYA UNTUK ADMIN & KURIKULUM) */}
         {(isAdminRole || isKurikulum) && visitedTabs.has('sosialisasi_view') && (
           <div 

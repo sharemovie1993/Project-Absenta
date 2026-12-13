@@ -447,6 +447,7 @@ export const dashboardHolisticApi = {
     tingkat?: number | string;
     jurusan_id?: string;
     kelas_id?: string;
+    public_view?: boolean;
   }): Promise<{ success: boolean; data: StudentHolisticAnalyticsResponse }> => {
     const res = await api.get('/dashboard/analytics/student-holistic', { params });
     return res.data;
@@ -455,8 +456,27 @@ export const dashboardHolisticApi = {
   getTeacherHolistic: async (params: {
     scope: HolisticScope;
     jurusan_id?: string;
+    public_view?: boolean;
   }): Promise<{ success: boolean; data: TeacherHolisticAnalyticsResponse }> => {
     const res = await api.get('/dashboard/analytics/teacher-holistic', { params });
+    return res.data;
+  },
+
+  getInformasiUmum: async (): Promise<{
+    success: boolean;
+    data: {
+      periode: {
+        tahun_pelajaran_id: string;
+        tahun: string;
+        semester_id: string;
+        nama_semester: string;
+      } | null;
+      readiness: any;
+      eskul: any;
+      input_nilai: any;
+    };
+  }> => {
+    const res = await api.get('/dashboard/analytics/informasi-umum');
     return res.data;
   },
 

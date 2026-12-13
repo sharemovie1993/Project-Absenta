@@ -58,6 +58,7 @@ export interface StudentHolisticAnalyticsViewProps {
   mode?: 'default' | 'bpbk';
   /** Callback aksi langsung Guru BK dari baris EWS (membuka EwsBimbinganModal / Profil BK) */
   onOpenBkStudent?: (student: StudentEwsItem) => void;
+  publicView?: boolean;
 }
 
 const SCOPE_OPTIONS: Array<{ value: HolisticScope; label: string }> = [
@@ -96,6 +97,7 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   fixedKelasId,
   mode = 'default',
   onOpenBkStudent,
+  publicView = false,
 }) => {
   const [, setSearchParams] = useSearchParams();
   const isClassScoped = Boolean(fixedKelasId);
@@ -124,12 +126,13 @@ export const StudentHolisticAnalyticsView: React.FC<StudentHolisticAnalyticsView
   };
 
   const { data: res, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['holistic-student-analytics', scope, fixedJurusanId || '', fixedKelasId || ''],
+    queryKey: ['holistic-student-analytics', scope, fixedJurusanId || '', fixedKelasId || '', publicView ? 'public' : 'scoped'],
     queryFn: () =>
       dashboardHolisticApi.getStudentHolistic({
         scope,
         jurusan_id: fixedJurusanId,
         kelas_id: fixedKelasId,
+        ...(publicView ? { public_view: true } : {}),
       }),
     staleTime: 5 * 60 * 1000,
   });

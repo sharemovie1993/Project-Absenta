@@ -37,6 +37,7 @@ import { useGerbangEnabled } from '@/hooks/useGerbangEnabled';
 export interface TeacherHolisticAnalyticsViewProps {
   defaultScope?: HolisticScope;
   fixedJurusanId?: string;
+  publicView?: boolean;
 }
 
 const SCOPE_OPTIONS: Array<{ value: HolisticScope; label: string }> = [
@@ -72,6 +73,7 @@ function deltaBadge(v?: number | null) {
 export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsViewProps> = React.memo(({
   defaultScope = '1M',
   fixedJurusanId,
+  publicView = false,
 }) => {
   const [scope, setScope] = useState<HolisticScope>(defaultScope);
   const [detailTab, setDetailTab] = useState<'guru' | 'impact'>('guru');
@@ -80,11 +82,12 @@ export const TeacherHolisticAnalyticsView: React.FC<TeacherHolisticAnalyticsView
   const { isGerbangEnabled: hookGerbangEnabled } = useGerbangEnabled();
 
   const { data: res, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['holistic-teacher-analytics', scope, fixedJurusanId || ''],
+    queryKey: ['holistic-teacher-analytics', scope, fixedJurusanId || '', publicView ? 'public' : 'scoped'],
     queryFn: () =>
       dashboardHolisticApi.getTeacherHolistic({
         scope,
         jurusan_id: fixedJurusanId,
+        ...(publicView ? { public_view: true } : {}),
       }),
     staleTime: 5 * 60 * 1000,
   });
