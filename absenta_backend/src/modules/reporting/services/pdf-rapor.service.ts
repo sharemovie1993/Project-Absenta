@@ -751,6 +751,12 @@ export class PdfRaporService {
         const clausePart = suffixMatch[2].trim();
         return bodyPart ? `${bodyPart}, <strong>${clausePart}.</strong>` : `<strong>${clausePart}.</strong>`;
       }
+      const ketarunaanMatch = text.match(
+        /^(.*?\S)\s+(dengan\s+(?:predikat\s+)?(?:sangat\s+baik|amat\s+baik|baik|cukup|kurang|perlu\s+bimbingan))\.?$/i
+      );
+      if (ketarunaanMatch) {
+        return `${ketarunaanMatch[1].trim()} <strong>${ketarunaanMatch[2].trim()}.</strong>`;
+      }
       return text;
     };
 

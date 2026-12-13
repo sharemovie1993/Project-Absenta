@@ -596,6 +596,16 @@ export const formatKokurikulerParts = (rawText?: string | null): FormattedKokuri
     };
   }
 
+  const ketarunaanMatch = text.match(
+    /^(.*?\S)\s+(dengan\s+(?:predikat\s+)?(?:sangat\s+baik|amat\s+baik|baik|cukup|kurang|perlu\s+bimbingan))\.?$/i
+  );
+  if (ketarunaanMatch) {
+    return {
+      body: `${ketarunaanMatch[1].trim()} `,
+      boldSuffix: `${ketarunaanMatch[2].trim()}.`,
+    };
+  }
+
   return { body: text, boldSuffix: '' };
 };
 
