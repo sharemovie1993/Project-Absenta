@@ -21,6 +21,7 @@ export interface UnitInput {
   target_sumatif_slot?: string | null;
   urutan?: number;
   is_active?: boolean;
+  is_dapodik?: boolean;
 }
 
 export class KurikulumPolicyError extends Error {
@@ -478,10 +479,20 @@ export class UnitPengajaranService {
                 ];
 
         const keptIds = new Set<string>();
+        let dapodikAssigned = false;
+        const normalizedDapodikFlags = incomingUnits.map((u) => {
+          if ('is_dapodik' in u && u.is_dapodik && !dapodikAssigned) {
+            dapodikAssigned = true;
+            return true;
+          }
+          return false;
+        });
+
         for (let idx = 0; idx < incomingUnits.length; idx += 1) {
           const item = incomingUnits[idx];
           const urutan = item.urutan ?? idx + 1;
           const targetSlot = normalizeSumatifSlot(item.target_sumatif_slot);
+          const isDapodik = normalizedDapodikFlags[idx];
 
           if (item.id && existingUnits.some((e) => e.id === item.id)) {
             keptIds.add(item.id);
@@ -494,6 +505,7 @@ export class UnitPengajaranService {
                 target_sumatif_slot: targetSlot,
                 urutan,
                 is_active: item.is_active !== undefined ? item.is_active : true,
+                is_dapodik: isDapodik,
               },
             });
           } else if (idx === 0 && existingUnits.length > 0 && !keptIds.has(existingUnits[0].id)) {
@@ -509,6 +521,7 @@ export class UnitPengajaranService {
                 target_sumatif_slot: targetSlot,
                 urutan,
                 is_active: item.is_active !== undefined ? item.is_active : true,
+                is_dapodik: isDapodik,
               },
             });
           } else {
@@ -527,6 +540,7 @@ export class UnitPengajaranService {
                 target_sumatif_slot: targetSlot,
                 urutan,
                 is_active: item.is_active !== undefined ? item.is_active : true,
+                is_dapodik: isDapodik,
               },
             });
             keptIds.add(created.id);
@@ -627,6 +641,7 @@ export class UnitPengajaranService {
           target_sumatif_slot: targetSlot,
           urutan: nextUrutan,
           is_active: input.is_active !== undefined ? input.is_active : true,
+          is_dapodik: Boolean(input.is_dapodik),
         },
         include: { Guru: { select: { id: true, nama_guru: true } } },
       });
@@ -711,6 +726,7 @@ export class UnitPengajaranService {
           input.target_sumatif_slot !== undefined ? normalizeSumatifSlot(input.target_sumatif_slot) : undefined,
         urutan: input.urutan !== undefined ? Number(input.urutan) : undefined,
         is_active: input.is_active !== undefined ? input.is_active : undefined,
+        is_dapodik: input.is_dapodik !== undefined ? Boolean(input.is_dapodik) : undefined,
       },
       include: { Guru: { select: { id: true, nama_guru: true } } },
     });
@@ -927,6 +943,7 @@ export class UnitPengajaranService {
               target_sumatif_slot: srcUnit.target_sumatif_slot,
               urutan: srcUnit.urutan,
               is_active: true,
+              is_dapodik: Boolean((srcUnit as any).is_dapodik),
             },
           });
         }
@@ -1064,6 +1081,57 @@ export class UnitPengajaranService {
       skipped_existing: skippedExisting,
       source_total: sourceGuruMapels.length,
     };
+  }
+
+  async setDapodikFlag(
+    tenantId: string,
+    guruMapelId: string,
+    unitId?: string,
+    isDapodik = true
+  ) {
+    const gm = await prisma.guruMapel.findFirst({
+      where: { id: guruMapelId, tenant_id: tenantId },
+      include: { UnitPengajaran: true },
+    });
+    if (!gm) {
+      throw new KurikulumPolicyError('Ploting guru tidak ditemukan.', 'NOT_FOUND', 404);
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (unitId) {
+        const targetUnit = gm.UnitPengajaran.find((u) => u.id === unitId);
+        if (!targetUnit) {
+          throw new KurikulumPolicyError('Unit pengajaran tidak ditemukan pada ploting ini.', 'NOT_FOUND', 404);
+        }
+        await tx.unitPengajaran.updateMany({
+          where: { guru_mapel_id: gm.id, tenant_id: tenantId },
+          data: { is_dapodik: false },
+        });
+        if (isDapodik) {
+          await tx.unitPengajaran.update({
+            where: { id: unitId },
+            data: { is_dapodik: true },
+          });
+        }
+        await tx.guruMapel.update({
+          where: { id: gm.id },
+          data: { is_dapodik: isDapodik },
+        });
+      } else {
+        await tx.guruMapel.update({
+          where: { id: gm.id },
+          data: { is_dapodik: isDapodik },
+        });
+        if (gm.UnitPengajaran.length === 1) {
+          await tx.unitPengajaran.update({
+            where: { id: gm.UnitPengajaran[0].id },
+            data: { is_dapodik: isDapodik },
+          });
+        }
+      }
+    });
+
+    return this.getUnitsForGuruMapel(tenantId, gm.id);
   }
 
   private async syncCbtContributorsNonFatal(tenantId: string, mapelId: string): Promise<void> {

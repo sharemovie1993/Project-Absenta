@@ -753,6 +753,52 @@ export class NilaiMonitoringService {
       }
     });
 
+    // Prioritaskan PIC Guru Dapodik jika sudah ditandai di Ploting Guru / Unit Pengajaran
+    const mapelIdsForDapodik = Array.from(mapelTaskMap.keys());
+    if (mapelIdsForDapodik.length > 0) {
+      const [dapodikUnits, dapodikGmRows] = await Promise.all([
+        prisma.unitPengajaran.findMany({
+          where: {
+            tenant_id: tenantId,
+            mapel_id: { in: mapelIdsForDapodik },
+            is_active: true,
+            is_dapodik: true,
+            OR: [{ kelas_id: kelasId }, { kelas_id: null }],
+          },
+          include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
+        }),
+        prisma.guruMapel.findMany({
+          where: {
+            tenant_id: tenantId,
+            mapel_id: { in: mapelIdsForDapodik },
+            is_dapodik: true,
+            OR: [{ kelas_id: kelasId }, { kelas_id: null }],
+          },
+          include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
+        }),
+      ]);
+
+      dapodikGmRows.forEach((gm) => {
+        const entry = mapelTaskMap.get(gm.mapel_id);
+        if (entry && gm.Guru) {
+          entry.guru_id = gm.Guru.id;
+          entry.nama_guru = gm.Guru.nama_guru;
+          entry.nip_guru = gm.Guru.nip;
+          entry.no_telepon_guru = gm.Guru.no_hp;
+        }
+      });
+
+      dapodikUnits.forEach((u) => {
+        const entry = mapelTaskMap.get(u.mapel_id);
+        if (entry && u.Guru) {
+          entry.guru_id = u.Guru.id;
+          entry.nama_guru = u.Guru.nama_guru;
+          entry.nip_guru = u.Guru.nip;
+          entry.no_telepon_guru = u.Guru.no_hp;
+        }
+      });
+    }
+
     const uniqueMapels = Array.from(mapelTaskMap.values());
 
     // 4. Hitung keterisian nilai per mapel di kelas ini

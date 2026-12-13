@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Trash2, AlertTriangle, Users, Layers } from 'lucide-react';
+import { Plus, Trash2, AlertTriangle, Users, Layers, ShieldCheck } from 'lucide-react';
 import { Button } from '../../ui/Button';
 import { Input } from '../../ui/Input';
 import { Label } from '../../ui/Label';
@@ -13,6 +13,7 @@ export interface EditableUnitDraft {
   jp_alokasi: number;
   target_sumatif_slot: string;
   is_active?: boolean;
+  is_dapodik?: boolean;
   _hasHistory?: boolean;
 }
 
@@ -67,6 +68,15 @@ export const UnitPengajaranEditor: React.FC<UnitPengajaranEditorProps> = ({
 
   const handleUpdateField = (idx: number, patch: Partial<EditableUnitDraft>) => {
     const next = units.map((u, i) => (i === idx ? { ...u, ...patch } : u));
+    onChange(next);
+  };
+
+  const handleToggleDapodik = (idx: number) => {
+    const currentlyDapodik = Boolean(units[idx]?.is_dapodik);
+    const next = units.map((u, i) => ({
+      ...u,
+      is_dapodik: currentlyDapodik ? false : i === idx,
+    }));
     onChange(next);
   };
 
@@ -209,11 +219,25 @@ export const UnitPengajaranEditor: React.FC<UnitPengajaranEditorProps> = ({
                 )}
               </div>
             </div>
-            {unit._hasHistory && (
-              <p className="text-[10px] text-amber-600 dark:text-amber-400 mt-1.5 font-medium">
-                Unit ini memiliki riwayat jadwal/sesi aktif sehingga tidak dapat dihapus permanen (hanya dapat dinonaktifkan).
-              </p>
-            )}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+              <button
+                type="button"
+                onClick={() => handleToggleDapodik(idx)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  unit.is_dapodik
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700 shadow-2xs'
+                    : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{unit.is_dapodik ? 'Guru Dapodik Utama' : 'Tandai Guru Dapodik'}</span>
+              </button>
+              {unit._hasHistory && (
+                <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                  Unit ini memiliki riwayat jadwal/sesi aktif sehingga tidak dapat dihapus permanen (hanya dapat dinonaktifkan).
+                </p>
+              )}
+            </div>
           </div>
         ))}
       </div>

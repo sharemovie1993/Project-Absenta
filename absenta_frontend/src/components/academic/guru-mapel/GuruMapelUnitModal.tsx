@@ -68,6 +68,7 @@ export const GuruMapelUnitModal: React.FC<GuruMapelUnitModalProps> = ({
             jp_alokasi: u.jp_alokasi || 2,
             target_sumatif_slot: u.target_sumatif_slot || '',
             is_active: u.is_active,
+            is_dapodik: Boolean(u.is_dapodik),
             _hasHistory: refs > 0,
           };
         });
@@ -152,6 +153,7 @@ export const GuruMapelUnitModal: React.FC<GuruMapelUnitModalProps> = ({
                 target_sumatif_slot: u.target_sumatif_slot || null,
                 urutan: idx + 1,
                 is_active: u.is_active !== false,
+                is_dapodik: Boolean(u.is_dapodik),
               }))
             : undefined,
       });

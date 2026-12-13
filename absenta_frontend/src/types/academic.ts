@@ -334,6 +334,7 @@ export interface UnitPengajaran {
   target_sumatif_slot?: SumatifSlot | string | null;
   urutan: number;
   is_active: boolean;
+  is_dapodik?: boolean;
   Guru?: { id: string; nama_guru: string; max_jp?: number };
   Mapel?: { id: string; nama_mapel: string; kode_mapel?: string };
   Kelas?: { id: string; nama_kelas: string; tingkat?: number | string | null; jurusan_id?: string | null };
@@ -358,6 +359,7 @@ export interface GuruMapel {
   tahun_pelajaran_id?: string | null;
   semester_id?: string | null;
   teaching_mode?: TeachingMode;
+  is_dapodik?: boolean;
   created_at: Date;
   updated_at: Date;
   

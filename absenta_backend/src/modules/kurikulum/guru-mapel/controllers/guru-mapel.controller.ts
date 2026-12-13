@@ -539,6 +539,25 @@ export class GuruMapelController {
       return this.handlePolicyError(reply, error, 'Gagal memperbarui kebijakan pemetaan slot');
     }
   }
+
+  async setDapodikFlag(request: any, reply: any) {
+    try {
+      const user = request.user;
+      const tenantId = request.tenantId || user?.tenantId;
+      if (!user || !tenantId) return reply.status(401).send({ success: false, message: 'Unauthorized' });
+      const { id } = request.params as { id: string };
+      const { unit_id, is_dapodik } = (request.body || {}) as { unit_id?: string; is_dapodik?: boolean };
+      const data = await unitPengajaranService.setDapodikFlag(
+        tenantId,
+        id,
+        unit_id,
+        is_dapodik !== undefined ? Boolean(is_dapodik) : true
+      );
+      return reply.status(200).send({ success: true, message: 'Penanda Guru Dapodik diperbarui.', data });
+    } catch (error) {
+      return this.handlePolicyError(reply, error, 'Gagal memperbarui penanda Guru Dapodik');
+    }
+  }
 }
 
 export const guruMapelController = new GuruMapelController();

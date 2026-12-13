@@ -271,4 +271,16 @@ export default async function guruMapelRoutes(fastify: any) {
     },
     async (request: any, reply: any) => guruMapelController.removeUnit(request, reply)
   );
+
+  fastify.patch(
+    '/:id/dapodik',
+    {
+      preHandler: [
+        requireCapability(['academic.teaching.manage', 'academic.structure.manage']),
+        organizationalScopeMiddleware,
+        determineDataScope(),
+      ],
+    },
+    async (request: any, reply: any) => guruMapelController.setDapodikFlag(request, reply)
+  );
 }

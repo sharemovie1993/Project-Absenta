@@ -2210,6 +2210,7 @@ model GuruMapel {
   tahun_pelajaran_id String?
   semester_id        String?
   teaching_mode      TeachingMode @default(SINGLE)
+  is_dapodik         Boolean      @default(false)
   created_at         DateTime     @default(now())
 
   Guru           Guru             @relation(fields: [guru_id], references: [id])
@@ -2245,6 +2246,7 @@ model UnitPengajaran {
   target_sumatif_slot String?
   urutan              Int      @default(1)
   is_active           Boolean  @default(true)
+  is_dapodik          Boolean  @default(false)
   created_at          DateTime @default(now())
   updated_at          DateTime @updatedAt
 

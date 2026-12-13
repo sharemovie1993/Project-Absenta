@@ -22,6 +22,7 @@ export interface UnitInputPayload {
   target_sumatif_slot?: SumatifSlot | string | null;
   urutan?: number;
   is_active?: boolean;
+  is_dapodik?: boolean;
 }
 
 export interface CreateGuruMapelPayload {
@@ -158,6 +159,13 @@ export const switchGuruMapelMode = async (
   data: { guru_mapel: GuruMapel; struktur_jp_per_minggu: number | null; warning: string | null };
 }> => {
   return requestWithFallback('put', `/kurikulum/guru-mapel/${id}/mode`, { data: payload });
+};
+
+export const setGuruMapelDapodikFlag = async (
+  id: string,
+  payload: { unit_id?: string; is_dapodik: boolean }
+): Promise<{ success: boolean; message?: string; data: any }> => {
+  return requestWithFallback('patch', `/kurikulum/guru-mapel/${id}/dapodik`, { data: payload });
 };
 
 // POST /api/kurikulum/guru-mapel/:id/units

@@ -7,8 +7,8 @@ import { SearchableSelect } from '../../ui/SearchableSelect';
 import { Input } from '../../ui/Input';
 import { SectionCard } from '../../ui/SectionCard';
 import { DebouncedSearchInput } from '../../ui/DebouncedSearchInput';
-import { Trash2, Plus, Search, RefreshCw, Users, BookOpen, FileSpreadsheet, Download, Layers, Calendar, ChevronDown, Clock, Lock, Unlock } from 'lucide-react';
-import { listGuruMapel, removeGuruMapel, assignGuruMapel, getKurikulumPolicy, updateKurikulumPolicy, clearGuruMapelByContext } from '../../../api/kurikulum/guru-mapel.api';
+import { Trash2, Plus, Search, RefreshCw, Users, BookOpen, FileSpreadsheet, Download, Layers, Calendar, ChevronDown, Clock, Lock, Unlock, ShieldCheck } from 'lucide-react';
+import { listGuruMapel, removeGuruMapel, assignGuruMapel, getKurikulumPolicy, updateKurikulumPolicy, clearGuruMapelByContext, setGuruMapelDapodikFlag } from '../../../api/kurikulum/guru-mapel.api';
 import { GuruMapelUnitModal } from './GuruMapelUnitModal';
 import { kurikulumApi } from '../../../api/kurikulum.api';
 import type { GuruMapel } from '../../../types/academic';
@@ -608,21 +608,73 @@ const GuruMapelList = React.memo<Props>(({
               <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${colorStyle.badge}`}>
                 {mapelName}
               </span>
-              {isCollab && (
+              {isCollab ? (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
                   <Layers className="w-3 h-3" /> Kolaborasi ({activeUnits.length} Unit)
                 </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canManage}
+                  onClick={async () => {
+                    try {
+                      await setGuruMapelDapodikFlag(gm.id, { is_dapodik: !gm.is_dapodik });
+                      toast.success(!gm.is_dapodik ? 'Ditandai sebagai Guru Dapodik' : 'Penanda Guru Dapodik dilepas');
+                      fetchData();
+                    } catch (err: any) {
+                      toast.error(err?.response?.data?.message || 'Gagal memperbarui flag Dapodik');
+                    }
+                  }}
+                  title={canManage ? 'Klik untuk menandai/melepas Guru Dapodik' : 'Status Guru Dapodik'}
+                  className={cn(
+                    'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-colors',
+                    gm.is_dapodik
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700'
+                      : 'bg-slate-50 text-slate-400 border-slate-200 hover:border-emerald-300 hover:text-emerald-700 dark:bg-slate-800/60 dark:border-slate-700',
+                    canManage ? 'cursor-pointer' : 'cursor-default'
+                  )}
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>{gm.is_dapodik ? 'Dapodik' : '+ Dapodik'}</span>
+                </button>
               )}
             </div>
             {isCollab && activeUnits.length > 0 && (
               <div className="flex flex-wrap gap-1 pl-5">
                 {activeUnits.map((u) => (
-                  <span
+                  <button
                     key={u.id}
-                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-600 dark:text-slate-300"
+                    type="button"
+                    disabled={!canManage}
+                    onClick={async () => {
+                      if (!canManage) return;
+                      try {
+                        await setGuruMapelDapodikFlag(gm.id, { unit_id: u.id, is_dapodik: !u.is_dapodik });
+                        toast.success(
+                          !u.is_dapodik
+                            ? `${u.Guru?.nama_guru || 'Guru'} (${u.nama_unit || 'Unit'}) ditandai sebagai Guru Dapodik`
+                            : 'Penanda Guru Dapodik dilepas'
+                        );
+                        fetchData();
+                      } catch (err: any) {
+                        toast.error(err?.response?.data?.message || 'Gagal memperbarui flag Dapodik');
+                      }
+                    }}
+                    title={canManage ? 'Klik untuk menetapkan unit ini sebagai Guru Dapodik' : undefined}
+                    className={cn(
+                      'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border transition-colors',
+                      u.is_dapodik
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700 font-bold'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-transparent hover:border-emerald-300',
+                      canManage ? 'cursor-pointer' : 'cursor-default'
+                    )}
                   >
-                    {u.nama_unit || 'Unit'}: {u.Guru?.nama_guru?.split(',')[0] || '-'} ({u.jp_alokasi} JP)
-                  </span>
+                    {u.is_dapodik && <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />}
+                    <span>
+                      {u.nama_unit || 'Unit'}: {u.Guru?.nama_guru?.split(',')[0] || '-'} ({u.jp_alokasi} JP)
+                    </span>
+                    {u.is_dapodik && <span className="text-[9px] uppercase tracking-wider font-extrabold text-emerald-600 dark:text-emerald-400">• Dapodik</span>}
+                  </button>
                 ))}
               </div>
             )}
