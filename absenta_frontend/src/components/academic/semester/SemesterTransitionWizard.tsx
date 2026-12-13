@@ -528,6 +528,44 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
             })}
           </div>
 
+          {/* Cross-Module Rollover Preview */}
+          {precheck.rolloverPreview && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Data Lintas Modul yang Otomatis Diteruskan
+                </span>
+                <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                  Idempoten &amp; Atomik
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  Ploting Guru: <strong className="tabular-nums">{precheck.rolloverPreview.guruMapelCount}</strong>
+                </span>
+                <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  Jadwal Piket: <strong className="tabular-nums">{precheck.rolloverPreview.piketCount}</strong>
+                </span>
+                <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  Jadwal Kegiatan: <strong className="tabular-nums">{precheck.rolloverPreview.kegiatanCount}</strong>
+                </span>
+                <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                  Setting Rapor: <strong>{precheck.rolloverPreview.hasRaporSetting ? 'Disalin' : 'Belum Ada'}</strong>
+                </span>
+                {!isInYear && (
+                  <>
+                    <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      Struktur Kurikulum: <strong className="tabular-nums">{precheck.rolloverPreview.strukturKurikulumCount}</strong>
+                    </span>
+                    <span className="px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                      Ploting BK: <strong className="tabular-nums">{precheck.rolloverPreview.bkPlotingCount}</strong>
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Automation Options Panel */}
           {showAutoOptions && (
             <div className="rounded-xl border border-indigo-200/70 dark:border-indigo-800/50 bg-indigo-50/40 dark:bg-indigo-950/20 p-3.5 space-y-2.5">

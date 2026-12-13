@@ -142,6 +142,14 @@ export interface SemesterTransitionPrecheckResult {
     targetJadwalCount: number;
     finalizedPlenoCount: number;
   };
+  rolloverPreview?: {
+    guruMapelCount: number;
+    piketCount: number;
+    kegiatanCount: number;
+    hasRaporSetting: boolean;
+    strukturKurikulumCount: number;
+    bkPlotingCount: number;
+  };
   counts: {
     pass: number;
     warning: number;

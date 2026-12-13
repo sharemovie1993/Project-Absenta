@@ -43,6 +43,14 @@ export interface SemesterTransitionPrecheckResult {
     targetJadwalCount: number;
     finalizedPlenoCount: number;
   };
+  rolloverPreview: {
+    guruMapelCount: number;
+    piketCount: number;
+    kegiatanCount: number;
+    hasRaporSetting: boolean;
+    strukturKurikulumCount: number;
+    bkPlotingCount: number;
+  };
   counts: {
     pass: number;
     warning: number;
@@ -469,6 +477,51 @@ export class SemesterTransitionService {
     const warningCount = checks.filter((c) => c.status === 'WARNING').length;
     const blockerCount = checks.filter((c) => c.status === 'BLOCKER').length;
 
+    const [
+      guruMapelCount,
+      piketCount,
+      kegiatanCount,
+      raporSettingCount,
+      strukturKurikulumCount,
+      bkPlotingCount,
+    ] = sourceTpId && sourceSemId
+      ? await Promise.all([
+          prisma.guruMapel.count({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: sourceTpId, semester_id: sourceSemId },
+          }),
+          prisma.jadwalPiketGuru.count({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: sourceTpId, semester_id: sourceSemId },
+          }),
+          prisma.jadwalKegiatan.count({
+            where: {
+              tenant_id: tenantId,
+              tahun_pelajaran_id: sourceTpId,
+              aktif: true,
+              ...(mode === 'CROSS_YEAR'
+                ? { OR: [{ semester_id: sourceSemId }, { semester_id: null }] }
+                : { semester_id: sourceSemId }),
+            },
+          }),
+          prisma.raporSetting.count({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: sourceTpId, semester_id: sourceSemId },
+          }),
+          mode === 'CROSS_YEAR'
+            ? prisma.strukturKurikulum.count({
+                where: {
+                  tenant_id: tenantId,
+                  tahun_pelajaran_id: sourceTpId,
+                  is_active: true,
+                },
+              })
+            : Promise.resolve(0),
+          mode === 'CROSS_YEAR'
+            ? prisma.bkPlotingKelas.count({
+                where: { tenant_id: tenantId, tahun_pelajaran_id: sourceTpId },
+              })
+            : Promise.resolve(0),
+        ])
+      : [0, 0, 0, 0, 0, 0];
+
     return {
       mode,
       source: {
@@ -500,6 +553,14 @@ export class SemesterTransitionService {
         sourceJadwalCount,
         targetJadwalCount,
         finalizedPlenoCount,
+      },
+      rolloverPreview: {
+        guruMapelCount,
+        piketCount,
+        kegiatanCount,
+        hasRaporSetting: raporSettingCount > 0,
+        strukturKurikulumCount,
+        bkPlotingCount,
       },
       counts: {
         pass: passCount,
