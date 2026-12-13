@@ -67,6 +67,10 @@ export interface MonitoringKbmWidgetProps {
   tahunPelajaranId?: string;
   semesterId?: string;
   /**
+   * Mode hanya-baca (sembunyikan tombol aksi mutasi seperti Broadcast WA, Ubah Status Inval, Saklar PJJ).
+   */
+  readOnly?: boolean;
+  /**
    * Callback jika parent dashboard memiliki subtab khusus Live KBM Command Center
    */
   onOpenCommandCenter?: (preset?: {
@@ -80,6 +84,7 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
   defaultTeacherFilter,
   tahunPelajaranId,
   semesterId,
+  readOnly = false,
   onOpenCommandCenter,
 }) => {
   const queryClient = useQueryClient();
@@ -1178,8 +1183,8 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
             refetchSessions={refetchSessions}
             handleExport={handleExport}
             onOpenPrint={() => setIsPrintModalOpen(true)}
-            onOpenWaBroadcast={() => setIsWaBroadcastModalOpen(true)}
-            onOpenPjjSwitch={() => setIsKejadianKhususModalOpen((prev) => !prev)}
+            onOpenWaBroadcast={readOnly ? undefined : () => setIsWaBroadcastModalOpen(true)}
+            onOpenPjjSwitch={readOnly ? undefined : () => setIsKejadianKhususModalOpen((prev) => !prev)}
           />
 
           {/* Inline Panel Saklar Mode PJJ / Darurat pada Mode Command Center */}
@@ -1216,8 +1221,8 @@ export const MonitoringKbmWidget: React.FC<MonitoringKbmWidgetProps> = ({
                       isExpanded={expandedSesiId === sesi.id}
                       onToggleExpand={() => setExpandedSesiId(expandedSesiId === sesi.id ? null : sesi.id)}
                       formatTime={formatTime}
-                      onSendWaReminder={handleSendWaReminder}
-                      onChangeStatus={handleOpenStatusModal}
+                      onSendWaReminder={readOnly ? undefined : handleSendWaReminder}
+                      onChangeStatus={readOnly ? undefined : handleOpenStatusModal}
                     />
                   ))}
                 </div>

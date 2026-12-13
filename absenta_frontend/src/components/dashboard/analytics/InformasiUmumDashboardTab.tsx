@@ -18,6 +18,8 @@ import {
   Users,
   Award,
   Lock,
+  Activity,
+  Leaf,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
@@ -42,8 +44,27 @@ const BkkHolisticTalentTab = lazy(() =>
     default: m.BkkHolisticTalentTab,
   }))
 );
+const EkologiMonitoringView = lazy(() =>
+  import('@/components/kesiswaan/ekologi/EkologiMonitoringView').then((m) => ({
+    default: m.EkologiMonitoringView,
+  }))
+);
+const MonitoringKbmWidget = lazy(() =>
+  import('@/components/dashboard/shared/MonitoringKbmWidget').then((m) => ({
+    default: m.MonitoringKbmWidget,
+  }))
+);
 
-type InfoSection = 'holistic' | 'rapor' | 'ketarunaan' | 'kinerja' | 'operasional' | 'struktur' | 'bkk';
+type InfoSection =
+  | 'holistic'
+  | 'live_kbm'
+  | 'rapor'
+  | 'ketarunaan'
+  | 'ekologi'
+  | 'kinerja'
+  | 'operasional'
+  | 'struktur'
+  | 'bkk';
 
 export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   const { jenjang } = useJenjang();
@@ -139,8 +160,10 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
 
   const navItems: Array<{ id: InfoSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'holistic', label: 'Analitik Holistik', icon: BarChart3 },
+    { id: 'live_kbm', label: 'Live KBM', icon: Activity },
     { id: 'rapor', label: 'Progres Rapor', icon: FileCheck2 },
     { id: 'ketarunaan', label: 'Ketarunaan', icon: Shield },
+    { id: 'ekologi', label: 'Rapor Ekologi', icon: Leaf },
     { id: 'kinerja', label: 'Kinerja Guru', icon: Award },
     { id: 'operasional', label: 'Agenda, Piket & Hadir', icon: Calendar },
     { id: 'struktur', label: 'Struktur Sekolah', icon: Network },
@@ -148,31 +171,29 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   ];
 
   return (
-    <div className="space-y-4 w-full min-w-0">
-      {/* Header Banner + Section Switcher */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-2xs flex flex-col gap-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-              <Globe className="w-5 h-5" />
+    <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4 items-start w-full min-w-0">
+      {/* Left Column: Sidebar Navigasi Informasi Umum */}
+      <aside className="lg:sticky lg:top-4 space-y-3 min-w-0">
+        <div className="bg-gradient-to-br from-indigo-600 to-cyan-600 rounded-2xl p-4 text-white shadow-xs space-y-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center shrink-0">
+              <Globe className="w-5 h-5 text-white" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100">
-                  Informasi Umum Sekolah
-                </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
-                  Terbuka Lintas Role • Tanpa Filter
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Pusat data hasil olahan sekolah: analitik holistik, progres rapor, ketarunaan, agenda & piket, serta struktur organisasi.
+              <h2 className="text-sm font-extrabold leading-tight truncate">
+                Informasi Umum
+              </h2>
+              <p className="text-[11px] text-indigo-100/90 leading-tight mt-0.5">
+                Terbuka Lintas Role
               </p>
             </div>
           </div>
+          <p className="text-[11px] text-white/85 leading-relaxed">
+            Pusat data hasil olahan sekolah tanpa filter akses.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 w-fit">
+        <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible custom-scrollbar">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -182,25 +203,39 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
                 type="button"
                 onClick={() => setSection(item.id)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                  'shrink-0 lg:w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left',
                   active
-                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                 )}
               >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
               </button>
             );
           })}
-        </div>
-      </div>
+        </nav>
+      </aside>
 
-      {section === 'holistic' && (
-        <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
-          <HolisticAnalyticsDualTab publicView={true} />
-        </Suspense>
-      )}
+      {/* Right Column: Main Content Canvas */}
+      <main className="min-w-0 space-y-4">
+        {section === 'holistic' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <HolisticAnalyticsDualTab publicView={true} />
+          </Suspense>
+        )}
+
+        {section === 'live_kbm' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <MonitoringKbmWidget isExecutive={false} defaultTeacherFilter="ALL" readOnly={true} />
+          </Suspense>
+        )}
+
+        {section === 'ekologi' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <EkologiMonitoringView hideLayout roleMode="kurikulum" readOnly defaultSubTab="rekap" />
+          </Suspense>
+        )}
 
       {section === 'ketarunaan' && (
         <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
@@ -853,6 +888,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
           </div>
         </div>
       )}
+      </main>
     </div>
   );
 });
