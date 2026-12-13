@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { 
   Trophy, 
@@ -161,6 +161,15 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
     keterangan: '',
     foto_url: ''
   });
+
+  useEffect(() => {
+    if (!modalOpen) {
+      setFormData((prev) => ({
+        ...prev,
+        jenis_kegiatan_id: jenisKegiatanId || '',
+      }));
+    }
+  }, [jenisKegiatanId, modalOpen]);
 
   const { data: eskulOptionsRes } = useQuery({
     queryKey: ['eskul-master-options-prestasi'],
