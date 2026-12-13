@@ -2,11 +2,14 @@ import { requestWithFallback } from "../apiUtils";
 
 export interface ClassMapping { fromKelasId: string; toKelasId: string }
 export interface OverrideItem { siswaId: string; status: 'NAIK' | 'TINGGAL' | 'PINDAH' | 'LULUS' }
+export type WaliKelasRolloverMode = 'SKIP' | 'CARRY_OVER' | 'FOLLOW_CLASS';
+
 export interface TransitionPreviewInput {
   tahunPelajaranLamaId: string;
   tahunPelajaranBaruId: string;
   mappingKelas?: ClassMapping[];
   overrides?: OverrideItem[];
+  waliKelasMode?: WaliKelasRolloverMode;
 }
 
 export interface TransitionPreviewItem {

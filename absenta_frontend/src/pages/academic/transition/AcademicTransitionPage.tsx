@@ -6,7 +6,7 @@ import { Check, Settings, Map, Eye, ShieldAlert, Clock, Target, RefreshCw, Arrow
 import { useNavigate } from 'react-router-dom';
 import { AcademicPageLayout } from '../../../components/academic/AcademicPageLayout';
 import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
-import { previewTransition, executeTransition, type TransitionPreviewInput, type TransitionPreviewResponse, type ClassMapping, type OverrideItem } from '../../../api/academic/transition.api';
+import { previewTransition, executeTransition, type TransitionPreviewInput, type TransitionPreviewResponse, type ClassMapping, type OverrideItem, type WaliKelasRolloverMode } from '../../../api/academic/transition.api';
 import { listPlenoSessions } from '../../../api/academic/pleno.api';
 import { getTahunPelajaranList as fetchTahunPelajaran } from '../../../api/academic/tahunPelajaran.api';
 import { getSemesterList as fetchSemester } from '../../../api/academic/semester.api';
@@ -77,6 +77,7 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
   // Payload State
   const [mappingKelas, setMappingKelas] = useState<ClassMapping[]>([]);
   const [formPayload, setFormPayload] = useState<TransitionPreviewInput | null>(null);
+  const [waliKelasMode, setWaliKelasMode] = useState<WaliKelasRolloverMode>('SKIP');
 
   // 1. Fetch Tahun Pelajaran via React Query (Pilar 31)
   const { data: tahunPelajaran = [], isLoading: loadingYears } = useQuery<TahunPelajaran[]>({
@@ -281,8 +282,8 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
 
   const handleExecute = useCallback(() => {
     if (!formPayload) return;
-    executeMutation.mutate(formPayload);
-  }, [formPayload, executeMutation]);
+    executeMutation.mutate({ ...formPayload, waliKelasMode });
+  }, [formPayload, waliKelasMode, executeMutation]);
 
   useEffect(() => {
     return () => {
@@ -496,6 +497,8 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
                   <TransitionConfirm
                     formPayload={formPayload}
                     previewData={preview}
+                    waliKelasMode={waliKelasMode}
+                    onChangeWaliKelasMode={setWaliKelasMode}
                     onExecute={handleExecute}
                     onBack={() => setStep(4)}
                     loadingExecute={executeMutation.isPending}

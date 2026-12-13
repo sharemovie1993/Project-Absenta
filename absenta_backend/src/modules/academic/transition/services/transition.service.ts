@@ -1,7 +1,11 @@
 import { prisma } from '@/utils/prisma';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
-import { rolloverKurikulumAndPlotting } from '@/modules/academic/shared/academic-rollover.helper';
+import {
+  rolloverKurikulumAndPlotting,
+  rolloverWaliKelasAssignments,
+  type WaliKelasRolloverMode,
+} from '@/modules/academic/shared/academic-rollover.helper';
 import { DataScope } from '../../../../types/fastify';
 
 export interface ClassMapping { fromKelasId: string; toKelasId: string }
@@ -11,6 +15,7 @@ export interface TransitionPreviewInput {
   tahunPelajaranBaruId: string;
   mappingKelas?: ClassMapping[];
   overrides?: OverrideItem[];
+  waliKelasMode?: WaliKelasRolloverMode;
 }
 
 export interface TransitionPreviewItem {
@@ -576,7 +581,7 @@ export class TransitionService {
         data: { is_active: true }
       });
 
-      // 4. Rollover StrukturKurikulum, GuruMapel + UnitPengajaran, dan GuruTimeOff ke Tapel baru
+      // 4. Rollover StrukturKurikulum, GuruMapel + UnitPengajaran, GuruTimeOff, & opsi Wali Kelas ke Tapel baru
       if (tenantId) {
         await rolloverKurikulumAndPlotting(tx, {
           tenantId,
@@ -587,6 +592,14 @@ export class TransitionService {
           includeTapelLevelStruktur: true,
           includeGuruMapel: true,
           includeTimeOff: true,
+        });
+
+        await rolloverWaliKelasAssignments(tx, {
+          tenantId,
+          sourceTpId: tahunLama.id,
+          targetTpId: tahunBaru.id,
+          mode: input.waliKelasMode || 'SKIP',
+          classMapping: input.mappingKelas,
         });
       }
 

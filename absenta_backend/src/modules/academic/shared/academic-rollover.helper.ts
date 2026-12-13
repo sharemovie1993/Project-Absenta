@@ -1,5 +1,113 @@
 import type { Prisma } from '@prisma/client';
 
+export type WaliKelasRolloverMode = 'SKIP' | 'CARRY_OVER' | 'FOLLOW_CLASS';
+
+export interface RolloverWaliKelasParams {
+  tenantId: string;
+  sourceTpId: string;
+  targetTpId: string;
+  mode: WaliKelasRolloverMode;
+  classMapping?: Array<{ fromKelasId: string; toKelasId: string }>;
+}
+
+/**
+ * Rollover opsional penugasan Wali Kelas (OrganizationalAssignment WALIKELAS)
+ * saat transisi Tahun Pelajaran:
+ * - SKIP: nonaktifkan penugasan tahun lama, biarkan kosong untuk pemetaan manual nanti
+ * - CARRY_OVER: pertahankan wali kelas pada kelas yang sama di Tapel baru
+ * - FOLLOW_CLASS: wali kelas ikut naik ke kelas tujuan sesuai mappingKelas
+ */
+export async function rolloverWaliKelasAssignments(
+  tx: Prisma.TransactionClient,
+  params: RolloverWaliKelasParams
+): Promise<number> {
+  const { tenantId, sourceTpId, targetTpId, mode, classMapping = [] } = params;
+
+  const waliPos = await tx.organizationalPosition.findFirst({
+    where: { tenant_id: tenantId, code: 'WALIKELAS' },
+    select: { id: true },
+  });
+  if (!waliPos) return 0;
+
+  const sourceAssignments = await tx.organizationalAssignment.findMany({
+    where: {
+      tenant_id: tenantId,
+      position_id: waliPos.id,
+      is_active: true,
+      kelas_id: { not: null },
+      OR: [{ tahun_pelajaran_id: sourceTpId }, { tahun_pelajaran_id: null }],
+    },
+    select: {
+      id: true,
+      user_id: true,
+      kelas_id: true,
+      unit_id: true,
+      is_leader: true,
+      assignment_flag: true,
+      custom_title: true,
+    },
+  });
+
+  // Nonaktifkan penugasan wali kelas Tapel lama agar tidak terbaca ganda
+  await tx.organizationalAssignment.updateMany({
+    where: {
+      tenant_id: tenantId,
+      position_id: waliPos.id,
+      tahun_pelajaran_id: sourceTpId,
+      is_active: true,
+    },
+    data: { is_active: false },
+  });
+
+  if (mode === 'SKIP' || sourceAssignments.length === 0) {
+    return 0;
+  }
+
+  const classMap = new Map(classMapping.map((m) => [m.fromKelasId, m.toKelasId]));
+  const existingTarget = await tx.organizationalAssignment.findMany({
+    where: {
+      tenant_id: tenantId,
+      position_id: waliPos.id,
+      tahun_pelajaran_id: targetTpId,
+      is_active: true,
+    },
+    select: { kelas_id: true },
+  });
+  const occupiedKelasIds = new Set(
+    existingTarget.map((e) => e.kelas_id).filter((id): id is string => Boolean(id))
+  );
+
+  let createdCount = 0;
+  for (const src of sourceAssignments) {
+    if (!src.kelas_id) continue;
+    const targetKelasId =
+      mode === 'FOLLOW_CLASS' ? classMap.get(src.kelas_id) || null : src.kelas_id;
+
+    if (!targetKelasId || targetKelasId === 'LULUS' || occupiedKelasIds.has(targetKelasId)) {
+      continue;
+    }
+
+    await tx.organizationalAssignment.create({
+      data: {
+        tenant_id: tenantId,
+        position_id: waliPos.id,
+        user_id: src.user_id,
+        kelas_id: targetKelasId,
+        unit_id: src.unit_id,
+        tahun_pelajaran_id: targetTpId,
+        is_active: true,
+        is_leader: src.is_leader,
+        assignment_flag: src.assignment_flag,
+        custom_title: src.custom_title,
+      },
+    });
+    occupiedKelasIds.add(targetKelasId);
+    createdCount += 1;
+  }
+
+  return createdCount;
+}
+
 export interface AcademicRolloverParams {
   tenantId: string;
   sourceTpId: string;

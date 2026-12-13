@@ -1,15 +1,47 @@
 import React, { useState } from 'react';
 import { Checkbox, Button, Alert, AlertDescription, SectionCard } from '../../../../components/ui';
-import { AlertTriangle, ShieldCheck, Loader2 } from 'lucide-react';
+import { AlertTriangle, ShieldCheck, Loader2, Users } from 'lucide-react';
+import type { WaliKelasRolloverMode } from '../../../../api/academic/transition.api';
 
 interface Props {
   onExecute: () => void;
   loading?: boolean;
+  loadingExecute?: boolean;
+  waliKelasMode?: WaliKelasRolloverMode;
+  onChangeWaliKelasMode?: (mode: WaliKelasRolloverMode) => void;
+  formPayload?: any;
+  previewData?: any;
+  onBack?: () => void;
 }
 
-const TransitionConfirm: React.FC<Props> = React.memo(({ onExecute, loading }) => {
+const WALI_KELAS_OPTIONS: Array<{ value: WaliKelasRolloverMode; title: string; desc: string }> = [
+  {
+    value: 'SKIP',
+    title: 'Atur Manual Nanti (Default)',
+    desc: 'Wali kelas di Tapel baru dikosongkan agar Anda bisa memetakan ulang secara manual di Master Kelas / Struktur Organisasi.',
+  },
+  {
+    value: 'CARRY_OVER',
+    title: 'Pertahankan Wali Kelas per Kelas',
+    desc: 'Setiap wali kelas tetap memegang kelas yang sama di Tapel baru (tetap bisa diubah manual kapan saja setelah transisi).',
+  },
+  {
+    value: 'FOLLOW_CLASS',
+    title: 'Wali Kelas Ikut Naik Kelas',
+    desc: 'Wali kelas otomatis dipindahkan mengikuti rombel binaannya ke kelas tingkat berikutnya sesuai pemetaan kenaikan.',
+  },
+];
+
+const TransitionConfirm: React.FC<Props> = React.memo(({
+  onExecute,
+  loading,
+  loadingExecute,
+  waliKelasMode = 'SKIP',
+  onChangeWaliKelasMode,
+}) => {
   const [confirmed1, setConfirmed1] = useState<boolean>(false);
   const [confirmed2, setConfirmed2] = useState<boolean>(false);
+  const isBusy = Boolean(loading || loadingExecute);
 
   return (
     <div className="space-y-8 max-w-2xl mx-auto py-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -44,6 +76,37 @@ const TransitionConfirm: React.FC<Props> = React.memo(({ onExecute, loading }) =
         </div>
         
         <div className="space-y-3">
+          <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-tight">
+              <Users className="w-4 h-4 text-indigo-500" />
+              <span>Opsi Pemetaan Wali Kelas (Tapel Baru)</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {WALI_KELAS_OPTIONS.map((opt) => {
+                const active = waliKelasMode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => onChangeWaliKelasMode?.(opt.value)}
+                    className={`text-left p-3 rounded-xl border transition-all ${
+                      active
+                        ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-700'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {opt.title}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {opt.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div 
             className={`flex items-start gap-4 p-5 rounded-xl transition-all duration-300 cursor-pointer border-2 ${
               confirmed1 
@@ -85,14 +148,14 @@ const TransitionConfirm: React.FC<Props> = React.memo(({ onExecute, loading }) =
       <div className="flex flex-col items-center gap-6 pt-4 animate-in fade-in zoom-in duration-1000">
         <Button 
           onClick={onExecute} 
-          disabled={!confirmed1 || !confirmed2 || !!loading}
+          disabled={!confirmed1 || !confirmed2 || isBusy}
           className={`h-16 w-full rounded-xl font-black text-xs uppercase tracking-[0.2em] gap-4 shadow-2xl transition-all duration-500 hover:scale-[1.02] active:scale-95 disabled:opacity-30 disabled:grayscale ${
             confirmed1 && confirmed2 
               ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-500/40' 
               : 'bg-slate-200 dark:bg-slate-800 text-slate-400'
           }`}
         >
-          {loading ? (
+          {isBusy ? (
             <div className="flex items-center gap-3">
               <Loader2 className="w-5 h-5 animate-spin" />
               Memproses Transisi...
