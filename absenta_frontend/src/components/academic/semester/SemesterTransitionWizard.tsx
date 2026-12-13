@@ -126,9 +126,19 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
     [loadPrecheck]
   );
 
+  const DETAIL_SUPPORTED_KEYS = new Set([
+    'open_sesi_absensi',
+    'active_cbt_sessions',
+    'active_cbt',
+    'rapor_grade_completeness',
+    'target_jadwal_kbm',
+    'target_students_readiness',
+    'pleno_status',
+  ]);
+
   const handleOpenActionPath = useCallback(
     async (item: TransitionCheckItem) => {
-      if (item.key === 'open_sesi_absensi' || item.key === 'active_cbt') {
+      if (DETAIL_SUPPORTED_KEYS.has(item.key)) {
         setDetailModalItem(item);
         setDetailData(null);
         setLoadingDetails(true);
@@ -530,7 +540,7 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
                           <span>{closingOpenSessions ? 'Menutup...' : 'Tutup Sesi Lampau'}</span>
                         </button>
                       )}
-                      {item.actionPath && (
+                      {(item.actionPath || DETAIL_SUPPORTED_KEYS.has(item.key)) && (
                         <button
                           type="button"
                           onClick={() => handleOpenActionPath(item)}
@@ -811,7 +821,14 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
                       {row.secondary} • {row.dateLabel}
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0',
+                      row.status === 'SUDAH ADA NILAI' || row.status === 'FINALIZED' || row.status === 'SIAP DITERUSKAN' || row.status === 'SIAP DISALIN'
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    )}
+                  >
                     {row.status}
                   </span>
                 </div>

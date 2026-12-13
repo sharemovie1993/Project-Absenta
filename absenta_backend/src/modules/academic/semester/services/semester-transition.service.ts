@@ -1049,7 +1049,7 @@ export class SemesterTransitionService {
       };
     }
 
-    if (key === 'active_cbt') {
+    if (key === 'active_cbt_sessions' || key === 'active_cbt') {
       const exams = await prisma.cbtJadwalUjian.findMany({
         where: {
           tenant_id: tenantId,
@@ -1082,6 +1082,160 @@ export class SemesterTransitionService {
           secondary: e.BankSoal?.Mapel?.nama_mapel || '-',
           dateLabel: e.tanggal_mulai ? new Date(e.tanggal_mulai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
           status: e.status,
+        })),
+      };
+    }
+
+    if (key === 'rapor_grade_completeness') {
+      const [scheduledRows, gradedRows] = await Promise.all([
+        prisma.jadwalKBM.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: effectiveTpId,
+            semester_id: effectiveSemId,
+            mapel_id: { not: null },
+          },
+          select: {
+            mapel_id: true,
+            Mapel: { select: { nama_mapel: true, kode_mapel: true } },
+          },
+          distinct: ['mapel_id'],
+        }),
+        prisma.nilaiSiswa.groupBy({
+          by: ['mapel_id'],
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: effectiveTpId,
+            semester_id: effectiveSemId,
+          },
+          _count: { id: true },
+        }),
+      ]);
+
+      const gradedCountMap = new Map(gradedRows.map((g) => [g.mapel_id, g._count.id]));
+      const items = scheduledRows
+        .filter((r): r is typeof r & { mapel_id: string } => Boolean(r.mapel_id))
+        .map((r) => {
+          const count = gradedCountMap.get(r.mapel_id) || 0;
+          return {
+            id: r.mapel_id,
+            primary: r.Mapel?.nama_mapel || 'Mata Pelajaran',
+            secondary: r.Mapel?.kode_mapel ? `Kode: ${r.Mapel.kode_mapel}` : 'Terjadwal di KBM',
+            dateLabel: `${count} baris nilai`,
+            status: count > 0 ? 'SUDAH ADA NILAI' : 'BELUM ADA NILAI',
+          };
+        })
+        .sort((a, b) => (a.status === 'BELUM ADA NILAI' ? -1 : 1) - (b.status === 'BELUM ADA NILAI' ? -1 : 1));
+
+      return {
+        key,
+        title: 'Rincian Kelengkapan Nilai per Mata Pelajaran',
+        items,
+      };
+    }
+
+    if (key === 'target_jadwal_kbm') {
+      const jadwalRows = await prisma.jadwalKBM.groupBy({
+        by: ['kelas_id'],
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        },
+        _count: { id: true },
+      });
+      const kelasIds = jadwalRows.map((r) => r.kelas_id).filter(Boolean);
+      const kelasList = kelasIds.length
+        ? await prisma.kelas.findMany({
+            where: { id: { in: kelasIds } },
+            select: { id: true, nama_kelas: true, tingkat: true },
+          })
+        : [];
+      const kelasMap = new Map(kelasList.map((k) => [k.id, k]));
+
+      return {
+        key,
+        title: 'Rincian Slot Jadwal KBM per Kelas (Sumber)',
+        items: jadwalRows
+          .map((r) => {
+            const k = kelasMap.get(r.kelas_id);
+            return {
+              id: r.kelas_id,
+              primary: k?.nama_kelas || 'Kelas',
+              secondary: k?.tingkat ? `Tingkat ${k.tingkat}` : 'Rombel aktif',
+              dateLabel: `${r._count.id} slot KBM`,
+              status: 'SIAP DISALIN',
+            };
+          })
+          .sort((a, b) => a.primary.localeCompare(b.primary)),
+      };
+    }
+
+    if (key === 'target_students_readiness') {
+      const studentGroups = await prisma.siswaAkademik.groupBy({
+        by: ['kelas_id'],
+        where: {
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: 'AKTIF',
+          kelas: { tenant_id: tenantId },
+        },
+        _count: { id: true },
+      });
+      const kelasIds = studentGroups.map((r) => r.kelas_id).filter(Boolean);
+      const kelasList = kelasIds.length
+        ? await prisma.kelas.findMany({
+            where: { id: { in: kelasIds } },
+            select: { id: true, nama_kelas: true, tingkat: true },
+          })
+        : [];
+      const kelasMap = new Map(kelasList.map((k) => [k.id, k]));
+
+      return {
+        key,
+        title: 'Rincian Penempatan Siswa Aktif per Kelas',
+        items: studentGroups
+          .map((r) => {
+            const k = kelasMap.get(r.kelas_id);
+            return {
+              id: r.kelas_id,
+              primary: k?.nama_kelas || 'Kelas',
+              secondary: k?.tingkat ? `Tingkat ${k.tingkat}` : 'Rombel aktif',
+              dateLabel: `${r._count.id} siswa aktif`,
+              status: 'SIAP DITERUSKAN',
+            };
+          })
+          .sort((a, b) => a.primary.localeCompare(b.primary)),
+      };
+    }
+
+    if (key === 'pleno_status') {
+      const plenoSessions = await prisma.academicPlenoSession.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+        },
+        orderBy: { created_at: 'desc' },
+        select: {
+          id: true,
+          title: true,
+          nomor_bap: true,
+          status: true,
+          date: true,
+          created_at: true,
+        },
+      });
+
+      return {
+        key,
+        title: 'Rincian Sidang Pleno Kenaikan / Kelulusan',
+        items: plenoSessions.map((p, idx) => ({
+          id: p.id,
+          primary: p.title || `Sesi Sidang Pleno #${idx + 1}`,
+          secondary: p.nomor_bap ? `BAP: ${p.nomor_bap}` : 'Sidang Pleno Akademik',
+          dateLabel: (p.date || p.created_at) ? new Date(p.date || p.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+          status: p.status,
         })),
       };
     }
