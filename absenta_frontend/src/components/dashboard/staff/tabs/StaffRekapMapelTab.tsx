@@ -12,6 +12,7 @@ import {
   Printer, 
   Compass, 
   ArrowUpRight,
+  ChevronLeft,
   ChevronRight,
   Layers,
   GraduationCap,
@@ -311,6 +312,13 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
       }
     }
   };
+
+  const scrollSliderBy = useCallback((direction: 'left' | 'right') => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const step = Math.max(220, Math.round(el.clientWidth * 0.6));
+    el.scrollBy({ left: direction === 'left' ? -step : step, behavior: 'smooth' });
+  }, []);
 
   const trackWidth = 36;
   const capsuleWidth = 14;
@@ -725,12 +733,25 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
             <div className="h-8 bg-slate-100 dark:bg-slate-800 rounded-lg animate-pulse" />
           ) : mapelCards.length > 0 ? (
             <div className="relative w-full">
-              <div
-                ref={scrollContainerRef}
-                onScroll={handleSliderScroll}
-                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-                className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 scroll-smooth"
-              >
+              <div className="flex items-center gap-1.5">
+                {canScroll && (
+                  <button
+                    type="button"
+                    onClick={() => scrollSliderBy('left')}
+                    disabled={scrollProgress <= 0.01}
+                    aria-label="Geser daftar mapel ke kiri"
+                    title="Geser ke kiri"
+                    className="h-8 w-7 shrink-0 inline-flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 dark:hover:bg-indigo-950/50 disabled:opacity-35 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                )}
+                <div
+                  ref={scrollContainerRef}
+                  onScroll={handleSliderScroll}
+                  style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+                  className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-0.5 scroll-smooth"
+                >
                 {mapelCards.map(card => {
                   const isActive = card.mapelId === mapelId && card.kelasId === kelasId;
                   return (
@@ -762,6 +783,19 @@ export const StaffRekapMapelTab: React.FC<StaffRekapMapelTabProps> = React.memo(
                     </button>
                   );
                 })}
+                </div>
+                {canScroll && (
+                  <button
+                    type="button"
+                    onClick={() => scrollSliderBy('right')}
+                    disabled={scrollProgress >= 0.99}
+                    aria-label="Geser daftar mapel ke kanan"
+                    title="Geser ke kanan"
+                    className="h-8 w-7 shrink-0 inline-flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 dark:hover:bg-indigo-950/50 disabled:opacity-35 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
 
               {/* Dynamic Capsule Scroll Indicator */}
