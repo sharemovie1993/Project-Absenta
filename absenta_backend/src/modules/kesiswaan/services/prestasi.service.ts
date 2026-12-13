@@ -162,6 +162,7 @@ export class PrestasiService {
     limit?: number;
     siswa_id?: string;
     jenis_kegiatan_id?: string;
+    ekskul_only?: boolean | string;
     search?: string;
   }) {
     const page = Number(query.page) || 1;
@@ -177,6 +178,8 @@ export class PrestasiService {
     }
     if (query.jenis_kegiatan_id) {
       where.jenis_kegiatan_id = query.jenis_kegiatan_id;
+    } else if (query.ekskul_only === true || query.ekskul_only === 'true') {
+      where.jenis_kegiatan_id = { not: null };
     }
 
     const andConditions: Prisma.PrestasiSiswaWhereInput[] = [];

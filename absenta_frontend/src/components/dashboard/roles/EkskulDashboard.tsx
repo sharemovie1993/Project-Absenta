@@ -68,7 +68,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
   const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'prestasi', 'jadwal', 'aturan_presensi', 'rekap'];
-  const [selectedPrestasiEskulId, setSelectedPrestasiEskulId] = useState<string>('');
+  const [selectedPrestasiEskulId, setSelectedPrestasiEskulId] = useState<string | null>(null);
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -525,43 +525,50 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                     <span className="text-[11px] font-bold text-slate-500 px-2">Filter Ekskul:</span>
                     <button
                       type="button"
-                      onClick={() => setSelectedPrestasiEskulId('')}
+                      onClick={() => setSelectedPrestasiEskulId('ALL')}
                       className={cn(
                         'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                        !selectedPrestasiEskulId
+                        selectedPrestasiEskulId === 'ALL'
                           ? 'bg-indigo-600 text-white shadow-2xs'
                           : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                       )}
                     >
                       Semua Ekskul
                     </button>
-                    {normalizedData.rawEskul.map((ek: any) => (
-                      <button
-                        key={ek.id}
-                        type="button"
-                        onClick={() => setSelectedPrestasiEskulId(ek.id)}
-                        className={cn(
-                          'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                          selectedPrestasiEskulId === ek.id
-                            ? 'bg-indigo-600 text-white shadow-2xs'
-                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        )}
-                      >
-                        {ek.nama}
-                      </button>
-                    ))}
+                    {normalizedData.rawEskul.map((ek: any) => {
+                      const effectiveSelected = selectedPrestasiEskulId ?? normalizedData.rawEskul[0]?.id;
+                      return (
+                        <button
+                          key={ek.id}
+                          type="button"
+                          onClick={() => setSelectedPrestasiEskulId(ek.id)}
+                          className={cn(
+                            'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                            effectiveSelected === ek.id
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          )}
+                        >
+                          {ek.nama}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {(() => {
-                  const activeEskulObj =
+                  const effectiveId =
                     normalizedData.rawEskul.length === 1
-                      ? normalizedData.rawEskul[0]
-                      : normalizedData.rawEskul.find((ek: any) => ek.id === selectedPrestasiEskulId);
+                      ? normalizedData.rawEskul[0]?.id
+                      : selectedPrestasiEskulId === 'ALL'
+                      ? undefined
+                      : selectedPrestasiEskulId ?? normalizedData.rawEskul[0]?.id;
+                  const activeEskulObj = normalizedData.rawEskul.find((ek: any) => ek.id === effectiveId);
                   return (
                     <PrestasiView
                       hideLayout={true}
                       jenisKegiatanId={activeEskulObj?.id}
                       jenisKegiatanNama={activeEskulObj?.nama}
+                      ekskulOnly={!activeEskulObj}
                     />
                   );
                 })()}

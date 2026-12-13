@@ -53,6 +53,7 @@ export interface UniversalPrestasiViewProps {
   guruId?: string;
   jenisKegiatanId?: string;
   jenisKegiatanNama?: string;
+  ekskulOnly?: boolean;
   tahunPelajaranId?: string;
   tahunAjaran?: string;
   semesterId?: string;
@@ -102,6 +103,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
   kelasNama,
   jenisKegiatanId,
   jenisKegiatanNama,
+  ekskulOnly,
   tahunPelajaranId,
   semesterId,
   isModal = false,
@@ -215,6 +217,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       effectiveKelasId, 
       effectiveJurusanId,
       jenisKegiatanId,
+      ekskulOnly,
       effectiveTpId,
       effectiveSemesterId
     ],
@@ -225,6 +228,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       kelas_id: effectiveKelasId || undefined,
       jurusan_id: effectiveJurusanId || undefined,
       jenis_kegiatan_id: jenisKegiatanId || undefined,
+      ekskul_only: !jenisKegiatanId && ekskulOnly ? 'true' : undefined,
       tahun_pelajaran_id: effectiveTpId || undefined,
       semester_id: effectiveSemesterId || undefined,
     }),
