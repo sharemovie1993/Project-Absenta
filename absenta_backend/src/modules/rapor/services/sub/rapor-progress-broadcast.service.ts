@@ -255,14 +255,17 @@ export class RaporProgressBroadcastService {
       throw new Error('Tautan ini telah dicabut oleh Tim Kurikulum. Gunakan tautan terbaru dari grup sekolah.');
     }
 
+    const tpId = payload.tahunPelajaranId || undefined;
+    const semId = payload.semesterId || undefined;
+
     const [tenant, progress] = await Promise.all([
       prisma.tenant.findFirst({
         where: { id: payload.tenantId },
         select: { id: true, name: true, subdomain: true },
       }),
       NilaiMonitoringService.getSchoolWideTeacherProgress(payload.tenantId, {
-        tahun_pelajaran_id: payload.tahunPelajaranId,
-        semester_id: payload.semesterId,
+        tahun_pelajaran_id: tpId,
+        semester_id: semId,
         exclude_non_kbm: config.excludeNonKbm,
       }),
     ]);
@@ -270,6 +273,23 @@ export class RaporProgressBroadcastService {
     if (!tenant) {
       throw new Error('Institusi sekolah tidak ditemukan.');
     }
+
+    const effectiveTpId = tpId || (progress.meta as any)?.tahun_pelajaran?.id;
+    const effectiveSemId = semId || (progress.meta as any)?.semester?.id;
+
+    const [classReadinessRaw, eskulProgressRaw] =
+      effectiveTpId && effectiveSemId
+        ? await Promise.all([
+            RaporFinalizationService.getSchoolClassReadinessSummary(payload.tenantId, {
+              tahun_pelajaran_id: effectiveTpId,
+              semester_id: effectiveSemId,
+            }).catch(() => null),
+            RaporFinalizationService.getSchoolEskulProgressSummary(payload.tenantId, {
+              tahun_pelajaran_id: effectiveTpId,
+              semester_id: effectiveSemId,
+            }).catch(() => null),
+          ])
+        : [null, null];
 
     // Sanitasi ketat: buang seluruh data pribadi (NIP & No. HP) untuk konsumsi publik
     const sanitizedTeachers = (progress.teachers || []).map((t: any) => ({
@@ -297,6 +317,39 @@ export class RaporProgressBroadcastService {
       })),
     }));
 
+    const sanitizedClassReadiness = classReadinessRaw
+      ? {
+          meta: classReadinessRaw.meta,
+          classes: classReadinessRaw.classes.map((c) => ({
+            kelas_id: c.kelas_id,
+            nama_kelas: c.nama_kelas,
+            tingkat: c.tingkat,
+            jurusan_nama: c.jurusan_nama,
+            wali_kelas_nama: c.wali_kelas?.nama_guru || null,
+            is_ready_to_print: c.is_ready_to_print,
+            gates_ok: c.gates_ok,
+            gates_total: c.gates_total,
+            pending_gates: c.pending_gates,
+          })),
+        }
+      : null;
+
+    const sanitizedEskulProgress = eskulProgressRaw
+      ? {
+          meta: eskulProgressRaw.meta,
+          eskuls: eskulProgressRaw.eskuls.map((e) => ({
+            jenis_kegiatan_id: e.jenis_kegiatan_id,
+            nama_eskul: e.nama_eskul,
+            pembina_names: e.pembina_list.map((p) => p.nama_guru),
+            total_anggota: e.total_anggota,
+            graded_count: e.graded_count,
+            percentage: e.percentage,
+            is_completed: e.is_completed,
+            is_locked: e.is_locked,
+          })),
+        }
+      : null;
+
     return {
       school: {
         name: tenant.name,
@@ -304,6 +357,8 @@ export class RaporProgressBroadcastService {
       },
       meta: progress.meta,
       teachers: sanitizedTeachers,
+      class_readiness: sanitizedClassReadiness,
+      eskul_progress: sanitizedEskulProgress,
       expires_at: new Date(payload.exp).toISOString(),
       generated_at: new Date().toISOString(),
     };

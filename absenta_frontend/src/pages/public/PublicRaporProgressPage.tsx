@@ -13,17 +13,25 @@ import {
   LogIn,
   ShieldCheck,
   BookOpen,
+  Users,
+  Trophy,
+  Lock,
+  Printer,
 } from 'lucide-react';
 import { fetchPublicRaporProgress } from '@/api/rapor.api';
 import { getShortSubjectName } from '@/utils/mapelAbbreviator';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 
 type StatusFilter = 'all' | 'completed' | 'needs_remedial' | 'partial' | 'empty';
+type PublicMainTab = 'WALI_KELAS' | 'GURU_MAPEL' | 'ESKUL';
 
 export const PublicRaporProgressPage: React.FC = () => {
   const { token = '' } = useParams<{ token: string }>();
+  const [activeTab, setActiveTab] = useState<PublicMainTab>('WALI_KELAS');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [waliFilter, setWaliFilter] = useState<'ALL' | 'CLEAR' | 'PENDING'>('ALL');
+  const [eskulFilter, setEskulFilter] = useState<'ALL' | 'LOCKED' | 'COMPLETED' | 'PENDING'>('ALL');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
@@ -36,6 +44,38 @@ export const PublicRaporProgressPage: React.FC = () => {
 
   const teachers = data?.teachers || [];
   const meta = data?.meta || {};
+  const classReadiness = data?.class_readiness || null;
+  const eskulProgress = data?.eskul_progress || null;
+
+  const filteredClasses = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = classReadiness?.classes || [];
+    return list.filter((c: any) => {
+      if (waliFilter === 'CLEAR' && !c.is_ready_to_print) return false;
+      if (waliFilter === 'PENDING' && c.is_ready_to_print) return false;
+      if (!q) return true;
+      return (
+        String(c.nama_kelas || '').toLowerCase().includes(q) ||
+        String(c.jurusan_nama || '').toLowerCase().includes(q) ||
+        String(c.wali_kelas_nama || '').toLowerCase().includes(q)
+      );
+    });
+  }, [classReadiness, waliFilter, search]);
+
+  const filteredEskuls = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = eskulProgress?.eskuls || [];
+    return list.filter((e: any) => {
+      if (eskulFilter === 'LOCKED' && !e.is_locked) return false;
+      if (eskulFilter === 'COMPLETED' && !e.is_completed) return false;
+      if (eskulFilter === 'PENDING' && e.is_completed) return false;
+      if (!q) return true;
+      return (
+        String(e.nama_eskul || '').toLowerCase().includes(q) ||
+        (e.pembina_names || []).some((n: string) => n.toLowerCase().includes(q))
+      );
+    });
+  }, [eskulProgress, eskulFilter, search]);
 
   const filteredTeachers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -110,8 +150,17 @@ export const PublicRaporProgressPage: React.FC = () => {
               Progres Input Nilai Rapor — {data.school.name}
             </h1>
             <p className="text-xs text-indigo-100">
-              {periodText || 'Periode Aktif'} • Penyelesaian Sekolah:{' '}
-              <strong className="text-white">{meta.percentage || 0}%</strong> ({meta.completed_tasks || 0}/
+              {periodText || 'Periode Aktif'} •{' '}
+              {classReadiness?.meta ? (
+                <>
+                  Siap Cetak:{' '}
+                  <strong className="text-white">
+                    {classReadiness.meta.clear_count}/{classReadiness.meta.total_kelas} Kelas
+                  </strong>{' '}
+                  ({classReadiness.meta.percentage}%) •{' '}
+                </>
+              ) : null}
+              Nilai Mapel: <strong className="text-white">{meta.percentage || 0}%</strong> ({meta.completed_tasks || 0}/
               {meta.total_tasks || 0} rombel tuntas)
             </p>
             {Number(meta.excluded_pkl_non_kbm_kelas_count || 0) > 0 && (
@@ -149,7 +198,269 @@ export const PublicRaporProgressPage: React.FC = () => {
       </header>
 
       <main className="max-w-4xl mx-auto px-4 pt-5 space-y-4">
-        {/* 4 Summary Cards (Klik untuk Memfilter) */}
+        {/* Priority Tab Switcher: Wali Kelas (Default) | Guru Mapel | Eskul */}
+        <div className="flex items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('WALI_KELAS');
+              setSearch('');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer ${
+              activeTab === 'WALI_KELAS'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Printer size={14} />
+            <span>Kesiapan Cetak Wali Kelas</span>
+            {classReadiness?.meta && (
+              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'WALI_KELAS' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                {classReadiness.meta.clear_count}/{classReadiness.meta.total_kelas}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('GURU_MAPEL');
+              setSearch('');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer ${
+              activeTab === 'GURU_MAPEL'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Users size={14} />
+            <span>Progres Guru Mapel</span>
+            <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'GURU_MAPEL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+              {meta.guru_completed || 0}/{teachers.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('ESKUL');
+              setSearch('');
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition shrink-0 cursor-pointer ${
+              activeTab === 'ESKUL'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <Trophy size={14} />
+            <span>Progres &amp; Kunci Eskul</span>
+            {eskulProgress?.meta && (
+              <span className={`px-1.5 py-0.2 rounded-md text-[10px] ${activeTab === 'ESKUL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                {eskulProgress.meta.locked_count}/{eskulProgress.meta.total_eskul}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === 'WALI_KELAS' && (
+          <>
+            <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-2xs">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari nama kelas, jurusan, atau wali kelas..."
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {([
+                  { id: 'ALL', label: `Semua (${classReadiness?.classes?.length || 0})` },
+                  { id: 'CLEAR', label: `Clear Siap Cetak (${classReadiness?.meta?.clear_count || 0})` },
+                  { id: 'PENDING', label: `Belum Clear (${classReadiness?.meta?.pending_count || 0})` },
+                ] as const).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setWaliFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition shrink-0 cursor-pointer ${
+                      waliFilter === f.id
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {filteredClasses.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                  Tidak ada kelas yang sesuai dengan filter.
+                </div>
+              ) : (
+                filteredClasses.map((cls: any) => {
+                  const isExpanded = expandedIds.has(`cls-${cls.kelas_id}`);
+                  return (
+                    <div
+                      key={cls.kelas_id}
+                      className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-2.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => cls.pending_gates?.length > 0 && toggleExpand(`cls-${cls.kelas_id}`)}
+                        className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {cls.is_ready_to_print ? (
+                            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+                          ) : (
+                            <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-sm font-black text-slate-900">{cls.nama_kelas}</p>
+                              {cls.jurusan_nama && (
+                                <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                                  {cls.jurusan_nama}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              Wali Kelas: {cls.wali_kelas_nama || 'Belum Ditetapkan'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`px-2.5 py-1 rounded-xl text-[11px] font-black border ${
+                              cls.is_ready_to_print
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {cls.is_ready_to_print ? 'CLEAR • SIAP CETAK' : `${cls.gates_ok}/${cls.gates_total} Syarat`}
+                          </span>
+                          {cls.pending_gates?.length > 0 &&
+                            (isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />)}
+                        </div>
+                      </button>
+
+                      {isExpanded && cls.pending_gates?.length > 0 && (
+                        <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                          {cls.pending_gates.map((g: any) => (
+                            <div key={g.key} className="rounded-xl bg-amber-50/70 border border-amber-200 px-3 py-2 text-xs">
+                              <div className="font-bold text-amber-800">
+                                {g.label} {g.detail ? <span className="font-normal text-slate-600">({g.detail})</span> : null}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'ESKUL' && (
+          <>
+            <div className="bg-white rounded-2xl border border-slate-200 p-3.5 space-y-3 shadow-2xs">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari nama eskul atau pembina..."
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {([
+                  { id: 'ALL', label: `Semua (${eskulProgress?.eskuls?.length || 0})` },
+                  { id: 'LOCKED', label: `Terkunci (${eskulProgress?.meta?.locked_count || 0})` },
+                  { id: 'COMPLETED', label: `Tuntas (${eskulProgress?.meta?.completed_count || 0})` },
+                  { id: 'PENDING', label: `Belum Tuntas (${eskulProgress?.meta?.pending_count || 0})` },
+                ] as const).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setEskulFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition shrink-0 cursor-pointer ${
+                      eskulFilter === f.id
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {filteredEskuls.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                  Tidak ada ekstrakurikuler yang sesuai dengan filter.
+                </div>
+              ) : (
+                filteredEskuls.map((ek: any) => (
+                  <div
+                    key={ek.jenis_kegiatan_id}
+                    className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {ek.is_locked ? (
+                        <Lock className="w-5 h-5 text-emerald-600 shrink-0" />
+                      ) : ek.is_completed ? (
+                        <CheckCircle2 className="w-5 h-5 text-sky-500 shrink-0" />
+                      ) : (
+                        <Clock className="w-5 h-5 text-amber-500 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-slate-900 truncate">{ek.nama_eskul}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          Pembina:{' '}
+                          {ek.pembina_names?.length > 0 ? ek.pembina_names.join(', ') : 'Belum Ditetapkan'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                      <span
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-black border ${
+                          ek.is_completed
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        {ek.graded_count}/{ek.total_anggota} ({ek.percentage}%)
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 rounded-xl text-[11px] font-black border ${
+                          ek.is_locked
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {ek.is_locked ? 'TERKUNCI' : 'BELUM DIKUNCI'}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {activeTab === 'GURU_MAPEL' && (
+          <>
+            {/* 4 Summary Cards (Klik untuk Memfilter) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {(
             [
@@ -405,6 +716,8 @@ export const PublicRaporProgressPage: React.FC = () => {
             })
           )}
         </div>
+          </>
+        )}
 
         <footer className="pt-4 text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
           <BookOpen size={12} />
