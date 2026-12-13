@@ -8,7 +8,7 @@ import axiosInstance from '@/lib/axiosInstance';
 import { type SystemConfig } from '@/services/systemConfig';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, ShieldCheck, ArrowRight, AlertCircle, Home, UserCheck, Smartphone, Sparkles, QrCode } from 'lucide-react';
+import { Mail, Lock, ShieldCheck, ArrowRight, AlertCircle, Home, UserCheck, Smartphone, Sparkles, QrCode, Eye, EyeOff } from 'lucide-react';
 import { Navbar } from '@/components/layout/Navbar';
 import { RouteAccessBadge } from '@/components/layout/RouteAccessBadge';
 import { InfraErrorBoundary } from '../../components/superadmin/infra/InfraErrorBoundary';
@@ -36,6 +36,7 @@ export default function LoginPage() {
     if (typeof window === 'undefined') return true;
     return localStorage.getItem('absenta_remember_me') !== 'false';
   });
+  const [showPassword, setShowPassword] = useState(false);
   const [credentials, setCredentials] = useState({
     email: (typeof window !== 'undefined' ? localStorage.getItem('absenta_remembered_email') : '') || '',
     password: ''
@@ -727,10 +728,31 @@ export default function LoginPage() {
                        <div className="flex justify-between items-center mb-1.5 ml-1">
                            <label htmlFor="loginPassword" className="text-xs font-bold text-slate-400 uppercase tracking-widest block">Kata Sandi</label>
                        </div>
-                       <Input id="loginPassword" type="password" required size="auth" leftIcon={<Lock />} value={credentials.password} onChange={e => setCredentials({
-                  ...credentials,
-                  password: e.target.value
-                })} placeholder="••••••••••••" />
+                       <div className="relative">
+                         <Input
+                           id="loginPassword"
+                           type={showPassword ? 'text' : 'password'}
+                           required
+                           size="auth"
+                           leftIcon={<Lock />}
+                           className="pr-12"
+                           value={credentials.password}
+                           onChange={e => setCredentials({
+                             ...credentials,
+                             password: e.target.value
+                           })}
+                           placeholder="••••••••••••"
+                         />
+                         <button
+                           type="button"
+                           onClick={() => setShowPassword(v => !v)}
+                           className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                           aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                           title={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                         >
+                           {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                         </button>
+                       </div>
                      </motion.div>
      
                      <div className="flex items-center justify-between py-1">
