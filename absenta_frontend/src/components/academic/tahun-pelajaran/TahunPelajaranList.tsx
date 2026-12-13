@@ -501,7 +501,7 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
                 )}
                 {canManage && (
                   <Button
-                    onClick={() => navigate('/academic/transition')}
+                    onClick={() => navigate('/dashboard?tab=admin&subtab=kenaikan_kelas')}
                     variant="toolbarOutline"
                     size="toolbar"
                     className="flex-1 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800"
@@ -578,7 +578,7 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
                  )}
                  {canManage && (
                     <Button
-                      onClick={() => navigate('/academic/transition')}
+                      onClick={() => navigate('/dashboard?tab=admin&subtab=kenaikan_kelas')}
                       variant="toolbarOutline"
                       size="toolbar"
                       className="rounded-xl text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100"
