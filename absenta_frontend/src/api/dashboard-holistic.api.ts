@@ -497,6 +497,39 @@ export const dashboardHolisticApi = {
     return res.data;
   },
 
+  getInformasiUmumKinerja: async (): Promise<{
+    success: boolean;
+    data: {
+      summary: {
+        totalGuru: number;
+        avgScore: number;
+        predikatDist: { A: number; B: number; C: number; D: number };
+        pillarAverages: {
+          presensi: number;
+          kbmJam: number;
+          jurnalKbm: number;
+          perangkatAjar: number;
+          supervisi: number;
+          tugasTambahan: number;
+        };
+      };
+      topPerformers: Array<{
+        id: string;
+        nama: string;
+        foto?: string | null;
+        mapel: string;
+        jabatan: string;
+        compositeScore: number;
+        predikat: string;
+        predikatLabel: string;
+        keunggulan?: string[];
+      }>;
+    };
+  }> => {
+    const res = await api.get('/dashboard/analytics/informasi-umum/kinerja');
+    return res.data;
+  },
+
   getBkkHolistic: async (params?: {
     jurusan_id?: string;
   }): Promise<{ success: boolean; data: BkkHolisticAnalyticsResponse }> => {

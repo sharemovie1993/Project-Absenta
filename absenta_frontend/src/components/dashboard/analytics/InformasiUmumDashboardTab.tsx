@@ -16,6 +16,8 @@ import {
   Briefcase,
   UserCheck,
   Users,
+  Award,
+  Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
@@ -41,7 +43,7 @@ const BkkHolisticTalentTab = lazy(() =>
   }))
 );
 
-type InfoSection = 'holistic' | 'rapor' | 'ketarunaan' | 'operasional' | 'struktur' | 'bkk';
+type InfoSection = 'holistic' | 'rapor' | 'ketarunaan' | 'kinerja' | 'operasional' | 'struktur' | 'bkk';
 
 export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
   const { jenjang } = useJenjang();
@@ -63,6 +65,13 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     queryFn: () => dashboardHolisticApi.getInformasiUmumOperasional(),
     enabled: section === 'operasional' || section === 'struktur',
     staleTime: 3 * 60 * 1000,
+  });
+
+  const { data: kinerjaRes, isLoading: loadingKinerja, isFetching: fetchingKinerja, refetch: refetchKinerja } = useQuery({
+    queryKey: ['informasi-umum-kinerja'],
+    queryFn: () => dashboardHolisticApi.getInformasiUmumKinerja(),
+    enabled: section === 'kinerja',
+    staleTime: 5 * 60 * 1000,
   });
 
   const infoData = infoRes?.data;
@@ -129,6 +138,7 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     { id: 'holistic', label: 'Analitik Holistik', icon: BarChart3 },
     { id: 'rapor', label: 'Progres Rapor', icon: FileCheck2 },
     { id: 'ketarunaan', label: 'Ketarunaan', icon: Shield },
+    { id: 'kinerja', label: 'Kinerja Guru', icon: Award },
     { id: 'operasional', label: 'Agenda, Piket & Hadir', icon: Calendar },
     { id: 'struktur', label: 'Struktur Sekolah', icon: Network },
     ...(isSmk ? [{ id: 'bkk' as InfoSection, label: 'BKK & Alumni', icon: Briefcase }] : []),
@@ -193,6 +203,154 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
         <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
           <KetarunaanStatistikTab jadwalKegiatanId={null} />
         </Suspense>
+      )}
+
+      {section === 'kinerja' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/50 px-4 py-2.5 rounded-xl">
+            <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300 font-semibold">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Mode Apresiasi & Agregat Sekolah — Catatan supervisi personal & detail individu non-unggulan tetap dijaga privat.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => refetchKinerja()}
+              disabled={fetchingKinerja}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3 h-3', fetchingKinerja && 'animate-spin')} />
+              <span>Muat Ulang</span>
+            </button>
+          </div>
+
+          {loadingKinerja ? (
+            <div className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+          ) : (
+            <>
+              {/* Agregat Sekolah & 6 Pilar */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Rata-Rata Kinerja Guru Sekolah
+                    </span>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">
+                        {kinerjaRes?.data?.summary?.avgScore ?? 0}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-400">/ 100</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Total dievaluasi: <strong>{kinerjaRes?.data?.summary?.totalGuru ?? 0}</strong> Guru
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    {(['A', 'B', 'C', 'D'] as const).map((pred) => (
+                      <div key={pred} className="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                        <div className="text-[10px] font-bold text-slate-400">Predikat {pred}</div>
+                        <div className="text-sm font-black text-slate-800 dark:text-slate-100 mt-0.5">
+                          {kinerjaRes?.data?.summary?.predikatDist?.[pred] ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Rata-Rata 6 Pilar Kinerja Sekolah
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { label: 'Presensi Kehadiran', val: kinerjaRes?.data?.summary?.pillarAverages?.presensi ?? 0 },
+                      { label: 'Realisasi Jam KBM', val: kinerjaRes?.data?.summary?.pillarAverages?.kbmJam ?? 0 },
+                      { label: 'Pengisian Jurnal KBM', val: kinerjaRes?.data?.summary?.pillarAverages?.jurnalKbm ?? 0 },
+                      { label: 'Perangkat Ajar', val: kinerjaRes?.data?.summary?.pillarAverages?.perangkatAjar ?? 0 },
+                      { label: 'Supervisi Akademik', val: kinerjaRes?.data?.summary?.pillarAverages?.supervisi ?? 0 },
+                      { label: 'Tugas Tambahan', val: kinerjaRes?.data?.summary?.pillarAverages?.tugasTambahan ?? 0 },
+                    ].map((p) => (
+                      <div key={p.label} className="space-y-1">
+                        <div className="flex justify-between text-xs font-semibold">
+                          <span className="text-slate-600 dark:text-slate-300">{p.label}</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-100">{p.val}%</span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all"
+                            style={{ width: `${Math.min(100, Math.max(0, p.val))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Papan Apresiasi Top Performers */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-2xs">
+                <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/60 dark:bg-slate-900/60">
+                  <div className="flex items-center gap-2">
+                    <Award className="w-4 h-4 text-amber-500" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                      Papan Apresiasi — Guru Berkinerja Unggul (Top 10)
+                    </h3>
+                  </div>
+                </div>
+                {(kinerjaRes?.data?.topPerformers || []).length === 0 ? (
+                  <div className="py-10 text-center text-xs font-semibold text-slate-400">
+                    Belum ada data guru berpredikat A/B pada periode ini.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {(kinerjaRes?.data?.topPerformers || []).map((t, idx) => (
+                      <div
+                        key={t.id}
+                        className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={cn(
+                              'w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0',
+                              idx === 0
+                                ? 'bg-amber-100 text-amber-700'
+                                : idx === 1
+                                ? 'bg-slate-200 text-slate-700'
+                                : idx === 2
+                                ? 'bg-orange-100 text-orange-700'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                            )}
+                          >
+                            {idx + 1}
+                          </span>
+                          <PersonPhoto name={t.nama} foto={t.foto} variant="circle" size="sm" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {t.nama}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {t.jabatan}{t.mapel && t.mapel !== '-' ? ` • ${t.mapel}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            Predikat {t.predikat}
+                          </span>
+                          <span className="text-sm font-black text-indigo-600 dark:text-indigo-400 w-10 text-right">
+                            {t.compositeScore}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {section === 'bkk' && (

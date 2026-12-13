@@ -415,6 +415,63 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  // 1️⃣6️⃣ Informasi Umum Kinerja Guru (Mode Apresiasi & Agregat Aman Privasi — tanpa catatan supervisi personal)
+  fastify.get('/analytics/informasi-umum/kinerja', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const roleUpper = String(req.user?.roleName || req.user?.role || '').toUpperCase();
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      if (roleUpper === 'SISWA' || roleUpper === 'ORANG_TUA') {
+        return reply.status(403).send({ success: false, message: 'Akses khusus pegawai/guru/manajemen.' });
+      }
+
+      const { EvaluasiKinerjaService } = await import('@/modules/kurikulum/services/evaluasi-kinerja.service');
+      const result = await EvaluasiKinerjaService.getEvaluasiList(tenantId, {});
+      const list: any[] = Array.isArray(result?.data) ? result.data : [];
+
+      const topPerformers = list
+        .filter((t) => t.predikat === 'A' || t.predikat === 'B')
+        .sort((a, b) => Number(b.compositeScore || 0) - Number(a.compositeScore || 0))
+        .slice(0, 10)
+        .map((t) => ({
+          id: t.id,
+          nama: t.nama,
+          foto: t.foto || null,
+          mapel: t.mapel || '-',
+          jabatan: t.jabatan || 'Guru',
+          compositeScore: Number(t.compositeScore || 0),
+          predikat: t.predikat,
+          predikatLabel: t.predikatLabel,
+          keunggulan: Array.isArray(t.keunggulan) ? t.keunggulan.slice(0, 2) : [],
+        }));
+
+      return reply.send({
+        success: true,
+        data: {
+          summary: {
+            totalGuru: result?.summary?.totalGuru ?? 0,
+            avgScore: result?.summary?.avgScore ?? 0,
+            predikatDist: result?.summary?.predikatDist ?? { A: 0, B: 0, C: 0, D: 0 },
+            pillarAverages: result?.summary?.pillarAverages ?? {
+              presensi: 0,
+              kbmJam: 0,
+              jurnalKbm: 0,
+              perangkatAjar: 0,
+              supervisi: 0,
+              tugasTambahan: 0,
+            },
+          },
+          topPerformers,
+        },
+      });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat ringkasan kinerja guru.' });
+    }
+  });
+
   // 1️⃣3️⃣ Analitik Mikro Guru Pengampu — Korelasi Kehadiran vs Nilai Mapel Diampu
   fastify.get('/analytics/teacher-micro', {
     preHandler: [determineDataScope()],
