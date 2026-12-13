@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import useConfirm from '../../../hooks/useConfirm';
-import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download, Users } from 'lucide-react';
+import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download, Users, ArrowRightLeft } from 'lucide-react';
 import { 
   Table, 
   Button, 
@@ -499,6 +499,17 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
                     Tambah Tahun
                   </Button>
                 )}
+                {canManage && (
+                  <Button
+                    onClick={() => navigate('/academic/transition')}
+                    variant="toolbarOutline"
+                    size="toolbar"
+                    className="flex-1 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800"
+                  >
+                    <ArrowRightLeft className="w-4 h-4 mr-1.5" />
+                    Transisi Tapel
+                  </Button>
+                )}
                 <Button
                   onClick={handleRefresh}
                   variant="toolbarGhost"
@@ -563,6 +574,17 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
                     >
                       <Plus className="w-4 h-4 mr-1.5" />
                       Tambah
+                    </Button>
+                 )}
+                 {canManage && (
+                    <Button
+                      onClick={() => navigate('/academic/transition')}
+                      variant="toolbarOutline"
+                      size="toolbar"
+                      className="rounded-xl text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100"
+                    >
+                      <ArrowRightLeft className="w-4 h-4 mr-1.5" />
+                      Transisi Tapel
                     </Button>
                  )}
                  
