@@ -9,6 +9,8 @@ interface Props {
   loadingExecute?: boolean;
   waliKelasMode?: WaliKelasRolloverMode;
   onChangeWaliKelasMode?: (mode: WaliKelasRolloverMode) => void;
+  includeOtherPositions?: boolean;
+  onChangeIncludeOtherPositions?: (val: boolean) => void;
   formPayload?: any;
   previewData?: any;
   onBack?: () => void;
@@ -38,6 +40,8 @@ const TransitionConfirm: React.FC<Props> = React.memo(({
   loadingExecute,
   waliKelasMode = 'SKIP',
   onChangeWaliKelasMode,
+  includeOtherPositions = true,
+  onChangeIncludeOtherPositions,
 }) => {
   const [confirmed1, setConfirmed1] = useState<boolean>(false);
   const [confirmed2, setConfirmed2] = useState<boolean>(false);
@@ -105,6 +109,17 @@ const TransitionConfirm: React.FC<Props> = React.memo(({
                 );
               })}
             </div>
+            <label className="flex items-start gap-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeOtherPositions}
+                onChange={(e) => onChangeIncludeOtherPositions?.(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>
+                Pertahankan penugasan <span className="font-bold">Struktur Organisasi lainnya</span> (Waka, Kaprog, Pembina, Kepala Lab, dll.) dari Tapel lalu agar tinggal disesuaikan di Tapel baru.
+              </span>
+            </label>
           </div>
 
           <div 

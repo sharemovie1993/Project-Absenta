@@ -2,97 +2,134 @@ import type { Prisma } from '@prisma/client';
 
 export type WaliKelasRolloverMode = 'SKIP' | 'CARRY_OVER' | 'FOLLOW_CLASS';
 
-export interface RolloverWaliKelasParams {
+export interface RolloverOrganizationalParams {
   tenantId: string;
   sourceTpId: string;
   targetTpId: string;
-  mode: WaliKelasRolloverMode;
+  waliKelasMode: WaliKelasRolloverMode;
+  includeOtherPositions?: boolean;
   classMapping?: Array<{ fromKelasId: string; toKelasId: string }>;
 }
 
 /**
- * Rollover opsional penugasan Wali Kelas (OrganizationalAssignment WALIKELAS)
- * saat transisi Tahun Pelajaran:
- * - SKIP: nonaktifkan penugasan tahun lama, biarkan kosong untuk pemetaan manual nanti
- * - CARRY_OVER: pertahankan wali kelas pada kelas yang sama di Tapel baru
- * - FOLLOW_CLASS: wali kelas ikut naik ke kelas tujuan sesuai mappingKelas
+ * Rollover seluruh penugasan Struktur Organisasi (OrganizationalAssignment) saat transisi Tapel:
+ * - Posisi WALIKELAS mengikuti `waliKelasMode` (SKIP | CARRY_OVER | FOLLOW_CLASS)
+ * - Seluruh posisi struktural lainnya (Waka, Kaprog, Pembina, Kepala Lab, dll.)
+ *   dipertahankan ke Tapel baru bila `includeOtherPositions = true` (default)
+ *   agar dapat langsung disesuaikan di Tapel baru tanpa input ulang dari nol.
  */
-export async function rolloverWaliKelasAssignments(
+export async function rolloverOrganizationalAssignments(
   tx: Prisma.TransactionClient,
-  params: RolloverWaliKelasParams
+  params: RolloverOrganizationalParams
 ): Promise<number> {
-  const { tenantId, sourceTpId, targetTpId, mode, classMapping = [] } = params;
+  const {
+    tenantId,
+    sourceTpId,
+    targetTpId,
+    waliKelasMode,
+    includeOtherPositions = true,
+    classMapping = [],
+  } = params;
 
-  const waliPos = await tx.organizationalPosition.findFirst({
-    where: { tenant_id: tenantId, code: 'WALIKELAS' },
-    select: { id: true },
-  });
-  if (!waliPos) return 0;
+  const [waliPos, sourceAssignments] = await Promise.all([
+    tx.organizationalPosition.findFirst({
+      where: { tenant_id: tenantId, code: 'WALIKELAS' },
+      select: { id: true },
+    }),
+    tx.organizationalAssignment.findMany({
+      where: {
+        tenant_id: tenantId,
+        is_active: true,
+        OR: [{ tahun_pelajaran_id: sourceTpId }, { tahun_pelajaran_id: null }],
+      },
+      select: {
+        id: true,
+        position_id: true,
+        user_id: true,
+        kelas_id: true,
+        unit_id: true,
+        is_leader: true,
+        assignment_flag: true,
+        custom_title: true,
+      },
+    }),
+  ]);
 
-  const sourceAssignments = await tx.organizationalAssignment.findMany({
-    where: {
-      tenant_id: tenantId,
-      position_id: waliPos.id,
-      is_active: true,
-      kelas_id: { not: null },
-      OR: [{ tahun_pelajaran_id: sourceTpId }, { tahun_pelajaran_id: null }],
-    },
-    select: {
-      id: true,
-      user_id: true,
-      kelas_id: true,
-      unit_id: true,
-      is_leader: true,
-      assignment_flag: true,
-      custom_title: true,
-    },
-  });
-
-  // Nonaktifkan penugasan wali kelas Tapel lama agar tidak terbaca ganda
+  // Nonaktifkan penugasan aktif milik Tapel lama agar tidak terbaca ganda di Tapel baru
   await tx.organizationalAssignment.updateMany({
     where: {
       tenant_id: tenantId,
-      position_id: waliPos.id,
       tahun_pelajaran_id: sourceTpId,
       is_active: true,
     },
     data: { is_active: false },
   });
 
-  if (mode === 'SKIP' || sourceAssignments.length === 0) {
-    return 0;
-  }
+  if (sourceAssignments.length === 0) return 0;
 
-  const classMap = new Map(classMapping.map((m) => [m.fromKelasId, m.toKelasId]));
   const existingTarget = await tx.organizationalAssignment.findMany({
     where: {
       tenant_id: tenantId,
-      position_id: waliPos.id,
       tahun_pelajaran_id: targetTpId,
       is_active: true,
     },
-    select: { kelas_id: true },
+    select: { position_id: true, user_id: true, kelas_id: true, unit_id: true },
   });
-  const occupiedKelasIds = new Set(
-    existingTarget.map((e) => e.kelas_id).filter((id): id is string => Boolean(id))
+
+  const occupiedWaliKelasIds = new Set(
+    existingTarget
+      .filter((e) => waliPos && e.position_id === waliPos.id && e.kelas_id)
+      .map((e) => e.kelas_id as string)
+  );
+  const existingOtherKeys = new Set(
+    existingTarget.map(
+      (e) => `${e.position_id}::${e.user_id}::${e.kelas_id || 'null'}::${e.unit_id || 'null'}`
+    )
   );
 
+  const classMap = new Map(classMapping.map((m) => [m.fromKelasId, m.toKelasId]));
   let createdCount = 0;
-  for (const src of sourceAssignments) {
-    if (!src.kelas_id) continue;
-    const targetKelasId =
-      mode === 'FOLLOW_CLASS' ? classMap.get(src.kelas_id) || null : src.kelas_id;
 
-    if (!targetKelasId || targetKelasId === 'LULUS' || occupiedKelasIds.has(targetKelasId)) {
+  for (const src of sourceAssignments) {
+    const isWaliKelas = Boolean(waliPos && src.position_id === waliPos.id);
+
+    if (isWaliKelas) {
+      if (waliKelasMode === 'SKIP' || !src.kelas_id) continue;
+      const targetKelasId =
+        waliKelasMode === 'FOLLOW_CLASS' ? classMap.get(src.kelas_id) || null : src.kelas_id;
+      if (!targetKelasId || targetKelasId === 'LULUS' || occupiedWaliKelasIds.has(targetKelasId)) {
+        continue;
+      }
+
+      await tx.organizationalAssignment.create({
+        data: {
+          tenant_id: tenantId,
+          position_id: src.position_id,
+          user_id: src.user_id,
+          kelas_id: targetKelasId,
+          unit_id: src.unit_id,
+          tahun_pelajaran_id: targetTpId,
+          is_active: true,
+          is_leader: src.is_leader,
+          assignment_flag: src.assignment_flag,
+          custom_title: src.custom_title,
+        },
+      });
+      occupiedWaliKelasIds.add(targetKelasId);
+      createdCount += 1;
       continue;
     }
+
+    if (!includeOtherPositions) continue;
+    const otherKey = `${src.position_id}::${src.user_id}::${src.kelas_id || 'null'}::${src.unit_id || 'null'}`;
+    if (existingOtherKeys.has(otherKey)) continue;
 
     await tx.organizationalAssignment.create({
       data: {
         tenant_id: tenantId,
-        position_id: waliPos.id,
+        position_id: src.position_id,
         user_id: src.user_id,
-        kelas_id: targetKelasId,
+        kelas_id: src.kelas_id,
         unit_id: src.unit_id,
         tahun_pelajaran_id: targetTpId,
         is_active: true,
@@ -101,7 +138,7 @@ export async function rolloverWaliKelasAssignments(
         custom_title: src.custom_title,
       },
     });
-    occupiedKelasIds.add(targetKelasId);
+    existingOtherKeys.add(otherKey);
     createdCount += 1;
   }
 

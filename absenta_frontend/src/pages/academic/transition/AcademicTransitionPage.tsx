@@ -78,6 +78,7 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
   const [mappingKelas, setMappingKelas] = useState<ClassMapping[]>([]);
   const [formPayload, setFormPayload] = useState<TransitionPreviewInput | null>(null);
   const [waliKelasMode, setWaliKelasMode] = useState<WaliKelasRolloverMode>('SKIP');
+  const [includeOtherPositions, setIncludeOtherPositions] = useState<boolean>(true);
 
   // 1. Fetch Tahun Pelajaran via React Query (Pilar 31)
   const { data: tahunPelajaran = [], isLoading: loadingYears } = useQuery<TahunPelajaran[]>({
@@ -282,8 +283,8 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
 
   const handleExecute = useCallback(() => {
     if (!formPayload) return;
-    executeMutation.mutate({ ...formPayload, waliKelasMode });
-  }, [formPayload, waliKelasMode, executeMutation]);
+    executeMutation.mutate({ ...formPayload, waliKelasMode, includeOtherPositions });
+  }, [formPayload, waliKelasMode, includeOtherPositions, executeMutation]);
 
   useEffect(() => {
     return () => {
@@ -499,6 +500,8 @@ export const AcademicTransitionPage: React.FC<AcademicTransitionPageProps> = Rea
                     previewData={preview}
                     waliKelasMode={waliKelasMode}
                     onChangeWaliKelasMode={setWaliKelasMode}
+                    includeOtherPositions={includeOtherPositions}
+                    onChangeIncludeOtherPositions={setIncludeOtherPositions}
                     onExecute={handleExecute}
                     onBack={() => setStep(4)}
                     loadingExecute={executeMutation.isPending}

@@ -10,6 +10,7 @@ export interface TransitionPreviewInput {
   mappingKelas?: ClassMapping[];
   overrides?: OverrideItem[];
   waliKelasMode?: WaliKelasRolloverMode;
+  includeOtherPositions?: boolean;
 }
 
 export interface TransitionPreviewItem {

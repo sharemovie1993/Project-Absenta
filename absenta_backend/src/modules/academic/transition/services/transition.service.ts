@@ -3,7 +3,7 @@ import { activityLogService } from '@/modules/activity/services/activity-log.ser
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import {
   rolloverKurikulumAndPlotting,
-  rolloverWaliKelasAssignments,
+  rolloverOrganizationalAssignments,
   type WaliKelasRolloverMode,
 } from '@/modules/academic/shared/academic-rollover.helper';
 import { DataScope } from '../../../../types/fastify';
@@ -16,6 +16,7 @@ export interface TransitionPreviewInput {
   mappingKelas?: ClassMapping[];
   overrides?: OverrideItem[];
   waliKelasMode?: WaliKelasRolloverMode;
+  includeOtherPositions?: boolean;
 }
 
 export interface TransitionPreviewItem {
@@ -594,11 +595,12 @@ export class TransitionService {
           includeTimeOff: true,
         });
 
-        await rolloverWaliKelasAssignments(tx, {
+        await rolloverOrganizationalAssignments(tx, {
           tenantId,
           sourceTpId: tahunLama.id,
           targetTpId: tahunBaru.id,
-          mode: input.waliKelasMode || 'SKIP',
+          waliKelasMode: input.waliKelasMode || 'SKIP',
+          includeOtherPositions: input.includeOtherPositions ?? true,
           classMapping: input.mappingKelas,
         });
       }

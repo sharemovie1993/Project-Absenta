@@ -1,6 +1,9 @@
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
-import { rolloverKurikulumAndPlotting } from '@/modules/academic/shared/academic-rollover.helper';
+import {
+  rolloverKurikulumAndPlotting,
+  rolloverOrganizationalAssignments,
+} from '@/modules/academic/shared/academic-rollover.helper';
 
 export type TransitionCheckStatus = 'PASS' | 'WARNING' | 'BLOCKER';
 export type TransitionMode = 'IN_YEAR' | 'CROSS_YEAR';
@@ -805,8 +808,18 @@ export class SemesterTransitionService {
           data: { is_active: true },
         });
 
-        // 5b. Sinkronkan penugasan struktural organisasi saat transisi lintas tahun agar tidak bocor ke tahun baru
+        // 5b. Rollover & sinkronkan penugasan struktural organisasi saat transisi lintas tahun
         if (precheck.mode === 'CROSS_YEAR') {
+          if (sourceTp) {
+            await rolloverOrganizationalAssignments(tx, {
+              tenantId,
+              sourceTpId: sourceTp.id,
+              targetTpId: targetTp.id,
+              waliKelasMode: 'CARRY_OVER',
+              includeOtherPositions: true,
+            });
+          }
+
           await tx.organizationalAssignment.updateMany({
             where: {
               tenant_id: tenantId,
