@@ -435,4 +435,46 @@ export class RaporController {
       return sendError(reply, 500, message, error);
     }
   }
+
+  static async getSchoolClassReadinessSummary(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { tahun_pelajaran_id, semester_id } = req.query || {};
+      if (!tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'tahun_pelajaran_id dan semester_id wajib diisi',
+        });
+      }
+      const data = await RaporFinalizationService.getSchoolClassReadinessSummary(tenant_id, {
+        tahun_pelajaran_id: String(tahun_pelajaran_id),
+        semester_id: String(semester_id),
+      });
+      return sendResponse(reply, 200, true, 'Rekap kesiapan cetak rapor per kelas berhasil dimuat', data);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Rapor getSchoolClassReadinessSummary error');
+      return sendError(reply, 500, error?.message || 'Gagal memuat rekap kesiapan cetak rapor', error);
+    }
+  }
+
+  static async getSchoolEskulProgressSummary(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { tahun_pelajaran_id, semester_id } = req.query || {};
+      if (!tahun_pelajaran_id || !semester_id) {
+        return reply.status(400).send({
+          success: false,
+          message: 'tahun_pelajaran_id dan semester_id wajib diisi',
+        });
+      }
+      const data = await RaporFinalizationService.getSchoolEskulProgressSummary(tenant_id, {
+        tahun_pelajaran_id: String(tahun_pelajaran_id),
+        semester_id: String(semester_id),
+      });
+      return sendResponse(reply, 200, true, 'Rekap progres nilai eskul berhasil dimuat', data);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Rapor getSchoolEskulProgressSummary error');
+      return sendError(reply, 500, error?.message || 'Gagal memuat rekap progres nilai eskul', error);
+    }
+  }
 }

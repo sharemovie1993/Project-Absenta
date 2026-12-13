@@ -53,6 +53,8 @@ export default async function raporRoutes(fastify: any) {
     'kesiswaan.schedules.manage',
   ];
   fastify.get('/readiness', { preHandler: [requireCapability(academicStaffCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.getClassPrintReadiness);
+  fastify.get('/readiness/school', { preHandler: [requireCapability(academicStaffCaps), determineDataScope()] }, RaporController.getSchoolClassReadinessSummary);
+  fastify.get('/eskul/school-progress', { preHandler: [requireCapability(finalizationReadCaps), determineDataScope()] }, RaporController.getSchoolEskulProgressSummary);
   fastify.get('/finalization/status', { preHandler: [requireCapability(finalizationReadCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.getModuleLockStatus);
   fastify.post('/finalization/lock', { preHandler: [requireCapability(finalizationLockCaps, { exemptRoles: [RoleName.GURU] }), determineDataScope()] }, RaporController.setModuleLockStatus);
   fastify.post('/finalization/bulk-lock', { preHandler: [requireCapability(['academic.manage.academic', 'dashboard.view.kepsek']), determineDataScope()] }, RaporController.bulkLockClassByKurikulum);

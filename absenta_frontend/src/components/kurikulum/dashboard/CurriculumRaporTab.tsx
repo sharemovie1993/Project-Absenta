@@ -12,12 +12,16 @@ import {
   Settings,
   RefreshCw,
   Send,
+  Users,
+  Trophy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { AnalyticsCard } from '@/components/ui/AnalyticsCard';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { raporApi } from '@/api/rapor.api';
 import { TeacherMonitoringTable } from '@/components/rapor/dashboard/TeacherMonitoringTable';
+import { ClassPrintReadinessTable } from './ClassPrintReadinessTable';
+import { EskulMonitoringTable } from './EskulMonitoringTable';
 import { RaporBroadcastGroupModal } from './RaporBroadcastGroupModal';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
@@ -25,6 +29,7 @@ export const CurriculumRaporTab: React.FC = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<'GURU_MAPEL' | 'WALI_KELAS' | 'ESKUL'>('GURU_MAPEL');
 
   // Konteks Akademik Terpusat (TP + Semester)
   const academicFilter = useAcademicFilter({
@@ -58,6 +63,36 @@ export const CurriculumRaporTab: React.FC = () => {
   const schoolMeta = schoolData?.meta;
   const schoolTeachers = schoolData?.teachers || [];
 
+  // Query: Rekap Kesiapan Cetak per Kelas & Wali Kelas
+  const {
+    data: classReadinessRes,
+    isLoading: isLoadingClassReadiness,
+    refetch: refetchClassReadiness,
+  } = useQuery({
+    queryKey: ['school-class-readiness', activeYear?.id, activeSemester?.id],
+    queryFn: () =>
+      raporApi.getSchoolClassReadinessSummary({
+        tahun_pelajaran_id: activeYear!.id,
+        semester_id: activeSemester!.id,
+      }),
+    enabled: !!activeYear?.id && !!activeSemester?.id && activeSubTab === 'WALI_KELAS',
+  });
+
+  // Query: Rekap Progres & Kunci Nilai Eskul
+  const {
+    data: eskulProgressRes,
+    isLoading: isLoadingEskul,
+    refetch: refetchEskul,
+  } = useQuery({
+    queryKey: ['school-eskul-progress', activeYear?.id, activeSemester?.id],
+    queryFn: () =>
+      raporApi.getSchoolEskulProgressSummary({
+        tahun_pelajaran_id: activeYear!.id,
+        semester_id: activeSemester!.id,
+      }),
+    enabled: !!activeYear?.id && !!activeSemester?.id && activeSubTab === 'ESKUL',
+  });
+
   return (
     <div className="space-y-5">
       {/* ── TOOLBAR & FILTER KHUSUS RAPOR ── */}
@@ -71,7 +106,11 @@ export const CurriculumRaporTab: React.FC = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => refetch()}
+            onClick={() => {
+              if (activeSubTab === 'WALI_KELAS') refetchClassReadiness();
+              else if (activeSubTab === 'ESKUL') refetchEskul();
+              else refetch();
+            }}
             disabled={isFetching}
             className="h-8 px-2.5 text-xs text-slate-600 dark:text-slate-300 rounded-xl"
             title="Muat ulang data monitoring"
@@ -159,8 +198,48 @@ export const CurriculumRaporTab: React.FC = () => {
         />
       </div>
 
+      {/* ── SWITCHER MODE MONITORING RAPOR ── */}
+      <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl w-fit flex-wrap">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('GURU_MAPEL')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'GURU_MAPEL'
+              ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+          }`}
+        >
+          <BookOpen size={14} />
+          <span>Progres Guru Mapel</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('WALI_KELAS')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'WALI_KELAS'
+              ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+          }`}
+        >
+          <Users size={14} />
+          <span>Kesiapan Print Wali Kelas</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('ESKUL')}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'ESKUL'
+              ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+          }`}
+        >
+          <Trophy size={14} />
+          <span>Progres &amp; Kunci Eskul</span>
+        </button>
+      </div>
+
       {/* ── BANNER JIKA TIDAK ADA JADWAL KBM / KOSONG ── */}
-      {!isLoadingSchool && schoolTeachers.length === 0 && (
+      {activeSubTab === 'GURU_MAPEL' && !isLoadingSchool && schoolTeachers.length === 0 && (
         <div className="p-4 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-2xl flex items-start gap-3">
           <Info className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
           <div className="text-xs text-amber-800 dark:text-amber-300">
@@ -174,13 +253,32 @@ export const CurriculumRaporTab: React.FC = () => {
         </div>
       )}
 
-      {/* ── MATRIKS TABEL MONITORING SELURUH GURU SEKOLAH ── */}
-      <TeacherMonitoringTable
-        teachers={schoolTeachers}
-        isLoading={isLoadingSchool}
-        tahunPelajaranId={activeYear?.id}
-        semesterId={activeSemester?.id}
-      />
+      {/* ── MATRIKS TABEL MONITORING SESUAI SUB-TAB ── */}
+      {activeSubTab === 'GURU_MAPEL' && (
+        <TeacherMonitoringTable
+          teachers={schoolTeachers}
+          isLoading={isLoadingSchool}
+          tahunPelajaranId={activeYear?.id}
+          semesterId={activeSemester?.id}
+        />
+      )}
+
+      {activeSubTab === 'WALI_KELAS' && (
+        <ClassPrintReadinessTable
+          classes={classReadinessRes?.data?.classes || []}
+          isLoading={isLoadingClassReadiness}
+        />
+      )}
+
+      {activeSubTab === 'ESKUL' && (
+        <EskulMonitoringTable
+          eskuls={eskulProgressRes?.data?.eskuls || []}
+          isLoading={isLoadingEskul}
+          tahunPelajaranId={activeYear?.id}
+          semesterId={activeSemester?.id}
+          onRefresh={() => refetchEskul()}
+        />
+      )}
 
       <RaporBroadcastGroupModal
         isOpen={isBroadcastModalOpen}

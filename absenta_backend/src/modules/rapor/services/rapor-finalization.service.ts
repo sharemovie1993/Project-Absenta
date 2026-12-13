@@ -1287,4 +1287,251 @@ export class RaporFinalizationService {
     });
     return activeStudents.map((s) => s.id);
   }
+
+  /**
+   * 🏫 REKAP KESIAPAN PRINT RAPOR SELURUH KELAS & WALI KELAS
+   * Menggunakan SSOT `getClassPrintReadiness` untuk setiap kelas aktif beserta data Wali Kelas.
+   */
+  static async getSchoolClassReadinessSummary(
+    tenantId: string,
+    params: { tahun_pelajaran_id: string; semester_id: string }
+  ) {
+    const { tahun_pelajaran_id, semester_id } = params;
+    const { tp, sem } = await this.resolvePeriodContext(tenantId, tahun_pelajaran_id, semester_id);
+
+    const classes = await prisma.kelas.findMany({
+      where: { tenant_id: tenantId, is_active: true },
+      orderBy: [{ tingkat: 'asc' }, { nama_kelas: 'asc' }],
+      select: {
+        id: true,
+        nama_kelas: true,
+        tingkat: true,
+        Jurusan: { select: { nama: true, kode: true, singkatan: true } },
+        OrganizationalAssignments: {
+          where: {
+            is_active: true,
+            Position: { code: 'WALIKELAS' },
+            OR: [{ tahun_pelajaran_id: tp.id }, { tahun_pelajaran_id: null }],
+          },
+          include: {
+            User: {
+              select: {
+                Guru: { select: { id: true, nama_guru: true, no_hp: true } },
+              },
+            },
+          },
+          take: 1,
+        },
+      },
+    });
+
+    const results: Array<{
+      kelas_id: string;
+      nama_kelas: string;
+      tingkat: number | null;
+      jurusan_nama: string | null;
+      wali_kelas: { guru_id: string; nama_guru: string; no_hp: string | null } | null;
+      is_ready_to_print: boolean;
+      is_historical_archive: boolean;
+      gates_ok: number;
+      gates_total: number;
+      pending_gates: Array<{
+        key: string;
+        label: string;
+        detail?: string;
+        pending_items: Array<{ id: string; label: string; detail?: string }>;
+      }>;
+    }> = [];
+
+    const chunkSize = 8;
+    for (let i = 0; i < classes.length; i += chunkSize) {
+      const chunk = classes.slice(i, i + chunkSize);
+      const batch = await Promise.all(
+        chunk.map(async (cls) => {
+          const readiness = await this.getClassPrintReadiness(tenantId, {
+            kelas_id: cls.id,
+            tahun_pelajaran_id: tp.id,
+            semester_id: sem.id,
+          });
+          const waliGuru = cls.OrganizationalAssignments?.[0]?.User?.Guru || null;
+          const gatesOk = readiness.gates.filter(
+            (g) => g.status === 'READY' || g.status === 'NOT_APPLICABLE'
+          ).length;
+          const pendingGates = readiness.gates
+            .filter((g) => g.status === 'PENDING')
+            .map((g) => ({
+              key: g.key,
+              label: g.label,
+              detail: g.summary,
+              pending_items: (g.pending_items || []).map((pi) => ({
+                id: pi.id,
+                label: pi.label,
+                detail: pi.detail || undefined,
+              })),
+            }));
+
+          return {
+            kelas_id: cls.id,
+            nama_kelas: cls.nama_kelas,
+            tingkat: cls.tingkat ?? null,
+            jurusan_nama: cls.Jurusan?.singkatan || cls.Jurusan?.kode || cls.Jurusan?.nama || null,
+            wali_kelas: waliGuru
+              ? { guru_id: waliGuru.id, nama_guru: waliGuru.nama_guru, no_hp: waliGuru.no_hp || null }
+              : null,
+            is_ready_to_print: readiness.allow_official_print,
+            is_historical_archive: readiness.is_historical_archive,
+            gates_ok: gatesOk,
+            gates_total: readiness.gates.length,
+            pending_gates: pendingGates,
+          };
+        })
+      );
+      results.push(...batch);
+    }
+
+    const clearCount = results.filter((r) => r.is_ready_to_print).length;
+    const totalKelas = results.length;
+
+    return {
+      meta: {
+        total_kelas: totalKelas,
+        clear_count: clearCount,
+        pending_count: totalKelas - clearCount,
+        percentage: totalKelas > 0 ? Math.round((clearCount / totalKelas) * 100) : 0,
+      },
+      classes: results,
+    };
+  }
+
+  /**
+   * 🏅 REKAP PROGRES NILAI & KUNCI FINALISASI EKSTRAKURIKULER SEKOLAH
+   */
+  static async getSchoolEskulProgressSummary(
+    tenantId: string,
+    params: { tahun_pelajaran_id: string; semester_id: string }
+  ) {
+    const { tp, sem } = await this.resolvePeriodContext(
+      tenantId,
+      params.tahun_pelajaran_id,
+      params.semester_id
+    );
+
+    const [eskuls, locks, members, grades] = await Promise.all([
+      prisma.jenisKegiatanMaster.findMany({
+        where: { tenant_id: tenantId, tipe: 'ESKUL', aktif: true },
+        orderBy: [{ urutan: 'asc' }, { nama: 'asc' }],
+        select: {
+          id: true,
+          nama: true,
+          organizationalAssigns: {
+            where: {
+              is_active: true,
+              OR: [{ tahun_pelajaran_id: tp.id }, { tahun_pelajaran_id: null }],
+            },
+            include: {
+              User: {
+                select: {
+                  full_name: true,
+                  Guru: { select: { id: true, nama_guru: true, no_hp: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      prisma.raporModuleFinalization.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          semester_id: sem.id,
+          module_key: 'ESKUL',
+        },
+      }),
+      prisma.anggotaKegiatanEskul.findMany({
+        where: {
+          tenant_id: tenantId,
+          SiswaAkademik: { siswa: { status: 'AKTIF' } },
+        },
+        select: {
+          jenis_kegiatan_id: true,
+          SiswaAkademik: { select: { siswa_id: true } },
+        },
+      }),
+      prisma.nilaiEskul.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          semester_id: sem.id,
+        },
+        select: { jenis_kegiatan_id: true, siswa_id: true },
+      }),
+    ]);
+
+    const lockByEskul = new Map(locks.map((l) => [l.scope_key, l]));
+
+    const membersByEskul = new Map<string, Set<string>>();
+    for (const m of members) {
+      const sid = m.SiswaAkademik?.siswa_id;
+      if (!sid) continue;
+      if (!membersByEskul.has(m.jenis_kegiatan_id)) {
+        membersByEskul.set(m.jenis_kegiatan_id, new Set());
+      }
+      membersByEskul.get(m.jenis_kegiatan_id)!.add(sid);
+    }
+
+    const gradedByEskul = new Map<string, Set<string>>();
+    for (const g of grades) {
+      const memberSet = membersByEskul.get(g.jenis_kegiatan_id);
+      if (memberSet && !memberSet.has(g.siswa_id)) continue;
+      if (!gradedByEskul.has(g.jenis_kegiatan_id)) {
+        gradedByEskul.set(g.jenis_kegiatan_id, new Set());
+      }
+      gradedByEskul.get(g.jenis_kegiatan_id)!.add(g.siswa_id);
+    }
+
+    const rows = eskuls.map((e) => {
+      const totalAnggota = membersByEskul.get(e.id)?.size || 0;
+      const gradedCount = gradedByEskul.get(e.id)?.size || 0;
+      const lock = lockByEskul.get(e.id);
+      const isCompleted = totalAnggota > 0 ? gradedCount >= totalAnggota : gradedCount > 0;
+      const percentage = totalAnggota > 0 ? Math.min(100, Math.round((gradedCount / totalAnggota) * 100)) : 0;
+
+      const pembinaMap = new Map<string, { nama_guru: string; no_hp: string | null }>();
+      for (const a of e.organizationalAssigns || []) {
+        const nama = a.User?.Guru?.nama_guru || a.User?.full_name;
+        if (nama) {
+          pembinaMap.set(nama, {
+            nama_guru: nama,
+            no_hp: a.User?.Guru?.no_hp || null,
+          });
+        }
+      }
+
+      return {
+        jenis_kegiatan_id: e.id,
+        nama_eskul: e.nama,
+        pembina_list: Array.from(pembinaMap.values()),
+        total_anggota: totalAnggota,
+        graded_count: gradedCount,
+        percentage,
+        is_completed: isCompleted,
+        is_locked: Boolean(lock?.is_locked),
+        locked_at: lock?.locked_at || null,
+        locked_by_name: lock?.locked_by_name || null,
+      };
+    });
+
+    const completedCount = rows.filter((r) => r.is_completed).length;
+    const lockedCount = rows.filter((r) => r.is_locked).length;
+
+    return {
+      meta: {
+        total_eskul: rows.length,
+        completed_count: completedCount,
+        locked_count: lockedCount,
+        pending_count: rows.length - completedCount,
+      },
+      eskuls: rows,
+    };
+  }
 }

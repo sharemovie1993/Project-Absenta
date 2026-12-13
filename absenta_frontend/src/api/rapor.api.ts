@@ -624,6 +624,59 @@ export const raporApi = {
     const response = await api.post('/rapor/finalization/bulk-lock', data);
     return response.data;
   },
+  getSchoolClassReadinessSummary: async (params: {
+    tahun_pelajaran_id: string;
+    semester_id: string;
+  }): Promise<{
+    success: boolean;
+    data: {
+      meta: { total_kelas: number; clear_count: number; pending_count: number; percentage: number };
+      classes: Array<{
+        kelas_id: string;
+        nama_kelas: string;
+        tingkat: number | null;
+        jurusan_nama: string | null;
+        wali_kelas: { guru_id: string; nama_guru: string; no_hp: string | null } | null;
+        is_ready_to_print: boolean;
+        is_historical_archive: boolean;
+        gates_ok: number;
+        gates_total: number;
+        pending_gates: Array<{
+          key: string;
+          label: string;
+          detail?: string;
+          pending_items: Array<{ id: string; label: string; detail?: string }>;
+        }>;
+      }>;
+    };
+  }> => {
+    const response = await api.get('/rapor/readiness/school', { params });
+    return response.data;
+  },
+  getSchoolEskulProgressSummary: async (params: {
+    tahun_pelajaran_id: string;
+    semester_id: string;
+  }): Promise<{
+    success: boolean;
+    data: {
+      meta: { total_eskul: number; completed_count: number; locked_count: number; pending_count: number };
+      eskuls: Array<{
+        jenis_kegiatan_id: string;
+        nama_eskul: string;
+        pembina_list: Array<{ nama_guru: string; no_hp: string | null }>;
+        total_anggota: number;
+        graded_count: number;
+        percentage: number;
+        is_completed: boolean;
+        is_locked: boolean;
+        locked_at: string | null;
+        locked_by_name: string | null;
+      }>;
+    };
+  }> => {
+    const response = await api.get('/rapor/eskul/school-progress', { params });
+    return response.data;
+  },
 
   // === RAPOR STAGING HUB (GOOGLE SHEET INTEGRATOR) ===
   scanGoogleDriveFolder: async (urls: string[]) => {
