@@ -192,6 +192,7 @@ export class RaporService {
     tahunPelajaranId: string;
     semesterId: string;
     kkmMap: Map<string, number>;
+    defaultKkm?: number;
     classStudentIds?: string[];
     extraGradedRecords?: Array<{ siswa_id?: string | null; mapel_id: string; Mapel?: any }>;
     defaultKelompok?: string;
@@ -205,6 +206,7 @@ export class RaporService {
       tahunPelajaranId,
       semesterId,
       kkmMap,
+      defaultKkm = 70,
       classStudentIds,
       extraGradedRecords = [],
       defaultKelompok = 'Mata Pelajaran Umum',
@@ -430,7 +432,7 @@ export class RaporService {
         mapel_name: sk.Mapel.nama_mapel,
         mapel_code: sk.Mapel.kode_mapel || 'N/A',
         kelompok_mapel: grp,
-        kkm: kkmMap.get(sk.mapel_id) || 75,
+        kkm: kkmMap.get(sk.mapel_id) ?? defaultKkm,
         urutan: (sk as any).urutan ?? (sk.Mapel as any)?.urutan ?? 999,
       });
     });
@@ -485,7 +487,7 @@ export class RaporService {
         mapel_name: Mapel.nama_mapel,
         mapel_code: Mapel.kode_mapel || 'N/A',
         kelompok_mapel: resolvedGrp,
-        kkm: kkmMap.get(mapel_id) || 75,
+        kkm: kkmMap.get(mapel_id) ?? defaultKkm,
         urutan: siblingMeta?.urutan ?? (Mapel as any)?.urutan ?? 999,
       });
     });
@@ -600,16 +602,23 @@ export class RaporService {
       },
     });
 
-    // 5. Ambil KKM/KKTP mapel untuk tingkat ini
-    const listKkm = await prisma.kkmp.findMany({
-      where: {
-        tenant_id: tenantId,
-        tingkat: effectiveKelas.tingkat,
-      },
-    });
+    // 5. Ambil KKM/KKTP mapel untuk tingkat ini + fallback global RAPOR_KKM (SSOT dengan NilaiMonitoringService & NilaiCrudService)
+    const [listKkm, kkmGlobalCfg] = await Promise.all([
+      prisma.kkmp.findMany({
+        where: {
+          tenant_id: tenantId,
+          tingkat: effectiveKelas.tingkat,
+        },
+      }),
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: 'RAPOR_KKM' },
+        select: { value: true },
+      }),
+    ]);
 
+    const defaultKkm = Number(kkmGlobalCfg?.value) || 70;
     const kkmMap = new Map<string, number>();
-    listKkm.forEach((k) => kkmMap.set(k.mapel_id, k.kkm_nilai));
+    listKkm.forEach((k) => kkmMap.set(k.mapel_id, Number(k.kkm_nilai) || defaultKkm));
 
     // 6. Inisialisasi daftar mapel: SSOT mutlak berbasis mapel_id (StrukturKurikulum + JadwalKBM + NilaiSiswa kelas)
     const mapelGrades: Record<string, {
@@ -640,6 +649,7 @@ export class RaporService {
       tahunPelajaranId: filter.tahun_pelajaran_id,
       semesterId: filter.semester_id,
       kkmMap,
+      defaultKkm,
       extraGradedRecords: listNilai,
       defaultKelompok: '',
       excludePkl: true,
@@ -651,7 +661,7 @@ export class RaporService {
         mapel_name: subj.mapel_name,
         mapel_code: subj.mapel_code,
         kelompok_mapel: subj.kelompok_mapel,
-        kkm: subj.kkm || 75,
+        kkm: subj.kkm || defaultKkm,
         nilai_components: [],
         nilai_akhir: 0,
         predikat: '-',
@@ -1642,11 +1652,18 @@ export class RaporService {
     }
 
     // Resolusi mapel Leger mutlak berbasis mapel_id (selaras dengan Rapor Detail & NilaiMonitoringService)
-    const listKkm = await prisma.kkmp.findMany({
-      where: { tenant_id: tenantId, tingkat: kelas.tingkat },
-    });
+    const [listKkm, kkmGlobalCfg] = await Promise.all([
+      prisma.kkmp.findMany({
+        where: { tenant_id: tenantId, tingkat: kelas.tingkat },
+      }),
+      prisma.config.findFirst({
+        where: { tenant_id: tenantId, key: 'RAPOR_KKM' },
+        select: { value: true },
+      }),
+    ]);
+    const defaultKkm = Number(kkmGlobalCfg?.value) || 70;
     const kkmMap = new Map<string, number>();
-    listKkm.forEach((k) => kkmMap.set(k.mapel_id, k.kkm_nilai));
+    listKkm.forEach((k) => kkmMap.set(k.mapel_id, Number(k.kkm_nilai) || defaultKkm));
 
     const { subjects: resolvedSubjects, deactivatedMapelIds } = await this.resolveClassSubjectsSsot({
       tenantId,
@@ -1656,6 +1673,7 @@ export class RaporService {
       tahunPelajaranId: params.tahun_pelajaran_id,
       semesterId: params.semester_id,
       kkmMap,
+      defaultKkm,
       classStudentIds: safeStudentIds,
       extraGradedRecords: listNilai,
       defaultKelompok: 'Mata Pelajaran Kejuruan',
@@ -1669,7 +1687,7 @@ export class RaporService {
         nama_mapel: subj.mapel_name,
         kode_mapel: subj.mapel_code,
         kelompok_mapel: subj.kelompok_mapel,
-        kkm: subj.kkm || 75,
+        kkm: subj.kkm || defaultKkm,
         urutan: subj.urutan,
       });
     });

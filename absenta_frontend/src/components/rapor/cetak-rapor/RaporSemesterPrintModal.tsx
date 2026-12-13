@@ -661,7 +661,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                               score,
                               (settingsData as any)?.cp_prefix_config
                             );
-                            const kktp = Number(m.kkm) > 0 ? Number(m.kkm) : 75;
+                            const kktp = Number(m.kkm) > 0 ? Number(m.kkm) : 70;
                             const isBelowKktp = hasScore && Number(m.nilai_akhir) < kktp;
 
                             return (
