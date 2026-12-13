@@ -343,16 +343,21 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
 
       const activeTp = await prisma.tahunPelajaran.findFirst({
         where: { tenant_id: tenantId, is_active: true },
-        select: { id: true, tahun: true, tanggal_mulai: true, tanggal_selesai: true },
+        select: { id: true, tahun: true },
       });
       const activeSem = activeTp
         ? await prisma.semester.findFirst({
             where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
-            select: { id: true, nama_semester: true, tanggal_mulai: true, tanggal_selesai: true },
+            select: { id: true, nama_semester: true },
           })
         : null;
 
       const todayUtc = new Date(`${nowParts.dateStr}T00:00:00.000Z`);
+      const tpYears = String(activeTp?.tahun || '').match(/(\d{4})\D+(\d{4})/);
+      const tpStartYear = tpYears ? Number(tpYears[1]) : todayUtc.getUTCFullYear();
+      const tpEndYear = tpYears ? Number(tpYears[2]) : tpStartYear + 1;
+      const isGenap = String(activeSem?.nama_semester || '').toUpperCase().includes('GENAP');
+
       let rangeStart = new Date(todayUtc);
       let rangeEnd = new Date(todayUtc);
       if (scope === '1_minggu') {
@@ -361,15 +366,16 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
       } else if (scope === '1_bulan') {
         rangeStart = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), 1));
         rangeEnd = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth() + 1, 0, 23, 59, 59));
-      } else if (scope === '1_semester' && activeSem?.tanggal_mulai && activeSem?.tanggal_selesai) {
-        rangeStart = new Date(activeSem.tanggal_mulai);
-        rangeEnd = new Date(activeSem.tanggal_selesai);
-      } else if (scope === '1_tahun' && activeTp?.tanggal_mulai && activeTp?.tanggal_selesai) {
-        rangeStart = new Date(activeTp.tanggal_mulai);
-        rangeEnd = new Date(activeTp.tanggal_selesai);
+      } else if (scope === '1_semester') {
+        rangeStart = isGenap
+          ? new Date(Date.UTC(tpEndYear, 0, 1))
+          : new Date(Date.UTC(tpStartYear, 6, 1));
+        rangeEnd = isGenap
+          ? new Date(Date.UTC(tpEndYear, 5, 30, 23, 59, 59))
+          : new Date(Date.UTC(tpStartYear, 11, 31, 23, 59, 59));
       } else {
-        rangeStart.setUTCMonth(rangeStart.getUTCMonth() - (scope === '1_tahun' ? 12 : 6));
-        rangeEnd.setUTCMonth(rangeEnd.getUTCMonth() + 1);
+        rangeStart = new Date(Date.UTC(tpStartYear, 6, 1));
+        rangeEnd = new Date(Date.UTC(tpEndYear, 5, 30, 23, 59, 59));
       }
 
       const [kalender, periodeOps, piketRows, strukturTree, jurusanRows] = await Promise.all([
@@ -490,8 +496,22 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
         return reply.status(403).send({ success: false, message: 'Akses khusus pegawai/guru/manajemen.' });
       }
 
+      const { prisma } = await import('@/utils/prisma');
       const { EvaluasiKinerjaService } = await import('@/modules/kurikulum/services/evaluasi-kinerja.service');
-      const result = await EvaluasiKinerjaService.getEvaluasiList(tenantId, {});
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      });
+      const activeSem = activeTp
+        ? await prisma.semester.findFirst({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
+            select: { id: true },
+          })
+        : null;
+      const result = await EvaluasiKinerjaService.getEvaluasiList(tenantId, {
+        tahun_pelajaran_id: activeTp?.id,
+        semester_id: activeSem?.id,
+      });
       const list: any[] = Array.isArray(result?.data) ? result.data : [];
 
       const topPerformers = list
