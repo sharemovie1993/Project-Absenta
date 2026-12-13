@@ -20,6 +20,7 @@ import {
   Lock,
   Activity,
   Leaf,
+  Trophy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
@@ -54,12 +55,24 @@ const MonitoringKbmWidget = lazy(() =>
     default: m.MonitoringKbmWidget,
   }))
 );
+const PrestasiView = lazy(() =>
+  import('@/components/kesiswaan/prestasi').then((m) => ({
+    default: m.PrestasiView,
+  }))
+);
+const KaihMonitoringView = lazy(() =>
+  import('@/components/kesiswaan/kaih/KaihMonitoringView').then((m) => ({
+    default: m.KaihMonitoringView,
+  }))
+);
 
 type InfoSection =
   | 'holistic'
   | 'live_kbm'
   | 'rapor'
+  | 'prestasi'
   | 'ketarunaan'
+  | 'kaih'
   | 'ekologi'
   | 'kinerja'
   | 'operasional'
@@ -162,7 +175,9 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     { id: 'holistic', label: 'Analitik Holistik', icon: BarChart3 },
     { id: 'live_kbm', label: 'Live KBM', icon: Activity },
     { id: 'rapor', label: 'Progres Rapor', icon: FileCheck2 },
+    { id: 'prestasi', label: 'Prestasi Siswa', icon: Trophy },
     { id: 'ketarunaan', label: 'Ketarunaan', icon: Shield },
+    { id: 'kaih', label: '7 Kebiasaan (KAIH)', icon: Sparkles },
     { id: 'ekologi', label: 'Rapor Ekologi', icon: Leaf },
     { id: 'kinerja', label: 'Kinerja Guru', icon: Award },
     { id: 'operasional', label: 'Agenda, Piket & Hadir', icon: Calendar },
@@ -234,6 +249,18 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
         {section === 'ekologi' && (
           <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
             <EkologiMonitoringView hideLayout roleMode="kurikulum" readOnly defaultSubTab="rekap" />
+          </Suspense>
+        )}
+
+        {section === 'prestasi' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <PrestasiView hideLayout={true} readOnly={true} />
+          </Suspense>
+        )}
+
+        {section === 'kaih' && (
+          <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+            <KaihMonitoringView isEmbedded={true} readOnly={true} />
           </Suspense>
         )}
 

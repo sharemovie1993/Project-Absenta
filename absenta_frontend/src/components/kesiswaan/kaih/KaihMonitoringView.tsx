@@ -32,6 +32,7 @@ export interface KaihMonitoringViewProps {
   isEmbedded?: boolean;
   lockedKelasId?: string;
   lockedKelasName?: string;
+  readOnly?: boolean;
 }
 
 const ROMAN_TINGKAT: Record<number, string> = {
@@ -58,6 +59,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
   isEmbedded = false,
   lockedKelasId,
   lockedKelasName,
+  readOnly = false,
 }) => {
   const queryClient = useQueryClient();
   const academic = useAcademicContext();
@@ -226,16 +228,18 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
             <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} />
             <span>Refresh</span>
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => autoGenerateMutation.mutate()}
-            disabled={autoGenerateMutation.isPending}
-            className="h-8.5 px-3.5 text-xs font-bold gap-1.5"
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>{autoGenerateMutation.isPending ? 'Menyusun...' : 'Auto-Susun Narasi Rapor'}</span>
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => autoGenerateMutation.mutate()}
+              disabled={autoGenerateMutation.isPending}
+              className="h-8.5 px-3.5 text-xs font-bold gap-1.5"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>{autoGenerateMutation.isPending ? 'Menyusun...' : 'Auto-Susun Narasi Rapor'}</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -284,7 +288,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
             </div>
           </div>
 
-          {!lockedKelasId && (
+          {!lockedKelasId && !readOnly && (
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
@@ -315,7 +319,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
           )}
         </div>
 
-        {!lockedKelasId && showScheduleConfig && (
+        {!lockedKelasId && !readOnly && showScheduleConfig && (
           <div className="pt-3 border-t border-slate-200/70 dark:border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div className="sm:col-span-2">
               <label className="text-[10.5px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
@@ -517,7 +521,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
           </div>
         )}
 
-        {effectiveKelasId && effectiveTpId && effectiveSemId && (
+        {!readOnly && effectiveKelasId && effectiveTpId && effectiveSemId && (
           <ModuleFinalizationBar
             className="mt-3"
             moduleKey="KAIH"
@@ -669,7 +673,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
                               {s.today_photo_count}
                             </span>
                           )}
-                          {s.today_jurnal_id && (
+                          {!readOnly && s.today_jurnal_id && (
                             <button
                               type="button"
                               onClick={() =>
@@ -737,6 +741,7 @@ export const KaihMonitoringView: React.FC<KaihMonitoringViewProps> = ({
           student={activeStudent}
           tahunPelajaranId={effectiveTpId}
           semesterId={effectiveSemId}
+          readOnly={readOnly}
           onClose={() => setActiveStudent(null)}
         />
       )}
@@ -748,6 +753,7 @@ interface KaihStudentDetailModalProps {
   student: KaihMonitoringStudentRow;
   tahunPelajaranId?: string;
   semesterId?: string;
+  readOnly?: boolean;
   onClose: () => void;
 }
 
@@ -755,6 +761,7 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
   student,
   tahunPelajaranId,
   semesterId,
+  readOnly = false,
   onClose,
 }) => {
   const queryClient = useQueryClient();
@@ -844,19 +851,21 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                 Narasi Kokurikuler Rapor (Realtime)
               </span>
-              <button
-                type="button"
-                onClick={() => setIsLocked((v) => !v)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
-                  isLocked
-                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
-                    : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700'
-                )}
-              >
-                {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                <span>{isLocked ? 'Terkunci (Manual Final)' : 'Auto-Update Aktif'}</span>
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => setIsLocked((v) => !v)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
+                    isLocked
+                      ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                      : 'bg-white text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700'
+                  )}
+                >
+                  {isLocked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                  <span>{isLocked ? 'Terkunci (Manual Final)' : 'Auto-Update Aktif'}</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -866,8 +875,9 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
                 </label>
                 <select
                   value={predikat}
+                  disabled={readOnly}
                   onChange={(e) => setPredikat(e.target.value as 'A' | 'B' | 'C' | 'D')}
-                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold disabled:opacity-70"
                 >
                   <option value="A">A — Sangat Baik</option>
                   <option value="B">B — Baik</option>
@@ -882,6 +892,7 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
                 <input
                   type="text"
                   value={catatanWali}
+                  readOnly={readOnly}
                   onChange={(e) => setCatatanWali(e.target.value)}
                   placeholder="Apresiasi atau arahan singkat untuk siswa..."
                   className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
@@ -896,6 +907,7 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
               <textarea
                 rows={3}
                 value={deskripsiRapor}
+                readOnly={readOnly}
                 onChange={(e) => setDeskripsiRapor(e.target.value)}
                 placeholder="Narasi capaian 7 Kebiasaan Anak Indonesia Hebat untuk rapor..."
                 className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs leading-relaxed"
@@ -945,24 +957,26 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
                           )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            verifyEntryMutation.mutate({
-                              jurnal_ids: [entry.id],
-                              verified: !entry.verified_by_walas,
-                            })
-                          }
-                          className={cn(
-                            'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
-                            entry.verified_by_walas
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
-                          )}
-                        >
-                          <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>{entry.verified_by_walas ? 'Terverifikasi' : 'Verifikasi'}</span>
-                        </button>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              verifyEntryMutation.mutate({
+                                jurnal_ids: [entry.id],
+                                verified: !entry.verified_by_walas,
+                              })
+                            }
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors',
+                              entry.verified_by_walas
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                            )}
+                          >
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>{entry.verified_by_walas ? 'Terverifikasi' : 'Verifikasi'}</span>
+                          </button>
+                        )}
                       </div>
 
                       {photoEntries.length > 0 && (
@@ -1002,16 +1016,18 @@ const KaihStudentDetailModal: React.FC<KaihStudentDetailModalProps> = ({
           <Button type="button" variant="ghost" size="sm" onClick={onClose} className="h-8 px-3 text-xs">
             Tutup
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => saveRekapMutation.mutate()}
-            disabled={saveRekapMutation.isPending}
-            className="h-8 px-4 text-xs font-bold gap-1.5"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saveRekapMutation.isPending ? 'Menyimpan...' : 'Simpan Rekap Rapor'}</span>
-          </Button>
+          {!readOnly && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => saveRekapMutation.mutate()}
+              disabled={saveRekapMutation.isPending}
+              className="h-8 px-4 text-xs font-bold gap-1.5"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saveRekapMutation.isPending ? 'Menyimpan...' : 'Simpan Rekap Rapor'}</span>
+            </Button>
+          )}
         </div>
       </div>
 
