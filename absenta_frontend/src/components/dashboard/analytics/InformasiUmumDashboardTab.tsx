@@ -10,6 +10,7 @@ import {
   Sparkles,
   RefreshCw,
   Search,
+  Shield,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
@@ -17,9 +18,14 @@ import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
 const HolisticAnalyticsDualTab = lazy(() =>
   import('./HolisticAnalyticsDualTab').then((m) => ({ default: m.HolisticAnalyticsDualTab }))
 );
+const KetarunaanStatistikTab = lazy(() =>
+  import('@/components/kesiswaan/program-ketarunaan/KetarunaanStatistikTab').then((m) => ({
+    default: m.KetarunaanStatistikTab,
+  }))
+);
 
 export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
-  const [section, setSection] = useState<'holistic' | 'rapor'>('holistic');
+  const [section, setSection] = useState<'holistic' | 'rapor' | 'ketarunaan'>('holistic');
   const [raporSubView, setRaporSubView] = useState<'readiness' | 'input' | 'eskul'>('readiness');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -112,12 +118,29 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
             <FileCheck2 className="w-3.5 h-3.5" />
             <span>Progres Rapor</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setSection('ketarunaan')}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+              section === 'ketarunaan'
+                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+            )}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            <span>Ketarunaan</span>
+          </button>
         </div>
       </div>
 
       {section === 'holistic' ? (
         <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
           <HolisticAnalyticsDualTab publicView={true} />
+        </Suspense>
+      ) : section === 'ketarunaan' ? (
+        <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+          <KetarunaanStatistikTab jadwalKegiatanId={null} />
         </Suspense>
       ) : (
         <div className="space-y-4">

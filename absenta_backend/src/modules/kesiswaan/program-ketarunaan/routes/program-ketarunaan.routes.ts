@@ -36,10 +36,9 @@ export async function programKetarunaanRoutes(fastify: any) {
     ],
   }, programKetarunaanController.tapPendamping);
 
-  // 5. Statistik
+  // 5. Statistik (Terbuka untuk semua pegawai/guru/manajemen di Informasi Umum)
   fastify.get('/stats', {
     preHandler: [
-      requireCapability(['attendance.sessions.view.list', 'dashboard.view.kesiswaan', 'dashboard.view.kepsek']),
       determineDataScope(),
     ],
   }, programKetarunaanController.getStats);
