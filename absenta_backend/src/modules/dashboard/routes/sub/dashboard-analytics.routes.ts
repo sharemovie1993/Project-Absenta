@@ -311,6 +311,110 @@ export async function dashboardAnalyticsRoutes(fastify: any) {
     }
   });
 
+  // 1️⃣5️⃣ Informasi Umum Operasional: Kalender, Periode Non-KBM/PKL, Piket Hari Ini, Struktur Organisasi, & Kehadiran Sekolah
+  fastify.get('/analytics/informasi-umum/operasional', async (req: any, reply: any) => {
+    try {
+      const tenantId = req.tenantId || req.user?.tenant_id;
+      const roleUpper = String(req.user?.roleName || req.user?.role || '').toUpperCase();
+      if (!tenantId) {
+        return reply.status(400).send({ success: false, message: 'Tenant tidak ditemukan.' });
+      }
+      if (roleUpper === 'SISWA' || roleUpper === 'ORANG_TUA') {
+        return reply.status(403).send({ success: false, message: 'Akses khusus pegawai/guru/manajemen.' });
+      }
+
+      const { prisma } = await import('@/utils/prisma');
+      const { getTenantTimezone, getTenantNowParts } = await import('@/utils/timezone.utils');
+      const { strukturOrganisasiService } = await import('@/modules/academic/struktur-organisasi/services/struktur-organisasi.service');
+      const { kelasRekapService } = await import('@/modules/attendance/rekap/services/kelas-rekap.service');
+
+      const tz = await getTenantTimezone(tenantId);
+      const nowParts = getTenantNowParts(tz);
+      const currentMonthStr = nowParts.dateStr.slice(0, 7);
+      const dayEnumByJsDay = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'] as const;
+      const jsDay = new Date(`${nowParts.dateStr}T12:00:00Z`).getUTCDay();
+      const todayHari = dayEnumByJsDay[jsDay] || 'SENIN';
+
+      const activeTp = await prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      });
+      const activeSem = activeTp
+        ? await prisma.semester.findFirst({
+            where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id, is_active: true },
+            select: { id: true, nama_semester: true },
+          })
+        : null;
+
+      const [kalender, periodeOps, piketRows, strukturTree, jurusanRows, rekapSekolah] = await Promise.all([
+        activeTp?.id
+          ? prisma.kalenderAkademik
+              .findMany({
+                where: { tenant_id: tenantId, tahun_pelajaran_id: activeTp.id },
+                orderBy: { tanggal_mulai: 'asc' },
+                take: 40,
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        prisma.periodeOperasionalKbm
+          .findMany({
+            where: { tenant_id: tenantId, aktif: true },
+            orderBy: { tanggal_mulai: 'asc' },
+          })
+          .catch(() => []),
+        activeTp?.id && activeSem?.id && todayHari !== 'MINGGU'
+          ? prisma.jadwalPiketGuru
+              .findMany({
+                where: {
+                  tenant_id: tenantId,
+                  tahun_pelajaran_id: activeTp.id,
+                  semester_id: activeSem.id,
+                  hari: todayHari as any,
+                },
+                include: {
+                  Guru: { select: { id: true, nama_guru: true, foto: true } },
+                },
+                orderBy: [{ slot_mulai: 'asc' }, { pos_piket: 'asc' }],
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        strukturOrganisasiService.getTree(tenantId, activeTp?.id).catch(() => ({})),
+        prisma.jurusan
+          .findMany({
+            where: { tenant_id: tenantId },
+            select: { id: true, nama: true, kode: true, singkatan: true },
+          })
+          .catch(() => []),
+        kelasRekapService.getRekapBulananSekolah(tenantId, currentMonthStr).catch(() => ({ students: [] })),
+      ]);
+
+      const jurusansMap: Record<string, string> = {};
+      jurusanRows.forEach((j: any) => {
+        jurusansMap[j.id] = j.singkatan || j.kode || j.nama;
+      });
+
+      return reply.send({
+        success: true,
+        data: {
+          today: nowParts.dateStr,
+          hari: todayHari,
+          bulan: currentMonthStr,
+          kalender,
+          periode_operasional: periodeOps,
+          piket_hari_ini: piketRows,
+          struktur: {
+            tree: strukturTree,
+            jurusans: jurusansMap,
+          },
+          kehadiran_sekolah: rekapSekolah,
+        },
+      });
+    } catch (err: any) {
+      req.log?.error?.(err);
+      return reply.status(500).send({ success: false, message: err?.message || 'Gagal memuat informasi operasional.' });
+    }
+  });
+
   // 1️⃣3️⃣ Analitik Mikro Guru Pengampu — Korelasi Kehadiran vs Nilai Mapel Diampu
   fastify.get('/analytics/teacher-micro', {
     preHandler: [determineDataScope()],

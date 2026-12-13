@@ -480,6 +480,23 @@ export const dashboardHolisticApi = {
     return res.data;
   },
 
+  getInformasiUmumOperasional: async (): Promise<{
+    success: boolean;
+    data: {
+      today: string;
+      hari: string;
+      bulan: string;
+      kalender: any[];
+      periode_operasional: any[];
+      piket_hari_ini: any[];
+      struktur: { tree: Record<string, any[]>; jurusans: Record<string, string> };
+      kehadiran_sekolah: { students: any[] };
+    };
+  }> => {
+    const res = await api.get('/dashboard/analytics/informasi-umum/operasional');
+    return res.data;
+  },
+
   getBkkHolistic: async (params?: {
     jurusan_id?: string;
   }): Promise<{ success: boolean; data: BkkHolisticAnalyticsResponse }> => {

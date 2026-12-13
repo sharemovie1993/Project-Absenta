@@ -1,4 +1,4 @@
-import React, { useState, lazy, Suspense } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Globe,
@@ -11,9 +11,16 @@ import {
   RefreshCw,
   Search,
   Shield,
+  Calendar,
+  Network,
+  Briefcase,
+  UserCheck,
+  Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
+import { useJenjang } from '@/hooks/useJenjang';
 
 const HolisticAnalyticsDualTab = lazy(() =>
   import('./HolisticAnalyticsDualTab').then((m) => ({ default: m.HolisticAnalyticsDualTab }))
@@ -23,9 +30,24 @@ const KetarunaanStatistikTab = lazy(() =>
     default: m.KetarunaanStatistikTab,
   }))
 );
+const StrukturDiagram = lazy(() =>
+  import('@/components/academic/struktur/StrukturDiagram').then((m) => ({
+    default: m.StrukturDiagram,
+  }))
+);
+const BkkHolisticTalentTab = lazy(() =>
+  import('@/components/dashboard/roles/bkk/tabs/BkkHolisticTalentTab').then((m) => ({
+    default: m.BkkHolisticTalentTab,
+  }))
+);
+
+type InfoSection = 'holistic' | 'rapor' | 'ketarunaan' | 'operasional' | 'struktur' | 'bkk';
 
 export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
-  const [section, setSection] = useState<'holistic' | 'rapor' | 'ketarunaan'>('holistic');
+  const { jenjang } = useJenjang();
+  const isSmk = ['SMK', 'MAK'].includes(String(jenjang || '').toUpperCase());
+
+  const [section, setSection] = useState<InfoSection>('holistic');
   const [raporSubView, setRaporSubView] = useState<'readiness' | 'input' | 'eskul'>('readiness');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -33,6 +55,13 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
     queryKey: ['informasi-umum-school-output'],
     queryFn: () => dashboardHolisticApi.getInformasiUmum(),
     enabled: section === 'rapor',
+    staleTime: 3 * 60 * 1000,
+  });
+
+  const { data: opsRes, isLoading: loadingOps, isFetching: fetchingOps, refetch: refetchOps } = useQuery({
+    queryKey: ['informasi-umum-operasional'],
+    queryFn: () => dashboardHolisticApi.getInformasiUmumOperasional(),
+    enabled: section === 'operasional' || section === 'struktur',
     staleTime: 3 * 60 * 1000,
   });
 
@@ -68,81 +97,305 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
       String(e.pembina_names || '').toLowerCase().includes(q)
   );
 
+  const opsData = opsRes?.data;
+  const classAttendanceSummary = useMemo(() => {
+    const students: any[] = Array.isArray(opsData?.kehadiran_sekolah?.students)
+      ? opsData!.kehadiran_sekolah.students
+      : [];
+    const byClass = new Map<
+      string,
+      { kelas: string; totalSiswa: number; hadir: number; sakit: number; izin: number; alpa: number }
+    >();
+    students.forEach((s) => {
+      const k = s.kelas_nama || s.nama_kelas || s.kelas || 'Lainnya';
+      const curr = byClass.get(k) || { kelas: k, totalSiswa: 0, hadir: 0, sakit: 0, izin: 0, alpa: 0 };
+      curr.totalSiswa += 1;
+      curr.hadir += Number(s.HADIR ?? s.hadir ?? 0);
+      curr.sakit += Number(s.SAKIT ?? s.sakit ?? 0);
+      curr.izin += Number(s.IZIN ?? s.izin ?? 0);
+      curr.alpa += Number(s.ALPA ?? s.alpa ?? 0);
+      byClass.set(k, curr);
+    });
+    return Array.from(byClass.values())
+      .map((row) => {
+        const total = row.hadir + row.sakit + row.izin + row.alpa;
+        const pct = total > 0 ? Math.round((row.hadir / total) * 100) : 0;
+        return { ...row, pct };
+      })
+      .sort((a, b) => a.kelas.localeCompare(b.kelas));
+  }, [opsData]);
+
+  const navItems: Array<{ id: InfoSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'holistic', label: 'Analitik Holistik', icon: BarChart3 },
+    { id: 'rapor', label: 'Progres Rapor', icon: FileCheck2 },
+    { id: 'ketarunaan', label: 'Ketarunaan', icon: Shield },
+    { id: 'operasional', label: 'Agenda, Piket & Hadir', icon: Calendar },
+    { id: 'struktur', label: 'Struktur Sekolah', icon: Network },
+    ...(isSmk ? [{ id: 'bkk' as InfoSection, label: 'BKK & Alumni', icon: Briefcase }] : []),
+  ];
+
   return (
     <div className="space-y-4 w-full min-w-0">
       {/* Header Banner + Section Switcher */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-            <Globe className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100">
-                Informasi Umum Sekolah
-              </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
-                Terbuka Lintas Role • Tanpa Filter
-              </span>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-2xs flex flex-col gap-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <Globe className="w-5 h-5" />
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Ringkasan analitik holistik kondisi siswa & guru serta progres rapor sekolah secara menyeluruh.
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-slate-100">
+                  Informasi Umum Sekolah
+                </h2>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
+                  Terbuka Lintas Role • Tanpa Filter
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Pusat data hasil olahan sekolah: analitik holistik, progres rapor, ketarunaan, agenda & piket, serta struktur organisasi.
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 shrink-0 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={() => setSection('holistic')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-              section === 'holistic'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            )}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Analitik Holistik</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('rapor')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-              section === 'rapor'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            )}
-          >
-            <FileCheck2 className="w-3.5 h-3.5" />
-            <span>Progres Rapor</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('ketarunaan')}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
-              section === 'ketarunaan'
-                ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            )}
-          >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Ketarunaan</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 w-fit">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = section === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSection(item.id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                  active
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                )}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {section === 'holistic' ? (
+      {section === 'holistic' && (
         <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
           <HolisticAnalyticsDualTab publicView={true} />
         </Suspense>
-      ) : section === 'ketarunaan' ? (
+      )}
+
+      {section === 'ketarunaan' && (
         <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
           <KetarunaanStatistikTab jadwalKegiatanId={null} />
         </Suspense>
-      ) : (
+      )}
+
+      {section === 'bkk' && (
+        <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+          <BkkHolisticTalentTab />
+        </Suspense>
+      )}
+
+      {section === 'struktur' && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-2xs">
+          {loadingOps ? (
+            <div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+          ) : (
+            <Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+              <StrukturDiagram
+                isReadOnly={true}
+                initialTreeData={opsData?.struktur?.tree || {}}
+                initialJurusans={opsData?.struktur?.jurusans || {}}
+              />
+            </Suspense>
+          )}
+        </div>
+      )}
+
+      {section === 'operasional' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Hari: <span className="font-bold text-slate-800 dark:text-slate-200">{opsData?.hari || '-'}</span> • Tanggal:{' '}
+              <span className="font-bold text-slate-800 dark:text-slate-200">{opsData?.today || '-'}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => refetchOps()}
+              disabled={fetchingOps}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', fetchingOps && 'animate-spin')} />
+              <span>Muat Ulang</span>
+            </button>
+          </div>
+
+          {loadingOps ? (
+            <div className="h-64 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />
+          ) : (
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {/* 1. Petugas Piket Hari Ini */}
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-indigo-600" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Guru Piket Hari Ini
+                    </h3>
+                  </div>
+                  {(opsData?.piket_hari_ini || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">Tidak ada jadwal piket hari ini.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {(opsData?.piket_hari_ini || []).map((p: any) => (
+                        <div
+                          key={p.id}
+                          className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800"
+                        >
+                          <PersonPhoto name={p.Guru?.nama_guru} foto={p.Guru?.foto} variant="circle" size="sm" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {p.Guru?.nama_guru || '-'}
+                            </p>
+                            <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                              {p.pos_piket || 'Piket Umum'}
+                              {p.jam_mulai ? ` • ${p.jam_mulai}${p.jam_selesai ? `–${p.jam_selesai}` : ''}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Periode Operasional KBM / Non-KBM / PKL Aktif */}
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-600" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Periode Operasional & Non-KBM
+                    </h3>
+                  </div>
+                  {(opsData?.periode_operasional || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">Semua kelas berjalan KBM reguler.</p>
+                  ) : (
+                    <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar">
+                      {(opsData?.periode_operasional || []).map((po: any) => (
+                        <div
+                          key={po.id}
+                          className="p-2.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/50"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {po.nama}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 shrink-0">
+                              {po.tipe}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                            {String(po.tanggal_mulai || '').slice(0, 10)} s.d. {String(po.tanggal_selesai || '').slice(0, 10)}
+                            {po.target_semua_kelas ? ' • Seluruh Sekolah' : ''}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Kalender Akademik */}
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-emerald-600" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Kalender Akademik
+                    </h3>
+                  </div>
+                  {(opsData?.kalender || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 py-4 text-center">Belum ada agenda kalender akademik.</p>
+                  ) : (
+                    <div className="space-y-2 max-h-64 overflow-y-auto custom-scrollbar">
+                      {(opsData?.kalender || []).slice(0, 12).map((k: any) => (
+                        <div
+                          key={k.id}
+                          className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                              {k.judul}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 shrink-0">
+                              {k.jenis}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {String(k.tanggal_mulai || '').slice(0, 10)} s.d. {String(k.tanggal_selesai || '').slice(0, 10)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 4. Ringkasan Kehadiran Sekolah Per Kelas */}
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-indigo-600" />
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Ringkasan Kehadiran Bulan Ini ({opsData?.bulan || '-'})
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {classAttendanceSummary.length} Kelas
+                  </span>
+                </div>
+                {classAttendanceSummary.length === 0 ? (
+                  <p className="text-xs text-slate-400 py-6 text-center">Belum ada data rekap kehadiran bulan ini.</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {classAttendanceSummary.map((row) => (
+                      <div
+                        key={row.kelas}
+                        className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                            {row.kelas}
+                          </span>
+                          <span
+                            className={cn(
+                              'text-xs font-black',
+                              row.pct >= 90
+                                ? 'text-emerald-600'
+                                : row.pct >= 75
+                                ? 'text-amber-600'
+                                : 'text-rose-600'
+                            )}
+                          >
+                            {row.pct}%
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                          {row.totalSiswa} siswa • H:{row.hadir} S:{row.sakit} I:{row.izin} A:{row.alpa}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {section === 'rapor' && (
         <div className="space-y-4">
           {/* KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
