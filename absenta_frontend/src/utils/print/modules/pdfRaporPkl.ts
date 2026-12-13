@@ -348,8 +348,8 @@ export const renderRaporPklPage2 = (doc: jsPDF, data: RaporPklItemData) => {
   doc.text('Orang Tua/Wali,', 16, y);
   doc.text('Wali Kelas,', rightColX, y);
 
-  // Ruang Tanda Tangan Simetris (19mm)
-  y += 19;
+  // Ruang Tanda Tangan Simetris (25mm)
+  y += 25;
   doc.text('..................................................', 16, y);
 
   const cleanNip = (nip?: string | null) => {
@@ -375,11 +375,11 @@ export const renderRaporPklPage2 = (doc: jsPDF, data: RaporPklItemData) => {
   doc.text(waliKelasNipLabel, rightColX, y + 4.5);
 
   // 4. Pengesahan Bawah: Mengetahui Kepala Sekolah (Center Simetris)
-  y += 10;
+  y += 13;
   doc.text('Mengetahui,', pageWidth / 2, y, { align: 'center' });
   doc.text('Kepala Sekolah,', pageWidth / 2, y + 4.5, { align: 'center' });
 
-  y += 19;
+  y += 26;
   const kepsekNama = data.sekolah.kepala_sekolah || '';
   const rawKepsekNip = cleanNip(data.sekolah.nip_kepala);
   const kepsekNipLabel = rawKepsekNip && rawKepsekNip !== '-' ? `NIP. ${rawKepsekNip}` : '';

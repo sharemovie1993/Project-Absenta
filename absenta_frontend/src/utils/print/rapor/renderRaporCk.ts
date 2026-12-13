@@ -824,6 +824,12 @@ export const renderStudentRaporPages = (
   const waliKelasNip = normalizedWalas.nipFormatted || 'NIP. -';
 
   // Row 1: Orang Tua & Wali Kelas
+  const pageHeight = doc.internal.pageSize.getHeight();
+  if (y + 78 > pageHeight - 12) {
+    doc.addPage();
+    y = 20;
+  }
+
   const leftBlockX = 22;
   const rightBlockX = 135;
 
@@ -833,7 +839,7 @@ export const renderStudentRaporPages = (
   doc.text(`${kota}, ${dateStr}`, rightBlockX, y);
   doc.text('Wali Kelas,', rightBlockX, y + 4.5);
 
-  y += 20;
+  y += 27;
   doc.text('......................................................', leftBlockX, y);
   doc.setFont(font, 'bold');
   doc.text(waliKelasNama, rightBlockX, y);
@@ -847,10 +853,10 @@ export const renderStudentRaporPages = (
   doc.text(waliKelasNip, rightBlockX, y + 4.5);
 
   // Row 2: Kepala Sekolah (Centered)
-  y += 12;
+  y += 14;
   doc.text('Mengetahui;', pageWidth / 2, y, { align: 'center' });
   doc.text('Kepala Sekolah,', pageWidth / 2, y + 4.5, { align: 'center' });
-  y += 20;
+  y += 27;
   doc.setFont(font, 'bold');
   doc.text(kepalaSekolahNama, pageWidth / 2, y, { align: 'center' });
 

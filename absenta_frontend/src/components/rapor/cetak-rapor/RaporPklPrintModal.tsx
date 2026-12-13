@@ -652,7 +652,7 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
             <div className="w-full text-[8.5pt] leading-[1.3] text-black">
               <div className="w-[60mm] text-left">
                 <div>Guru Pembimbing,</div>
-                <div className="h-[20mm]" />
+                <div className="h-[24mm]" />
                 <div className="font-bold underline decoration-black decoration-[1px] underline-offset-2 inline-block">
                   {raporItem?.pkl.pembimbing_nama || 'Guru Pembimbing'}
                 </div>
@@ -780,7 +780,7 @@ export const RaporPklPrintModal: React.FC<RaporPklPrintModalProps> = React.memo(
                   nip: raporItem?.sekolah.nip_kepala || resolvedKepsek.nip,
                 }}
                 fontFamilyClass="font-cambria"
-                spacingHeightMm={18}
+                spacingHeightMm={24}
               />
             </div>
           </div>

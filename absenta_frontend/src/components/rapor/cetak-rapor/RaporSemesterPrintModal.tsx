@@ -908,7 +908,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                   nip: kepalaSekolahNip,
                 }}
                 fontFamilyClass="font-cambria"
-                spacingHeightMm={18}
+                spacingHeightMm={24}
               />
             </div>
           </div>
