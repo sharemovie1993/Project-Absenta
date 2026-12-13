@@ -4,6 +4,13 @@ import { authorizationService } from '@/modules/auth/services/authorization.serv
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { RaporService } from './rapor.service';
 import { NilaiMonitoringService } from './sub/nilai-monitoring.service';
+import { resolveExcludedPklNonKbmKelas } from '@/modules/attendance/helpers/kbm-operational-period.helper';
+import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
+import {
+  evaluateSertifikatPklEligibility,
+  selectBestPklRecord,
+  type HubinAssessmentMode,
+} from '@/modules/hubin/utils/sertifikat-pkl-eligibility';
 
 export type RaporModuleKey =
   | 'NILAI_MAPEL'
@@ -702,7 +709,7 @@ export class RaporFinalizationService {
     const [kelas, { tp, sem, isHistoricalArchive }, settings] = await Promise.all([
       prisma.kelas.findFirst({
         where: { id: kelas_id, tenant_id: tenantId },
-        select: { id: true, nama_kelas: true, tingkat: true },
+        select: { id: true, nama_kelas: true, tingkat: true, jurusan_id: true },
       }),
       this.resolvePeriodContext(tenantId, tahun_pelajaran_id, semester_id),
       RaporService.getSettings(tenantId, { tahun_pelajaran_id, semester_id }),
@@ -774,64 +781,213 @@ export class RaporFinalizationService {
       pending_items: settingsMissingItems,
     };
 
-    // Gate 2: Nilai Mata Pelajaran
-    const classSubjectsData = await NilaiMonitoringService.getClassSubjectProgress(tenantId, kelas.id, {
-      tahun_pelajaran_id: tp.id,
-      semester_id: sem.id,
-    });
-    const classSubjects: any[] = Array.isArray((classSubjectsData as any)?.subjects)
-      ? (classSubjectsData as any).subjects
-      : [];
-    const totalMapel = classSubjects.length;
-    const pendingMapelItems: ReadinessGateItem['pending_items'] = [];
-    let lockedMapelCount = 0;
+    const classStudentIds = await this.resolveClassStudentIds(tenantId, kelas.id, tp.id, sem.id);
 
-    for (const subj of classSubjects) {
-      const scopeKey = `${kelas.id}::${subj.mapel_id}`;
-      const isLocked = lockMap.get(`NILAI_MAPEL::${scopeKey}`) === true;
-      if (isLocked) {
-        lockedMapelCount++;
-      } else {
-        // SSOT: NilaiMonitoringService mengirim field `siswa_terisi` (siswa tuntas harian+akhir).
-        // Sinkronkan agar rincian "Terisi X/Y" benar-benar mencerminkan data nilai nyata.
-        const filled = Number(
-          subj.siswa_terisi ?? subj.filled_count ?? subj.complete_count ?? 0
-        );
-        const target = Number(subj.total_siswa ?? classSubjectsData?.total_siswa ?? 0);
-        pendingMapelItems.push({
-          id: String(subj.mapel_id),
-          label: subj.nama_mapel || 'Mapel',
-          pic: subj.nama_guru || 'Belum ada guru pengampu',
-          detail:
-            target > 0
-              ? `Terisi ${filled}/${target} siswa · Belum dikunci`
-              : 'Belum ditandai Tuntas & Kunci',
-          phone: subj.no_telepon_guru || null,
-        });
-      }
+    // Gate 2: Nilai Mata Pelajaran (atau Nilai PKL & Sidang jika kelas sedang Periode Non-KBM PKL)
+    let mapelGate: ReadinessGateItem;
+    let isPklNonKbmPeriod = false;
+    let isOtherNonKbmPeriod = false;
+
+    if (!isHistoricalArchive) {
+      const tz = await getTenantTimezone(tenantId);
+      const todayLocal = getTenantNowParts(tz).dateStr;
+      const nonKbm = await resolveExcludedPklNonKbmKelas(tenantId, todayLocal);
+      isPklNonKbmPeriod = nonKbm.pklOnlyKelasIds.has(kelas.id);
+      isOtherNonKbmPeriod = !isPklNonKbmPeriod && (nonKbm.excludeAll || nonKbm.excludedKelasIds.has(kelas.id));
     }
 
-    const mapelGate: ReadinessGateItem = {
-      key: 'NILAI_MAPEL',
-      label: 'Nilai Mapel',
-      required: true,
-      status:
-        totalMapel === 0
-          ? 'PENDING'
-          : lockedMapelCount >= totalMapel
-          ? 'READY'
-          : 'PENDING',
-      completed: lockedMapelCount,
-      total: totalMapel,
-      summary:
-        totalMapel === 0
-          ? 'Belum ada struktur/jadwal mapel'
-          : `${lockedMapelCount}/${totalMapel} Dikunci`,
-      pending_items:
-        totalMapel === 0
-          ? [{ id: 'no-mapel', label: 'Struktur Kurikulum / Jadwal KBM kelas belum diatur' }]
-          : pendingMapelItems,
-    };
+    if (isPklNonKbmPeriod) {
+      const [siswaRows, pklList, hubinSettingRow, tpModeCfg, globalModeCfg] = await Promise.all([
+        classStudentIds.length > 0
+          ? prisma.siswa.findMany({
+              where: { tenant_id: tenantId, id: { in: classStudentIds } },
+              select: { id: true, nama_siswa: true, nis: true },
+              orderBy: { nama_siswa: 'asc' },
+            })
+          : Promise.resolve([]),
+        classStudentIds.length > 0
+          ? prisma.siswaPkl
+              .findMany({
+                where: {
+                  tenant_id: tenantId,
+                  siswa_id: { in: classStudentIds },
+                  status: { not: 'BATAL' },
+                },
+                include: {
+                  Mitra: {
+                    select: {
+                      nama: true,
+                      pic_nama: true,
+                    },
+                  },
+                },
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        prisma.hubinSetting
+          .findUnique({
+            where: {
+              tenant_id_tahun_pelajaran_id: {
+                tenant_id: tenantId,
+                tahun_pelajaran_id: tp.id,
+              },
+            },
+            select: { assessment_mode: true },
+          })
+          .catch(() => null),
+        prisma.config
+          .findFirst({
+            where: {
+              tenant_id: tenantId,
+              key: `HUBIN_PKL_ASSESSMENT_MODE_${tp.id}`,
+            },
+            select: { value: true },
+          })
+          .catch(() => null),
+        prisma.config
+          .findFirst({
+            where: {
+              tenant_id: tenantId,
+              key: 'HUBIN_PKL_ASSESSMENT_MODE',
+            },
+            select: { value: true },
+          })
+          .catch(() => null),
+      ]);
+
+      const rawPklMode = String(
+        hubinSettingRow?.assessment_mode || tpModeCfg?.value || globalModeCfg?.value || 'DUDI_ONLY'
+      ).toUpperCase();
+      const pklAssessmentMode: HubinAssessmentMode =
+        rawPklMode === 'COMPOSITE'
+          ? 'COMPOSITE'
+          : rawPklMode === 'DUDI_SIDANG'
+          ? 'DUDI_SIDANG'
+          : 'DUDI_ONLY';
+
+      const pklRecordsByStudent = new Map<string, any[]>();
+      pklList.forEach((p) => {
+        const existing = pklRecordsByStudent.get(p.siswa_id) || [];
+        existing.push(p);
+        pklRecordsByStudent.set(p.siswa_id, existing);
+      });
+
+      const pendingPklItems: ReadinessGateItem['pending_items'] = [];
+      let eligiblePklCount = 0;
+
+      for (const s of siswaRows) {
+        const records = pklRecordsByStudent.get(s.id) || [];
+        const selection = selectBestPklRecord(records);
+        const elig = evaluateSertifikatPklEligibility(selection.primary, {
+          isSmk: Boolean(kelas.jurusan_id) || true,
+          assessmentMode: pklAssessmentMode,
+          hasActiveReplacement: selection.hasActiveReplacement,
+        });
+
+        if (elig.eligible) {
+          eligiblePklCount++;
+        } else {
+          pendingPklItems.push({
+            id: s.id,
+            label: `${s.nama_siswa}${s.nis ? ` (${s.nis})` : ''}`,
+            pic: selection.primary?.Mitra?.nama || 'Koordinator PKL / Hubin',
+            detail: elig.reason || 'Nilai PKL / Sidang belum lengkap',
+          });
+        }
+      }
+
+      const totalSiswaPkl = siswaRows.length;
+      mapelGate = {
+        key: 'NILAI_MAPEL',
+        label: 'Nilai PKL & Sidang',
+        required: true,
+        status:
+          totalSiswaPkl === 0
+            ? 'PENDING'
+            : eligiblePklCount >= totalSiswaPkl
+            ? 'READY'
+            : 'PENDING',
+        completed: eligiblePklCount,
+        total: totalSiswaPkl,
+        summary:
+          totalSiswaPkl === 0
+            ? 'Belum ada siswa aktif di kelas ini'
+            : `${eligiblePklCount}/${totalSiswaPkl} Siswa Tuntas PKL & Sidang`,
+        pending_items:
+          totalSiswaPkl === 0
+            ? [{ id: 'no-siswa-pkl', label: 'Belum ada siswa aktif di kelas ini' }]
+            : pendingPklItems,
+      };
+    } else if (isOtherNonKbmPeriod) {
+      mapelGate = {
+        key: 'NILAI_MAPEL',
+        label: 'Nilai Mapel (Non-KBM)',
+        required: false,
+        status: 'NOT_APPLICABLE',
+        completed: 0,
+        total: 0,
+        summary: 'Kelas sedang dalam periode Non-KBM',
+        pending_items: [],
+      };
+    } else {
+      const classSubjectsData = await NilaiMonitoringService.getClassSubjectProgress(tenantId, kelas.id, {
+        tahun_pelajaran_id: tp.id,
+        semester_id: sem.id,
+      });
+      const classSubjects: any[] = Array.isArray((classSubjectsData as any)?.subjects)
+        ? (classSubjectsData as any).subjects
+        : [];
+      const totalMapel = classSubjects.length;
+      const pendingMapelItems: ReadinessGateItem['pending_items'] = [];
+      let lockedMapelCount = 0;
+
+      for (const subj of classSubjects) {
+        const scopeKey = `${kelas.id}::${subj.mapel_id}`;
+        const isLocked = lockMap.get(`NILAI_MAPEL::${scopeKey}`) === true;
+        if (isLocked) {
+          lockedMapelCount++;
+        } else {
+          // SSOT: NilaiMonitoringService mengirim field `siswa_terisi` (siswa tuntas harian+akhir).
+          // Sinkronkan agar rincian "Terisi X/Y" benar-benar mencerminkan data nilai nyata.
+          const filled = Number(
+            subj.siswa_terisi ?? subj.filled_count ?? subj.complete_count ?? 0
+          );
+          const target = Number(subj.total_siswa ?? classSubjectsData?.total_siswa ?? 0);
+          pendingMapelItems.push({
+            id: String(subj.mapel_id),
+            label: subj.nama_mapel || 'Mapel',
+            pic: subj.nama_guru || 'Belum ada guru pengampu',
+            detail:
+              target > 0
+                ? `Terisi ${filled}/${target} siswa · Belum dikunci`
+                : 'Belum ditandai Tuntas & Kunci',
+            phone: subj.no_telepon_guru || null,
+          });
+        }
+      }
+
+      mapelGate = {
+        key: 'NILAI_MAPEL',
+        label: 'Nilai Mapel',
+        required: true,
+        status:
+          totalMapel === 0
+            ? 'PENDING'
+            : lockedMapelCount >= totalMapel
+            ? 'READY'
+            : 'PENDING',
+        completed: lockedMapelCount,
+        total: totalMapel,
+        summary:
+          totalMapel === 0
+            ? 'Belum ada struktur/jadwal mapel'
+            : `${lockedMapelCount}/${totalMapel} Dikunci`,
+        pending_items:
+          totalMapel === 0
+            ? [{ id: 'no-mapel', label: 'Struktur Kurikulum / Jadwal KBM kelas belum diatur' }]
+            : pendingMapelItems,
+      };
+    }
 
     // Gate 3: Kokurikuler (Dinamis mengikuti RaporSetting.tampilkan_kokurikuler & kokurikuler_per_tingkat)
     let kokurikulerGate: ReadinessGateItem;
@@ -1008,7 +1164,6 @@ export class RaporFinalizationService {
     }
 
     // Gate 4: Nilai Ekstrakurikuler (berdasarkan anggota aktif eskul di kelas ini)
-    const classStudentIds = await this.resolveClassStudentIds(tenantId, kelas.id, tp.id, sem.id);
     const classMemberships =
       classStudentIds.length > 0
         ? await prisma.anggotaKegiatanEskul.findMany({
