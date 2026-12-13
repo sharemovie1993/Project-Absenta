@@ -981,6 +981,113 @@ export class SemesterTransitionService {
     await cacheInvalidationService.invalidateAcademicCache(tenantId);
     return { closedCount };
   }
+
+  /**
+   * Mengambil rincian item yang terjaring pada pemeriksaan pre-check (misal sesi presensi BERLANGSUNG atau CBT ACTIVE/PAUSED).
+   */
+  async getPrecheckDetails(tenantId: string, key: string): Promise<{
+    key: string;
+    title: string;
+    items: Array<{
+      id: string;
+      primary: string;
+      secondary: string;
+      dateLabel: string;
+      status: string;
+    }>;
+  }> {
+    const [activeYear, activeSemester] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true },
+      }),
+      prisma.semester.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun_pelajaran_id: true },
+      }),
+    ]);
+
+    const effectiveTpId = activeYear?.id || activeSemester?.tahun_pelajaran_id;
+    const effectiveSemId = activeSemester?.id;
+
+    if (!effectiveTpId || !effectiveSemId) {
+      return { key, title: 'Rincian Pemeriksaan', items: [] };
+    }
+
+    if (key === 'open_sesi_absensi') {
+      const sessions = await prisma.sesiAbsensi.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: 'BERLANGSUNG',
+        },
+        orderBy: [{ tanggal: 'desc' }, { waktu_mulai: 'desc' }],
+        take: 100,
+        select: {
+          id: true,
+          tanggal: true,
+          jenis_kegiatan: true,
+          status: true,
+          Kelas: { select: { nama_kelas: true } },
+          Mapel: { select: { nama_mapel: true } },
+          Guru: { select: { nama_guru: true } },
+          GuruPelaksana: { select: { nama_guru: true } },
+        },
+      });
+
+      return {
+        key,
+        title: 'Rincian Sesi Presensi Masih Berlangsung',
+        items: sessions.map((s) => ({
+          id: s.id,
+          primary: `${s.Kelas?.nama_kelas || '-'} • ${s.Mapel?.nama_mapel || s.jenis_kegiatan}`,
+          secondary: s.GuruPelaksana?.nama_guru || s.Guru?.nama_guru || 'Tanpa Guru',
+          dateLabel: s.tanggal ? new Date(s.tanggal).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+          status: s.status,
+        })),
+      };
+    }
+
+    if (key === 'active_cbt') {
+      const exams = await prisma.cbtJadwalUjian.findMany({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
+          status: { in: ['ACTIVE', 'PAUSED'] },
+        },
+        orderBy: { tanggal_mulai: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          nama_sesi: true,
+          status: true,
+          tanggal_mulai: true,
+          BankSoal: {
+            select: {
+              judul: true,
+              Mapel: { select: { nama_mapel: true } },
+            },
+          },
+        },
+      });
+
+      return {
+        key,
+        title: 'Rincian Sesi Ujian CBT Aktif / Dijeda',
+        items: exams.map((e) => ({
+          id: e.id,
+          primary: e.nama_sesi || e.BankSoal?.judul || 'Ujian CBT',
+          secondary: e.BankSoal?.Mapel?.nama_mapel || '-',
+          dateLabel: e.tanggal_mulai ? new Date(e.tanggal_mulai).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+          status: e.status,
+        })),
+      };
+    }
+
+    return { key, title: 'Rincian Pemeriksaan', items: [] };
+  }
 }
 
 export const semesterTransitionService = new SemesterTransitionService();

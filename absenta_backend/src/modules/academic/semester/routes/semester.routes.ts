@@ -33,6 +33,16 @@ export default async function semesterRoutes(fastify: any) {
     }
   );
 
+  fastify.get(
+    '/transition/precheck-details',
+    {
+      preHandler: [requireCapability('academic.semesters.view.list'), determineDataScope()]
+    },
+    async (request: any, reply: any) => {
+      return semesterController.getTransitionPrecheckDetails(request, reply);
+    }
+  );
+
   fastify.post(
     '/transition/execute',
     {

@@ -217,3 +217,25 @@ export const closeTransitionOpenSessions = async (): Promise<{
     data: { closedCount: number };
   }>('post', '/academic/semester/transition/close-open-sessions');
 };
+
+export interface SemesterPrecheckDetailsResult {
+  key: string;
+  title: string;
+  items: Array<{
+    id: string;
+    primary: string;
+    secondary: string;
+    dateLabel: string;
+    status: string;
+  }>;
+}
+
+export const getSemesterTransitionPrecheckDetails = async (
+  key: string
+): Promise<{ success: boolean; message: string; data: SemesterPrecheckDetailsResult }> => {
+  return requestWithFallback<{ success: boolean; message: string; data: SemesterPrecheckDetailsResult }>(
+    'get',
+    '/academic/semester/transition/precheck-details',
+    { params: { key } }
+  );
+};

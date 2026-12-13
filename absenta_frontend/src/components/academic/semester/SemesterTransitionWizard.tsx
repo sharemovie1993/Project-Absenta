@@ -23,13 +23,15 @@ import {
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Loader } from '../../../components/ui/Loader';
-import { ModalFooter } from '../../../components/ui/Modal';
+import { Modal, ModalFooter } from '../../../components/ui/Modal';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import {
   getSemesterTransitionPrecheck,
+  getSemesterTransitionPrecheckDetails,
   executeSemesterTransition,
   closeTransitionOpenSessions,
   type SemesterTransitionPrecheckResult,
+  type SemesterPrecheckDetailsResult,
   type ExecuteSemesterTransitionResult,
   type TransitionCheckItem,
 } from '../../../api/academic/semester.api';
@@ -84,6 +86,9 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
   const [submitting, setSubmitting] = useState(false);
   const [closingOpenSessions, setClosingOpenSessions] = useState(false);
   const [executionResult, setExecutionResult] = useState<ExecuteSemesterTransitionResult | null>(null);
+  const [detailModalItem, setDetailModalItem] = useState<TransitionCheckItem | null>(null);
+  const [detailData, setDetailData] = useState<SemesterPrecheckDetailsResult | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState<boolean>(false);
 
   const loadPrecheck = useCallback(async (targetTpId?: string, preserveToggles = false) => {
     try {
@@ -122,7 +127,21 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
   );
 
   const handleOpenActionPath = useCallback(
-    (item: TransitionCheckItem) => {
+    async (item: TransitionCheckItem) => {
+      if (item.key === 'open_sesi_absensi' || item.key === 'active_cbt') {
+        setDetailModalItem(item);
+        setDetailData(null);
+        setLoadingDetails(true);
+        try {
+          const res = await getSemesterTransitionPrecheckDetails(item.key);
+          setDetailData(res.data);
+        } catch (err: any) {
+          toast.error(err?.response?.data?.message || err?.message || 'Gagal memuat rincian pemeriksaan.');
+        } finally {
+          setLoadingDetails(false);
+        }
+        return;
+      }
       if (!item.actionPath) return;
       onClose();
       navigate(item.actionPath);
@@ -759,6 +778,90 @@ const SemesterTransitionWizard: React.FC<Props> = React.memo(({ onDone, onClose,
           </div>
         </div>
       )}
+
+      {/* Modal Rincian Item Terjaring (Sesi Presensi / Ujian CBT) */}
+      <Modal
+        isOpen={Boolean(detailModalItem)}
+        onClose={() => setDetailModalItem(null)}
+        title={detailData?.title || detailModalItem?.title || 'Rincian Pemeriksaan'}
+        size="lg"
+      >
+        <div className="space-y-4">
+          {loadingDetails ? (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-slate-500">
+              <Loader size="md" />
+              <span>Memuat rincian data terjaring...</span>
+            </div>
+          ) : !detailData || detailData.items.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              Tidak ada data yang terjaring saat ini.
+            </div>
+          ) : (
+            <div className="max-h-[360px] overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
+              {detailData.items.map((row, idx) => (
+                <div
+                  key={row.id}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white dark:bg-slate-950 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                      {idx + 1}. {row.primary}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {row.secondary} • {row.dateLabel}
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 shrink-0">
+                    {row.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <ModalFooter className="pt-3 border-t border-slate-100 dark:border-slate-800">
+            {detailModalItem?.actionPath && (
+              <Button
+                type="button"
+                variant="toolbarOutline"
+                size="toolbar"
+                onClick={() => {
+                  const target = detailModalItem.actionPath!;
+                  setDetailModalItem(null);
+                  onClose();
+                  navigate(target);
+                }}
+              >
+                <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                Buka Halaman Penuh
+              </Button>
+            )}
+            {detailModalItem?.key === 'open_sesi_absensi' && (detailData?.items.length ?? 0) > 0 && (
+              <Button
+                type="button"
+                variant="toolbarPrimary"
+                size="toolbar"
+                disabled={closingOpenSessions}
+                onClick={async () => {
+                  await handleCloseOpenSessions();
+                  setDetailModalItem(null);
+                }}
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', closingOpenSessions && 'animate-spin')} />
+                Tutup Semua Sesi Lampau
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="toolbarOutline"
+              size="toolbar"
+              onClick={() => setDetailModalItem(null)}
+            >
+              Tutup
+            </Button>
+          </ModalFooter>
+        </div>
+      </Modal>
     </div>
   );
 });

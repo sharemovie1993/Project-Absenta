@@ -311,6 +311,26 @@ export class SemesterController {
       });
     }
   }
+
+  async getTransitionPrecheckDetails(req: any, reply: any): Promise<void> {
+    try {
+      const user = req.user as any;
+      const key = String(req.query?.key || '');
+      const result = await semesterTransitionService.getPrecheckDetails(user.tenantId, key);
+
+      reply.status(200).send({
+        success: true,
+        message: 'Rincian pre-check berhasil dimuat.',
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error');
+      reply.status(500).send({
+        success: false,
+        message: error?.message || 'Gagal memuat rincian pre-check',
+      });
+    }
+  }
 }
 
 export const semesterController = new SemesterController();
