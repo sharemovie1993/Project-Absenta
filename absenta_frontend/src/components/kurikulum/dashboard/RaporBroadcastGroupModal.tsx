@@ -72,6 +72,10 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
         guruRemedial?: number;
         guruProses?: number;
         guruBelum?: number;
+        totalKelas?: number;
+        kelasClear?: number;
+        kelasPending?: number;
+        kelasClearPct?: number;
         periodLabel?: string;
       }
     | undefined;
@@ -81,6 +85,10 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
     const remedial = Number(stats?.guruRemedial ?? 0);
     const proses = Number(stats?.guruProses ?? 0);
     const belum = Number(stats?.guruBelum ?? 0);
+    const totalKelas = Number(stats?.totalKelas ?? 0);
+    const kelasClear = Number(stats?.kelasClear ?? 0);
+    const kelasPending = Number(stats?.kelasPending ?? 0);
+    const kelasClearPct = Number(stats?.kelasClearPct ?? 0);
     const periodLabel = stats?.periodLabel || '';
     const opening = customOpening.trim();
     const urlDisplay = publicUrl || 'https://.../public/rapor-progres/...';
@@ -96,6 +104,14 @@ export const RaporBroadcastGroupModal: React.FC<RaporBroadcastGroupModalProps> =
       remedial > 0 ? `🟠 Perlu Remedial: *${remedial} Guru*` : '',
       `🟡 Dalam Proses: *${proses} Guru*`,
       `🔴 Belum Sama Sekali: *${belum} Guru*`,
+      ...(totalKelas > 0
+        ? [
+            '',
+            `🏫 *Kesiapan Cetak Rapor (Wali Kelas)*`,
+            `🖨️ Siap Cetak (Clear): *${kelasClear}/${totalKelas} Kelas (${kelasClearPct}%)*`,
+            `⏳ Belum Clear: *${kelasPending} Kelas*`,
+          ]
+        : []),
       '',
       `Detail lengkap klik link:`,
       `🔗 ${urlDisplay}`,

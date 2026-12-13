@@ -3,6 +3,7 @@ import { prisma } from '@/utils/prisma';
 import { appLogger } from '@/utils/app-logger';
 import { getTenantTimezone, getTenantNowParts } from '@/utils/timezone.utils';
 import { NilaiMonitoringService } from './nilai-monitoring.service';
+import { RaporFinalizationService } from '../rapor-finalization.service';
 import { WhatsappService } from '@/modules/whatsapp/services/whatsapp.service';
 
 export interface RaporProgressBroadcastConfig {
@@ -310,6 +311,12 @@ export class RaporProgressBroadcastService {
 
   buildBroadcastMessage(params: {
     meta: any;
+    classReadinessMeta?: {
+      total_kelas: number;
+      clear_count: number;
+      pending_count: number;
+      percentage: number;
+    };
     url: string;
     customOpening?: string;
     schoolName?: string;
@@ -321,6 +328,10 @@ export class RaporProgressBroadcastService {
       guruRemedial: number;
       guruProses: number;
       guruBelum: number;
+      totalKelas: number;
+      kelasClear: number;
+      kelasPending: number;
+      kelasClearPct: number;
       periodLabel: string;
       schoolName: string;
     };
@@ -331,6 +342,10 @@ export class RaporProgressBroadcastService {
     const guruRemedial = Number(meta.guru_remedial || 0);
     const guruProses = Number(meta.guru_partial || 0);
     const guruBelum = Number(meta.guru_empty || 0);
+    const totalKelas = Number(params.classReadinessMeta?.total_kelas || 0);
+    const kelasClear = Number(params.classReadinessMeta?.clear_count || 0);
+    const kelasPending = Number(params.classReadinessMeta?.pending_count || 0);
+    const kelasClearPct = Number(params.classReadinessMeta?.percentage || 0);
     const periodLabel = [meta.tahun_pelajaran?.tahun, meta.semester?.nama_semester].filter(Boolean).join(' • ');
     const schoolName = params.schoolName || 'Sekolah';
     const opening = (params.customOpening || '').trim();
@@ -346,6 +361,14 @@ export class RaporProgressBroadcastService {
       guruRemedial > 0 ? `🟠 Perlu Remedial: *${guruRemedial} Guru*` : '',
       `🟡 Dalam Proses: *${guruProses} Guru*`,
       `🔴 Belum Sama Sekali: *${guruBelum} Guru*`,
+      ...(totalKelas > 0
+        ? [
+            ``,
+            `🏫 *Kesiapan Cetak Rapor (Wali Kelas)*`,
+            `🖨️ Siap Cetak (Clear): *${kelasClear}/${totalKelas} Kelas (${kelasClearPct}%)*`,
+            `⏳ Belum Clear: *${kelasPending} Kelas*`,
+          ]
+        : []),
       ``,
       `Detail lengkap klik link:`,
       `🔗 ${params.url}`,
@@ -365,10 +388,31 @@ export class RaporProgressBroadcastService {
         guruRemedial,
         guruProses,
         guruBelum,
+        totalKelas,
+        kelasClear,
+        kelasPending,
+        kelasClearPct,
         periodLabel,
         schoolName,
       },
     };
+  }
+
+  private async resolveClassReadinessMeta(
+    tenantId: string,
+    tpId?: string,
+    semId?: string
+  ) {
+    if (!tpId || !semId) return undefined;
+    try {
+      const summary = await RaporFinalizationService.getSchoolClassReadinessSummary(tenantId, {
+        tahun_pelajaran_id: tpId,
+        semester_id: semId,
+      });
+      return summary.meta;
+    } catch {
+      return undefined;
+    }
   }
 
   async getPreviewData(
@@ -390,8 +434,15 @@ export class RaporProgressBroadcastService {
       }),
     ]);
 
+    const classReadinessMeta = await this.resolveClassReadinessMeta(
+      tenantId,
+      opts?.tahun_pelajaran_id || (progress.meta as any)?.tahun_pelajaran?.id,
+      opts?.semester_id || (progress.meta as any)?.semester?.id
+    );
+
     return this.buildBroadcastMessage({
       meta: progress.meta,
+      classReadinessMeta,
       url: opts?.url || '',
       customOpening: opts?.customOpening,
       schoolName: tenant?.name || 'Sekolah',
@@ -431,10 +482,17 @@ export class RaporProgressBroadcastService {
       getTenantTimezone(tenantId),
     ]);
 
+    const classReadinessMeta = await this.resolveClassReadinessMeta(
+      tenantId,
+      opts?.tahun_pelajaran_id || (progress.meta as any)?.tahun_pelajaran?.id,
+      opts?.semester_id || (progress.meta as any)?.semester?.id
+    );
+
     const nowParts = getTenantNowParts(tz);
     const nowHHmm = formatTenantHHmm(tz);
     const { messageText } = this.buildBroadcastMessage({
       meta: progress.meta,
+      classReadinessMeta,
       url: linkInfo.url,
       customOpening: config.customOpening,
       schoolName: tenant?.name || 'Sekolah',
