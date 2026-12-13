@@ -84,9 +84,11 @@ export class PrestasiService {
     siswa_id: string;
     tanggal: Date;
     jenis_prestasi_id?: string;
+    jenis_kegiatan_id?: string;
     nama_prestasi: string;
     poin: number;
     keterangan?: string;
+    foto_url?: string;
   }) {
     const siswa = await prisma.siswa.findUnique({
       where: { id: data.siswa_id },
@@ -114,9 +116,11 @@ export class PrestasiService {
         kelas_id: siswa?.kelas_id || undefined,
         tanggal: data.tanggal,
         jenis_prestasi_id: data.jenis_prestasi_id,
+        jenis_kegiatan_id: data.jenis_kegiatan_id,
         nama_prestasi: data.nama_prestasi,
         poin: data.poin,
-        keterangan: data.keterangan
+        keterangan: data.keterangan,
+        foto_url: data.foto_url
       }
     });
 
@@ -127,9 +131,11 @@ export class PrestasiService {
   static async updatePrestasiSiswa(tenantId: string, id: string, data: {
     tanggal?: Date;
     jenis_prestasi_id?: string;
+    jenis_kegiatan_id?: string | null;
     nama_prestasi?: string;
     poin?: number;
     keterangan?: string;
+    foto_url?: string | null;
   }) {
     await this.verifyOwner('prestasiSiswa', id, tenantId);
     const updated = await prisma.prestasiSiswa.update({
@@ -155,6 +161,7 @@ export class PrestasiService {
     page?: number;
     limit?: number;
     siswa_id?: string;
+    jenis_kegiatan_id?: string;
     search?: string;
   }) {
     const page = Number(query.page) || 1;
@@ -167,6 +174,9 @@ export class PrestasiService {
 
     if (query.siswa_id) {
       where.siswa_id = query.siswa_id;
+    }
+    if (query.jenis_kegiatan_id) {
+      where.jenis_kegiatan_id = query.jenis_kegiatan_id;
     }
 
     const andConditions: Prisma.PrestasiSiswaWhereInput[] = [];
@@ -220,7 +230,8 @@ export class PrestasiService {
               Kelas: { select: { nama_kelas: true } }
             }
           },
-          Jenis: true
+          Jenis: true,
+          JenisKegiatan: { select: { id: true, nama: true } }
         }
       })
     ]);

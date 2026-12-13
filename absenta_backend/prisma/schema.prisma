@@ -1727,6 +1727,7 @@ model JenisKegiatanMaster {
   NilaiEskul               NilaiEskul[]
   EskulJurnalKegiatan      EskulJurnalKegiatan[]
   EskulProgramKerja        EskulProgramKerja[]
+  PrestasiSiswa            PrestasiSiswa[]
 
   @@unique([tenant_id, nama])
   @@index([tenant_id])
@@ -4887,23 +4888,27 @@ model PrestasiSiswa {
   kelas_id          String?
   tanggal           DateTime @db.Date
   jenis_prestasi_id String?
+  jenis_kegiatan_id String?
   nama_prestasi     String // Menyimpan nama prestasi (atau override)
   poin              Int      @default(0)
   keterangan        String?
+  foto_url          String?
   created_at        DateTime @default(now())
   updated_at        DateTime @updatedAt
 
-  Tenant        Tenant         @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
-  Siswa         Siswa          @relation(fields: [siswa_id], references: [id])
-  SiswaAkademik SiswaAkademik? @relation(fields: [siswa_akademik_id], references: [id])
-  Kelas         Kelas?         @relation(fields: [kelas_id], references: [id])
-  Jenis         JenisPrestasi? @relation(fields: [jenis_prestasi_id], references: [id], onDelete: SetNull)
+  Tenant        Tenant                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Siswa         Siswa                  @relation(fields: [siswa_id], references: [id])
+  SiswaAkademik SiswaAkademik?         @relation(fields: [siswa_akademik_id], references: [id])
+  Kelas         Kelas?                 @relation(fields: [kelas_id], references: [id])
+  Jenis         JenisPrestasi?         @relation(fields: [jenis_prestasi_id], references: [id], onDelete: SetNull)
+  JenisKegiatan JenisKegiatanMaster?   @relation(fields: [jenis_kegiatan_id], references: [id], onDelete: SetNull)
 
   @@index([tenant_id])
   @@index([siswa_id])
   @@index([tenant_id, kelas_id])
   @@index([tenant_id, siswa_id])
   @@index([tenant_id, tanggal])
+  @@index([tenant_id, jenis_kegiatan_id])
 }
 
 // Catatan Sesi Konseling (Individu / Kelompok)

@@ -82,13 +82,15 @@ export const createPrestasiSiswaSchema = z.object({
     required_error: 'Tanggal wajib diisi'
   })),
   jenis_prestasi_id: z.string().uuid({ message: 'jenis_prestasi_id harus berupa UUID yang valid' }).nullable().optional().transform(v => v === null ? undefined : v),
+  jenis_kegiatan_id: z.string().uuid({ message: 'jenis_kegiatan_id harus berupa UUID yang valid' }).nullable().optional().transform(v => v === null ? undefined : v),
   nama_prestasi: z.string({
     required_error: 'Nama prestasi wajib diisi'
   }).min(1, 'Nama prestasi tidak boleh kosong'),
   poin: z.coerce.number({
     invalid_type_error: 'Poin harus berupa angka'
   }).min(0, 'Poin tidak boleh kurang dari 0'),
-  keterangan: z.string().nullable().optional().transform(v => v === null ? undefined : v)
+  keterangan: z.string().nullable().optional().transform(v => v === null ? undefined : v),
+  foto_url: z.string().nullable().optional().transform(v => v === null ? undefined : v)
 });
 
 export const updatePrestasiSiswaSchema = z.object({
@@ -97,9 +99,11 @@ export const updatePrestasiSiswaSchema = z.object({
     return new Date(String(val));
   }, z.date()).optional(),
   jenis_prestasi_id: z.string().uuid({ message: 'jenis_prestasi_id harus berupa UUID yang valid' }).nullable().optional().transform(v => v === null ? undefined : v),
+  jenis_kegiatan_id: z.string().uuid({ message: 'jenis_kegiatan_id harus berupa UUID yang valid' }).nullable().optional(),
   nama_prestasi: z.string().min(1, 'Nama prestasi tidak boleh kosong').optional(),
   poin: z.coerce.number().min(0, 'Poin tidak boleh kurang dari 0').optional(),
-  keterangan: z.string().nullable().optional().transform(v => v === null ? undefined : v)
+  keterangan: z.string().nullable().optional().transform(v => v === null ? undefined : v),
+  foto_url: z.string().nullable().optional()
 });
 
 // === Izin Keluar Siswa (Piket) ===

@@ -14,6 +14,7 @@ import {
   Shield,
   GitBranch,
   BookOpen,
+  Trophy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -39,6 +40,9 @@ const EkskulAnggotaTab = lazy(() => import('./ekskul/tabs/EkskulAnggotaTab').the
 const EkskulNilaiTab = lazy(() => import('./ekskul/tabs/EkskulNilaiTab').then((m) => ({ default: m.EkskulNilaiTab })));
 const EkskulJadwalTab = lazy(() => import('./ekskul/tabs/EkskulJadwalTab').then((m) => ({ default: m.EkskulJadwalTab })));
 const EkskulRekapTab = lazy(() => import('./ekskul/tabs/EkskulRekapTab').then((m) => ({ default: m.EkskulRekapTab })));
+const PrestasiView = lazy(() =>
+  import('@/components/kesiswaan/prestasi').then((m) => ({ default: m.PrestasiView }))
+);
 const KegiatanWajibPolicyPanel = lazy(() =>
   import('@/components/attendance/kegiatan/KegiatanWajibPolicyPanel').then((m) => ({ default: m.KegiatanWajibPolicyPanel }))
 );
@@ -63,7 +67,8 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const subtabParam = searchParams.get('subtab') as EkskulTabId | null;
 
-  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'jadwal', 'aturan_presensi', 'rekap'];
+  const validTabs: EkskulTabId[] = ['ringkasan', 'struktur', 'jurnal_proker', 'anggota', 'nilai', 'prestasi', 'jadwal', 'aturan_presensi', 'rekap'];
+  const [selectedPrestasiEskulId, setSelectedPrestasiEskulId] = useState<string>('');
 
   // Mobile Filter Collapsible State
   const [showMobileFilter, setShowMobileFilter] = useState(false);
@@ -285,6 +290,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       { id: 'jurnal_proker', label: 'Jurnal & Proker', shortLabel: 'Jurnal', icon: BookOpen },
       { id: 'anggota', label: 'Anggota', shortLabel: 'Anggota', icon: Users, badge: stats.total_anggota },
       { id: 'nilai', label: 'Nilai', shortLabel: 'Nilai', icon: Award },
+      { id: 'prestasi', label: 'Prestasi Eskul', shortLabel: 'Prestasi', icon: Trophy },
       { id: 'jadwal', label: 'Jadwal', shortLabel: 'Jadwal', icon: Calendar, badge: stats.total_pembina },
       { id: 'aturan_presensi', label: 'Aturan Presensi Guru', shortLabel: 'Aturan Guru', icon: Shield },
       { id: 'rekap', label: 'Cetak', shortLabel: 'Cetak', icon: Printer },
@@ -303,6 +309,7 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
       case 'jurnal_proker': return 'Jurnal, Proker & Dokumentasi';
       case 'anggota': return 'Anggota Eskul';
       case 'nilai': return 'Penilaian Eskul';
+      case 'prestasi': return 'Prestasi & Kejuaraan Eskul';
       case 'jadwal': return 'Jadwal Latihan';
       case 'aturan_presensi': return 'Aturan Presensi Guru Eskul';
       case 'rekap': return 'Cetak Nilai';
@@ -504,6 +511,60 @@ export const EkskulDashboard: React.FC<EkskulDashboardProps> = () => {
                 className={cn('w-full min-w-0', activeTab === 'nilai' ? 'block' : 'hidden')}
               >
                 <EkskulNilaiTab />
+              </div>
+            )}
+
+            {visitedTabs.has('prestasi') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'prestasi'}
+                className={cn('w-full min-w-0 space-y-3', activeTab === 'prestasi' ? 'block' : 'hidden')}
+              >
+                {normalizedData.rawEskul.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+                    <span className="text-[11px] font-bold text-slate-500 px-2">Filter Ekskul:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPrestasiEskulId('')}
+                      className={cn(
+                        'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                        !selectedPrestasiEskulId
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      )}
+                    >
+                      Semua Ekskul
+                    </button>
+                    {normalizedData.rawEskul.map((ek: any) => (
+                      <button
+                        key={ek.id}
+                        type="button"
+                        onClick={() => setSelectedPrestasiEskulId(ek.id)}
+                        className={cn(
+                          'px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer',
+                          selectedPrestasiEskulId === ek.id
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        )}
+                      >
+                        {ek.nama}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(() => {
+                  const activeEskulObj =
+                    normalizedData.rawEskul.length === 1
+                      ? normalizedData.rawEskul[0]
+                      : normalizedData.rawEskul.find((ek: any) => ek.id === selectedPrestasiEskulId);
+                  return (
+                    <PrestasiView
+                      hideLayout={true}
+                      jenisKegiatanId={activeEskulObj?.id}
+                      jenisKegiatanNama={activeEskulObj?.nama}
+                    />
+                  );
+                })()}
               </div>
             )}
 

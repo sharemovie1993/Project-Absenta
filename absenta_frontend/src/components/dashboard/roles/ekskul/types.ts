@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type EkskulTabId = 'ringkasan' | 'struktur' | 'jurnal_proker' | 'anggota' | 'nilai' | 'jadwal' | 'aturan_presensi' | 'rekap';
+export type EkskulTabId = 'ringkasan' | 'struktur' | 'jurnal_proker' | 'anggota' | 'nilai' | 'prestasi' | 'jadwal' | 'aturan_presensi' | 'rekap';
 
 export interface EkskulNavTabItem {
   id: EkskulTabId;

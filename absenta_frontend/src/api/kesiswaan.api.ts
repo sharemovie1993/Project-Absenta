@@ -25,9 +25,11 @@ export interface PrestasiSiswa {
   siswa_id: string;
   tanggal: string;
   jenis_prestasi_id?: string;
+  jenis_kegiatan_id?: string | null;
   nama_prestasi: string;
   poin: number;
   keterangan?: string;
+  foto_url?: string | null;
   Siswa?: {
     id: string;
     nama_siswa: string;
@@ -38,6 +40,10 @@ export interface PrestasiSiswa {
     };
   };
   Jenis?: JenisPrestasi;
+  JenisKegiatan?: {
+    id: string;
+    nama: string;
+  } | null;
 }
 
 export interface Pelanggaran {
@@ -154,6 +160,68 @@ export const kesiswaanApi = {
   deletePrestasiSiswa: async (id: string) => {
     const response = await api.delete(`/kesiswaan/prestasi/${id}`);
     return response.data;
+  },
+
+  uploadPrestasiPhoto: async (file: File): Promise<string> => {
+    const { blob, dataUrl } = await new Promise<{ blob: Blob; dataUrl: string }>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file foto'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('File bukan gambar yang valid'));
+        img.onload = () => {
+          const maxDim = 1080;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas tidak tersedia'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          canvas.toBlob(
+            (b) => {
+              if (!b) {
+                reject(new Error('Gagal mengompresi foto'));
+                return;
+              }
+              resolve({ blob: b, dataUrl: compressedDataUrl });
+            },
+            'image/jpeg',
+            0.8
+          );
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append('file', blob, `prestasi-${Date.now()}.jpg`);
+      const res = await api.post<any>('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const uploadedUrl = res.data?.url || res.data?.data?.url || res.data?.path;
+      if (typeof uploadedUrl === 'string' && uploadedUrl.length > 0) {
+        return uploadedUrl;
+      }
+    } catch {
+      // Fallback ke compressed data URL
+    }
+    return dataUrl;
   },
 
   getPrestasiLeaderboard: async (params?: { limit?: number }) => {

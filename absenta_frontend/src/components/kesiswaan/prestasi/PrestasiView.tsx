@@ -17,7 +17,9 @@ import {
   Eye,
   Building2,
   GraduationCap,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Camera,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Table, type Column } from '@/components/ui/Table';
@@ -35,6 +37,7 @@ import { SiswaIdentityCell } from '@/components/common/SiswaIdentityCell';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { HubStatusStrip, type HubStatusItem } from '@/components/ui/hub';
 import { kesiswaanApi, type PrestasiSiswa, kesiswaanQueryKeys } from '@/api/kesiswaan.api';
+import { jenisKegiatanMasterApi } from '@/api/academic/jenisKegiatanMaster.api';
 import { exportDataToExcel } from '@/utils/export.utils';
 import { cn } from '@/lib/utils';
 
@@ -48,6 +51,8 @@ export interface UniversalPrestasiViewProps {
   kelasId?: string;
   kelasNama?: string;
   guruId?: string;
+  jenisKegiatanId?: string;
+  jenisKegiatanNama?: string;
   tahunPelajaranId?: string;
   tahunAjaran?: string;
   semesterId?: string;
@@ -95,6 +100,8 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
   jurusanNama,
   kelasId,
   kelasNama,
+  jenisKegiatanId,
+  jenisKegiatanNama,
   tahunPelajaranId,
   semesterId,
   isModal = false,
@@ -138,18 +145,33 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
   // Form states
   const [modalOpen, setModalOpen] = useState(false);
   const [detailModalItem, setDetailModalItem] = useState<PrestasiSiswa | null>(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{ url: string; title: string } | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedSiswa, setSelectedSiswa] = useState<StudentRef | null>(null);
   const [formData, setFormData] = useState({
     siswa_id: '',
     tanggal: new Date().toISOString().split('T')[0],
     jenis_prestasi_id: '',
+    jenis_kegiatan_id: jenisKegiatanId || '',
     nama_prestasi: '',
     tingkat: 'KOTA',
     peringkat: 'Juara 1',
     poin: 15,
-    keterangan: ''
+    keterangan: '',
+    foto_url: ''
   });
+
+  const { data: eskulOptionsRes } = useQuery({
+    queryKey: ['eskul-master-options-prestasi'],
+    queryFn: () => jenisKegiatanMasterApi.getAll({ tipe: 'EKSTRAKURIKULER', aktif: true, limit: 100 }),
+    enabled: !jenisKegiatanId && !readOnly,
+    staleTime: 10 * 60 * 1000,
+  });
+  const eskulOptions = useMemo(() => {
+    const raw = (eskulOptionsRes as any)?.data;
+    return Array.isArray(raw) ? raw : Array.isArray(raw?.list) ? raw.list : [];
+  }, [eskulOptionsRes]);
 
   // Query Categories Master
   const { data: catRes } = useQuery({
@@ -183,6 +205,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       debouncedSearch, 
       effectiveKelasId, 
       effectiveJurusanId,
+      jenisKegiatanId,
       effectiveTpId,
       effectiveSemesterId
     ],
@@ -192,6 +215,7 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       search: debouncedSearch,
       kelas_id: effectiveKelasId || undefined,
       jurusan_id: effectiveJurusanId || undefined,
+      jenis_kegiatan_id: jenisKegiatanId || undefined,
       tahun_pelajaran_id: effectiveTpId || undefined,
       semester_id: effectiveSemesterId || undefined,
     }),
@@ -313,15 +337,17 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       siswa_id: '',
       tanggal: new Date().toISOString().split('T')[0],
       jenis_prestasi_id: '',
+      jenis_kegiatan_id: jenisKegiatanId || '',
       nama_prestasi: '',
       tingkat: 'KOTA',
       peringkat: 'Juara 1',
       poin: 15,
-      keterangan: ''
+      keterangan: '',
+      foto_url: ''
     });
     setSelectedSiswa(null);
     setSelectedId(null);
-  }, []);
+  }, [jenisKegiatanId]);
 
   const handleEdit = useCallback((item: PrestasiSiswa) => {
     setSelectedId(item.id);
@@ -338,14 +364,16 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       siswa_id: item.siswa_id,
       tanggal: new Date(item.tanggal).toISOString().split('T')[0],
       jenis_prestasi_id: item.jenis_prestasi_id || '',
+      jenis_kegiatan_id: item.jenis_kegiatan_id || jenisKegiatanId || '',
       nama_prestasi: item.nama_prestasi,
       tingkat: 'KOTA',
       peringkat: 'Juara 1',
       poin: item.poin,
-      keterangan: item.keterangan || ''
+      keterangan: item.keterangan || '',
+      foto_url: item.foto_url || ''
     });
     setModalOpen(true);
-  }, []);
+  }, [jenisKegiatanId]);
 
   const handleDelete = useCallback(async (id: string) => {
     const ok = await confirm({
@@ -392,9 +420,11 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
         siswa_id: formData.siswa_id,
         tanggal: formData.tanggal,
         jenis_prestasi_id: formData.jenis_prestasi_id || undefined,
+        jenis_kegiatan_id: formData.jenis_kegiatan_id || jenisKegiatanId || undefined,
         nama_prestasi: formData.nama_prestasi,
         poin: formData.poin,
-        keterangan: `[Tingkat: ${formData.tingkat}] [${formData.peringkat}] ${formData.keterangan}`.trim()
+        keterangan: `[Tingkat: ${formData.tingkat}] [${formData.peringkat}] ${formData.keterangan}`.trim(),
+        foto_url: formData.foto_url || undefined,
       };
 
       if (selectedId) {
@@ -413,6 +443,26 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       toast.error(err?.message || 'Gagal menyimpan catatan prestasi');
     }
   }, [selectedId, formData, queryClient, refetch, resetForm]);
+
+  const handlePhotoUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Harap pilih file gambar (JPG/PNG/WEBP)');
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const url = await kesiswaanApi.uploadPrestasiPhoto(file);
+      setFormData((prev) => ({ ...prev, foto_url: url }));
+      toast.success('Foto prestasi berhasil diunggah');
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengunggah foto');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  }, []);
 
   const handleCategoryChange = useCallback((catId: string) => {
     const matched = categories.find(c => c.id === catId);
@@ -601,18 +651,35 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
       key: 'nama_prestasi',
       label: 'Kategori / Kejuaraan',
       render: (_, item: PrestasiSiswa) => (
-        <div className="max-w-[280px] space-y-1">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {getTingkatBadge(item.nama_prestasi, item.keterangan)}
-            {item.Jenis && (
-              <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">
-                {item.Jenis.kategori}
-              </span>
-            )}
+        <div className="max-w-[300px] flex items-start gap-2.5">
+          {item.foto_url && (
+            <button
+              type="button"
+              onClick={() => setLightboxPhoto({ url: item.foto_url!, title: item.nama_prestasi })}
+              className="w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 bg-slate-100 hover:ring-2 hover:ring-indigo-400 transition-all cursor-pointer"
+              title="Lihat Foto Prestasi"
+            >
+              <img src={item.foto_url} alt={item.nama_prestasi} className="w-full h-full object-cover" />
+            </button>
+          )}
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {getTingkatBadge(item.nama_prestasi, item.keterangan)}
+              {item.Jenis && (
+                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider">
+                  {item.Jenis.kategori}
+                </span>
+              )}
+              {item.JenisKegiatan?.nama && (
+                <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 text-[9.5px] font-bold">
+                  {item.JenisKegiatan.nama}
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-1 block">
+              {item.nama_prestasi}
+            </span>
           </div>
-          <span className="text-xs font-bold text-slate-800 dark:text-slate-200 line-clamp-1 block">
-            {item.nama_prestasi}
-          </span>
         </div>
       )
     },
@@ -1303,6 +1370,69 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
                     className="w-full min-h-[70px] p-2.5 text-xs bg-white dark:bg-slate-900 border border-sky-200/80 rounded-xl focus:outline-hidden focus:ring-1 focus:ring-sky-500"
                   />
                 </div>
+
+                {/* Ekstrakurikuler Terkait & Upload Foto Dokumentasi */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+                      Ekstrakurikuler (Opsional)
+                    </Label>
+                    {jenisKegiatanId ? (
+                      <div className="h-9 px-3 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50/70 dark:bg-purple-950/30 text-xs font-bold text-purple-700 dark:text-purple-300 flex items-center">
+                        {jenisKegiatanNama || 'Ekskul Aktif'}
+                      </div>
+                    ) : (
+                      <select
+                        value={formData.jenis_kegiatan_id}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, jenis_kegiatan_id: e.target.value }))}
+                        className="w-full h-9 px-2.5 text-xs bg-white dark:bg-slate-900 border border-sky-200/80 rounded-xl"
+                      >
+                        <option value="">-- Umum / Non-Ekskul --</option>
+                        {eskulOptions.map((ek: any) => (
+                          <option key={ek.id} value={ek.id}>
+                            {ek.nama}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-sky-800 dark:text-sky-300">
+                      Foto Piala / Sertifikat / Dokumentasi
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border border-sky-300 dark:border-sky-800 bg-white dark:bg-slate-900 text-xs font-bold text-sky-700 dark:text-sky-300 hover:bg-sky-50 cursor-pointer">
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{uploadingPhoto ? 'Mengunggah...' : formData.foto_url ? 'Ganti Foto' : 'Pilih Foto'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingPhoto}
+                          onChange={handlePhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {formData.foto_url && (
+                        <>
+                          <img
+                            src={formData.foto_url}
+                            alt="Preview"
+                            className="w-9 h-9 rounded-lg object-cover border border-slate-200"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setFormData((prev) => ({ ...prev, foto_url: '' }))}
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Hapus Foto"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -1376,6 +1506,20 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
                 )}
               </div>
 
+              {detailModalItem.foto_url && (
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                    <ImageIcon className="w-3 h-3" /> Dokumentasi Prestasi
+                  </span>
+                  <img
+                    src={detailModalItem.foto_url}
+                    alt={detailModalItem.nama_prestasi}
+                    onClick={() => setLightboxPhoto({ url: detailModalItem.foto_url!, title: detailModalItem.nama_prestasi })}
+                    className="w-full max-h-60 object-cover rounded-xl border border-slate-200 dark:border-slate-700 cursor-pointer hover:opacity-95"
+                  />
+                </div>
+              )}
+
               <div className="flex justify-end pt-2">
                 <Button variant="outline" size="sm" onClick={() => setDetailModalItem(null)} className="cursor-pointer">
                   Tutup
@@ -1385,6 +1529,29 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
           </Modal>
         )}
       </Suspense>
+
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <div className="relative max-w-2xl w-full" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setLightboxPhoto(null)}
+              className="absolute -top-9 right-0 text-white/90 hover:text-white inline-flex items-center gap-1 text-xs font-bold cursor-pointer"
+            >
+              <X className="w-4 h-4" /> Tutup
+            </button>
+            <img
+              src={lightboxPhoto.url}
+              alt={lightboxPhoto.title}
+              className="w-full max-h-[80vh] object-contain rounded-2xl bg-slate-900 border border-white/15"
+            />
+            <p className="text-center text-xs font-bold text-white/90 mt-2">{lightboxPhoto.title}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 });
