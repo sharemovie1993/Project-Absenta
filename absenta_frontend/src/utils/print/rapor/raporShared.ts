@@ -657,3 +657,28 @@ export const formatEkskulKeterangan = (item: {
 
   return { body: fullText, boldSuffix: '', fullText };
 };
+
+/**
+ * Batasi jumlah ekstrakurikuler pada rapor semester agar Halaman 2 tetap muat bersama blok tanda tangan.
+ * Memprioritaskan item yang sudah memiliki predikat atau keterangan lengkap.
+ */
+export const pruneRaporEkskulList = <T extends Record<string, any>>(
+  items: T[] | null | undefined,
+  maxItems = 4
+): T[] => {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  if (items.length <= maxItems) return items;
+
+  const score = (e: any): number => {
+    const hasPred = Boolean(e?.predikat && String(e.predikat).trim() !== '' && String(e.predikat).trim() !== '-');
+    const hasDesc = Boolean(e?.keterangan && String(e.keterangan).trim() !== '' && String(e.keterangan).trim() !== '-');
+    return (hasPred ? 2 : 0) + (hasDesc ? 1 : 0);
+  };
+
+  return [...items]
+    .map((item, idx) => ({ item, idx, s: score(item) }))
+    .sort((a, b) => b.s - a.s || a.idx - b.idx)
+    .slice(0, maxItems)
+    .sort((a, b) => a.idx - b.idx)
+    .map((x) => x.item);
+};

@@ -15,6 +15,7 @@ import {
   formatEkskulKeterangan,
   formatKokurikulerParts,
   getMapelCanonicalPriority,
+  pruneRaporEkskulList,
   resolveCapaianKompetensi,
 } from '@/utils/print/rapor/raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from '@/utils/print/rapor/raporKelompok';
@@ -439,7 +440,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
   const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
 
   // Data Ekstrakurikuler
-  const ekskulList: any[] = raporData?.ekskul || [];
+  const ekskulList: any[] = pruneRaporEkskulList(raporData?.ekskul, 4);
   const absensi = raporData?.absensi || {};
   const catatanWali = raporData?.catatan_wali || 'Pertahankan prestasi akademik dan terus kembangkan potensi diri dengan penuh disiplin serta semangat pantang menyerah.';
   const catatanKokurikuler = raporData?.catatan_kokurikuler ||

@@ -9,6 +9,7 @@ import {
   getMapelCanonicalPriority,
   PrintRaporBatchOptions,
   PrintRaporOptions,
+  pruneRaporEkskulList,
   resolveCapaianKompetensi,
 } from './raporShared';
 import { isPklRaporMapel, resolveRaporKelompok } from './raporKelompok';
@@ -571,7 +572,7 @@ export const renderStudentRaporPages = (
   doc.text(isLegacyEra ? 'EKSTRA KURIKULER' : `${ekskulNumeral}. EKSTRA KURIKULER`, 15, y);
   y += 4;
 
-  const ekskulList: any[] = data?.ekskul || [];
+  const ekskulList: any[] = pruneRaporEkskulList(data?.ekskul, 4);
   const ekskulRows = ekskulList.length > 0
     ? ekskulList?.map((e: any, idx: number) => [
         idx + 1,
