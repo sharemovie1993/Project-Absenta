@@ -222,6 +222,12 @@ function openDeviceForm(dev = null) {
     els.devBaudRate.value = '115200';
   }
   syncDeviceFormMode();
+  els.devName.disabled = false;
+  els.devId.disabled = false;
+  els.deviceForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  setTimeout(() => {
+    els.devName.focus();
+  }, 50);
 }
 
 function appendLog(entry) {
