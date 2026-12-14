@@ -415,15 +415,15 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     },
     staleTime: 60 * 1000,
   });
-  const eskulOptions = eskulQuery.data || [];
+  const eskulOptions = Array.isArray(eskulQuery.data) ? eskulQuery.data : [];
   const lockedEskulNames = new Set(
-    eskulOptions.filter((o) => o.isLocked).map((o) => o.value.trim().toLowerCase())
+    eskulOptions.filter((o) => o?.isLocked).map((o) => String(o?.value || '').trim().toLowerCase())
   );
-  const isEskul1LockedByPembina = Boolean(
-    initialData?.ekskul_1 && lockedEskulNames.has(String(initialData.ekskul_1).trim().toLowerCase())
+  const isEskul1LockedByPembina = !isStaffEditor && Boolean(
+    siswa?.ekskul_1 && lockedEskulNames.has(String(siswa.ekskul_1).trim().toLowerCase())
   );
-  const isEskul2LockedByPembina = Boolean(
-    initialData?.ekskul_2 && lockedEskulNames.has(String(initialData.ekskul_2).trim().toLowerCase())
+  const isEskul2LockedByPembina = !isStaffEditor && Boolean(
+    siswa?.ekskul_2 && lockedEskulNames.has(String(siswa.ekskul_2).trim().toLowerCase())
   );
 
   useEffect(() => {
@@ -1603,7 +1603,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <Sparkles size={14} /> Pilihan Ekstrakurikuler
                   </h4>
 
-                  {lockedEskulNames.size > 0 && (
+                  {!isStaffEditor && lockedEskulNames.size > 0 && (
                     <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-[11px] leading-relaxed">
                       <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                       <div>
@@ -1640,7 +1640,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           <option
                             key={opt.value}
                             value={opt.value}
-                            disabled={opt.isLocked && opt.value !== formData.ekskul_1}
+                            disabled={!isStaffEditor && opt.isLocked && opt.value !== formData.ekskul_1}
                           >
                             {opt.label}{opt.isLocked ? ' (Pendaftaran Dikunci)' : ''}
                           </option>
@@ -1681,7 +1681,7 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                           <option
                             key={opt.value}
                             value={opt.value}
-                            disabled={opt.isLocked && opt.value !== formData.ekskul_2}
+                            disabled={!isStaffEditor && opt.isLocked && opt.value !== formData.ekskul_2}
                           >
                             {opt.label}{opt.isLocked ? ' (Pendaftaran Dikunci)' : ''}
                           </option>
