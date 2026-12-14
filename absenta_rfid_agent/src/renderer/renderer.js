@@ -441,14 +441,37 @@ document.addEventListener('click', (e) => {
   }
 });
 
-els.tapForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
+let isSubmittingTap = false;
+
+async function submitManualOrHidTap() {
+  if (isSubmittingTap || !els.manualRfid) return;
   const rfid = els.manualRfid.value.trim();
   if (!rfid) return;
+  isSubmittingTap = true;
   els.manualRfid.value = '';
-  await window.absentaAgent.simulateTap({ rfid, deviceId: els.simDeviceSelect.value });
-  els.manualRfid.focus();
+  try {
+    await window.absentaAgent.simulateTap({ rfid, deviceId: els.simDeviceSelect.value });
+  } finally {
+    isSubmittingTap = false;
+    els.manualRfid.focus();
+  }
+}
+
+els.tapForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  await submitManualOrHidTap();
 });
+
+if (els.manualRfid) {
+  els.manualRfid.addEventListener('keydown', async (e) => {
+    const isCtrlTerminator = e.ctrlKey && (e.key === 'j' || e.key === 'J' || e.key === 'm' || e.key === 'M');
+    if (e.key === 'Enter' || e.key === 'Tab' || isCtrlTerminator) {
+      e.preventDefault();
+      e.stopPropagation();
+      await submitManualOrHidTap();
+    }
+  });
+}
 
 window.absentaAgent.onLog(appendLog);
 window.absentaAgent.onDeviceStatuses((statuses) => {
