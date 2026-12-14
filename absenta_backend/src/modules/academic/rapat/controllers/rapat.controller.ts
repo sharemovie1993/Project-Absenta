@@ -214,4 +214,119 @@ export class RapatController {
       return reply.code(400).send({ success: false, message: err.message || 'Gagal memuat berita acara.' });
     }
   }
+
+  static async getPollings(request: any, reply: any) {
+    try {
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const { id } = request.params as { id: string };
+      const guruId = request.user?.guru_id || request.user?.guruId;
+      const siswaId = request.user?.siswa_id || request.user?.siswaId;
+      const userId = request.user?.id || request.user?.userId || request.user?.user_id;
+      const voterKey = guruId ? `guru:${guruId}` : siswaId ? `siswa:${siswaId}` : userId ? `user:${userId}` : undefined;
+      const data = await RapatService.getPollings(tenantId, id, voterKey);
+      return reply.code(200).send({ success: true, data });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal memuat voting rapat.' });
+    }
+  }
+
+  static async createPolling(request: any, reply: any) {
+    try {
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const { id } = request.params as { id: string };
+      const body = request.body as any;
+      if (!body?.judul_voting || !Array.isArray(body?.options)) {
+        return reply.code(400).send({ success: false, message: 'Judul voting dan daftar opsi wajib diisi.' });
+      }
+      const data = await RapatService.createPolling(tenantId, id, body);
+      return reply.code(201).send({ success: true, message: 'Voting rapat berhasil dibuat.', data });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal membuat voting rapat.' });
+    }
+  }
+
+  static async updatePollingStatus(request: any, reply: any) {
+    try {
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const { pollingId } = request.params as { pollingId: string };
+      const { status } = (request.body as any) || {};
+      if (!['DRAFT', 'OPEN', 'CLOSED'].includes(status)) {
+        return reply.code(400).send({ success: false, message: 'Status voting tidak valid.' });
+      }
+      const data = await RapatService.updatePollingStatus(tenantId, pollingId, status);
+      return reply.code(200).send({ success: true, message: 'Status voting diperbarui.', data });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal mengubah status voting.' });
+    }
+  }
+
+  static async deletePolling(request: any, reply: any) {
+    try {
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const { pollingId } = request.params as { pollingId: string };
+      const result = await RapatService.deletePolling(tenantId, pollingId);
+      return reply.code(200).send(result);
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal menghapus voting.' });
+    }
+  }
+
+  static async castVote(request: any, reply: any) {
+    try {
+      const tenantId = request.user?.tenant_id || request.user?.tenantId || request.tenantId;
+      const { pollingId } = request.params as { pollingId: string };
+      const { optionId } = (request.body as any) || {};
+      if (!optionId) {
+        return reply.code(400).send({ success: false, message: 'Opsi pilihan wajib dipilih.' });
+      }
+      const guruId = request.user?.guru_id || request.user?.guruId;
+      const siswaId = request.user?.siswa_id || request.user?.siswaId;
+      const userId = request.user?.id || request.user?.userId || request.user?.user_id;
+      const voterKey = guruId ? `guru:${guruId}` : siswaId ? `siswa:${siswaId}` : `user:${userId}`;
+      const voterName = request.user?.full_name || request.user?.nama || request.user?.name || 'Peserta';
+      const result = await RapatService.castVote(tenantId, pollingId, {
+        optionId,
+        voterKey,
+        voterName,
+        pesertaId: guruId || siswaId || userId,
+      });
+      return reply.code(200).send(result);
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal mencatat suara.' });
+    }
+  }
+
+  static async publicGetPollings(request: any, reply: any) {
+    try {
+      const query = (request.query as any) || {};
+      const tenantId = query.tenantId || request.headers['x-tenant-id'] || request.tenantId;
+      const { rapatId } = request.params as { rapatId: string };
+      if (!tenantId) {
+        return reply.code(400).send({ success: false, message: 'Tenant ID diperlukan.' });
+      }
+      const data = await RapatService.getPollings(tenantId, rapatId);
+      return reply.code(200).send({ success: true, data });
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal memuat voting.' });
+    }
+  }
+
+  static async publicCastVote(request: any, reply: any) {
+    try {
+      const body = (request.body as any) || {};
+      const { pollingId } = request.params as { pollingId: string };
+      const tenantId = body.tenantId || request.headers['x-tenant-id'] || (request.query as any)?.tenantId || request.tenantId;
+      if (!tenantId || !body.qrToken || !body.nomorIdentitasOrId || !body.optionId) {
+        return reply.code(400).send({ success: false, message: 'Data voting tidak lengkap.' });
+      }
+      const result = await RapatService.publicCastVote(tenantId, pollingId, {
+        qrToken: body.qrToken,
+        nomorIdentitasOrId: body.nomorIdentitasOrId,
+        optionId: body.optionId,
+      });
+      return reply.code(200).send(result);
+    } catch (err: any) {
+      return reply.code(400).send({ success: false, message: err.message || 'Gagal mencatat suara.' });
+    }
+  }
 }

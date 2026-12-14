@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/browser';
-import { X, SwitchCamera, Camera, AlertCircle, CheckCircle2, QrCode, Sparkles, UserCheck, ShieldCheck } from 'lucide-react';
+import { X, SwitchCamera, Camera, AlertCircle, CheckCircle2, QrCode, Sparkles, UserCheck, ShieldCheck, Vote } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { sosialisasiApi, type RapatSosialisasiSession } from '@/api/academic/sosialisasi.api';
-import { rapatApi } from '@/api/academic/rapat.api';
+import { rapatApi, type RapatPollingItem } from '@/api/academic/rapat.api';
 import toast from 'react-hot-toast';
 
 export interface TeacherSosialisasiScanModalProps {
@@ -42,7 +43,33 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
   const [hasError, setHasError] = useState<boolean>(false);
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [votingIdLoading, setVotingIdLoading] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<{ nama: string; waktu: string } | null>(null);
+
+  const isGlobalRapatSession = Boolean(activeSession?.qr_token?.toUpperCase().startsWith('RAPAT-'));
+
+  const { data: pollings = [], refetch: refetchPollings } = useQuery<RapatPollingItem[]>({
+    queryKey: ['rapat-modal-pollings', activeSession?.id],
+    queryFn: () => rapatApi.getPollings(activeSession!.id),
+    enabled: isOpen && isGlobalRapatSession && Boolean(activeSession?.id),
+    refetchInterval: isOpen ? 5000 : false,
+  });
+
+  const openPollings = pollings.filter((p) => p.status === 'OPEN' || p.my_vote_option_id);
+
+  const handleCastVote = async (pollingId: string, optionId: string) => {
+    try {
+      setVotingIdLoading(pollingId);
+      const res = await rapatApi.castVote(pollingId, optionId);
+      toast.success(res.message || 'Suara Anda berhasil dicatat!');
+      refetchPollings();
+      if (onSuccess) onSuccess();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err.message || 'Gagal mencatat suara');
+    } finally {
+      setVotingIdLoading(null);
+    }
+  };
 
   // Reset state saat modal ditutup
   useEffect(() => {
@@ -389,6 +416,78 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
                 </Button>
               </div>
             </>
+          )}
+
+          {/* Voting Rapat Aktif (Jika panitia membuka voting pada rapat ini) */}
+          {isGlobalRapatSession && openPollings.length > 0 && (
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                <Vote size={15} />
+                <span>Voting Rapat Aktif</span>
+              </div>
+              <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+                {openPollings.map((poll) => {
+                  const hasVoted = Boolean(poll.my_vote_option_id);
+                  const isClosed = poll.status !== 'OPEN';
+                  return (
+                    <div
+                      key={poll.id}
+                      className="p-3 rounded-2xl bg-violet-50/70 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/70 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white">
+                          {poll.judul_voting}
+                        </p>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-violet-700 dark:text-violet-300 shrink-0">
+                          {poll.total_votes} Suara
+                        </span>
+                      </div>
+                      {poll.deskripsi && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{poll.deskripsi}</p>
+                      )}
+                      <div className="space-y-1.5">
+                        {poll.options.map((opt) => {
+                          const isChosen = poll.my_vote_option_id === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={hasVoted || isClosed || votingIdLoading === poll.id}
+                              onClick={() => handleCastVote(poll.id, opt.id)}
+                              className={`w-full text-left p-2 rounded-xl border text-xs transition-all relative overflow-hidden ${
+                                isChosen
+                                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 font-bold text-emerald-800 dark:text-emerald-200'
+                                  : hasVoted || isClosed
+                                    ? 'border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 text-slate-700 dark:text-slate-300'
+                                    : 'border-violet-200 dark:border-violet-800 bg-white dark:bg-slate-900 hover:border-violet-500 hover:bg-violet-50 cursor-pointer font-semibold text-slate-800 dark:text-slate-100'
+                              }`}
+                            >
+                              {(hasVoted || isClosed) && (
+                                <div
+                                  className="absolute inset-y-0 left-0 bg-violet-500/10 pointer-events-none"
+                                  style={{ width: `${opt.percentage}%` }}
+                                />
+                              )}
+                              <div className="relative flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5">
+                                  {isChosen && <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />}
+                                  <span>{opt.label}</span>
+                                </span>
+                                {(hasVoted || isClosed) && (
+                                  <span className="text-[11px] font-bold shrink-0">
+                                    {opt.count} ({opt.percentage}%)
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       </div>

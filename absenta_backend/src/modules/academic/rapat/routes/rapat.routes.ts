@@ -95,6 +95,58 @@ export async function rapatRoutes(fastify: any) {
     },
     RapatController.getBeritaAcaraData
   );
+
+  // === VOTING / POLLING RAPAT ===
+  fastify.get(
+    '/:id/pollings',
+    { preHandler: [determineDataScope()] },
+    RapatController.getPollings
+  );
+
+  fastify.post(
+    '/:id/pollings',
+    {
+      preHandler: [
+        determineDataScope(),
+        requireCapability('core.sekolah.update.profile', {
+          exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN, RoleName.GURU],
+        }),
+      ],
+    },
+    RapatController.createPolling
+  );
+
+  fastify.patch(
+    '/pollings/:pollingId/status',
+    {
+      preHandler: [
+        determineDataScope(),
+        requireCapability('core.sekolah.update.profile', {
+          exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN, RoleName.GURU],
+        }),
+      ],
+    },
+    RapatController.updatePollingStatus
+  );
+
+  fastify.delete(
+    '/pollings/:pollingId',
+    {
+      preHandler: [
+        determineDataScope(),
+        requireCapability('core.sekolah.update.profile', {
+          exemptRoles: [RoleName.ADMIN, RoleName.SUPERADMIN, RoleName.GURU],
+        }),
+      ],
+    },
+    RapatController.deletePolling
+  );
+
+  fastify.post(
+    '/pollings/:pollingId/vote',
+    { preHandler: [determineDataScope()] },
+    RapatController.castVote
+  );
 }
 
 export async function publicRapatRoutes(fastify: any) {
@@ -110,5 +162,18 @@ export async function publicRapatRoutes(fastify: any) {
     '/self-attend',
     { config: { skipAuth: true, public: true } },
     RapatController.publicSelfAttend
+  );
+
+  // Voting publik via QR rapat
+  fastify.get(
+    '/:rapatId/pollings',
+    { config: { skipAuth: true, public: true } },
+    RapatController.publicGetPollings
+  );
+
+  fastify.post(
+    '/pollings/:pollingId/vote',
+    { config: { skipAuth: true, public: true } },
+    RapatController.publicCastVote
   );
 }

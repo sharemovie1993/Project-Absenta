@@ -15,6 +15,7 @@ import {
   Sparkles,
   Maximize2,
   Minimize2,
+  Vote,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
@@ -320,6 +321,53 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
                 />
               </div>
             </div>
+
+            {/* Live Voting Rapat (Jika ada polling aktif/selesai) */}
+            {Array.isArray(activeRapat.Pollings) && activeRapat.Pollings.length > 0 && (
+              <div className="bg-white dark:bg-slate-900 rounded-xl border border-violet-200 dark:border-violet-800/60 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300 flex items-center gap-1.5">
+                    <Vote className="w-4 h-4" />
+                    Hasil Voting Live
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {activeRapat.Pollings.filter((p) => p.status === 'OPEN').length} aktif
+                  </span>
+                </div>
+                <div className="space-y-3 max-h-[200px] overflow-y-auto pr-1">
+                  {activeRapat.Pollings.slice(0, 3).map((poll) => (
+                    <div key={poll.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {poll.judul_voting}
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 shrink-0">
+                          {poll.total_votes} Suara
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {poll.options.map((opt) => (
+                          <div key={opt.id} className="space-y-0.5">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-medium text-slate-700 dark:text-slate-300 truncate">{opt.label}</span>
+                              <span className="font-bold text-slate-800 dark:text-slate-100 shrink-0">
+                                {opt.count} ({opt.percentage}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-all duration-500"
+                                style={{ width: `${opt.percentage}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Live Feed Peserta Hadir */}
             <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 flex-1 flex flex-col overflow-hidden min-h-[220px]">

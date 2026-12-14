@@ -89,6 +89,31 @@ export interface RapatMasterItem {
     persentaseHadir: number;
   };
   PesertaRapat?: RapatPesertaItem[];
+  Pollings?: RapatPollingItem[];
+}
+
+export interface RapatPollingOption {
+  id: string;
+  label: string;
+  count: number;
+  percentage: number;
+  voters?: string[];
+}
+
+export interface RapatPollingItem {
+  id: string;
+  tenant_id: string;
+  rapat_id: string;
+  judul_voting: string;
+  deskripsi?: string | null;
+  is_anonymous: boolean;
+  require_attendance: boolean;
+  status: 'DRAFT' | 'OPEN' | 'CLOSED';
+  total_votes: number;
+  my_vote_option_id?: string | null;
+  options: RapatPollingOption[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface RapatFilterParams {
@@ -286,6 +311,59 @@ export const rapatApi = {
     peserta: { id: string; nama: string; nomor_identitas: string; jabatan: string; waktuHadir: string };
   }> {
     const res = await api.post('/public/rapat/self-attend', payload);
+    return res.data;
+  },
+
+  async getPollings(rapatId: string): Promise<RapatPollingItem[]> {
+    const res = await api.get(`/academic/rapat/${rapatId}/pollings`);
+    return res.data?.data || [];
+  },
+
+  async createPolling(
+    rapatId: string,
+    payload: {
+      judul_voting: string;
+      deskripsi?: string;
+      options: string[];
+      is_anonymous?: boolean;
+      require_attendance?: boolean;
+      status?: 'DRAFT' | 'OPEN' | 'CLOSED';
+    }
+  ): Promise<RapatPollingItem> {
+    const res = await api.post(`/academic/rapat/${rapatId}/pollings`, payload);
+    return res.data?.data;
+  },
+
+  async updatePollingStatus(pollingId: string, status: 'DRAFT' | 'OPEN' | 'CLOSED'): Promise<RapatPollingItem> {
+    const res = await api.patch(`/academic/rapat/pollings/${pollingId}/status`, { status });
+    return res.data?.data;
+  },
+
+  async deletePolling(pollingId: string): Promise<{ success: boolean; message: string }> {
+    const res = await api.delete(`/academic/rapat/pollings/${pollingId}`);
+    return res.data;
+  },
+
+  async castVote(pollingId: string, optionId: string): Promise<{ success: boolean; message: string; polling?: RapatPollingItem }> {
+    const res = await api.post(`/academic/rapat/pollings/${pollingId}/vote`, { optionId });
+    return res.data;
+  },
+
+  async publicGetPollings(rapatId: string, tenantId?: string): Promise<RapatPollingItem[]> {
+    const res = await api.get(`/public/rapat/${rapatId}/pollings`, { params: { tenantId } });
+    return res.data?.data || [];
+  },
+
+  async publicCastVote(
+    pollingId: string,
+    payload: {
+      tenantId?: string;
+      qrToken: string;
+      nomorIdentitasOrId: string;
+      optionId: string;
+    }
+  ): Promise<{ success: boolean; message: string; polling?: RapatPollingItem }> {
+    const res = await api.post(`/public/rapat/pollings/${pollingId}/vote`, payload);
     return res.data;
   },
 };

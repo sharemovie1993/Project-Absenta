@@ -6979,6 +6979,7 @@ model RapatMaster {
   TahunPelajaran     TahunPelajaran?    @relation(fields: [tahun_pelajaran_id], references: [id], onDelete: SetNull)
   Semester           Semester?          @relation(fields: [semester_id], references: [id], onDelete: SetNull)
   PesertaRapat       RapatPeserta[]
+  Pollings           RapatPolling[]
   PlenoSessions      AcademicPlenoSession[]
 
   @@index([tenant_id])
@@ -7041,6 +7042,43 @@ model RapatPeserta {
   @@index([tenant_id, rapat_id])
   @@index([rapat_id, is_hadir])
   @@map("rapat_peserta")
+}
+
+model RapatPolling {
+  id                 String             @id @default(uuid())
+  tenant_id          String
+  rapat_id           String
+  judul_voting       String             @db.VarChar(255)
+  deskripsi          String?            @db.Text
+  opsi_json          Json
+  is_anonymous       Boolean            @default(true)
+  require_attendance Boolean            @default(false)
+  status             String             @default("OPEN") @db.VarChar(20)
+  created_at         DateTime           @default(now())
+  updated_at         DateTime           @updatedAt
+
+  RapatMaster        RapatMaster        @relation(fields: [rapat_id], references: [id], onDelete: Cascade)
+  Votes              RapatPollingVote[]
+
+  @@index([tenant_id, rapat_id])
+  @@index([rapat_id, status])
+  @@map("rapat_polling")
+}
+
+model RapatPollingVote {
+  id         String       @id @default(uuid())
+  tenant_id  String
+  polling_id String
+  voter_key  String       @db.VarChar(120)
+  voter_name String?      @db.VarChar(150)
+  option_id  String       @db.VarChar(80)
+  created_at DateTime     @default(now())
+
+  Polling    RapatPolling @relation(fields: [polling_id], references: [id], onDelete: Cascade)
+
+  @@unique([polling_id, voter_key])
+  @@index([tenant_id, polling_id])
+  @@map("rapat_polling_vote")
 }
 
 enum TipePesertaRapat {

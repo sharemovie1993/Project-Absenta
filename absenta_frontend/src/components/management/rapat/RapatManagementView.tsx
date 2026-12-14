@@ -19,6 +19,7 @@ import {
   UserCheck,
   Radio,
   ExternalLink,
+  Vote,
 } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
@@ -39,6 +40,7 @@ import { CreateEditRapatModal } from './CreateEditRapatModal';
 import { RapatLiveModal } from './RapatLiveModal';
 import { RapatQrPrintModal } from './RapatQrPrintModal';
 import { RapatBeritaAcaraPrintModal } from './RapatBeritaAcaraPrintModal';
+import { RapatVotingModal } from './RapatVotingModal';
 
 export const RapatManagementView: React.FC = () => {
   const queryClient = useQueryClient();
@@ -59,6 +61,7 @@ export const RapatManagementView: React.FC = () => {
   const [qrPrintRapat, setQrPrintRapat] = useState<RapatMasterItem | null>(null);
   const [liveModalRapat, setLiveModalRapat] = useState<RapatMasterItem | null>(null);
   const [bapPrintRapat, setBapPrintRapat] = useState<RapatMasterItem | null>(null);
+  const [votingModalRapat, setVotingModalRapat] = useState<RapatMasterItem | null>(null);
   const [selectedRapatForAttendees, setSelectedRapatForAttendees] = useState<string | null>(null);
 
   // Query: Daftar Seluruh Rapat
@@ -589,6 +592,18 @@ export const RapatManagementView: React.FC = () => {
                       Peserta
                     </Button>
 
+                    {/* Buka Voting Rapat */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setVotingModalRapat(r)}
+                      className="text-xs h-8 px-2 text-violet-700 border-violet-200 hover:bg-violet-50"
+                      title="Kelola Voting & Pemungutan Suara"
+                    >
+                      <Vote className="w-3.5 h-3.5 mr-1" />
+                      Voting
+                    </Button>
+
                     {/* Edit Rapat */}
                     <button
                       onClick={() => {
@@ -663,6 +678,13 @@ export const RapatManagementView: React.FC = () => {
           attendees={bapPrintRapat.PesertaRapat || []}
         />
       )}
+
+      {/* ── MODAL: VOTING & PEMUNGUTAN SUARA ── */}
+      <RapatVotingModal
+        isOpen={Boolean(votingModalRapat)}
+        onClose={() => setVotingModalRapat(null)}
+        rapat={votingModalRapat}
+      />
 
       {/* ── MODAL: KELOLA PESERTA & CHECKLIST LIVE ── */}
       {selectedRapatForAttendees && detailRapat && (

@@ -323,9 +323,12 @@ export class RapatService {
     const belumHadirCount = totalPeserta - hadirCount - izinCount - sakitCount;
     const persentaseHadir = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
 
+    const pollings = await this.getPollings(tenantId, rapatId).catch(() => []);
+
     return {
       ...rapat,
       PesertaRapat: enrichedPeserta,
+      Pollings: pollings,
       stats: {
         totalPeserta,
         hadirCount,
@@ -1289,6 +1292,14 @@ export class RapatService {
 
     const totalPeserta = selectedRapat.PesertaRapat.length;
     const hadirCount = selectedRapat.PesertaRapat.filter((p: any) => p.is_hadir).length;
+    const voterKey = guru?.id
+      ? `guru:${guru.id}`
+      : siswa?.id
+        ? `siswa:${siswa.id}`
+        : ctx.userId
+          ? `user:${ctx.userId}`
+          : undefined;
+    const pollings = await this.getPollings(tenantId, selectedRapat.id, voterKey).catch(() => []);
 
     return {
       id: selectedRapat.id,
@@ -1313,6 +1324,7 @@ export class RapatService {
       status: selectedRapat.status,
       is_user_invited: true,
       my_attendance: matchedAttendee || null,
+      pollings,
       stats: {
         totalPeserta,
         hadirCount,
@@ -1320,6 +1332,289 @@ export class RapatService {
       },
       attendees: selectedRapat.PesertaRapat,
     };
+  }
+
+  /**
+   * Mengambil daftar polling/voting untuk suatu rapat beserta hasil rekap per opsi
+   */
+  static async getPollings(tenantId: string, rapatId: string, voterKey?: string) {
+    const pollings = await prisma.rapatPolling.findMany({
+      where: { tenant_id: tenantId, rapat_id: rapatId },
+      include: {
+        Votes: {
+          select: {
+            voter_key: true,
+            voter_name: true,
+            option_id: true,
+            created_at: true,
+          },
+        },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    return pollings.map((poll) => {
+      const rawOptions = Array.isArray(poll.opsi_json) ? (poll.opsi_json as any[]) : [];
+      const votes = poll.Votes || [];
+      const totalVotes = votes.length;
+
+      const countMap = new Map<string, number>();
+      const votersMap = new Map<string, string[]>();
+      let myVoteOptionId: string | null = null;
+
+      votes.forEach((v) => {
+        countMap.set(v.option_id, (countMap.get(v.option_id) || 0) + 1);
+        if (!poll.is_anonymous && v.voter_name) {
+          const arr = votersMap.get(v.option_id) || [];
+          arr.push(v.voter_name);
+          votersMap.set(v.option_id, arr);
+        }
+        if (voterKey && v.voter_key === voterKey) {
+          myVoteOptionId = v.option_id;
+        }
+      });
+
+      const options = rawOptions.map((opt: any) => {
+        const optId = String(opt?.id || '');
+        const count = countMap.get(optId) || 0;
+        const percentage = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+        return {
+          id: optId,
+          label: String(opt?.label || optId),
+          count,
+          percentage,
+          voters: poll.is_anonymous ? undefined : votersMap.get(optId) || [],
+        };
+      });
+
+      return {
+        id: poll.id,
+        tenant_id: poll.tenant_id,
+        rapat_id: poll.rapat_id,
+        judul_voting: poll.judul_voting,
+        deskripsi: poll.deskripsi,
+        is_anonymous: poll.is_anonymous,
+        require_attendance: poll.require_attendance,
+        status: poll.status as 'DRAFT' | 'OPEN' | 'CLOSED',
+        total_votes: totalVotes,
+        my_vote_option_id: myVoteOptionId,
+        options,
+        created_at: poll.created_at,
+        updated_at: poll.updated_at,
+      };
+    });
+  }
+
+  /**
+   * Membuat sesi voting/polling baru pada rapat
+   */
+  static async createPolling(
+    tenantId: string,
+    rapatId: string,
+    payload: {
+      judul_voting: string;
+      deskripsi?: string;
+      options: string[];
+      is_anonymous?: boolean;
+      require_attendance?: boolean;
+      status?: 'DRAFT' | 'OPEN' | 'CLOSED';
+    }
+  ) {
+    const rapat = await prisma.rapatMaster.findFirst({
+      where: { id: rapatId, tenant_id: tenantId },
+      select: { id: true },
+    });
+    if (!rapat) {
+      throw new Error('Data rapat tidak ditemukan.');
+    }
+
+    const cleanOptions = (payload.options || [])
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+
+    if (cleanOptions.length < 2) {
+      throw new Error('Minimal harus ada 2 opsi pilihan voting.');
+    }
+
+    const opsiJson = cleanOptions.map((label, idx) => ({
+      id: `opt_${idx + 1}_${crypto.randomBytes(2).toString('hex')}`,
+      label,
+    }));
+
+    const created = await prisma.rapatPolling.create({
+      data: {
+        tenant_id: tenantId,
+        rapat_id: rapatId,
+        judul_voting: payload.judul_voting.trim(),
+        deskripsi: payload.deskripsi?.trim() || null,
+        opsi_json: opsiJson,
+        is_anonymous: payload.is_anonymous !== undefined ? Boolean(payload.is_anonymous) : true,
+        require_attendance: Boolean(payload.require_attendance),
+        status: payload.status || 'OPEN',
+      },
+    });
+
+    const list = await this.getPollings(tenantId, rapatId);
+    return list.find((p) => p.id === created.id) || created;
+  }
+
+  /**
+   * Mengubah status voting (DRAFT / OPEN / CLOSED)
+   */
+  static async updatePollingStatus(
+    tenantId: string,
+    pollingId: string,
+    status: 'DRAFT' | 'OPEN' | 'CLOSED'
+  ) {
+    const existing = await prisma.rapatPolling.findFirst({
+      where: { id: pollingId, tenant_id: tenantId },
+    });
+    if (!existing) {
+      throw new Error('Data voting tidak ditemukan.');
+    }
+
+    await prisma.rapatPolling.update({
+      where: { id: pollingId },
+      data: { status },
+    });
+
+    const list = await this.getPollings(tenantId, existing.rapat_id);
+    return list.find((p) => p.id === pollingId);
+  }
+
+  /**
+   * Menghapus topik voting
+   */
+  static async deletePolling(tenantId: string, pollingId: string) {
+    const existing = await prisma.rapatPolling.findFirst({
+      where: { id: pollingId, tenant_id: tenantId },
+    });
+    if (!existing) {
+      throw new Error('Data voting tidak ditemukan.');
+    }
+
+    await prisma.rapatPolling.delete({
+      where: { id: pollingId },
+    });
+
+    return { success: true, message: 'Topik voting berhasil dihapus.' };
+  }
+
+  /**
+   * Memberikan suara pada polling rapat (1 peserta = 1 suara)
+   */
+  static async castVote(
+    tenantId: string,
+    pollingId: string,
+    params: {
+      optionId: string;
+      voterKey: string;
+      voterName?: string;
+      pesertaId?: string;
+    }
+  ) {
+    const polling = await prisma.rapatPolling.findFirst({
+      where: { id: pollingId, tenant_id: tenantId },
+    });
+    if (!polling) {
+      throw new Error('Topik voting tidak ditemukan.');
+    }
+    if (polling.status !== 'OPEN') {
+      throw new Error('Voting saat ini sedang ditutup oleh panitia.');
+    }
+
+    const opsiList = Array.isArray(polling.opsi_json) ? (polling.opsi_json as any[]) : [];
+    const validOption = opsiList.find((o) => String(o?.id) === String(params.optionId));
+    if (!validOption) {
+      throw new Error('Opsi pilihan voting tidak valid.');
+    }
+
+    if (polling.require_attendance && params.pesertaId) {
+      const attended = await prisma.rapatPeserta.findFirst({
+        where: {
+          tenant_id: tenantId,
+          rapat_id: polling.rapat_id,
+          is_hadir: true,
+          OR: [{ id: params.pesertaId }, { peserta_id: params.pesertaId }],
+        },
+        select: { id: true },
+      });
+      if (!attended) {
+        throw new Error('Anda harus melakukan presensi hadir terlebih dahulu sebelum mengikuti voting ini.');
+      }
+    }
+
+    const existingVote = await prisma.rapatPollingVote.findUnique({
+      where: {
+        polling_id_voter_key: {
+          polling_id: pollingId,
+          voter_key: params.voterKey,
+        },
+      },
+    });
+    if (existingVote) {
+      throw new Error('Anda sudah memberikan suara pada voting ini.');
+    }
+
+    await prisma.rapatPollingVote.create({
+      data: {
+        tenant_id: tenantId,
+        polling_id: pollingId,
+        voter_key: params.voterKey,
+        voter_name: params.voterName || null,
+        option_id: params.optionId,
+      },
+    });
+
+    const list = await this.getPollings(tenantId, polling.rapat_id, params.voterKey);
+    return {
+      success: true,
+      message: 'Suara Anda berhasil dicatat.',
+      polling: list.find((p) => p.id === pollingId) || null,
+    };
+  }
+
+  /**
+   * Voting publik via QR rapat (tanpa login penuh)
+   */
+  static async publicCastVote(
+    tenantId: string,
+    pollingId: string,
+    params: {
+      qrToken: string;
+      nomorIdentitasOrId: string;
+      optionId: string;
+    }
+  ) {
+    const polling = await prisma.rapatPolling.findFirst({
+      where: { id: pollingId, tenant_id: tenantId },
+      include: { RapatMaster: { select: { id: true, qr_token: true } } },
+    });
+    if (!polling || !polling.RapatMaster) {
+      throw new Error('Topik voting tidak ditemukan.');
+    }
+    if (polling.RapatMaster.qr_token !== params.qrToken) {
+      throw new Error('Token QR rapat tidak valid.');
+    }
+
+    const identity = String(params.nomorIdentitasOrId || '').trim();
+    const guru = await prisma.guru.findFirst({
+      where: {
+        tenant_id: tenantId,
+        OR: [{ id: identity }, { nip: identity }, { nuptk: identity }],
+      },
+      select: { id: true, nama_guru: true },
+    });
+
+    const voterKey = guru ? `guru:${guru.id}` : `peserta:${identity}`;
+    const voterName = guru?.nama_guru || identity;
+
+    return this.castVote(tenantId, pollingId, {
+      optionId: params.optionId,
+      voterKey,
+      voterName,
+      pesertaId: guru?.id || identity,
+    });
   }
 
   /**
