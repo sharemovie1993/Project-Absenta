@@ -766,19 +766,38 @@ export class RapatService {
         ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(rapat.tanggal_rapat)
         : String(rapat.tanggal_rapat || '').slice(0, 10);
 
-    let teachers = rapat.PesertaRapat.map((p) => ({
-      id: p.peserta_id || p.id,
-      nama: p.nama_peserta,
-      nip: p.nomor_identitas || '-',
-      mapel_jabatan: p.jabatan_keterangan || 'Peserta Rapat',
-      is_hadir: Boolean(p.is_hadir),
-      waktu_hadir: p.waktu_hadir ? p.waktu_hadir.toISOString() : undefined,
-    }));
+    const pesertaByKey = new Map<string, any>();
+    rapat.PesertaRapat.forEach((p) => {
+      if (p.peserta_id) pesertaByKey.set(`id:${p.peserta_id}`, p);
+      if (p.nomor_identitas && p.nomor_identitas !== '-') {
+        pesertaByKey.set(`num:${String(p.nomor_identitas).trim()}`, p);
+      }
+    });
 
-    // Fallback jika peserta awal belum dipopulasi
-    if (teachers.length === 0) {
-      const gurus = await prisma.guru.findMany({
-        where: { tenant_id: tenantId },
+    const targetUpper = String(rapat.target_peserta || '').toUpperCase();
+    const isTeacherBroadcast =
+      targetUpper === 'SEMUA_GURU' ||
+      targetUpper === 'GURU_DAN_STAF' ||
+      targetUpper === 'GURU_MAPEL' ||
+      targetUpper === 'WALI_KELAS';
+
+    let teachers: Array<{
+      id: string;
+      nama: string;
+      nip: string;
+      mapel_jabatan: string;
+      is_hadir: boolean;
+      waktu_hadir?: string;
+    }> = [];
+
+    if (isTeacherBroadcast || rapat.PesertaRapat.length === 0) {
+      let gurus = await prisma.guru.findMany({
+        where: {
+          tenant_id: tenantId,
+          ...(targetUpper === 'SEMUA_GURU'
+            ? { NOT: { jenis_ptk: 'TENAGA_KEPENDIDIKAN' } }
+            : {}),
+        },
         select: {
           id: true,
           nama_guru: true,
@@ -786,16 +805,66 @@ export class RapatService {
           nuptk: true,
           jabatan: true,
           jenis_ptk: true,
+          user_id: true,
         },
         orderBy: { nama_guru: 'asc' },
       });
-      teachers = gurus.map((g) => ({
-        id: g.id,
-        nama: g.nama_guru,
-        nip: g.nip || g.nuptk || '-',
-        mapel_jabatan: g.jabatan || g.jenis_ptk || 'Tenaga Pendidik',
-        is_hadir: false,
-        waktu_hadir: undefined,
+
+      if (targetUpper === 'WALI_KELAS') {
+        const walasAssignments = await prisma.organizationalAssignment.findMany({
+          where: {
+            tenant_id: tenantId,
+            is_active: true,
+            kelas_id: { not: null },
+            Position: { code: { in: ['WALIKELAS', 'WALI_KELAS', 'WALI'] } },
+          },
+          select: { user_id: true },
+        });
+        const walasUserIds = new Set(walasAssignments.map((w) => w.user_id).filter(Boolean));
+        if (walasUserIds.size > 0) {
+          gurus = gurus.filter((g) => g.user_id && walasUserIds.has(g.user_id));
+        }
+      }
+
+      const seenIds = new Set<string>();
+      teachers = gurus.map((g) => {
+        seenIds.add(g.id);
+        const nipClean = g.nip && g.nip !== '-' ? g.nip : g.nuptk || '-';
+        const matched =
+          pesertaByKey.get(`id:${g.id}`) ||
+          (nipClean !== '-' ? pesertaByKey.get(`num:${String(nipClean).trim()}`) : undefined);
+        return {
+          id: g.id,
+          nama: g.nama_guru,
+          nip: nipClean,
+          mapel_jabatan: matched?.jabatan_keterangan || g.jabatan || g.jenis_ptk || 'Tenaga Pendidik',
+          is_hadir: Boolean(matched?.is_hadir),
+          waktu_hadir: matched?.waktu_hadir ? matched.waktu_hadir.toISOString() : undefined,
+        };
+      });
+
+      // Sertakan peserta tambahan dari PesertaRapat jika ada yang di luar master Guru
+      rapat.PesertaRapat.forEach((p) => {
+        const keyId = p.peserta_id || p.id;
+        if (!seenIds.has(keyId)) {
+          teachers.push({
+            id: keyId,
+            nama: p.nama_peserta,
+            nip: p.nomor_identitas || '-',
+            mapel_jabatan: p.jabatan_keterangan || 'Peserta Rapat',
+            is_hadir: Boolean(p.is_hadir),
+            waktu_hadir: p.waktu_hadir ? p.waktu_hadir.toISOString() : undefined,
+          });
+        }
+      });
+    } else {
+      teachers = rapat.PesertaRapat.map((p) => ({
+        id: p.peserta_id || p.id,
+        nama: p.nama_peserta,
+        nip: p.nomor_identitas || '-',
+        mapel_jabatan: p.jabatan_keterangan || 'Peserta Rapat',
+        is_hadir: Boolean(p.is_hadir),
+        waktu_hadir: p.waktu_hadir ? p.waktu_hadir.toISOString() : undefined,
       }));
     }
 

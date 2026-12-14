@@ -79,18 +79,17 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
     loadSession();
   }, [tenantId, qrToken, rapatId, isGlobalRapatMode]);
 
-  // Filter daftar guru untuk autocomplete dropdown
+  // Filter daftar anggota rapat untuk autocomplete dropdown (multi-kata & aman terhadap null)
   const filteredTeachers = useMemo(() => {
-    if (!searchTerm.trim()) return [];
-    const term = searchTerm.toLowerCase();
+    const raw = searchTerm.trim().toLowerCase();
+    if (!raw) return [];
+    const tokens = raw.split(/\s+/).filter(Boolean);
     return teachers
-      .filter(
-        (t) =>
-          t.nama.toLowerCase().includes(term) ||
-          t.nip.includes(term) ||
-          t.mapel_jabatan.toLowerCase().includes(term)
-      )
-      .slice(0, 10);
+      .filter((t) => {
+        const haystack = `${t.nama || ''} ${t.nip || ''} ${t.mapel_jabatan || ''}`.toLowerCase();
+        return tokens.every((tok) => haystack.includes(tok));
+      })
+      .slice(0, 15);
   }, [teachers, searchTerm]);
 
   const selectedTeacher = useMemo(() => {
@@ -160,7 +159,7 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
             <QrCode size={26} className="text-white" />
           </div>
           <h1 className="text-lg font-black tracking-wide text-white uppercase">
-            Presensi Digital Rapat Sosialisasi
+            {isGlobalRapatMode ? 'Presensi Digital Rapat Sekolah' : 'Presensi Digital Rapat Sosialisasi'}
           </h1>
           <p className="text-xs text-indigo-200">Sistem Informasi Manajemen Sekolah • Absenta</p>
         </div>
@@ -269,31 +268,37 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
                 </div>
 
                 {/* Dropdown Suggestions */}
-                {filteredTeachers.length > 0 && !selectedTeacherId && (
-                  <div className="rounded-xl bg-white text-slate-900 shadow-xl overflow-hidden divide-y divide-slate-100 max-h-48 overflow-y-auto text-xs animate-in fade-in">
-                    {filteredTeachers.map((t) => (
-                      <button
-                        type="button"
-                        key={t.id}
-                        onClick={() => handleSelectTeacher(t)}
-                        className="w-full text-left p-2.5 hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                      >
-                        <div>
-                          <p className="font-bold text-slate-900">{t.nama}</p>
-                          <p className="text-[10px] text-slate-500 font-mono">
-                            NIP: {t.nip} • {t.mapel_jabatan}
-                          </p>
-                        </div>
-                        {t.is_hadir ? (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            Sudah Hadir
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-bold text-indigo-600">Pilih</span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
+                {searchTerm.trim().length > 0 && !selectedTeacherId && (
+                  filteredTeachers.length > 0 ? (
+                    <div className="rounded-xl bg-white text-slate-900 shadow-xl overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto text-xs animate-in fade-in">
+                      {filteredTeachers.map((t) => (
+                        <button
+                          type="button"
+                          key={t.id}
+                          onClick={() => handleSelectTeacher(t)}
+                          className="w-full text-left p-2.5 hover:bg-indigo-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                        >
+                          <div>
+                            <p className="font-bold text-slate-900">{t.nama}</p>
+                            <p className="text-[10px] text-slate-500 font-mono">
+                              NIP: {t.nip} • {t.mapel_jabatan}
+                            </p>
+                          </div>
+                          {t.is_hadir ? (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              Sudah Hadir
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-bold text-indigo-600">Pilih</span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-white/95 text-slate-600 p-3 text-xs text-center shadow-lg">
+                      Nama atau NIP tidak ditemukan ({teachers.length} peserta terdaftar).
+                    </div>
+                  )
                 )}
               </div>
 
@@ -336,7 +341,7 @@ export const PublicSosialisasiPresensiPage: React.FC = () => {
 
       {/* Footer */}
       <div className="text-center text-[10px] text-indigo-300/60 pb-2">
-        Absenta Education Ecosystem • Presensi Resmi Sosialisasi Platform
+        Absenta Education Ecosystem • {isGlobalRapatMode ? 'Presensi Resmi Rapat Sekolah' : 'Presensi Resmi Sosialisasi Platform'}
       </div>
     </div>
   );
