@@ -40,7 +40,7 @@ interface FieldDefinition {
   label: string;
   description: string;
   icon: React.ComponentType<{ className?: string }>;
-  category: 'identitas' | 'kelahiran' | 'profil' | 'rombel';
+  category: 'identitas' | 'kelahiran' | 'profil' | 'biodata' | 'ortu' | 'rombel';
   badge?: string;
   badgeVariant?: 'safe' | 'warning' | 'danger';
 }
@@ -109,6 +109,145 @@ const AVAILABLE_FIELDS: FieldDefinition[] = [
     description: 'Menyelaraskan status jenis kelamin resmi (Laki-laki/Perempuan).',
     icon: Users,
     category: 'profil',
+  },
+
+  // Biodata Lanjutan (Opsional)
+  {
+    key: 'agama',
+    label: 'Agama',
+    description: 'Menarik agama siswa jika tersedia pada payload Dapodik.',
+    icon: User,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'alamat',
+    label: 'Alamat Jalan / Domisili',
+    description: 'Menarik alamat tempat tinggal siswa dari Dapodik (tidak menimpa jika kosong).',
+    icon: MapPin,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'no_hp',
+    label: 'Nomor HP Siswa',
+    description: 'Menarik nomor HP seluler siswa jika tersedia di Dapodik.',
+    icon: Hash,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'email',
+    label: 'Email Siswa',
+    description: 'Menarik alamat email siswa dari Dapodik jika tersedia.',
+    icon: User,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'tinggi_badan',
+    label: 'Tinggi Badan (cm)',
+    description: 'Menarik data tinggi badan siswa dari Dapodik.',
+    icon: Sliders,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'berat_badan',
+    label: 'Berat Badan (kg)',
+    description: 'Menarik data berat badan siswa dari Dapodik.',
+    icon: Sliders,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'anak_ke',
+    label: 'Anak Ke-',
+    description: 'Menarik urutan anak dalam keluarga dari Dapodik.',
+    icon: Hash,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'sekolah_asal',
+    label: 'Sekolah Asal (SMP/MTs)',
+    description: 'Menarik nama sekolah asal siswa jika tersedia di Dapodik.',
+    icon: MapPin,
+    category: 'biodata',
+    badge: 'Opsional',
+    badgeVariant: 'safe',
+  },
+
+  // Data Orang Tua & Wali (Opsional)
+  {
+    key: 'nama_ayah',
+    label: 'Nama Ayah Kandung',
+    description: 'Menyelaraskan nama ayah ke biodata siswa & tabel OrangTuaSiswa.',
+    icon: Users,
+    category: 'ortu',
+    badge: 'Orang Tua',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'pekerjaan_ayah',
+    label: 'Pekerjaan Ayah',
+    description: 'Menarik pekerjaan ayah ke biodata & OrangTuaSiswa.',
+    icon: Users,
+    category: 'ortu',
+    badge: 'Orang Tua',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'nama_ibu',
+    label: 'Nama Ibu Kandung',
+    description: 'Menyelaraskan nama ibu kandung ke biodata & OrangTuaSiswa.',
+    icon: Users,
+    category: 'ortu',
+    badge: 'Orang Tua',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'pekerjaan_ibu',
+    label: 'Pekerjaan Ibu',
+    description: 'Menarik pekerjaan ibu ke biodata & OrangTuaSiswa.',
+    icon: Users,
+    category: 'ortu',
+    badge: 'Orang Tua',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'no_hp_ortu',
+    label: 'No. HP Orang Tua',
+    description: 'Menarik nomor telepon orang tua dari Dapodik jika tersedia.',
+    icon: Hash,
+    category: 'ortu',
+    badge: 'Orang Tua',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'nama_wali',
+    label: 'Nama Wali',
+    description: 'Menarik nama wali siswa dari Dapodik jika tersedia.',
+    icon: User,
+    category: 'ortu',
+    badge: 'Wali',
+    badgeVariant: 'safe',
+  },
+  {
+    key: 'pekerjaan_wali',
+    label: 'Pekerjaan Wali',
+    description: 'Menarik pekerjaan wali siswa dari Dapodik jika tersedia.',
+    icon: User,
+    category: 'ortu',
+    badge: 'Wali',
+    badgeVariant: 'safe',
   },
 
   // Rombel & Kelas
@@ -256,6 +395,8 @@ export const DapodikFieldSyncModal: React.FC<DapodikFieldSyncModalProps> = ({
     { id: 'identitas', title: 'Nomor Induk & Identitas Resmi', icon: Hash },
     { id: 'kelahiran', title: 'Data Kelahiran', icon: Calendar },
     { id: 'profil', title: 'Profil Personal Siswa', icon: User },
+    { id: 'biodata', title: 'Biodata Lanjutan (Opsional)', icon: MapPin },
+    { id: 'ortu', title: 'Data Orang Tua & Wali (Opsional)', icon: Users },
     { id: 'rombel', title: 'Rombongan Belajar & Kelas', icon: AlertTriangle },
   ];
 

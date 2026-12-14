@@ -684,6 +684,22 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
           tanggal_lahir: (d?.tanggal_lahir !== undefined && d?.tanggal_lahir !== null && String(d.tanggal_lahir).trim() !== '') ? String(d.tanggal_lahir).trim() : (s.tanggal_lahir || undefined),
           rombel: (dRombel && String(dRombel).trim() !== '') ? String(dRombel).trim() : (s.rombel || undefined),
           kelas_id: s.absentaRaw?.kelas_id || undefined,
+          // Biodata Lanjutan & Orang Tua (opsional dari Dapodik WebService)
+          agama: d?.agama_id_str || d?.agama || undefined,
+          alamat: d?.alamat_jalan || d?.alamat || undefined,
+          no_hp: d?.nomor_telepon_seluler || d?.no_hp || undefined,
+          email: d?.email || undefined,
+          tinggi_badan: d?.tinggi_badan || undefined,
+          berat_badan: d?.berat_badan || undefined,
+          anak_ke: d?.anak_keberapa || d?.anak_ke || undefined,
+          sekolah_asal: d?.sekolah_asal || d?.asal_sekolah || undefined,
+          nama_ayah: d?.nama_ayah || undefined,
+          nama_ibu: d?.nama_ibu_kandung || d?.nama_ibu || undefined,
+          pekerjaan_ayah: d?.pekerjaan_ayah_id_str || d?.pekerjaan_ayah || undefined,
+          pekerjaan_ibu: d?.pekerjaan_ibu_id_str || d?.pekerjaan_ibu || undefined,
+          no_hp_ortu: d?.no_hp_ayah || d?.no_hp_ibu || d?.telepon_orang_tua || undefined,
+          nama_wali: d?.nama_wali || undefined,
+          pekerjaan_wali: d?.pekerjaan_wali_id_str || d?.pekerjaan_wali || undefined,
         };
       });
 

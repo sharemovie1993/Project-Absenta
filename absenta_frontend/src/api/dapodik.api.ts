@@ -117,6 +117,21 @@ export interface SyncStudentsPayload {
     jurusan_id?: string;
     tahun_pelajaran_id?: string;
     semester_id?: string;
+    agama?: string;
+    alamat?: string;
+    no_hp?: string;
+    email?: string;
+    tinggi_badan?: number | string;
+    berat_badan?: number | string;
+    anak_ke?: number | string;
+    sekolah_asal?: string;
+    nama_ayah?: string;
+    nama_ibu?: string;
+    pekerjaan_ayah?: string;
+    pekerjaan_ibu?: string;
+    no_hp_ortu?: string;
+    nama_wali?: string;
+    pekerjaan_wali?: string;
   }[];
 }
 

@@ -1185,6 +1185,23 @@ export class DapodikService {
         jurusan_id?: string;
         tahun_pelajaran_id?: string;
         semester_id?: string;
+        // Opsional: Biodata Lanjutan
+        agama?: string;
+        alamat?: string;
+        no_hp?: string;
+        email?: string;
+        tinggi_badan?: number | string;
+        berat_badan?: number | string;
+        anak_ke?: number | string;
+        sekolah_asal?: string;
+        // Opsional: Orang Tua / Wali
+        nama_ayah?: string;
+        nama_ibu?: string;
+        pekerjaan_ayah?: string;
+        pekerjaan_ibu?: string;
+        no_hp_ortu?: string;
+        nama_wali?: string;
+        pekerjaan_wali?: string;
       }[];
     },
     userContext?: { userId?: string; org?: any }
@@ -1245,6 +1262,80 @@ export class DapodikService {
           } else {
             updateData.tanggal_lahir = null;
           }
+        }
+
+        // Biodata Lanjutan & Orang Tua (opsional, hanya diperbarui jika dipilih DAN nilai Dapodik tidak kosong)
+        const nonEmptyStr = (val?: unknown): string | null => {
+          if (val === undefined || val === null) return null;
+          const s = String(val).trim();
+          return s !== '' && s !== '-' ? s : null;
+        };
+        const toPositiveInt = (val?: unknown): number | null => {
+          if (val === undefined || val === null || val === '') return null;
+          const n = Math.round(Number(val));
+          return Number.isFinite(n) && n > 0 ? n : null;
+        };
+
+        if (allowedFields.includes('agama')) {
+          const v = nonEmptyStr(item.agama);
+          if (v) updateData.agama = v;
+        }
+        if (allowedFields.includes('alamat')) {
+          const v = nonEmptyStr(item.alamat);
+          if (v) updateData.alamat = v;
+        }
+        if (allowedFields.includes('no_hp')) {
+          const v = nonEmptyStr(item.no_hp);
+          if (v) updateData.no_hp = v;
+        }
+        if (allowedFields.includes('email')) {
+          const v = nonEmptyStr(item.email);
+          if (v) updateData.email = v;
+        }
+        if (allowedFields.includes('tinggi_badan')) {
+          const v = toPositiveInt(item.tinggi_badan);
+          if (v) updateData.tinggi_badan = v;
+        }
+        if (allowedFields.includes('berat_badan')) {
+          const v = toPositiveInt(item.berat_badan);
+          if (v) updateData.berat_badan = v;
+        }
+        if (allowedFields.includes('anak_ke')) {
+          const v = toPositiveInt(item.anak_ke);
+          if (v) updateData.anak_ke = v;
+        }
+        if (allowedFields.includes('sekolah_asal')) {
+          const v = nonEmptyStr(item.sekolah_asal);
+          if (v) updateData.sekolah_asal = v;
+        }
+
+        if (allowedFields.includes('nama_ayah')) {
+          const v = nonEmptyStr(item.nama_ayah);
+          if (v) updateData.nama_ayah = v;
+        }
+        if (allowedFields.includes('nama_ibu')) {
+          const v = nonEmptyStr(item.nama_ibu);
+          if (v) updateData.nama_ibu = v;
+        }
+        if (allowedFields.includes('pekerjaan_ayah')) {
+          const v = nonEmptyStr(item.pekerjaan_ayah);
+          if (v) updateData.pekerjaan_ayah = v;
+        }
+        if (allowedFields.includes('pekerjaan_ibu')) {
+          const v = nonEmptyStr(item.pekerjaan_ibu);
+          if (v) updateData.pekerjaan_ibu = v;
+        }
+        if (allowedFields.includes('no_hp_ortu')) {
+          const v = nonEmptyStr(item.no_hp_ortu);
+          if (v) updateData.no_hp_ortu = v;
+        }
+        if (allowedFields.includes('nama_wali')) {
+          const v = nonEmptyStr(item.nama_wali);
+          if (v) updateData.nama_wali = v;
+        }
+        if (allowedFields.includes('pekerjaan_wali')) {
+          const v = nonEmptyStr(item.pekerjaan_wali);
+          if (v) updateData.pekerjaan_wali = v;
         }
 
         // Pengecekan Eksplisit Kelas: Hanya diperbarui jika kelas_id eksplisit disertakan dalam allowedFields
