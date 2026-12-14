@@ -231,7 +231,7 @@ export class RapatService {
    * Mengambil detail lengkap rapat tertentu beserta daftar seluruh pesertanya
    */
   static async getRapatDetail(tenantId: string, rapatId: string) {
-    const rapat = await prisma.rapatMaster.findFirst({
+    let rapat = await prisma.rapatMaster.findFirst({
       where: { id: rapatId, tenant_id: tenantId },
       include: {
         TahunPelajaran: { select: { id: true, tahun: true } },
@@ -247,6 +247,39 @@ export class RapatService {
 
     if (!rapat) {
       throw new Error('Data rapat tidak ditemukan.');
+    }
+
+    // Pastikan seluruh target undangan broadcast terdaftar di PesertaRapat agar hitungan DIUNDANG / BELUM HADIR akurat
+    const targetUpper = String(rapat.target_peserta || '').toUpperCase();
+    const isAutoSyncTarget =
+      targetUpper === 'SEMUA_GURU' ||
+      targetUpper === 'GURU_DAN_STAF' ||
+      targetUpper === 'WALI_KELAS';
+    const hasOnlyScannedOrEmpty =
+      rapat.PesertaRapat.length === 0 || rapat.PesertaRapat.every((p: any) => p.is_hadir);
+
+    if (isAutoSyncTarget && hasOnlyScannedOrEmpty && rapat.status !== 'SELESAI' && rapat.status !== 'DIBATALKAN') {
+      const insertedCount = await this.populateInitialAttendees(
+        tenantId,
+        rapatId,
+        rapat.target_peserta,
+        rapat.tahun_pelajaran_id
+      );
+      if (insertedCount > 0) {
+        rapat = (await prisma.rapatMaster.findFirst({
+          where: { id: rapatId, tenant_id: tenantId },
+          include: {
+            TahunPelajaran: { select: { id: true, tahun: true } },
+            Semester: { select: { id: true, nama_semester: true } },
+            PesertaRapat: {
+              orderBy: [
+                { is_hadir: 'desc' },
+                { nama_peserta: 'asc' },
+              ],
+            },
+          },
+        }))!;
+      }
     }
 
     const totalPeserta = rapat.PesertaRapat.length;
@@ -331,7 +364,33 @@ export class RapatService {
     targetPeserta: string,
     tahunPelajaranId?: string | null,
     targetMapelIds?: string[]
-  ) {
+  ): Promise<number> {
+    const existingRows = await prisma.rapatPeserta.findMany({
+      where: { rapat_id: rapatId },
+      select: { peserta_id: true, nomor_identitas: true },
+    });
+    const existingIds = new Set(existingRows.map((e) => e.peserta_id).filter(Boolean));
+    const existingNums = new Set(
+      existingRows
+        .map((e) => String(e.nomor_identitas || '').trim())
+        .filter((v) => v && v !== '-')
+    );
+
+    const insertMissing = async (rows: any[]): Promise<number> => {
+      const toInsert = rows.filter(
+        (r) =>
+          !(r.peserta_id && existingIds.has(r.peserta_id)) &&
+          !(r.nomor_identitas && r.nomor_identitas !== '-' && existingNums.has(String(r.nomor_identitas).trim()))
+      );
+      if (toInsert.length > 0) {
+        await prisma.rapatPeserta.createMany({
+          data: toInsert,
+          skipDuplicates: true,
+        });
+      }
+      return toInsert.length;
+    };
+
     if (targetPeserta === 'SEMUA_GURU' || targetPeserta === 'GURU_DAN_STAF' || targetPeserta === 'GURU_MAPEL') {
       const mapelFilter = Array.isArray(targetMapelIds) && targetMapelIds.length > 0 ? targetMapelIds : null;
       const whereGuru: any = { tenant_id: tenantId };
@@ -397,12 +456,7 @@ export class RapatService {
         };
       });
 
-      if (pesertaData.length > 0) {
-        await prisma.rapatPeserta.createMany({
-          data: pesertaData,
-          skipDuplicates: true,
-        });
-      }
+      return await insertMissing(pesertaData);
     } else if (targetPeserta === 'SISWA') {
       const siswas = await prisma.siswa.findMany({
         where: { tenant_id: tenantId, status: 'AKTIF' },
@@ -431,12 +485,7 @@ export class RapatService {
         metode_kehadiran: 'BELUM_HADIR' as any,
       }));
 
-      if (pesertaData.length > 0) {
-        await prisma.rapatPeserta.createMany({
-          data: pesertaData,
-          skipDuplicates: true,
-        });
-      }
+      return await insertMissing(pesertaData);
     } else if (targetPeserta === 'WALI_MURID') {
       const orangTuas = await prisma.orangTuaSiswa.findMany({
         where: { Siswa: { tenant_id: tenantId } },
@@ -464,12 +513,7 @@ export class RapatService {
         metode_kehadiran: 'BELUM_HADIR' as any,
       }));
 
-      if (pesertaData.length > 0) {
-        await prisma.rapatPeserta.createMany({
-          data: pesertaData,
-          skipDuplicates: true,
-        });
-      }
+      return await insertMissing(pesertaData);
     } else if (targetPeserta === 'WALI_KELAS') {
       const targetTpId =
         tahunPelajaranId ||
@@ -538,13 +582,9 @@ export class RapatService {
           };
         });
 
-      if (pesertaData.length > 0) {
-        await prisma.rapatPeserta.createMany({
-          data: pesertaData,
-          skipDuplicates: true,
-        });
-      }
+      return await insertMissing(pesertaData);
     }
+    return 0;
   }
 
   /**
