@@ -282,15 +282,50 @@ export class RapatService {
       }
     }
 
-    const totalPeserta = rapat.PesertaRapat.length;
-    const hadirCount = rapat.PesertaRapat.filter((p: any) => p.is_hadir).length;
-    const izinCount = rapat.PesertaRapat.filter((p: any) => p.metode_kehadiran === 'IZIN').length;
-    const sakitCount = rapat.PesertaRapat.filter((p: any) => p.metode_kehadiran === 'SAKIT').length;
+    const pesertaIds = Array.from(
+      new Set(
+        rapat.PesertaRapat.map((p: any) => p.peserta_id).filter((id: any): id is string => Boolean(id))
+      )
+    );
+    const photoMap = new Map<string, string>();
+    if (pesertaIds.length > 0) {
+      const [gurus, siswas] = await Promise.all([
+        prisma.guru
+          .findMany({
+            where: { tenant_id: tenantId, id: { in: pesertaIds } },
+            select: { id: true, foto: true },
+          })
+          .catch(() => []),
+        prisma.siswa
+          .findMany({
+            where: { tenant_id: tenantId, id: { in: pesertaIds } },
+            select: { id: true, foto: true },
+          })
+          .catch(() => []),
+      ]);
+      gurus.forEach((g: any) => {
+        if (g.foto) photoMap.set(g.id, g.foto);
+      });
+      siswas.forEach((s: any) => {
+        if (s.foto && !photoMap.has(s.id)) photoMap.set(s.id, s.foto);
+      });
+    }
+
+    const enrichedPeserta = rapat.PesertaRapat.map((p: any) => ({
+      ...p,
+      foto_url: p.peserta_id ? photoMap.get(p.peserta_id) || null : null,
+    }));
+
+    const totalPeserta = enrichedPeserta.length;
+    const hadirCount = enrichedPeserta.filter((p: any) => p.is_hadir).length;
+    const izinCount = enrichedPeserta.filter((p: any) => p.metode_kehadiran === 'IZIN').length;
+    const sakitCount = enrichedPeserta.filter((p: any) => p.metode_kehadiran === 'SAKIT').length;
     const belumHadirCount = totalPeserta - hadirCount - izinCount - sakitCount;
     const persentaseHadir = totalPeserta > 0 ? Math.round((hadirCount / totalPeserta) * 100) : 0;
 
     return {
       ...rapat,
+      PesertaRapat: enrichedPeserta,
       stats: {
         totalPeserta,
         hadirCount,

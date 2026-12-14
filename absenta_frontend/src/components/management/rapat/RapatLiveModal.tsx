@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import {
@@ -13,8 +13,11 @@ import {
   ExternalLink,
   FileText,
   Sparkles,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { Button } from '@/components/ui';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { rapatApi, rapatQueryKeys, type RapatMasterItem } from '@/api/academic/rapat.api';
 import { usePrintHeaderData } from '@/components/ui/PrintHeader';
 
@@ -32,7 +35,33 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
   onCompleteRapat,
 }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const modalContainerRef = useRef<HTMLDivElement>(null);
   const { tenantInfo } = usePrintHeaderData();
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        if (modalContainerRef.current?.requestFullscreen) {
+          await modalContainerRef.current.requestFullscreen();
+        } else {
+          setIsFullscreen(true);
+        }
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setIsFullscreen((prev) => !prev);
+    }
+  };
 
   const { data: liveDetail, isFetching, refetch } = useQuery({
     queryKey: [...rapatQueryKeys.detail(rapat?.id || ''), 'live-monitor'],
@@ -55,7 +84,7 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
     if (!isOpen || !publicPortalUrl) return;
     let active = true;
     QRCode.toDataURL(publicPortalUrl, {
-      width: 420,
+      width: 720,
       margin: 2,
       errorCorrectionLevel: 'H',
       color: { dark: '#0f172a', light: '#ffffff' },
@@ -98,8 +127,19 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
   const lampiranList = Array.isArray(activeRapat.file_lampiran) ? activeRapat.file_lampiran : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm animate-in fade-in duration-150 ${
+        isFullscreen ? 'p-0' : 'p-3 sm:p-5'
+      }`}
+    >
+      <div
+        ref={modalContainerRef}
+        className={`bg-white dark:bg-slate-900 shadow-2xl border border-slate-200 dark:border-slate-800 w-full flex flex-col overflow-hidden ${
+          isFullscreen
+            ? 'h-screen w-screen max-w-none max-h-none rounded-none'
+            : 'rounded-2xl max-w-5xl max-h-[94vh]'
+        }`}
+      >
         {/* Header Live Rapat */}
         <div className="px-6 py-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -136,6 +176,25 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
             <Button
               type="button"
               size="sm"
+              onClick={toggleFullscreen}
+              className="bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs h-8"
+              title={isFullscreen ? 'Keluar dari Layar Penuh' : 'Perbesar QR ke Layar Penuh (Proyektor)'}
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5 mr-1" />
+                  Normal
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5 mr-1" />
+                  Layar Penuh
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               onClick={() => refetch()}
               disabled={isFetching}
               className="bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs h-8"
@@ -155,17 +214,37 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
         </div>
 
         {/* Body: QR Besar (Kiri) + Statistik Kehadiran Live (Kanan) */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 bg-slate-50/70 dark:bg-slate-950/50">
+        <div
+          className={`flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 gap-6 bg-slate-50/70 dark:bg-slate-950/50 ${
+            isFullscreen ? 'p-6 sm:p-8 items-center' : 'p-5 sm:p-6'
+          }`}
+        >
           {/* Kolom Kiri: QR Code */}
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center justify-center text-center shadow-2xs space-y-4">
+          <div
+            className={`${
+              isFullscreen ? 'lg:col-span-6 h-full' : 'lg:col-span-5'
+            } bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center justify-center text-center shadow-2xs space-y-4`}
+          >
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300 text-xs font-bold">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Scan QR Presensi Mandiri</span>
             </div>
 
-            <div className="p-3 bg-white rounded-2xl border-2 border-indigo-100 shadow-sm">
+            <div
+              className={`bg-white rounded-3xl border-2 border-indigo-100 shadow-md ${
+                isFullscreen ? 'p-6' : 'p-3'
+              }`}
+            >
               {qrDataUrl ? (
-                <img src={qrDataUrl} alt="QR Presensi Rapat" className="w-60 h-60 sm:w-64 sm:h-64 object-contain" />
+                <img
+                  src={qrDataUrl}
+                  alt="QR Presensi Rapat"
+                  className={`object-contain ${
+                    isFullscreen
+                      ? 'w-[54vmin] h-[54vmin] max-w-[540px] max-h-[540px]'
+                      : 'w-60 h-60 sm:w-64 sm:h-64'
+                  }`}
+                />
               ) : (
                 <div className="w-60 h-60 flex items-center justify-center text-xs text-slate-400">
                   Menyiapkan QR Code...
@@ -202,7 +281,7 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
           </div>
 
           {/* Kolom Kanan: Statistik & Live Feed */}
-          <div className="lg:col-span-7 flex flex-col gap-4 min-w-0">
+          <div className={`${isFullscreen ? 'lg:col-span-6 h-full' : 'lg:col-span-7'} flex flex-col gap-4 min-w-0`}>
             {/* 4 KPI Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5">
@@ -261,15 +340,23 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
                   <p>Daftar hadir akan muncul otomatis di sini saat peserta melakukan scan QR.</p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 overflow-y-auto max-h-[260px]">
+                <div className={`divide-y divide-slate-100 dark:divide-slate-800 overflow-y-auto ${isFullscreen ? 'flex-1 max-h-[48vh]' : 'max-h-[260px]'}`}>
                   {recentPresent.map((p) => (
                     <div key={p.id} className="px-4 py-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {p.nama_peserta}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {p.jabatan_keterangan || p.tipe_peserta}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PersonPhoto
+                          name={p.nama_peserta}
+                          foto={p.foto_url}
+                          variant="circle"
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {p.nama_peserta}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {p.jabatan_keterangan || p.tipe_peserta}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

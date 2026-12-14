@@ -21,6 +21,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
@@ -755,7 +756,17 @@ export const RapatManagementView: React.FC = () => {
                     filteredAttendees.map((p, idx) => (
                       <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="py-2.5 pl-2 text-slate-400 font-mono">{idx + 1}</td>
-                        <td className="py-2.5 font-semibold text-slate-900">{p.nama_peserta}</td>
+                        <td className="py-2.5 font-semibold text-slate-900">
+                          <div className="flex items-center gap-2.5">
+                            <PersonPhoto
+                              name={p.nama_peserta}
+                              foto={p.foto_url}
+                              variant="circle"
+                              size="sm"
+                            />
+                            <span>{p.nama_peserta}</span>
+                          </div>
+                        </td>
                         <td className="py-2.5 font-mono text-slate-500">{p.nomor_identitas || '-'}</td>
                         <td className="py-2.5 text-slate-600">{p.jabatan_keterangan || '-'}</td>
                         <td className="py-2.5">

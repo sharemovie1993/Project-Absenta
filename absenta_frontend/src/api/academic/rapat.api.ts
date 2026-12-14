@@ -43,6 +43,7 @@ export interface RapatPesertaItem {
   nomor_identitas?: string;
   jabatan_keterangan?: string;
   no_hp?: string;
+  foto_url?: string | null;
   is_hadir: boolean;
   waktu_hadir?: string;
   metode_kehadiran: MetodeHadirRapat;
