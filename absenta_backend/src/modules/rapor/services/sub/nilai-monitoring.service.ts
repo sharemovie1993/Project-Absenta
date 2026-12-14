@@ -576,7 +576,7 @@ export class NilaiMonitoringService {
     }
 
     // 3. Ambil daftar mapel resmi dari Struktur Kurikulum sebagai Single Source of Truth (mutlak berbasis mapel_id, tanpa parsing nama)
-    const [kurikulumList, existingGradesMapels] = await Promise.all([
+    const [kurikulumList, existingGradesMapels, plottedMapels, allJurusans] = await Promise.all([
       prisma.strukturKurikulum.findMany({
         where: {
           tenant_id: tenantId,
@@ -615,6 +615,27 @@ export class NilaiMonitoringService {
             distinct: ['mapel_id'],
           })
         : Promise.resolve([]),
+      prisma.guruMapel?.findMany
+        ? prisma.guruMapel
+            .findMany({
+              where: {
+                tenant_id: tenantId,
+                kelas_id: kelasId,
+                tahun_pelajaran_id: tp.id,
+                OR: [{ semester_id: sem.id }, { semester_id: null }],
+              },
+              select: { mapel_id: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+      prisma.jurusan?.findMany
+        ? prisma.jurusan
+            .findMany({
+              where: { tenant_id: tenantId },
+              select: { id: true, kode: true, singkatan: true, nama: true },
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
     ]);
 
     const mapelTaskMap = new Map<
@@ -636,9 +657,29 @@ export class NilaiMonitoringService {
     const gradedMapelIds = new Set<string>(
       existingGradesMapels.map((g) => g.mapel_id).filter((id): id is string => Boolean(id))
     );
+    const plottedMapelIds = new Set<string>(
+      (plottedMapels || []).map((p: any) => p.mapel_id).filter((id): id is string => Boolean(id))
+    );
     const deactivatedMapelIds = new Set<string>();
 
-    const hasClassScheduleOrGrades = scheduledMapelIds.size > 0 || gradedMapelIds.size > 0;
+    const hasClassScheduleOrGrades =
+      scheduledMapelIds.size > 0 || gradedMapelIds.size > 0 || plottedMapelIds.size > 0;
+
+    // Token jurusan lain untuk mencegah mapel kejuruan spesifik jurusan lain (mis. DDPK TOI) bocor ke kelas jurusan berbeda (mis. X TE 5 / TAV)
+    const ownJurusanTokens = new Set<string>(
+      [
+        (kelas as any).Jurusan?.kode,
+        (kelas as any).Jurusan?.singkatan,
+        ...String(kelas.nama_kelas || '').split(/[\s\-()]+/),
+      ]
+        .map((t) => String(t || '').trim().toUpperCase())
+        .filter((t) => t.length >= 2)
+    );
+    const foreignJurusanCodes = (allJurusans || [])
+      .filter((j: any) => j.id !== kelas.jurusan_id)
+      .flatMap((j: any) => [j.kode, j.singkatan])
+      .map((c: any) => String(c || '').trim().toUpperCase())
+      .filter((c: string) => c.length >= 2 && !ownJurusanTokens.has(c));
 
     if (kurikulumList.length > 0) {
       // Resolusi 2-pass mutlak berbasis mapel_id: spesifik jurusan > global, spesifik semester > tahunan, is_active=false disembunyikan
@@ -667,19 +708,38 @@ export class NilaiMonitoringService {
           return;
         }
 
-        // Jika kelas sudah memiliki JadwalKBM / NilaiSiswa, hanya mapel yang benar-benar ada di kelas ini (by mapel_id) yang masuk,
-        // agar mapel jurusan lain yang nyasar di StrukturKurikulum (mis. DDPK TAV di kelas TKR) tidak ikut terjaring.
-        if (hasClassScheduleOrGrades && !scheduledMapelIds.has(mapelId) && !gradedMapelIds.has(mapelId)) {
+        // Jika kelas sudah memiliki JadwalKBM / GuruMapel / NilaiSiswa, hanya mapel yang benar-benar ada di kelas ini (by mapel_id) yang masuk,
+        // agar mapel jurusan lain yang nyasar di StrukturKurikulum (mis. DDPK TOI di kelas X TE 5 / TAV) tidak ikut terjaring.
+        if (
+          hasClassScheduleOrGrades &&
+          !scheduledMapelIds.has(mapelId) &&
+          !gradedMapelIds.has(mapelId) &&
+          !plottedMapelIds.has(mapelId)
+        ) {
           return;
         }
 
         // Guard lintas jurusan saat fallback StrukturKurikulum (kelas belum punya jadwal sama sekali)
         const kelompokUpper = String(chosen.kelompok || (chosen.Mapel as any)?.kelompok_mapel || '').toUpperCase();
+        const mapelLabelUpper = `${chosen.Mapel?.nama_mapel || ''} ${chosen.Mapel?.kode_mapel || ''}`.toUpperCase();
         const isVocational =
           kelompokUpper.includes('KEJURUAN') ||
           kelompokUpper.includes('KONSENTRASI') ||
-          kelompokUpper.includes('DASAR PROGRAM');
+          kelompokUpper.includes('DASAR PROGRAM') ||
+          kelompokUpper.includes('PRODUKTIF') ||
+          kelompokUpper.includes('VOKASI') ||
+          kelompokUpper === 'C2' ||
+          kelompokUpper === 'C3' ||
+          /\b(DDPK|KK)\b/.test(mapelLabelUpper);
         if (kelas.jurusan_id && !chosen.jurusan_id && isVocational) {
+          return;
+        }
+        if (
+          !scheduledMapelIds.has(mapelId) &&
+          !gradedMapelIds.has(mapelId) &&
+          !plottedMapelIds.has(mapelId) &&
+          foreignJurusanCodes.some((code) => new RegExp(`\\b${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(mapelLabelUpper))
+        ) {
           return;
         }
 
@@ -757,25 +817,33 @@ export class NilaiMonitoringService {
     const mapelIdsForDapodik = Array.from(mapelTaskMap.keys());
     if (mapelIdsForDapodik.length > 0) {
       const [dapodikUnits, dapodikGmRows] = await Promise.all([
-        prisma.unitPengajaran.findMany({
-          where: {
-            tenant_id: tenantId,
-            mapel_id: { in: mapelIdsForDapodik },
-            is_active: true,
-            is_dapodik: true,
-            OR: [{ kelas_id: kelasId }, { kelas_id: null }],
-          },
-          include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
-        }),
-        prisma.guruMapel.findMany({
-          where: {
-            tenant_id: tenantId,
-            mapel_id: { in: mapelIdsForDapodik },
-            is_dapodik: true,
-            OR: [{ kelas_id: kelasId }, { kelas_id: null }],
-          },
-          include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
-        }),
+        prisma.unitPengajaran?.findMany
+          ? prisma.unitPengajaran
+              .findMany({
+                where: {
+                  tenant_id: tenantId,
+                  mapel_id: { in: mapelIdsForDapodik },
+                  is_active: true,
+                  is_dapodik: true,
+                  OR: [{ kelas_id: kelasId }, { kelas_id: null }],
+                },
+                include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
+        prisma.guruMapel?.findMany
+          ? prisma.guruMapel
+              .findMany({
+                where: {
+                  tenant_id: tenantId,
+                  mapel_id: { in: mapelIdsForDapodik },
+                  is_dapodik: true,
+                  OR: [{ kelas_id: kelasId }, { kelas_id: null }],
+                },
+                include: { Guru: { select: { id: true, nama_guru: true, nip: true, no_hp: true } } },
+              })
+              .catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       dapodikGmRows.forEach((gm) => {
