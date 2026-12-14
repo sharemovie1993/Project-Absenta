@@ -129,7 +129,7 @@
         <h2>
           <span>Daftar Perangkat UHF (<span id="deviceCount">0</span>)</span>
           <div style="display:flex;gap:5px;">
-            <button id="btnOpenRemoteReg" type="button" class="btn btn-success btn-sm" title="Daftarkan semua Device ID ke server Absenta secara remote">Daftar ke Server</button>
+            <button id="btnOpenRemoteReg" type="button" class="btn btn-success btn-sm" title="Daftarkan atau perbarui pemetaan Target Mode semua Device ID ke server Absenta secara remote">Sinkron ke Server</button>
             <button id="btnShowAddDevice" type="button" class="btn btn-primary btn-sm">+ Tambah</button>
           </div>
         </h2>
@@ -252,8 +252,8 @@
   <!-- Modal Registrasi Remote ke Server -->
   <div id="remoteRegModal" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,0.75);display:none;align-items:center;justify-content:center;z-index:50;padding:16px;">
     <div style="background:#1e293b;border:1px solid #4f46e5;border-radius:14px;padding:18px;width:100%;max-width:390px;">
-      <h3 style="margin:0 0 6px;font-size:15px;color:#fff;">Daftarkan Reader ke Server Absenta</h3>
-      <p style="margin:0 0 12px;font-size:11.5px;color:#94a3b8;">Masukkan akun Admin/Operator sekolah sekali untuk mendaftarkan semua Device ID aktif secara remote (Mode Gerbang Sekolah).</p>
+      <h3 style="margin:0 0 6px;font-size:15px;color:#fff;">Sinkron & Petakan Reader ke Server</h3>
+      <p style="margin:0 0 12px;font-size:11.5px;color:#94a3b8;">Masukkan akun Admin/Operator sekolah untuk mendaftarkan Device ID baru sekaligus memperbarui pemetaan Target Mode (Gerbang / Unified Kegiatan) secara remote.</p>
       <form id="remoteRegForm">
         <div class="field">
           <label>Email Admin / Operator</label>

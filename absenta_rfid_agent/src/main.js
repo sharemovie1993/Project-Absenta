@@ -837,43 +837,61 @@ ipcMain.handle('agent:register-devices-remote', async (_, { email, password, tar
       : allDevices.filter((d) => d.enabled !== false);
 
     if (targets.length === 0) {
-      return { ok: false, message: 'Tidak ada perangkat aktif untuk didaftarkan.' };
+      return { ok: false, message: 'Tidak ada perangkat aktif untuk disinkronkan.' };
     }
 
+    const authHeaders = {
+      Authorization: `Bearer ${token}`,
+      ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
+    };
+
+    // Ambil daftar device existing di server agar device yang sudah ada tetap bisa di-update target_mode-nya
+    let serverDeviceByCode = new Map();
+    try {
+      const listRes = await axios.get(`${cleanUrl}/api/attendance/devices?page=1&limit=200`, {
+        headers: authHeaders,
+        timeout: 8000,
+      });
+      const rows = listRes?.data?.data || [];
+      rows.forEach((row) => {
+        if (row?.device_id) serverDeviceByCode.set(String(row.device_id).trim(), row);
+      });
+    } catch {}
+
     let created = 0;
-    let existing = 0;
+    let updated = 0;
     let failed = 0;
 
     for (const dev of targets) {
+      const payload = {
+        device_id: dev.deviceId,
+        name: dev.name || dev.deviceId,
+        kelas_id: null,
+        target_mode: dev.targetMode || 'GERBANG',
+        firmware_version: dev.protocolMode === 'HW_VX6330K' ? 'HW-VX6330K-v2' : 'electron-uhf-2.0.0',
+      };
+
+      const existingServerDev = serverDeviceByCode.get(String(dev.deviceId).trim());
       try {
-        await axios.post(
-          `${cleanUrl}/api/attendance/devices`,
-          {
-            device_id: dev.deviceId,
-            name: dev.name || dev.deviceId,
-            kelas_id: null,
-            target_mode: dev.targetMode || 'GERBANG',
-            firmware_version: dev.protocolMode === 'HW_VX6330K' ? 'HW-VX6330K-v2' : 'electron-uhf-2.0.0',
-          },
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
-            },
+        if (existingServerDev?.id) {
+          await axios.put(`${cleanUrl}/api/attendance/devices/${existingServerDev.id}`, payload, {
+            headers: authHeaders,
             timeout: 8000,
-          }
-        );
-        created++;
-        logEvent('success', `✅ Device "${dev.name}" (${dev.deviceId}) berhasil didaftarkan ke server.`);
+          });
+          updated++;
+          logEvent('success', `🔄 Pemetaan "${dev.name}" (${dev.deviceId} -> ${payload.target_mode}) diperbarui di server.`);
+        } else {
+          await axios.post(`${cleanUrl}/api/attendance/devices`, payload, {
+            headers: authHeaders,
+            timeout: 8000,
+          });
+          created++;
+          logEvent('success', `✅ Device "${dev.name}" (${dev.deviceId} -> ${payload.target_mode}) didaftarkan ke server.`);
+        }
       } catch (err) {
         const msg = err?.response?.data?.message || err.message || '';
-        if (/sudah|exist|terdaftar|duplicate/i.test(msg)) {
-          existing++;
-          logEvent('info', `ℹ️ Device "${dev.name}" (${dev.deviceId}) sudah terdaftar di server.`);
-        } else {
-          failed++;
-          logEvent('error', `❌ Gagal daftar "${dev.deviceId}": ${msg}`);
-        }
+        failed++;
+        logEvent('error', `❌ Gagal sinkron "${dev.deviceId}": ${msg}`);
       }
     }
 
@@ -881,9 +899,9 @@ ipcMain.handle('agent:register-devices-remote', async (_, { email, password, tar
     return {
       ok: failed === 0,
       created,
-      existing,
+      updated,
       failed,
-      message: `Selesai: ${created} baru didaftarkan, ${existing} sudah terdaftar${failed > 0 ? `, ${failed} gagal` : ''}.`,
+      message: `Sinkron selesai: ${created} baru, ${updated} pemetaan diperbarui${failed > 0 ? `, ${failed} gagal` : ''}.`,
     };
   } catch (err) {
     const msg = err?.response?.data?.message || err.message || 'Gagal login ke server Absenta.';
