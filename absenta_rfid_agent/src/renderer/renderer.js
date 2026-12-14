@@ -46,6 +46,7 @@ const els = {
   tapForm: document.getElementById('tapForm'),
   manualRfid: document.getElementById('manualRfid'),
   btnClearLog: document.getElementById('btnClearLog'),
+  btnPosSatpam: document.getElementById('btnPosSatpam'),
   logList: document.getElementById('logList'),
   badgeServer: document.getElementById('badgeServer'),
   badgeSync: document.getElementById('badgeSync'),
@@ -395,6 +396,47 @@ els.btnFlush.addEventListener('click', async () => {
 });
 els.btnClearLog.addEventListener('click', () => (els.logList.innerHTML = ''));
 
+let posSatpamMode = localStorage.getItem('absenta_pos_satpam_mode') === '1';
+
+function updatePosSatpamUi() {
+  if (!els.btnPosSatpam) return;
+  els.btnPosSatpam.textContent = posSatpamMode ? '🛡️ Pos Satpam: ON' : '🛡️ Pos Satpam: OFF';
+  els.btnPosSatpam.style.borderColor = posSatpamMode ? '#38bdf8' : '';
+  els.btnPosSatpam.style.color = posSatpamMode ? '#38bdf8' : '';
+  els.btnPosSatpam.style.background = posSatpamMode ? 'rgba(56, 189, 248, 0.14)' : '';
+  if (els.lastTapName) {
+    els.lastTapName.style.fontSize = posSatpamMode ? '22px' : '';
+  }
+}
+
+function tryFocusScanInput() {
+  if (!posSatpamMode || !els.manualRfid) return;
+  const modalOpen = els.remoteRegModal && els.remoteRegModal.style.display === 'flex';
+  if (modalOpen) return;
+  const active = document.activeElement;
+  const tag = active ? active.tagName : '';
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  els.manualRfid.focus();
+}
+
+if (els.btnPosSatpam) {
+  els.btnPosSatpam.addEventListener('click', () => {
+    posSatpamMode = !posSatpamMode;
+    localStorage.setItem('absenta_pos_satpam_mode', posSatpamMode ? '1' : '0');
+    updatePosSatpamUi();
+    if (posSatpamMode && els.manualRfid) els.manualRfid.focus();
+  });
+}
+updatePosSatpamUi();
+setInterval(tryFocusScanInput, 1500);
+document.addEventListener('click', (e) => {
+  if (!posSatpamMode) return;
+  const tag = e.target && e.target.tagName ? e.target.tagName : '';
+  if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA' && tag !== 'BUTTON') {
+    setTimeout(tryFocusScanInput, 50);
+  }
+});
+
 els.tapForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const rfid = els.manualRfid.value.trim();
@@ -433,10 +475,14 @@ window.absentaAgent.onStats((stats) => {
 });
 window.absentaAgent.onTapResult((res) => {
   els.lastTapBanner.className = `last-tap ${res.queued ? 'warn' : res.ok ? 'ok' : 'err'}`;
-  els.lastTapName.textContent = res.name || res.rfid;
-  els.lastTapMeta.textContent = `[${res.deviceName}] EPC: ${res.rfid} • ${res.time} • ${res.message}`;
+  const classSuffix = res.kelas ? ` (${res.kelas})` : '';
+  els.lastTapName.textContent = `${res.name || res.rfid}${classSuffix}`;
+  els.lastTapMeta.textContent = `[${res.deviceName}] Kode: ${res.rfid} • ${res.time} • ${res.message}`;
   els.lastTapPill.textContent = res.queued ? 'OFFLINE SQLITE' : res.ok ? (res.arah || 'HADIR') : 'GAGAL';
   if (res.soundEnabled !== false) playBeep(res.ok);
+  if (posSatpamMode && els.manualRfid) {
+    setTimeout(() => els.manualRfid.focus(), 50);
+  }
 });
 
 init();

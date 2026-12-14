@@ -244,12 +244,13 @@ function extractEpcCandidates(rawBufferOrString) {
     if (line.startsWith('{') && line.endsWith('}')) {
       try {
         const obj = JSON.parse(line);
-        const val = obj.epc || obj.rfid || obj.uid || obj.tag;
+        const val = obj.epc || obj.rfid || obj.uid || obj.tag || obj.nisn || obj.nis || obj.siswa_id || obj.kode || obj.qr || obj.id;
         if (val) epcs.push(String(val).trim().toUpperCase());
         continue;
       } catch {}
     }
-    const clean = line.replace(/[^\w\-:]/g, '').trim().toUpperCase();
+    const stripped = line.replace(/^(ABSENTA|QR|SISWA|GURU)[:\-]/i, '');
+    const clean = stripped.replace(/[^\w\-:]/g, '').trim().toUpperCase();
     if (clean.length >= 4) {
       epcs.push(clean);
     }
@@ -314,6 +315,11 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       tapData?.Siswa?.nama_siswa ||
       tapData?.Guru?.nama_guru ||
       msg;
+    const personClass =
+      res?.data?.metadata?.kelas ||
+      tapData?.Siswa?.Kelas?.nama_kelas ||
+      tapData?.kelas ||
+      '';
     const arah = tapData?.arah || res?.data?.arah || device.arah || 'MASUK';
 
     // Simpan ke cache kartu SQLite lokal agar jika nanti offline nama tetap tampil
@@ -340,6 +346,7 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       deviceName: device.name,
       deviceId: device.deviceId,
       name: personName,
+      kelas: personClass,
       arah,
       message: msg,
       time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
@@ -982,7 +989,10 @@ ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
     (cfg.devices || []).find((d) => d.id === deviceId || d.deviceId === deviceId) ||
     cfg.devices?.[0];
   if (!dev) return false;
-  await handleEpcDetected(rfid, dev, 'MANUAL/HID');
+  const parsed = parseEpcsFromPayload(rfid);
+  const code = parsed[0] || String(rfid || '').trim();
+  if (!code) return false;
+  await handleEpcDetected(code, dev, 'MANUAL/HID');
   return true;
 });
 

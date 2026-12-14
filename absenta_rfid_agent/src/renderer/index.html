@@ -231,6 +231,7 @@
       <h2>
         <span>Monitor Gerbang Real-Time (Semua Reader)</span>
         <div style="display:flex;gap:6px;align-items:center;">
+          <button id="btnPosSatpam" type="button" class="btn btn-outline btn-sm" title="Otomatis mengembalikan fokus kursor ke kolom scan QR/HID">🛡️ Pos Satpam: OFF</button>
           <button id="btnFlush" type="button" class="btn btn-success btn-sm">↻ Sync Manual</button>
           <button id="btnClearLog" type="button" class="btn btn-outline btn-sm">Bersihkan Log</button>
         </div>
@@ -243,15 +244,15 @@
 
       <div id="lastTapBanner" class="last-tap">
         <div>
-          <div id="lastTapName" class="name">Menunggu Tap Kartu UHF...</div>
-          <div id="lastTapMeta" class="meta">Tap dari salah satu dari 6+ reader akan langsung tampil di sini</div>
+          <div id="lastTapName" class="name">Menunggu Tap Kartu / Scan QR...</div>
+          <div id="lastTapMeta" class="meta">Tap RFID atau scan QR Reader (HID) akan langsung tampil di sini</div>
         </div>
         <span id="lastTapPill" class="pill">SIAP</span>
       </div>
 
       <form id="tapForm" class="tap-box">
         <select id="simDeviceSelect"></select>
-        <input id="manualRfid" type="text" placeholder="Scan kartu (HID) atau uji ketik EPC/RFID lalu Enter..." />
+        <input id="manualRfid" type="text" placeholder="Scan QR / Kartu (HID) atau ketik RFID / NIS / NISN lalu Enter..." />
         <button type="submit" class="btn btn-primary">Kirim Tap</button>
       </form>
 
