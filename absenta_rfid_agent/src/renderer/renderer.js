@@ -29,6 +29,7 @@ const els = {
   devName: document.getElementById('devName'),
   devId: document.getElementById('devId'),
   devMode: document.getElementById('devMode'),
+  devTargetMode: document.getElementById('devTargetMode'),
   devProtocol: document.getElementById('devProtocol'),
   devArah: document.getElementById('devArah'),
   devTcpFields: document.getElementById('devTcpFields'),
@@ -135,7 +136,7 @@ function renderDevices() {
         <span class="dot ${st.connected ? 'ok' : dev.enabled === false ? '' : 'err'}"></span>
         <span>${dev.name}</span>
       </div>
-      <div class="dev-sub">${dev.deviceId} • ${dev.arah} • ${endpointDesc}</div>
+      <div class="dev-sub">${dev.deviceId} • ${dev.targetMode || 'GERBANG'} • ${dev.arah} • ${endpointDesc}</div>
       <div class="dev-sub" style="color:${st.connected ? '#34d399' : '#fbbf24'}">${st.detail || 'Terputus'}</div>
     `;
 
@@ -186,6 +187,7 @@ function openDeviceForm(dev = null) {
     els.devName.value = dev.name || '';
     els.devId.value = dev.deviceId || '';
     els.devMode.value = dev.readerMode || 'TCP_CLIENT';
+    els.devTargetMode.value = dev.targetMode || 'GERBANG';
     els.devProtocol.value = dev.protocolMode || 'HW_VX6330K';
     els.devArah.value = dev.arah || 'AUTO';
     els.devTcpHost.value = dev.tcpHost || '192.168.1.201';
@@ -198,6 +200,7 @@ function openDeviceForm(dev = null) {
     els.devName.value = `Gerbang ${nextNum}`;
     els.devId.value = `GATE-UHF-0${nextNum}`;
     els.devMode.value = 'TCP_CLIENT';
+    els.devTargetMode.value = 'GERBANG';
     els.devProtocol.value = 'HW_VX6330K';
     els.devArah.value = 'AUTO';
     els.devTcpHost.value = `192.168.1.${200 + nextNum}`;
@@ -294,6 +297,7 @@ els.deviceForm.addEventListener('submit', async (e) => {
     name: els.devName.value.trim(),
     deviceId: els.devId.value.trim(),
     readerMode: els.devMode.value,
+    targetMode: els.devTargetMode.value,
     protocolMode: els.devProtocol.value,
     arah: els.devArah.value,
     tcpHost: els.devTcpHost.value.trim(),

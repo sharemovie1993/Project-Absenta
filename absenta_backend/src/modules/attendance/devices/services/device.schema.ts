@@ -4,6 +4,7 @@ export const createDeviceSchema = z.object({
   device_id: z.string().min(1, 'device_id wajib diisi'),
   name: z.string().min(1, 'Nama perangkat wajib diisi'),
   kelas_id: z.string().optional().nullable(),
+  target_mode: z.enum(['GERBANG', 'UNIFIED_KEGIATAN', 'KELAS']).optional().nullable(),
   firmware_version: z.string().optional().nullable(),
 });
 

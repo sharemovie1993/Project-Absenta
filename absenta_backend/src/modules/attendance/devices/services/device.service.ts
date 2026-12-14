@@ -1,6 +1,7 @@
 import { prisma } from '@/utils/prisma';
 import { sesiService } from '@/modules/attendance/sesi-absensi/services/sesi.service';
 import { gerbangService } from '@/modules/attendance/gerbang/services/gerbang.service';
+import { unifiedKegiatanService } from '@/modules/attendance/unified-kegiatan/services/unified-kegiatan.service';
 
 
 export class DeviceService {
@@ -47,12 +48,14 @@ export class DeviceService {
   }
 
   async createDevice(tenantId: string, data: any) {
+    const resolvedMode = data.target_mode || (data.kelas_id ? 'KELAS' : 'GERBANG');
     return prisma.attendanceDevice.create({
       data: {
         tenant_id: tenantId,
         device_id: data.device_id,
         name: data.name,
-        kelas_id: data.kelas_id || null,
+        kelas_id: resolvedMode === 'KELAS' ? data.kelas_id || null : null,
+        target_mode: resolvedMode,
         firmware_version: data.firmware_version,
       },
     });
@@ -60,13 +63,28 @@ export class DeviceService {
 
   async updateDevice(id: string, tenantId: string, data: any) {
     const existing = await this.getDeviceDetail(id, tenantId);
-    
+    const resolvedMode =
+      data.target_mode ??
+      (data.kelas_id !== undefined
+        ? data.kelas_id
+          ? 'KELAS'
+          : (existing as any).target_mode === 'KELAS'
+            ? 'GERBANG'
+            : (existing as any).target_mode || 'GERBANG'
+        : (existing as any).target_mode || 'GERBANG');
+
     return prisma.attendanceDevice.update({
       where: { id },
       data: {
         name: data.name ?? existing.name,
         device_id: data.device_id ?? existing.device_id,
-        kelas_id: data.kelas_id !== undefined ? data.kelas_id : existing.kelas_id,
+        kelas_id:
+          resolvedMode === 'KELAS'
+            ? data.kelas_id !== undefined
+              ? data.kelas_id || null
+              : existing.kelas_id
+            : null,
+        target_mode: resolvedMode,
         firmware_version: data.firmware_version ?? existing.firmware_version,
       },
     });
@@ -133,8 +151,17 @@ export class DeviceService {
       },
     });
 
+    const effectiveMode = (device as any).target_mode || (device.kelas_id ? 'KELAS' : 'GERBANG');
+
+    // Mode Unified Kegiatan (Apel, Upacara, Pembiasaan, Ketarunaan)
+    if (effectiveMode === 'UNIFIED_KEGIATAN') {
+      return unifiedKegiatanService.tapPendampingByRfid(device.tenant_id, {
+        rfid_token: String(data.rfid || '').trim(),
+      });
+    }
+
     // Mode Gerbang Sekolah (perangkat tidak terikat kelas tertentu -> delegasi ke GerbangService)
-    if (!device.kelas_id) {
+    if (effectiveMode === 'GERBANG' || !device.kelas_id) {
       const gerbangRes = await gerbangService.tap(
         {
           rfid: data.rfid,

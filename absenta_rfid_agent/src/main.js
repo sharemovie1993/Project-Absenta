@@ -29,6 +29,7 @@ const DEFAULT_DEVICE = () => ({
   name: 'Gerbang Utama 1',
   deviceId: 'GATE-UHF-01',
   arah: 'AUTO',
+  targetMode: 'GERBANG', // GERBANG | UNIFIED_KEGIATAN | KELAS
   readerMode: 'TCP_CLIENT',
   protocolMode: 'HW_VX6330K', // HW_VX6330K | ASCII | AUTO
   tcpHost: '192.168.1.201',
@@ -851,6 +852,7 @@ ipcMain.handle('agent:register-devices-remote', async (_, { email, password, tar
             device_id: dev.deviceId,
             name: dev.name || dev.deviceId,
             kelas_id: null,
+            target_mode: dev.targetMode || 'GERBANG',
             firmware_version: dev.protocolMode === 'HW_VX6330K' ? 'HW-VX6330K-v2' : 'electron-uhf-2.0.0',
           },
           {

@@ -6,6 +6,7 @@ export interface AttendanceDevice {
   device_id: string;
   name?: string;
   kelas_id?: string;
+  target_mode?: 'GERBANG' | 'UNIFIED_KEGIATAN' | 'KELAS';
   status: 'ONLINE' | 'OFFLINE' | 'INACTIVE';
   heartbeat_at?: string;
   battery_level?: number;

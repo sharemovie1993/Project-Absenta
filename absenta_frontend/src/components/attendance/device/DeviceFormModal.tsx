@@ -12,11 +12,13 @@ interface DeviceFormModalProps {
     device_id: string;
     name: string;
     kelas_id: string;
+    target_mode: 'GERBANG' | 'UNIFIED_KEGIATAN' | 'KELAS';
   };
   setFormData: React.Dispatch<React.SetStateAction<{
     device_id: string;
     name: string;
     kelas_id: string;
+    target_mode: 'GERBANG' | 'UNIFIED_KEGIATAN' | 'KELAS';
   }>>;
   kelasOptions: { value: string; label: string }[];
   handleSave: () => void;
@@ -67,15 +69,38 @@ export const DeviceFormModal: React.FC<DeviceFormModalProps> = React.memo(({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="device_kelas_select">Hubungkan ke Kelas (Opsional)</Label>
-          <SearchableSelect 
-            id="device_kelas_select"
-            options={[{ value: '', label: '-- Tidak Dihubungkan --' }, ...(kelasOptions ?? [])]}
-            value={formData.kelas_id}
-            onValueChange={(val) => setFormData(prev => ({ ...prev, kelas_id: val }))}
-            placeholder="Pilih Ruang Kelas"
-          />
+          <Label htmlFor="device_target_mode">Mode Fungsi Terminal</Label>
+          <select
+            id="device_target_mode"
+            value={formData.target_mode}
+            onChange={(e) => {
+              const mode = e.target.value as 'GERBANG' | 'UNIFIED_KEGIATAN' | 'KELAS';
+              setFormData((prev) => ({
+                ...prev,
+                target_mode: mode,
+                kelas_id: mode === 'KELAS' ? prev.kelas_id : '',
+              }));
+            }}
+            className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+          >
+            <option value="GERBANG">Gerbang Sekolah (Datang / Pulang Siswa & Guru)</option>
+            <option value="UNIFIED_KEGIATAN">Unified Kegiatan (Apel, Upacara, Pembiasaan)</option>
+            <option value="KELAS">Sesi Absensi Kelas Tertentu</option>
+          </select>
         </div>
+
+        {formData.target_mode === 'KELAS' && (
+          <div className="space-y-1.5">
+            <Label htmlFor="device_kelas_select">Hubungkan ke Kelas</Label>
+            <SearchableSelect
+              id="device_kelas_select"
+              options={[{ value: '', label: '-- Tidak Dihubungkan --' }, ...(kelasOptions ?? [])]}
+              value={formData.kelas_id}
+              onValueChange={(val) => setFormData((prev) => ({ ...prev, kelas_id: val }))}
+              placeholder="Pilih Ruang Kelas"
+            />
+          </div>
+        )}
 
         <Alert className="bg-blue-50/50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-900/30 text-blue-800 dark:text-blue-300">
           <Info className="h-4 w-4 text-blue-500" />

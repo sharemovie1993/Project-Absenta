@@ -4689,6 +4689,7 @@ model AttendanceDevice {
   device_id        String    @unique // ID Hardware (MAC/ChipID)
   name             String? // Nama/Alias Alat
   kelas_id         String?   @unique // Link 1:1 ke Kelas
+  target_mode      String    @default("GERBANG") // GERBANG | UNIFIED_KEGIATAN | KELAS
   status           String    @default("INACTIVE") // ONLINE, OFFLINE, INACTIVE
   heartbeat_at     DateTime? @db.Timestamptz
   battery_level    Int?

@@ -42,6 +42,7 @@ const deviceFormSchema = z.object({
   device_id: z.string().min(1, 'Device ID / MAC Hardware wajib diisi'),
   name: z.string().min(1, 'Nama Terminal wajib diisi'),
   kelas_id: z.string().optional(),
+  target_mode: z.enum(['GERBANG', 'UNIFIED_KEGIATAN', 'KELAS']).optional(),
 });
 
 export const DeviceManagementPage: React.FC = React.memo(() => {
@@ -127,6 +128,7 @@ export const DeviceManagementPage: React.FC = React.memo(() => {
         device_id: device.device_id,
         name: device.name || '',
         kelas_id: device.kelas_id || '',
+        target_mode: device.target_mode || (device.kelas_id ? 'KELAS' : 'GERBANG'),
       });
     } else {
       setEditingDevice(null);
@@ -134,6 +136,7 @@ export const DeviceManagementPage: React.FC = React.memo(() => {
         device_id: '',
         name: '',
         kelas_id: '',
+        target_mode: 'GERBANG',
       });
     }
     setIsModalOpen(true);
@@ -323,7 +326,9 @@ export const DeviceManagementPage: React.FC = React.memo(() => {
                             Terkait Kelas:
                           </span>
                           <span className="font-bold text-slate-700 dark:text-slate-200">
-                            {device.kelas?.nama_kelas || 'Umum (Gerbang)'}
+                            {device.target_mode === 'UNIFIED_KEGIATAN'
+                              ? 'Unified Kegiatan'
+                              : device.kelas?.nama_kelas || 'Umum (Gerbang)'}
                           </span>
                         </div>
 

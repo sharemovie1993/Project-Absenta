@@ -149,7 +149,25 @@
               <input id="devId" type="text" placeholder="GATE-UHF-01" required />
             </div>
           </div>
-          <div class="row3">
+          <div class="row2">
+            <div class="field">
+              <label>Target Sesi di Server</label>
+              <select id="devTargetMode">
+                <option value="GERBANG">Gerbang Sekolah</option>
+                <option value="UNIFIED_KEGIATAN">Unified Kegiatan</option>
+                <option value="KELAS">Sesi Kelas</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Arah Gerbang</label>
+              <select id="devArah">
+                <option value="AUTO">AUTO</option>
+                <option value="MASUK">MASUK</option>
+                <option value="PULANG">PULANG</option>
+              </select>
+            </div>
+          </div>
+          <div class="row2">
             <div class="field">
               <label>Mode Koneksi</label>
               <select id="devMode">
@@ -164,14 +182,6 @@
               <select id="devProtocol">
                 <option value="HW_VX6330K">HW-VX6330K (Binary+Auto)</option>
                 <option value="ASCII">Teks ASCII / JSON</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>Arah Gerbang</label>
-              <select id="devArah">
-                <option value="AUTO">AUTO</option>
-                <option value="MASUK">MASUK</option>
-                <option value="PULANG">PULANG</option>
               </select>
             </div>
           </div>
