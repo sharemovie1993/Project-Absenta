@@ -327,6 +327,12 @@ export const DapodikIntegrationView: React.FC<UniversalDapodikIntegrationViewPro
       setSelectedStudentIds(new Set());
       queryClient.invalidateQueries({ queryKey: ['dapodik-student-comparison'] });
       queryClient.invalidateQueries({ queryKey: ['siswa'] });
+      queryClient.invalidateQueries({ queryKey: ['students'] });
+      queryClient.invalidateQueries({ queryKey: ['siswa-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['siswa-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['buku-induk'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor'] });
+      queryClient.invalidateQueries({ queryKey: ['walas'] });
       queryClient.invalidateQueries({ queryKey: ['academic'] });
       refetchComparison();
     },

@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import axios from 'axios';
 import { prisma } from '@/utils/prisma';
+import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { storageService } from '@/infra/storage/storage.service';
 import { createSiswaCommand } from '@/modules/academic/siswa/services/commands/create-siswa.command';
 
@@ -1534,6 +1535,13 @@ export class DapodikService {
         }
       }
     }
+
+    await Promise.all([
+      cacheInvalidationService.invalidateSiswaCache(tenantId),
+      cacheInvalidationService.invalidateAcademicCache(tenantId),
+    ]).catch((cacheErr: any) => {
+      console.warn('[DapodikSync] Gagal menginvalidasi cache siswa/akademik:', cacheErr?.message || cacheErr);
+    });
 
     return {
       success: true,
