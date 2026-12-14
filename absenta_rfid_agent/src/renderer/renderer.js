@@ -169,11 +169,20 @@ function renderDevices() {
     const btnDel = document.createElement('button');
     btnDel.className = 'btn btn-danger btn-sm';
     btnDel.textContent = '✕';
+    btnDel.title = 'Klik 2x untuk hapus reader';
+    let confirmPending = false;
     btnDel.onclick = async () => {
-      if (confirm(`Hapus reader "${dev.name}"?`)) {
-        currentConfig = await window.absentaAgent.deleteDevice(dev.id);
-        renderDevices();
+      if (!confirmPending) {
+        confirmPending = true;
+        btnDel.textContent = 'Yakin?';
+        setTimeout(() => {
+          confirmPending = false;
+          if (btnDel.isConnected) btnDel.textContent = '✕';
+        }, 3000);
+        return;
       }
+      currentConfig = await window.absentaAgent.deleteDevice(dev.id);
+      renderDevices();
     };
 
     actions.append(btnEdit, btnRec, btnToggle, btnDel);
@@ -289,9 +298,16 @@ async function init() {
 els.btnShowAddDevice.addEventListener('click', () => openDeviceForm(null));
 els.btnOpenRemoteReg.addEventListener('click', () => {
   els.regStatusMsg.textContent = '';
+  els.regEmail.disabled = false;
+  els.regPassword.disabled = false;
+  els.regEmail.readOnly = false;
+  els.regPassword.readOnly = false;
   els.regPassword.value = '';
+  els.remoteRegModal.classList.remove('hidden');
   els.remoteRegModal.style.display = 'flex';
-  els.regEmail.focus();
+  setTimeout(() => {
+    els.regEmail.focus();
+  }, 50);
 });
 els.btnCancelReg.addEventListener('click', () => {
   els.remoteRegModal.style.display = 'none';
