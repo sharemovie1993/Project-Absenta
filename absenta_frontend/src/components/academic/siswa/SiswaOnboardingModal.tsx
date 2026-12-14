@@ -1603,6 +1603,19 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                     <Sparkles size={14} /> Pilihan Ekstrakurikuler
                   </h4>
 
+                  {lockedEskulNames.size > 0 && (
+                    <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-200 text-[11px] leading-relaxed">
+                      <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <span className="font-bold">Pemberitahuan Registrasi Eskul:</span>{' '}
+                        {isEskul1LockedByPembina || isEskul2LockedByPembina
+                          ? 'Keanggotaan ekstrakurikuler Anda saat ini telah dikunci oleh Pembina Eskul dan tidak dapat diubah sendiri.'
+                          : 'Beberapa ekstrakurikuler sedang dikunci pendaftarannya oleh Pembina Eskul (bertanda "Pendaftaran Dikunci").'}{' '}
+                        Silakan hubungi Pembina Eskul terkait jika ingin mendaftar atau mengubah keanggotaan.
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">Ekstrakurikuler 1 (Utama)</label>
