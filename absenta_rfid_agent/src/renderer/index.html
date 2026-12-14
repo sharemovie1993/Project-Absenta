@@ -113,8 +113,9 @@
           </div>
         </div>
         <div class="check-row">
-          <label title="Mencegah kartu terbaca 2 kali oleh antena berdekatan"><input id="crossAntennaDedup" type="checkbox" checked /> Anti-Dobel Lintas Antena</label>
-          <label><input id="soundEnabled" type="checkbox" checked /> Suara Beep</label>
+          <label title="Mencegah kartu terbaca 2 kali oleh antena berdekatan"><input id="crossAntennaDedup" type="checkbox" checked /> Anti-Dobel Antena</label>
+          <label><input id="soundEnabled" type="checkbox" checked /> Beep</label>
+          <label title="Tampilkan byte hex mentah dari reader di log untuk kalibrasi"><input id="rawHexInspector" type="checkbox" /> Raw Hex</label>
           <label><input id="minimizeToTray" type="checkbox" /> Tray</label>
         </div>
         <div style="display:flex;gap:6px;">
@@ -145,14 +146,21 @@
               <input id="devId" type="text" placeholder="GATE-UHF-01" required />
             </div>
           </div>
-          <div class="row2">
+          <div class="row3">
             <div class="field">
               <label>Mode Koneksi</label>
               <select id="devMode">
                 <option value="TCP_CLIENT">TCP/IP Client (IP Reader)</option>
                 <option value="TCP_SERVER">TCP/IP Server (Port PC)</option>
-                <option value="SERIAL">USB Serial (COM Port)</option>
-                <option value="HID_WEDGE">USB Keyboard Wedge (HID)</option>
+                <option value="SERIAL">USB Serial (COM)</option>
+                <option value="HID_WEDGE">HID Keyboard</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Protokol Frame</label>
+              <select id="devProtocol">
+                <option value="HW_VX6330K">HW-VX6330K (Binary+Auto)</option>
+                <option value="ASCII">Teks ASCII / JSON</option>
               </select>
             </div>
             <div class="field">

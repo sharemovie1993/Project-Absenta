@@ -7,6 +7,7 @@ const els = {
   heartbeatSeconds: document.getElementById('heartbeatSeconds'),
   crossAntennaDedup: document.getElementById('crossAntennaDedup'),
   soundEnabled: document.getElementById('soundEnabled'),
+  rawHexInspector: document.getElementById('rawHexInspector'),
   minimizeToTray: document.getElementById('minimizeToTray'),
   btnTestServer: document.getElementById('btnTestServer'),
   btnSaveGlobal: document.getElementById('btnSaveGlobal'),
@@ -20,6 +21,7 @@ const els = {
   devName: document.getElementById('devName'),
   devId: document.getElementById('devId'),
   devMode: document.getElementById('devMode'),
+  devProtocol: document.getElementById('devProtocol'),
   devArah: document.getElementById('devArah'),
   devTcpFields: document.getElementById('devTcpFields'),
   devTcpHostWrap: document.getElementById('devTcpHostWrap'),
@@ -176,6 +178,7 @@ function openDeviceForm(dev = null) {
     els.devName.value = dev.name || '';
     els.devId.value = dev.deviceId || '';
     els.devMode.value = dev.readerMode || 'TCP_CLIENT';
+    els.devProtocol.value = dev.protocolMode || 'HW_VX6330K';
     els.devArah.value = dev.arah || 'AUTO';
     els.devTcpHost.value = dev.tcpHost || '192.168.1.201';
     els.devTcpPort.value = dev.tcpPort || 6000;
@@ -187,6 +190,7 @@ function openDeviceForm(dev = null) {
     els.devName.value = `Gerbang ${nextNum}`;
     els.devId.value = `GATE-UHF-0${nextNum}`;
     els.devMode.value = 'TCP_CLIENT';
+    els.devProtocol.value = 'HW_VX6330K';
     els.devArah.value = 'AUTO';
     els.devTcpHost.value = `192.168.1.${200 + nextNum}`;
     els.devTcpPort.value = 6000;
@@ -222,6 +226,7 @@ async function init() {
   els.heartbeatSeconds.value = cfg.heartbeatSeconds || 30;
   els.crossAntennaDedup.checked = cfg.crossAntennaDedup !== false;
   els.soundEnabled.checked = cfg.soundEnabled !== false;
+  els.rawHexInspector.checked = Boolean(cfg.rawHexInspector);
   els.minimizeToTray.checked = Boolean(cfg.minimizeToTray);
 
   els.statTotal.textContent = stats.total || 0;
@@ -252,6 +257,7 @@ els.deviceForm.addEventListener('submit', async (e) => {
     name: els.devName.value.trim(),
     deviceId: els.devId.value.trim(),
     readerMode: els.devMode.value,
+    protocolMode: els.devProtocol.value,
     arah: els.devArah.value,
     tcpHost: els.devTcpHost.value.trim(),
     tcpPort: Number(els.devTcpPort.value || 6000),
@@ -270,6 +276,7 @@ els.btnSaveGlobal.addEventListener('click', async () => {
     heartbeatSeconds: Number(els.heartbeatSeconds.value || 30),
     crossAntennaDedup: els.crossAntennaDedup.checked,
     soundEnabled: els.soundEnabled.checked,
+    rawHexInspector: els.rawHexInspector.checked,
     minimizeToTray: els.minimizeToTray.checked,
   });
 });

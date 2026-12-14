@@ -13,6 +13,8 @@ let queueFlushTimer = null;
 
 // Pool koneksi paralel per device.id -> { mode, handle, reconnectTimer }
 const activeConnections = new Map();
+// Buffer stream binary per device.id (untuk TCP/Serial chunking)
+const rxBuffers = new Map();
 // Status runtime per device.id
 const deviceStatuses = new Map();
 // Deduplikasi EPC UHF
@@ -28,6 +30,7 @@ const DEFAULT_DEVICE = () => ({
   deviceId: 'GATE-UHF-01',
   arah: 'AUTO',
   readerMode: 'TCP_CLIENT',
+  protocolMode: 'HW_VX6330K', // HW_VX6330K | ASCII | AUTO
   tcpHost: '192.168.1.201',
   tcpPort: 6000,
   serialPath: 'COM3',
@@ -41,6 +44,7 @@ const DEFAULT_CONFIG = {
   crossAntennaDedup: true,
   heartbeatSeconds: 30,
   soundEnabled: true,
+  rawHexInspector: false,
   minimizeToTray: false,
   devices: [DEFAULT_DEVICE()],
 };
@@ -148,6 +152,126 @@ function logEvent(level, message, meta = null) {
     message,
     meta,
   });
+}
+
+/**
+ * CRC-16 (Polynomial 0x8408, Preset 0xFFFF) standar UHF Reader seri HW-VX63xx / Chafon
+ */
+function calcVxCrc16(buf, length) {
+  let crc = 0xffff;
+  for (let i = 0; i < length; i++) {
+    crc ^= buf[i];
+    for (let j = 0; j < 8; j++) {
+      if (crc & 0x0001) {
+        crc = (crc >> 1) ^ 0x8408;
+      } else {
+        crc >>= 1;
+      }
+    }
+  }
+  return crc & 0xffff;
+}
+
+/**
+ * Ekstrak frame binary HW-VX6330K v2 (Active / Auto-Running & Inventory Answer) + fallback ASCII
+ */
+function processReaderChunk(device, chunk) {
+  const cfg = loadConfig();
+  if (cfg.rawHexInspector) {
+    logEvent('info', `[RAW HEX • ${device.name}] (${chunk.length}B): ${chunk.toString('hex').toUpperCase()}`);
+  }
+
+  const proto = device.protocolMode || 'HW_VX6330K';
+  if (proto === 'ASCII') {
+    const epcs = extractEpcCandidates(chunk);
+    epcs.forEach((epc) => handleEpcDetected(epc, device, `${device.readerMode}/ASCII`));
+    return;
+  }
+
+  const prev = rxBuffers.get(device.id) || Buffer.alloc(0);
+  let buf = Buffer.concat([prev, chunk]);
+  if (buf.length > 8192) buf = buf.subarray(buf.length - 4096);
+
+  const foundEpcs = [];
+
+  // 1. Parse HW-VX63xx binary frames: [Len][Adr][Cmd][Status][...Data...][CRC_L][CRC_H]
+  let offset = 0;
+  while (offset + 5 <= buf.length) {
+    const len = buf[offset];
+    // Frame UHF VX valid: panjang 6..120 byte
+    if (len >= 5 && len <= 120 && offset + len + 1 <= buf.length) {
+      const frame = buf.subarray(offset, offset + len + 1);
+      const expectedCrc = calcVxCrc16(frame, len - 1);
+      const packetCrc = frame[len - 1] | (frame[len] << 8);
+
+      if (expectedCrc === packetCrc) {
+        const cmd = frame[2];
+        const status = frame[3];
+        // Active / Auto-Running (0xEE / 0x01 / 0x0F) dengan status tag terdeteksi
+        if ((cmd === 0xee || cmd === 0x01 || cmd === 0x0f) && (status === 0x00 || status === 0x01 || status === 0x02 || status === 0x03)) {
+          // Format A: [Len][Adr][Cmd][Status][Ant][Num=1][EpcLen][EPC...][RSSI?][CRC2]
+          // Format B: [Len][Adr][Cmd][Status][Num=1][EpcLen][EPC...][CRC2]
+          const candidates = [
+            { epcLenIdx: 6, epcStartIdx: 7 },
+            { epcLenIdx: 5, epcStartIdx: 6 },
+            { epcLenIdx: 4, epcStartIdx: 5 },
+          ];
+          for (const c of candidates) {
+            if (c.epcLenIdx < len - 1) {
+              const epcLen = frame[c.epcLenIdx];
+              if (epcLen >= 4 && epcLen <= 32 && c.epcStartIdx + epcLen <= len - 1) {
+                const epcHex = frame.subarray(c.epcStartIdx, c.epcStartIdx + epcLen).toString('hex').toUpperCase();
+                foundEpcs.push(epcHex);
+                break;
+              }
+            }
+          }
+        }
+        offset += len + 1;
+        continue;
+      }
+    }
+
+    // Cek juga frame Magic 0xBB ... 0x7E (EPC C1G2 umum)
+    if (buf[offset] === 0xbb && offset + 8 <= buf.length) {
+      const endIdx = buf.indexOf(0x7e, offset + 5);
+      if (endIdx > offset + 8 && endIdx - offset <= 64) {
+        // [BB][02][22][PL_H][PL_L][RSSI][PC_H][PC_L][EPC...][CRC][7E]
+        const pl = (buf[offset + 3] << 8) | buf[offset + 4];
+        const epcStart = offset + 8;
+        const epcEnd = endIdx - 1;
+        if (pl >= 6 && epcEnd > epcStart) {
+          foundEpcs.push(buf.subarray(epcStart, epcEnd).toString('hex').toUpperCase());
+        }
+        offset = endIdx + 1;
+        continue;
+      }
+    }
+
+    offset++;
+  }
+
+  // Simpan sisa buffer yang belum lengkap (maks 128 byte terakhir)
+  const remaining = offset < buf.length ? buf.subarray(Math.max(offset, buf.length - 128)) : Buffer.alloc(0);
+  rxBuffers.set(device.id, remaining);
+
+  if (foundEpcs.length > 0) {
+    [...new Set(foundEpcs)].forEach((epc) => handleEpcDetected(epc, device, `${device.readerMode}/VX-BIN`));
+    rxBuffers.set(device.id, Buffer.alloc(0));
+    return;
+  }
+
+  // 2. Fallback ASCII/CSV/JSON jika reader disetel ke mode teks ASCII
+  if (proto === 'HW_VX6330K' || proto === 'AUTO') {
+    const str = chunk.toString('utf8');
+    if (/^[\x20-\x7E\r\n,;:{}"'\-]+$/.test(str)) {
+      const epcs = extractEpcCandidates(str);
+      if (epcs.length > 0) {
+        rxBuffers.set(device.id, Buffer.alloc(0));
+        epcs.forEach((epc) => handleEpcDetected(epc, device, `${device.readerMode}/ASCII`));
+      }
+    }
+  }
 }
 
 function extractEpcCandidates(rawBufferOrString) {
@@ -430,8 +554,7 @@ function startDeviceConnection(device) {
     });
 
     client.on('data', (chunk) => {
-      const epcs = extractEpcCandidates(chunk);
-      epcs.forEach((epc) => handleEpcDetected(epc, device, 'TCP_CLIENT'));
+      processReaderChunk(device, chunk);
     });
 
     client.on('error', (err) => {
@@ -461,8 +584,7 @@ function startDeviceConnection(device) {
       logEvent('info', `[${device.name}] Reader masuk dari ${remote}`);
       setDeviceStatus(device.id, { connected: true, detail: `TCP :${port} (${remote})` });
       socket.on('data', (chunk) => {
-        const epcs = extractEpcCandidates(chunk);
-        epcs.forEach((epc) => handleEpcDetected(epc, device, 'TCP_SERVER'));
+        processReaderChunk(device, chunk);
       });
     });
 
@@ -493,8 +615,7 @@ function startDeviceConnection(device) {
         logEvent('success', `[${device.name}] Serial ${portPath} terbuka.`);
       });
       sp.on('data', (chunk) => {
-        const epcs = extractEpcCandidates(chunk);
-        epcs.forEach((epc) => handleEpcDetected(epc, device, 'SERIAL'));
+        processReaderChunk(device, chunk);
       });
       sp.on('error', (err) => {
         setDeviceStatus(device.id, { connected: false, detail: `Serial Error: ${err.message}` });
