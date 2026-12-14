@@ -134,4 +134,47 @@ describe('NilaiMonitoringService.getClassSubjectProgress — Mutlak Berbasis map
     expect(result.subjects.map((s: any) => s.mapel_id)).toEqual(['mapel-tkr-id']);
     expect(result.subjects[0].nama_guru).toBe('Pak TKR');
   });
+
+  test('nilai pindahan siswa lintas jurusan (DDPK TOI) tanpa JadwalKBM/GuruMapel tidak bocor ke kelas jurusan lain', async () => {
+    mockPrisma.jadwalKBM.findMany.mockResolvedValue([
+      {
+        mapel_id: 'mapel-ddpk-tkr',
+        Mapel: { id: 'mapel-ddpk-tkr', nama_mapel: 'DDPK TKR', kode_mapel: 'DDPKTKR' },
+        Guru: { id: 'guru-tkr', nama_guru: 'Guru Otomotif', nip: null, no_hp: null },
+      },
+    ]);
+
+    mockPrisma.strukturKurikulum.findMany.mockResolvedValue([
+      {
+        id: 'sk-tkr',
+        mapel_id: 'mapel-ddpk-tkr',
+        jurusan_id: 'jur-tkr',
+        semester_id: null,
+        kelompok: 'Mata Pelajaran Kejuruan',
+        Mapel: { id: 'mapel-ddpk-tkr', nama_mapel: 'DDPK TKR', kode_mapel: 'DDPKTKR', kelompok_mapel: 'UMUM' },
+      },
+      {
+        id: 'sk-toi',
+        mapel_id: 'mapel-ddpk-toi',
+        jurusan_id: 'jur-toi',
+        semester_id: null,
+        kelompok: 'Mata Pelajaran Kejuruan',
+        Mapel: { id: 'mapel-ddpk-toi', nama_mapel: 'DDPK TOI', kode_mapel: 'DDPKTOI', kelompok_mapel: 'UMUM' },
+      },
+    ]);
+
+    mockPrisma.nilaiSiswa.findMany
+      .mockResolvedValueOnce([
+        {
+          mapel_id: 'mapel-ddpk-toi',
+          Mapel: { id: 'mapel-ddpk-toi', nama_mapel: 'DDPK TOI', kode_mapel: 'DDPKTOI' },
+        },
+      ])
+      .mockResolvedValue([]);
+
+    const result = await NilaiMonitoringService.getClassSubjectProgress('tenant-1', 'kelas-x-to-2', {});
+    const mapelIds = result.subjects.map((s: any) => s.mapel_id);
+    expect(mapelIds).toEqual(['mapel-ddpk-tkr']);
+    expect(mapelIds).not.toContain('mapel-ddpk-toi');
+  });
 });

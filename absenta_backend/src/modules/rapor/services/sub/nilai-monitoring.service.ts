@@ -661,6 +661,7 @@ export class NilaiMonitoringService {
       (plottedMapels || []).map((p: any) => p.mapel_id).filter((id): id is string => Boolean(id))
     );
     const deactivatedMapelIds = new Set<string>();
+    const rejectedForeignJurusanMapelIds = new Set<string>();
 
     const hasClassScheduleOrGrades =
       scheduledMapelIds.size > 0 || gradedMapelIds.size > 0 || plottedMapelIds.size > 0;
@@ -680,6 +681,10 @@ export class NilaiMonitoringService {
       .flatMap((j: any) => [j.kode, j.singkatan])
       .map((c: any) => String(c || '').trim().toUpperCase())
       .filter((c: string) => c.length >= 2 && !ownJurusanTokens.has(c));
+    const hasForeignJurusanCode = (labelUpper: string) =>
+      foreignJurusanCodes.some((code) =>
+        new RegExp(`\\b${code.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\b`).test(labelUpper)
+      );
 
     if (kurikulumList.length > 0) {
       // Resolusi 2-pass mutlak berbasis mapel_id: spesifik jurusan > global, spesifik semester > tahunan, is_active=false disembunyikan
@@ -696,7 +701,10 @@ export class NilaiMonitoringService {
           ? rows.filter((r) => r.jurusan_id === kelas.jurusan_id)
           : [];
         const pool = jurusanSpecific.length > 0 ? jurusanSpecific : rows.filter((r) => !r.jurusan_id);
-        if (pool.length === 0) return;
+        if (pool.length === 0) {
+          rejectedForeignJurusanMapelIds.add(mapelId);
+          return;
+        }
 
         const semSpecific = pool.filter((r) => r.semester_id === sem.id);
         const chosenList = semSpecific.length > 0 ? semSpecific : pool;
@@ -738,7 +746,7 @@ export class NilaiMonitoringService {
           !scheduledMapelIds.has(mapelId) &&
           !gradedMapelIds.has(mapelId) &&
           !plottedMapelIds.has(mapelId) &&
-          foreignJurusanCodes.some((code) => new RegExp(`\\b${code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(mapelLabelUpper))
+          hasForeignJurusanCode(mapelLabelUpper)
         ) {
           return;
         }
@@ -798,9 +806,19 @@ export class NilaiMonitoringService {
       });
     }
 
-    // Pastikan mapel yang sudah punya NilaiSiswa nyata di kelas ini tetap tercatat berdasarkan mapel_id (kecuali dinonaktifkan)
+    // Pastikan mapel yang sudah punya NilaiSiswa nyata di kelas ini tetap tercatat berdasarkan mapel_id (kecuali dinonaktifkan
+    // atau berasal dari nilai pindahan siswa lintas jurusan yang tidak punya JadwalKBM / GuruMapel di kelas ini)
     existingGradesMapels.forEach((eg) => {
       if (eg.mapel_id && eg.Mapel && !deactivatedMapelIds.has(eg.mapel_id) && !mapelTaskMap.has(eg.mapel_id)) {
+        const isUnscheduledAndUnplotted =
+          !scheduledMapelIds.has(eg.mapel_id) && !plottedMapelIds.has(eg.mapel_id);
+        const egLabelUpper = `${eg.Mapel.nama_mapel || ''} ${eg.Mapel.kode_mapel || ''}`.toUpperCase();
+        if (
+          isUnscheduledAndUnplotted &&
+          (rejectedForeignJurusanMapelIds.has(eg.mapel_id) || hasForeignJurusanCode(egLabelUpper))
+        ) {
+          return;
+        }
         mapelTaskMap.set(eg.mapel_id, {
           mapel_id: eg.mapel_id,
           nama_mapel: eg.Mapel.nama_mapel,
