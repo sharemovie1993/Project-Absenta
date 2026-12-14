@@ -264,7 +264,7 @@ export class RapatService {
         rapatId,
         rapat.target_peserta,
         rapat.tahun_pelajaran_id
-      );
+      ).catch(() => 0);
       if (insertedCount > 0) {
         rapat = (await prisma.rapatMaster.findFirst({
           where: { id: rapatId, tenant_id: tenantId },
@@ -415,11 +415,19 @@ export class RapatService {
     );
 
     const insertMissing = async (rows: any[]): Promise<number> => {
-      const toInsert = rows.filter(
-        (r) =>
-          !(r.peserta_id && existingIds.has(r.peserta_id)) &&
-          !(r.nomor_identitas && r.nomor_identitas !== '-' && existingNums.has(String(r.nomor_identitas).trim()))
-      );
+      const toInsert = rows
+        .filter(
+          (r) =>
+            !(r.peserta_id && existingIds.has(r.peserta_id)) &&
+            !(r.nomor_identitas && r.nomor_identitas !== '-' && existingNums.has(String(r.nomor_identitas).trim()))
+        )
+        .map((r) => ({
+          ...r,
+          nama_peserta: String(r.nama_peserta || 'Peserta').slice(0, 150),
+          nomor_identitas: r.nomor_identitas ? String(r.nomor_identitas).slice(0, 50) : null,
+          jabatan_keterangan: r.jabatan_keterangan ? String(r.jabatan_keterangan).slice(0, 150) : null,
+          no_hp: r.no_hp ? String(r.no_hp).slice(0, 30) : undefined,
+        }));
       if (toInsert.length > 0) {
         await prisma.rapatPeserta.createMany({
           data: toInsert,
