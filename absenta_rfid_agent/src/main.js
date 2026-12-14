@@ -285,7 +285,10 @@ async function sendTapToServer(rfid, serverUrl, device, options = {}) {
 async function handleEpcDetected(rawEpc, device, source = 'READER') {
   const config = loadConfig();
   const rfid = String(rawEpc || '').trim().toUpperCase();
-  if (!rfid || !device?.deviceId) return;
+  if (!rfid || !device?.deviceId) {
+    logEvent('error', `❌ Tap diabaikan: RFID="${rfid}" atau Device ID kosong.`);
+    return;
+  }
 
   const cooldownMs = Math.max(1, Number(config.cooldownSeconds || 15)) * 1000;
   const dedupKey = config.crossAntennaDedup ? rfid : `${device.deviceId}:${rfid}`;
@@ -293,6 +296,8 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
   const lastSeen = recentTapMap.get(dedupKey) || 0;
 
   if (now - lastSeen < cooldownMs) {
+    const rem = Math.ceil((cooldownMs - (now - lastSeen)) / 1000);
+    logEvent('warn', `⏳ [${device.name}] Anti-dobel aktif (${rem}s): ${rfid}`);
     return;
   }
   recentTapMap.set(dedupKey, now);
@@ -988,10 +993,16 @@ ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
   const dev =
     (cfg.devices || []).find((d) => d.id === deviceId || d.deviceId === deviceId) ||
     cfg.devices?.[0];
-  if (!dev) return false;
-  const parsed = parseEpcsFromPayload(rfid);
+  if (!dev) {
+    logEvent('error', `❌ Device "${deviceId || '-'}" tidak ditemukan di konfigurasi.`);
+    return false;
+  }
+  const parsed = extractEpcCandidates(rfid);
   const code = parsed[0] || String(rfid || '').trim();
-  if (!code) return false;
+  if (!code) {
+    logEvent('warn', `⚠️ Kode scan "${rfid}" terlalu pendek / tidak valid.`);
+    return false;
+  }
   await handleEpcDetected(code, dev, 'MANUAL/HID');
   return true;
 });
