@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('absentaAgent', {
   reconnectAll: () => ipcRenderer.invoke('agent:reconnect-all'),
   disconnectAll: () => ipcRenderer.invoke('agent:disconnect-all'),
   testServer: () => ipcRenderer.invoke('agent:test-server'),
+  registerDevicesRemote: (payload) => ipcRenderer.invoke('agent:register-devices-remote', payload),
   simulateTap: (payload) => ipcRenderer.invoke('agent:simulate-tap', payload),
   flushQueue: () => ipcRenderer.invoke('agent:flush-queue'),
   listSerialPorts: () => ipcRenderer.invoke('agent:list-serial-ports'),

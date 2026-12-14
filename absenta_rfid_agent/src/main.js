@@ -810,6 +810,86 @@ ipcMain.handle('agent:disconnect-all', () => {
 
 ipcMain.handle('agent:test-server', () => sendAllHeartbeats(true));
 
+ipcMain.handle('agent:register-devices-remote', async (_, { email, password, targetIds }) => {
+  const cfg = loadConfig();
+  const cleanUrl = String(cfg.serverUrl || '').replace(/\/+$/, '');
+  if (!cleanUrl || !email || !password) {
+    return { ok: false, message: 'URL Server, Email, dan Password Admin wajib diisi.' };
+  }
+
+  try {
+    const loginRes = await axios.post(
+      `${cleanUrl}/api/auth/login`,
+      { email: String(email).trim(), password: String(password) },
+      { timeout: 10000 }
+    );
+
+    const token = loginRes?.data?.data?.token || loginRes?.data?.token;
+    const tenantId = loginRes?.data?.data?.user?.tenant_id;
+    if (!token) {
+      return { ok: false, message: 'Login berhasil namun token tidak ditemukan.' };
+    }
+
+    const allDevices = cfg.devices || [];
+    const targets = Array.isArray(targetIds) && targetIds.length > 0
+      ? allDevices.filter((d) => targetIds.includes(d.id))
+      : allDevices.filter((d) => d.enabled !== false);
+
+    if (targets.length === 0) {
+      return { ok: false, message: 'Tidak ada perangkat aktif untuk didaftarkan.' };
+    }
+
+    let created = 0;
+    let existing = 0;
+    let failed = 0;
+
+    for (const dev of targets) {
+      try {
+        await axios.post(
+          `${cleanUrl}/api/attendance/devices`,
+          {
+            device_id: dev.deviceId,
+            name: dev.name || dev.deviceId,
+            kelas_id: null,
+            firmware_version: dev.protocolMode === 'HW_VX6330K' ? 'HW-VX6330K-v2' : 'electron-uhf-2.0.0',
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
+            },
+            timeout: 8000,
+          }
+        );
+        created++;
+        logEvent('success', `✅ Device "${dev.name}" (${dev.deviceId}) berhasil didaftarkan ke server.`);
+      } catch (err) {
+        const msg = err?.response?.data?.message || err.message || '';
+        if (/sudah|exist|terdaftar|duplicate/i.test(msg)) {
+          existing++;
+          logEvent('info', `ℹ️ Device "${dev.name}" (${dev.deviceId}) sudah terdaftar di server.`);
+        } else {
+          failed++;
+          logEvent('error', `❌ Gagal daftar "${dev.deviceId}": ${msg}`);
+        }
+      }
+    }
+
+    await sendAllHeartbeats(true);
+    return {
+      ok: failed === 0,
+      created,
+      existing,
+      failed,
+      message: `Selesai: ${created} baru didaftarkan, ${existing} sudah terdaftar${failed > 0 ? `, ${failed} gagal` : ''}.`,
+    };
+  } catch (err) {
+    const msg = err?.response?.data?.message || err.message || 'Gagal login ke server Absenta.';
+    logEvent('error', `❌ Registrasi Remote gagal: ${msg}`);
+    return { ok: false, message: msg };
+  }
+});
+
 ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
   const cfg = loadConfig();
   const dev =

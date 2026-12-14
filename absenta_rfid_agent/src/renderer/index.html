@@ -128,7 +128,10 @@
       <div class="card">
         <h2>
           <span>Daftar Perangkat UHF (<span id="deviceCount">0</span>)</span>
-          <button id="btnShowAddDevice" type="button" class="btn btn-primary btn-sm">+ Tambah Reader</button>
+          <div style="display:flex;gap:5px;">
+            <button id="btnOpenRemoteReg" type="button" class="btn btn-success btn-sm" title="Daftarkan semua Device ID ke server Absenta secara remote">Daftar ke Server</button>
+            <button id="btnShowAddDevice" type="button" class="btn btn-primary btn-sm">+ Tambah</button>
+          </div>
         </h2>
 
         <div id="deviceList" class="device-list"></div>
@@ -233,6 +236,29 @@
       </form>
 
       <div id="logList" class="log-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Registrasi Remote ke Server -->
+  <div id="remoteRegModal" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,0.75);display:none;align-items:center;justify-content:center;z-index:50;padding:16px;">
+    <div style="background:#1e293b;border:1px solid #4f46e5;border-radius:14px;padding:18px;width:100%;max-width:390px;">
+      <h3 style="margin:0 0 6px;font-size:15px;color:#fff;">Daftarkan Reader ke Server Absenta</h3>
+      <p style="margin:0 0 12px;font-size:11.5px;color:#94a3b8;">Masukkan akun Admin/Operator sekolah sekali untuk mendaftarkan semua Device ID aktif secara remote (Mode Gerbang Sekolah).</p>
+      <form id="remoteRegForm">
+        <div class="field">
+          <label>Email Admin / Operator</label>
+          <input id="regEmail" type="email" placeholder="admin@sekolah.sch.id" required />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="regPassword" type="password" placeholder="••••••••" required />
+        </div>
+        <div id="regStatusMsg" style="font-size:11.5px;margin:6px 0 10px;color:#fbbf24;"></div>
+        <div style="display:flex;gap:8px;">
+          <button id="btnSubmitReg" type="submit" class="btn btn-success" style="flex:1;">Daftarkan Sekarang</button>
+          <button id="btnCancelReg" type="button" class="btn btn-outline">Tutup</button>
+        </div>
+      </form>
     </div>
   </div>
 

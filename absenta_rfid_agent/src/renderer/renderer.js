@@ -14,6 +14,14 @@ const els = {
   btnReconnectAll: document.getElementById('btnReconnectAll'),
   btnFlush: document.getElementById('btnFlush'),
   btnShowAddDevice: document.getElementById('btnShowAddDevice'),
+  btnOpenRemoteReg: document.getElementById('btnOpenRemoteReg'),
+  remoteRegModal: document.getElementById('remoteRegModal'),
+  remoteRegForm: document.getElementById('remoteRegForm'),
+  regEmail: document.getElementById('regEmail'),
+  regPassword: document.getElementById('regPassword'),
+  regStatusMsg: document.getElementById('regStatusMsg'),
+  btnSubmitReg: document.getElementById('btnSubmitReg'),
+  btnCancelReg: document.getElementById('btnCancelReg'),
   deviceList: document.getElementById('deviceList'),
   deviceCount: document.getElementById('deviceCount'),
   deviceForm: document.getElementById('deviceForm'),
@@ -240,6 +248,35 @@ async function init() {
 }
 
 els.btnShowAddDevice.addEventListener('click', () => openDeviceForm(null));
+els.btnOpenRemoteReg.addEventListener('click', () => {
+  els.regStatusMsg.textContent = '';
+  els.regPassword.value = '';
+  els.remoteRegModal.style.display = 'flex';
+  els.regEmail.focus();
+});
+els.btnCancelReg.addEventListener('click', () => {
+  els.remoteRegModal.style.display = 'none';
+});
+els.remoteRegForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  els.btnSubmitReg.disabled = true;
+  els.btnSubmitReg.textContent = 'Mendaftarkan...';
+  els.regStatusMsg.style.color = '#93c5fd';
+  els.regStatusMsg.textContent = 'Menghubungi server Absenta...';
+  const res = await window.absentaAgent.registerDevicesRemote({
+    email: els.regEmail.value.trim(),
+    password: els.regPassword.value,
+  });
+  els.btnSubmitReg.disabled = false;
+  els.btnSubmitReg.textContent = 'Daftarkan Sekarang';
+  els.regStatusMsg.style.color = res.ok ? '#34d399' : '#fb7185';
+  els.regStatusMsg.textContent = res.message || '';
+  if (res.ok) {
+    setTimeout(() => {
+      els.remoteRegModal.style.display = 'none';
+    }, 1200);
+  }
+});
 els.btnCancelDevice.addEventListener('click', () => els.deviceForm.classList.add('hidden'));
 els.devMode.addEventListener('change', () => {
   syncDeviceFormMode();
