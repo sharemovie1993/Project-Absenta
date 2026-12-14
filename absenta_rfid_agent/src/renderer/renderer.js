@@ -363,10 +363,10 @@ window.absentaAgent.onStats((stats) => {
   els.statFail.textContent = stats.fail || 0;
 });
 window.absentaAgent.onTapResult((res) => {
-  els.lastTapBanner.className = `last-tap ${res.ok ? 'ok' : 'err'}`;
+  els.lastTapBanner.className = `last-tap ${res.queued ? 'warn' : res.ok ? 'ok' : 'err'}`;
   els.lastTapName.textContent = res.name || res.rfid;
   els.lastTapMeta.textContent = `[${res.deviceName}] EPC: ${res.rfid} • ${res.time} • ${res.message}`;
-  els.lastTapPill.textContent = res.ok ? (res.arah || 'HADIR') : 'GAGAL';
+  els.lastTapPill.textContent = res.queued ? 'OFFLINE SQLITE' : res.ok ? (res.arah || 'HADIR') : 'GAGAL';
   if (res.soundEnabled !== false) playBeep(res.ok);
 });
 

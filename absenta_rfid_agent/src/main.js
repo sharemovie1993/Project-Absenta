@@ -4,10 +4,12 @@ const fs = require('fs');
 const net = require('net');
 const crypto = require('crypto');
 const axios = require('axios');
+const db = require('./db');
 
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
+let isFlushing = false;
 let heartbeatTimer = null;
 let queueFlushTimer = null;
 
@@ -19,10 +21,10 @@ const rxBuffers = new Map();
 const deviceStatuses = new Map();
 // Deduplikasi EPC UHF
 const recentTapMap = new Map();
-const dailyStats = { date: '', total: 0, success: 0, fail: 0 };
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'agent-config.json');
-const QUEUE_PATH = path.join(app.getPath('userData'), 'offline-queue.json');
+const LEGACY_QUEUE_PATH = path.join(app.getPath('userData'), 'offline-queue.json');
+const SQLITE_DB_PATH = path.join(app.getPath('userData'), 'absenta-agent.sqlite');
 
 const DEFAULT_DEVICE = () => ({
   id: crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}`,
@@ -49,16 +51,6 @@ const DEFAULT_CONFIG = {
   minimizeToTray: false,
   devices: [DEFAULT_DEVICE()],
 };
-
-function syncDailyDate() {
-  const today = new Date().toISOString().slice(0, 10);
-  if (dailyStats.date !== today) {
-    dailyStats.date = today;
-    dailyStats.total = 0;
-    dailyStats.success = 0;
-    dailyStats.fail = 0;
-  }
-}
 
 function loadConfig() {
   try {
@@ -108,22 +100,6 @@ function saveConfig(cfg) {
   };
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), 'utf8');
   return merged;
-}
-
-function loadQueue() {
-  try {
-    if (fs.existsSync(QUEUE_PATH)) {
-      const arr = JSON.parse(fs.readFileSync(QUEUE_PATH, 'utf8'));
-      return Array.isArray(arr) ? arr : [];
-    }
-  } catch {}
-  return [];
-}
-
-function saveQueue(arr) {
-  try {
-    fs.writeFileSync(QUEUE_PATH, JSON.stringify(arr, null, 2), 'utf8');
-  } catch {}
 }
 
 function emitUi(channel, payload) {
@@ -328,7 +304,6 @@ async function sendTapToServer(rfid, serverUrl, device, options = {}) {
 }
 
 async function handleEpcDetected(rawEpc, device, source = 'READER') {
-  syncDailyDate();
   const config = loadConfig();
   const rfid = String(rawEpc || '').trim().toUpperCase();
   if (!rfid || !device?.deviceId) return;
@@ -350,10 +325,10 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
   }
 
   logEvent('info', `[${device.name} • ${device.deviceId}] (${source}) Kartu terbaca: ${rfid}`);
-  dailyStats.total++;
+  const waktuTapIso = new Date().toISOString();
 
   try {
-    const res = await sendTapToServer(rfid, config.serverUrl, device);
+    const res = await sendTapToServer(rfid, config.serverUrl, device, { waktu_tap: waktuTapIso });
     const tapData = res?.data?.data || res?.data;
     const msg = res?.data?.message || res?.message || 'Tap tercatat';
     const personName =
@@ -363,11 +338,26 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       msg;
     const arah = tapData?.arah || res?.data?.arah || device.arah || 'MASUK';
 
-    dailyStats.success++;
-    emitUi('agent:stats', { ...dailyStats });
+    // Simpan ke cache kartu SQLite lokal agar jika nanti offline nama tetap tampil
+    if (personName && personName !== msg) {
+      db.upsertCardCache(rfid, personName, tapData?.guru_id ? 'GURU' : 'SISWA', null);
+    }
+    db.recordTapHistory({
+      deviceId: device.deviceId,
+      deviceName: device.name,
+      rfid,
+      personName,
+      arah,
+      waktu_tap: waktuTapIso,
+      syncStatus: 'SYNCED',
+      message: msg,
+    });
+
+    emitUi('agent:stats', db.getTodayStats());
     logEvent('success', `✅ [${device.name}] ${rfid} -> ${personName} (${arah})`);
     emitUi('agent:tap-result', {
       ok: true,
+      queued: false,
       rfid,
       deviceName: device.name,
       deviceId: device.deviceId,
@@ -378,72 +368,128 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       soundEnabled: config.soundEnabled !== false,
     });
   } catch (err) {
-    dailyStats.fail++;
-    emitUi('agent:stats', { ...dailyStats });
     const errMsg = err?.response?.data?.message || err.message || 'Gagal kirim ke server';
 
     if (!err?.response || err.response.status >= 500) {
-      const queue = loadQueue();
-      queue.push({
+      db.enqueueTap({
         deviceId: device.deviceId,
         deviceName: device.name,
         rfid,
-        waktu_tap: new Date().toISOString(),
         arah: device.arah || 'AUTO',
+        waktu_tap: waktuTapIso,
+        lastError: errMsg,
       });
-      saveQueue(queue);
-      emitUi('agent:queue-count', queue.length);
-      logEvent('warn', `⚠️ [${device.name}] Offline/Server error, masuk antrean (${queue.length}): ${rfid}`);
+      const cached = db.lookupCardCache(rfid);
+      const displayName = cached?.person_name || `Kartu ${rfid}`;
+      db.recordTapHistory({
+        deviceId: device.deviceId,
+        deviceName: device.name,
+        rfid,
+        personName: displayName,
+        arah: device.arah || 'AUTO',
+        waktu_tap: waktuTapIso,
+        syncStatus: 'OFFLINE_QUEUED',
+        message: 'Disimpan di SQLite lokal (menunggu koneksi server)',
+      });
+      const qCount = db.getPendingQueueCount();
+      emitUi('agent:queue-count', qCount);
+      emitUi('agent:stats', db.getTodayStats());
+      logEvent('warn', `💾 [${device.name}] Offline — disimpan ke SQLite (${qCount} antrean): ${displayName} (${rfid})`);
+      emitUi('agent:tap-result', {
+        ok: true,
+        queued: true,
+        rfid,
+        deviceName: device.name,
+        deviceId: device.deviceId,
+        name: displayName,
+        arah: 'OFFLINE',
+        message: 'Disimpan ke antrean SQLite (akan dikirim otomatis saat online)',
+        time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+        soundEnabled: config.soundEnabled !== false,
+      });
     } else {
+      db.recordTapHistory({
+        deviceId: device.deviceId,
+        deviceName: device.name,
+        rfid,
+        personName: 'Tap Ditolak',
+        arah: '-',
+        waktu_tap: waktuTapIso,
+        syncStatus: 'REJECTED',
+        message: errMsg,
+      });
+      emitUi('agent:stats', db.getTodayStats());
       logEvent('error', `❌ [${device.name}] ${rfid}: ${errMsg}`);
+      emitUi('agent:tap-result', {
+        ok: false,
+        queued: false,
+        rfid,
+        deviceName: device.name,
+        deviceId: device.deviceId,
+        name: 'Tap Ditolak / Gagal',
+        arah: '-',
+        message: errMsg,
+        time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+        soundEnabled: config.soundEnabled !== false,
+      });
     }
-    emitUi('agent:tap-result', {
-      ok: false,
-      rfid,
-      deviceName: device.name,
-      deviceId: device.deviceId,
-      name: 'Tap Ditolak / Gagal',
-      arah: '-',
-      message: errMsg,
-      time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
-      soundEnabled: config.soundEnabled !== false,
-    });
   }
 }
 
 async function flushOfflineQueue() {
-  const queue = loadQueue();
-  if (queue.length === 0) {
+  if (isFlushing) return 0;
+  const totalPending = db.getPendingQueueCount();
+  if (totalPending === 0) {
     emitUi('agent:queue-count', 0);
     return 0;
   }
 
-  const config = loadConfig();
-  const remaining = [];
+  isFlushing = true;
   let sentCount = 0;
 
-  for (const item of queue) {
-    try {
-      await sendTapToServer(
-        item.rfid,
-        config.serverUrl,
-        { deviceId: item.deviceId, arah: item.arah || 'AUTO' },
-        { waktu_tap: item.waktu_tap, is_offline_sync: true, arah: item.arah }
-      );
-      sentCount++;
-    } catch (err) {
-      if (!err?.response || err.response.status >= 500) {
-        remaining.push(item);
-      }
-    }
-  }
+  try {
+    const config = loadConfig();
+    // Proses per batch 100 agar aman untuk antrean ribuan tap berhari-hari
+    while (true) {
+      const batch = db.getPendingQueue(100);
+      if (batch.length === 0) break;
 
-  saveQueue(remaining);
-  emitUi('agent:queue-count', remaining.length);
-  if (sentCount > 0) {
-    logEvent('success', `🔄 Sinkronisasi antrean offline: ${sentCount} tap berhasil dikirim.`);
+      let batchHadNetworkError = false;
+      for (const item of batch) {
+        try {
+          await sendTapToServer(
+            item.rfid,
+            config.serverUrl,
+            { deviceId: item.device_id, arah: item.arah || 'AUTO' },
+            { waktu_tap: item.waktu_tap, is_offline_sync: true, arah: item.arah }
+          );
+          db.removeQueueItem(item.id);
+          sentCount++;
+        } catch (err) {
+          if (!err?.response || err.response.status >= 500) {
+            db.markQueueRetry(item.id, err.message);
+            batchHadNetworkError = true;
+            break;
+          } else {
+            // Error validasi permanen (4xx), hapus dari antrean agar tidak macet selamanya
+            db.removeQueueItem(item.id);
+            logEvent('error', `⚠️ Antrean ${item.rfid} ditolak server (${err?.response?.data?.message || err.message}), dihapus dari antrean.`);
+          }
+        }
+      }
+
+      if (batchHadNetworkError) break;
+    }
+
+    const remainingCount = db.getPendingQueueCount();
+    emitUi('agent:queue-count', remainingCount);
+    if (sentCount > 0) {
+      logEvent('success', `🔄 Sinkronisasi SQLite: ${sentCount} tap offline berhasil dikirim (sisa ${remainingCount}).`);
+    }
+    return sentCount;
+  } finally {
+    isFlushing = false;
   }
-  return sentCount;
 }
 
 async function sendAllHeartbeats(manualTest = false) {
@@ -705,8 +751,8 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
-  syncDailyDate();
+app.whenReady().then(async () => {
+  await db.initDatabase(SQLITE_DB_PATH, LEGACY_QUEUE_PATH);
   createWindow();
   setupTray();
 
@@ -738,11 +784,8 @@ app.on('window-all-closed', () => {
 
 // IPC Handlers
 ipcMain.handle('agent:get-config', () => loadConfig());
-ipcMain.handle('agent:get-stats', () => {
-  syncDailyDate();
-  return { ...dailyStats };
-});
-ipcMain.handle('agent:get-queue-count', () => loadQueue().length);
+ipcMain.handle('agent:get-stats', () => db.getTodayStats());
+ipcMain.handle('agent:get-queue-count', () => db.getPendingQueueCount());
 ipcMain.handle('agent:get-device-statuses', () => {
   const obj = {};
   for (const [id, st] of deviceStatuses.entries()) obj[id] = st;
@@ -922,7 +965,7 @@ ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
 
 ipcMain.handle('agent:flush-queue', async () => {
   await flushOfflineQueue();
-  return loadQueue().length;
+  return db.getPendingQueueCount();
 });
 
 ipcMain.handle('agent:list-serial-ports', async () => {
