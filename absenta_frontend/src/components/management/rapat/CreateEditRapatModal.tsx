@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { X, Calendar, Clock, MapPin, User, FileText, Users, Link2, Check } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { X, Calendar, Clock, MapPin, User, FileText, Users, Link2, Check, Search } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import {
   type RapatMasterItem,
@@ -8,6 +9,7 @@ import {
   type TargetPesertaRapat,
   type StatusRapat,
 } from '@/api/academic/rapat.api';
+import { getMapelList } from '@/api/academic/mapel.api';
 import toast from 'react-hot-toast';
 
 export interface CreateEditRapatModalProps {
@@ -35,6 +37,8 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
   const [nomorSurat, setNomorSurat] = useState('');
   const [kategoriRapat, setKategoriRapat] = useState<KategoriRapat>('DEWAN_GURU');
   const [targetPeserta, setTargetPeserta] = useState<TargetPesertaRapat>('SEMUA_GURU');
+  const [selectedMapelIds, setSelectedMapelIds] = useState<string[]>([]);
+  const [mapelSearch, setMapelSearch] = useState('');
   const [deskripsi, setDeskripsi] = useState('');
   const [tanggalRapat, setTanggalRapat] = useState(new Date().toISOString().split('T')[0]);
   const [jamMulai, setJamMulai] = useState('08:00');
@@ -76,11 +80,15 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
       setNotulenHasil(initialData.notulen_hasil || '');
       setStatus(initialData.status || 'DIJADWALKAN');
       setAutoPopulatePeserta(false);
+      setSelectedMapelIds([]);
+      setMapelSearch('');
     } else {
       setJudulRapat('');
       setNomorSurat('');
       setKategoriRapat('DEWAN_GURU');
       setTargetPeserta('SEMUA_GURU');
+      setSelectedMapelIds([]);
+      setMapelSearch('');
       setDeskripsi('');
       setTanggalRapat(new Date().toISOString().split('T')[0]);
       setJamMulai('08:00');
@@ -95,6 +103,31 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
       setAutoPopulatePeserta(true);
     }
   }, [initialData, isOpen]);
+
+  const { data: mapelRes } = useQuery({
+    queryKey: ['rapat-target-mapel-list'],
+    queryFn: () => getMapelList(1, 1000),
+    enabled: isOpen && targetPeserta === 'GURU_MAPEL',
+    staleTime: 10 * 60 * 1000,
+  });
+
+  const filteredMapels = useMemo(() => {
+    const raw = Array.isArray(mapelRes?.data) ? mapelRes.data : [];
+    const q = mapelSearch.trim().toLowerCase();
+    return [...raw]
+      .sort((a: any, b: any) =>
+        String(a.nama_mapel_master || a.nama_mapel || '').localeCompare(
+          String(b.nama_mapel_master || b.nama_mapel || '')
+        )
+      )
+      .filter((m: any) => {
+        if (!q) return true;
+        return (
+          String(m.nama_mapel_master || m.nama_mapel || '').toLowerCase().includes(q) ||
+          String(m.kode_mapel || '').toLowerCase().includes(q)
+        );
+      });
+  }, [mapelRes, mapelSearch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,6 +154,7 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
       nomor_surat: nomorSurat.trim() || undefined,
       kategori_rapat: kategoriRapat,
       target_peserta: targetPeserta,
+      target_mapel_ids: targetPeserta === 'GURU_MAPEL' && selectedMapelIds.length > 0 ? selectedMapelIds : undefined,
       deskripsi: deskripsi.trim() || undefined,
       tanggal_rapat: tanggalRapat,
       jam_mulai: jamMulai,
@@ -219,7 +253,6 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
                 value={targetPeserta}
                 onChange={(e) => setTargetPeserta(e.target.value as TargetPesertaRapat)}
                 className="w-full text-xs font-medium border border-slate-300 rounded-lg p-2.5 bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                disabled={isEditing}
               >
                 <option value="SEMUA_GURU">Semua Tenaga Pendidik (Guru)</option>
                 <option value="GURU_DAN_STAF">Guru & Seluruh Tenaga Kependidikan</option>
@@ -246,6 +279,55 @@ export const CreateEditRapatModal: React.FC<CreateEditRapatModalProps> = ({
               </select>
             </div>
           </div>
+
+          {targetPeserta === 'GURU_MAPEL' && (
+            <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-indigo-900">
+                    Pilih Mata Pelajaran Target ({selectedMapelIds.length} dipilih)
+                  </div>
+                  <p className="text-[11px] text-indigo-700/80">
+                    Hanya guru pengampu mata pelajaran terpilih yang otomatis diundang. Kosongkan untuk mengundang semua guru mapel.
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={mapelSearch}
+                    onChange={(e) => setMapelSearch(e.target.value)}
+                    placeholder="Cari nama/kode mapel..."
+                    className="w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border border-indigo-200 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1">
+                {filteredMapels.map((m: any) => {
+                  const checked = selectedMapelIds.includes(m.id);
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedMapelIds((prev) =>
+                          prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id]
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                        checked
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300'
+                      }`}
+                    >
+                      {checked && <Check className="w-3 h-3" />}
+                      <span>{m.nama_mapel_master || m.nama_mapel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Baris 3: Tanggal, Waktu Mulai & Selesai */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

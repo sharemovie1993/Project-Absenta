@@ -62,6 +62,7 @@ export interface RapatMasterItem {
   judul_rapat: string;
   kategori_rapat: KategoriRapat;
   target_peserta: TargetPesertaRapat;
+  target_mapel_ids?: string[];
   deskripsi?: string;
   tanggal_rapat: string;
   jam_mulai: string;
@@ -107,6 +108,7 @@ export interface CreateRapatPayload {
   judul_rapat: string;
   kategori_rapat: KategoriRapat;
   target_peserta: TargetPesertaRapat;
+  target_mapel_ids?: string[];
   deskripsi?: string;
   tanggal_rapat: string; // YYYY-MM-DD
   jam_mulai: string;

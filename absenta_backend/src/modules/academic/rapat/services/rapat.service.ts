@@ -35,6 +35,7 @@ export interface CreateRapatDto {
   tahun_pelajaran_id?: string | null;
   semester_id?: string | null;
   autoPopulatePeserta?: boolean;
+  target_mapel_ids?: string[];
 }
 
 export class RapatService {
@@ -307,7 +308,13 @@ export class RapatService {
 
     // Otomatis populasi daftar peserta awal jika diminta
     if (payload.autoPopulatePeserta !== false) {
-      await this.populateInitialAttendees(tenantId, rapat.id, rapat.target_peserta, tahun_pelajaran_id);
+      await this.populateInitialAttendees(
+        tenantId,
+        rapat.id,
+        rapat.target_peserta,
+        tahun_pelajaran_id,
+        payload.target_mapel_ids
+      );
     }
 
     return this.getRapatDetail(tenantId, rapat.id);
@@ -320,11 +327,30 @@ export class RapatService {
     tenantId: string,
     rapatId: string,
     targetPeserta: string,
-    tahunPelajaranId?: string | null
+    tahunPelajaranId?: string | null,
+    targetMapelIds?: string[]
   ) {
     if (targetPeserta === 'SEMUA_GURU' || targetPeserta === 'GURU_DAN_STAF' || targetPeserta === 'GURU_MAPEL') {
-      const gurus = await prisma.guru.findMany({
-        where: { tenant_id: tenantId },
+      const mapelFilter = Array.isArray(targetMapelIds) && targetMapelIds.length > 0 ? targetMapelIds : null;
+      const whereGuru: any = { tenant_id: tenantId };
+
+      if (targetPeserta === 'SEMUA_GURU') {
+        whereGuru.OR = [
+          { jenis_ptk: { in: ['PENDIDIK', 'GURU', 'KEPALA_SEKOLAH'] } },
+          { jenis_ptk: null },
+        ];
+      } else if (targetPeserta === 'GURU_MAPEL') {
+        whereGuru.GuruMapel = {
+          some: {
+            tenant_id: tenantId,
+            ...(mapelFilter ? { mapel_id: { in: mapelFilter } } : {}),
+            ...(tahunPelajaranId ? { tahun_pelajaran_id: tahunPelajaranId } : {}),
+          },
+        };
+      }
+
+      const rawGurus = await prisma.guru.findMany({
+        where: whereGuru,
         select: {
           id: true,
           nama_guru: true,
@@ -334,25 +360,40 @@ export class RapatService {
           jenis_ptk: true,
           no_hp: true,
           GuruMapel: {
+            where: mapelFilter ? { mapel_id: { in: mapelFilter } } : undefined,
             select: { Mapel: { select: { nama_mapel: true } } },
-            take: 1,
+            take: 3,
           },
         },
         orderBy: { nama_guru: 'asc' },
       });
 
-      const pesertaData = gurus.map((g: any) => ({
-        tenant_id: tenantId,
-        rapat_id: rapatId,
-        tipe_peserta: (g.jenis_ptk?.toUpperCase().includes('TENDIK') || g.jabatan?.toUpperCase().includes('TU') ? 'STAF_TU' : 'GURU') as any,
-        peserta_id: g.id,
-        nama_peserta: g.nama_guru,
-        nomor_identitas: g.nip || g.nuptk || '-',
-        jabatan_keterangan: g.GuruMapel?.[0]?.Mapel?.nama_mapel || g.jabatan || g.jenis_ptk || 'Tenaga Pendidik',
-        no_hp: g.no_hp || undefined,
-        is_hadir: false,
-        metode_kehadiran: 'BELUM_HADIR' as any,
-      }));
+      const gurus = targetPeserta === 'SEMUA_GURU'
+        ? rawGurus.filter((g: any) => {
+            if (g.jenis_ptk) return String(g.jenis_ptk).toUpperCase() !== 'TENAGA_KEPENDIDIKAN';
+            const jab = String(g.jabatan || '').toUpperCase();
+            return !(jab.includes('TATA USAHA') || jab === 'TU' || jab.startsWith('STAF TU'));
+          })
+        : rawGurus;
+
+      const pesertaData = gurus.map((g: any) => {
+        const mapelNames = (g.GuruMapel || [])
+          .map((gm: any) => gm.Mapel?.nama_mapel)
+          .filter(Boolean)
+          .join(', ');
+        return {
+          tenant_id: tenantId,
+          rapat_id: rapatId,
+          tipe_peserta: (g.jenis_ptk?.toUpperCase().includes('TENDIK') || g.jabatan?.toUpperCase().includes('TU') ? 'STAF_TU' : 'GURU') as any,
+          peserta_id: g.id,
+          nama_peserta: g.nama_guru,
+          nomor_identitas: g.nip || g.nuptk || '-',
+          jabatan_keterangan: mapelNames || g.jabatan || g.jenis_ptk || 'Tenaga Pendidik',
+          no_hp: g.no_hp || undefined,
+          is_hadir: false,
+          metode_kehadiran: 'BELUM_HADIR' as any,
+        };
+      });
 
       if (pesertaData.length > 0) {
         await prisma.rapatPeserta.createMany({
@@ -540,6 +581,26 @@ export class RapatService {
       where: { id: rapatId },
       data: dataToUpdate,
     });
+
+    const targetChanged =
+      (payload.target_peserta !== undefined && payload.target_peserta !== existing.target_peserta) ||
+      (Array.isArray(payload.target_mapel_ids) && payload.target_mapel_ids.length > 0);
+    if (targetChanged) {
+      await prisma.rapatPeserta.deleteMany({
+        where: {
+          rapat_id: rapatId,
+          is_hadir: false,
+          metode_kehadiran: 'BELUM_HADIR',
+        },
+      });
+      await this.populateInitialAttendees(
+        tenantId,
+        rapatId,
+        payload.target_peserta ?? existing.target_peserta,
+        dataToUpdate.tahun_pelajaran_id !== undefined ? dataToUpdate.tahun_pelajaran_id : existing.tahun_pelajaran_id,
+        payload.target_mapel_ids
+      );
+    }
 
     return this.getRapatDetail(tenantId, rapatId);
   }
@@ -1040,7 +1101,9 @@ export class RapatService {
       } else {
         const target = String(rapat.target_peserta || '').toUpperCase();
         let isEligible = false;
-        if (target === 'SEMUA_GURU' || target === 'GURU_DAN_STAF' || target === 'GURU_MAPEL') {
+        if (target === 'SEMUA_GURU') {
+          isEligible = Boolean(guru) && String((guru as any).jenis_ptk || '').toUpperCase() !== 'TENAGA_KEPENDIDIKAN';
+        } else if (target === 'GURU_DAN_STAF' || target === 'GURU_MAPEL') {
           isEligible = Boolean(guru);
         } else if (target === 'WALI_KELAS') {
           isEligible = Boolean(guru) && (await checkIsWaliKelas());
