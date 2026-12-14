@@ -54,7 +54,7 @@ export const MapelPeriodeAliasModal: React.FC<MapelPeriodeAliasModalProps> = ({
 
   const { data: mapelRes } = useQuery({
     queryKey: ['mapel-list-alias'],
-    queryFn: () => getMapelList({ limit: 500 }),
+    queryFn: () => getMapelList(1, 1000),
     enabled: isOpen,
   });
 
@@ -65,7 +65,12 @@ export const MapelPeriodeAliasModal: React.FC<MapelPeriodeAliasModalProps> = ({
   });
 
   const tpList: Array<{ id: string; tahun: string; is_active?: boolean }> = (tpRes as any)?.data || tpRes || [];
-  const mapelList = mapelRes?.data || [];
+  const rawMapelList = Array.isArray(mapelRes?.data) ? mapelRes.data : [];
+  const mapelList = [...rawMapelList].sort((a: any, b: any) =>
+    String(a.nama_mapel_master || a.nama_mapel || '').localeCompare(
+      String(b.nama_mapel_master || b.nama_mapel || '')
+    )
+  );
   const aliases: MapelPeriodeAliasItem[] = aliasRes?.data || [];
 
   useEffect(() => {
