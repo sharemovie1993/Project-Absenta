@@ -15,7 +15,7 @@ function persistDbAtomic() {
   fs.renameSync(tmpPath, dbFilePath);
 }
 
-async function initDatabase(targetDbPath, legacyQueueJsonPath) {
+async function initDatabase(targetDbPath, legacyQueueJsonPath, legacyConfigJsonPath, defaultConfig, defaultDeviceFactory) {
   dbFilePath = targetDbPath;
   const dir = path.dirname(dbFilePath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
@@ -30,6 +30,28 @@ async function initDatabase(targetDbPath, legacyQueueJsonPath) {
   }
 
   db.run(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS devices (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      device_id TEXT NOT NULL,
+      arah TEXT DEFAULT 'AUTO',
+      target_mode TEXT DEFAULT 'GERBANG',
+      reader_mode TEXT DEFAULT 'TCP_CLIENT',
+      protocol_mode TEXT DEFAULT 'HW_VX6330K',
+      tcp_host TEXT,
+      tcp_port INTEGER DEFAULT 6000,
+      serial_path TEXT,
+      serial_baud_rate INTEGER DEFAULT 115200,
+      enabled INTEGER DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS tap_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       device_id TEXT NOT NULL,
@@ -66,7 +88,43 @@ async function initDatabase(targetDbPath, legacyQueueJsonPath) {
     CREATE INDEX IF NOT EXISTS idx_tap_history_date ON tap_history(created_at);
   `);
 
-  // Migrasi otomatis antrean lama dari offline-queue.json (jika ada)
+  // Migrasi satu kali dari agent-config.json lama ke SQLite app_settings & devices
+  const existingSettingsCnt = db.exec(`SELECT COUNT(*) FROM app_settings`)?.[0]?.values?.[0]?.[0] || 0;
+  if (existingSettingsCnt === 0) {
+    let initialCfg = { ...defaultConfig, devices: [defaultDeviceFactory()] };
+    if (legacyConfigJsonPath && fs.existsSync(legacyConfigJsonPath)) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(legacyConfigJsonPath, 'utf8'));
+        if (Array.isArray(raw.devices) && raw.devices.length > 0) {
+          initialCfg = { ...defaultConfig, ...raw };
+        } else {
+          initialCfg = {
+            ...defaultConfig,
+            ...raw,
+            devices: [
+              {
+                ...defaultDeviceFactory(),
+                id: 'dev_migrated_1',
+                name: raw.deviceId || 'Gerbang Utama 1',
+                deviceId: raw.deviceId || 'GATE-UHF-01',
+                arah: raw.arah || 'AUTO',
+                readerMode: raw.readerMode || 'TCP_CLIENT',
+                tcpHost: raw.tcpHost || '192.168.1.200',
+                tcpPort: Number(raw.tcpPort || 6000),
+                serialPath: raw.serialPath || 'COM3',
+                serialBaudRate: Number(raw.serialBaudRate || 115200),
+                enabled: true,
+              },
+            ],
+          };
+        }
+        fs.renameSync(legacyConfigJsonPath, `${legacyConfigJsonPath}.migrated.bak`);
+      } catch {}
+    }
+    saveFullConfigInternal(initialCfg, false);
+  }
+
+  // Migrasi satu kali antrean lama dari offline-queue.json (jika ada)
   if (legacyQueueJsonPath && fs.existsSync(legacyQueueJsonPath)) {
     try {
       const legacyArr = JSON.parse(fs.readFileSync(legacyQueueJsonPath, 'utf8'));
@@ -204,8 +262,117 @@ function getTodayStats() {
   };
 }
 
+function saveFullConfigInternal(cfg, persist = true) {
+  if (!db) return cfg;
+  const nowIso = new Date().toISOString();
+  const settingKeys = [
+    'serverUrl',
+    'cooldownSeconds',
+    'crossAntennaDedup',
+    'heartbeatSeconds',
+    'soundEnabled',
+    'rawHexInspector',
+    'minimizeToTray',
+  ];
+  for (const k of settingKeys) {
+    if (cfg[k] !== undefined) {
+      db.run(
+        `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [k, String(cfg[k]), nowIso]
+      );
+    }
+  }
+
+  if (Array.isArray(cfg.devices)) {
+    db.run(`DELETE FROM devices`);
+    const stmt = db.prepare(
+      `INSERT INTO devices (id, name, device_id, arah, target_mode, reader_mode, protocol_mode, tcp_host, tcp_port, serial_path, serial_baud_rate, enabled, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const d of cfg.devices) {
+      stmt.run([
+        d.id,
+        d.name || d.deviceId || 'Reader',
+        d.deviceId || 'GATE-UHF-01',
+        d.arah || 'AUTO',
+        d.targetMode || 'GERBANG',
+        d.readerMode || 'TCP_CLIENT',
+        d.protocolMode || 'HW_VX6330K',
+        d.tcpHost || '192.168.1.201',
+        Number(d.tcpPort || 6000),
+        d.serialPath || 'COM3',
+        Number(d.serialBaudRate || 115200),
+        d.enabled === false ? 0 : 1,
+        nowIso,
+      ]);
+    }
+    stmt.free();
+  }
+
+  if (persist) persistDbAtomic();
+  return getFullConfig(cfg);
+}
+
+function getFullConfig(defaultConfig = {}) {
+  if (!db) return { ...defaultConfig, devices: defaultConfig.devices || [] };
+  const settingsMap = {};
+  const sStmt = db.prepare(`SELECT key, value FROM app_settings`);
+  while (sStmt.step()) {
+    const row = sStmt.getAsObject();
+    settingsMap[row.key] = row.value;
+  }
+  sStmt.free();
+
+  const devices = [];
+  const dStmt = db.prepare(`SELECT * FROM devices ORDER BY rowid ASC`);
+  while (dStmt.step()) {
+    const r = dStmt.getAsObject();
+    devices.push({
+      id: r.id,
+      name: r.name,
+      deviceId: r.device_id,
+      arah: r.arah || 'AUTO',
+      targetMode: r.target_mode || 'GERBANG',
+      readerMode: r.reader_mode || 'TCP_CLIENT',
+      protocolMode: r.protocol_mode || 'HW_VX6330K',
+      tcpHost: r.tcp_host || '192.168.1.201',
+      tcpPort: Number(r.tcp_port || 6000),
+      serialPath: r.serial_path || 'COM3',
+      serialBaudRate: Number(r.serial_baud_rate || 115200),
+      enabled: Number(r.enabled) !== 0,
+    });
+  }
+  dStmt.free();
+
+  return {
+    serverUrl: settingsMap.serverUrl ?? defaultConfig.serverUrl ?? 'https://smkn1pld.absenta.id',
+    cooldownSeconds: Number(settingsMap.cooldownSeconds ?? defaultConfig.cooldownSeconds ?? 15),
+    crossAntennaDedup:
+      settingsMap.crossAntennaDedup !== undefined
+        ? settingsMap.crossAntennaDedup === 'true'
+        : defaultConfig.crossAntennaDedup !== false,
+    heartbeatSeconds: Number(settingsMap.heartbeatSeconds ?? defaultConfig.heartbeatSeconds ?? 30),
+    soundEnabled:
+      settingsMap.soundEnabled !== undefined
+        ? settingsMap.soundEnabled === 'true'
+        : defaultConfig.soundEnabled !== false,
+    rawHexInspector:
+      settingsMap.rawHexInspector !== undefined
+        ? settingsMap.rawHexInspector === 'true'
+        : Boolean(defaultConfig.rawHexInspector),
+    minimizeToTray:
+      settingsMap.minimizeToTray !== undefined
+        ? settingsMap.minimizeToTray === 'true'
+        : Boolean(defaultConfig.minimizeToTray),
+    devices,
+  };
+}
+
 module.exports = {
   initDatabase,
+  getFullConfig,
+  saveFullConfig: (cfg) => saveFullConfigInternal(cfg, true),
   enqueueTap,
   getPendingQueue,
   removeQueueItem,

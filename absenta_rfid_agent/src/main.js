@@ -22,7 +22,7 @@ const deviceStatuses = new Map();
 // Deduplikasi EPC UHF
 const recentTapMap = new Map();
 
-const CONFIG_PATH = path.join(app.getPath('userData'), 'agent-config.json');
+const LEGACY_CONFIG_PATH = path.join(app.getPath('userData'), 'agent-config.json');
 const LEGACY_QUEUE_PATH = path.join(app.getPath('userData'), 'offline-queue.json');
 const SQLITE_DB_PATH = path.join(app.getPath('userData'), 'absenta-agent.sqlite');
 
@@ -53,53 +53,15 @@ const DEFAULT_CONFIG = {
 };
 
 function loadConfig() {
-  try {
-    if (fs.existsSync(CONFIG_PATH)) {
-      const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-      // Migrasi otomatis jika masih memakai format single-device lama
-      if (!Array.isArray(raw.devices)) {
-        const migratedDevice = {
-          id: 'dev_migrated_1',
-          name: raw.deviceId || 'Gerbang Utama 1',
-          deviceId: raw.deviceId || 'GATE-UHF-01',
-          arah: raw.arah || 'AUTO',
-          readerMode: raw.readerMode || 'TCP_CLIENT',
-          tcpHost: raw.tcpHost || '192.168.1.200',
-          tcpPort: Number(raw.tcpPort || 6000),
-          serialPath: raw.serialPath || 'COM3',
-          serialBaudRate: Number(raw.serialBaudRate || 115200),
-          enabled: true,
-        };
-        const migrated = {
-          serverUrl: raw.serverUrl || DEFAULT_CONFIG.serverUrl,
-          cooldownSeconds: Number(raw.cooldownSeconds || 15),
-          crossAntennaDedup: true,
-          heartbeatSeconds: Number(raw.heartbeatSeconds || 30),
-          soundEnabled: raw.soundEnabled !== false,
-          minimizeToTray: Boolean(raw.minimizeToTray),
-          devices: [migratedDevice],
-        };
-        saveConfig(migrated);
-        return migrated;
-      }
-      return {
-        ...DEFAULT_CONFIG,
-        ...raw,
-        devices: raw.devices.length > 0 ? raw.devices : [DEFAULT_DEVICE()],
-      };
-    }
-  } catch {}
-  return { ...DEFAULT_CONFIG, devices: [DEFAULT_DEVICE()] };
+  return db.getFullConfig(DEFAULT_CONFIG);
 }
 
 function saveConfig(cfg) {
-  const merged = {
+  return db.saveFullConfig({
     ...DEFAULT_CONFIG,
     ...cfg,
     devices: Array.isArray(cfg.devices) ? cfg.devices : [DEFAULT_DEVICE()],
-  };
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), 'utf8');
-  return merged;
+  });
 }
 
 function emitUi(channel, payload) {
@@ -752,7 +714,13 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  await db.initDatabase(SQLITE_DB_PATH, LEGACY_QUEUE_PATH);
+  await db.initDatabase(
+    SQLITE_DB_PATH,
+    LEGACY_QUEUE_PATH,
+    LEGACY_CONFIG_PATH,
+    DEFAULT_CONFIG,
+    DEFAULT_DEVICE
+  );
   createWindow();
   setupTray();
 
