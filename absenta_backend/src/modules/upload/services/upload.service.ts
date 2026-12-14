@@ -23,7 +23,9 @@ export class UploadService {
               ? '.gif'
               : file.mimetype === 'image/svg+xml'
                 ? '.svg'
-                : '.bin';
+                : file.mimetype === 'application/pdf'
+                  ? '.pdf'
+                  : '.bin';
     const fileExtension = rawExt || fallbackExt;
 
     // Baca stream ke buffer untuk menghitung SHA-256 Content Hash (Deduplikasi per Tenant)

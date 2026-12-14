@@ -31,6 +31,7 @@ export interface CreateRapatDto {
   notulis?: string;
   agenda?: string[] | any;
   notulen_hasil?: string;
+  file_lampiran?: string[];
   status?: any; // StatusRapat enum
   tahun_pelajaran_id?: string | null;
   semester_id?: string | null;
@@ -300,6 +301,7 @@ export class RapatService {
         notulis: payload.notulis,
         agenda: payload.agenda ? JSON.parse(JSON.stringify(payload.agenda)) : undefined,
         notulen_hasil: payload.notulen_hasil,
+        file_lampiran: payload.file_lampiran ? JSON.parse(JSON.stringify(payload.file_lampiran)) : undefined,
         qr_token: qrToken,
         status: payload.status || 'DIJADWALKAN',
         created_by_user_id: createdByUserId,
@@ -573,6 +575,9 @@ export class RapatService {
     if (payload.notulis !== undefined) dataToUpdate.notulis = payload.notulis;
     if (payload.agenda !== undefined) dataToUpdate.agenda = payload.agenda ? JSON.parse(JSON.stringify(payload.agenda)) : null;
     if (payload.notulen_hasil !== undefined) dataToUpdate.notulen_hasil = payload.notulen_hasil;
+    if (payload.file_lampiran !== undefined) {
+      dataToUpdate.file_lampiran = payload.file_lampiran ? JSON.parse(JSON.stringify(payload.file_lampiran)) : null;
+    }
     if (payload.status !== undefined) dataToUpdate.status = payload.status;
     if (payload.tahun_pelajaran_id !== undefined) dataToUpdate.tahun_pelajaran_id = payload.tahun_pelajaran_id || null;
     if (payload.semester_id !== undefined) dataToUpdate.semester_id = payload.semester_id || null;

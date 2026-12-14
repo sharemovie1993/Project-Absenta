@@ -17,6 +17,8 @@ import {
   Edit,
   X,
   UserCheck,
+  Radio,
+  ExternalLink,
 } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -33,6 +35,7 @@ import {
   type TargetPesertaRapat,
 } from '@/api/academic/rapat.api';
 import { CreateEditRapatModal } from './CreateEditRapatModal';
+import { RapatLiveModal } from './RapatLiveModal';
 import { RapatQrPrintModal } from './RapatQrPrintModal';
 import { RapatBeritaAcaraPrintModal } from './RapatBeritaAcaraPrintModal';
 
@@ -53,6 +56,7 @@ export const RapatManagementView: React.FC = () => {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingRapat, setEditingRapat] = useState<RapatMasterItem | null>(null);
   const [qrPrintRapat, setQrPrintRapat] = useState<RapatMasterItem | null>(null);
+  const [liveModalRapat, setLiveModalRapat] = useState<RapatMasterItem | null>(null);
   const [bapPrintRapat, setBapPrintRapat] = useState<RapatMasterItem | null>(null);
   const [selectedRapatForAttendees, setSelectedRapatForAttendees] = useState<string | null>(null);
 
@@ -484,7 +488,10 @@ export const RapatManagementView: React.FC = () => {
                     {r.status === 'DIJADWALKAN' && (
                       <Button
                         size="sm"
-                        onClick={() => updateStatusMutation.mutate({ id: r.id, status: 'BERLANGSUNG' })}
+                        onClick={() => {
+                          updateStatusMutation.mutate({ id: r.id, status: 'BERLANGSUNG' });
+                          setLiveModalRapat({ ...r, status: 'BERLANGSUNG' });
+                        }}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] h-8 px-2.5 font-semibold"
                       >
                         <Play className="w-3 h-3 mr-1 fill-white" />
@@ -493,14 +500,24 @@ export const RapatManagementView: React.FC = () => {
                     )}
 
                     {r.status === 'BERLANGSUNG' && (
-                      <Button
-                        size="sm"
-                        onClick={() => updateStatusMutation.mutate({ id: r.id, status: 'SELESAI' })}
-                        className="bg-slate-800 hover:bg-slate-900 text-white text-[11px] h-8 px-2.5 font-semibold"
-                      >
-                        <Check className="w-3.5 h-3.5 mr-1" />
-                        Tutup / Selesaikan
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          onClick={() => setLiveModalRapat(r)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] h-8 px-2.5 font-semibold"
+                        >
+                          <Radio className="w-3.5 h-3.5 mr-1 animate-pulse" />
+                          Live Rapat (QR)
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => updateStatusMutation.mutate({ id: r.id, status: 'SELESAI' })}
+                          className="bg-slate-800 hover:bg-slate-900 text-white text-[11px] h-8 px-2.5 font-semibold"
+                        >
+                          <Check className="w-3.5 h-3.5 mr-1" />
+                          Tutup / Selesaikan
+                        </Button>
+                      </>
                     )}
 
                     {r.status === 'SELESAI' && (
@@ -518,7 +535,20 @@ export const RapatManagementView: React.FC = () => {
                   </div>
 
                   {/* Tool Buttons */}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {Array.isArray(r.file_lampiran) && r.file_lampiran.length > 0 && (
+                      <a
+                        href={r.file_lampiran[0]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs h-8 px-2 rounded-md border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 font-medium"
+                        title="Buka Undangan Resmi PDF"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Undangan PDF</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                     {/* Buka Lembar QR Cetak */}
                     <Button
                       variant="outline"
@@ -601,6 +631,16 @@ export const RapatManagementView: React.FC = () => {
           isLoading={saveRapatMutation.isPending}
           defaultTahunPelajaranId={filter.values.tahunPelajaranId}
           defaultSemesterId={filter.values.semesterId}
+        />
+      )}
+
+      {/* ── MODAL: LIVE RAPAT (QR BESAR & STATISTIK REAL-TIME) ── */}
+      {liveModalRapat && (
+        <RapatLiveModal
+          isOpen={Boolean(liveModalRapat)}
+          onClose={() => setLiveModalRapat(null)}
+          rapat={liveModalRapat}
+          onCompleteRapat={(id) => updateStatusMutation.mutate({ id, status: 'SELESAI' })}
         />
       )}
 

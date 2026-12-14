@@ -119,6 +119,7 @@ export interface CreateRapatPayload {
   notulis?: string;
   agenda?: string[];
   notulen_hasil?: string;
+  file_lampiran?: string[];
   status?: StatusRapat;
   tahun_pelajaran_id?: string | null;
   semester_id?: string | null;
@@ -134,6 +135,22 @@ export const rapatQueryKeys = {
 };
 
 export const rapatApi = {
+  /**
+   * Upload berkas PDF undangan resmi rapat
+   */
+  async uploadUndanganPdf(file: File): Promise<string> {
+    const formData = new FormData();
+    formData.append('file', file, file.name || `undangan-rapat-${Date.now()}.pdf`);
+    const res = await api.post<any>('/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    const uploadedUrl = res.data?.url || res.data?.data?.url || res.data?.path;
+    if (typeof uploadedUrl === 'string' && uploadedUrl.length > 0) {
+      return uploadedUrl;
+    }
+    throw new Error('Gagal mendapatkan URL berkas undangan PDF.');
+  },
+
   /**
    * Mengambil daftar rapat institusi
    */
