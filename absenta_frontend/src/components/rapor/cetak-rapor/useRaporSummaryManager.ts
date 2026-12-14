@@ -46,6 +46,10 @@ export function useRaporSummaryManager({
       queryClient.invalidateQueries({ queryKey: ['leger'] });
       queryClient.invalidateQueries({ queryKey: ['rapor-leger-list'] });
       queryClient.invalidateQueries({ queryKey: ['academic-stats'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-print-readiness'] });
+      queryClient.invalidateQueries({ queryKey: ['school-class-readiness'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-data'] });
+      queryClient.invalidateQueries({ queryKey: ['rapor-detail'] });
       toast.success('Rekap absensi & catatan wali kelas berhasil disimpan');
       setIsSummaryModalOpen(false);
     },
