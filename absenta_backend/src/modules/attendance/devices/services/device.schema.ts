@@ -18,6 +18,9 @@ export const heartbeatSchema = z.object({
 export const deviceTapSchema = z.object({
   device_id: z.string().min(1, 'device_id wajib diisi'),
   rfid: z.string().min(1, 'rfid wajib diisi'),
+  arah: z.enum(['MASUK', 'PULANG', 'AUTO']).optional(),
+  waktu_tap: z.string().optional().nullable(),
+  is_offline_sync: z.boolean().optional(),
   battery: z.number().optional().nullable(),
   version: z.string().optional().nullable(),
 });

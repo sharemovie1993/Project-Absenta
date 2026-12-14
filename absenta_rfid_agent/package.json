@@ -1,0 +1,26 @@
+{
+  "name": "absenta-rfid-agent",
+  "version": "1.0.0",
+  "description": "Aplikasi Desktop Agent (Electron) untuk membaca Mesin RFID Reader UHF (TCP/IP, Serial COM, HID Keyboard Wedge) dan mengirim presensi ke Server Absenta",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "build:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "serialport": "^12.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "id.absenta.rfid.agent",
+    "productName": "Absenta UHF RFID Agent",
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

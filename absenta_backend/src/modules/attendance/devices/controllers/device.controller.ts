@@ -88,8 +88,15 @@ export const deviceController = {
   async tap(request: any, reply: any) {
     try {
       const parsedBody = deviceTapSchema.parse(request.body);
-      const { device_id, rfid, battery, version } = parsedBody;
-      const result = await deviceService.tap(device_id, { rfid, battery, version });
+      const { device_id, rfid, arah, waktu_tap, is_offline_sync, battery, version } = parsedBody;
+      const result = await deviceService.tap(device_id, {
+        rfid,
+        arah,
+        waktu_tap,
+        is_offline_sync,
+        battery,
+        version,
+      });
       return reply.status(200).send({ success: true, message: 'Tap recorded successfully', data: result });
     } catch (e: any) {
       return reply.status(400).send({ success: false, message: e.message });

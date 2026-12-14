@@ -1,5 +1,6 @@
 import { prisma } from '@/utils/prisma';
 import { sesiService } from '@/modules/attendance/sesi-absensi/services/sesi.service';
+import { gerbangService } from '@/modules/attendance/gerbang/services/gerbang.service';
 
 
 export class DeviceService {
@@ -100,7 +101,17 @@ export class DeviceService {
     });
   }
 
-  async tap(deviceId: string, data: { rfid?: string; battery?: number | null; version?: string | null }) {
+  async tap(
+    deviceId: string,
+    data: {
+      rfid?: string;
+      arah?: 'MASUK' | 'PULANG' | 'AUTO';
+      waktu_tap?: string | null;
+      is_offline_sync?: boolean;
+      battery?: number | null;
+      version?: string | null;
+    }
+  ) {
     // 1. Resolve Device & Metadata
     const device = await prisma.attendanceDevice.findUnique({
       where: { device_id: deviceId },
@@ -122,8 +133,23 @@ export class DeviceService {
       },
     });
 
+    // Mode Gerbang Sekolah (perangkat tidak terikat kelas tertentu -> delegasi ke GerbangService)
     if (!device.kelas_id) {
-      throw new Error(`Perangkat '${deviceId}' belum dihubungkan ke kelas mana pun`);
+      const gerbangRes = await gerbangService.tap(
+        {
+          rfid: data.rfid,
+          arah: (data.arah as any) || 'AUTO',
+          device_id: deviceId,
+          waktu_tap: data.waktu_tap || undefined,
+          is_offline_sync: Boolean(data.is_offline_sync),
+        },
+        'HARDWARE_AGENT',
+        device.tenant_id
+      );
+      if (!gerbangRes.success) {
+        throw new Error(gerbangRes.message || 'Tap gerbang gagal diproses');
+      }
+      return gerbangRes;
     }
 
     // 3. Resolve Active Session for this class

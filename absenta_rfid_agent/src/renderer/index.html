@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absenta UHF RFID Gate Agent</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 18px; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding: 14px 18px; background: linear-gradient(135deg, #312e81, #1e1b4b); border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
+    .header p { margin: 2px 0 0; font-size: 12px; color: #c7d2fe; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; }
+    .badge.ok { background: rgba(16,185,129,0.15); border-color: #10b981; color: #34d399; }
+    .badge.err { background: rgba(244,63,94,0.15); border-color: #f43f5e; color: #fb7185; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
+    .field input, .field select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn { padding: 9px 12px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #4f46e5; color: #fff; width: 100%; }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-outline { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; }
+    .btn-success { background: #059669; color: #fff; }
+    .actions { display: flex; gap: 8px; margin-top: 8px; }
+    .tap-box { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tap-box input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #6366f1; background: #0f172a; color: #fff; font-size: 13px; font-family: monospace; }
+    .log-list { background: #020617; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; height: 390px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.55; }
+    .log-item { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+    .log-success { color: #34d399; }
+    .log-error { color: #fb7185; }
+    .log-warn { color: #fbbf24; }
+    .log-info { color: #93c5fd; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Absenta UHF RFID Gate Agent</h1>
+      <p>Bridge Desktop (TCP/IP • USB Serial • Keyboard Wedge) ke Server Absenta</p>
+    </div>
+    <div class="badges">
+      <span id="badgeReader" class="badge">Reader: Menunggu...</span>
+      <span id="badgeServer" class="badge">Server: Memeriksa...</span>
+      <span id="badgeQueue" class="badge">Antrean Offline: 0</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Kiri: Konfigurasi -->
+    <div class="card">
+      <h2>Konfigurasi Perangkat & Server</h2>
+      <div class="field">
+        <label>URL Server Absenta</label>
+        <input id="serverUrl" type="text" placeholder="https://smkn1pld.absenta.id" />
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Device ID (Terdaftar di Absenta)</label>
+          <input id="deviceId" type="text" placeholder="GATE-UHF-01" />
+        </div>
+        <div class="field">
+          <label>Arah Tap Gerbang</label>
+          <select id="arah">
+            <option value="AUTO">AUTO (Otomatis)</option>
+            <option value="MASUK">MASUK</option>
+            <option value="PULANG">PULANG</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Mode Koneksi UHF Reader</label>
+        <select id="readerMode">
+          <option value="TCP_CLIENT">TCP/IP Client (Connect ke IP Reader)</option>
+          <option value="TCP_SERVER">TCP/IP Server (Reader Connect ke PC)</option>
+          <option value="SERIAL">USB Serial / RS232 (COM Port)</option>
+          <option value="HID_WEDGE">USB Keyboard Wedge (HID)</option>
+        </select>
+      </div>
+
+      <div id="tcpFields" class="row2">
+        <div class="field" id="tcpHostWrap">
+          <label>IP Address Reader</label>
+          <input id="tcpHost" type="text" placeholder="192.168.1.200" />
+        </div>
+        <div class="field">
+          <label>Port TCP</label>
+          <input id="tcpPort" type="number" placeholder="6000" />
+        </div>
+      </div>
+
+      <div id="serialFields" class="row2 hidden">
+        <div class="field">
+          <label>COM Port</label>
+          <input id="serialPath" type="text" placeholder="COM3" />
+        </div>
+        <div class="field">
+          <label>Baud Rate</label>
+          <input id="serialBaudRate" type="number" placeholder="115200" />
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label>Cooldown Kartu (Detik)</label>
+          <input id="cooldownSeconds" type="number" min="1" value="15" />
+        </div>
+        <div class="field">
+          <label>Heartbeat (Detik)</label>
+          <input id="heartbeatSeconds" type="number" min="10" value="30" />
+        </div>
+      </div>
+
+      <button id="btnSave" class="btn btn-primary">Simpan & Hubungkan Reader</button>
+      <div class="actions">
+        <button id="btnReconnect" class="btn btn-outline" style="flex:1">Reconnect</button>
+        <button id="btnFlush" class="btn btn-success" style="flex:1">Kirim Antrean</button>
+      </div>
+    </div>
+
+    <!-- Kanan: Simulasi / HID Input + Live Log -->
+    <div class="card">
+      <h2>Monitor Tap Real-Time & Input HID / Simulasi</h2>
+      <form id="tapForm" class="tap-box">
+        <input id="manualRfid" type="text" placeholder="Scan kartu (HID) atau ketik EPC/RFID lalu tekan Enter..." autofocus />
+        <button type="submit" class="btn btn-primary" style="width:auto">Kirim Tap</button>
+      </form>
+      <div id="logList" class="log-list"></div>
+    </div>
+  </div>
+
+  <script src="./renderer.js"></script>
+</body>
+</html>
