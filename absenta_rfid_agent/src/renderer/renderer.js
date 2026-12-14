@@ -443,12 +443,16 @@ document.addEventListener('click', (e) => {
 
 let isSubmittingTap = false;
 
-async function submitManualOrHidTap() {
+async function submitManualOrHidTap(triggerKey = 'Submit') {
   if (isSubmittingTap || !els.manualRfid) return;
   const rfid = els.manualRfid.value.trim();
-  if (!rfid) return;
+  if (!rfid) {
+    appendLog({ level: 'warn', ts: new Date().toLocaleTimeString('id-ID', { hour12: false }), message: `[HID] ${triggerKey} ditekan tapi kolom scan kosong.` });
+    return;
+  }
   isSubmittingTap = true;
   els.manualRfid.value = '';
+  appendLog({ level: 'info', ts: new Date().toLocaleTimeString('id-ID', { hour12: false }), message: `[HID] Scan (${triggerKey}): "${rfid}" -> kirim ke ${els.simDeviceSelect.value}` });
   try {
     await window.absentaAgent.simulateTap({ rfid, deviceId: els.simDeviceSelect.value });
   } finally {
@@ -459,7 +463,7 @@ async function submitManualOrHidTap() {
 
 els.tapForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  await submitManualOrHidTap();
+  await submitManualOrHidTap('FormSubmit');
 });
 
 if (els.manualRfid) {
@@ -468,10 +472,19 @@ if (els.manualRfid) {
     if (e.key === 'Enter' || e.key === 'Tab' || isCtrlTerminator) {
       e.preventDefault();
       e.stopPropagation();
-      await submitManualOrHidTap();
+      await submitManualOrHidTap(e.ctrlKey ? `Ctrl+${e.key}` : e.key);
     }
   });
 }
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === 'Tab' || (e.ctrlKey && e.key !== 'Control')) {
+    const activeId = document.activeElement?.id || document.activeElement?.tagName || 'none';
+    if (activeId !== 'manualRfid') {
+      appendLog({ level: 'warn', ts: new Date().toLocaleTimeString('id-ID', { hour12: false }), message: `[HID/DIAG] Tombol ${e.ctrlKey ? 'Ctrl+' : ''}${e.key} diterima di luar kolom scan (fokus: ${activeId})` });
+    }
+  }
+});
 
 window.absentaAgent.onLog(appendLog);
 window.absentaAgent.onDeviceStatuses((statuses) => {
