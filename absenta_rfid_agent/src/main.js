@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
 const axios = require('axios');
 
 let mainWindow = null;
+let tray = null;
+let isQuitting = false;
 let tcpClient = null;
 let tcpServer = null;
 let serialPortInstance = null;
@@ -13,6 +15,7 @@ let queueFlushTimer = null;
 
 // Deduplikasi EPC UHF (UHF reader membaca kartu puluhan kali per detik)
 const recentTapMap = new Map();
+const dailyStats = { date: '', total: 0, success: 0, fail: 0 };
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'agent-config.json');
 const QUEUE_PATH = path.join(app.getPath('userData'), 'offline-queue.json');
@@ -28,7 +31,19 @@ const DEFAULT_CONFIG = {
   serialBaudRate: 115200,
   cooldownSeconds: 15,
   heartbeatSeconds: 30,
+  soundEnabled: true,
+  minimizeToTray: false,
 };
+
+function syncDailyDate() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (dailyStats.date !== today) {
+    dailyStats.date = today;
+    dailyStats.total = 0;
+    dailyStats.success = 0;
+    dailyStats.fail = 0;
+  }
+}
 
 function loadConfig() {
   try {
@@ -68,18 +83,14 @@ function emitUi(channel, payload) {
 }
 
 function logEvent(level, message, meta = null) {
-  const entry = {
+  emitUi('agent:log', {
     time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
     level,
     message,
     meta,
-  };
-  emitUi('agent:log', entry);
+  });
 }
 
-/**
- * Normalisasi data mentah dari reader UHF (ASCII, CSV, JSON, atau frame hex EPC)
- */
 function extractEpcCandidates(rawBufferOrString) {
   const str = Buffer.isBuffer(rawBufferOrString)
     ? rawBufferOrString.toString('utf8')
@@ -92,7 +103,6 @@ function extractEpcCandidates(rawBufferOrString) {
 
   const epcs = [];
   for (const line of lines) {
-    // Jika JSON payload dari middleware reader
     if (line.startsWith('{') && line.endsWith('}')) {
       try {
         const obj = JSON.parse(line);
@@ -101,17 +111,14 @@ function extractEpcCandidates(rawBufferOrString) {
         continue;
       } catch {}
     }
-    // Bersihkan karakter kontrol non-printable
     const clean = line.replace(/[^\w\-:]/g, '').trim().toUpperCase();
     if (clean.length >= 4) {
       epcs.push(clean);
     }
   }
 
-  // Fallback jika reader mengirim binary frame mentah (bukan ASCII)
   if (epcs.length === 0 && Buffer.isBuffer(rawBufferOrString) && rawBufferOrString.length >= 6) {
     const hex = rawBufferOrString.toString('hex').toUpperCase();
-    // Format umum UHF Chafon / Hopeland / Impinj serial frame: ambil hex bersih jika panjang wajar
     if (hex.length >= 8 && hex.length <= 64) {
       epcs.push(hex);
     }
@@ -137,6 +144,7 @@ async function sendTapToServer(rfid, config, options = {}) {
 }
 
 async function handleEpcDetected(rawEpc, source = 'READER') {
+  syncDailyDate();
   const config = loadConfig();
   const rfid = String(rawEpc || '').trim().toUpperCase();
   if (!rfid) return;
@@ -146,11 +154,10 @@ async function handleEpcDetected(rawEpc, source = 'READER') {
   const lastSeen = recentTapMap.get(rfid) || 0;
 
   if (now - lastSeen < cooldownMs) {
-    return; // Abaikan duplikasi pantulan gelombang UHF dalam masa cooldown
+    return;
   }
   recentTapMap.set(rfid, now);
 
-  // Bersihkan map jika terlalu besar
   if (recentTapMap.size > 2000) {
     for (const [k, ts] of recentTapMap.entries()) {
       if (now - ts > cooldownMs * 2) recentTapMap.delete(k);
@@ -158,15 +165,36 @@ async function handleEpcDetected(rawEpc, source = 'READER') {
   }
 
   logEvent('info', `[${source}] Kartu terbaca: ${rfid}`);
+  dailyStats.total++;
 
   try {
     const res = await sendTapToServer(rfid, config);
+    const tapData = res?.data?.data || res?.data;
     const msg = res?.data?.message || res?.message || 'Tap tercatat';
-    logEvent('success', `✅ ${rfid} -> ${msg}`);
-    emitUi('agent:tap-result', { ok: true, rfid, message: msg, data: res?.data });
+    const personName =
+      res?.data?.metadata?.nama ||
+      tapData?.Siswa?.nama_siswa ||
+      tapData?.Guru?.nama_guru ||
+      msg;
+    const arah = tapData?.arah || res?.data?.arah || config.arah || 'MASUK';
+
+    dailyStats.success++;
+    emitUi('agent:stats', { ...dailyStats });
+    logEvent('success', `✅ ${rfid} -> ${personName} (${arah})`);
+    emitUi('agent:tap-result', {
+      ok: true,
+      rfid,
+      name: personName,
+      arah,
+      message: msg,
+      time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+      soundEnabled: config.soundEnabled !== false,
+    });
   } catch (err) {
+    dailyStats.fail++;
+    emitUi('agent:stats', { ...dailyStats });
     const errMsg = err?.response?.data?.message || err.message || 'Gagal kirim ke server';
-    // Jika error jaringan/server down, simpan ke offline queue; jika error validasi (400 kartu tidak dikenal), jangan antre
+
     if (!err?.response || err.response.status >= 500) {
       const queue = loadQueue();
       queue.push({ rfid, waktu_tap: new Date().toISOString(), arah: config.arah || 'AUTO' });
@@ -176,7 +204,15 @@ async function handleEpcDetected(rawEpc, source = 'READER') {
     } else {
       logEvent('error', `❌ ${rfid}: ${errMsg}`);
     }
-    emitUi('agent:tap-result', { ok: false, rfid, message: errMsg });
+    emitUi('agent:tap-result', {
+      ok: false,
+      rfid,
+      name: 'Tap Ditolak / Gagal',
+      arah: '-',
+      message: errMsg,
+      time: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+      soundEnabled: config.soundEnabled !== false,
+    });
   }
 }
 
@@ -184,7 +220,7 @@ async function flushOfflineQueue() {
   const queue = loadQueue();
   if (queue.length === 0) {
     emitUi('agent:queue-count', 0);
-    return;
+    return 0;
   }
 
   const config = loadConfig();
@@ -210,15 +246,18 @@ async function flushOfflineQueue() {
   if (sentCount > 0) {
     logEvent('success', `🔄 Sinkronisasi antrean offline: ${sentCount} tap berhasil dikirim.`);
   }
+  return sentCount;
 }
 
-async function sendHeartbeat() {
+async function sendHeartbeat(manualTest = false) {
   const config = loadConfig();
   const cleanUrl = String(config.serverUrl || '').replace(/\/+$/, '');
-  if (!cleanUrl || !config.deviceId) return;
+  if (!cleanUrl || !config.deviceId) {
+    return { ok: false, message: 'URL Server & Device ID wajib diisi' };
+  }
 
   try {
-    await axios.post(
+    const res = await axios.post(
       `${cleanUrl}/api/attendance/devices/heartbeat`,
       {
         device_id: config.deviceId,
@@ -226,9 +265,35 @@ async function sendHeartbeat() {
       },
       { timeout: 5000 }
     );
-    emitUi('agent:server-status', { online: true, lastCheck: new Date().toLocaleTimeString('id-ID') });
-  } catch {
-    emitUi('agent:server-status', { online: false, lastCheck: new Date().toLocaleTimeString('id-ID') });
+    const registered = Boolean(res?.data?.data);
+    const statusObj = {
+      online: true,
+      registered,
+      deviceName: res?.data?.data?.name || config.deviceId,
+      lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+    };
+    emitUi('agent:server-status', statusObj);
+    if (manualTest) {
+      logEvent(
+        registered ? 'success' : 'warn',
+        registered
+          ? `🌐 Server terhubung! Perangkat terdaftar sebagai "${statusObj.deviceName}".`
+          : `🌐 Server terhubung, namun Device ID "${config.deviceId}" belum terdaftar di Absenta.`
+      );
+    }
+    return { ok: true, ...statusObj };
+  } catch (err) {
+    const statusObj = {
+      online: false,
+      registered: false,
+      lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+      error: err?.response?.data?.message || err.message,
+    };
+    emitUi('agent:server-status', statusObj);
+    if (manualTest) {
+      logEvent('error', `🌐 Gagal terhubung ke server: ${statusObj.error}`);
+    }
+    return { ok: false, ...statusObj };
   }
 }
 
@@ -252,7 +317,6 @@ function stopReaderConnections() {
 
 function startReaderConnection(config) {
   stopReaderConnections();
-
   const mode = config.readerMode || 'TCP_CLIENT';
 
   if (mode === 'HID_WEDGE') {
@@ -333,19 +397,64 @@ function startReaderConnection(config) {
     } catch (err) {
       emitUi('agent:reader-status', {
         connected: false,
-        detail: 'Modul serialport belum ter-compile (jalankan npm install)',
+        detail: 'Modul serialport belum ter-compile',
       });
       logEvent('error', `Gagal membuka SerialPort: ${err.message}`);
     }
   }
 }
 
+function setupTray() {
+  try {
+    // 16x16 indigo dot icon SVG data URI for clean tray without external asset dependency
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" rx="4" fill="#4f46e5"/><circle cx="8" cy="8" r="4" fill="#34d399"/></svg>`;
+    const icon = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+    tray = new Tray(icon);
+    tray.setToolTip('Absenta UHF RFID Gate Agent');
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: 'Buka Dashboard Agent',
+        click: () => {
+          if (mainWindow) {
+            mainWindow.show();
+            mainWindow.focus();
+          }
+        },
+      },
+      {
+        label: 'Reconnect Reader',
+        click: () => startReaderConnection(loadConfig()),
+      },
+      {
+        label: 'Kirim Antrean Offline',
+        click: () => flushOfflineQueue(),
+      },
+      { type: 'separator' },
+      {
+        label: 'Keluar Aplikasi',
+        click: () => {
+          isQuitting = true;
+          app.quit();
+        },
+      },
+    ]);
+    tray.setContextMenu(contextMenu);
+    tray.on('double-click', () => {
+      if (mainWindow) {
+        mainWindow.show();
+        mainWindow.focus();
+      }
+    });
+  } catch {}
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 980,
-    height: 700,
-    minWidth: 820,
-    minHeight: 580,
+    width: 1120,
+    height: 760,
+    minWidth: 900,
+    minHeight: 620,
+    autoHideMenuBar: true,
     title: 'Absenta UHF RFID Gate Agent',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -355,10 +464,20 @@ function createWindow() {
   });
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  mainWindow.on('close', (e) => {
+    const cfg = loadConfig();
+    if (!isQuitting && cfg.minimizeToTray && tray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
 }
 
 app.whenReady().then(() => {
+  syncDailyDate();
   createWindow();
+  setupTray();
 
   const cfg = loadConfig();
   setTimeout(() => {
@@ -367,12 +486,16 @@ app.whenReady().then(() => {
     flushOfflineQueue();
   }, 800);
 
-  heartbeatTimer = setInterval(sendHeartbeat, Math.max(10, Number(cfg.heartbeatSeconds || 30)) * 1000);
+  heartbeatTimer = setInterval(() => sendHeartbeat(false), Math.max(10, Number(cfg.heartbeatSeconds || 30)) * 1000);
   queueFlushTimer = setInterval(flushOfflineQueue, 15000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
 });
 
 app.on('window-all-closed', () => {
@@ -384,13 +507,18 @@ app.on('window-all-closed', () => {
 
 // IPC Handlers
 ipcMain.handle('agent:get-config', () => loadConfig());
+ipcMain.handle('agent:get-stats', () => {
+  syncDailyDate();
+  return { ...dailyStats };
+});
 ipcMain.handle('agent:get-queue-count', () => loadQueue().length);
 ipcMain.handle('agent:save-config', (_, newCfg) => {
   const saved = saveConfig(newCfg);
   startReaderConnection(saved);
-  sendHeartbeat();
+  sendHeartbeat(true);
   return saved;
 });
+ipcMain.handle('agent:test-server', () => sendHeartbeat(true));
 ipcMain.handle('agent:reconnect', () => {
   const cfg = loadConfig();
   startReaderConnection(cfg);

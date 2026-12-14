@@ -6,30 +6,52 @@
   <title>Absenta UHF RFID Gate Agent</title>
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 18px; }
-    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding: 14px 18px; background: linear-gradient(135deg, #312e81, #1e1b4b); border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); }
+    body { margin: 0; background: #0b1120; color: #e2e8f0; padding: 18px; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 14px 18px; background: linear-gradient(135deg, #312e81, #1e1b4b); border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); gap: 12px; flex-wrap: wrap; }
     .header h1 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
     .header p { margin: 2px 0 0; font-size: 12px; color: #c7d2fe; }
     .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-    .badge { font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; }
-    .badge.ok { background: rgba(16,185,129,0.15); border-color: #10b981; color: #34d399; }
-    .badge.err { background: rgba(244,63,94,0.15); border-color: #f43f5e; color: #fb7185; }
-    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; }
-    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; }
-    .field { margin-bottom: 10px; }
+    .badge { font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; }
+    .badge.ok { background: rgba(16,185,129,0.16); border-color: #10b981; color: #34d399; }
+    .badge.err { background: rgba(244,63,94,0.16); border-color: #f43f5e; color: #fb7185; }
+    .badge.warn { background: rgba(245,158,11,0.16); border-color: #f59e0b; color: #fbbf24; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 11px 14px; }
+    .kpi .lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #94a3b8; }
+    .kpi .val { font-size: 22px; font-weight: 900; margin-top: 2px; color: #f8fafc; }
+    .kpi.ok .val { color: #34d399; }
+    .kpi.err .val { color: #fb7185; }
+    .kpi.warn .val { color: #fbbf24; }
+    .grid { display: grid; grid-template-columns: 380px 1fr; gap: 14px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 15px; display: flex; flex-direction: column; }
+    .card h2 { margin: 0 0 11px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; display: flex; align-items: center; justify-content: space-between; }
+    .field { margin-bottom: 9px; }
     .field label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 4px; }
     .field input, .field select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12px; }
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .btn { padding: 9px 12px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .btn-primary { background: #4f46e5; color: #fff; width: 100%; }
+    .inline-row { display: flex; gap: 6px; align-items: center; }
+    .check-row { display: flex; gap: 14px; margin: 6px 0 10px; font-size: 11.5px; color: #cbd5e1; }
+    .check-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .btn { padding: 8px 12px; border-radius: 8px; border: none; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: #4f46e5; color: #fff; }
     .btn-primary:hover { background: #4338ca; }
     .btn-outline { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; }
+    .btn-outline:hover { background: #1e293b; }
     .btn-success { background: #059669; color: #fff; }
-    .actions { display: flex; gap: 8px; margin-top: 8px; }
-    .tap-box { display: flex; gap: 8px; margin-bottom: 12px; }
-    .tap-box input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 1px solid #6366f1; background: #0f172a; color: #fff; font-size: 13px; font-family: monospace; }
-    .log-list { background: #020617; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; height: 390px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.55; }
+    .btn-danger { background: #be123c; color: #fff; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .last-tap { padding: 14px 16px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 70px; }
+    .last-tap.ok { background: rgba(16,185,129,0.12); border-color: #10b981; }
+    .last-tap.err { background: rgba(244,63,94,0.12); border-color: #f43f5e; }
+    .last-tap .name { font-size: 16px; font-weight: 800; color: #fff; }
+    .last-tap .meta { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+    .last-tap .pill { font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: #334155; color: #fff; }
+    .last-tap.ok .pill { background: #10b981; color: #052e16; }
+    .last-tap.err .pill { background: #f43f5e; color: #fff; }
+    .tap-box { display: flex; gap: 8px; margin-bottom: 10px; }
+    .tap-box input { flex: 1; padding: 9px 12px; border-radius: 9px; border: 1px solid #6366f1; background: #0f172a; color: #fff; font-size: 12.5px; font-family: monospace; }
+    .log-list { background: #020617; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; height: 320px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.55; }
     .log-item { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
     .log-success { color: #34d399; }
     .log-error { color: #fb7185; }
@@ -42,7 +64,7 @@
   <div class="header">
     <div>
       <h1>Absenta UHF RFID Gate Agent</h1>
-      <p>Bridge Desktop (TCP/IP • USB Serial • Keyboard Wedge) ke Server Absenta</p>
+      <p>Full GUI Gate Bridge • TCP/IP, USB Serial COM & HID Keyboard Wedge</p>
     </div>
     <div class="badges">
       <span id="badgeReader" class="badge">Reader: Menunggu...</span>
@@ -51,17 +73,27 @@
     </div>
   </div>
 
+  <div class="kpi-grid">
+    <div class="kpi"><div class="lbl">Total Tap Hari Ini</div><div id="statTotal" class="val">0</div></div>
+    <div class="kpi ok"><div class="lbl">Tap Berhasil</div><div id="statSuccess" class="val">0</div></div>
+    <div class="kpi err"><div class="lbl">Tap Gagal / Ditolak</div><div id="statFail" class="val">0</div></div>
+    <div class="kpi warn"><div class="lbl">Antrean Offline</div><div id="statQueue" class="val">0</div></div>
+  </div>
+
   <div class="grid">
-    <!-- Kiri: Konfigurasi -->
     <div class="card">
-      <h2>Konfigurasi Perangkat & Server</h2>
+      <h2>
+        <span>Konfigurasi Perangkat</span>
+        <button id="btnTestServer" type="button" class="btn btn-outline" style="padding:4px 8px;font-size:10.5px;">Test Server</button>
+      </h2>
+
       <div class="field">
         <label>URL Server Absenta</label>
         <input id="serverUrl" type="text" placeholder="https://smkn1pld.absenta.id" />
       </div>
       <div class="row2">
         <div class="field">
-          <label>Device ID (Terdaftar di Absenta)</label>
+          <label>Device ID</label>
           <input id="deviceId" type="text" placeholder="GATE-UHF-01" />
         </div>
         <div class="field">
@@ -95,14 +127,24 @@
         </div>
       </div>
 
-      <div id="serialFields" class="row2 hidden">
+      <div id="serialFields" class="hidden">
         <div class="field">
-          <label>COM Port</label>
-          <input id="serialPath" type="text" placeholder="COM3" />
+          <label>Pilih Port COM (Klik Scan untuk Deteksi USB)</label>
+          <div class="inline-row">
+            <select id="serialPathSelect" style="flex:1"></select>
+            <button id="btnScanPorts" type="button" class="btn btn-outline" style="padding:7px 10px;">Scan COM</button>
+          </div>
+          <input id="serialPath" type="text" placeholder="COM3" style="margin-top:5px;" />
         </div>
         <div class="field">
           <label>Baud Rate</label>
-          <input id="serialBaudRate" type="number" placeholder="115200" />
+          <select id="serialBaudRate">
+            <option value="9600">9600</option>
+            <option value="19200">19200</option>
+            <option value="38400">38400</option>
+            <option value="57600">57600</option>
+            <option value="115200" selected>115200 (Standar UHF)</option>
+          </select>
         </div>
       </div>
 
@@ -117,20 +159,38 @@
         </div>
       </div>
 
-      <button id="btnSave" class="btn btn-primary">Simpan & Hubungkan Reader</button>
+      <div class="check-row">
+        <label><input id="soundEnabled" type="checkbox" checked /> Suara Beep Tap</label>
+        <label><input id="minimizeToTray" type="checkbox" /> Minimize ke Tray</label>
+      </div>
+
+      <button id="btnSave" class="btn btn-primary" style="width:100%;">Simpan & Hubungkan</button>
       <div class="actions">
-        <button id="btnReconnect" class="btn btn-outline" style="flex:1">Reconnect</button>
-        <button id="btnFlush" class="btn btn-success" style="flex:1">Kirim Antrean</button>
+        <button id="btnReconnect" class="btn btn-outline">Reconnect</button>
+        <button id="btnDisconnect" class="btn btn-danger">Putus</button>
+        <button id="btnFlush" class="btn btn-success">Kirim Antrean</button>
       </div>
     </div>
 
-    <!-- Kanan: Simulasi / HID Input + Live Log -->
     <div class="card">
-      <h2>Monitor Tap Real-Time & Input HID / Simulasi</h2>
+      <h2>
+        <span>Monitor Gerbang Real-Time</span>
+        <button id="btnClearLog" type="button" class="btn btn-outline" style="padding:4px 8px;font-size:10.5px;">Bersihkan Log</button>
+      </h2>
+
+      <div id="lastTapBanner" class="last-tap">
+        <div>
+          <div id="lastTapName" class="name">Menunggu Tap Kartu UHF...</div>
+          <div id="lastTapMeta" class="meta">Arahkan kartu siswa/guru ke antena reader atau uji di kotak bawah</div>
+        </div>
+        <span id="lastTapPill" class="pill">SIAP</span>
+      </div>
+
       <form id="tapForm" class="tap-box">
-        <input id="manualRfid" type="text" placeholder="Scan kartu (HID) atau ketik EPC/RFID lalu tekan Enter..." autofocus />
-        <button type="submit" class="btn btn-primary" style="width:auto">Kirim Tap</button>
+        <input id="manualRfid" type="text" placeholder="Scan kartu (HID) atau ketik EPC/RFID lalu Enter..." autofocus />
+        <button type="submit" class="btn btn-primary">Kirim Tap</button>
       </form>
+
       <div id="logList" class="log-list"></div>
     </div>
   </div>
