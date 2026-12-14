@@ -767,7 +767,7 @@ export const PlatformComplianceView: React.FC<UniversalPlatformComplianceViewPro
                     { id: 'GURU', label: `Guru (${filteredTeachers.length})`, icon: Users },
                     { id: 'SISWA', label: `Siswa (${filteredStudents.length})`, icon: GraduationCap },
                     { id: 'TREND', label: 'Tren Adopsi', icon: TrendingUp },
-                    { id: 'SOSIALISASI', label: 'Rapat Sosialisasi', icon: QrCode },
+                    { id: 'SOSIALISASI', label: 'Rapat Sekolah', icon: QrCode },
                   ]}
                 />
               </div>

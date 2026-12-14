@@ -166,15 +166,17 @@ export function isUserInvitedToActiveRapat(
 ): boolean {
   if (!activeRapatData?.id || activeRapatData.is_user_invited === false) return false;
 
-  if (Array.isArray(activeRapatData.attendees) && activeRapatData.attendees.length > 0) {
-    return Boolean(
-      findMyMeetingAttendance(
-        activeRapatData.attendees,
-        params.guruId,
-        params.nipClean,
-        params.nuptkClean
-      )
-    );
+  if (
+    Array.isArray(activeRapatData.attendees) &&
+    activeRapatData.attendees.length > 0 &&
+    findMyMeetingAttendance(
+      activeRapatData.attendees,
+      params.guruId,
+      params.nipClean,
+      params.nuptkClean
+    )
+  ) {
+    return true;
   }
 
   const target = String(activeRapatData.target_peserta || '').toUpperCase();

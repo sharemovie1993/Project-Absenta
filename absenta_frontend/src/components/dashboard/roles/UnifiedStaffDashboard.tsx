@@ -1099,8 +1099,8 @@ export const UnifiedStaffDashboard: React.FC = () => {
       list.push({ id: 'kepsek', label: 'Dashboard Kepala Sekolah', icon: Award });
     }
 
-    // 0.1 Tab Rapat Sosialisasi (HANYA untuk Admin & Kurikulum ketika ada rapat aktif)
-    if (isSosialisasiActive && (isAdminRole || isKurikulum)) {
+    // 0.1 Tab Rapat Sekolah (Admin & Kurikulum ketika ada rapat aktif baik RapatMaster maupun Sosialisasi)
+    if ((isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) {
       list.push({
         id: 'sosialisasi_view',
         label: 'Rapat Sekolah',
@@ -1416,7 +1416,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
     if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
-    if (activeTab === 'sosialisasi_view' && isSosialisasiActive && (isAdminRole || isKurikulum)) return;
+    if (activeTab === 'sosialisasi_view' && (isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
     if (activeTab === 'kaprog' && (isKaprog || isAdminRole)) return;
@@ -1451,9 +1451,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
 
     if (isMeetingScanAvailable) {
       actions.push({
-        label: isGlobalRapatActive
-          ? (isMyAttendanceDone ? 'Rapat (Hadir)' : 'Scan QR Rapat')
-          : (isMyAttendanceDone ? 'Sosialisasi (Hadir)' : 'Presensi Sosialisasi'),
+        label: isMyAttendanceDone ? 'Rapat (Hadir)' : 'Scan QR Rapat',
         icon: QrCode,
         onClick: () => setIsScanSosialisasiOpen(true),
         color: 'violet' as any,
@@ -1536,7 +1534,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 dark:bg-violet-900/60 dark:text-violet-200">
-                    {isGlobalRapatActive ? 'Rapat Sekolah' : 'Sosialisasi'}
+                    Rapat Sekolah
                   </span>
                   <span className="text-xs font-bold truncate text-slate-900 dark:text-white">
                     {effectiveRapatSession.nama_acara}
@@ -1874,7 +1872,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-violet-100 dark:bg-violet-900/60 text-violet-800 dark:text-violet-200">
-                  {isGlobalRapatActive ? 'Rapat Sekolah' : 'Sosialisasi Platform'}
+                  Rapat Sekolah
                 </span>
                 <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">
                   {effectiveRapatSession.nama_acara}
@@ -1903,7 +1901,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
                 onClick={() => handleTabChange('sosialisasi_view')}
                 className="px-3 py-2 rounded-xl text-xs font-bold text-violet-700 dark:text-violet-300 hover:bg-violet-100/50 dark:hover:bg-violet-900/30 transition-all cursor-pointer"
               >
-                Kelola Sosialisasi
+                Kelola Rapat
               </button>
             )}
             <button

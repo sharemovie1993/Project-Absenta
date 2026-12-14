@@ -747,7 +747,7 @@ export const StaffBerandaTab: React.FC<StaffBerandaTabProps> = React.memo(({
     ...(isMeetingScanAvailable ? [
       {
         id: 'sosialisasi_scan',
-        label: isGlobalRapatActive ? 'Scan QR Rapat' : 'Presensi Sosialisasi',
+        label: 'Scan QR Rapat',
         icon: QrCode,
         iconColorClass: isMyAttendanceDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-violet-600 dark:text-violet-400',
         badge: isMyAttendanceDone ? 'Hadir' : 'Wajib',

@@ -251,32 +251,32 @@ export const RapatSosialisasiPanel: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* ── SUB-TAB NAVIGATOR ── */}
-      <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+      <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl min-w-max">
           <button
             onClick={() => setActiveSubTab('GLOBAL_RAPAT')}
             className={cn(
-              'px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2',
+              'px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap',
               activeSubTab === 'GLOBAL_RAPAT'
                 ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             )}
           >
-            <Calendar className="w-4 h-4" />
+            <Calendar className="w-4 h-4 shrink-0" />
             <span>Manajemen Seluruh Rapat & Notulen</span>
           </button>
 
           <button
             onClick={() => setActiveSubTab('SOSIALISASI_TODAY')}
             className={cn(
-              'px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2',
+              'px-3 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap',
               activeSubTab === 'SOSIALISASI_TODAY'
                 ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
             )}
           >
-            <QrCode className="w-4 h-4" />
-            <span>Rapat Sosialisasi Hari Ini (Live)</span>
+            <QrCode className="w-4 h-4 shrink-0" />
+            <span>Rapat Sekolah Hari Ini (Live)</span>
             {session?.status === 'AKTIF' && (
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
             )}

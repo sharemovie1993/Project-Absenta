@@ -1088,23 +1088,37 @@ export class RapatService {
 
     let selectedRapat: any = null;
     let matchedAttendee: any = null;
+    const BROADCAST_TARGETS = new Set([
+      'SEMUA_GURU',
+      'GURU_DAN_STAF',
+      'GURU_MAPEL',
+      'WALI_KELAS',
+      'SISWA',
+      'WALI_MURID',
+    ]);
 
     for (const rapat of candidates as any[]) {
       const pesertaList = Array.isArray(rapat.PesertaRapat) ? rapat.PesertaRapat : [];
+      const target = String(rapat.target_peserta || '').toUpperCase();
 
-      if (pesertaList.length > 0) {
-        const match = pesertaList.find((p: any) => {
-          if (p.peserta_id && identityIds.has(p.peserta_id)) return true;
-          const idNum = String(p.nomor_identitas || '').trim();
-          return Boolean(idNum) && idNum !== '-' && identityNumbers.has(idNum);
-        });
-        if (match) {
-          selectedRapat = rapat;
-          matchedAttendee = match;
-          break;
-        }
-      } else {
-        const target = String(rapat.target_peserta || '').toUpperCase();
+      const match =
+        pesertaList.length > 0
+          ? pesertaList.find((p: any) => {
+              if (p.peserta_id && identityIds.has(p.peserta_id)) return true;
+              const idNum = String(p.nomor_identitas || '').trim();
+              return Boolean(idNum) && idNum !== '-' && identityNumbers.has(idNum);
+            })
+          : null;
+
+      if (match) {
+        selectedRapat = rapat;
+        matchedAttendee = match;
+        break;
+      }
+
+      // Untuk target broadcast (SEMUA_GURU, GURU_DAN_STAF, WALI_KELAS, dll.), tetap evaluasi target_peserta
+      // meskipun PesertaRapat sudah terisi sebagian oleh peserta yang baru saja scan QR.
+      if (pesertaList.length === 0 || BROADCAST_TARGETS.has(target)) {
         let isEligible = false;
         if (target === 'SEMUA_GURU') {
           isEligible = Boolean(guru) && String((guru as any).jenis_ptk || '').toUpperCase() !== 'TENAGA_KEPENDIDIKAN';
