@@ -171,9 +171,45 @@ export class GerbangTapEngineService {
       const tenantMode = attendanceMode || AbsensiMode.MULTI_SESI;
       const tapTime = resolveTapTime(input, sessionInfo);
 
+      // SSOT Normalisasi Arah Tap (mendukung MASUK/PULANG/AUTO dari Hardware Agent)
+      const rawArah = String(input.arah || 'AUTO').trim().toUpperCase();
+      let resolvedArah: JenisTap = JenisTap.GERBANG_DATANG;
+      if (rawArah === 'GERBANG_PULANG' || rawArah === 'PULANG' || rawArah === 'KELUAR') {
+        resolvedArah = JenisTap.GERBANG_PULANG;
+      } else if (rawArah === 'GERBANG_DATANG' || rawArah === 'MASUK' || rawArah === 'DATANG') {
+        resolvedArah = JenisTap.GERBANG_DATANG;
+      } else {
+        // AUTO: jika sudah ada tap GERBANG_DATANG di sesi hari ini -> GERBANG_PULANG, selain itu GERBANG_DATANG
+        const existingDatang = isGuru && guru
+          ? await gerbangDb.absenGerbangGuru.findUnique({
+              where: {
+                sesi_gerbang_id_guru_id_arah: {
+                  sesi_gerbang_id: sessionInfo.session.id,
+                  guru_id: guru.id,
+                  arah: JenisTap.GERBANG_DATANG,
+                },
+              },
+              select: { id: true },
+            })
+          : siswa
+            ? await gerbangDb.absenGerbangSiswa.findUnique({
+                where: {
+                  sesi_gerbang_id_siswa_id_arah: {
+                    sesi_gerbang_id: sessionInfo.session.id,
+                    siswa_id: siswa.id,
+                    arah: JenisTap.GERBANG_DATANG,
+                  },
+                },
+                select: { id: true },
+              })
+            : null;
+        resolvedArah = existingDatang ? JenisTap.GERBANG_PULANG : JenisTap.GERBANG_DATANG;
+      }
+      const normalizedInput: GerbangTapInput = { ...input, arah: resolvedArah };
+
       // 3. Eksekusi Transaksi Database (AbsenGerbangSiswa atau AbsenGerbangGuru)
       const tapTx = await processTapTransaction({
-        input,
+        input: normalizedInput,
         siswa,
         guru,
         isGuru,
@@ -185,7 +221,7 @@ export class GerbangTapEngineService {
       });
 
       // 4. Bangun payload response lengkap
-      const tapData = await buildTapResponseData(tapTx.record, siswa, tenantMode, sessionInfo, input, guru);
+      const tapData = await buildTapResponseData(tapTx.record, siswa, tenantMode, sessionInfo, normalizedInput, guru);
 
       // 5. Emit Domain Event untuk notifikasi / realtime feed
       try {
@@ -202,7 +238,7 @@ export class GerbangTapEngineService {
             source: 'GERBANG',
             related_id: tapTx.record?.id,
             status: tapTx.record?.status,
-            arah: input.arah,
+            arah: normalizedInput.arah,
             duplicate: tapTx.isDuplicate,
           } as any,
         });
