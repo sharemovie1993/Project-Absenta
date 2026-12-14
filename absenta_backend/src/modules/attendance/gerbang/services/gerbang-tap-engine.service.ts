@@ -184,7 +184,7 @@ export class GerbangTapEngineService {
           ? await gerbangDb.absenGerbangGuru.findUnique({
               where: {
                 sesi_gerbang_id_guru_id_arah: {
-                  sesi_gerbang_id: sessionInfo.session.id,
+                  sesi_gerbang_id: (sessionInfo as any).id,
                   guru_id: guru.id,
                   arah: JenisTap.GERBANG_DATANG,
                 },
@@ -195,7 +195,7 @@ export class GerbangTapEngineService {
             ? await gerbangDb.absenGerbangSiswa.findUnique({
                 where: {
                   sesi_gerbang_id_siswa_id_arah: {
-                    sesi_gerbang_id: sessionInfo.session.id,
+                    sesi_gerbang_id: (sessionInfo as any).id,
                     siswa_id: siswa.id,
                     arah: JenisTap.GERBANG_DATANG,
                   },
