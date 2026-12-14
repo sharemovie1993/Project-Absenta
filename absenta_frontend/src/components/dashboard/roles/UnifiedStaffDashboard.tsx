@@ -1103,7 +1103,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
     if (isSosialisasiActive && (isAdminRole || isKurikulum)) {
       list.push({
         id: 'sosialisasi_view',
-        label: 'Kelola Sosialisasi',
+        label: 'Rapat Sekolah',
         icon: QrCode,
       });
     }

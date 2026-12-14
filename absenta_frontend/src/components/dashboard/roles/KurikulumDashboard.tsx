@@ -484,7 +484,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
       case 'struktur': return 'Struktur Modul';
       case 'supervisi': return 'Supervisi Guru';
       case 'evaluasi_kinerja': return 'Evaluasi Kinerja Guru';
-      case 'sosialisasi': return 'Rapat Sosialisasi Platform';
+      case 'sosialisasi': return 'Rapat Sekolah';
       case 'rekap': return 'Rekapitulasi KBM';
       case 'penilaian': return 'Buku Nilai & Rapor';
       case 'rapor': return 'Rapor & Penilaian';
@@ -911,7 +911,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                 fallback={
                   <div className="py-20 flex flex-col items-center justify-center gap-3">
                     <Loader size="md" />
-                    <span className="text-xs text-slate-500 font-medium">Memuat Rapat Sosialisasi Platform...</span>
+                    <span className="text-xs text-slate-500 font-medium">Memuat Rapat Sekolah...</span>
                   </div>
                 }
               >
