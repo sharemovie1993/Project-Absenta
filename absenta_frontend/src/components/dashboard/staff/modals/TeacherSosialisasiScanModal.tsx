@@ -81,8 +81,6 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
     }
   }, [isOpen]);
 
-  const isGlobalRapatSession = Boolean(activeSession?.qr_token?.toUpperCase().startsWith('RAPAT-'));
-
   // Handler konfirmasi kehadiran (Dual-mode: RapatMaster & Sosialisasi)
   const handleProcessAttendance = useCallback(
     async (rawInput: string) => {
