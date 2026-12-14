@@ -84,6 +84,7 @@ const CetakBerkasPage = lazy(() => import('@/pages/academic/CetakBerkasPage').th
 const StudentCardView = lazy(() => import('@/components/academic/student-card/StudentCardView').then((m) => ({ default: m.StudentCardView })));
 const TenantSettingsView = lazy(() => import('@/components/tenant/TenantSettingsView').then((m) => ({ default: m.TenantSettingsView })));
 const TenantAttendanceForm = lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
+const DeviceManagementView = lazy(() => import('@/components/attendance/device/DeviceManagementView').then((m) => ({ default: m.DeviceManagementView })));
 const PlatformComplianceView = lazy(() => import('@/components/management/compliance/PlatformComplianceView').then((m) => ({ default: m.PlatformComplianceView || m.default })));
 const WhatsappSettingsView = lazy(() => import('@/components/whatsapp/WhatsappSettingsView').then((m) => ({ default: m.WhatsappSettingsView || m.default })));
 const HolisticAnalyticsDualTab = lazy(() =>
@@ -137,6 +138,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'roles',
     'sekolah',
     'aturan_absensi',
+    'perangkat_absensi',
     'wa_gateway',
     'whatsapp',
     'pengaturan',
@@ -477,6 +479,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Aturan',
         category: 'sistem',
         icon: Clock,
+      },
+      {
+        id: 'perangkat_absensi',
+        label: 'Perangkat Absensi',
+        shortLabel: 'Perangkat',
+        category: 'sistem',
+        icon: Cpu,
       },
       {
         id: 'wa_gateway',
@@ -1241,6 +1250,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <TenantAttendanceForm hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: PERANGKAT ABSENSI (IOT ESP32 / RFID - INLINE UNIVERSAL VIEW) */}
+          {visitedTabs.has('perangkat_absensi') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'perangkat_absensi'}
+              className={cn('w-full min-w-0', activeTab === 'perangkat_absensi' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Manajemen Perangkat Absensi...</span>
+                  </div>
+                }
+              >
+                <DeviceManagementView hideLayout={true} />
               </Suspense>
             </div>
           )}
