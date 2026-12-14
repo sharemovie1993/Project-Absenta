@@ -334,8 +334,8 @@ export const RapatLiveModal: React.FC<RapatLiveModalProps> = ({
                     {activeRapat.Pollings.filter((p) => p.status === 'OPEN').length} aktif
                   </span>
                 </div>
-                <div className="space-y-3 max-h-[200px] overflow-y-auto pr-1">
-                  {activeRapat.Pollings.slice(0, 3).map((poll) => (
+                <div className="space-y-3 max-h-[240px] overflow-y-auto pr-1">
+                  {activeRapat.Pollings.map((poll) => (
                     <div key={poll.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">

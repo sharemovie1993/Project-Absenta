@@ -423,7 +423,7 @@ export const TeacherSosialisasiScanModal: React.FC<TeacherSosialisasiScanModalPr
                 <Vote size={15} />
                 <span>Voting Rapat Aktif</span>
               </div>
-              <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                 {openPollings.map((poll) => {
                   const hasVoted = Boolean(poll.my_vote_option_id);
                   const isClosed = poll.status !== 'OPEN';
