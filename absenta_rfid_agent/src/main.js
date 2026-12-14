@@ -12,6 +12,13 @@ let isQuitting = false;
 let isFlushing = false;
 let heartbeatTimer = null;
 let queueFlushTimer = null;
+const syncStatusState = {
+  state: 'IDLE', // IDLE | SYNCING | SYNCED | PENDING | ERROR
+  pendingCount: 0,
+  lastSyncAt: null,
+  lastSyncedCount: 0,
+  lastError: null,
+};
 
 // Pool koneksi paralel per device.id -> { mode, handle, reconnectTimer }
 const activeConnections = new Map();
@@ -68,6 +75,15 @@ function emitUi(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+function emitSyncStatus(patch = {}) {
+  Object.assign(syncStatusState, patch);
+  syncStatusState.pendingCount = db.getPendingQueueCount();
+  if (syncStatusState.pendingCount > 0 && syncStatusState.state === 'SYNCED') {
+    syncStatusState.state = 'PENDING';
+  }
+  emitUi('agent:sync-status', { ...syncStatusState });
 }
 
 function broadcastDeviceStatuses() {
@@ -356,6 +372,7 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       const qCount = db.getPendingQueueCount();
       emitUi('agent:queue-count', qCount);
       emitUi('agent:stats', db.getTodayStats());
+      emitSyncStatus({ state: 'PENDING', lastError: errMsg });
       logEvent('warn', `💾 [${device.name}] Offline — disimpan ke SQLite (${qCount} antrean): ${displayName} (${rfid})`);
       emitUi('agent:tap-result', {
         ok: true,
@@ -398,16 +415,26 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
   }
 }
 
-async function flushOfflineQueue() {
+async function flushOfflineQueue(isManual = false) {
   if (isFlushing) return 0;
   const totalPending = db.getPendingQueueCount();
   if (totalPending === 0) {
     emitUi('agent:queue-count', 0);
+    emitSyncStatus({
+      state: 'SYNCED',
+      lastSyncAt: syncStatusState.lastSyncAt || new Date().toLocaleTimeString('id-ID', { hour12: false }),
+      lastError: null,
+    });
+    if (isManual) {
+      logEvent('info', '✅ Semua data SQLite sudah tersinkronisasi ke server pusat (0 antrean).');
+    }
     return 0;
   }
 
   isFlushing = true;
   let sentCount = 0;
+  let lastNetErr = null;
+  emitSyncStatus({ state: 'SYNCING', lastError: null });
 
   try {
     const config = loadConfig();
@@ -429,7 +456,8 @@ async function flushOfflineQueue() {
           sentCount++;
         } catch (err) {
           if (!err?.response || err.response.status >= 500) {
-            db.markQueueRetry(item.id, err.message);
+            lastNetErr = err.message || 'Server pusat tidak terjangkau';
+            db.markQueueRetry(item.id, lastNetErr);
             batchHadNetworkError = true;
             break;
           } else {
@@ -445,8 +473,26 @@ async function flushOfflineQueue() {
 
     const remainingCount = db.getPendingQueueCount();
     emitUi('agent:queue-count', remainingCount);
+    if (remainingCount === 0) {
+      emitSyncStatus({
+        state: 'SYNCED',
+        lastSyncAt: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+        lastSyncedCount: sentCount,
+        lastError: null,
+      });
+    } else {
+      emitSyncStatus({
+        state: lastNetErr ? 'ERROR' : 'PENDING',
+        lastError: lastNetErr,
+        ...(sentCount > 0
+          ? { lastSyncAt: new Date().toLocaleTimeString('id-ID', { hour12: false }), lastSyncedCount: sentCount }
+          : {}),
+      });
+    }
     if (sentCount > 0) {
       logEvent('success', `🔄 Sinkronisasi SQLite: ${sentCount} tap offline berhasil dikirim (sisa ${remainingCount}).`);
+    } else if (isManual && lastNetErr) {
+      logEvent('error', `❌ Sync manual gagal: ${lastNetErr}`);
     }
     return sentCount;
   } finally {
@@ -754,6 +800,10 @@ app.on('window-all-closed', () => {
 ipcMain.handle('agent:get-config', () => loadConfig());
 ipcMain.handle('agent:get-stats', () => db.getTodayStats());
 ipcMain.handle('agent:get-queue-count', () => db.getPendingQueueCount());
+ipcMain.handle('agent:get-sync-status', () => ({
+  ...syncStatusState,
+  pendingCount: db.getPendingQueueCount(),
+}));
 ipcMain.handle('agent:get-device-statuses', () => {
   const obj = {};
   for (const [id, st] of deviceStatuses.entries()) obj[id] = st;
@@ -932,8 +982,11 @@ ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
 });
 
 ipcMain.handle('agent:flush-queue', async () => {
-  await flushOfflineQueue();
-  return db.getPendingQueueCount();
+  await flushOfflineQueue(true);
+  return {
+    pendingCount: db.getPendingQueueCount(),
+    syncStatus: { ...syncStatusState },
+  };
 });
 
 ipcMain.handle('agent:list-serial-ports', async () => {

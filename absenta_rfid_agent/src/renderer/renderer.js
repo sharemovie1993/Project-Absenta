@@ -48,7 +48,11 @@ const els = {
   btnClearLog: document.getElementById('btnClearLog'),
   logList: document.getElementById('logList'),
   badgeServer: document.getElementById('badgeServer'),
+  badgeSync: document.getElementById('badgeSync'),
   badgeQueue: document.getElementById('badgeQueue'),
+  syncInfoBar: document.getElementById('syncInfoBar'),
+  syncInfoText: document.getElementById('syncInfoText'),
+  syncLastAt: document.getElementById('syncLastAt'),
   statDevices: document.getElementById('statDevices'),
   statTotal: document.getElementById('statTotal'),
   statSuccess: document.getElementById('statSuccess'),
@@ -221,12 +225,43 @@ function appendLog(entry) {
   }
 }
 
+function renderSyncStatus(st) {
+  if (!st) return;
+  const pending = Number(st.pendingCount || 0);
+  els.syncLastAt.textContent = st.lastSyncAt ? `Terakhir: ${st.lastSyncAt}` : 'Terakhir: -';
+
+  if (st.state === 'SYNCING') {
+    els.badgeSync.textContent = `Sync Pusat: Mengirim (${pending})...`;
+    els.badgeSync.className = 'badge warn';
+    els.syncInfoBar.style.borderColor = '#f59e0b';
+    els.syncInfoText.textContent = `⏳ Sedang menyinkronkan ${pending} data antrean SQLite ke server pusat...`;
+  } else if (st.state === 'ERROR') {
+    els.badgeSync.textContent = `Sync Pusat: Tertunda (${pending})`;
+    els.badgeSync.className = 'badge err';
+    els.syncInfoBar.style.borderColor = '#f43f5e';
+    els.syncInfoText.textContent = `⚠️ Gagal sync (${pending} tertunda): ${st.lastError || 'Server pusat offline'}`;
+  } else if (pending > 0 || st.state === 'PENDING') {
+    els.badgeSync.textContent = `Sync Pusat: Menunggu (${pending})`;
+    els.badgeSync.className = 'badge warn';
+    els.syncInfoBar.style.borderColor = '#f59e0b';
+    els.syncInfoText.textContent = `💾 Ada ${pending} tap tersimpan di SQLite menunggu dikirim ke server pusat.`;
+  } else {
+    els.badgeSync.textContent = 'Sync Pusat: Tersinkron';
+    els.badgeSync.className = 'badge ok';
+    els.syncInfoBar.style.borderColor = '#10b981';
+    els.syncInfoText.textContent = st.lastSyncedCount > 0
+      ? `✅ Tersinkronisasi ke server pusat (${st.lastSyncedCount} tap terakhir terkirim).`
+      : '✅ Seluruh data tersinkronisasi dengan server pusat (0 antrean).';
+  }
+}
+
 async function init() {
-  const [cfg, stats, qCount, statuses] = await Promise.all([
+  const [cfg, stats, qCount, statuses, syncSt] = await Promise.all([
     window.absentaAgent.getConfig(),
     window.absentaAgent.getStats(),
     window.absentaAgent.getQueueCount(),
     window.absentaAgent.getDeviceStatuses(),
+    window.absentaAgent.getSyncStatus(),
   ]);
 
   currentConfig = cfg;
@@ -248,6 +283,7 @@ async function init() {
 
   renderDevices();
   refreshSerialPorts();
+  renderSyncStatus(syncSt);
 }
 
 els.btnShowAddDevice.addEventListener('click', () => openDeviceForm(null));
@@ -324,7 +360,17 @@ els.btnSaveGlobal.addEventListener('click', async () => {
 
 els.btnTestServer.addEventListener('click', () => window.absentaAgent.testServer());
 els.btnReconnectAll.addEventListener('click', () => window.absentaAgent.reconnectAll());
-els.btnFlush.addEventListener('click', () => window.absentaAgent.flushQueue());
+els.btnFlush.addEventListener('click', async () => {
+  els.btnFlush.disabled = true;
+  els.btnFlush.textContent = 'Syncing...';
+  try {
+    const res = await window.absentaAgent.flushQueue();
+    if (res?.syncStatus) renderSyncStatus(res.syncStatus);
+  } finally {
+    els.btnFlush.disabled = false;
+    els.btnFlush.textContent = '↻ Sync Manual';
+  }
+});
 els.btnClearLog.addEventListener('click', () => (els.logList.innerHTML = ''));
 
 els.tapForm.addEventListener('submit', async (e) => {
@@ -354,9 +400,10 @@ window.absentaAgent.onServerStatus((st) => {
   }
 });
 window.absentaAgent.onQueueCount((count) => {
-  els.badgeQueue.textContent = `Antrean Offline: ${count}`;
+  els.badgeQueue.textContent = `Antrean SQLite: ${count}`;
   els.statQueue.textContent = count;
 });
+window.absentaAgent.onSyncStatus(renderSyncStatus);
 window.absentaAgent.onStats((stats) => {
   els.statTotal.textContent = stats.total || 0;
   els.statSuccess.textContent = stats.success || 0;

@@ -80,7 +80,8 @@
     </div>
     <div class="badges">
       <span id="badgeServer" class="badge">Server: Memeriksa...</span>
-      <span id="badgeQueue" class="badge">Antrean Offline: 0</span>
+      <span id="badgeSync" class="badge">Sync Pusat: Memeriksa...</span>
+      <span id="badgeQueue" class="badge">Antrean SQLite: 0</span>
     </div>
   </div>
 
@@ -123,7 +124,6 @@
         <div style="display:flex;gap:6px;">
           <button id="btnSaveGlobal" type="button" class="btn btn-primary" style="flex:1">Simpan Pengaturan</button>
           <button id="btnReconnectAll" type="button" class="btn btn-outline">Reconnect Semua</button>
-          <button id="btnFlush" type="button" class="btn btn-success">Kirim Antrean</button>
         </div>
       </div>
 
@@ -230,8 +230,16 @@
     <div class="card">
       <h2>
         <span>Monitor Gerbang Real-Time (Semua Reader)</span>
-        <button id="btnClearLog" type="button" class="btn btn-outline btn-sm">Bersihkan Log</button>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button id="btnFlush" type="button" class="btn btn-success btn-sm">↻ Sync Manual</button>
+          <button id="btnClearLog" type="button" class="btn btn-outline btn-sm">Bersihkan Log</button>
+        </div>
       </h2>
+
+      <div id="syncInfoBar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;margin-bottom:10px;font-size:11.5px;">
+        <span id="syncInfoText" style="color:#cbd5e1;">Status Sinkronisasi: Memeriksa antrean SQLite...</span>
+        <span id="syncLastAt" style="color:#94a3b8;font-family:monospace;font-size:11px;">Terakhir: -</span>
+      </div>
 
       <div id="lastTapBanner" class="last-tap">
         <div>
