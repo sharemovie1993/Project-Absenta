@@ -2,37 +2,47 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electr
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
+const crypto = require('crypto');
 const axios = require('axios');
 
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
-let tcpClient = null;
-let tcpServer = null;
-let serialPortInstance = null;
 let heartbeatTimer = null;
 let queueFlushTimer = null;
 
-// Deduplikasi EPC UHF (UHF reader membaca kartu puluhan kali per detik)
+// Pool koneksi paralel per device.id -> { mode, handle, reconnectTimer }
+const activeConnections = new Map();
+// Status runtime per device.id
+const deviceStatuses = new Map();
+// Deduplikasi EPC UHF
 const recentTapMap = new Map();
 const dailyStats = { date: '', total: 0, success: 0, fail: 0 };
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'agent-config.json');
 const QUEUE_PATH = path.join(app.getPath('userData'), 'offline-queue.json');
 
-const DEFAULT_CONFIG = {
-  serverUrl: 'https://smkn1pld.absenta.id',
+const DEFAULT_DEVICE = () => ({
+  id: crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}`,
+  name: 'Gerbang Utama 1',
   deviceId: 'GATE-UHF-01',
   arah: 'AUTO',
-  readerMode: 'TCP_CLIENT', // TCP_CLIENT | TCP_SERVER | SERIAL | HID_WEDGE
-  tcpHost: '192.168.1.200',
+  readerMode: 'TCP_CLIENT',
+  tcpHost: '192.168.1.201',
   tcpPort: 6000,
   serialPath: 'COM3',
   serialBaudRate: 115200,
+  enabled: true,
+});
+
+const DEFAULT_CONFIG = {
+  serverUrl: 'https://smkn1pld.absenta.id',
   cooldownSeconds: 15,
+  crossAntennaDedup: true,
   heartbeatSeconds: 30,
   soundEnabled: true,
   minimizeToTray: false,
+  devices: [DEFAULT_DEVICE()],
 };
 
 function syncDailyDate() {
@@ -48,14 +58,49 @@ function syncDailyDate() {
 function loadConfig() {
   try {
     if (fs.existsSync(CONFIG_PATH)) {
-      return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')) };
+      const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+      // Migrasi otomatis jika masih memakai format single-device lama
+      if (!Array.isArray(raw.devices)) {
+        const migratedDevice = {
+          id: 'dev_migrated_1',
+          name: raw.deviceId || 'Gerbang Utama 1',
+          deviceId: raw.deviceId || 'GATE-UHF-01',
+          arah: raw.arah || 'AUTO',
+          readerMode: raw.readerMode || 'TCP_CLIENT',
+          tcpHost: raw.tcpHost || '192.168.1.200',
+          tcpPort: Number(raw.tcpPort || 6000),
+          serialPath: raw.serialPath || 'COM3',
+          serialBaudRate: Number(raw.serialBaudRate || 115200),
+          enabled: true,
+        };
+        const migrated = {
+          serverUrl: raw.serverUrl || DEFAULT_CONFIG.serverUrl,
+          cooldownSeconds: Number(raw.cooldownSeconds || 15),
+          crossAntennaDedup: true,
+          heartbeatSeconds: Number(raw.heartbeatSeconds || 30),
+          soundEnabled: raw.soundEnabled !== false,
+          minimizeToTray: Boolean(raw.minimizeToTray),
+          devices: [migratedDevice],
+        };
+        saveConfig(migrated);
+        return migrated;
+      }
+      return {
+        ...DEFAULT_CONFIG,
+        ...raw,
+        devices: raw.devices.length > 0 ? raw.devices : [DEFAULT_DEVICE()],
+      };
     }
   } catch {}
-  return { ...DEFAULT_CONFIG };
+  return { ...DEFAULT_CONFIG, devices: [DEFAULT_DEVICE()] };
 }
 
 function saveConfig(cfg) {
-  const merged = { ...DEFAULT_CONFIG, ...cfg };
+  const merged = {
+    ...DEFAULT_CONFIG,
+    ...cfg,
+    devices: Array.isArray(cfg.devices) ? cfg.devices : [DEFAULT_DEVICE()],
+  };
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2), 'utf8');
   return merged;
 }
@@ -80,6 +125,20 @@ function emitUi(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+}
+
+function broadcastDeviceStatuses() {
+  const obj = {};
+  for (const [id, st] of deviceStatuses.entries()) {
+    obj[id] = st;
+  }
+  emitUi('agent:device-statuses', obj);
+}
+
+function setDeviceStatus(id, patch) {
+  const prev = deviceStatuses.get(id) || { connected: false, detail: 'Nonaktif', registered: null };
+  deviceStatuses.set(id, { ...prev, ...patch });
+  broadcastDeviceStatuses();
 }
 
 function logEvent(level, message, meta = null) {
@@ -127,48 +186,49 @@ function extractEpcCandidates(rawBufferOrString) {
   return [...new Set(epcs)];
 }
 
-async function sendTapToServer(rfid, config, options = {}) {
-  const cleanUrl = String(config.serverUrl || '').replace(/\/+$/, '');
+async function sendTapToServer(rfid, serverUrl, device, options = {}) {
+  const cleanUrl = String(serverUrl || '').replace(/\/+$/, '');
   const endpoint = `${cleanUrl}/api/attendance/devices/tap`;
   const payload = {
-    device_id: config.deviceId,
+    device_id: device.deviceId,
     rfid,
-    arah: config.arah || 'AUTO',
+    arah: options.arah || device.arah || 'AUTO',
     waktu_tap: options.waktu_tap || new Date().toISOString(),
     is_offline_sync: Boolean(options.is_offline_sync),
-    version: 'electron-uhf-1.0.0',
+    version: 'electron-uhf-2.0.0',
   };
 
   const res = await axios.post(endpoint, payload, { timeout: 8000 });
   return res.data;
 }
 
-async function handleEpcDetected(rawEpc, source = 'READER') {
+async function handleEpcDetected(rawEpc, device, source = 'READER') {
   syncDailyDate();
   const config = loadConfig();
   const rfid = String(rawEpc || '').trim().toUpperCase();
-  if (!rfid) return;
+  if (!rfid || !device?.deviceId) return;
 
   const cooldownMs = Math.max(1, Number(config.cooldownSeconds || 15)) * 1000;
+  const dedupKey = config.crossAntennaDedup ? rfid : `${device.deviceId}:${rfid}`;
   const now = Date.now();
-  const lastSeen = recentTapMap.get(rfid) || 0;
+  const lastSeen = recentTapMap.get(dedupKey) || 0;
 
   if (now - lastSeen < cooldownMs) {
     return;
   }
-  recentTapMap.set(rfid, now);
+  recentTapMap.set(dedupKey, now);
 
-  if (recentTapMap.size > 2000) {
+  if (recentTapMap.size > 4000) {
     for (const [k, ts] of recentTapMap.entries()) {
       if (now - ts > cooldownMs * 2) recentTapMap.delete(k);
     }
   }
 
-  logEvent('info', `[${source}] Kartu terbaca: ${rfid}`);
+  logEvent('info', `[${device.name} • ${device.deviceId}] (${source}) Kartu terbaca: ${rfid}`);
   dailyStats.total++;
 
   try {
-    const res = await sendTapToServer(rfid, config);
+    const res = await sendTapToServer(rfid, config.serverUrl, device);
     const tapData = res?.data?.data || res?.data;
     const msg = res?.data?.message || res?.message || 'Tap tercatat';
     const personName =
@@ -176,14 +236,16 @@ async function handleEpcDetected(rawEpc, source = 'READER') {
       tapData?.Siswa?.nama_siswa ||
       tapData?.Guru?.nama_guru ||
       msg;
-    const arah = tapData?.arah || res?.data?.arah || config.arah || 'MASUK';
+    const arah = tapData?.arah || res?.data?.arah || device.arah || 'MASUK';
 
     dailyStats.success++;
     emitUi('agent:stats', { ...dailyStats });
-    logEvent('success', `✅ ${rfid} -> ${personName} (${arah})`);
+    logEvent('success', `✅ [${device.name}] ${rfid} -> ${personName} (${arah})`);
     emitUi('agent:tap-result', {
       ok: true,
       rfid,
+      deviceName: device.name,
+      deviceId: device.deviceId,
       name: personName,
       arah,
       message: msg,
@@ -197,16 +259,24 @@ async function handleEpcDetected(rawEpc, source = 'READER') {
 
     if (!err?.response || err.response.status >= 500) {
       const queue = loadQueue();
-      queue.push({ rfid, waktu_tap: new Date().toISOString(), arah: config.arah || 'AUTO' });
+      queue.push({
+        deviceId: device.deviceId,
+        deviceName: device.name,
+        rfid,
+        waktu_tap: new Date().toISOString(),
+        arah: device.arah || 'AUTO',
+      });
       saveQueue(queue);
       emitUi('agent:queue-count', queue.length);
-      logEvent('warn', `⚠️ Offline/Server error, masuk antrean (${queue.length}): ${rfid} (${errMsg})`);
+      logEvent('warn', `⚠️ [${device.name}] Offline/Server error, masuk antrean (${queue.length}): ${rfid}`);
     } else {
-      logEvent('error', `❌ ${rfid}: ${errMsg}`);
+      logEvent('error', `❌ [${device.name}] ${rfid}: ${errMsg}`);
     }
     emitUi('agent:tap-result', {
       ok: false,
       rfid,
+      deviceName: device.name,
+      deviceId: device.deviceId,
       name: 'Tap Ditolak / Gagal',
       arah: '-',
       message: errMsg,
@@ -229,10 +299,12 @@ async function flushOfflineQueue() {
 
   for (const item of queue) {
     try {
-      await sendTapToServer(item.rfid, { ...config, arah: item.arah || config.arah }, {
-        waktu_tap: item.waktu_tap,
-        is_offline_sync: true,
-      });
+      await sendTapToServer(
+        item.rfid,
+        config.serverUrl,
+        { deviceId: item.deviceId, arah: item.arah || 'AUTO' },
+        { waktu_tap: item.waktu_tap, is_offline_sync: true, arah: item.arah }
+      );
       sentCount++;
     } catch (err) {
       if (!err?.response || err.response.status >= 500) {
@@ -249,128 +321,161 @@ async function flushOfflineQueue() {
   return sentCount;
 }
 
-async function sendHeartbeat(manualTest = false) {
+async function sendAllHeartbeats(manualTest = false) {
   const config = loadConfig();
   const cleanUrl = String(config.serverUrl || '').replace(/\/+$/, '');
-  if (!cleanUrl || !config.deviceId) {
-    return { ok: false, message: 'URL Server & Device ID wajib diisi' };
+  const enabledDevices = (config.devices || []).filter((d) => d.enabled !== false && d.deviceId);
+
+  if (!cleanUrl || enabledDevices.length === 0) {
+    emitUi('agent:server-status', { online: false, lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }) });
+    return { ok: false };
   }
+
+  let anyOnline = false;
+  let unregistered = 0;
+
+  await Promise.all(
+    enabledDevices.map(async (dev) => {
+      try {
+        const res = await axios.post(
+          `${cleanUrl}/api/attendance/devices/heartbeat`,
+          { device_id: dev.deviceId, version: 'electron-uhf-2.0.0' },
+          { timeout: 5000 }
+        );
+        anyOnline = true;
+        const registered = Boolean(res?.data?.data);
+        if (!registered) unregistered++;
+        setDeviceStatus(dev.id, { registered });
+      } catch {
+        setDeviceStatus(dev.id, { registered: false });
+      }
+    })
+  );
+
+  const statusObj = {
+    online: anyOnline,
+    unregistered,
+    totalEnabled: enabledDevices.length,
+    lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
+  };
+  emitUi('agent:server-status', statusObj);
+
+  if (manualTest) {
+    if (!anyOnline) {
+      logEvent('error', `🌐 Gagal terhubung ke server ${cleanUrl}`);
+    } else if (unregistered > 0) {
+      logEvent('warn', `🌐 Server Online, namun ${unregistered} dari ${enabledDevices.length} Device ID belum terdaftar di Absenta.`);
+    } else {
+      logEvent('success', `🌐 Server Online! Semua (${enabledDevices.length}) Device ID tervalidasi.`);
+    }
+  }
+
+  return statusObj;
+}
+
+function stopDeviceConnection(id) {
+  const entry = activeConnections.get(id);
+  if (!entry) return;
+  if (entry.reconnectTimer) clearTimeout(entry.reconnectTimer);
 
   try {
-    const res = await axios.post(
-      `${cleanUrl}/api/attendance/devices/heartbeat`,
-      {
-        device_id: config.deviceId,
-        version: 'electron-uhf-1.0.0',
-      },
-      { timeout: 5000 }
-    );
-    const registered = Boolean(res?.data?.data);
-    const statusObj = {
-      online: true,
-      registered,
-      deviceName: res?.data?.data?.name || config.deviceId,
-      lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
-    };
-    emitUi('agent:server-status', statusObj);
-    if (manualTest) {
-      logEvent(
-        registered ? 'success' : 'warn',
-        registered
-          ? `🌐 Server terhubung! Perangkat terdaftar sebagai "${statusObj.deviceName}".`
-          : `🌐 Server terhubung, namun Device ID "${config.deviceId}" belum terdaftar di Absenta.`
-      );
+    if (entry.mode === 'TCP_CLIENT' && entry.handle) {
+      entry.handle.removeAllListeners();
+      entry.handle.destroy();
+    } else if (entry.mode === 'TCP_SERVER' && entry.handle) {
+      entry.handle.close();
+    } else if (entry.mode === 'SERIAL' && entry.handle?.isOpen) {
+      entry.handle.close();
     }
-    return { ok: true, ...statusObj };
-  } catch (err) {
-    const statusObj = {
-      online: false,
-      registered: false,
-      lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
-      error: err?.response?.data?.message || err.message,
-    };
-    emitUi('agent:server-status', statusObj);
-    if (manualTest) {
-      logEvent('error', `🌐 Gagal terhubung ke server: ${statusObj.error}`);
-    }
-    return { ok: false, ...statusObj };
+  } catch {}
+
+  activeConnections.delete(id);
+  setDeviceStatus(id, { connected: false, detail: 'Terputus' });
+}
+
+function stopAllConnections() {
+  for (const id of Array.from(activeConnections.keys())) {
+    stopDeviceConnection(id);
   }
 }
 
-function stopReaderConnections() {
-  if (tcpClient) {
-    tcpClient.destroy();
-    tcpClient = null;
+function startDeviceConnection(device) {
+  stopDeviceConnection(device.id);
+  if (device.enabled === false) {
+    setDeviceStatus(device.id, { connected: false, detail: 'Dinonaktifkan' });
+    return;
   }
-  if (tcpServer) {
-    tcpServer.close();
-    tcpServer = null;
-  }
-  if (serialPortInstance && serialPortInstance.isOpen) {
-    try {
-      serialPortInstance.close();
-    } catch {}
-    serialPortInstance = null;
-  }
-  emitUi('agent:reader-status', { connected: false, detail: 'Terputus' });
-}
 
-function startReaderConnection(config) {
-  stopReaderConnections();
-  const mode = config.readerMode || 'TCP_CLIENT';
+  const mode = device.readerMode || 'TCP_CLIENT';
 
   if (mode === 'HID_WEDGE') {
-    emitUi('agent:reader-status', { connected: true, detail: 'Mode Keyboard Wedge (HID) Siap' });
-    logEvent('info', 'Mode Keyboard Wedge (HID) aktif. Arahkan kursor pada kotak scan.');
+    activeConnections.set(device.id, { mode, handle: null });
+    setDeviceStatus(device.id, { connected: true, detail: 'HID Keyboard Siap' });
+    logEvent('info', `[${device.name}] Mode HID Keyboard Wedge siap.`);
     return;
   }
 
   if (mode === 'TCP_CLIENT') {
-    const host = config.tcpHost || '192.168.1.200';
-    const port = Number(config.tcpPort || 6000);
-    tcpClient = new net.Socket();
+    const host = device.tcpHost || '192.168.1.200';
+    const port = Number(device.tcpPort || 6000);
+    const client = new net.Socket();
+    const record = { mode, handle: client, reconnectTimer: null };
+    activeConnections.set(device.id, record);
 
-    tcpClient.connect(port, host, () => {
-      emitUi('agent:reader-status', { connected: true, detail: `TCP Terhubung ke ${host}:${port}` });
-      logEvent('success', `Terhubung ke UHF Reader TCP ${host}:${port}`);
+    setDeviceStatus(device.id, { connected: false, detail: `Menghubungkan ${host}:${port}...` });
+
+    client.connect(port, host, () => {
+      setDeviceStatus(device.id, { connected: true, detail: `TCP ${host}:${port}` });
+      logEvent('success', `[${device.name}] Terhubung ke UHF Reader ${host}:${port}`);
     });
 
-    tcpClient.on('data', (chunk) => {
+    client.on('data', (chunk) => {
       const epcs = extractEpcCandidates(chunk);
-      epcs.forEach((epc) => handleEpcDetected(epc, 'TCP_CLIENT'));
+      epcs.forEach((epc) => handleEpcDetected(epc, device, 'TCP_CLIENT'));
     });
 
-    tcpClient.on('error', (err) => {
-      emitUi('agent:reader-status', { connected: false, detail: `Error TCP: ${err.message}` });
-      logEvent('error', `Koneksi TCP Reader error: ${err.message}`);
+    client.on('error', (err) => {
+      setDeviceStatus(device.id, { connected: false, detail: `Error: ${err.message}` });
     });
 
-    tcpClient.on('close', () => {
-      emitUi('agent:reader-status', { connected: false, detail: 'Koneksi TCP ditutup' });
+    client.on('close', () => {
+      // Auto-reconnect jika device masih aktif di pool
+      if (activeConnections.get(device.id)?.handle === client) {
+        setDeviceStatus(device.id, { connected: false, detail: `Putus (Retry 5d)...` });
+        record.reconnectTimer = setTimeout(() => {
+          const latestCfg = loadConfig();
+          const latestDev = (latestCfg.devices || []).find((d) => d.id === device.id);
+          if (latestDev && latestDev.enabled !== false) {
+            startDeviceConnection(latestDev);
+          }
+        }, 5000);
+      }
     });
     return;
   }
 
   if (mode === 'TCP_SERVER') {
-    const port = Number(config.tcpPort || 6000);
-    tcpServer = net.createServer((socket) => {
+    const port = Number(device.tcpPort || 6000);
+    const server = net.createServer((socket) => {
       const remote = `${socket.remoteAddress}:${socket.remotePort}`;
-      logEvent('info', `UHF Reader terhubung masuk dari ${remote}`);
-      emitUi('agent:reader-status', { connected: true, detail: `TCP Server aktif (:${port}) • ${remote}` });
+      logEvent('info', `[${device.name}] Reader masuk dari ${remote}`);
+      setDeviceStatus(device.id, { connected: true, detail: `TCP :${port} (${remote})` });
       socket.on('data', (chunk) => {
         const epcs = extractEpcCandidates(chunk);
-        epcs.forEach((epc) => handleEpcDetected(epc, 'TCP_SERVER'));
+        epcs.forEach((epc) => handleEpcDetected(epc, device, 'TCP_SERVER'));
       });
     });
 
-    tcpServer.listen(port, '0.0.0.0', () => {
-      emitUi('agent:reader-status', { connected: true, detail: `Menunggu Reader di Port :${port}` });
-      logEvent('success', `TCP Server listening di 0.0.0.0:${port}`);
+    activeConnections.set(device.id, { mode, handle: server });
+
+    server.listen(port, '0.0.0.0', () => {
+      setDeviceStatus(device.id, { connected: true, detail: `Listening :${port}` });
+      logEvent('success', `[${device.name}] TCP Server listening di :${port}`);
     });
 
-    tcpServer.on('error', (err) => {
-      emitUi('agent:reader-status', { connected: false, detail: `Error TCP Server: ${err.message}` });
-      logEvent('error', `TCP Server error: ${err.message}`);
+    server.on('error', (err) => {
+      setDeviceStatus(device.id, { connected: false, detail: `Error :${port} (${err.message})` });
+      logEvent('error', `[${device.name}] TCP Server error: ${err.message}`);
     });
     return;
   }
@@ -378,39 +483,43 @@ function startReaderConnection(config) {
   if (mode === 'SERIAL') {
     try {
       const { SerialPort } = require('serialport');
-      const portPath = config.serialPath || 'COM3';
-      const baudRate = Number(config.serialBaudRate || 115200);
+      const portPath = device.serialPath || 'COM3';
+      const baudRate = Number(device.serialBaudRate || 115200);
+      const sp = new SerialPort({ path: portPath, baudRate });
+      activeConnections.set(device.id, { mode, handle: sp });
 
-      serialPortInstance = new SerialPort({ path: portPath, baudRate });
-      serialPortInstance.on('open', () => {
-        emitUi('agent:reader-status', { connected: true, detail: `Serial ${portPath} @ ${baudRate}` });
-        logEvent('success', `Port Serial ${portPath} (@${baudRate}) terbuka.`);
+      sp.on('open', () => {
+        setDeviceStatus(device.id, { connected: true, detail: `${portPath} @ ${baudRate}` });
+        logEvent('success', `[${device.name}] Serial ${portPath} terbuka.`);
       });
-      serialPortInstance.on('data', (chunk) => {
+      sp.on('data', (chunk) => {
         const epcs = extractEpcCandidates(chunk);
-        epcs.forEach((epc) => handleEpcDetected(epc, 'SERIAL'));
+        epcs.forEach((epc) => handleEpcDetected(epc, device, 'SERIAL'));
       });
-      serialPortInstance.on('error', (err) => {
-        emitUi('agent:reader-status', { connected: false, detail: `Serial Error: ${err.message}` });
-        logEvent('error', `Serial port error: ${err.message}`);
+      sp.on('error', (err) => {
+        setDeviceStatus(device.id, { connected: false, detail: `Serial Error: ${err.message}` });
+        logEvent('error', `[${device.name}] Serial error: ${err.message}`);
       });
     } catch (err) {
-      emitUi('agent:reader-status', {
-        connected: false,
-        detail: 'Modul serialport belum ter-compile',
-      });
-      logEvent('error', `Gagal membuka SerialPort: ${err.message}`);
+      setDeviceStatus(device.id, { connected: false, detail: 'SerialPort belum siap' });
+      logEvent('error', `[${device.name}] Gagal membuka SerialPort: ${err.message}`);
     }
   }
 }
 
+function startAllConnections(config) {
+  stopAllConnections();
+  deviceStatuses.clear();
+  (config.devices || []).forEach((dev) => startDeviceConnection(dev));
+  broadcastDeviceStatuses();
+}
+
 function setupTray() {
   try {
-    // 16x16 indigo dot icon SVG data URI for clean tray without external asset dependency
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" rx="4" fill="#4f46e5"/><circle cx="8" cy="8" r="4" fill="#34d399"/></svg>`;
     const icon = nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
     tray = new Tray(icon);
-    tray.setToolTip('Absenta UHF RFID Gate Agent');
+    tray.setToolTip('Absenta Multi-UHF RFID Gate Agent');
     const contextMenu = Menu.buildFromTemplate([
       {
         label: 'Buka Dashboard Agent',
@@ -422,8 +531,8 @@ function setupTray() {
         },
       },
       {
-        label: 'Reconnect Reader',
-        click: () => startReaderConnection(loadConfig()),
+        label: 'Reconnect Semua Reader',
+        click: () => startAllConnections(loadConfig()),
       },
       {
         label: 'Kirim Antrean Offline',
@@ -450,12 +559,12 @@ function setupTray() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1120,
-    height: 760,
-    minWidth: 900,
-    minHeight: 620,
+    width: 1200,
+    height: 790,
+    minWidth: 940,
+    minHeight: 640,
     autoHideMenuBar: true,
-    title: 'Absenta UHF RFID Gate Agent',
+    title: 'Absenta Multi-UHF RFID Gate Agent',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -481,12 +590,12 @@ app.whenReady().then(() => {
 
   const cfg = loadConfig();
   setTimeout(() => {
-    startReaderConnection(cfg);
-    sendHeartbeat();
+    startAllConnections(cfg);
+    sendAllHeartbeats(false);
     flushOfflineQueue();
   }, 800);
 
-  heartbeatTimer = setInterval(() => sendHeartbeat(false), Math.max(10, Number(cfg.heartbeatSeconds || 30)) * 1000);
+  heartbeatTimer = setInterval(() => sendAllHeartbeats(false), Math.max(10, Number(cfg.heartbeatSeconds || 30)) * 1000);
   queueFlushTimer = setInterval(flushOfflineQueue, 15000);
 
   app.on('activate', () => {
@@ -499,7 +608,7 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  stopReaderConnections();
+  stopAllConnections();
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   if (queueFlushTimer) clearInterval(queueFlushTimer);
   if (process.platform !== 'darwin') app.quit();
@@ -512,30 +621,89 @@ ipcMain.handle('agent:get-stats', () => {
   return { ...dailyStats };
 });
 ipcMain.handle('agent:get-queue-count', () => loadQueue().length);
-ipcMain.handle('agent:save-config', (_, newCfg) => {
-  const saved = saveConfig(newCfg);
-  startReaderConnection(saved);
-  sendHeartbeat(true);
+ipcMain.handle('agent:get-device-statuses', () => {
+  const obj = {};
+  for (const [id, st] of deviceStatuses.entries()) obj[id] = st;
+  return obj;
+});
+
+ipcMain.handle('agent:save-global-config', (_, patch) => {
+  const cur = loadConfig();
+  const saved = saveConfig({ ...cur, ...patch, devices: cur.devices });
+  sendAllHeartbeats(true);
   return saved;
 });
-ipcMain.handle('agent:test-server', () => sendHeartbeat(true));
-ipcMain.handle('agent:reconnect', () => {
+
+ipcMain.handle('agent:upsert-device', (_, devPayload) => {
+  const cur = loadConfig();
+  const list = [...(cur.devices || [])];
+  const id = devPayload.id || (crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}`);
+  const cleanDev = { ...DEFAULT_DEVICE(), ...devPayload, id };
+  const idx = list.findIndex((d) => d.id === id);
+  if (idx >= 0) {
+    list[idx] = cleanDev;
+  } else {
+    list.push(cleanDev);
+  }
+  const saved = saveConfig({ ...cur, devices: list });
+  startDeviceConnection(cleanDev);
+  sendAllHeartbeats(false);
+  return saved;
+});
+
+ipcMain.handle('agent:delete-device', (_, id) => {
+  stopDeviceConnection(id);
+  deviceStatuses.delete(id);
+  const cur = loadConfig();
+  const next = (cur.devices || []).filter((d) => d.id !== id);
+  const saved = saveConfig({ ...cur, devices: next });
+  broadcastDeviceStatuses();
+  return saved;
+});
+
+ipcMain.handle('agent:toggle-device', (_, id) => {
+  const cur = loadConfig();
+  const list = (cur.devices || []).map((d) => (d.id === id ? { ...d, enabled: d.enabled === false } : d));
+  const saved = saveConfig({ ...cur, devices: list });
+  const target = list.find((d) => d.id === id);
+  if (target) startDeviceConnection(target);
+  return saved;
+});
+
+ipcMain.handle('agent:reconnect-device', (_, id) => {
+  const cur = loadConfig();
+  const target = (cur.devices || []).find((d) => d.id === id);
+  if (target) startDeviceConnection(target);
+  return true;
+});
+
+ipcMain.handle('agent:reconnect-all', () => {
+  startAllConnections(loadConfig());
+  return true;
+});
+
+ipcMain.handle('agent:disconnect-all', () => {
+  stopAllConnections();
+  return true;
+});
+
+ipcMain.handle('agent:test-server', () => sendAllHeartbeats(true));
+
+ipcMain.handle('agent:simulate-tap', async (_, { rfid, deviceId }) => {
   const cfg = loadConfig();
-  startReaderConnection(cfg);
+  const dev =
+    (cfg.devices || []).find((d) => d.id === deviceId || d.deviceId === deviceId) ||
+    cfg.devices?.[0];
+  if (!dev) return false;
+  await handleEpcDetected(rfid, dev, 'MANUAL/HID');
   return true;
 });
-ipcMain.handle('agent:disconnect', () => {
-  stopReaderConnections();
-  return true;
-});
-ipcMain.handle('agent:simulate-tap', async (_, rfid) => {
-  await handleEpcDetected(rfid, 'MANUAL/HID');
-  return true;
-});
+
 ipcMain.handle('agent:flush-queue', async () => {
   await flushOfflineQueue();
   return loadQueue().length;
 });
+
 ipcMain.handle('agent:list-serial-ports', async () => {
   try {
     const { SerialPort } = require('serialport');

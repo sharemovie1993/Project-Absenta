@@ -1,33 +1,44 @@
+let currentConfig = null;
+let currentStatuses = {};
+
 const els = {
   serverUrl: document.getElementById('serverUrl'),
-  deviceId: document.getElementById('deviceId'),
-  arah: document.getElementById('arah'),
-  readerMode: document.getElementById('readerMode'),
-  tcpFields: document.getElementById('tcpFields'),
-  tcpHostWrap: document.getElementById('tcpHostWrap'),
-  tcpHost: document.getElementById('tcpHost'),
-  tcpPort: document.getElementById('tcpPort'),
-  serialFields: document.getElementById('serialFields'),
-  serialPathSelect: document.getElementById('serialPathSelect'),
-  serialPath: document.getElementById('serialPath'),
-  serialBaudRate: document.getElementById('serialBaudRate'),
   cooldownSeconds: document.getElementById('cooldownSeconds'),
   heartbeatSeconds: document.getElementById('heartbeatSeconds'),
+  crossAntennaDedup: document.getElementById('crossAntennaDedup'),
   soundEnabled: document.getElementById('soundEnabled'),
   minimizeToTray: document.getElementById('minimizeToTray'),
-  btnScanPorts: document.getElementById('btnScanPorts'),
   btnTestServer: document.getElementById('btnTestServer'),
-  btnSave: document.getElementById('btnSave'),
-  btnReconnect: document.getElementById('btnReconnect'),
-  btnDisconnect: document.getElementById('btnDisconnect'),
+  btnSaveGlobal: document.getElementById('btnSaveGlobal'),
+  btnReconnectAll: document.getElementById('btnReconnectAll'),
   btnFlush: document.getElementById('btnFlush'),
-  btnClearLog: document.getElementById('btnClearLog'),
+  btnShowAddDevice: document.getElementById('btnShowAddDevice'),
+  deviceList: document.getElementById('deviceList'),
+  deviceCount: document.getElementById('deviceCount'),
+  deviceForm: document.getElementById('deviceForm'),
+  editDevInternalId: document.getElementById('editDevInternalId'),
+  devName: document.getElementById('devName'),
+  devId: document.getElementById('devId'),
+  devMode: document.getElementById('devMode'),
+  devArah: document.getElementById('devArah'),
+  devTcpFields: document.getElementById('devTcpFields'),
+  devTcpHostWrap: document.getElementById('devTcpHostWrap'),
+  devTcpHost: document.getElementById('devTcpHost'),
+  devTcpPort: document.getElementById('devTcpPort'),
+  devSerialFields: document.getElementById('devSerialFields'),
+  devSerialSelect: document.getElementById('devSerialSelect'),
+  devSerialPath: document.getElementById('devSerialPath'),
+  devBaudRate: document.getElementById('devBaudRate'),
+  btnScanPorts: document.getElementById('btnScanPorts'),
+  btnCancelDevice: document.getElementById('btnCancelDevice'),
+  simDeviceSelect: document.getElementById('simDeviceSelect'),
   tapForm: document.getElementById('tapForm'),
   manualRfid: document.getElementById('manualRfid'),
+  btnClearLog: document.getElementById('btnClearLog'),
   logList: document.getElementById('logList'),
-  badgeReader: document.getElementById('badgeReader'),
   badgeServer: document.getElementById('badgeServer'),
   badgeQueue: document.getElementById('badgeQueue'),
+  statDevices: document.getElementById('statDevices'),
   statTotal: document.getElementById('statTotal'),
   statSuccess: document.getElementById('statSuccess'),
   statFail: document.getElementById('statFail'),
@@ -54,28 +65,135 @@ function playBeep(ok) {
   } catch {}
 }
 
-function syncModeVisibility() {
-  const mode = els.readerMode.value;
-  els.tcpFields.classList.toggle('hidden', mode !== 'TCP_CLIENT' && mode !== 'TCP_SERVER');
-  els.tcpHostWrap.classList.toggle('hidden', mode !== 'TCP_CLIENT');
-  els.serialFields.classList.toggle('hidden', mode !== 'SERIAL');
+function syncDeviceFormMode() {
+  const mode = els.devMode.value;
+  els.devTcpFields.classList.toggle('hidden', mode !== 'TCP_CLIENT' && mode !== 'TCP_SERVER');
+  els.devTcpHostWrap.classList.toggle('hidden', mode !== 'TCP_CLIENT');
+  els.devSerialFields.classList.toggle('hidden', mode !== 'SERIAL');
 }
 
 async function refreshSerialPorts() {
   const ports = await window.absentaAgent.listSerialPorts();
-  els.serialPathSelect.innerHTML = '';
+  els.devSerialSelect.innerHTML = '';
   const def = document.createElement('option');
   def.value = '';
-  def.textContent = ports.length ? '-- Pilih Port COM --' : 'Tidak ada COM terdeteksi';
-  els.serialPathSelect.appendChild(def);
-
+  def.textContent = ports.length ? '-- Pilih COM --' : 'Tidak ada COM';
+  els.devSerialSelect.appendChild(def);
   ports.forEach((p) => {
     const opt = document.createElement('option');
     opt.value = p.path;
-    opt.textContent = p.friendlyName || `${p.path} ${p.manufacturer || ''}`.trim();
-    if (p.path === els.serialPath.value) opt.selected = true;
-    els.serialPathSelect.appendChild(opt);
+    opt.textContent = p.friendlyName || p.path;
+    els.devSerialSelect.appendChild(opt);
   });
+}
+
+function renderDevices() {
+  const devices = currentConfig?.devices || [];
+  els.deviceCount.textContent = devices.length;
+  els.deviceList.innerHTML = '';
+  els.simDeviceSelect.innerHTML = '';
+
+  let connectedCount = 0;
+  let enabledCount = 0;
+
+  devices.forEach((dev) => {
+    const st = currentStatuses[dev.id] || { connected: false, detail: 'Menunggu...' };
+    if (dev.enabled !== false) enabledCount++;
+    if (st.connected) connectedCount++;
+
+    const opt = document.createElement('option');
+    opt.value = dev.id;
+    opt.textContent = `${dev.name} (${dev.deviceId})`;
+    els.simDeviceSelect.appendChild(opt);
+
+    const row = document.createElement('div');
+    row.className = `dev-item ${dev.enabled === false ? 'disabled' : ''}`;
+
+    const info = document.createElement('div');
+    info.style.minWidth = '0';
+    const endpointDesc =
+      dev.readerMode === 'TCP_CLIENT'
+        ? `${dev.tcpHost}:${dev.tcpPort}`
+        : dev.readerMode === 'TCP_SERVER'
+          ? `Server :${dev.tcpPort}`
+          : dev.readerMode === 'SERIAL'
+            ? `${dev.serialPath} @ ${dev.serialBaudRate}`
+            : 'HID Wedge';
+
+    info.innerHTML = `
+      <div class="dev-title">
+        <span class="dot ${st.connected ? 'ok' : dev.enabled === false ? '' : 'err'}"></span>
+        <span>${dev.name}</span>
+      </div>
+      <div class="dev-sub">${dev.deviceId} • ${dev.arah} • ${endpointDesc}</div>
+      <div class="dev-sub" style="color:${st.connected ? '#34d399' : '#fbbf24'}">${st.detail || 'Terputus'}</div>
+    `;
+
+    const actions = document.createElement('div');
+    actions.className = 'dev-actions';
+
+    const btnEdit = document.createElement('button');
+    btnEdit.className = 'btn btn-outline btn-sm';
+    btnEdit.textContent = 'Edit';
+    btnEdit.onclick = () => openDeviceForm(dev);
+
+    const btnRec = document.createElement('button');
+    btnRec.className = 'btn btn-outline btn-sm';
+    btnRec.textContent = '↻';
+    btnRec.title = 'Reconnect';
+    btnRec.onclick = () => window.absentaAgent.reconnectDevice(dev.id);
+
+    const btnToggle = document.createElement('button');
+    btnToggle.className = `btn btn-sm ${dev.enabled === false ? 'btn-success' : 'btn-outline'}`;
+    btnToggle.textContent = dev.enabled === false ? 'On' : 'Off';
+    btnToggle.onclick = async () => {
+      currentConfig = await window.absentaAgent.toggleDevice(dev.id);
+      renderDevices();
+    };
+
+    const btnDel = document.createElement('button');
+    btnDel.className = 'btn btn-danger btn-sm';
+    btnDel.textContent = '✕';
+    btnDel.onclick = async () => {
+      if (confirm(`Hapus reader "${dev.name}"?`)) {
+        currentConfig = await window.absentaAgent.deleteDevice(dev.id);
+        renderDevices();
+      }
+    };
+
+    actions.append(btnEdit, btnRec, btnToggle, btnDel);
+    row.append(info, actions);
+    els.deviceList.appendChild(row);
+  });
+
+  els.statDevices.textContent = `${connectedCount} / ${enabledCount}`;
+}
+
+function openDeviceForm(dev = null) {
+  els.deviceForm.classList.remove('hidden');
+  if (dev) {
+    els.editDevInternalId.value = dev.id;
+    els.devName.value = dev.name || '';
+    els.devId.value = dev.deviceId || '';
+    els.devMode.value = dev.readerMode || 'TCP_CLIENT';
+    els.devArah.value = dev.arah || 'AUTO';
+    els.devTcpHost.value = dev.tcpHost || '192.168.1.201';
+    els.devTcpPort.value = dev.tcpPort || 6000;
+    els.devSerialPath.value = dev.serialPath || 'COM3';
+    els.devBaudRate.value = String(dev.serialBaudRate || 115200);
+  } else {
+    const nextNum = (currentConfig?.devices?.length || 0) + 1;
+    els.editDevInternalId.value = '';
+    els.devName.value = `Gerbang ${nextNum}`;
+    els.devId.value = `GATE-UHF-0${nextNum}`;
+    els.devMode.value = 'TCP_CLIENT';
+    els.devArah.value = 'AUTO';
+    els.devTcpHost.value = `192.168.1.${200 + nextNum}`;
+    els.devTcpPort.value = 6000;
+    els.devSerialPath.value = 'COM3';
+    els.devBaudRate.value = '115200';
+  }
+  syncDeviceFormMode();
 }
 
 function appendLog(entry) {
@@ -89,89 +207,98 @@ function appendLog(entry) {
 }
 
 async function init() {
-  const [cfg, stats, qCount] = await Promise.all([
+  const [cfg, stats, qCount, statuses] = await Promise.all([
     window.absentaAgent.getConfig(),
     window.absentaAgent.getStats(),
     window.absentaAgent.getQueueCount(),
+    window.absentaAgent.getDeviceStatuses(),
   ]);
 
+  currentConfig = cfg;
+  currentStatuses = statuses || {};
+
   els.serverUrl.value = cfg.serverUrl || '';
-  els.deviceId.value = cfg.deviceId || '';
-  els.arah.value = cfg.arah || 'AUTO';
-  els.readerMode.value = cfg.readerMode || 'TCP_CLIENT';
-  els.tcpHost.value = cfg.tcpHost || '192.168.1.200';
-  els.tcpPort.value = cfg.tcpPort || 6000;
-  els.serialPath.value = cfg.serialPath || 'COM3';
-  els.serialBaudRate.value = String(cfg.serialBaudRate || 115200);
   els.cooldownSeconds.value = cfg.cooldownSeconds || 15;
   els.heartbeatSeconds.value = cfg.heartbeatSeconds || 30;
+  els.crossAntennaDedup.checked = cfg.crossAntennaDedup !== false;
   els.soundEnabled.checked = cfg.soundEnabled !== false;
   els.minimizeToTray.checked = Boolean(cfg.minimizeToTray);
-
-  syncModeVisibility();
-  refreshSerialPorts();
 
   els.statTotal.textContent = stats.total || 0;
   els.statSuccess.textContent = stats.success || 0;
   els.statFail.textContent = stats.fail || 0;
   els.statQueue.textContent = qCount;
   els.badgeQueue.textContent = `Antrean Offline: ${qCount}`;
+
+  renderDevices();
+  refreshSerialPorts();
 }
 
-els.readerMode.addEventListener('change', () => {
-  syncModeVisibility();
-  if (els.readerMode.value === 'SERIAL') refreshSerialPorts();
+els.btnShowAddDevice.addEventListener('click', () => openDeviceForm(null));
+els.btnCancelDevice.addEventListener('click', () => els.deviceForm.classList.add('hidden'));
+els.devMode.addEventListener('change', () => {
+  syncDeviceFormMode();
+  if (els.devMode.value === 'SERIAL') refreshSerialPorts();
 });
-els.serialPathSelect.addEventListener('change', () => {
-  if (els.serialPathSelect.value) els.serialPath.value = els.serialPathSelect.value;
+els.devSerialSelect.addEventListener('change', () => {
+  if (els.devSerialSelect.value) els.devSerialPath.value = els.devSerialSelect.value;
 });
 els.btnScanPorts.addEventListener('click', refreshSerialPorts);
-els.btnTestServer.addEventListener('click', () => window.absentaAgent.testServer());
-els.btnClearLog.addEventListener('click', () => {
-  els.logList.innerHTML = '';
+
+els.deviceForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  currentConfig = await window.absentaAgent.upsertDevice({
+    id: els.editDevInternalId.value || undefined,
+    name: els.devName.value.trim(),
+    deviceId: els.devId.value.trim(),
+    readerMode: els.devMode.value,
+    arah: els.devArah.value,
+    tcpHost: els.devTcpHost.value.trim(),
+    tcpPort: Number(els.devTcpPort.value || 6000),
+    serialPath: els.devSerialPath.value.trim(),
+    serialBaudRate: Number(els.devBaudRate.value || 115200),
+    enabled: true,
+  });
+  els.deviceForm.classList.add('hidden');
+  renderDevices();
 });
 
-els.btnSave.addEventListener('click', async () => {
-  await window.absentaAgent.saveConfig({
+els.btnSaveGlobal.addEventListener('click', async () => {
+  currentConfig = await window.absentaAgent.saveGlobalConfig({
     serverUrl: els.serverUrl.value.trim(),
-    deviceId: els.deviceId.value.trim(),
-    arah: els.arah.value,
-    readerMode: els.readerMode.value,
-    tcpHost: els.tcpHost.value.trim(),
-    tcpPort: Number(els.tcpPort.value || 6000),
-    serialPath: els.serialPath.value.trim(),
-    serialBaudRate: Number(els.serialBaudRate.value || 115200),
     cooldownSeconds: Number(els.cooldownSeconds.value || 15),
     heartbeatSeconds: Number(els.heartbeatSeconds.value || 30),
+    crossAntennaDedup: els.crossAntennaDedup.checked,
     soundEnabled: els.soundEnabled.checked,
     minimizeToTray: els.minimizeToTray.checked,
   });
 });
 
-els.btnReconnect.addEventListener('click', () => window.absentaAgent.reconnect());
-els.btnDisconnect.addEventListener('click', () => window.absentaAgent.disconnect());
+els.btnTestServer.addEventListener('click', () => window.absentaAgent.testServer());
+els.btnReconnectAll.addEventListener('click', () => window.absentaAgent.reconnectAll());
 els.btnFlush.addEventListener('click', () => window.absentaAgent.flushQueue());
+els.btnClearLog.addEventListener('click', () => (els.logList.innerHTML = ''));
 
 els.tapForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const val = els.manualRfid.value.trim();
-  if (!val) return;
+  const rfid = els.manualRfid.value.trim();
+  if (!rfid) return;
   els.manualRfid.value = '';
-  await window.absentaAgent.simulateTap(val);
+  await window.absentaAgent.simulateTap({ rfid, deviceId: els.simDeviceSelect.value });
   els.manualRfid.focus();
 });
 
 window.absentaAgent.onLog(appendLog);
-window.absentaAgent.onReaderStatus((st) => {
-  els.badgeReader.textContent = `Reader: ${st.detail}`;
-  els.badgeReader.className = `badge ${st.connected ? 'ok' : 'err'}`;
+window.absentaAgent.onDeviceStatuses((statuses) => {
+  currentStatuses = statuses || {};
+  renderDevices();
 });
 window.absentaAgent.onServerStatus((st) => {
   if (!st.online) {
     els.badgeServer.textContent = `Server: Offline (${st.lastCheck})`;
     els.badgeServer.className = 'badge err';
-  } else if (st.registered === false) {
-    els.badgeServer.textContent = `Server: Online • ID Belum Terdaftar`;
+  } else if (st.unregistered > 0) {
+    els.badgeServer.textContent = `Server: Online • ${st.unregistered} ID Belum Terdaftar`;
     els.badgeServer.className = 'badge warn';
   } else {
     els.badgeServer.textContent = `Server: Online (${st.lastCheck})`;
@@ -190,7 +317,7 @@ window.absentaAgent.onStats((stats) => {
 window.absentaAgent.onTapResult((res) => {
   els.lastTapBanner.className = `last-tap ${res.ok ? 'ok' : 'err'}`;
   els.lastTapName.textContent = res.name || res.rfid;
-  els.lastTapMeta.textContent = `EPC: ${res.rfid} • ${res.time} • ${res.message}`;
+  els.lastTapMeta.textContent = `[${res.deviceName}] EPC: ${res.rfid} • ${res.time} • ${res.message}`;
   els.lastTapPill.textContent = res.ok ? (res.arah || 'HADIR') : 'GAGAL';
   if (res.soundEnabled !== false) playBeep(res.ok);
 });
