@@ -313,19 +313,25 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
 
   try {
     const res = await sendTapToServer(rfid, config.serverUrl, device, { waktu_tap: waktuTapIso });
-    const tapData = res?.data?.data || res?.data;
-    const msg = res?.data?.message || res?.message || 'Tap tercatat';
+    const tapObj = res?.data?.data || res?.data;
+    const tapData = tapObj?.data || tapObj;
+    const msg = tapObj?.message || res?.data?.message || res?.message || 'Tap tercatat';
     const personName =
       res?.data?.metadata?.nama ||
+      tapData?.metadata?.nama ||
       tapData?.Siswa?.nama_siswa ||
       tapData?.Guru?.nama_guru ||
+      tapData?.nama_siswa ||
+      tapData?.nama_guru ||
       msg;
     const personClass =
       res?.data?.metadata?.kelas ||
+      tapData?.metadata?.kelas ||
       tapData?.Siswa?.Kelas?.nama_kelas ||
+      tapData?.kelas_nama_snapshot ||
       tapData?.kelas ||
       '';
-    const arah = tapData?.arah || res?.data?.arah || device.arah || 'MASUK';
+    const arah = tapData?.arah || tapObj?.arah || res?.data?.arah || device.arah || 'MASUK';
 
     // Simpan ke cache kartu SQLite lokal agar jika nanti offline nama tetap tampil
     if (personName && personName !== msg) {
