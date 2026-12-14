@@ -521,7 +521,7 @@ export const renderStudentRaporPages = (
 
     doc.setFontSize(8.5);
     const maxW = 174;
-    const lineH = 4.2;
+    const lineH = 3.8;
     type RichLine = Array<{ text: string; bold: boolean }>;
     const richLines: RichLine[] = [[]];
     let curLineW = 0;
@@ -544,12 +544,12 @@ export const renderStudentRaporPages = (
     }
 
     const nonEmptyLines = richLines.filter((l) => l.length > 0);
-    const kokurikulerBoxHeight = Math.max(20, nonEmptyLines.length * lineH + 5);
+    const kokurikulerBoxHeight = Math.max(15, nonEmptyLines.length * lineH + 4);
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.3);
     doc.rect(15, y, 180, kokurikulerBoxHeight);
 
-    let lineY = y + 4.8;
+    let lineY = y + 4.4;
     for (const line of nonEmptyLines) {
       let curX = 18;
       for (const run of line) {
@@ -560,7 +560,7 @@ export const renderStudentRaporPages = (
       lineY += lineH;
     }
 
-    y += kokurikulerBoxHeight + 6;
+    y += kokurikulerBoxHeight + 4;
     sectionIdx = 3;
   }
 
@@ -588,8 +588,8 @@ export const renderStudentRaporPages = (
     body: ekskulRows,
     theme: 'grid',
     styles: { font, lineColor: [0, 0, 0], lineWidth: 0.28 },
-    headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.28 },
-    bodyStyles: { fontSize: 8.5, cellPadding: 3.5 },
+    headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', minCellHeight: 6.5, lineColor: [0, 0, 0], lineWidth: 0.28 },
+    bodyStyles: { fontSize: 8.5, cellPadding: 2.2 },
     columnStyles: {
       0: { halign: 'center', cellWidth: 12 },
       1: { cellWidth: 55 },
@@ -597,7 +597,7 @@ export const renderStudentRaporPages = (
     },
     margin: { left: 15, right: 15 },
   });
-  y = (doc as any).lastAutoTable.finalY + 6;
+  y = (doc as any).lastAutoTable.finalY + 4;
   sectionIdx++;
 
   // Section: KETIDAKHADIRAN & CATATAN WALI KELAS
@@ -692,8 +692,8 @@ export const renderStudentRaporPages = (
       ],
       theme: 'grid',
       styles: { font, lineColor: [0, 0, 0], lineWidth: 0.28 },
-      headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 8, lineColor: [0, 0, 0], lineWidth: 0.28 },
-      bodyStyles: { fontSize: 8.5, cellPadding: 3.5, textColor: 0, valign: 'middle', minCellHeight: 9 },
+      headStyles: { fillColor: [205, 205, 205], textColor: 0, fontSize: 9, fontStyle: 'bold', halign: 'center', valign: 'middle', minCellHeight: 6.5, lineColor: [0, 0, 0], lineWidth: 0.28 },
+      bodyStyles: { fontSize: 8.5, cellPadding: 2.2, textColor: 0, valign: 'middle', minCellHeight: 7 },
       columnStyles: {
         0: { cellWidth: 38 },
         1: { cellWidth: 25, halign: 'center' },
@@ -701,7 +701,7 @@ export const renderStudentRaporPages = (
       },
       margin: { left: 15, right: 15 },
     });
-    y = (doc as any).lastAutoTable.finalY + 7;
+    y = (doc as any).lastAutoTable.finalY + 4.5;
   }
   sectionIdx++;
 
@@ -759,9 +759,9 @@ export const renderStudentRaporPages = (
       doc.setFont(font, 'bold');
       doc.text(textTinggal, textTinggalX, y);
     }
-    y += 11;
-  } else {
     y += 6;
+  } else {
+    y += 4;
   }
 
   // Signatures Section (Orang Tua, Wali Kelas, Kepala Sekolah)
@@ -825,7 +825,7 @@ export const renderStudentRaporPages = (
 
   // Row 1: Orang Tua & Wali Kelas
   const pageHeight = doc.internal.pageSize.getHeight();
-  if (y + 78 > pageHeight - 12) {
+  if (y + 64 > pageHeight - 10) {
     doc.addPage();
     y = 20;
   }
@@ -839,7 +839,7 @@ export const renderStudentRaporPages = (
   doc.text(`${kota}, ${dateStr}`, rightBlockX, y);
   doc.text('Wali Kelas,', rightBlockX, y + 4.5);
 
-  y += 27;
+  y += 23;
   doc.text('......................................................', leftBlockX, y);
   doc.setFont(font, 'bold');
   doc.text(waliKelasNama, rightBlockX, y);
@@ -853,10 +853,10 @@ export const renderStudentRaporPages = (
   doc.text(waliKelasNip, rightBlockX, y + 4.5);
 
   // Row 2: Kepala Sekolah (Centered)
-  y += 14;
+  y += 10;
   doc.text('Mengetahui;', pageWidth / 2, y, { align: 'center' });
   doc.text('Kepala Sekolah,', pageWidth / 2, y + 4.5, { align: 'center' });
-  y += 27;
+  y += 23;
   doc.setFont(font, 'bold');
   doc.text(kepalaSekolahNama, pageWidth / 2, y, { align: 'center' });
 

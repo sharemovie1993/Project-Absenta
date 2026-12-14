@@ -696,7 +696,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
         {/* ═════════════════════════════════════════════════════════════ */}
         <PrintDocumentSheet
           orientation="portrait"
-          style={{ padding: '14mm 15mm 14mm 15mm' }}
+          style={{ padding: '11mm 15mm 11mm 15mm' }}
           className="relative bg-white text-black font-sans select-none border-none shadow-2xl print:shadow-none print:m-0"
         >
           {effectiveWatermark && (
@@ -710,6 +710,7 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
             </div>
           )}
           <div className={`w-full h-full flex flex-col ${isLegacyEra ? 'justify-start' : 'justify-between'} text-black font-sans`}>
+            <Ck1AutoFit fitKey={`${ck1FitKey}-p2-${ekskulList.length}`}>
             <div>
               {/* Header Metadata Reusable Subkomponen (Page 2) */}
               <RaporHeaderMetadata
@@ -729,11 +730,11 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               {showKokurikuler && (() => {
                 const kokuParts = formatKokurikulerParts(catatanKokurikuler);
                 return (
-                  <div className="mb-[4mm]">
-                    <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
+                  <div className="mb-[2.5mm]">
+                    <div className="font-bold text-[10pt] text-black mb-[1mm]">
                       {isLegacyEra ? 'KOKURIKULER' : 'II. KOKURIKULER'}
                     </div>
-                    <div className="border border-black p-2.5 text-[8.5pt] leading-normal text-justify">
+                    <div className="border border-black px-2.5 py-2 text-[8.5pt] leading-[1.35] text-justify">
                       {kokuParts.body}
                       {kokuParts.boldSuffix && <strong className="font-bold">{kokuParts.boldSuffix}</strong>}
                     </div>
@@ -742,11 +743,11 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
               })()}
 
               {/* Section: EKSTRAKURIKULER */}
-              <div className="mb-[4mm]">
-                <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
+              <div className="mb-[2.5mm]">
+                <div className="font-bold text-[10pt] text-black mb-[1mm]">
                   {isLegacyEra ? 'EKSTRA KURIKULER' : `${showKokurikuler ? 'III' : 'II'}. EKSTRA KURIKULER`}
                 </div>
-                <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
+                <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.25] text-black">
                   <colgroup>
                     <col className="w-[12mm]" />
                     <col className="w-[55mm]" />
@@ -754,9 +755,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                   </colgroup>
                   <thead>
                     <tr className="bg-[#cdcdcd] border-b border-black font-bold">
-                      <th className="py-[1.8mm] text-center border-r border-black font-bold text-black">No</th>
-                      <th className="py-[1.8mm] px-[2.5mm] text-center border-r border-black font-bold text-black">Ekstrakurikuler</th>
-                      <th className="py-[1.8mm] px-[2.5mm] text-center font-bold text-black">Keterangan</th>
+                      <th className="py-[1.2mm] text-center border-r border-black font-bold text-black">No</th>
+                      <th className="py-[1.2mm] px-[2.5mm] text-center border-r border-black font-bold text-black">Ekstrakurikuler</th>
+                      <th className="py-[1.2mm] px-[2.5mm] text-center font-bold text-black">Keterangan</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -765,9 +766,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                         const ekParts = formatEkskulKeterangan(e);
                         return (
                           <tr key={`ekskul-${idx}`} className="border-b border-black">
-                            <td className="py-[1.8mm] text-center border-r border-black">{idx + 1}</td>
-                            <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black font-medium">{e.nama_ekskul || e.nama || '-'}</td>
-                            <td className="py-[1.8mm] px-[2.5mm] text-left">
+                            <td className="py-[1.2mm] text-center border-r border-black">{idx + 1}</td>
+                            <td className="py-[1.2mm] px-[2.5mm] text-left border-r border-black font-medium">{e.nama_ekskul || e.nama || '-'}</td>
+                            <td className="py-[1.2mm] px-[2.5mm] text-left">
                               {ekParts.body}
                               {ekParts.boldSuffix && <strong className="font-bold">{ekParts.boldSuffix}</strong>}
                             </td>
@@ -776,9 +777,9 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                       })
                     ) : (
                       <tr className="border-b border-black">
-                        <td className="py-[1.8mm] text-center border-r border-black">1</td>
-                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">-</td>
-                        <td className="py-[1.8mm] px-[2.5mm] text-left">-</td>
+                        <td className="py-[1.2mm] text-center border-r border-black">1</td>
+                        <td className="py-[1.2mm] px-[2.5mm] text-left border-r border-black">-</td>
+                        <td className="py-[1.2mm] px-[2.5mm] text-left">-</td>
                       </tr>
                     )}
                   </tbody>
@@ -830,11 +831,11 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                   </div>
                 </>
               ) : (
-                <div className="mb-[4mm]">
-                  <div className="font-bold text-[10pt] text-black mb-[1.5mm]">
+                <div className="mb-[2.5mm]">
+                  <div className="font-bold text-[10pt] text-black mb-[1mm]">
                     {showKokurikuler ? 'IV' : 'III'}. KETIDAKHADIRAN
                   </div>
-                  <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.3] text-black">
+                  <table className="w-full table-fixed border-collapse border border-black text-[8.5pt] leading-[1.25] text-black">
                     <colgroup>
                       <col className="w-[38mm]" />
                       <col className="w-[25mm]" />
@@ -842,25 +843,25 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                     </colgroup>
                     <thead>
                       <tr className="bg-[#cdcdcd] border-b border-black font-bold">
-                        <th colSpan={2} className="py-[1.8mm] text-center border-r border-black font-bold text-black">Ketidakhadiran</th>
-                        <th className="py-[1.8mm] text-center font-bold text-black">Catatan Wali Kelas</th>
+                        <th colSpan={2} className="py-[1.2mm] text-center border-r border-black font-bold text-black">Ketidakhadiran</th>
+                        <th className="py-[1.2mm] text-center font-bold text-black">Catatan Wali Kelas</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr className="border-b border-black">
-                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Sakit</td>
-                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{(absensi.sakit ?? 0) > 0 ? `${absensi.sakit} Hari` : '-'}</td>
-                        <td rowSpan={3} className="py-[2mm] px-[3mm] text-left align-middle text-justify leading-relaxed">
+                        <td className="py-[1.2mm] px-[2.5mm] text-left border-r border-black">Sakit</td>
+                        <td className="py-[1.2mm] text-center border-r border-black font-bold">{(absensi.sakit ?? 0) > 0 ? `${absensi.sakit} Hari` : '-'}</td>
+                        <td rowSpan={3} className="py-[1.5mm] px-[3mm] text-left align-middle text-justify leading-snug">
                           {catatanWali}
                         </td>
                       </tr>
                       <tr className="border-b border-black">
-                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Izin</td>
-                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{(absensi.izin ?? 0) > 0 ? `${absensi.izin} Hari` : '-'}</td>
+                        <td className="py-[1.2mm] px-[2.5mm] text-left border-r border-black">Izin</td>
+                        <td className="py-[1.2mm] text-center border-r border-black font-bold">{(absensi.izin ?? 0) > 0 ? `${absensi.izin} Hari` : '-'}</td>
                       </tr>
                       <tr className="border-b border-black">
-                        <td className="py-[1.8mm] px-[2.5mm] text-left border-r border-black">Tanpa Keterangan</td>
-                        <td className="py-[1.8mm] text-center border-r border-black font-bold">{(absensi.alpa ?? 0) > 0 ? `${absensi.alpa} Hari` : '-'}</td>
+                        <td className="py-[1.2mm] px-[2.5mm] text-left border-r border-black">Tanpa Keterangan</td>
+                        <td className="py-[1.2mm] text-center border-r border-black font-bold">{(absensi.alpa ?? 0) > 0 ? `${absensi.alpa} Hari` : '-'}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -908,9 +909,10 @@ export const RaporSemesterPrintModal: React.FC<RaporSemesterPrintModalProps> = R
                   nip: kepalaSekolahNip,
                 }}
                 fontFamilyClass="font-cambria"
-                spacingHeightMm={24}
+                spacingHeightMm={22}
               />
             </div>
+            </Ck1AutoFit>
           </div>
         </PrintDocumentSheet>
       </div>
