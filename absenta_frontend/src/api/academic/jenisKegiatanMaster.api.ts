@@ -7,6 +7,7 @@ export interface JenisKegiatanMaster {
   tipe: string;
   urutan?: number;
   aktif: boolean;
+  is_registration_locked?: boolean;
   jurusan_id?: string | null;
   Jurusan?: {
     id: string;
@@ -192,6 +193,11 @@ export const jenisKegiatanMasterApi = {
   },
   deleteProker: async (id: string, prokerId: string): Promise<{ success: boolean; message: string }> => {
     return requestWithFallback('delete', `/academic/jenis-kegiatan-master/${id}/proker/${prokerId}`);
+  },
+  setRegistrationLock: async (id: string, is_registration_locked: boolean): Promise<SingleResponse<JenisKegiatanMaster>> => {
+    return requestWithFallback('patch', `/academic/jenis-kegiatan-master/${id}/registration-lock`, {
+      data: { is_registration_locked },
+    });
   },
 };
 

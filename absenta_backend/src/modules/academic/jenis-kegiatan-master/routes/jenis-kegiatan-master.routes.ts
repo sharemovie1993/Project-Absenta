@@ -162,6 +162,15 @@ export default async function jenisKegiatanMasterRoutes(fastify: any) {
     return jenisKegiatanMasterController.update(request, reply);
   });
 
+  fastify.patch('/:id/registration-lock', {
+    preHandler: [
+      requireCapability(['academic.activities.types.manage', 'kesiswaan.schedules.update'], { exemptRoles: [RoleName.GURU] }),
+      determineDataScope()
+    ]
+  }, async (request: any, reply: any) => {
+    return jenisKegiatanMasterController.setRegistrationLock(request, reply);
+  });
+
   fastify.delete('/:id', {
     preHandler: [
       requireCapability(manageCaps),

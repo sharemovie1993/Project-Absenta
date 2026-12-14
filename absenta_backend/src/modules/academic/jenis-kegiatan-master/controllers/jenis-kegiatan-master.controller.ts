@@ -185,6 +185,31 @@ export const jenisKegiatanMasterController = {
     }
   },
 
+  async setRegistrationLock(request: any, reply: any) {
+    try {
+      const user = request.user!
+      const tenantId = (request as any).tenantId || user.tenantId
+      const { id } = request.params
+      const isLocked = Boolean(request.body?.is_registration_locked)
+      const result = await service.setRegistrationLock(id, tenantId, isLocked, {
+        ...user,
+        organizationalScope: (request as any).organizationalScope,
+      })
+      return reply.status(200).send({
+        success: true,
+        message: isLocked ? 'Pendaftaran siswa berhasil dikunci' : 'Pendaftaran siswa berhasil dibuka',
+        data: result,
+      })
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Controller error')
+      return reply.status(error?.statusCode || 400).send({
+        success: false,
+        message: error?.message || 'Gagal mengubah kunci pendaftaran eskul',
+        data: null,
+      })
+    }
+  },
+
   async listJurnal(request: any, reply: any) {
     try {
       const user = request.user!

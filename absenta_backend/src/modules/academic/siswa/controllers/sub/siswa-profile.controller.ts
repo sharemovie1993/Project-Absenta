@@ -283,6 +283,56 @@ export const siswaProfileController = {
         }
       }
 
+      // Enforce Pembina Eskul registration lock when student modifies ekskul_1 / ekskul_2
+      if (filteredInput.ekskul_1 !== undefined || filteredInput.ekskul_2 !== undefined) {
+        const eskulMasters = await prisma.jenisKegiatanMaster.findMany({
+          where: { tenant_id: tenantId, tipe: 'ESKUL', aktif: true },
+          select: { id: true, nama: true, is_registration_locked: true },
+        });
+        const lockMap = new Map(
+          eskulMasters.map((m) => [m.nama.trim().toLowerCase(), m])
+        );
+
+        const prevNames = new Set(
+          [siswa.ekskul_1, siswa.ekskul_2]
+            .filter((v): v is string => Boolean(v && String(v).trim()))
+            .map((v) => String(v).trim().toLowerCase())
+        );
+
+        const nextEskul1 = filteredInput.ekskul_1 !== undefined ? filteredInput.ekskul_1 : siswa.ekskul_1;
+        const nextEskul2 = filteredInput.ekskul_2 !== undefined ? filteredInput.ekskul_2 : siswa.ekskul_2;
+        const nextNames = new Set(
+          [nextEskul1, nextEskul2]
+            .filter((v): v is string => Boolean(v && String(v).trim()))
+            .map((v) => String(v).trim().toLowerCase())
+        );
+
+        for (const name of nextNames) {
+          if (!prevNames.has(name)) {
+            const master = lockMap.get(name);
+            if (master?.is_registration_locked) {
+              return reply.status(403).send({
+                success: false,
+                message: `Pendaftaran ekstrakurikuler "${master.nama}" sedang dikunci oleh Pembina Eskul.`,
+                data: null,
+              });
+            }
+          }
+        }
+        for (const name of prevNames) {
+          if (!nextNames.has(name)) {
+            const master = lockMap.get(name);
+            if (master?.is_registration_locked) {
+              return reply.status(403).send({
+                success: false,
+                message: `Keanggotaan ekstrakurikuler "${master.nama}" sedang dikunci oleh Pembina Eskul dan tidak dapat diubah sendiri.`,
+                data: null,
+              });
+            }
+          }
+        }
+      }
+
       const updated = await siswaService.updateSiswa(
         siswa.id,
         filteredInput,

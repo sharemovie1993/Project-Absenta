@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { z } from 'zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, UserCheck, ArrowRightLeft, Check } from 'lucide-react';
+import { Users, Search, Plus, Trash2, AlertCircle, BookOpen, UserCheck, ArrowRightLeft, Check, Lock, Unlock } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import {
   getAnggotaKegiatanEskul,
@@ -704,6 +704,31 @@ export default React.memo(function AnggotaKegiatanEskulPage({
     { label: 'Anggota Eskul & Pembiasaan' }
   ], []);
 
+  const [lockingEskulId, setLockingEskulId] = useState<string | null>(null);
+
+  const handleToggleRegistrationLock = useCallback(
+    async (eskul: JenisKegiatanMaster) => {
+      setLockingEskulId(eskul.id);
+      try {
+        const nextLocked = !Boolean(eskul.is_registration_locked);
+        await jenisKegiatanMasterApi.setRegistrationLock(eskul.id, nextLocked);
+        toast.success(
+          nextLocked
+            ? `Pendaftaran mandiri siswa untuk ${eskul.nama} dikunci.`
+            : `Pendaftaran mandiri siswa untuk ${eskul.nama} dibuka.`
+        );
+        queryClient.invalidateQueries({ queryKey: ['jenis-kegiatan-master'] });
+        queryClient.invalidateQueries({ queryKey: ['eskul-list'] });
+        queryClient.invalidateQueries({ queryKey: ['siswa-ekskul-masters'] });
+      } catch (err: any) {
+        toast.error(err?.response?.data?.message || err?.message || 'Gagal mengubah kunci pendaftaran');
+      } finally {
+        setLockingEskulId(null);
+      }
+    },
+    [queryClient]
+  );
+
   const tabOptions = useMemo(() => [
     { id: 'ANGGOTA', label: 'Daftar Anggota (Siswa)', icon: Users },
     { id: 'PEMBINA', label: 'Daftar Pembina (Guru)', icon: UserCheck },
@@ -844,7 +869,34 @@ export default React.memo(function AnggotaKegiatanEskulPage({
                                 </h4>
                               </div>
                             </div>
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <button
+                                type="button"
+                                disabled={lockingEskulId === group.eskul.id}
+                                onClick={() => handleToggleRegistrationLock(group.eskul!)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                                  group.eskul.is_registration_locked
+                                    ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
+                                }`}
+                                title={
+                                  group.eskul.is_registration_locked
+                                    ? 'Klik untuk membuka pendaftaran mandiri siswa dari form biodata'
+                                    : 'Klik untuk mengunci pendaftaran mandiri siswa dari form biodata'
+                                }
+                              >
+                                {group.eskul.is_registration_locked ? (
+                                  <>
+                                    <Lock className="w-3 h-3" />
+                                    <span>Pendaftaran Dikunci</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Unlock className="w-3 h-3" />
+                                    <span>Pendaftaran Terbuka</span>
+                                  </>
+                                )}
+                              </button>
                               {group.items.length > 0 && eskulList.length > 1 && (
                                 <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer select-none">
                                   <input

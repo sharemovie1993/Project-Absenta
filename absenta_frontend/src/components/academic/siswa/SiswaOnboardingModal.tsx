@@ -407,11 +407,24 @@ export const SiswaOnboardingModal: React.FC<SiswaOnboardingModalProps> = ({
     queryFn: async () => {
       const res = await jenisKegiatanMasterApi.getAll({ limit: 100 });
       const eskulOnly = (res.data ?? []).filter(e => e.tipe === 'ESKUL' && e.aktif);
-      return eskulOnly.map(e => ({ value: e.nama, label: e.nama }));
+      return eskulOnly.map(e => ({
+        value: e.nama,
+        label: e.nama,
+        isLocked: Boolean(e.is_registration_locked),
+      }));
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
   });
   const eskulOptions = eskulQuery.data || [];
+  const lockedEskulNames = new Set(
+    eskulOptions.filter((o) => o.isLocked).map((o) => o.value.trim().toLowerCase())
+  );
+  const isEskul1LockedByPembina = Boolean(
+    initialData?.ekskul_1 && lockedEskulNames.has(String(initialData.ekskul_1).trim().toLowerCase())
+  );
+  const isEskul2LockedByPembina = Boolean(
+    initialData?.ekskul_2 && lockedEskulNames.has(String(initialData.ekskul_2).trim().toLowerCase())
+  );
 
   useEffect(() => {
     if (formData.kecamatan) {
@@ -1591,19 +1604,33 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   </h4>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">Ekstrakurikuler 1 (Utama)</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">Ekstrakurikuler 1 (Utama)</label>
+                      {isEskul1LockedByPembina && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                          Dikunci Pembina
+                        </span>
+                      )}
+                    </div>
                     {eskulOptions.length > 0 ? (
                       <select
                         value={formData.ekskul_1}
+                        disabled={isEskul1LockedByPembina}
                         onChange={e => setFormData({ ...formData, ekskul_1: e.target.value })}
-                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all disabled:opacity-65 disabled:cursor-not-allowed"
                       >
                         <option value="">-- Pilih Ekstrakurikuler Utama --</option>
                         {formData.ekskul_1 && !eskulOptions.some(o => o.value === formData.ekskul_1) && (
                           <option value={formData.ekskul_1}>{formData.ekskul_1}</option>
                         )}
                         {eskulOptions.map(opt => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          <option
+                            key={opt.value}
+                            value={opt.value}
+                            disabled={opt.isLocked && opt.value !== formData.ekskul_1}
+                          >
+                            {opt.label}{opt.isLocked ? ' (Pendaftaran Dikunci)' : ''}
+                          </option>
                         ))}
                       </select>
                     ) : (
@@ -1618,19 +1645,33 @@ const matchOptionValue = (val: string | null | undefined, options: Array<{ value
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">Ekstrakurikuler 2 (Pilihan)</label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300">Ekstrakurikuler 2 (Pilihan)</label>
+                      {isEskul2LockedByPembina && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                          Dikunci Pembina
+                        </span>
+                      )}
+                    </div>
                     {eskulOptions.length > 0 ? (
                       <select
                         value={formData.ekskul_2}
+                        disabled={isEskul2LockedByPembina}
                         onChange={e => setFormData({ ...formData, ekskul_2: e.target.value })}
-                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                        className="w-full h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all disabled:opacity-65 disabled:cursor-not-allowed"
                       >
                         <option value="">-- Pilih Ekstrakurikuler Pilihan (Opsional) --</option>
                         {formData.ekskul_2 && !eskulOptions.some(o => o.value === formData.ekskul_2) && (
                           <option value={formData.ekskul_2}>{formData.ekskul_2}</option>
                         )}
                         {eskulOptions.map(opt => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          <option
+                            key={opt.value}
+                            value={opt.value}
+                            disabled={opt.isLocked && opt.value !== formData.ekskul_2}
+                          >
+                            {opt.label}{opt.isLocked ? ' (Pendaftaran Dikunci)' : ''}
+                          </option>
                         ))}
                       </select>
                     ) : (

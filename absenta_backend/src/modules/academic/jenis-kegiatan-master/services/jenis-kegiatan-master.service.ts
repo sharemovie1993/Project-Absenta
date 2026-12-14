@@ -766,4 +766,17 @@ export class JenisKegiatanMasterService {
     }
     await prisma.eskulProgramKerja.delete({ where: { id: prokerId } })
   }
+
+  /**
+   * Mengunci / membuka registrasi mandiri siswa pada ekstrakurikuler tertentu (Hak Pembina Eskul / Admin / Kesiswaan)
+   */
+  async setRegistrationLock(id: string, tenantId: string, isLocked: boolean, currentUser?: any) {
+    await this.assertCanManageEskul(id, tenantId, currentUser)
+    const updated = await prisma.jenisKegiatanMaster.update({
+      where: { id },
+      data: { is_registration_locked: Boolean(isLocked) },
+    })
+    await cacheInvalidationService.invalidateAcademicCache(tenantId)
+    return updated
+  }
 }
