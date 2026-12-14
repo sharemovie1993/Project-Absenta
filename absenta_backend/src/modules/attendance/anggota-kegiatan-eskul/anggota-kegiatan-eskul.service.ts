@@ -213,6 +213,7 @@ export const anggotaKegiatanEskulService = {
 
     return members.map(m => ({
       id: m.id,
+      siswa_id: m.SiswaAkademik.siswa_id,
       siswa_akademik_id: m.siswa_akademik_id,
       nis: m.SiswaAkademik.siswa.nis,
       nama_siswa: m.SiswaAkademik.siswa.nama_siswa,

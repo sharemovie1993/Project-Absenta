@@ -1302,13 +1302,19 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
                       <SmartStudentPicker
                         scope={kelasId ? "walas" : "piket"}
                         initialKelasId={kelasId}
+                        jenisKegiatanId={formData.jenis_kegiatan_id || jenisKegiatanId || undefined}
+                        tahunPelajaranId={effectiveTpId || undefined}
                         onSelect={(s) => {
                           setSelectedStudents((prev) =>
                             prev.some((item) => item.id === s.id) ? prev : [...prev, s]
                           );
                         }}
                         mode="siswa"
-                        placeholder="Ketik nama/NIS untuk menambah anggota tim..."
+                        placeholder={
+                          formData.jenis_kegiatan_id || jenisKegiatanId
+                            ? 'Cari anggota eskul (nama/NIS)...'
+                            : 'Ketik nama/NIS untuk menambah anggota tim...'
+                        }
                       />
                     </Suspense>
                     {selectedStudents.length > 0 ? (
@@ -1386,12 +1392,18 @@ export const PrestasiView: React.FC<UniversalPrestasiViewProps> = React.memo(({
                     <SmartStudentPicker
                       scope={kelasId ? "walas" : "piket"}
                       initialKelasId={kelasId}
+                      jenisKegiatanId={formData.jenis_kegiatan_id || jenisKegiatanId || undefined}
+                      tahunPelajaranId={effectiveTpId || undefined}
                       onSelect={(s) => {
                         setSelectedSiswa(s);
                         setFormData(prev => ({ ...prev, siswa_id: s.id }));
                       }}
                       mode="siswa"
-                      placeholder="Cari nama atau NIS siswa..."
+                      placeholder={
+                        formData.jenis_kegiatan_id || jenisKegiatanId
+                          ? 'Cari anggota eskul (nama/NIS)...'
+                          : 'Cari nama atau NIS siswa...'
+                      }
                     />
                   </Suspense>
                 )}

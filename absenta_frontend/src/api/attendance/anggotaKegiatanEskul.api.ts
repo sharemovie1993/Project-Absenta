@@ -2,6 +2,7 @@ import { requestWithFallback } from '../apiUtils';
 
 export interface AnggotaKegiatanEskulItem {
   id: string;
+  siswa_id?: string;
   siswa_akademik_id: string;
   nis: string;
   nama_siswa: string;

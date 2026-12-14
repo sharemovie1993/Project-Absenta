@@ -4,6 +4,7 @@ import { Search, Camera, QrCode, X, Check, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BrowserMultiFormatReader } from '@zxing/browser';
 import { siswaApi, guruApi, academicSearchApi } from '../../api/academic.api';
+import { getAnggotaKegiatanEskul } from '../../api/attendance/anggotaKegiatanEskul.api';
 import api from '../../lib/axiosInstance';
 import { normalizeCoopMemberType, type CoopMemberTypeKey } from '../../hooks/useAllowedMemberTypes';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -42,6 +43,8 @@ interface SmartStudentPickerProps {
   mode?: 'siswa' | 'guru' | 'universal' | 'cooperative_member';
   allowedMemberTypes?: CoopMemberTypeKey[];
   filterJurusan?: string;
+  jenisKegiatanId?: string;
+  tahunPelajaranId?: string;
   personaMode?: 'UTAMA' | 'JURUSAN';
   className?: string;
   allowCamera?: boolean;
@@ -101,6 +104,8 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
     mode = 'siswa',
     allowedMemberTypes,
     filterJurusan,
+    jenisKegiatanId,
+    tahunPelajaranId,
     personaMode,
     className = "",
     allowCamera = true,
@@ -167,16 +172,55 @@ export const SmartStudentPicker = React.forwardRef(function SmartStudentPicker(
     staleTime: 60 * 1000,
   });
 
+  const eskulMembersQuery = useQuery({
+    queryKey: ['smart-student-picker-eskul-members', jenisKegiatanId, tahunPelajaranId],
+    queryFn: () => getAnggotaKegiatanEskul(jenisKegiatanId!, tahunPelajaranId),
+    enabled: mode === 'siswa' && Boolean(jenisKegiatanId),
+    staleTime: 60 * 1000,
+  });
+
   // Search Query via useQuery
   const allowedTypesKey = (allowedMemberTypes || []).join(',');
   const searchQuery = useQuery({
-    queryKey: ['smart-student-picker-search', debouncedSearch, mode, scope, filterJurusan, allowedTypesKey, coopMembersQuery.data?.length ?? 0],
+    queryKey: [
+      'smart-student-picker-search',
+      debouncedSearch,
+      mode,
+      scope,
+      filterJurusan,
+      jenisKegiatanId,
+      allowedTypesKey,
+      coopMembersQuery.data?.length ?? 0,
+      eskulMembersQuery.data?.length ?? 0,
+    ],
     queryFn: async () => {
       const term = debouncedSearch.trim();
       if (term.length < 2) return [];
 
       let list: Student[] = [];
-      if (mode === 'cooperative_member') {
+      if (mode === 'siswa' && jenisKegiatanId) {
+        const members = eskulMembersQuery.data || [];
+        const q = term.toLowerCase();
+        const seen = new Set<string>();
+        list = members
+          .filter((m) => {
+            const hay = `${m.nama_siswa || ''} ${m.nis || ''} ${m.kelas || ''}`.toLowerCase();
+            return hay.includes(q);
+          })
+          .filter((m) => {
+            const sid = m.siswa_id || m.id;
+            if (!sid || seen.has(sid)) return false;
+            seen.add(sid);
+            return true;
+          })
+          .slice(0, 15)
+          .map((m) => ({
+            id: m.siswa_id || m.id,
+            nama_siswa: m.nama_siswa,
+            nis: m.nis,
+            Kelas: m.kelas ? { nama_kelas: m.kelas } : undefined,
+          }));
+      } else if (mode === 'cooperative_member') {
         const allMembers: any[] = coopMembersQuery.data || [];
         const allowedSet = allowedMemberTypes && allowedMemberTypes.length > 0
           ? new Set<CoopMemberTypeKey>(allowedMemberTypes)
