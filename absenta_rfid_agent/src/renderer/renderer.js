@@ -30,6 +30,7 @@ const els = {
   devId: document.getElementById('devId'),
   devMode: document.getElementById('devMode'),
   devTargetMode: document.getElementById('devTargetMode'),
+  devProtocolField: document.getElementById('devProtocolField'),
   devProtocol: document.getElementById('devProtocol'),
   devArah: document.getElementById('devArah'),
   devTcpFields: document.getElementById('devTcpFields'),
@@ -83,6 +84,9 @@ function playBeep(ok) {
 
 function syncDeviceFormMode() {
   const mode = els.devMode.value;
+  if (els.devProtocolField) {
+    els.devProtocolField.classList.toggle('hidden', mode === 'HID_WEDGE');
+  }
   els.devTcpFields.classList.toggle('hidden', mode !== 'TCP_CLIENT' && mode !== 'TCP_SERVER');
   els.devTcpHostWrap.classList.toggle('hidden', mode !== 'TCP_CLIENT');
   els.devSerialFields.classList.toggle('hidden', mode !== 'SERIAL');
@@ -134,7 +138,7 @@ function renderDevices() {
           ? `Server :${dev.tcpPort}`
           : dev.readerMode === 'SERIAL'
             ? `${dev.serialPath} @ ${dev.serialBaudRate}`
-            : 'HID Wedge';
+            : 'HID / QR Keyboard (USB)';
 
     info.innerHTML = `
       <div class="dev-title">
