@@ -101,7 +101,6 @@ const GuruList: React.FC<GuruListProps> = React.memo(({
   });
 
   const [filterPosition, setFilterPosition] = useState<string>('ALL');
-  const [filterStatusKepegawaian, setFilterStatusKepegawaian] = useState<string>('ALL');
   const [filterGender, setFilterGender] = useState<string>('ALL');
   const [filterJenisPtk, setFilterJenisPtk] = useState<string>('ALL');
   const [filterAppInstalled, setFilterAppInstalled] = useState<string>('ALL'); // 'ALL' | 'INSTALLED' | 'NOT_INSTALLED'
@@ -262,17 +261,15 @@ Terima kasih atas kerja samanya.
     return (
       Boolean(academicFilter.values.searchQuery) ||
       filterPosition !== 'ALL' ||
-      filterStatusKepegawaian !== 'ALL' ||
       filterGender !== 'ALL' ||
       filterJenisPtk !== 'ALL' ||
       filterAppInstalled !== 'ALL'
     );
-  }, [academicFilter.values.searchQuery, filterPosition, filterStatusKepegawaian, filterGender, filterJenisPtk, filterAppInstalled]);
+  }, [academicFilter.values.searchQuery, filterPosition, filterGender, filterJenisPtk, filterAppInstalled]);
 
   const handleResetFilter = useCallback(() => {
     academicFilter.setSearchQuery('');
     setFilterPosition('ALL');
-    setFilterStatusKepegawaian('ALL');
     setFilterGender('ALL');
     setFilterJenisPtk('ALL');
     setFilterAppInstalled('ALL');
@@ -288,7 +285,6 @@ Terima kasih atas kerja samanya.
     academicFilter.debouncedSearchQuery,
     academicFilter.values.tahunPelajaranId,
     filterPosition,
-    filterStatusKepegawaian,
     filterGender,
     filterJenisPtk,
     filterAppInstalled
@@ -302,7 +298,7 @@ Terima kasih atas kerja samanya.
       page: currentPage, 
       limit: itemsPerPage, 
       search: academicFilter.debouncedSearchQuery, 
-      status: filterStatusKepegawaian, 
+      status: 'ALL', 
       gender: filterGender, 
       jenis_ptk: filterJenisPtk,
       tahun_pelajaran_id: academicFilter.values.tahunPelajaranId,
@@ -313,7 +309,7 @@ Terima kasih atas kerja samanya.
       currentPage, 
       itemsPerPage, 
       academicFilter.debouncedSearchQuery, 
-      filterStatusKepegawaian, 
+      'ALL', 
       filterGender, 
       filterJenisPtk,
       academicFilter.values.tahunPelajaranId,
@@ -1029,21 +1025,6 @@ Terima kasih atas kerja samanya.
               options={positionOptions}
               placeholder="Filter Jabatan Organisasi"
               searchPlaceholder="Cari jabatan..."
-              triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
-            />
-          </div>
-          <div className="w-full sm:w-44">
-            <SearchableSelect
-              value={filterStatusKepegawaian}
-              onValueChange={setFilterStatusKepegawaian}
-              options={[
-                { label: 'Semua Status', value: 'ALL' },
-                { label: 'PNS', value: 'PNS' },
-                { label: 'GTT', value: 'GTT' },
-                { label: 'GTY', value: 'GTY' },
-                { label: 'Honorer', value: 'HONORER' }
-              ]}
-              placeholder="Filter Status"
               triggerClassName="h-10 text-[13px] w-full rounded-xl bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 shadow-sm"
             />
           </div>
