@@ -113,6 +113,8 @@ export class ExpoService {
       no_hp: string;
       asal_instansi?: string | null;
       selfie_base64?: string | null;
+      selfie_wa_base64?: string | null;
+      selfie_file?: { buffer: Buffer; filename: string; mimetype: string } | null;
     }
   ) {
     const tenant = await publicPortalService.resolveTenant(tenantIdentifier);
@@ -163,14 +165,46 @@ export class ExpoService {
     }
 
     let photoUrl: string | null = null;
-    let selfieBase64Clean: string | null = null;
-    let selfieMime = 'image/jpeg';
+    let selfieWaBase64: string | null = null;
+    let selfieWaMime = 'image/jpeg';
 
-    if (payload.selfie_base64 && String(payload.selfie_base64).trim()) {
+    if (payload.selfie_file && payload.selfie_file.buffer.length > 0) {
+      const origMime = String(payload.selfie_file.mimetype || 'image/jpeg').toLowerCase();
+      if (!origMime.startsWith('image/')) {
+        throw new Error('Format foto selfie harus berupa gambar.');
+      }
+      if (payload.selfie_file.buffer.length > 15 * 1024 * 1024) {
+        throw new Error('Ukuran foto selfie maksimal 15 MB.');
+      }
+      const extFromName = path.extname(payload.selfie_file.filename || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+      const ext =
+        extFromName ||
+        (origMime === 'image/png' ? 'png' : origMime === 'image/webp' ? 'webp' : 'jpg');
+      const rand = Math.random().toString(36).slice(2, 8);
+      const relPath = `uploads/expo-selfies/${tenant.id}_${Date.now()}_${rand}.${ext}`;
+      await storageService.uploadBuffer(relPath, payload.selfie_file.buffer, { contentType: origMime });
+      photoUrl = relPath;
+
+      // Gunakan versi ringan untuk WA bila disediakan, atau fallback ke buffer asli jika <= 3 MB
+      if (payload.selfie_wa_base64 && String(payload.selfie_wa_base64).trim()) {
+        const waRaw = String(payload.selfie_wa_base64).trim();
+        const waMatch = waRaw.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+        if (waMatch) {
+          selfieWaMime = waMatch[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : waMatch[1].toLowerCase();
+          selfieWaBase64 = waMatch[2].replace(/\s/g, '');
+        } else {
+          selfieWaBase64 = waRaw.replace(/\s/g, '');
+        }
+      } else if (payload.selfie_file.buffer.length <= 3 * 1024 * 1024) {
+        selfieWaBase64 = payload.selfie_file.buffer.toString('base64');
+        selfieWaMime = origMime;
+      }
+    } else if (payload.selfie_base64 && String(payload.selfie_base64).trim()) {
       const raw = String(payload.selfie_base64).trim();
       const match = raw.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+      let selfieBase64Clean: string;
       if (match) {
-        selfieMime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+        selfieWaMime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
         selfieBase64Clean = match[2].replace(/\s/g, '');
       } else {
         selfieBase64Clean = raw.replace(/\s/g, '');
@@ -178,16 +212,15 @@ export class ExpoService {
 
       const selfieBuffer = Buffer.from(selfieBase64Clean, 'base64');
       if (selfieBuffer.length > 0) {
-        if (selfieBuffer.length > 3 * 1024 * 1024) {
-          throw new Error('Ukuran foto selfie maksimal 3 MB.');
+        if (selfieBuffer.length > 15 * 1024 * 1024) {
+          throw new Error('Ukuran foto selfie maksimal 15 MB.');
         }
-        const ext = selfieMime === 'image/png' ? 'png' : selfieMime === 'image/webp' ? 'webp' : 'jpg';
+        const ext = selfieWaMime === 'image/png' ? 'png' : selfieWaMime === 'image/webp' ? 'webp' : 'jpg';
         const rand = Math.random().toString(36).slice(2, 8);
         const relPath = `uploads/expo-selfies/${tenant.id}_${Date.now()}_${rand}.${ext}`;
-        await storageService.uploadBuffer(relPath, selfieBuffer, { contentType: selfieMime });
+        await storageService.uploadBuffer(relPath, selfieBuffer, { contentType: selfieWaMime });
         photoUrl = relPath;
-      } else {
-        selfieBase64Clean = null;
+        selfieWaBase64 = selfieBase64Clean;
       }
     }
 
@@ -209,10 +242,10 @@ export class ExpoService {
     const welcomeText = buildExpoMainMenuMessage(nama, resolvedStandName, schoolName);
     let welcomeSent = false;
     try {
-      if (selfieBase64Clean) {
+      if (selfieWaBase64) {
         try {
           welcomeSent = Boolean(
-            await waGatewayService.sendImage(tenant.id, normalizedPhone, selfieBase64Clean, welcomeText, selfieMime)
+            await waGatewayService.sendImage(tenant.id, normalizedPhone, selfieWaBase64, welcomeText, selfieWaMime)
           );
         } catch (imgErr) {
           appLogger.warn({ err: imgErr, guestId: guest.id }, '[ExpoGuest] Gagal kirim WA selfie, fallback ke teks');
@@ -849,16 +882,15 @@ export class ExpoService {
   static async getPublicGuestPhoto(guestId: string) {
     const guest = await prisma.expoGuest.findUnique({
       where: { id: guestId },
-      select: { photo_url: true },
+      select: { photo_url: true, nama_pengunjung: true },
     });
     if (!guest?.photo_url) throw new Error('Foto pengunjung tidak ditemukan.');
     const buffer = await this.readBrochureBuffer(guest.photo_url);
     const lower = guest.photo_url.toLowerCase();
-    const mimetype = lower.endsWith('.png')
-      ? 'image/png'
-      : lower.endsWith('.webp')
-      ? 'image/webp'
-      : 'image/jpeg';
-    return { buffer, mimetype };
+    const ext = lower.endsWith('.png') ? 'png' : lower.endsWith('.webp') ? 'webp' : 'jpg';
+    const mimetype =
+      ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const safeNama = String(guest.nama_pengunjung || 'pengunjung').replace(/[^a-zA-Z0-9_-]/g, '_');
+    return { buffer, mimetype, filename: `Selfie-${safeNama}.${ext}` };
   }
 }

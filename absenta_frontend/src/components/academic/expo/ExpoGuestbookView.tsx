@@ -637,12 +637,22 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
         size="lg"
       >
         {previewSelfie && (
-          <div className="p-4 flex flex-col items-center gap-3">
+          <div className="p-4 flex flex-col items-center gap-4">
             <img
               src={previewSelfie.url}
               alt={`Selfie ${previewSelfie.nama}`}
-              className="max-h-[70vh] w-auto rounded-2xl object-contain border border-slate-200 dark:border-slate-800 shadow-sm"
+              className="max-h-[65vh] w-auto rounded-2xl object-contain border border-slate-200 dark:border-slate-800 shadow-sm"
             />
+            <div className="flex items-center justify-end w-full gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <a
+                href={`${previewSelfie.url}?download=1`}
+                download={`Selfie-${previewSelfie.nama.replace(/[^a-zA-Z0-9_-]/g, '_')}.jpg`}
+                className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Download Foto Asli (Original)
+              </a>
+            </div>
           </div>
         )}
       </Modal>

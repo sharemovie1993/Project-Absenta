@@ -88,10 +88,28 @@ export const expoApi = {
       nama_pengunjung: string;
       no_hp: string;
       asal_instansi?: string | null;
+      selfie_file?: File | null;
+      selfie_wa_base64?: string | null;
       selfie_base64?: string | null;
     }
   ) => {
-    const res = await api.post(`/public/expo/${encodeURIComponent(tenantSlug)}/checkin`, payload);
+    let res;
+    if (payload.selfie_file) {
+      const fd = new FormData();
+      if (payload.jurusan_key) fd.append('jurusan_key', payload.jurusan_key);
+      if (payload.jurusan_id) fd.append('jurusan_id', payload.jurusan_id);
+      if (payload.stand_name) fd.append('stand_name', payload.stand_name);
+      fd.append('nama_pengunjung', payload.nama_pengunjung);
+      fd.append('no_hp', payload.no_hp);
+      if (payload.asal_instansi) fd.append('asal_instansi', payload.asal_instansi);
+      if (payload.selfie_wa_base64) fd.append('selfie_wa_base64', payload.selfie_wa_base64);
+      fd.append('selfie', payload.selfie_file);
+      res = await api.post(`/public/expo/${encodeURIComponent(tenantSlug)}/checkin`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    } else {
+      res = await api.post(`/public/expo/${encodeURIComponent(tenantSlug)}/checkin`, payload);
+    }
     return res.data as {
       success: boolean;
       message: string;

@@ -22,7 +22,7 @@ export class ExpoController {
   static async submitPublicGuest(req: any, reply: any) {
     try {
       const { tenantSlug } = req.params as { tenantSlug: string };
-      const body = req.body as {
+      let body: {
         jurusan_key?: string;
         jurusan_id?: string | null;
         stand_name?: string;
@@ -30,7 +30,45 @@ export class ExpoController {
         no_hp: string;
         asal_instansi?: string | null;
         selfie_base64?: string | null;
+        selfie_wa_base64?: string | null;
+        selfie_file?: { buffer: Buffer; filename: string; mimetype: string } | null;
       };
+
+      if (typeof req.isMultipart === 'function' && req.isMultipart()) {
+        const fields: Record<string, string> = {};
+        let selfieFile: { buffer: Buffer; filename: string; mimetype: string } | null = null;
+        for await (const part of req.parts()) {
+          if (part.type === 'file') {
+            if (part.fieldname === 'selfie') {
+              const buffer = await part.toBuffer();
+              if (buffer.length > 0) {
+                selfieFile = {
+                  buffer,
+                  filename: part.filename || 'selfie.jpg',
+                  mimetype: part.mimetype || 'image/jpeg',
+                };
+              }
+            } else {
+              await part.toBuffer();
+            }
+          } else {
+            fields[part.fieldname] = String(part.value ?? '');
+          }
+        }
+        body = {
+          jurusan_key: fields.jurusan_key || undefined,
+          jurusan_id: fields.jurusan_id || null,
+          stand_name: fields.stand_name || undefined,
+          nama_pengunjung: fields.nama_pengunjung || '',
+          no_hp: fields.no_hp || '',
+          asal_instansi: fields.asal_instansi || null,
+          selfie_wa_base64: fields.selfie_wa_base64 || null,
+          selfie_file: selfieFile,
+        };
+      } else {
+        body = req.body as typeof body;
+      }
+
       const result = await ExpoService.submitPublicGuest(tenantSlug, body);
       return reply.status(201).send({
         success: true,
@@ -164,8 +202,13 @@ export class ExpoController {
   static async getPublicGuestPhoto(req: any, reply: any) {
     try {
       const { guestId } = req.params as { guestId: string };
-      const { buffer, mimetype } = await ExpoService.getPublicGuestPhoto(guestId);
+      const isDownload = req.query?.download === '1' || req.query?.download === 'true';
+      const { buffer, mimetype, filename } = await ExpoService.getPublicGuestPhoto(guestId);
       reply.header('Content-Type', mimetype);
+      reply.header(
+        'Content-Disposition',
+        `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+      );
       reply.header('Cache-Control', 'public, max-age=3600');
       return reply.send(buffer);
     } catch (error: any) {

@@ -60,6 +60,7 @@ export const PublicExpoStandPage: React.FC = () => {
   const [nama, setNama] = useState('');
   const [noHp, setNoHp] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
+  const [selfieFile, setSelfieFile] = useState<File | null>(null);
   const [selfieDataUrl, setSelfieDataUrl] = useState<string>('');
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const selfieInputRef = useRef<HTMLInputElement | null>(null);
@@ -87,7 +88,8 @@ export const PublicExpoStandPage: React.FC = () => {
         nama_pengunjung: nama.trim(),
         no_hp: noHp.trim(),
         asal_instansi: asalInstansi.trim() || null,
-        selfie_base64: selfieDataUrl || null,
+        selfie_file: selfieFile,
+        selfie_wa_base64: selfieDataUrl || null,
       }),
     onSuccess: (res) => {
       setErrorMsg('');
@@ -189,6 +191,7 @@ export const PublicExpoStandPage: React.FC = () => {
                   setNama('');
                   setNoHp('');
                   setAsalInstansi('');
+                  setSelfieFile(null);
                   setSelfieDataUrl('');
                 }}
                 className="text-xs font-bold text-indigo-600 hover:underline"
@@ -273,11 +276,13 @@ export const PublicExpoStandPage: React.FC = () => {
                     e.target.value = '';
                     if (!file) return;
                     setErrorMsg('');
+                    setSelfieFile(file);
                     setIsProcessingPhoto(true);
                     try {
                       const compressed = await compressSelfieImage(file);
                       setSelfieDataUrl(compressed);
                     } catch (err: any) {
+                      setSelfieFile(null);
                       setErrorMsg(err?.message || 'Gagal memproses foto selfie.');
                     } finally {
                       setIsProcessingPhoto(false);
@@ -297,7 +302,10 @@ export const PublicExpoStandPage: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setSelfieDataUrl('')}
+                      onClick={() => {
+                        setSelfieFile(null);
+                        setSelfieDataUrl('');
+                      }}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       title="Hapus Foto"
                     >
