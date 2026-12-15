@@ -448,6 +448,44 @@ function startWebUiServer() {
     if (req.method === 'GET' && reqPath === '/api/serial-ports') {
       const results = [];
       const seen = new Set();
+
+      const readUsbSysfsInfo = (devPath) => {
+        try {
+          const devName = path.basename(devPath);
+          let dir = fs.realpathSync(`/sys/class/tty/${devName}/device`);
+          for (let i = 0; i < 4; i++) {
+            const vidFile = path.join(dir, 'idVendor');
+            if (fs.existsSync(vidFile)) {
+              const readTrim = (f) => {
+                try { return fs.readFileSync(path.join(dir, f), 'utf8').trim(); } catch { return ''; }
+              };
+              return {
+                manufacturer: readTrim('manufacturer'),
+                product: readTrim('product'),
+                vendorId: readTrim('idVendor').toUpperCase(),
+                productId: readTrim('idProduct').toUpperCase(),
+                serial: readTrim('serial'),
+              };
+            }
+            const parent = path.dirname(dir);
+            if (parent === dir) break;
+            dir = parent;
+          }
+        } catch {}
+        return null;
+      };
+
+      const formatIdentity = (info) => {
+        if (!info) return '';
+        const name = [info.manufacturer, info.product].filter(Boolean).join(' ');
+        const ids = [
+          info.vendorId ? `VID:${info.vendorId}` : '',
+          info.productId ? `PID:${info.productId}` : '',
+          info.serial ? `SN:${info.serial}` : '',
+        ].filter(Boolean).join(' ');
+        return [name, ids].filter(Boolean).join(' • ');
+      };
+
       // 1. Persistent symlinks di Linux (/dev/serial/by-id) agar aman saat reboot/cabut-colok USB
       try {
         const byIdDir = '/dev/serial/by-id';
@@ -455,44 +493,54 @@ function startWebUiServer() {
           for (const name of fs.readdirSync(byIdDir)) {
             const fullPath = path.join(byIdDir, name);
             let target = '';
-            try { target = path.basename(fs.realpathSync(fullPath)); } catch {}
+            try { target = fs.realpathSync(fullPath); } catch {}
+            const sysInfo = target ? readUsbSysfsInfo(target) : null;
+            const idStr = formatIdentity(sysInfo);
             seen.add(fullPath);
             results.push({
               path: fullPath,
-              label: `📌 ${name}${target ? ` (-> ${target}, Stabil Reboot)` : ''}`,
+              label: `📌 ${idStr || name} (${target ? path.basename(target) + ', ' : ''}Stabil Reboot)`,
               type: 'by-id',
             });
           }
         }
       } catch {}
 
-      // 2. Detail hardware via serialport.list() (Manufacturer, VID, PID, SerialNumber)
+      // 2. Detail hardware via serialport.list() + sysfs (filter dummy /dev/ttyS* tanpa identitas)
       if (SerialPort && typeof SerialPort.list === 'function') {
         try {
           const list = await SerialPort.list();
           for (const p of list) {
             if (!p.path || seen.has(p.path)) continue;
+            const isDummyTtyS = /^\/dev\/ttyS\d+$/.test(p.path) && !p.vendorId && !p.productId && !p.manufacturer && !p.pnpId;
+            if (isDummyTtyS) continue;
             seen.add(p.path);
-            const meta = [p.manufacturer, p.vendorId ? `VID:${p.vendorId}` : '', p.productId ? `PID:${p.productId}` : '', p.serialNumber ? `SN:${p.serialNumber}` : '']
-              .filter(Boolean)
-              .join(' ');
+            const sysInfo = readUsbSysfsInfo(p.path);
+            const idStr = formatIdentity({
+              manufacturer: p.manufacturer || sysInfo?.manufacturer,
+              product: sysInfo?.product || p.friendlyName,
+              vendorId: (p.vendorId || sysInfo?.vendorId || '').toUpperCase(),
+              productId: (p.productId || sysInfo?.productId || '').toUpperCase(),
+              serial: p.serialNumber || sysInfo?.serial,
+            });
             results.push({
               path: p.path,
-              label: `🔌 ${p.path}${meta ? ` — ${meta}` : ''}`,
+              label: `🔌 ${p.path}${idStr ? ` — ${idStr}` : ''}`,
               type: 'hardware',
             });
           }
         } catch {}
       }
 
-      // 3. Fallback scan /dev/ttyUSB* & /dev/ttyACM*
+      // 3. Fallback scan /dev/ttyUSB*, /dev/ttyACM*, /dev/ttyAMA*
       try {
         for (const f of fs.readdirSync('/dev')) {
           if (/^tty(USB|ACM|AMA)\d+$/.test(f)) {
             const devPath = `/dev/${f}`;
             if (!seen.has(devPath)) {
               seen.add(devPath);
-              results.push({ path: devPath, label: `🔌 ${devPath}`, type: 'dev' });
+              const idStr = formatIdentity(readUsbSysfsInfo(devPath));
+              results.push({ path: devPath, label: `🔌 ${devPath}${idStr ? ` — ${idStr}` : ''}`, type: 'dev' });
             }
           }
         }

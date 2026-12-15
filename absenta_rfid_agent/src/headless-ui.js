@@ -253,7 +253,7 @@ function renderHeadlessHtml() {
         const res = await api('/api/serial-ports');
         const ports = res.ports || [];
         if (ports.length === 0) {
-          sel.innerHTML = '<option value="">Tidak ada port USB/Serial terdeteksi (colokkan kabel & Scan ulang)</option>';
+          sel.innerHTML = '<option value="">Belum ada USB Serial terdeteksi (pastikan USB sudah di-passthrough ke VM)</option>';
           return;
         }
         const curPath = document.getElementById('m-serialPath').value;
