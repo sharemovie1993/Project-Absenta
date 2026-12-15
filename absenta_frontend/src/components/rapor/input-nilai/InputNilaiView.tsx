@@ -660,18 +660,27 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     existingGrades: memoizedExistingGrades,
   });
 
-  const lockedSiswaIds = useMemo(() => {
-    if (!isRemedialWindow || editPolicy?.remedial_only_incomplete === false) return undefined;
+  const lockedSiswaMap = useMemo(() => {
+    if (!isRemedialWindow) return undefined;
     const effectiveKkm = editPolicy?.kkm ?? kkmThreshold ?? 75;
-    const set = new Set<string>();
-    (memoizedExistingGrades ?? []).forEach((g: any) => {
-      const rawScore = g?.nilai_rapor_final ?? g?.nilai;
-      if (rawScore !== null && rawScore !== undefined && Number(rawScore) >= effectiveKkm) {
-        set.add(g.siswa_id);
+    const map = new Map<string, string>();
+    (memoizedStudentList ?? []).forEach((s: ApiSiswaRecord) => {
+      const st = String((s as any).status || '').trim().toUpperCase();
+      if (st && !['AKTIF', 'ACTIVE'].includes(st)) {
+        map.set(s.id, st === 'LULUS' || st === 'ALUMNI' ? 'Sudah Lulus • Dikunci' : `${st} • Dikunci`);
       }
     });
-    return set;
-  }, [isRemedialWindow, editPolicy?.remedial_only_incomplete, editPolicy?.kkm, kkmThreshold, memoizedExistingGrades]);
+    if (editPolicy?.remedial_only_incomplete !== false) {
+      (memoizedExistingGrades ?? []).forEach((g: any) => {
+        if (map.has(g.siswa_id)) return;
+        const rawScore = g?.nilai_rapor_final ?? g?.nilai;
+        if (rawScore !== null && rawScore !== undefined && Number(rawScore) >= effectiveKkm) {
+          map.set(g.siswa_id, 'Tuntas • Dikunci');
+        }
+      });
+    }
+    return map;
+  }, [isRemedialWindow, editPolicy?.remedial_only_incomplete, editPolicy?.kkm, kkmThreshold, memoizedExistingGrades, memoizedStudentList]);
 
   // Guru Mapel TIDAK BOLEH mencetak rapor atau melihat tombol monitoring (hanya untuk supervisi/wali kelas)
   const isGuruMapelContext = lockedMode === 'supervisi' ? false : (isModal || effectiveRoleTab === 'my_tasks');
@@ -929,7 +938,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
           )}
           <ScoreGridTable
             scores={scores}
-            lockedSiswaIds={lockedSiswaIds}
+            lockedSiswaMap={lockedSiswaMap}
             entryMode={entryMode}
             subjectName={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel}
             className={selectedKelasNama || undefined}

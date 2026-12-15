@@ -58,7 +58,7 @@ interface ScoreGridTableProps {
   isUploading?: boolean;
   isReadOnly?: boolean;
   readOnlyReason?: string;
-  lockedSiswaIds?: Set<string>;
+  lockedSiswaMap?: Map<string, string>;
   teamTeachingContext?: TeamTeachingContext | null;
 }
 
@@ -91,7 +91,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   isUploading,
   isReadOnly = false,
   readOnlyReason,
-  lockedSiswaIds,
+  lockedSiswaMap,
   teamTeachingContext,
 }) => {
   const [kkmDraft, setKkmDraft] = useState<string>(String(kkmThreshold));
@@ -1037,7 +1037,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                   cnt === 0 && !hasSAkhir && hasPersistedFinal ? Math.round(Number(persistedFinal)) : calculatedFinal;
 
                 const isRowActive = activeCell?.row === idx;
-                const isStudentRemedialLocked = !isReadOnly && Boolean(lockedSiswaIds?.has(sc.siswa_id));
+                const lockedBadgeLabel = !isReadOnly ? lockedSiswaMap?.get(sc.siswa_id) : undefined;
+                const isStudentRemedialLocked = Boolean(lockedBadgeLabel);
                 const isRowLocked = isReadOnly || isStudentRemedialLocked;
 
                 return (
@@ -1069,7 +1070,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                         </div>
                         {isStudentRemedialLocked && (
                           <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                            Tuntas • Dikunci
+                            {lockedBadgeLabel}
                           </span>
                         )}
                       </div>

@@ -66,6 +66,49 @@ export async function resolveNilaiEditPolicy(
   }
 
   if (!tp.is_active) {
+    // Cek batas maksimal 3 angkatan ke bawah (atau 6 angkatan untuk SD) dari Tapel aktif
+    const [activeTpForSpan, sekolahInfo] = await Promise.all([
+      prisma.tahunPelajaran.findFirst({
+        where: { tenant_id: tenantId, is_active: true },
+        select: { id: true, tahun: true },
+      }),
+      prisma.sekolah.findFirst({
+        where: { tenant_id: tenantId },
+        select: { jenjang: true },
+      }),
+    ]);
+
+    const parseStartYear = (t?: string | null) => {
+      const m = String(t || '').match(/^(\d{4})/);
+      return m ? parseInt(m[1], 10) : null;
+    };
+    const activeStartYear = parseStartYear(activeTpForSpan?.tahun);
+    const targetStartYear = parseStartYear(tp.tahun);
+    const jenjangUpper = String(sekolahInfo?.jenjang || '').toUpperCase();
+    const maxBackYears = jenjangUpper === 'SD' || jenjangUpper === 'MI' ? 5 : 2;
+    const isWithinActiveCohortSpan =
+      activeStartYear === null ||
+      targetStartYear === null ||
+      activeStartYear - targetStartYear <= maxBackYears;
+
+    if (!isWithinActiveCohortSpan) {
+      return {
+        can_edit: false,
+        mode: 'ARCHIVED_TP',
+        reason: `Tahun Pelajaran ${tp.tahun} berada di luar jangkauan ${maxBackYears + 1} angkatan aktif (sudah berstatus arsip alumni) dan dikunci permanen.`,
+        tahun_pelajaran_id: tp.id,
+        tahun_ajaran: tp.tahun,
+        semester_id: semesterId || null,
+        nama_semester: null,
+        allow_remedial_window: false,
+        remedial_window_start: null,
+        remedial_window_end: null,
+        remedial_only_incomplete: true,
+        remedial_max_score_cap: null,
+        kkm,
+      };
+    }
+
     // Cek apakah Waka Kurikulum membuka Masa Perbaikan Lintas Tahun Pelajaran pada RaporSetting slot Tapel ini
     const crossYearSetting = await prisma.raporSetting.findFirst({
       where: {

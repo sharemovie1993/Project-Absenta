@@ -926,18 +926,28 @@ export class NilaiCrudService {
     const shouldMergeTeamSlots = ttCtx.is_team_teaching && !ttCtx.is_full_access;
     const editableSlotSet = new Set<string>(ttCtx.editable_slots || []);
     const existingNilaiMap = new Map<string, any>();
+    const siswaStatusMap = new Map<string, { status: string; nama_siswa: string }>();
 
     if (uniqueSiswaIds.length > 0) {
-      const existingRows = await prisma.nilaiSiswa.findMany({
-        where: {
-          tenant_id: tenantId,
-          mapel_id: data.mapel_id,
-          tahun_pelajaran_id: data.tahun_pelajaran_id,
-          semester_id: data.semester_id,
-          siswa_id: { in: uniqueSiswaIds },
-        },
-      });
+      const [existingRows, siswaRows] = await Promise.all([
+        prisma.nilaiSiswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            mapel_id: data.mapel_id,
+            tahun_pelajaran_id: data.tahun_pelajaran_id,
+            semester_id: data.semester_id,
+            siswa_id: { in: uniqueSiswaIds },
+          },
+        }),
+        editPolicy.mode === 'REMEDIAL_WINDOW'
+          ? prisma.siswa.findMany({
+              where: { tenant_id: tenantId, id: { in: uniqueSiswaIds } },
+              select: { id: true, status: true, nama_siswa: true },
+            })
+          : Promise.resolve([]),
+      ]);
       existingRows.forEach((row) => existingNilaiMap.set(row.siswa_id, row));
+      siswaRows.forEach((s) => siswaStatusMap.set(s.id, { status: s.status, nama_siswa: s.nama_siswa }));
     }
 
     const effectiveKkm = editPolicy.kkm ?? 75;
@@ -1020,6 +1030,13 @@ export class NilaiCrudService {
         );
 
       if (editPolicy.mode === 'REMEDIAL_WINDOW' && hasRowChanged) {
+        const siswaMeta = siswaStatusMap.get(item.siswa_id);
+        const siswaStatusUpper = String(siswaMeta?.status || '').trim().toUpperCase();
+        if (siswaStatusUpper && !['AKTIF', 'ACTIVE'].includes(siswaStatusUpper)) {
+          throw new Error(
+            `Siswa ${siswaMeta?.nama_siswa || ''} berstatus ${siswaMeta?.status} (sudah lulus/non-aktif) sehingga nilainya dikunci permanen.`
+          );
+        }
         const prevScore = existingRow?.nilai_rapor_final ?? (existingRow?.nilai && existingRow.nilai > 0 ? existingRow.nilai : null);
         if (editPolicy.remedial_only_incomplete && prevScore !== null && prevScore >= effectiveKkm) {
           throw new Error(
