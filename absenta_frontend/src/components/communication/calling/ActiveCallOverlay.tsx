@@ -55,7 +55,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
     }
-  }, [localStream]);
+  }, [localStream, isMinimized, callType]);
 
   // Attach remote stream to remote video/audio element
   useEffect(() => {
@@ -65,7 +65,7 @@ export const ActiveCallOverlay: React.FC<ActiveCallOverlayProps> = ({
     if (remoteAudioRef.current && remoteStream) {
       remoteAudioRef.current.srcObject = remoteStream;
     }
-  }, [remoteStream]);
+  }, [remoteStream, isMinimized, callType]);
 
   if (callState === 'IDLE' || !targetUser) return null;
 

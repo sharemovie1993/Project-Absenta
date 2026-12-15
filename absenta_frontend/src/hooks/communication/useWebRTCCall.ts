@@ -23,6 +23,24 @@ const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' }
 ];
 
+const CALL_CLAIMED_EVENT = 'absenta:webrtc-call-claimed';
+
+// Module-level singleton ringtone state so multiple useWebRTCCall instances
+// (e.g., FloatingMessenger + CommunicationCenterPage) never stack or leak ringtones.
+let globalRingtoneTimer: ReturnType<typeof setInterval> | null = null;
+let globalAudioCtx: AudioContext | null = null;
+
+function stopGlobalRingtone() {
+  if (globalRingtoneTimer) {
+    clearInterval(globalRingtoneTimer);
+    globalRingtoneTimer = null;
+  }
+  if (globalAudioCtx) {
+    globalAudioCtx.close().catch(() => {});
+    globalAudioCtx = null;
+  }
+}
+
 export function useWebRTCCall() {
   const { socket } = useSocket();
   const { user } = useAuthStore();
@@ -42,20 +60,25 @@ export function useWebRTCCall() {
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
-  const durationTimerRef = useRef<any>(null);
-  const ringtoneTimerRef = useRef<any>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // 🔔 Web Audio Ringtone Generator (Pure Synthesizer, no external mp3 needed)
+  // 🔔 Web Audio Ringtone Generator (Singleton, no stacked intervals)
+  const stopRingtone = useCallback(() => {
+    stopGlobalRingtone();
+  }, []);
+
   const playRingtone = useCallback(() => {
     try {
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') ctx.resume();
+      // Always stop any previous ringtone first so intervals never stack
+      stopGlobalRingtone();
+
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      globalAudioCtx = new AudioCtx();
+      const ctx = globalAudioCtx;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
 
       const playBeep = () => {
+        if (!globalAudioCtx || globalAudioCtx.state === 'closed') return;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
@@ -70,19 +93,8 @@ export function useWebRTCCall() {
       };
 
       playBeep();
-      ringtoneTimerRef.current = setInterval(playBeep, 2500);
+      globalRingtoneTimer = setInterval(playBeep, 2500);
     } catch {}
-  }, []);
-
-  const stopRingtone = useCallback(() => {
-    if (ringtoneTimerRef.current) {
-      clearInterval(ringtoneTimerRef.current);
-      ringtoneTimerRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
-    }
   }, []);
 
   // Cleanup WebRTC Peer Connection & Hardware Tracks
@@ -182,9 +194,13 @@ export function useWebRTCCall() {
       setThreadId(threadIdParam);
       setCallState('CALLING');
 
-      // Ambil Media Stream lokal (Mic & Camera)
+      // Ambil Media Stream lokal (Mic & Camera) dengan Echo Cancellation aktif
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
         video: type === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false
       });
       localStreamRef.current = stream;
@@ -217,6 +233,7 @@ export function useWebRTCCall() {
   const acceptCall = async () => {
     if (!incomingCall || !socket || !user) return;
     stopRingtone();
+    window.dispatchEvent(new CustomEvent(CALL_CLAIMED_EVENT, { detail: { callId: incomingCall.callId } }));
 
     try {
       const callId = incomingCall.callId;
@@ -232,7 +249,11 @@ export function useWebRTCCall() {
       setCallState('CONNECTED');
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
         video: incomingCall.callType === 'VIDEO' ? { width: { ideal: 640 }, height: { ideal: 480 } } : false
       });
       localStreamRef.current = stream;
@@ -265,6 +286,7 @@ export function useWebRTCCall() {
   // 3. Menolak Panggilan Masuk (Reject Call)
   const rejectCall = (reason: string = 'Panggilan ditolak') => {
     if (!incomingCall || !socket) return;
+    window.dispatchEvent(new CustomEvent(CALL_CLAIMED_EVENT, { detail: { callId: incomingCall.callId } }));
     socket.emit('call:rejected', {
       callId: incomingCall.callId,
       targetUserId: incomingCall.callerId,
@@ -351,10 +373,10 @@ export function useWebRTCCall() {
 
     // B. Panggilan Diterima Lawan Bicara (Call Accepted by Remote)
     const handleAccepted = async (data: { callId: string; answer: any }) => {
+      stopRingtone();
       if (pcRef.current && data.answer) {
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(data.answer));
         setCallState('CONNECTED');
-        stopRingtone();
       }
     };
 
@@ -392,6 +414,28 @@ export function useWebRTCCall() {
       socket.off('call:ended', handleEnded);
     };
   }, [socket, playRingtone, stopRingtone, cleanupCall]);
+
+  // Dismiss duplicate incoming call modal if another mounted useWebRTCCall instance accepted/rejected it
+  useEffect(() => {
+    const handleCallClaimed = (event: Event) => {
+      const customEvent = event as CustomEvent<{ callId?: string }>;
+      const claimedCallId = customEvent.detail?.callId;
+      if (!claimedCallId) return;
+      setIncomingCall((prev) => (prev?.callId === claimedCallId ? null : prev));
+      stopRingtone();
+    };
+    window.addEventListener(CALL_CLAIMED_EVENT, handleCallClaimed);
+    return () => {
+      window.removeEventListener(CALL_CLAIMED_EVENT, handleCallClaimed);
+    };
+  }, [stopRingtone]);
+
+  // Stop ringtone on unmount so unmounting CommunicationCenterPage never leaks audio
+  useEffect(() => {
+    return () => {
+      stopRingtone();
+    };
+  }, [stopRingtone]);
 
   return {
     callState,
