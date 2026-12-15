@@ -48,6 +48,7 @@ const els = {
   manualRfid: document.getElementById('manualRfid'),
   btnClearLog: document.getElementById('btnClearLog'),
   btnPosSatpam: document.getElementById('btnPosSatpam'),
+  btnToggleTheme: document.getElementById('btnToggleTheme'),
   logList: document.getElementById('logList'),
   badgeServer: document.getElementById('badgeServer'),
   badgeSync: document.getElementById('badgeSync'),
@@ -399,6 +400,25 @@ els.btnFlush.addEventListener('click', async () => {
   }
 });
 els.btnClearLog.addEventListener('click', () => (els.logList.innerHTML = ''));
+
+let agentTheme = localStorage.getItem('absenta_agent_theme') || 'light';
+
+function applyAgentTheme() {
+  const isDark = agentTheme === 'dark';
+  document.body.classList.toggle('theme-dark', isDark);
+  if (els.btnToggleTheme) {
+    els.btnToggleTheme.textContent = isDark ? '☀️ Mode Terang' : '🌙 Mode Gelap';
+  }
+}
+
+if (els.btnToggleTheme) {
+  els.btnToggleTheme.addEventListener('click', () => {
+    agentTheme = agentTheme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem('absenta_agent_theme', agentTheme);
+    applyAgentTheme();
+  });
+}
+applyAgentTheme();
 
 let posSatpamMode = localStorage.getItem('absenta_pos_satpam_mode') === '1';
 

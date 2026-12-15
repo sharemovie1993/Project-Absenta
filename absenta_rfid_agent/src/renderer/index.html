@@ -5,70 +5,120 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Absenta Multi-UHF RFID Gate Agent</title>
   <style>
+    :root {
+      --bg-app: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-surface: #f8fafc;
+      --bg-log: #f8fafc;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text-main: #0f172a;
+      --text-strong: #0f172a;
+      --text-muted: #64748b;
+      --text-label: #334155;
+      --header-bg: linear-gradient(135deg, #4f46e5, #2563eb);
+      --header-sub: #e0e7ff;
+      --log-success: #059669;
+      --log-error: #e11d48;
+      --log-warn: #d97706;
+      --log-info: #2563eb;
+      --badge-ok-text: #047857;
+      --badge-err-text: #be123c;
+      --badge-warn-text: #b45309;
+      --kpi-indigo: #4f46e5;
+    }
+    body.theme-dark {
+      --bg-app: #0b1120;
+      --bg-card: #1e293b;
+      --bg-surface: #0f172a;
+      --bg-log: #020617;
+      --border: #334155;
+      --border-soft: rgba(255,255,255,0.06);
+      --text-main: #e2e8f0;
+      --text-strong: #ffffff;
+      --text-muted: #94a3b8;
+      --text-label: #cbd5e1;
+      --header-bg: linear-gradient(135deg, #312e81, #1e1b4b);
+      --header-sub: #c7d2fe;
+      --log-success: #34d399;
+      --log-error: #fb7185;
+      --log-warn: #fbbf24;
+      --log-info: #93c5fd;
+      --badge-ok-text: #34d399;
+      --badge-err-text: #fb7185;
+      --badge-warn-text: #fbbf24;
+      --kpi-indigo: #818cf8;
+    }
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { margin: 0; background: #0b1120; color: #e2e8f0; padding: 16px; }
-    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 14px 18px; background: linear-gradient(135deg, #312e81, #1e1b4b); border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); gap: 12px; flex-wrap: wrap; }
+    body { margin: 0; background: var(--bg-app); color: var(--text-main); padding: 16px; transition: background 0.15s, color 0.15s; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 14px 18px; background: var(--header-bg); border-radius: 14px; border: 1px solid rgba(255,255,255,0.12); gap: 12px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(15,23,42,0.08); }
     .header h1 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
-    .header p { margin: 2px 0 0; font-size: 12px; color: #c7d2fe; }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-    .badge { font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; }
-    .badge.ok { background: rgba(16,185,129,0.16); border-color: #10b981; color: #34d399; }
-    .badge.err { background: rgba(244,63,94,0.16); border-color: #f43f5e; color: #fb7185; }
-    .badge.warn { background: rgba(245,158,11,0.16); border-color: #f59e0b; color: #fbbf24; }
+    .header p { margin: 2px 0 0; font-size: 12px; color: var(--header-sub); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .badge { font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); }
+    .badge.ok { background: rgba(16,185,129,0.14); border-color: #10b981; color: var(--badge-ok-text); }
+    .badge.err { background: rgba(244,63,94,0.14); border-color: #f43f5e; color: var(--badge-err-text); }
+    .badge.warn { background: rgba(245,158,11,0.14); border-color: #f59e0b; color: var(--badge-warn-text); }
+    .theme-btn { cursor: pointer; background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.28); padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .theme-btn:hover { background: rgba(255,255,255,0.25); }
     .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
-    .kpi { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 10px 13px; }
-    .kpi .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #94a3b8; }
-    .kpi .val { font-size: 21px; font-weight: 900; margin-top: 2px; color: #f8fafc; }
-    .kpi.ok .val { color: #34d399; }
-    .kpi.err .val { color: #fb7185; }
-    .kpi.warn .val { color: #fbbf24; }
-    .kpi.indigo .val { color: #818cf8; }
+    .kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; }
+    .kpi .lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .kpi .val { font-size: 21px; font-weight: 900; margin-top: 2px; color: var(--text-strong); }
+    .kpi.ok .val { color: var(--badge-ok-text); }
+    .kpi.err .val { color: var(--badge-err-text); }
+    .kpi.warn .val { color: var(--badge-warn-text); }
+    .kpi.indigo .val { color: var(--kpi-indigo); }
     .grid { display: grid; grid-template-columns: 440px 1fr; gap: 14px; align-items: start; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 14px; }
-    .card h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #94a3b8; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .card h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .field { margin-bottom: 8px; }
-    .field label { display: block; font-size: 11px; font-weight: 700; color: #cbd5e1; margin-bottom: 3px; }
-    .field input, .field select { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12px; }
+    .field label { display: block; font-size: 11px; font-weight: 700; color: var(--text-label); margin-bottom: 3px; }
+    .field input, .field select { width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-strong); font-size: 12px; }
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-    .check-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 11px; color: #cbd5e1; }
+    .check-row { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; font-size: 11px; color: var(--text-label); }
     .check-row label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
     .btn { padding: 7px 11px; border-radius: 8px; border: none; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: 0.15s; }
     .btn-sm { padding: 4px 8px; font-size: 10.5px; }
     .btn-primary { background: #4f46e5; color: #fff; }
     .btn-primary:hover { background: #4338ca; }
-    .btn-outline { background: #0f172a; color: #e2e8f0; border: 1px solid #475569; }
+    .btn-outline { background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border); }
     .btn-success { background: #059669; color: #fff; }
     .btn-danger { background: #be123c; color: #fff; }
     .device-list { display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; margin-bottom: 10px; }
-    .dev-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .dev-item { background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .dev-item.disabled { opacity: 0.55; }
-    .dev-title { font-size: 12.5px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 6px; }
+    .dev-title { font-size: 12.5px; font-weight: 800; color: var(--text-strong); display: flex; align-items: center; gap: 6px; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; display: inline-block; }
     .dot.ok { background: #10b981; box-shadow: 0 0 6px #10b981; }
     .dot.err { background: #f43f5e; }
-    .dev-sub { font-size: 10.5px; color: #94a3b8; font-family: monospace; margin-top: 2px; }
+    .dev-sub { font-size: 10.5px; color: var(--text-muted); font-family: monospace; margin-top: 2px; }
     .dev-actions { display: flex; gap: 4px; shrink: 0; }
-    .modal-form { background: #0f172a; border: 1px solid #4f46e5; border-radius: 10px; padding: 11px; margin-top: 8px; }
-    .last-tap { padding: 14px 16px; border-radius: 12px; background: #0f172a; border: 1px solid #334155; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 70px; }
+    .modal-form { background: var(--bg-surface); border: 1px solid #4f46e5; border-radius: 10px; padding: 11px; margin-top: 8px; }
+    .last-tap { padding: 14px 16px; border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border); margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 70px; }
     .last-tap.ok { background: rgba(16,185,129,0.12); border-color: #10b981; }
     .last-tap.warn { background: rgba(245,158,11,0.12); border-color: #f59e0b; }
     .last-tap.err { background: rgba(244,63,94,0.12); border-color: #f43f5e; }
-    .last-tap .name { font-size: 16px; font-weight: 800; color: #fff; }
-    .last-tap .meta { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
-    .last-tap .pill { font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: #334155; color: #fff; }
+    .last-tap .name { font-size: 16px; font-weight: 800; color: var(--text-strong); }
+    .last-tap .meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .last-tap .pill { font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: #64748b; color: #fff; }
     .last-tap.ok .pill { background: #10b981; color: #052e16; }
     .last-tap.warn .pill { background: #f59e0b; color: #451a03; }
     .last-tap.err .pill { background: #f43f5e; color: #fff; }
     .tap-box { display: flex; gap: 8px; margin-bottom: 10px; }
-    .tap-box select { width: 170px; padding: 8px; border-radius: 9px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 12px; }
-    .tap-box input { flex: 1; padding: 9px 12px; border-radius: 9px; border: 1px solid #6366f1; background: #0f172a; color: #fff; font-size: 12.5px; font-family: monospace; }
-    .log-list { background: #020617; border: 1px solid #1e293b; border-radius: 10px; padding: 10px; height: 420px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.55; }
-    .log-item { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
-    .log-success { color: #34d399; }
-    .log-error { color: #fb7185; }
-    .log-warn { color: #fbbf24; }
-    .log-info { color: #93c5fd; }
+    .tap-box select { width: 170px; padding: 8px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-strong); font-size: 12px; }
+    .tap-box input { flex: 1; padding: 9px 12px; border-radius: 9px; border: 1px solid #6366f1; background: var(--bg-surface); color: var(--text-strong); font-size: 12.5px; font-family: monospace; }
+    .log-list { background: var(--bg-log); border: 1px solid var(--border); border-radius: 10px; padding: 10px; height: 420px; overflow-y: auto; font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.55; }
+    .log-item { padding: 3px 0; border-bottom: 1px solid var(--border-soft); }
+    .log-success { color: var(--log-success); }
+    .log-error { color: var(--log-error); }
+    .log-warn { color: var(--log-warn); }
+    .log-info { color: var(--log-info); }
+    .sync-bar { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:var(--bg-surface);border:1px solid var(--border);margin-bottom:10px;font-size:11.5px; }
+    .modal-card { background:var(--bg-card);border:1px solid #4f46e5;border-radius:14px;padding:18px;width:100%;max-width:390px; }
+    .modal-card h3 { margin:0 0 6px;font-size:15px;color:var(--text-strong); }
+    .modal-card p { margin:0 0 12px;font-size:11.5px;color:var(--text-muted); }
     .hidden { display: none; }
   </style>
 </head>
@@ -79,6 +129,7 @@
       <p>Mendukung Banyak Reader UHF Long Range Paralel (TCP/IP, USB Serial, HID) dalam 1 Aplikasi</p>
     </div>
     <div class="badges">
+      <button id="btnToggleTheme" type="button" class="theme-btn" title="Ganti Tema Terang / Gelap">🌙 Mode Gelap</button>
       <span id="badgeServer" class="badge">Server: Memeriksa...</span>
       <span id="badgeSync" class="badge">Sync Pusat: Memeriksa...</span>
       <span id="badgeQueue" class="badge">Antrean SQLite: 0</span>
@@ -237,9 +288,9 @@
         </div>
       </h2>
 
-      <div id="syncInfoBar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;margin-bottom:10px;font-size:11.5px;">
-        <span id="syncInfoText" style="color:#cbd5e1;">Status Sinkronisasi: Memeriksa antrean SQLite...</span>
-        <span id="syncLastAt" style="color:#94a3b8;font-family:monospace;font-size:11px;">Terakhir: -</span>
+      <div id="syncInfoBar" class="sync-bar">
+        <span id="syncInfoText" style="color:var(--text-label);">Status Sinkronisasi: Memeriksa antrean SQLite...</span>
+        <span id="syncLastAt" style="color:var(--text-muted);font-family:monospace;font-size:11px;">Terakhir: -</span>
       </div>
 
       <div id="lastTapBanner" class="last-tap">
@@ -262,9 +313,9 @@
 
   <!-- Modal Registrasi Remote ke Server -->
   <div id="remoteRegModal" style="position:fixed;inset:0;background:rgba(2,6,23,0.75);display:none;align-items:center;justify-content:center;z-index:999;padding:16px;">
-    <div style="background:#1e293b;border:1px solid #4f46e5;border-radius:14px;padding:18px;width:100%;max-width:390px;">
-      <h3 style="margin:0 0 6px;font-size:15px;color:#fff;">Sinkron & Petakan Reader ke Server</h3>
-      <p style="margin:0 0 12px;font-size:11.5px;color:#94a3b8;">Masukkan akun Admin/Operator sekolah untuk mendaftarkan Device ID baru sekaligus memperbarui pemetaan Target Mode (Gerbang / Unified Kegiatan) secara remote.</p>
+    <div class="modal-card">
+      <h3>Sinkron & Petakan Reader ke Server</h3>
+      <p>Masukkan akun Admin/Operator sekolah untuk mendaftarkan Device ID baru sekaligus memperbarui pemetaan Target Mode (Gerbang / Unified Kegiatan) secara remote.</p>
       <form id="remoteRegForm">
         <div class="field">
           <label for="regEmail">Email Admin / Operator</label>
