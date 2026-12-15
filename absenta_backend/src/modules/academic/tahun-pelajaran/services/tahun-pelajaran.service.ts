@@ -590,7 +590,7 @@ export class TahunPelajaranService {
           tenant_id: tenantId,
           tahun_pelajaran_id: tp.id,
           is_active: true,
-          Position: { code: 'WALI_KELAS' },
+          Position: { code: { in: ['WALIKELAS', 'WALI_KELAS'] } },
         },
       }),
       prisma.strukturKurikulum.count({
