@@ -19,6 +19,11 @@ import {
 import toast from 'react-hot-toast';
 import { expoApi } from '@/api/expo.api';
 import { SectionCard, Button } from '@/components/ui';
+import {
+  UniversalDocumentModal,
+  PrintDocumentSheet,
+  PrintHeader,
+} from '@/components/ui/PrintHeader';
 import { cn } from '@/lib/utils';
 
 export interface ExpoGuestbookViewProps {
@@ -29,9 +34,9 @@ export interface ExpoGuestbookViewProps {
 const StandQrCard: React.FC<{
   title: string;
   subtitle?: string;
-  schoolName?: string;
   url: string;
-}> = ({ title, subtitle, schoolName, url }) => {
+  onPrintPoster: (poster: { title: string; subtitle?: string; url: string; qrDataUrl: string }) => void;
+}> = ({ title, subtitle, url, onPrintPoster }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   useEffect(() => {
@@ -55,55 +60,7 @@ const StandQrCard: React.FC<{
 
   const handlePrintPoster = () => {
     if (!qrDataUrl) return;
-    const w = window.open('', '_blank', 'width=820,height=980');
-    if (!w) {
-      toast.error('Pop-up diblokir browser. Izinkan pop-up untuk mencetak poster QR.');
-      return;
-    }
-    const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const safeSchool = (schoolName || 'Expo Sekolah').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const safeUrl = url.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    w.document.write(`<!doctype html>
-<html lang="id">
-<head>
-  <meta charset="utf-8" />
-  <title>Poster QR - ${safeTitle}</title>
-  <style>
-    @page { size: A4 portrait; margin: 16mm; }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 0; color: #0f172a; background: #fff; display: flex; justify-content: center; }
-    .poster { width: 100%; max-width: 680px; border: 3px solid #4f46e5; border-radius: 24px; padding: 36px 32px; text-align: center; }
-    .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-weight: 800; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; padding: 8px 18px; border-radius: 999px; border: 1px solid #c7d2fe; }
-    .school { margin: 14px 0 4px; font-size: 18px; font-weight: 700; color: #475569; }
-    .stand { margin: 0 0 24px; font-size: 32px; font-weight: 900; color: #1e1b4b; line-height: 1.2; }
-    .qr-wrap { display: inline-block; padding: 18px; border: 2px dashed #94a3b8; border-radius: 24px; background: #fff; }
-    .qr-wrap img { width: 320px; height: 320px; display: block; }
-    .cta { margin: 24px 0 12px; font-size: 20px; font-weight: 800; color: #0f172a; }
-    .steps { display: flex; justify-content: center; gap: 14px; margin: 16px 0 20px; text-align: left; }
-    .step { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; font-size: 13px; color: #334155; }
-    .step b { display: block; color: #4f46e5; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; }
-    .url { font-family: ui-monospace, monospace; font-size: 11px; color: #64748b; word-break: break-all; margin-top: 8px; }
-    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-  </style>
-</head>
-<body>
-  <div class="poster">
-    <div class="badge">Buku Tamu Digital • Expo Jurusan</div>
-    <p class="school">${safeSchool}</p>
-    <h1 class="stand">${safeTitle}</h1>
-    <div class="qr-wrap"><img src="${qrDataUrl}" alt="QR Stand" /></div>
-    <p class="cta">Scan QR Code di Atas untuk Check-In Pengunjung</p>
-    <div class="steps">
-      <div class="step"><b>1. Scan QR</b>Arahkan kamera HP atau Google Lens ke QR ini.</div>
-      <div class="step"><b>2. Isi Data</b>Masukkan Nama &amp; Nomor WhatsApp aktif Anda.</div>
-      <div class="step"><b>3. Cek WhatsApp</b>Dapatkan sambutan, brosur jurusan &amp; menu feedback.</div>
-    </div>
-    <div class="url">${safeUrl}</div>
-  </div>
-  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
-</body>
-</html>`);
-    w.document.close();
+    onPrintPoster({ title, subtitle, url, qrDataUrl });
   };
 
   return (
@@ -168,6 +125,14 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
   const [activeTab, setActiveTab] = useState<'qr' | 'guests'>('qr');
   const [selectedJurusanId, setSelectedJurusanId] = useState<string>(lockedJurusanId || '');
   const [search, setSearch] = useState('');
+  const [printPoster, setPrintPoster] = useState<{
+    title: string;
+    subtitle?: string;
+    url: string;
+    qrDataUrl: string;
+  } | null>(null);
+  const [showLogoDaerah, setShowLogoDaerah] = useState(true);
+  const [showLogoSekolah, setShowLogoSekolah] = useState(true);
 
   useEffect(() => {
     if (lockedJurusanId !== undefined) {
@@ -301,8 +266,8 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
               <StandQrCard
                 title="Stand Utama Expo"
                 subtitle="Umum / Semua Jurusan"
-                schoolName={dashboard?.school_name}
                 url={`${origin}/expo/${tenantSlug}/umum`}
+                onPrintPoster={setPrintPoster}
               />
             )}
             {displayedJurusanList.map((jur) => {
@@ -312,8 +277,8 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                   key={jur.id}
                   title={jur.singkatan ? `${jur.nama} (${jur.singkatan})` : jur.nama}
                   subtitle={jur.kode ? `Kode: ${jur.kode}` : undefined}
-                  schoolName={dashboard?.school_name}
                   url={`${origin}/expo/${tenantSlug}/${encodeURIComponent(key)}`}
+                  onPrintPoster={setPrintPoster}
                 />
               );
             })}
@@ -435,6 +400,67 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
           </div>
         )}
       </SectionCard>
+
+      {/* Modal Pratinjau Cetak Poster QR Berstandar Universal Document Printing */}
+      <UniversalDocumentModal
+        isOpen={Boolean(printPoster)}
+        onClose={() => setPrintPoster(null)}
+        title={`Cetak Poster QR — ${printPoster?.title || ''}`}
+        subtitle="Pratinjau A4 berstandar Universal Document Printing (Kop Sekolah & True WYSIWYG)"
+        size="5xl"
+        allowLogoToggles={true}
+        showLogoDaerah={showLogoDaerah}
+        showLogoSekolah={showLogoSekolah}
+        onToggleLogoDaerah={setShowLogoDaerah}
+        onToggleLogoSekolah={setShowLogoSekolah}
+      >
+        {printPoster && (
+          <PrintDocumentSheet orientation="portrait" footerText={`Buku Tamu Digital Expo • ${printPoster.title}`}>
+            <PrintHeader
+              showLogoDaerah={showLogoDaerah}
+              showLogoSekolah={showLogoSekolah}
+            />
+            <div className="mt-6 border-2 border-indigo-600 rounded-2xl p-8 text-center space-y-5">
+              <div className="inline-block px-4 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-extrabold uppercase tracking-widest">
+                Buku Tamu Digital • Expo Stand Jurusan
+              </div>
+              <div>
+                <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">
+                  {printPoster.title}
+                </h2>
+                {printPoster.subtitle && (
+                  <p className="text-xs font-semibold text-slate-500 mt-1">{printPoster.subtitle}</p>
+                )}
+              </div>
+              <div className="inline-block p-4 border-2 border-dashed border-slate-400 rounded-2xl bg-white">
+                <img
+                  src={printPoster.qrDataUrl}
+                  alt={`QR ${printPoster.title}`}
+                  className="w-64 h-64 mx-auto"
+                />
+              </div>
+              <p className="text-base font-extrabold text-slate-900">
+                Scan QR Code di Atas untuk Check-In Pengunjung
+              </p>
+              <div className="grid grid-cols-3 gap-3 text-left">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                  <div className="font-extrabold text-indigo-600 uppercase text-[11px] mb-1">1. Scan QR</div>
+                  Arahkan kamera HP atau Google Lens ke QR ini.
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                  <div className="font-extrabold text-indigo-600 uppercase text-[11px] mb-1">2. Isi Data</div>
+                  Masukkan Nama &amp; Nomor WhatsApp aktif Anda.
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                  <div className="font-extrabold text-indigo-600 uppercase text-[11px] mb-1">3. Cek WhatsApp</div>
+                  Dapatkan sambutan, brosur jurusan &amp; menu feedback.
+                </div>
+              </div>
+              <p className="text-[10px] font-mono text-slate-500 break-all">{printPoster.url}</p>
+            </div>
+          </PrintDocumentSheet>
+        )}
+      </UniversalDocumentModal>
     </div>
   );
 };
