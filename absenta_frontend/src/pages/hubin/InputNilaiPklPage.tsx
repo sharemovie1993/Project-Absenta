@@ -16,12 +16,6 @@ export const InputNilaiPklPage: React.FC<InputNilaiPklPageProps> = React.memo((p
   const tabParam = searchParams.get('tab') as 'dudi' | 'sidang' | 'monitoring_sidang' | 'progres_pkl' | null;
   const initialTab = tabParam || props.initialTab || 'dudi';
 
-  const content = <NilaiPklView {...props} initialTab={initialTab} isModal={false} hideHeaderStats={false} />;
-
-  if (hideLayout) {
-    return content;
-  }
-
   const breadcrumbs = useMemo(() => {
     if (layoutMode === 'rapor') {
       return [
@@ -34,6 +28,12 @@ export const InputNilaiPklPage: React.FC<InputNilaiPklPageProps> = React.memo((p
       { label: 'Penilaian PKL' }
     ];
   }, [layoutMode]);
+
+  const content = <NilaiPklView {...props} initialTab={initialTab} isModal={false} hideHeaderStats={false} />;
+
+  if (hideLayout) {
+    return content;
+  }
 
   const pageContent = (
     <InfraErrorBoundary>

@@ -82,6 +82,7 @@ export const PiketAgendaPanel = React.memo(function PiketAgendaPanel() {
 
   // Custom hook untuk data Siswa Izin Keluar dari Meja Piket dengan sinkronisasi 3-detik real-time
   const { activeOutList, rawList: dailyPermits, isLoading: isLoadingPermits } = usePiketIzinKeluarOptions({ refetchInterval: 3000 });
+  const { exitedGateIds } = usePiketGateStore();
 
   const guruPiketList: GuruPiketItem[] = piketRes?.data?.guru_piket || [];
 
@@ -162,7 +163,6 @@ export const PiketAgendaPanel = React.memo(function PiketAgendaPanel() {
 
       {/* 2. Siswa Izin Keluar Hari Ini (Meja Piket) */}
       {(() => {
-        const { exitedGateIds } = usePiketGateStore();
         const { countSedangDiLuar, countPulangAwal, totalPermitsToday } = calculatePiketAnalytics(dailyPermits, exitedGateIds);
 
         return (

@@ -17,14 +17,6 @@ export const TracerStudyPage: React.FC<TracerStudyPageProps> = React.memo(({ hid
   const roleName = typeof user?.role === 'string' ? user.role : user?.role?.name;
   const isStudent = useMemo(() => !!user?.isStudent || roleName === 'SISWA', [user, roleName]);
 
-  if (hideLayout) {
-    return (
-      <Suspense fallback={<div className="text-center py-20 text-xs text-slate-400">Memuat modul Tracer Study...</div>}>
-        <TracerStudySection />
-      </Suspense>
-    );
-  }
-
   const title = useMemo(
     () => isStudent ? "Tracer Study Alumni" : "Tracer Study (Alumni)",
     [isStudent]
@@ -46,6 +38,14 @@ export const TracerStudyPage: React.FC<TracerStudyPageProps> = React.memo(({ hid
     { label: 'Dashboard', path: '/dashboard' },
     { label: 'Tracer Study', path: '/hubin/tracer' }
   ], []);
+
+  if (hideLayout) {
+    return (
+      <Suspense fallback={<div className="text-center py-20 text-xs text-slate-400">Memuat modul Tracer Study...</div>}>
+        <TracerStudySection />
+      </Suspense>
+    );
+  }
 
   return (
     <PremiumFeatureGate

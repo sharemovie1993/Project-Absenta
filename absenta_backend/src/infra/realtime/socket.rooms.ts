@@ -2,6 +2,7 @@ import { isSystemSuperAdmin } from '../../utils/rbac';
 import { SocketMonitor } from './socket.monitor';
 import { presenceService } from './presence.service';
 import { prisma } from '../../utils/prisma';
+import { getRedisConnection } from '@/queue/redis';
 
 export type AttendanceFeedBuilder = (
   tenantId: string,
@@ -19,29 +20,112 @@ export type TenantDetailProvider = {
   getTenantUsers: (tenantId: string, page: number, limit: number) => Promise<any>;
 };
 
-// In-memory active meeting room tracking: Map<roomId, { tenantId, roomTitle, hostName, startedAt, participants: Map<userId, participantInfo> }>
-const activeMeetingRooms = new Map<string, {
+const MEETING_ROOM_TTL_SEC = 6 * 3600;
+const MEETING_ROOM_KEY = (roomId: string) => `meeting:room:${roomId}`;
+const MEETING_TENANT_ROOMS_KEY = (tenantId: string) => `meeting:tenant:${tenantId}:rooms`;
+
+interface ActiveMeetingRoomState {
   roomId: string;
   tenantId: string;
   roomTitle: string;
   hostName: string;
   hostRole?: string;
   startedAt: string;
-  participants: Map<string, any>;
-}>();
+  participants: Record<string, any>;
+}
 
-function getActiveMeetingsForTenant(tenantId: string) {
+// Local fallback when Redis is unavailable
+const activeMeetingRoomsFallback = new Map<string, ActiveMeetingRoomState>();
+
+async function loadMeetingRoom(roomId: string): Promise<ActiveMeetingRoomState | null> {
+  try {
+    const redis = getRedisConnection();
+    if (redis) {
+      const raw = await redis.get(MEETING_ROOM_KEY(roomId));
+      if (raw) return JSON.parse(raw) as ActiveMeetingRoomState;
+      return null;
+    }
+  } catch {
+    // Fallback
+  }
+  return activeMeetingRoomsFallback.get(roomId) || null;
+}
+
+async function saveMeetingRoom(room: ActiveMeetingRoomState): Promise<void> {
+  activeMeetingRoomsFallback.set(room.roomId, room);
+  try {
+    const redis = getRedisConnection();
+    if (redis) {
+      await redis.set(MEETING_ROOM_KEY(room.roomId), JSON.stringify(room), 'EX', MEETING_ROOM_TTL_SEC);
+      if (room.tenantId) {
+        await redis.sadd(MEETING_TENANT_ROOMS_KEY(room.tenantId), room.roomId);
+        await redis.expire(MEETING_TENANT_ROOMS_KEY(room.tenantId), MEETING_ROOM_TTL_SEC);
+      }
+    }
+  } catch {
+    // Fallback
+  }
+}
+
+async function deleteMeetingRoom(roomId: string, tenantId?: string): Promise<void> {
+  activeMeetingRoomsFallback.delete(roomId);
+  try {
+    const redis = getRedisConnection();
+    if (redis) {
+      await redis.del(MEETING_ROOM_KEY(roomId));
+      if (tenantId) {
+        await redis.srem(MEETING_TENANT_ROOMS_KEY(tenantId), roomId);
+      }
+    }
+  } catch {
+    // Fallback
+  }
+}
+
+async function getActiveMeetingsForTenant(tenantId: string) {
   const list: any[] = [];
-  activeMeetingRooms.forEach((room) => {
+  try {
+    const redis = getRedisConnection();
+    if (redis && tenantId) {
+      const roomIds: string[] = await redis.smembers(MEETING_TENANT_ROOMS_KEY(tenantId));
+      if (roomIds.length > 0) {
+        const rawRooms = await redis.mget(...roomIds.map(MEETING_ROOM_KEY));
+        for (let i = 0; i < roomIds.length; i++) {
+          const raw = rawRooms[i];
+          if (!raw) {
+            await redis.srem(MEETING_TENANT_ROOMS_KEY(tenantId), roomIds[i]).catch(() => {});
+            continue;
+          }
+          const room = JSON.parse(raw) as ActiveMeetingRoomState;
+          const parts = Object.values(room.participants || {});
+          list.push({
+            roomId: room.roomId,
+            roomTitle: room.roomTitle,
+            hostName: room.hostName,
+            hostRole: room.hostRole,
+            startedAt: room.startedAt,
+            participantCount: parts.length,
+            participants: parts,
+          });
+        }
+        return list;
+      }
+      return [];
+    }
+  } catch {
+    // Fallback
+  }
+  activeMeetingRoomsFallback.forEach((room) => {
     if (!room.tenantId || room.tenantId === tenantId) {
+      const parts = Object.values(room.participants || {});
       list.push({
         roomId: room.roomId,
         roomTitle: room.roomTitle,
         hostName: room.hostName,
         hostRole: room.hostRole,
         startedAt: room.startedAt,
-        participantCount: room.participants.size,
-        participants: Array.from(room.participants.values())
+        participantCount: parts.length,
+        participants: parts,
       });
     }
   });
@@ -53,8 +137,8 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
   const tenantId = String(user.tenantId || '');
 
   // 0. Kirim daftar meeting aktif saat diminta
-  socket.on('meeting:get_active_list', () => {
-    const list = getActiveMeetingsForTenant(tenantId);
+  socket.on('meeting:get_active_list', async () => {
+    const list = await getActiveMeetingsForTenant(tenantId);
     socket.emit('meeting:active_list_update', list);
   });
 
@@ -177,7 +261,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
   });
 
   // ── 6. Virtual Meeting Room Multi-Participant WebRTC Signaling ──
-  socket.on('meeting:join', (data: {
+  socket.on('meeting:join', async (data: {
     roomId: string;
     roomTitle?: string;
     participantInfo?: { name: string; role?: string; avatar?: string };
@@ -186,6 +270,7 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     const cleanRoomId = data.roomId.replace(/\s+/g, '').toLowerCase();
     const meetingRoom = `meeting:${cleanRoomId}`;
     socket.join(meetingRoom);
+    socket.data.activeMeetingRoomId = cleanRoomId;
 
     const participant = {
       userId: user.id,
@@ -194,25 +279,26 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
       avatar: data.participantInfo?.avatar || user.avatar
     };
 
-    if (!activeMeetingRooms.has(cleanRoomId)) {
-      activeMeetingRooms.set(cleanRoomId, {
+    let room = await loadMeetingRoom(cleanRoomId);
+    if (!room) {
+      room = {
         roomId: cleanRoomId,
         tenantId,
         roomTitle: data.roomTitle || 'Rapat Koordinasi KBM',
         hostName: participant.name,
         hostRole: participant.role,
         startedAt: new Date().toISOString(),
-        participants: new Map()
-      });
+        participants: {}
+      };
     }
-    const room = activeMeetingRooms.get(cleanRoomId)!;
 
     // Send existing peers in this room back to the new participant
-    const existingPeers = Array.from(room.participants.values()).filter(p => p.userId !== user.id);
+    const existingPeers = Object.values(room.participants || {}).filter((p: any) => p.userId !== user.id);
     socket.emit('meeting:room_state', { peers: existingPeers });
 
-    // Store new participant
-    room.participants.set(user.id, participant);
+    // Store new participant in shared Redis state
+    room.participants[user.id] = participant;
+    await saveMeetingRoom(room);
 
     // Broadcast ke peserta lain di ruangan
     socket.to(meetingRoom).emit('meeting:peer_joined', participant);
@@ -258,9 +344,10 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
 
     // Broadcast daftar meeting aktif ke seluruh tenant
     if (tenantId) {
-      io.to(`tenant:${tenantId}`).emit('meeting:active_list_update', getActiveMeetingsForTenant(tenantId));
+      const list = await getActiveMeetingsForTenant(tenantId);
+      io.to(`tenant:${tenantId}`).emit('meeting:active_list_update', list);
     }
-    fastify.log.info(`[Meeting] User ${user.id} (${participant.name}) joined ${meetingRoom}. Total peers: ${room.participants.size}`);
+    fastify.log.info(`[Meeting] User ${user.id} (${participant.name}) joined ${meetingRoom}. Total peers: ${Object.keys(room.participants).length}`);
   });
 
   socket.on('meeting:offer', (data: {
@@ -409,17 +496,20 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
     }
   });
 
-  socket.on('meeting:leave', (data: { roomId: string }) => {
-    if (!data?.roomId) return;
-    const cleanRoomId = data.roomId.replace(/\s+/g, '').toLowerCase();
+  const leaveMeetingRoom = async (cleanRoomId: string) => {
     const meetingRoom = `meeting:${cleanRoomId}`;
     socket.leave(meetingRoom);
+    if (socket.data.activeMeetingRoomId === cleanRoomId) {
+      socket.data.activeMeetingRoomId = undefined;
+    }
 
-    const room = activeMeetingRooms.get(cleanRoomId);
-    if (room) {
-      room.participants.delete(user.id);
-      if (room.participants.size === 0) {
-        activeMeetingRooms.delete(cleanRoomId);
+    const room = await loadMeetingRoom(cleanRoomId);
+    if (room && room.participants && room.participants[user.id]) {
+      delete room.participants[user.id];
+      if (Object.keys(room.participants).length === 0) {
+        await deleteMeetingRoom(cleanRoomId, room.tenantId || tenantId);
+      } else {
+        await saveMeetingRoom(room);
       }
     }
 
@@ -427,9 +517,22 @@ export function registerWebRTCSignaling(socket: any, io: any, fastify: any) {
 
     // Update tenant active meeting list
     if (tenantId) {
-      io.to(`tenant:${tenantId}`).emit('meeting:active_list_update', getActiveMeetingsForTenant(tenantId));
+      const list = await getActiveMeetingsForTenant(tenantId);
+      io.to(`tenant:${tenantId}`).emit('meeting:active_list_update', list);
     }
     fastify.log.info(`[Meeting] User ${user.id} left ${meetingRoom}`);
+  };
+
+  socket.on('meeting:leave', async (data: { roomId: string }) => {
+    if (!data?.roomId) return;
+    const cleanRoomId = data.roomId.replace(/\s+/g, '').toLowerCase();
+    await leaveMeetingRoom(cleanRoomId);
+  });
+
+  socket.on('disconnect', () => {
+    if (socket.data.activeMeetingRoomId) {
+      void leaveMeetingRoom(socket.data.activeMeetingRoomId);
+    }
   });
 }
 

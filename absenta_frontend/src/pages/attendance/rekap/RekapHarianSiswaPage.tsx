@@ -202,16 +202,6 @@ export default React.memo(function RekapHarianSiswaPage() {
     label: 'Harian Siswa',
     path: '/attendance/rekap/siswa-harian'
   }], []);
-  if (loading && !data) {
-    return <div className="flex justify-center items-center py-20">
-        <Loader size="lg" />
-      </div>;
-  }
-  if (!canView) {
-    return <Alert variant="destructive" className="m-4">
-        <AlertDescription>Anda tidak memiliki hak untuk melihat halaman ini.</AlertDescription>
-      </Alert>;
-  }
   const isMobile = useIsMobile();
 
   const renderMobileCard = useCallback((item: RekapHarianRincianItem, index: number) => {
@@ -247,6 +237,17 @@ export default React.memo(function RekapHarianSiswaPage() {
       </div>
     );
   }, []);
+
+  if (loading && !data) {
+    return <div className="flex justify-center items-center py-20">
+        <Loader size="lg" />
+      </div>;
+  }
+  if (!canView) {
+    return <Alert variant="destructive" className="m-4">
+        <AlertDescription>Anda tidak memiliki hak untuk melihat halaman ini.</AlertDescription>
+      </Alert>;
+  }
 
   const totalPages = Math.ceil(sortedData.length / limit);
   const pageContent = <div className="space-y-6">

@@ -17,14 +17,6 @@ export const BkkPage: React.FC<BkkPageProps> = React.memo(({ hideLayout = false,
   const roleName = typeof user?.role === 'string' ? user.role : user?.role?.name;
   const isStudent = useMemo(() => !!user?.isStudent || roleName === 'SISWA', [user, roleName]);
 
-  if (hideLayout) {
-    return (
-      <Suspense fallback={<div className="flex justify-center py-12"><Loader size="lg" /></div>}>
-        <BkkSection initialSubTab={initialSubTab} />
-      </Suspense>
-    );
-  }
-
   const title = useMemo(
     () => isStudent ? "Lowongan Kerja (BKK)" : "BKK & Lowongan Kerja",
     [isStudent]
@@ -46,6 +38,14 @@ export const BkkPage: React.FC<BkkPageProps> = React.memo(({ hideLayout = false,
     { label: 'Dashboard', path: '/dashboard' },
     { label: 'BKK & Lowongan Kerja', path: '/hubin/bkk' }
   ], []);
+
+  if (hideLayout) {
+    return (
+      <Suspense fallback={<div className="flex justify-center py-12"><Loader size="lg" /></div>}>
+        <BkkSection initialSubTab={initialSubTab} />
+      </Suspense>
+    );
+  }
 
   return (
     <PremiumFeatureGate
