@@ -77,6 +77,7 @@ export function useScoreSheetManager({
   const [kkmThreshold, setKkmThreshold] = useState<number>(70);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'pending' | 'saving' | 'saved' | 'error'>('idle');
+  const [autoSaveErrorMsg, setAutoSaveErrorMsg] = useState<string | null>(null);
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
   const [dirtyVersion, setDirtyVersion] = useState<number>(0);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -934,12 +935,14 @@ export function useScoreSheetManager({
 
         clearDraftStorage();
         setAutoSaveStatus('saved');
+        setAutoSaveErrorMsg(null);
         setLastAutoSavedAt(
           new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace('.', ':')
         );
         invalidateNilaiRelatedCaches(false);
-      } catch {
+      } catch (err: any) {
         setAutoSaveStatus('error');
+        setAutoSaveErrorMsg(err?.response?.data?.message || err?.message || null);
       }
     }, 2500);
 
@@ -983,6 +986,7 @@ export function useScoreSheetManager({
     saveSuccessMsg,
     setSaveSuccessMsg,
     autoSaveStatus,
+    autoSaveErrorMsg,
     lastAutoSavedAt,
   };
 }

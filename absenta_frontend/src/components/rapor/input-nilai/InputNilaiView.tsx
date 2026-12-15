@@ -643,6 +643,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     saveSuccessMsg,
     setSaveSuccessMsg,
     autoSaveStatus,
+    autoSaveErrorMsg,
     lastAutoSavedAt,
   } = useScoreSheetManager({
     selectedKelas,
@@ -853,7 +854,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
               : autoSaveStatus === 'saved'
               ? `✓ Tersimpan otomatis${lastAutoSavedAt ? ` pukul ${lastAutoSavedAt}` : ''}`
               : autoSaveStatus === 'error'
-              ? '⚠ Auto-save tertunda (draft aman di perangkat, silakan klik Simpan)'
+              ? `⚠ Auto-save tertunda${autoSaveErrorMsg ? `: ${autoSaveErrorMsg}` : ' (draft aman di perangkat, silakan klik Simpan)'}`
               : '● Perubahan tercatat — akan tersimpan otomatis dalam 2 detik...'}
           </span>
         </div>

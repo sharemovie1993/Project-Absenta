@@ -420,7 +420,8 @@ export class NilaiCrudService {
       });
     });
 
-    const results = await prisma.$transaction(operations);
+    const filteredOperations = operations.filter((op): op is NonNullable<typeof op> => op !== null);
+    const results = filteredOperations.length > 0 ? await prisma.$transaction(filteredOperations) : [];
 
     // Invalidate leger cache — batch nilai berubah, leger harus direcalculate
     void cacheInvalidationService.invalidateRaporCache(tenantId);
@@ -1044,13 +1045,20 @@ export class NilaiCrudService {
         'sumatif_5',
         'sumatif_6',
         'nilai_akhir_sumatif',
-        'nilai_rapor_final',
         'capaian_kompetensi',
       ] as const;
 
+      const existingEffectiveFinal =
+        existingRow?.nilai_rapor_final ??
+        (existingRow?.nilai !== null && existingRow?.nilai !== undefined && existingRow.nilai > 0
+          ? existingRow.nilai
+          : null);
+
       const hasRowChanged = !existingRow
-        ? trackedKeys.some((k) => normVal(afterSnapshot[k]) !== null)
-        : trackedKeys.some((k) => normVal(existingRow?.[k]) !== normVal(afterSnapshot[k]));
+        ? trackedKeys.some((k) => normVal(afterSnapshot[k]) !== null) ||
+          normVal(afterSnapshot.nilai_rapor_final) !== null
+        : trackedKeys.some((k) => normVal(existingRow?.[k]) !== normVal(afterSnapshot[k])) ||
+          normVal(existingEffectiveFinal) !== normVal(afterSnapshot.nilai_rapor_final);
 
       if (editPolicy.mode === 'REMEDIAL_WINDOW' && hasRowChanged) {
         const siswaMeta = siswaStatusMap.get(item.siswa_id);
@@ -1075,6 +1083,10 @@ export class NilaiCrudService {
             `Nilai hasil perbaikan (${nilaiRaporFinal}) melebihi batas maksimal kebijakan sekolah (${editPolicy.remedial_max_score_cap}).`
           );
         }
+      }
+
+      if (editPolicy.mode === 'REMEDIAL_WINDOW' && !hasRowChanged) {
+        return null;
       }
 
       if (hasRowChanged) {
@@ -1135,7 +1147,8 @@ export class NilaiCrudService {
       });
     });
 
-    const results = await prisma.$transaction(operations);
+    const filteredOperations = operations.filter((op): op is NonNullable<typeof op> => op !== null);
+    const results = filteredOperations.length > 0 ? await prisma.$transaction(filteredOperations) : [];
 
     // Invalidate leger cache
     void cacheInvalidationService.invalidateRaporCache(tenantId);
