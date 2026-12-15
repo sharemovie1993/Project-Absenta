@@ -304,7 +304,7 @@ export class SesiTapEngineService {
           tenant_id: tenantId,
           OR: [
             ...(nisn ? [{ nisn }, { nis: nisn }] : []),
-            ...(rfid ? [{ no_rfid: rfid }] : [])
+            ...(rfid ? [{ no_rfid: rfid }, { nisn: rfid }, { nis: rfid }] : [])
           ]
         },
         select: { id: true }
