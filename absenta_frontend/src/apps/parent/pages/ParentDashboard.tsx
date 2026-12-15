@@ -19,7 +19,7 @@ import { useParentSocket } from '../hooks/useParentSocket';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, ChevronRight, LogOut, Activity, UserCheck, Award, FileText, MessageCircle, CheckCircle2, Calendar, User, LayoutList, AlertTriangle, Trophy, RefreshCw, QrCode, MapPin, Heart, Phone, ArrowRight, ArrowLeft, ShieldCheck, Clock, Send, X } from 'lucide-react';
-import { HubCard, HubActionGrid, type HubActionItem } from '@/components/ui/hub';
+import { HubCard, HubActionGrid, HubBentoGrid, type HubActionItem, type HubBentoCell } from '@/components/ui/hub';
 import ReportAbsenceModal from '../components/ReportAbsenceModal';
 import { ParentKehadiranTab } from '../components/ParentKehadiranTab';
 import ParentRapor from './ParentRapor';
@@ -567,129 +567,103 @@ export default function ParentDashboard() {
                 </Button>
               </div>
 
-              {/* 3 Metric Cards Grid (Adopsi Layout Gambar 1) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-                {/* Card 1: Kehadiran di Sekolah Hari Ini (Dilengkapi Anti False-Alarm Fase) */}
-                {(() => {
-                  const isBelumHadir = today.status === 'BELUM_HADIR';
-                  const isPklActive = Boolean(schoolPhase?.student_pkl?.is_active);
-                  const isOffSchool = Boolean(schoolPhase?.is_holiday || schoolPhase?.is_weekend);
-                  const isSuspendedNonKbm = Boolean(schoolPhase?.is_kbm_suspended);
+              {/* Ringkasan Harian & Poin Padat (1 HubCard + HubBentoGrid 2-Kolom) */}
+              {(() => {
+                const isBelumHadir = today.status === 'BELUM_HADIR';
+                const isPklActive = Boolean(schoolPhase?.student_pkl?.is_active);
+                const isOffSchool = Boolean(schoolPhase?.is_holiday || schoolPhase?.is_weekend);
+                const isSuspendedNonKbm = Boolean(schoolPhase?.is_kbm_suspended);
 
-                  let cardStatusText = statusLabel;
-                  let cardStatusColor =
-                    today.status === 'HADIR' && !isTerlambat
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : isTerlambat
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : today.status === 'ALPA'
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : today.status === 'SAKIT' || today.status === 'IZIN'
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-slate-700 dark:text-slate-300';
-                  let cardSubText =
-                    today.status === 'HADIR'
-                      ? `Pintu Masuk Utama • ${isTerlambat ? 'Terlambat' : 'Tepat Waktu'}${
-                          today.waktu_pulang
-                            ? ` • Pulang ${new Date(today.waktu_pulang).toLocaleTimeString('id-ID', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })} WIB`
-                            : ''
-                        }`
-                      : isBelumHadir
-                      ? 'Belum ada catatan masuk sekolah hari ini'
-                      : 'Status tercatat untuk hari ini';
+                let cardStatusText = statusLabel;
+                let iconColorClass =
+                  today.status === 'HADIR' && !isTerlambat
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : isTerlambat
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : today.status === 'ALPA'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : today.status === 'SAKIT' || today.status === 'IZIN'
+                    ? 'text-blue-600 dark:text-blue-400'
+                    : 'text-slate-600 dark:text-slate-300';
+                let cardSubText =
+                  today.status === 'HADIR'
+                    ? `${isTerlambat ? 'Terlambat' : 'Tepat Waktu'}${
+                        today.waktu_pulang
+                          ? ` • Pulang ${new Date(today.waktu_pulang).toLocaleTimeString('id-ID', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}`
+                          : ''
+                      }`
+                    : isBelumHadir
+                    ? 'Belum ada catatan masuk'
+                    : 'Status tercatat hari ini';
 
-                  if (isBelumHadir) {
-                    if (isPklActive) {
-                      cardStatusText = 'SEDANG PKL';
-                      cardStatusColor = 'text-indigo-600 dark:text-indigo-400';
-                      cardSubText = `Praktik kerja di ${schoolPhase?.student_pkl?.mitra_nama || 'Mitra Industri'}`;
-                    } else if (isOffSchool) {
-                      cardStatusText = 'LIBUR SEKOLAH';
-                      cardStatusColor = 'text-sky-600 dark:text-sky-400';
-                      cardSubText = 'Tidak ada jadwal masuk sekolah hari ini';
-                    } else if (isSuspendedNonKbm) {
-                      cardStatusText = 'NON-KBM';
-                      cardStatusColor = 'text-indigo-600 dark:text-indigo-400';
-                      cardSubText = schoolPhase?.title || 'Kegiatan non-KBM / pengolahan rapor';
-                    }
+                if (isBelumHadir) {
+                  if (isPklActive) {
+                    cardStatusText = 'Sedang PKL';
+                    iconColorClass = 'text-indigo-600 dark:text-indigo-400';
+                    cardSubText = schoolPhase?.student_pkl?.mitra_nama || 'Mitra Industri';
+                  } else if (isOffSchool) {
+                    cardStatusText = 'Libur Sekolah';
+                    iconColorClass = 'text-sky-600 dark:text-sky-400';
+                    cardSubText = 'Tidak ada jadwal KBM';
+                  } else if (isSuspendedNonKbm) {
+                    cardStatusText = 'Non-KBM';
+                    iconColorClass = 'text-indigo-600 dark:text-indigo-400';
+                    cardSubText = schoolPhase?.title || 'Pengolahan rapor';
                   }
+                }
 
-                  return (
-                    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                          Kehadiran di Sekolah Hari Ini
+                const displayStatus = today.waktu_masuk
+                  ? `${cardStatusText} (${new Date(today.waktu_masuk).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })})`
+                  : cardStatusText;
+
+                const bentoCells: HubBentoCell[] = [
+                  {
+                    id: 'kehadiran-hari-ini',
+                    title: 'Kehadiran Hari Ini',
+                    value: displayStatus,
+                    subtext: cardSubText,
+                    icon: CheckCircle2,
+                    iconColorClass,
+                    onClick: () => handleTabChange('kehadiran'),
+                  },
+                  {
+                    id: 'total-poin',
+                    title: 'Total Poin Kehadiran',
+                    value: `${summary.total_poin ?? 0} Poin`,
+                    subtext: `H ${summary.hadir} • I ${summary.izin} • S ${summary.sakit} • A ${summary.alpa}`,
+                    icon: ShieldCheck,
+                    iconColorClass: 'text-amber-500',
+                    onClick: () => handleTabChange('kehadiran'),
+                  },
+                ];
+
+                return (
+                  <HubCard noPadding>
+                    <HubBentoGrid columns={2} cells={bentoCells} />
+                    <div
+                      onClick={() => handleTabChange('profil')}
+                      className="px-3 py-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 min-w-0">
+                        <Phone size={12} className="text-blue-500 shrink-0" />
+                        <span className="truncate">
+                          Notifikasi WhatsApp:{' '}
+                          <span className="font-bold text-blue-600 dark:text-blue-400">
+                            {data?.orang_tua?.no_hp ? `Aktif (${data.orang_tua.no_hp})` : 'Belum Terdaftar'}
+                          </span>
                         </span>
-                        <div className={cn('text-lg sm:text-xl font-black uppercase', cardStatusColor)}>
-                          {cardStatusText}{' '}
-                          {today.waktu_masuk
-                            ? `(${new Date(today.waktu_masuk).toLocaleTimeString('id-ID', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })} WIB)`
-                            : ''}
-                        </div>
-                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          {cardSubText}
-                        </p>
                       </div>
-                      <div
-                        className={cn(
-                          'w-10 h-10 rounded-2xl flex items-center justify-center shrink-0',
-                          today.status === 'HADIR'
-                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            : today.status === 'ALPA'
-                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                            : isBelumHadir && (isPklActive || isOffSchool || isSuspendedNonKbm)
-                            ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                        )}
-                      >
-                        <CheckCircle2 size={20} />
-                      </div>
+                      <ChevronRight size={13} className="text-slate-400 shrink-0" />
                     </div>
-                  );
-                })()}
-
-                {/* Card 2: Poin Kedisiplinan Anak */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                      Total Poin Kehadiran
-                    </span>
-                    <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white font-mono">
-                      {summary.total_poin ?? 0} Poin
-                    </div>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      Hadir: <span className="text-emerald-600 font-bold">{summary.hadir}</span> • Izin: <span className="text-blue-600 font-bold">{summary.izin}</span> • Sakit: <span className="text-purple-600 font-bold">{summary.sakit}</span> • Alpa: <span className="text-rose-600 font-bold">{summary.alpa}</span>
-                    </p>
-                  </div>
-                  <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-                    <ShieldCheck size={20} />
-                  </div>
-                </div>
-
-                {/* Card 3: Pesan WhatsApp Orang Tua */}
-                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
-                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
-                      Pesan WhatsApp Orang Tua
-                    </span>
-                    <div className="text-base sm:text-lg font-black text-blue-600 dark:text-blue-400 truncate">
-                      {data?.orang_tua?.no_hp ? `Aktif (${data.orang_tua.no_hp})` : 'Belum Terdaftar'}
-                    </div>
-                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      Kabar otomatis saat anak tiba atau pulang
-                    </p>
-                  </div>
-                  <div className="w-10 h-10 rounded-2xl bg-blue-500/15 text-blue-500 flex items-center justify-center shrink-0">
-                    <Phone size={20} />
-                  </div>
-                </div>
-              </div>
+                  </HubCard>
+                );
+              })()}
 
               {/* 🌟 Ringkasan Perkembangan Holistik Anak (Personal 360° Ramah Orang Tua) */}
               <ParentHolisticSummaryCard
