@@ -26,6 +26,7 @@ import { ChatAvatar } from '@/components/communication/ThreadProfileModal';
 import { IncomingCallModal } from '@/components/communication/calling/IncomingCallModal';
 import { ActiveCallOverlay } from '@/components/communication/calling/ActiveCallOverlay';
 import { VirtualMeetingModal } from '@/components/communication/meeting/VirtualMeetingModal';
+import { MeetingManagementPanel } from '@/components/communication/meeting/MeetingManagementPanel';
 import { useWebRTCCall } from '@/hooks/communication/useWebRTCCall';
 import { useSocket } from '@/hooks/useSocket';
 import { useAuthStore } from '@/store/authStore';
@@ -59,9 +60,11 @@ export default function CommunicationCenterPage() {
   const [isNewModalOpen, setIsNewModalOpen] = useState<boolean>(false);
   const [newModalTab, setNewModalTab] = useState<'DIRECT' | 'DISPOSISI' | 'BROADCAST'>('DIRECT');
   const [isMeetingModalOpen, setIsMeetingModalOpen] = useState<boolean>(false);
+  const [workspaceMode, setWorkspaceMode] = useState<'chat' | 'meetings'>('chat');
 
   const defaultRoom = user?.tenant_id ? `kbm-${user.tenant_id.slice(0, 8)}` : 'kbm-sekolah-2026';
   const [meetingRoomId, setMeetingRoomId] = useState<string>(defaultRoom);
+  const [meetingRoomTitle, setMeetingRoomTitle] = useState<string>('Ruang Rapat Sekolah');
   const [activeMeetings, setActiveMeetings] = useState<ActiveMeetingItem[]>([]);
 
   // Check URL query parameters for ?meeting=xyz
@@ -273,7 +276,48 @@ export default function CommunicationCenterPage() {
         }}
       >
         <SectionCard fullWidth className="flex flex-col w-full min-w-0 border-none shadow-none bg-transparent p-0">
+          {/* Workspace Mode Switcher */}
+          <div className="flex items-center gap-2 mb-3">
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode('chat')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                workspaceMode === 'chat'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <span>💬</span>
+              <span>Obrolan &amp; Disposisi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceMode('meetings')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+                workspaceMode === 'meetings'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <VideoCameraIcon className="w-4 h-4" />
+              <span>Manajemen Rapat</span>
+            </button>
+          </div>
+
           <div className="h-[750px] flex bg-slate-100 dark:bg-slate-950 overflow-hidden font-sans border border-slate-200 dark:border-slate-800 rounded-3xl relative shadow-sm">
+            {workspaceMode === 'meetings' ? (
+              <div className="flex-1 w-full h-full overflow-hidden">
+                <MeetingManagementPanel
+                  onJoinMeeting={(rid, rtitle) => {
+                    setMeetingRoomId(rid);
+                    if (rtitle) setMeetingRoomTitle(rtitle);
+                    setIsMeetingModalOpen(true);
+                  }}
+                  canManage={canBroadcast}
+                />
+              </div>
+            ) : (
+              <>
             {/* ── LEFT PANEL: THREAD LIST ────────────────────────────────────────── */}
             <aside 
               className={`w-full md:w-96 lg:w-[400px] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col shrink-0 ${
@@ -491,6 +535,8 @@ export default function CommunicationCenterPage() {
                 </div>
               )}
             </main>
+              </>
+            )}
           </div>
         </SectionCard>
       </AcademicPageLayout>
@@ -514,6 +560,7 @@ export default function CommunicationCenterPage() {
           isOpen={isMeetingModalOpen}
           onClose={() => setIsMeetingModalOpen(false)}
           roomId={meetingRoomId}
+          roomTitle={meetingRoomTitle}
           userId={user?.id || 'guest-staff'}
           userName={user?.full_name || 'Staff User'}
           userRole={resolvedUserRole}

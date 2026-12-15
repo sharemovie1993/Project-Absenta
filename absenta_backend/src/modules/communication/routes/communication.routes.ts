@@ -454,4 +454,291 @@ export async function communicationRoutes(fastify: any) {
       }
     }
   });
+
+  // ── Manajemen Meeting Sekolah (Terjadwal, Host Control, WA Invite, Notulen) ──
+
+  /**
+   * GET /api/v1/communication/meetings
+   */
+  fastify.get('/meetings', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
+        if (!tenantId) {
+          reply.status(401);
+          return { success: false, message: 'Autentikasi tidak valid.' };
+        }
+        const { prisma } = await import('@/utils/prisma');
+        const sessions = await prisma.meetingSession.findMany({
+          where: { tenant_id: tenantId },
+          orderBy: [{ scheduled_at: 'desc' }, { created_at: 'desc' }],
+          take: 100,
+          include: {
+            _count: { select: { Messages: true } }
+          }
+        });
+
+        let liveCounts: Record<string, number> = {};
+        try {
+          const { getRedisConnection } = await import('@/queue/redis');
+          const redis = getRedisConnection();
+          if (redis && sessions.length > 0) {
+            const rawRooms = await redis.mget(...sessions.map((s) => `meeting:room:${s.room_id}`));
+            sessions.forEach((s, idx) => {
+              const raw = rawRooms[idx];
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                liveCounts[s.room_id] = Object.keys(parsed?.participants || {}).length;
+              }
+            });
+          }
+        } catch {}
+
+        return {
+          success: true,
+          data: sessions.map((s) => ({
+            ...s,
+            message_count: s._count?.Messages || 0,
+            live_participants: liveCounts[s.room_id] || 0
+          }))
+        };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal memuat daftar meeting.' };
+      }
+    }
+  });
+
+  /**
+   * POST /api/v1/communication/meetings
+   */
+  fastify.post('/meetings', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
+        const user = request.user || {};
+        if (!tenantId || !user.id) {
+          reply.status(401);
+          return { success: false, message: 'Autentikasi tidak valid.' };
+        }
+
+        const body = (request.body || {}) as {
+          title?: string;
+          agenda?: string;
+          scheduled_at?: string | null;
+          target_roles?: string[];
+          notify_wa?: boolean;
+        };
+
+        const title = String(body.title || '').trim().slice(0, 150);
+        if (title.length < 3) {
+          reply.status(400);
+          return { success: false, message: 'Judul rapat minimal 3 karakter.' };
+        }
+
+        const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
+        if (scheduledAt && isNaN(scheduledAt.getTime())) {
+          reply.status(400);
+          return { success: false, message: 'Format jadwal rapat tidak valid.' };
+        }
+
+        const isFutureSchedule = scheduledAt && scheduledAt.getTime() > Date.now() + 60 * 1000;
+        const roomId = `meet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const targetRoles = Array.isArray(body.target_roles) && body.target_roles.length > 0
+          ? body.target_roles.map((r) => String(r).toUpperCase())
+          : ['ALL'];
+
+        const { prisma } = await import('@/utils/prisma');
+        const created = await prisma.meetingSession.create({
+          data: {
+            tenant_id: tenantId,
+            room_id: roomId,
+            title,
+            agenda: body.agenda ? String(body.agenda).trim().slice(0, 2000) : null,
+            host_id: user.id,
+            host_name: user.full_name || user.name || 'Host Rapat',
+            status: isFutureSchedule ? 'SCHEDULED' : 'ACTIVE',
+            scheduled_at: scheduledAt,
+            target_roles: targetRoles,
+            notify_wa: Boolean(body.notify_wa)
+          }
+        });
+
+        // Kirim undangan WA secara non-blocking bila diminta
+        if (body.notify_wa) {
+          void (async () => {
+            try {
+              const { waGatewayService } = await import('@/services/wa-gateway.service');
+              const [tenant, sekolah] = await Promise.all([
+                prisma.tenant.findUnique({ where: { id: tenantId }, select: { subdomain: true, name: true } }),
+                prisma.sekolah.findFirst({ where: { tenant_id: tenantId }, select: { nama: true } })
+              ]);
+              const schoolName = sekolah?.nama || tenant?.name || 'Sekolah';
+              const link = tenant?.subdomain
+                ? `https://${tenant.subdomain}.absenta.id/communication?meeting=${roomId}`
+                : `/communication?meeting=${roomId}`;
+              const waktuText = scheduledAt
+                ? scheduledAt.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })
+                : 'Sekarang (Rapat Langsung)';
+
+              const useRoleFilter = !targetRoles.includes('ALL');
+              const gurus = await prisma.guru.findMany({
+                where: {
+                  tenant_id: tenantId,
+                  no_hp: { not: null },
+                  User: {
+                    status: 'ACTIVE',
+                    ...(useRoleFilter
+                      ? {
+                          OrganizationalAssignments: {
+                            some: {
+                              is_active: true,
+                              Position: { code: { in: targetRoles } }
+                            }
+                          }
+                        }
+                      : {})
+                  }
+                },
+                select: { no_hp: true, nama_guru: true }
+              });
+
+              const msgLines = [
+                `📢 *UNDANGAN RAPAT VIRTUAL — ${schoolName}*`,
+                ``,
+                `*Topik:* ${title}`,
+                ...(created.agenda ? [`*Agenda:* ${created.agenda}`] : []),
+                `*Waktu:* ${waktuText}`,
+                `*Pemimpin Rapat:* ${created.host_name}`,
+                ``,
+                `Gabung melalui tautan berikut:`,
+                link,
+              ].join('\n');
+
+              for (const g of gurus) {
+                if (g.no_hp) {
+                  await waGatewayService.sendMessageSoft(tenantId, g.no_hp, msgLines, 'meeting-invite');
+                }
+              }
+            } catch {
+              // Non-blocking
+            }
+          })();
+        }
+
+        return reply.status(201).send({ success: true, data: created, message: 'Rapat berhasil dibuat.' });
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal membuat rapat.' };
+      }
+    }
+  });
+
+  /**
+   * PATCH /api/v1/communication/meetings/:id/status
+   */
+  fastify.patch('/meetings/:id/status', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
+        const { id } = request.params as { id: string };
+        const { status, notulen_text } = (request.body || {}) as { status?: string; notulen_text?: string };
+        const cleanStatus = String(status || '').toUpperCase();
+        if (!['SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED'].includes(cleanStatus)) {
+          reply.status(400);
+          return { success: false, message: 'Status rapat tidak valid.' };
+        }
+
+        const { prisma } = await import('@/utils/prisma');
+        const existing = await prisma.meetingSession.findFirst({ where: { id, tenant_id: tenantId } });
+        if (!existing) {
+          reply.status(404);
+          return { success: false, message: 'Rapat tidak ditemukan.' };
+        }
+
+        const updated = await prisma.meetingSession.update({
+          where: { id },
+          data: {
+            status: cleanStatus,
+            ...(cleanStatus === 'ACTIVE' ? { started_at: new Date() } : {}),
+            ...(cleanStatus === 'COMPLETED' || cleanStatus === 'CANCELLED' ? { ended_at: new Date() } : {}),
+            ...(notulen_text !== undefined ? { notulen_text } : {})
+          }
+        });
+
+        if (cleanStatus === 'COMPLETED' || cleanStatus === 'CANCELLED') {
+          try {
+            const { getRedisConnection } = await import('@/queue/redis');
+            const redis = getRedisConnection();
+            if (redis) {
+              await redis.del(`meeting:room:${existing.room_id}`);
+              await redis.srem(`meeting:tenant:${tenantId}:rooms`, existing.room_id);
+            }
+          } catch {}
+        }
+
+        return { success: true, data: updated, message: `Status rapat diperbarui menjadi ${cleanStatus}.` };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal memperbarui status rapat.' };
+      }
+    }
+  });
+
+  /**
+   * GET /api/v1/communication/meetings/:id/notulen
+   */
+  fastify.get('/meetings/:id/notulen', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
+        const { id } = request.params as { id: string };
+        const { prisma } = await import('@/utils/prisma');
+        const session = await prisma.meetingSession.findFirst({
+          where: { id, tenant_id: tenantId }
+        });
+        if (!session) {
+          reply.status(404);
+          return { success: false, message: 'Rapat tidak ditemukan.' };
+        }
+        const messages = await prisma.meetingMessage.findMany({
+          where: { tenant_id: tenantId, room_id: session.room_id },
+          orderBy: { created_at: 'asc' },
+          take: 500
+        });
+        return { success: true, data: { session, messages } };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal mengambil notulen rapat.' };
+      }
+    }
+  });
+
+  /**
+   * DELETE /api/v1/communication/meetings/:id
+   */
+  fastify.delete('/meetings/:id', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
+        const { id } = request.params as { id: string };
+        const { prisma } = await import('@/utils/prisma');
+        const existing = await prisma.meetingSession.findFirst({ where: { id, tenant_id: tenantId } });
+        if (!existing) {
+          reply.status(404);
+          return { success: false, message: 'Rapat tidak ditemukan.' };
+        }
+        await prisma.meetingSession.delete({ where: { id } });
+        return { success: true, message: 'Data rapat berhasil dihapus.' };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal menghapus rapat.' };
+      }
+    }
+  });
 }
