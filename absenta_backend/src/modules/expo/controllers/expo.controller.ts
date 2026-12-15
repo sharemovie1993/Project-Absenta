@@ -173,8 +173,10 @@ export class ExpoController {
     try {
       const { tenantSlug, jurusanKey } = req.params as { tenantSlug: string; jurusanKey: string };
       const { buffer, filename, mimetype } = await ExpoService.getPublicStandBrochureFile(tenantSlug, jurusanKey);
+      const safeFilename = String(filename || 'brosur.pdf').replace(/["\\\r\n]/g, '_');
       reply.header('Content-Type', mimetype);
-      reply.header('Content-Disposition', `inline; filename="${filename}"`);
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Content-Disposition', `inline; filename="${safeFilename}"`);
       return reply.send(buffer);
     } catch (error: any) {
       return reply.status(404).send({
@@ -188,8 +190,10 @@ export class ExpoController {
     try {
       const { brochureId } = req.params as { brochureId: string };
       const { buffer, filename, mimetype } = await ExpoService.getPublicBrochureById(brochureId);
+      const safeFilename = String(filename || 'brosur.pdf').replace(/["\\\r\n]/g, '_');
       reply.header('Content-Type', mimetype);
-      reply.header('Content-Disposition', `inline; filename="${filename}"`);
+      reply.header('X-Content-Type-Options', 'nosniff');
+      reply.header('Content-Disposition', `inline; filename="${safeFilename}"`);
       return reply.send(buffer);
     } catch (error: any) {
       return reply.status(404).send({
@@ -204,10 +208,12 @@ export class ExpoController {
       const { guestId } = req.params as { guestId: string };
       const isDownload = req.query?.download === '1' || req.query?.download === 'true';
       const { buffer, mimetype, filename } = await ExpoService.getPublicGuestPhoto(guestId);
+      const safeFilename = String(filename || 'selfie.jpg').replace(/["\\\r\n]/g, '_');
       reply.header('Content-Type', mimetype);
+      reply.header('X-Content-Type-Options', 'nosniff');
       reply.header(
         'Content-Disposition',
-        `${isDownload ? 'attachment' : 'inline'}; filename="${filename}"`
+        `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`
       );
       reply.header('Cache-Control', 'public, max-age=3600');
       return reply.send(buffer);

@@ -12,11 +12,20 @@ export async function publicExpoRoutes(fastify: any) {
     },
   };
 
+  const checkinConfig = {
+    skipAuth: true,
+    public: true,
+    rateLimit: {
+      max: 15,
+      timeWindow: '1 minute',
+    },
+  };
+
   fastify.get('/:tenantSlug/stand/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandInfo);
   fastify.get('/:tenantSlug/brochure/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandBrochure);
   fastify.get('/brochure-file/:brochureId', { config: publicConfig }, ExpoController.getPublicBrochureFileById);
   fastify.get('/guest-photo/:guestId', { config: publicConfig }, ExpoController.getPublicGuestPhoto);
-  fastify.post('/:tenantSlug/checkin', { config: publicConfig }, ExpoController.submitPublicGuest);
+  fastify.post('/:tenantSlug/checkin', { config: checkinConfig }, ExpoController.submitPublicGuest);
 }
 
 export async function expoRoutes(fastify: any) {

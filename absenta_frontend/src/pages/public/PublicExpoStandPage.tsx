@@ -1,8 +1,18 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle, Camera, X, Download } from 'lucide-react';
 import { expoApi } from '@/api/expo.api';
+import { InfraErrorBoundary } from '@/components/superadmin/infra/InfraErrorBoundary';
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const e = err as { response?: { data?: { message?: string } }; message?: string };
+    if (e.response?.data?.message) return e.response.data.message;
+    if (e.message) return e.message;
+  }
+  return fallback;
+}
 
 function compressSelfieImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -76,6 +86,7 @@ export const PublicExpoStandPage: React.FC = () => {
   const { data: standRes, isLoading, isError } = useQuery({
     queryKey: ['public-expo-stand', tenantSlug, jurusanKey],
     queryFn: () => expoApi.getPublicStandInfo(tenantSlug, jurusanKey),
+    staleTime: 5 * 60 * 1000,
     retry: 1,
   });
 
@@ -119,12 +130,12 @@ export const PublicExpoStandPage: React.FC = () => {
         originalSelfieFilename,
       });
     },
-    onError: (err: any) => {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Gagal mengirim data. Periksa kembali nomor WA Anda.');
+    onError: (err: unknown) => {
+      setErrorMsg(extractErrorMessage(err, 'Gagal mengirim data. Periksa kembali nomor WA Anda.'));
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     if (nama.trim().length < 2) {
@@ -137,10 +148,41 @@ export const PublicExpoStandPage: React.FC = () => {
       return;
     }
     submitMutation.mutate();
-  };
+  }, [nama, noHp, submitMutation]);
+
+  const handlePhotoChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg('');
+    setSelfieFile(file);
+    setIsProcessingPhoto(true);
+    try {
+      const compressed = await compressSelfieImage(file);
+      setSelfieDataUrl(compressed);
+    } catch (err: unknown) {
+      setSelfieFile(null);
+      setErrorMsg(extractErrorMessage(err, 'Gagal memproses foto selfie.'));
+    } finally {
+      setIsProcessingPhoto(false);
+    }
+  }, []);
+
+  const handleReset = useCallback(() => {
+    if (submittedInfo?.originalSelfieUrl) {
+      URL.revokeObjectURL(submittedInfo.originalSelfieUrl);
+    }
+    setSubmittedInfo(null);
+    setNama('');
+    setNoHp('');
+    setAsalInstansi('');
+    setSelfieFile(null);
+    setSelfieDataUrl('');
+  }, [submittedInfo]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 flex flex-col items-center justify-center p-4">
+    <InfraErrorBoundary fallbackTitle="Gagal memuat halaman buku tamu Expo">
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
         {/* Header */}
         <div className="bg-gradient-to-r from-indigo-600 to-sky-600 px-6 py-6 text-white text-center space-y-2">
@@ -233,17 +275,7 @@ export const PublicExpoStandPage: React.FC = () => {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  if (submittedInfo?.originalSelfieUrl) {
-                    URL.revokeObjectURL(submittedInfo.originalSelfieUrl);
-                  }
-                  setSubmittedInfo(null);
-                  setNama('');
-                  setNoHp('');
-                  setAsalInstansi('');
-                  setSelfieFile(null);
-                  setSelfieDataUrl('');
-                }}
+                onClick={handleReset}
                 className="text-xs font-bold text-indigo-600 hover:underline"
               >
                 Isi untuk pengunjung lain
@@ -270,6 +302,7 @@ export const PublicExpoStandPage: React.FC = () => {
                   <input
                     type="text"
                     required
+                    aria-label="Nama Lengkap"
                     value={nama}
                     onChange={(e) => setNama(e.target.value)}
                     placeholder="Contoh: Budi Santoso"
@@ -287,6 +320,7 @@ export const PublicExpoStandPage: React.FC = () => {
                   <input
                     type="tel"
                     required
+                    aria-label="Nomor WhatsApp Aktif"
                     value={noHp}
                     onChange={(e) => setNoHp(e.target.value)}
                     placeholder="Contoh: 081234567890"
@@ -303,6 +337,7 @@ export const PublicExpoStandPage: React.FC = () => {
                   <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    aria-label="Asal Sekolah atau Instansi"
                     value={asalInstansi}
                     onChange={(e) => setAsalInstansi(e.target.value)}
                     placeholder="Contoh: SMPN 1 Plered / Orang Tua / Umum"
@@ -320,24 +355,9 @@ export const PublicExpoStandPage: React.FC = () => {
                   type="file"
                   accept="image/*"
                   capture="user"
+                  aria-label="Unggah Foto Selfie di Stand"
                   className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    setErrorMsg('');
-                    setSelfieFile(file);
-                    setIsProcessingPhoto(true);
-                    try {
-                      const compressed = await compressSelfieImage(file);
-                      setSelfieDataUrl(compressed);
-                    } catch (err: any) {
-                      setSelfieFile(null);
-                      setErrorMsg(err?.message || 'Gagal memproses foto selfie.');
-                    } finally {
-                      setIsProcessingPhoto(false);
-                    }
-                  }}
+                  onChange={handlePhotoChange}
                 />
                 {selfieDataUrl ? (
                   <div className="flex items-center gap-3 p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50">
@@ -403,6 +423,7 @@ export const PublicExpoStandPage: React.FC = () => {
         </div>
       </div>
     </div>
+    </InfraErrorBoundary>
   );
 };
 

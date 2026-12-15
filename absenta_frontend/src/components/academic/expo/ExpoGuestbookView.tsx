@@ -270,6 +270,7 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
         jurusan_id: effectiveJurusanId,
         search: search.trim() || undefined,
       }),
+    staleTime: 30 * 1000,
   });
 
   const deleteMutation = useMutation({

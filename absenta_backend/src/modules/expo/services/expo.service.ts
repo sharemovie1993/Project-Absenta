@@ -122,8 +122,11 @@ export class ExpoService {
       throw new Error('Sekolah tidak ditemukan.');
     }
 
-    const nama = String(payload.nama_pengunjung || '').trim();
+    const nama = String(payload.nama_pengunjung || '').trim().slice(0, 100);
     const normalizedPhone = normalizeIndoPhone(payload.no_hp);
+    const asalInstansiClean = payload.asal_instansi
+      ? String(payload.asal_instansi).trim().slice(0, 120) || null
+      : null;
     if (nama.length < 2) {
       throw new Error('Nama pengunjung minimal 2 karakter.');
     }
@@ -162,6 +165,26 @@ export class ExpoService {
 
     if (!resolvedStandName) {
       resolvedStandName = 'Stand Utama Expo';
+    }
+
+    // Proteksi double-submit dalam 30 detik terakhir untuk nomor & stand yang sama
+    const recentDuplicate = await prisma.expoGuest.findFirst({
+      where: {
+        tenant_id: tenant.id,
+        no_hp: normalizedPhone,
+        jurusan_id: resolvedJurusanId,
+        created_at: { gte: new Date(Date.now() - 30 * 1000) },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+    if (recentDuplicate) {
+      return {
+        id: recentDuplicate.id,
+        nama_pengunjung: recentDuplicate.nama_pengunjung,
+        stand_name: recentDuplicate.stand_name,
+        photo_url: recentDuplicate.photo_url,
+        welcome_sent: recentDuplicate.welcome_sent,
+      };
     }
 
     let photoUrl: string | null = null;
@@ -231,7 +254,7 @@ export class ExpoService {
         stand_name: resolvedStandName,
         nama_pengunjung: nama,
         no_hp: normalizedPhone,
-        asal_instansi: payload.asal_instansi ? String(payload.asal_instansi).trim() : null,
+        asal_instansi: asalInstansiClean,
         photo_url: photoUrl,
         chatbot_state: 'MAIN_MENU',
         last_interaction_at: new Date(),
@@ -673,6 +696,7 @@ export class ExpoService {
     tenantId: string,
     filter: { jurusan_id?: string; search?: string }
   ) {
+    const cleanSearch = filter.search ? String(filter.search).trim().slice(0, 80) : '';
     const [tenant, jurusanList, brochures, guests] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
@@ -701,13 +725,13 @@ export class ExpoService {
         where: {
           tenant_id: tenantId,
           ...(filter.jurusan_id ? { jurusan_id: filter.jurusan_id } : {}),
-          ...(filter.search
+          ...(cleanSearch
             ? {
                 OR: [
-                  { nama_pengunjung: { contains: filter.search, mode: 'insensitive' } },
-                  { no_hp: { contains: filter.search } },
-                  { asal_instansi: { contains: filter.search, mode: 'insensitive' } },
-                  { feedback_text: { contains: filter.search, mode: 'insensitive' } },
+                  { nama_pengunjung: { contains: cleanSearch, mode: 'insensitive' } },
+                  { no_hp: { contains: cleanSearch } },
+                  { asal_instansi: { contains: cleanSearch, mode: 'insensitive' } },
+                  { feedback_text: { contains: cleanSearch, mode: 'insensitive' } },
                 ],
               }
             : {}),
