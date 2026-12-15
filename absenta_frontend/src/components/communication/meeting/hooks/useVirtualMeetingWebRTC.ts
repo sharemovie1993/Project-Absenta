@@ -100,6 +100,13 @@ export function useVirtualMeetingWebRTC({
           adaptiveStream: true,
           dynacast: true,
           videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+          publishDefaults: {
+            simulcast: true,
+            videoEncoding: {
+              maxBitrate: 900_000,
+              maxFramerate: 24,
+            },
+          },
         });
         livekitRoomRef.current = lkRoom;
 
@@ -182,8 +189,14 @@ export function useVirtualMeetingWebRTC({
           await lkRoom.disconnect();
           return;
         }
+        // Auto-Audio-Only Guard untuk rapat besar (>= 25 peserta): kamera masuk default OFF agar hemat bandwidth multi-tenant
+        const isLargeRoom = lkRoom.remoteParticipants.size >= 25;
+        const initialVideoEnabled = isLargeRoom ? false : !isVideoDisabled;
+        if (isLargeRoom && !isVideoDisabled) {
+          setIsVideoDisabled(true);
+        }
         await lkRoom.localParticipant.setMicrophoneEnabled(!isAudioMuted).catch(() => {});
-        await lkRoom.localParticipant.setCameraEnabled(!isVideoDisabled).catch(() => {});
+        await lkRoom.localParticipant.setCameraEnabled(initialVideoEnabled).catch(() => {});
         syncLivekitParticipants();
         console.info(`[LiveKit SFU] Connected to room ${json.data.roomName} (AdaptiveStream + Dynacast ON)`);
       } catch (err) {

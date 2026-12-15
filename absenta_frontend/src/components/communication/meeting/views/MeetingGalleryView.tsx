@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState, useMemo } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Participant } from '../types';
 import { VideoTile } from '../VideoTile';
+
+const GALLERY_PAGE_SIZE = 8; // +1 local tile = maks 9 tile video per halaman (hemat CPU & AdaptiveStream)
 
 interface MeetingGalleryViewProps {
   isVisible: boolean;
@@ -31,9 +34,22 @@ export const MeetingGalleryView: React.FC<MeetingGalleryViewProps> = ({
   remoteStreams,
   isHandRaised,
 }) => {
+  const [page, setPage] = useState(0);
+  const remoteParticipants = useMemo(
+    () => participants.filter((p) => p.id !== 'local'),
+    [participants]
+  );
+  const totalPages = Math.max(1, Math.ceil(remoteParticipants.length / GALLERY_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const visibleRemotes = useMemo(
+    () => remoteParticipants.slice(safePage * GALLERY_PAGE_SIZE, (safePage + 1) * GALLERY_PAGE_SIZE),
+    [remoteParticipants, safePage]
+  );
+
   if (!isVisible) return null;
 
   return (
+    <div className="flex-1 flex flex-col gap-2 min-h-0">
     <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-center justify-center p-2">
       {/* Local Participant Card */}
       <div
@@ -99,19 +115,43 @@ export const MeetingGalleryView: React.FC<MeetingGalleryViewProps> = ({
         </div>
       </div>
 
-      {/* Remote Participants with WebRTC Live Video Stream */}
-      {participants
-        .filter((p) => p.id !== 'local')
-        .map((p) => (
-          <VideoTile
-            key={p.id}
-            participant={p}
-            isLocal={false}
-            stream={remoteStreams[p.id]}
-            isActiveSpeaker={activeSpeakerId === p.id}
-            onClick={() => setActiveSpeakerId(p.id)}
-          />
-        ))}
+      {/* Remote Participants with WebRTC Live Video Stream (Paginated for 100+ participants) */}
+      {visibleRemotes.map((p) => (
+        <VideoTile
+          key={p.id}
+          participant={p}
+          isLocal={false}
+          stream={remoteStreams[p.id]}
+          isActiveSpeaker={activeSpeakerId === p.id}
+          onClick={() => setActiveSpeakerId(p.id)}
+        />
+      ))}
+    </div>
+    {totalPages > 1 && (
+      <div className="flex items-center justify-center gap-3 pb-1 text-xs text-slate-300">
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.max(0, p - 1))}
+          disabled={safePage === 0}
+          className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          Sebelumnya
+        </button>
+        <span className="font-semibold tabular-nums">
+          Halaman {safePage + 1} / {totalPages} ({participants.length} peserta)
+        </span>
+        <button
+          type="button"
+          onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+          disabled={safePage >= totalPages - 1}
+          className="h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+        >
+          Berikutnya
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    )}
     </div>
   );
 };

@@ -373,6 +373,38 @@ export async function communicationRoutes(fastify: any) {
         const tenantId = String(user.tenantId || user.tenant_id || 'default');
         const rawRoomId = String(request.body?.roomId || 'default').replace(/\s+/g, '').toLowerCase();
         const livekitRoomName = `absenta_${tenantId}_${rawRoomId}`;
+        const maxRoomsPerTenant = Number(process.env.MAX_CONCURRENT_MEETING_ROOMS_PER_TENANT || 3);
+        const maxParticipantsPerRoom = Number(process.env.MAX_PARTICIPANTS_PER_ROOM || 150);
+
+        // Mitigasi Multi-Tenant: pastikan satu tenant tidak membuka room/peserta melebihi kuota SFU
+        try {
+          const { getRedisConnection } = await import('@/queue/redis');
+          const redis = getRedisConnection();
+          if (redis && tenantId !== 'default') {
+            const tenantRooms: string[] = await redis.smembers(`meeting:tenant:${tenantId}:rooms`);
+            if (tenantRooms.length >= maxRoomsPerTenant && !tenantRooms.includes(rawRoomId)) {
+              reply.status(429);
+              return {
+                success: false,
+                message: `Batas ruang rapat aktif per sekolah tercapai (maks. ${maxRoomsPerTenant} ruang bersamaan).`
+              };
+            }
+            const rawRoom = await redis.get(`meeting:room:${rawRoomId}`);
+            if (rawRoom) {
+              const parsed = JSON.parse(rawRoom);
+              const count = Object.keys(parsed?.participants || {}).length;
+              if (count >= maxParticipantsPerRoom) {
+                reply.status(429);
+                return {
+                  success: false,
+                  message: `Kapasitas ruang rapat penuh (maks. ${maxParticipantsPerRoom} peserta).`
+                };
+              }
+            }
+          }
+        } catch {
+          // Non-blocking bila Redis tidak tersedia
+        }
         const participantIdentity = String(user.id || `guest_${Date.now()}`);
         const participantName = String(
           request.body?.participantName || user.full_name || user.name || 'Peserta'
