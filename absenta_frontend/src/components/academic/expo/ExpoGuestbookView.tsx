@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { expoApi } from '@/api/expo.api';
+import { resolvePublicApiBaseUrl } from '@/lib/axiosInstance';
 import { SectionCard, Button } from '@/components/ui';
 import { Modal } from '@/components/ui/Modal';
 import {
@@ -475,14 +476,14 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                                   setPreviewSelfie({
                                     nama: g.nama_pengunjung,
                                     stand: g.stand_name,
-                                    url: `/api/public/expo/guest-photo/${g.id}`,
+                                    url: `${resolvePublicApiBaseUrl()}/public/expo/guest-photo/${g.id}`,
                                   })
                                 }
                                 className="relative group shrink-0 cursor-pointer"
                                 title="Lihat foto selfie"
                               >
                                 <img
-                                  src={`/api/public/expo/guest-photo/${g.id}`}
+                                  src={`${resolvePublicApiBaseUrl()}/public/expo/guest-photo/${g.id}`}
                                   alt={`Selfie ${g.nama_pengunjung}`}
                                   className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 group-hover:ring-2 group-hover:ring-indigo-500 transition-all"
                                 />
@@ -541,14 +542,33 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteMutation.mutate(g.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                            title="Hapus"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            {g.photo_url && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewSelfie({
+                                    nama: g.nama_pengunjung,
+                                    stand: g.stand_name,
+                                    url: `${resolvePublicApiBaseUrl()}/public/expo/guest-photo/${g.id}`,
+                                  })
+                                }
+                                className="h-7 px-2 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                title="Lihat Foto Selfie"
+                              >
+                                <Camera className="w-3 h-3" />
+                                Selfie
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => deleteMutation.mutate(g.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title="Hapus"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
