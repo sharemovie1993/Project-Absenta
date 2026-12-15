@@ -626,11 +626,8 @@ export async function notifySubjectTeachersOnNilaiChange(params: {
       return out;
     };
 
-    // Prioritaskan Waka (is_leader: true); fallback ke anggota KURIKULUM lain jika belum ada leader ber-HP
-    recipients = collectRecipients(leaderUsers);
-    if (recipients.length === 0) {
-      recipients = collectRecipients(nonLeaderUsers);
-    }
+    // Kirim ke seluruh anggota tim KURIKULUM aktif (baik leader maupun staf kurikulum)
+    recipients = collectRecipients([...leaderUsers, ...nonLeaderUsers]);
   }
 
   if (recipients.length === 0) {
