@@ -65,15 +65,7 @@ export default function ParentDashboard() {
   const [alasanIzin, setAlasanIzin] = useState('');
   const [isSubmittingIzin, setIsSubmittingIzin] = useState(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
-  const [leaveHistory, setLeaveHistory] = useState<any[]>([{
-    id: 'rz1',
-    jenis: 'Sakit',
-    badgeColor: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30',
-    timestamp: '2026-08-10 06:15 WIB',
-    alasan: 'Demam tinggi dan flu berat, saran dokter istirahat total 2 hari.',
-    statusText: 'Disetujui / Terdaftar',
-    statusColor: 'text-emerald-600 dark:text-emerald-400'
-  }]);
+  const [leaveHistory, setLeaveHistory] = useState<any[]>([]);
   const handleSendLeaveRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!student?.siswa_id) {
@@ -872,22 +864,29 @@ export default function ParentDashboard() {
                     <textarea rows={3} value={alasanIzin} onChange={e => setAlasanIzin(e.target.value)} placeholder="Contoh: Ananda sakit demam tinggi sejak semalam, saran dokter istirahat total 2 hari." className="w-full p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 text-xs font-medium focus:outline-none focus:border-amber-500 transition-all placeholder:text-slate-400" />
                   </div>
 
-                  {/* Lampiran Foto Surat Dokter / Catatan */}
+                  {/* Lampiran Foto Surat Dokter / Catatan (Compact 1-Baris) */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-                      Lampiran Foto Surat Dokter / Bukti (Opsional)
+                      Lampiran Surat Dokter / Bukti (Opsional)
                     </label>
-                    <label className="p-4 sm:p-5 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 text-center hover:border-amber-500/50 transition-all cursor-pointer block group">
+                    <label className="px-3.5 py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/40 hover:border-amber-500/60 transition-all cursor-pointer flex items-center justify-between gap-3 group">
                       <input type="file" accept="image/*,application/pdf" onChange={e => setAttachmentFile(e.target.files?.[0] || null)} className="hidden" />
-                      <div className="w-9 h-9 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto mb-1.5 group-hover:scale-110 transition-transform">
-                        <FileText size={18} />
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                          <FileText size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                            {attachmentFile ? attachmentFile.name : 'Pilih Foto / PDF Surat'}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            {attachmentFile ? `${(attachmentFile.size / 1024).toFixed(1)} KB` : 'JPG/PNG/PDF, maks 5 MB'}
+                          </p>
+                        </div>
                       </div>
-                      <p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
-                        {attachmentFile ? attachmentFile.name : 'Klik untuk Pilih Foto Surat Dokter / Bukti'}
-                      </p>
-                      <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
-                        {attachmentFile ? `${(attachmentFile.size / 1024).toFixed(1)} KB` : 'Format foto (JPG/PNG) atau PDF, maksimal 5 MB'}
-                      </p>
+                      <span className="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                        {attachmentFile ? 'Ganti' : 'Unggah'}
+                      </span>
                     </label>
                   </div>
 
@@ -911,7 +910,17 @@ export default function ParentDashboard() {
                 </div>
 
                 <div className="space-y-3">
-                  {leaveHistory.map(item => <div key={item.id} className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 space-y-3 hover:border-slate-300 dark:hover:border-slate-700 transition-all">
+                  {leaveHistory.length === 0 ? (
+                    <div className="p-6 rounded-2xl bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200/60 dark:border-slate-800/60 text-center space-y-1">
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        Belum ada surat izin yang diajukan pada sesi ini
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        Surat izin yang Anda kirim akan langsung tercatat dan diteruskan ke Wali Kelas.
+                      </p>
+                    </div>
+                  ) : (
+                    leaveHistory.map(item => <div key={item.id} className="p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800/80 space-y-2.5 hover:border-slate-300 dark:hover:border-slate-700 transition-all">
                       <div className="flex items-center justify-between">
                         <span className={cn("px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border", item.badgeColor)}>
                           {item.jenis}
@@ -932,7 +941,8 @@ export default function ParentDashboard() {
                           {item.statusText}
                         </span>
                       </div>
-                    </div>)}
+                    </div>)
+                  )}
                 </div>
               </div>
             </motion.div>}

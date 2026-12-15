@@ -219,7 +219,7 @@ export const ParentPoinCatatanTab: React.FC<ParentPoinCatatanTabProps> = ({
     },
     {
       key: 'bk',
-      label: `Catatan BK (${summary.jumlah_catatan_bk})`,
+      label: `BK (${summary.jumlah_catatan_bk})`,
       activeClass:
         'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs border border-slate-200/80 dark:border-slate-700',
     },
@@ -227,86 +227,84 @@ export const ParentPoinCatatanTab: React.FC<ParentPoinCatatanTabProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top 3 Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-          <div
-            className={cn(
-              'w-11 h-11 rounded-2xl flex items-center justify-center shrink-0',
-              summary.saldo_poin >= 0
-                ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-            )}
-          >
-            {summary.saldo_poin >= 0 ? <TrendingUp size={22} /> : <TrendingDown size={22} />}
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-              Saldo Poin Karakter
-            </span>
-            <p
+      {/* Top 3 Summary Bento (1 Kartu 3 Kolom Sejajar — Padat di HP) */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 overflow-hidden">
+        <div className="p-3 sm:p-4 flex flex-col justify-between gap-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span
               className={cn(
-                'text-xl sm:text-2xl font-black font-mono leading-tight',
+                'w-6 h-6 rounded-lg flex items-center justify-center shrink-0',
                 summary.saldo_poin >= 0
-                  ? 'text-indigo-600 dark:text-indigo-400'
-                  : 'text-rose-600 dark:text-rose-400'
+                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                  : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
               )}
             >
-              {summary.saldo_poin > 0 ? `+${summary.saldo_poin}` : summary.saldo_poin} Poin
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {summary.pelanggaran_aktif > 0
-                ? `${summary.pelanggaran_aktif} pelanggaran dalam pembinaan`
-                : 'Catatan kedisiplinan baik'}
-            </p>
+              {summary.saldo_poin >= 0 ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+            </span>
+            <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+              Saldo Poin
+            </span>
           </div>
+          <p
+            className={cn(
+              'text-base sm:text-xl font-black font-mono leading-tight',
+              summary.saldo_poin >= 0
+                ? 'text-indigo-600 dark:text-indigo-400'
+                : 'text-rose-600 dark:text-rose-400'
+            )}
+          >
+            {summary.saldo_poin > 0 ? `+${summary.saldo_poin}` : summary.saldo_poin}
+          </p>
+          <p className="text-[10px] text-slate-400 truncate">
+            {summary.pelanggaran_aktif > 0 ? `${summary.pelanggaran_aktif} aktif` : 'Baik'}
+          </p>
         </div>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <Award size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-              Poin Prestasi
+        <div className="p-3 sm:p-4 flex flex-col justify-between gap-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="w-6 h-6 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <Award size={13} />
             </span>
-            <p className="text-xl sm:text-2xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight">
-              +{summary.total_poin_prestasi} Poin
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {summary.jumlah_prestasi} catatan prestasi
-            </p>
+            <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+              Prestasi
+            </span>
           </div>
+          <p className="text-base sm:text-xl font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight">
+            +{summary.total_poin_prestasi}
+          </p>
+          <p className="text-[10px] text-slate-400 truncate">
+            {summary.jumlah_prestasi} catatan
+          </p>
         </div>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-            <AlertTriangle size={22} />
-          </div>
-          <div className="min-w-0">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-              Poin Pelanggaran
+        <div className="p-3 sm:p-4 flex flex-col justify-between gap-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="w-6 h-6 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+              <AlertTriangle size={13} />
             </span>
-            <p className="text-xl sm:text-2xl font-black font-mono text-rose-600 dark:text-rose-400 leading-tight">
-              -{summary.total_poin_pelanggaran} Poin
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {summary.jumlah_pelanggaran} catatan pelanggaran
-            </p>
+            <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 truncate">
+              Pelanggaran
+            </span>
           </div>
+          <p className="text-base sm:text-xl font-black font-mono text-rose-600 dark:text-rose-400 leading-tight">
+            -{summary.total_poin_pelanggaran}
+          </p>
+          <p className="text-[10px] text-slate-400 truncate">
+            {summary.jumlah_pelanggaran} catatan
+          </p>
         </div>
       </div>
 
       {/* Main Card */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <ShieldCheck size={20} />
+      <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <ShieldCheck size={18} />
             </div>
             <div>
-              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                Catatan Prestasi &amp; Kedisiplinan {studentName || 'Anak'}
+              <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
+                Catatan Prestasi &amp; Kedisiplinan
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Terhubung langsung dengan data Kesiswaan &amp; Bimbingan Konseling (BK) sekolah
@@ -314,14 +312,14 @@ export const ParentPoinCatatanTab: React.FC<ParentPoinCatatanTabProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 overflow-x-auto no-scrollbar self-start lg:self-auto max-w-full">
+          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/80 w-full sm:w-auto">
             {filterOptions.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setFilter(opt.key)}
                 className={cn(
-                  'px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer select-none whitespace-nowrap',
+                  'px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-extrabold transition-all cursor-pointer select-none whitespace-nowrap text-center',
                   filter === opt.key
                     ? opt.activeClass
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
