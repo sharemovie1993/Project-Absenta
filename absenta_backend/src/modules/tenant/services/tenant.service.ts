@@ -6,7 +6,7 @@ import { auditLogService } from '../../audit/services/audit-log.service';
 import { strukturOrganisasiService } from '../../academic/struktur-organisasi/services/struktur-organisasi.service';
 import { tenantEntitlementService } from '../../billing/services/tenant-entitlement.service';
 import { ensureTenantBaseRoles } from '../../../database/seeds/seed_policies';
-import { checkSlugAvailability, syncTenantMetadataToLicenseServer } from '@/services/licenseClient';
+import { checkSlugAvailability, syncTenantMetadataToLicenseServer, revokeTenantOnLicenseServer } from '@/services/licenseClient';
 import { getDeployScenario } from '../../../utils/deployScenario';
 
 const RESERVED_SUBDOMAINS = new Set([
@@ -1054,6 +1054,15 @@ export class TenantService {
         where: { id },
       });
     });
+
+    if (existingTenant.subdomain) {
+      const revokeRes = await revokeTenantOnLicenseServer(existingTenant.subdomain);
+      if (!revokeRes.success) {
+        console.warn(
+          `[TenantService.deleteTenant] Tenant "${existingTenant.subdomain}" terhapus di DB lokal, namun gagal cabut domain di Server Lisensi: ${revokeRes.message}`
+        );
+      }
+    }
   }
 
   async requestDeletion(tenantId: string, currentUser: UserPayload): Promise<TenantResponse> {

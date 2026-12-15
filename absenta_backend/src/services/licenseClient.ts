@@ -552,6 +552,45 @@ export async function syncTenantMetadataToLicenseServer(
   }
 }
 
+/**
+ * Cabut lisensi & routing domain tenant di Server Lisensi + trigger Caddy sync saat tenant dihapus.
+ */
+export async function revokeTenantOnLicenseServer(
+  targetSlug: string
+): Promise<{ success: boolean; revoked_count?: number; caddy_synced?: boolean; message?: string }> {
+  const serverKey = (process.env.LICENSE_KEY || '').trim();
+  const cleanSlug = String(targetSlug || '').trim().toLowerCase();
+  if (!serverKey || !cleanSlug) {
+    return { success: false, message: 'LICENSE_KEY atau target_slug kosong.' };
+  }
+
+  try {
+    const res = await fetch(`${LICENSE_SERVER_URL}/api/license/tenant/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        server_license_key: serverKey,
+        target_slug: cleanSlug
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok || !data.success) {
+      console.warn(`[licenseClient] revokeTenant HTTP ${res.status}:`, data.message);
+      return { success: false, caddy_synced: false, message: data.message || `HTTP ${res.status}` };
+    }
+    return {
+      success: true,
+      revoked_count: data.revoked_count ?? 0,
+      caddy_synced: Boolean(data.caddy_synced),
+      message: data.message
+    };
+  } catch (err: any) {
+    console.warn('[licenseClient] revokeTenant offline/error:', err.message);
+    return { success: false, caddy_synced: false, message: err.message };
+  }
+}
+
 // =========================================================================
 // SKKNI CLOUD CATALOG CLIENT (Single Source of Truth dari Server Lisensi)
 // =========================================================================
