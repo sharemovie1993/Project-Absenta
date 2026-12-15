@@ -1,6 +1,8 @@
 import { prisma } from '@/utils/prisma';
 import { getTenantNowParts, getTenantTimezone } from '@/utils/timezone.utils';
 import { KkmService } from '@/modules/kurikulum/services/kkm.service';
+import { whatsappService } from '@/modules/whatsapp/services/whatsapp.service';
+import { appLogger } from '@/utils/app-logger';
 
 export type NilaiEditMode =
   | 'ACTIVE_SEMESTER'
@@ -303,6 +305,19 @@ const TRACKED_NILAI_FIELDS: Array<{ key: string; label: string }> = [
   { key: 'nilai_akhir_sumatif', label: 'nilai_akhir_sumatif' },
   { key: 'nilai_rapor_final', label: 'nilai_rapor_final' },
   { key: 'capaian_kompetensi', label: 'capaian_kompetensi' },
+  { key: 'nilai', label: 'nilai' },
+];
+
+export const SUMATIF_TRACKED_FIELDS = [
+  'sumatif_1',
+  'sumatif_2',
+  'sumatif_3',
+  'sumatif_4',
+  'sumatif_5',
+  'sumatif_6',
+  'nilai_akhir_sumatif',
+  'nilai_rapor_final',
+  'capaian_kompetensi',
 ];
 
 export async function recordNilaiChangeLogs(params: {
@@ -369,6 +384,197 @@ export async function recordNilaiChangeLogs(params: {
 
   if (rows.length > 0) {
     await prisma.nilaiChangeLog.createMany({ data: rows });
+    void notifySubjectTeachersOnNilaiChange({
+      tenantId: params.tenantId,
+      tahunPelajaranId: params.tahunPelajaranId,
+      semesterId: params.semesterId,
+      kelasId: params.kelasId || null,
+      mapelId: params.mapelId,
+      jenisPerubahan: params.jenisPerubahan,
+      alasan: params.alasan || null,
+      actor: params.actor,
+      rows,
+    }).catch((err) => {
+      appLogger.warn({ err }, '[NilaiChangeAuditWA] Gagal mengirim notifikasi WA perubahan nilai');
+    });
   }
   return rows.length;
+}
+
+const KOMPONEN_WA_LABELS: Record<string, string> = {
+  sumatif_1: 'Sumatif 1',
+  sumatif_2: 'Sumatif 2',
+  sumatif_3: 'Sumatif 3',
+  sumatif_4: 'Sumatif 4',
+  sumatif_5: 'Sumatif 5',
+  sumatif_6: 'Sumatif 6',
+  nilai_akhir_sumatif: 'Nilai Akhir',
+  nilai_rapor_final: 'Nilai Rapor',
+  capaian_kompetensi: 'Deskripsi CP',
+  nilai: 'Nilai',
+};
+
+async function notifySubjectTeachersOnNilaiChange(params: {
+  tenantId: string;
+  tahunPelajaranId: string;
+  semesterId: string;
+  kelasId: string | null;
+  mapelId: string;
+  jenisPerubahan: 'REGULER' | 'REMEDIAL_PASCA_SEMESTER' | 'REVISI_PASCA_KUNCI';
+  alasan: string | null;
+  actor?: { id?: string | null; name?: string | null; role?: string | null };
+  rows: Array<{
+    siswa_id: string;
+    komponen: string;
+    nilai_lama: string | null;
+    nilai_baru: string | null;
+  }>;
+}) {
+  // 1. Cari Guru Pengampu dari JadwalKBM, UnitPengajaran, atau GuruMapel
+  const [jadwalRows, unitRows] = await Promise.all([
+    prisma.jadwalKBM.findMany({
+      where: {
+        tenant_id: params.tenantId,
+        tahun_pelajaran_id: params.tahunPelajaranId,
+        mapel_id: params.mapelId,
+        ...(params.kelasId ? { kelas_id: params.kelasId } : {}),
+      },
+      select: { guru_id: true, guru_pelaksana_id: true, semester_id: true },
+    }),
+    prisma.unitPengajaran.findMany({
+      where: {
+        tenant_id: params.tenantId,
+        tahun_pelajaran_id: params.tahunPelajaranId,
+        semester_id: params.semesterId,
+        mapel_id: params.mapelId,
+        ...(params.kelasId ? { kelas_id: params.kelasId } : {}),
+        is_active: true,
+      },
+      select: { guru_id: true },
+    }),
+  ]);
+
+  const guruIdSet = new Set<string>();
+  const semMatchedJadwal = jadwalRows.filter((j) => j.semester_id === params.semesterId);
+  const targetJadwal = semMatchedJadwal.length > 0 ? semMatchedJadwal : jadwalRows;
+  targetJadwal.forEach((j) => {
+    if (j.guru_id) guruIdSet.add(j.guru_id);
+    if (j.guru_pelaksana_id) guruIdSet.add(j.guru_pelaksana_id);
+  });
+  unitRows.forEach((u) => {
+    if (u.guru_id) guruIdSet.add(u.guru_id);
+  });
+
+  if (guruIdSet.size === 0) {
+    const gmRows = await prisma.guruMapel.findMany({
+      where: {
+        tenant_id: params.tenantId,
+        tahun_pelajaran_id: params.tahunPelajaranId,
+        mapel_id: params.mapelId,
+      },
+      select: { guru_id: true },
+    });
+    gmRows.forEach((gm) => {
+      if (gm.guru_id) guruIdSet.add(gm.guru_id);
+    });
+  }
+
+  if (guruIdSet.size === 0) return;
+
+  const gurus = await prisma.guru.findMany({
+    where: {
+      tenant_id: params.tenantId,
+      id: { in: [...guruIdSet] },
+    },
+    select: { id: true, user_id: true, nama_guru: true, no_hp: true },
+  });
+
+  // Jangan kirim WA ke diri sendiri jika guru pengampu sendiri yang menginput
+  const recipients = gurus.filter(
+    (g) => g.no_hp && String(g.no_hp).trim().length >= 8 && (!params.actor?.id || g.user_id !== params.actor.id)
+  );
+  if (recipients.length === 0) return;
+
+  // 2. Lengkapi metadata pengubah, mapel, kelas, periode, dan siswa
+  const uniqueSiswaIds = [...new Set(params.rows.map((r) => r.siswa_id))];
+  const [actorUser, mapel, kelas, tp, sem, siswaList, tz] = await Promise.all([
+    params.actor?.id
+      ? prisma.user.findUnique({
+          where: { id: params.actor.id },
+          select: { full_name: true, Role: { select: { name: true } } },
+        })
+      : Promise.resolve(null),
+    prisma.mapel.findUnique({ where: { id: params.mapelId }, select: { nama_mapel: true } }),
+    params.kelasId
+      ? prisma.kelas.findUnique({ where: { id: params.kelasId }, select: { nama_kelas: true } })
+      : Promise.resolve(null),
+    prisma.tahunPelajaran.findUnique({ where: { id: params.tahunPelajaranId }, select: { tahun: true } }),
+    prisma.semester.findUnique({ where: { id: params.semesterId }, select: { nama_semester: true } }),
+    prisma.siswa.findMany({
+      where: { id: { in: uniqueSiswaIds } },
+      select: { id: true, nama_siswa: true, nis: true },
+    }),
+    getTenantTimezone(params.tenantId),
+  ]);
+
+  const actorName = params.actor?.name || actorUser?.full_name || 'Pengguna Sistem';
+  const actorRole = params.actor?.role || actorUser?.Role?.name || '-';
+  const siswaMap = new Map(siswaList.map((s) => [s.id, s]));
+
+  const jenisLabel =
+    params.jenisPerubahan === 'REMEDIAL_PASCA_SEMESTER'
+      ? 'Perbaikan Pasca-Semester'
+      : params.jenisPerubahan === 'REVISI_PASCA_KUNCI'
+      ? 'Revisi Pasca-Kunci'
+      : 'Perubahan Reguler';
+
+  const nowParts = getTenantNowParts(tz);
+  const timeStr = new Date().toLocaleTimeString('id-ID', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const maxLines = 10;
+  const detailLines = params.rows.slice(0, maxLines).map((r, idx) => {
+    const s = siswaMap.get(r.siswa_id);
+    const sName = s?.nama_siswa || 'Siswa';
+    const komp = KOMPONEN_WA_LABELS[r.komponen] || r.komponen;
+    const oldTxt = r.nilai_lama ?? 'Kosong';
+    const newTxt = r.nilai_baru ?? 'Kosong';
+    return `${idx + 1}. ${sName} (${komp}): *${oldTxt}* → *${newTxt}*`;
+  });
+
+  if (params.rows.length > maxLines) {
+    detailLines.push(`...dan ${params.rows.length - maxLines} perubahan lainnya (cek menu Riwayat Perubahan di Form Nilai).`);
+  }
+
+  for (const guru of recipients) {
+    const messageLines = [
+      `*[ABSENTA - AUDIT PERUBAHAN NILAI]*`,
+      `Yth. Bapak/Ibu *${guru.nama_guru}*,`,
+      ``,
+      `Terdapat perubahan data nilai pada mata pelajaran yang Anda ampu:`,
+      `• *Mapel:* ${mapel?.nama_mapel || '-'}`,
+      ...(kelas?.nama_kelas ? [`• *Kelas:* ${kelas.nama_kelas}`] : []),
+      `• *Periode:* ${tp?.tahun || '-'} (${sem?.nama_semester || '-'})`,
+      `• *Diubah Oleh:* ${actorName} (${actorRole})`,
+      `• *Jenis:* ${jenisLabel}`,
+      ...(params.alasan ? [`• *Alasan:* ${params.alasan}`] : []),
+      `• *Waktu:* ${nowParts.dateStr} ${timeStr} ${nowParts.tzLabel}`,
+      ``,
+      `*Rincian Perubahan (${uniqueSiswaIds.length} siswa):*`,
+      ...detailLines,
+      ``,
+      `_Pesan ini dikirim otomatis sebagai bentuk transparansi & jejak audit akademik sekolah._`,
+    ];
+
+    try {
+      await whatsappService.sendTextMessage(params.tenantId, guru.no_hp!, messageLines.join('\n'));
+    } catch (sendErr) {
+      appLogger.warn(
+        { err: sendErr, guruId: guru.id },
+        '[NilaiChangeAuditWA] Gagal mengirim WA ke guru pengampu'
+      );
+    }
+  }
 }

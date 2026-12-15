@@ -4,6 +4,7 @@ import { appLogger } from '@/utils/app-logger';
 import { prisma } from '@/utils/prisma';
 import { cacheInvalidationService } from '@/utils/cache-invalidation.service';
 import { activityLogService } from '@/modules/activity/services/activity-log.service';
+import { recordNilaiChangeLogs, SUMATIF_TRACKED_FIELDS } from './nilai-edit-policy.helper';
 import { NilaiCrudService } from './nilai-crud.service';
 
 export class NilaiExcelService {
@@ -249,10 +250,12 @@ export class NilaiExcelService {
       throw new Error('File Excel kosong atau format header tidak terbaca');
     }
 
-    await NilaiCrudService.assertTahunPelajaranAktif(
+    const importEditPolicy = await NilaiCrudService.assertTahunPelajaranAktif(
       tenantId,
       metadata.tahun_pelajaran_id,
-      metadata.semester_id
+      metadata.semester_id,
+      metadata.kelas_id,
+      metadata.mapel_id
     );
 
     const students = await prisma.siswa.findMany({
@@ -269,6 +272,7 @@ export class NilaiExcelService {
     const skippedRows: any[] = [];
     const validRows: Array<{ siswaId: string; row: any }> = [];
     const importedSiswaIds = new Set<string>();
+    const importDiffs: Array<{ siswaId: string; before: any; after: Record<string, any>; fields: string[] }> = [];
 
     rawData.forEach((row: any, index: number) => {
       const nis = String(row['nis'] || row['NIS'] || '').trim();
@@ -334,6 +338,20 @@ export class NilaiExcelService {
     }
 
     // ── 2. Bangun Operasi Upsert NilaiSiswa dengan Relasi Eksplisit SiswaAkademik ──
+    const existingImportMap = new Map<string, any>();
+    if (importedSiswaIds.size > 0) {
+      const existingImportRows = await prisma.nilaiSiswa.findMany({
+        where: {
+          tenant_id: tenantId,
+          mapel_id: metadata.mapel_id,
+          tahun_pelajaran_id: metadata.tahun_pelajaran_id,
+          semester_id: metadata.semester_id,
+          siswa_id: { in: [...importedSiswaIds] },
+        },
+      });
+      existingImportRows.forEach((r) => existingImportMap.set(r.siswa_id, r));
+    }
+
     const operations: any[] = [];
 
     validRows.forEach(({ siswaId, row }, index) => {
@@ -387,6 +405,21 @@ export class NilaiExcelService {
         } else if (rata !== null) {
           finalScore = rata;
         }
+
+        importDiffs.push({
+          siswaId,
+          before: existingImportMap.get(siswaId) || null,
+          after: {
+            sumatif_1: s1,
+            sumatif_2: s2,
+            sumatif_3: s3,
+            sumatif_4: s4,
+            nilai_akhir_sumatif: nAkhir,
+            nilai_rapor_final: finalScore,
+            capaian_kompetensi: notes || null,
+          },
+          fields: SUMATIF_TRACKED_FIELDS,
+        });
 
         operations.push(
           prisma.nilaiSiswa.upsert({
@@ -442,6 +475,21 @@ export class NilaiExcelService {
           return;
         }
 
+        importDiffs.push({
+          siswaId,
+          before: existingImportMap.get(siswaId) || null,
+          after: {
+            sumatif_1: s1,
+            sumatif_2: s2,
+            sumatif_3: s3,
+            sumatif_4: s4,
+            nilai_akhir_sumatif: nAkhir,
+            nilai_rapor_final: finalScore,
+            capaian_kompetensi: notes || null,
+          },
+          fields: SUMATIF_TRACKED_FIELDS,
+        });
+
         operations.push(
           prisma.nilaiSiswa.upsert({
             where: {
@@ -480,6 +528,28 @@ export class NilaiExcelService {
 
       // Invalidate leger cache — nilai hasil impor berubah, leger harus direcalculate
       void cacheInvalidationService.invalidateRaporCache(tenantId);
+
+      try {
+        const actorUser = userId
+          ? await prisma.user.findUnique({ where: { id: userId }, select: { full_name: true } })
+          : null;
+        await recordNilaiChangeLogs({
+          tenantId,
+          tahunPelajaranId: metadata.tahun_pelajaran_id,
+          semesterId: metadata.semester_id,
+          kelasId: metadata.kelas_id,
+          mapelId: metadata.mapel_id,
+          jenisPerubahan: importEditPolicy.mode === 'REMEDIAL_WINDOW' ? 'REMEDIAL_PASCA_SEMESTER' : 'REGULER',
+          alasan:
+            importEditPolicy.mode === 'REMEDIAL_WINDOW'
+              ? 'Impor Excel pada Masa Perbaikan pasca-semester'
+              : 'Impor Excel nilai siswa',
+          actor: { id: userId, name: actorUser?.full_name || null, role: null },
+          diffs: importDiffs,
+        });
+      } catch (auditErr) {
+        console.error('[importNilaiExcel] Failed to record NilaiChangeLog:', auditErr);
+      }
 
       try {
         const [kelas, mapel] = await Promise.all([

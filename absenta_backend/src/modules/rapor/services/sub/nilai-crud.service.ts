@@ -19,6 +19,7 @@ import { RaporFinalizationService } from '../rapor-finalization.service';
 import {
   resolveNilaiEditPolicy,
   recordNilaiChangeLogs,
+  SUMATIF_TRACKED_FIELDS,
   type NilaiEditPolicy,
 } from './nilai-edit-policy.helper';
 
@@ -152,8 +153,14 @@ export class NilaiCrudService {
     },
     userId?: string
   ) {
-    await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
-    if (data.kelas_id && data.mapel_id) {
+    const editPolicy = await this.assertTahunPelajaranAktif(
+      tenantId,
+      data.tahun_pelajaran_id,
+      data.semester_id,
+      data.kelas_id,
+      data.mapel_id
+    );
+    if (editPolicy.mode !== 'REMEDIAL_WINDOW' && data.kelas_id && data.mapel_id) {
       await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
         module_key: 'NILAI_MAPEL',
         scope_key: `${data.kelas_id}::${data.mapel_id}`,
@@ -161,6 +168,17 @@ export class NilaiCrudService {
         semester_id: data.semester_id,
       });
     }
+
+    const existingSingle = await prisma.nilaiSiswa.findUnique({
+      where: {
+        siswa_id_mapel_id_tahun_pelajaran_id_semester_id: {
+          siswa_id: data.siswa_id,
+          mapel_id: data.mapel_id,
+          tahun_pelajaran_id: data.tahun_pelajaran_id,
+          semester_id: data.semester_id,
+        },
+      },
+    });
 
     let saId = data.siswa_akademik_id || null;
     if (!saId) {
@@ -234,6 +252,32 @@ export class NilaiCrudService {
     void cacheInvalidationService.invalidateRaporCache(tenantId);
 
     try {
+      const actorUser = userId
+        ? await prisma.user.findUnique({ where: { id: userId }, select: { full_name: true } })
+        : null;
+      await recordNilaiChangeLogs({
+        tenantId,
+        tahunPelajaranId: data.tahun_pelajaran_id,
+        semesterId: data.semester_id,
+        kelasId: data.kelas_id,
+        mapelId: data.mapel_id,
+        jenisPerubahan: editPolicy.mode === 'REMEDIAL_WINDOW' ? 'REMEDIAL_PASCA_SEMESTER' : 'REGULER',
+        alasan: editPolicy.mode === 'REMEDIAL_WINDOW' ? 'Perbaikan nilai pada Masa Perbaikan pasca-semester' : null,
+        actor: { id: userId, name: actorUser?.full_name || null, role: null },
+        diffs: [
+          {
+            siswaId: data.siswa_id,
+            before: existingSingle,
+            after: { nilai: data.nilai },
+            fields: ['nilai'],
+          },
+        ],
+      });
+    } catch (auditErr) {
+      console.error('[upsertNilai] Failed to record NilaiChangeLog:', auditErr);
+    }
+
+    try {
       const [siswa, mapel] = await Promise.all([
         prisma.siswa.findUnique({ where: { id: data.siswa_id }, select: { nama_siswa: true, nis: true } }),
         prisma.mapel.findUnique({ where: { id: data.mapel_id }, select: { nama_mapel: true } }),
@@ -278,8 +322,14 @@ export class NilaiCrudService {
     },
     userId?: string
   ) {
-    await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
-    if (data.kelas_id && data.mapel_id) {
+    const editPolicy = await this.assertTahunPelajaranAktif(
+      tenantId,
+      data.tahun_pelajaran_id,
+      data.semester_id,
+      data.kelas_id,
+      data.mapel_id
+    );
+    if (editPolicy.mode !== 'REMEDIAL_WINDOW' && data.kelas_id && data.mapel_id) {
       await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
         module_key: 'NILAI_MAPEL',
         scope_key: `${data.kelas_id}::${data.mapel_id}`,
@@ -322,6 +372,20 @@ export class NilaiCrudService {
     }
 
     // ── 2. Upsert NilaiSiswa dengan Relasi Eksplisit siswa_akademik_id ──
+    const existingBulkRows = uniqueSiswaIds.length > 0
+      ? await prisma.nilaiSiswa.findMany({
+          where: {
+            tenant_id: tenantId,
+            mapel_id: data.mapel_id,
+            tahun_pelajaran_id: data.tahun_pelajaran_id,
+            semester_id: data.semester_id,
+            siswa_id: { in: uniqueSiswaIds },
+          },
+        })
+      : [];
+    const existingBulkMap = new Map<string, any>();
+    existingBulkRows.forEach((r) => existingBulkMap.set(r.siswa_id, r));
+
     const operations = data.scores.map((score) => {
       const saId = saMap.get(score.siswa_id) || null;
       return prisma.nilaiSiswa.upsert({
@@ -359,6 +423,30 @@ export class NilaiCrudService {
 
     // Invalidate leger cache — batch nilai berubah, leger harus direcalculate
     void cacheInvalidationService.invalidateRaporCache(tenantId);
+
+    try {
+      const actorUser = userId
+        ? await prisma.user.findUnique({ where: { id: userId }, select: { full_name: true } })
+        : null;
+      await recordNilaiChangeLogs({
+        tenantId,
+        tahunPelajaranId: data.tahun_pelajaran_id,
+        semesterId: data.semester_id,
+        kelasId: data.kelas_id,
+        mapelId: data.mapel_id,
+        jenisPerubahan: editPolicy.mode === 'REMEDIAL_WINDOW' ? 'REMEDIAL_PASCA_SEMESTER' : 'REGULER',
+        alasan: editPolicy.mode === 'REMEDIAL_WINDOW' ? 'Perbaikan nilai pada Masa Perbaikan pasca-semester' : null,
+        actor: { id: userId, name: actorUser?.full_name || null, role: null },
+        diffs: data.scores.map((s) => ({
+          siswaId: s.siswa_id,
+          before: existingBulkMap.get(s.siswa_id) || null,
+          after: { nilai: s.nilai },
+          fields: ['nilai'],
+        })),
+      });
+    } catch (auditErr) {
+      console.error('[upsertBulkNilai] Failed to record NilaiChangeLog:', auditErr);
+    }
 
     try {
       const [kelas, mapel] = await Promise.all([
@@ -952,6 +1040,7 @@ export class NilaiCrudService {
           siswaId: item.siswa_id,
           before: existingRow,
           after: afterSnapshot,
+          fields: SUMATIF_TRACKED_FIELDS,
         });
       }
 
@@ -1015,9 +1104,9 @@ export class NilaiCrudService {
       if (userId) {
         const actorUser = await prisma.user.findUnique({
           where: { id: userId },
-          select: { name: true },
+          select: { full_name: true },
         });
-        actorName = actorUser?.name || null;
+        actorName = actorUser?.full_name || null;
       }
       await recordNilaiChangeLogs({
         tenantId,
