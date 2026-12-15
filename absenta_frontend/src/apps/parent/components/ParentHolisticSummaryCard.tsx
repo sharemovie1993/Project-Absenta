@@ -149,7 +149,7 @@ export const ParentHolisticSummaryCard: React.FC<ParentHolisticSummaryCardProps>
           <div className="min-w-0 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white tracking-tight">
-                Ringkasan Holistik {studentName || 'Anak'}
+                Ringkasan Holistik
               </h3>
               <span
                 className={cn(
@@ -188,13 +188,13 @@ export const ParentHolisticSummaryCard: React.FC<ParentHolisticSummaryCardProps>
         </div>
       </div>
 
-      {/* 3 Pillars Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* 3 Pillars Flat Hairline-Divided Bento (Anti Box-in-Box) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 rounded-2xl border border-slate-100 dark:border-slate-800/80 divide-y md:divide-y-0 md:divide-x divide-slate-100 dark:divide-slate-800/80 overflow-hidden bg-slate-50/40 dark:bg-slate-950/30">
         {/* Pilar 1: Kehadiran & Ketepatan */}
         <button
           type="button"
           onClick={() => onNavigateTab?.('kehadiran')}
-          className="group text-left p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 transition-all cursor-pointer space-y-2"
+          className="group text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer space-y-1"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
@@ -228,7 +228,7 @@ export const ParentHolisticSummaryCard: React.FC<ParentHolisticSummaryCardProps>
         <button
           type="button"
           onClick={() => onNavigateTab?.('catatan')}
-          className="group text-left p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-800 transition-all cursor-pointer space-y-2"
+          className="group text-left p-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer space-y-1"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
@@ -278,9 +278,9 @@ export const ParentHolisticSummaryCard: React.FC<ParentHolisticSummaryCardProps>
             }
           }}
           className={cn(
-            'group text-left p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 transition-all space-y-2',
+            'group text-left p-3 transition-colors space-y-1',
             pembelajaran.rapor_status === 'PUBLISHED'
-              ? 'hover:border-sky-300 dark:hover:border-sky-800 cursor-pointer'
+              ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
               : 'cursor-default'
           )}
         >

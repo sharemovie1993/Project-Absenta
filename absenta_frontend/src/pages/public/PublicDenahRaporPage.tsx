@@ -104,7 +104,7 @@ export const PublicDenahRaporPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs min-h-[580px]">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs h-[72vh] min-h-[460px] max-h-[800px]">
             <Suspense
               fallback={
                 <div className="py-20 flex flex-col items-center justify-center gap-3">

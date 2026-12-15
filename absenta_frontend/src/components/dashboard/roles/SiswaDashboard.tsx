@@ -1215,7 +1215,7 @@ export const SiswaDashboard: React.FC = () => {
                   <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Memuat Denah Sekolah &amp; Pembagian Rapor...</p>
                 </div>
               }>
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs h-[68vh] min-h-[440px] max-h-[760px]">
                   <DenahSpasialView
                     hideLayout={true}
                     readOnly={true}

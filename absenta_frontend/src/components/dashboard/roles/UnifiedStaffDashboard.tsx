@@ -2559,7 +2559,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
               className={cn("w-full min-w-0", activeTab === 'denah' ? "block" : "hidden")}
             >
               <Suspense fallback={<div className="py-12 flex justify-center"><Loader /></div>}>
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs h-[68vh] min-h-[460px] max-h-[780px]">
                   <DenahSpasialView
                     hideLayout={true}
                     readOnly={true}

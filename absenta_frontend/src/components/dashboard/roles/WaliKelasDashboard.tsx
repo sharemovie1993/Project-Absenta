@@ -762,7 +762,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                   className={cn('w-full', activeTab === 'denah' ? 'block animate-in fade-in duration-100' : 'hidden')}
                 >
                   <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs h-[68vh] min-h-[460px] max-h-[780px]">
                       <DenahSpasialView
                         hideLayout={true}
                         readOnly={true}
