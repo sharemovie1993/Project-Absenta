@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Copy,
   X,
   FileJson,
   Eye,
@@ -28,6 +29,7 @@ interface InteractiveDenahCanvasToolbarProps {
   denahList?: DenahSpasial[];
   onSelectDenah?: (denah: DenahSpasial) => void;
   onCreateNewDenah?: () => void;
+  onCloneDenah?: () => void;
   onTogglePublish?: (denah: DenahSpasial) => void;
   onClose?: () => void;
   isLightMode: boolean;
@@ -64,6 +66,7 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
   denahList,
   onSelectDenah,
   onCreateNewDenah,
+  onCloneDenah,
   onTogglePublish,
   onClose,
   isLightMode,
@@ -161,6 +164,18 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
           >
             <Plus className="w-3 h-3" />
             <span className="hidden sm:inline">Baru</span>
+          </button>
+        )}
+
+        {!isReadOnly && onCloneDenah && (
+          <button
+            type="button"
+            onClick={onCloneDenah}
+            className="p-1 px-2 text-[11px] font-semibold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 rounded-lg transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+            title="Duplikat dari Denah Lain (CBT / Master)"
+          >
+            <Copy className="w-3 h-3" />
+            <span className="hidden sm:inline">Duplikat</span>
           </button>
         )}
 

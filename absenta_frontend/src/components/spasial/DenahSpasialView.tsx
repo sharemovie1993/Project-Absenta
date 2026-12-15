@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, MapPin, Plus, RefreshCw, Layers } from 'lucide-react';
+import { Loader2, MapPin, Plus, RefreshCw, Layers, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Modal, Button, Input, Label } from '@/components/ui';
 import { InteractiveDenahCanvas } from './InteractiveDenahCanvas';
 import {
   fetchDenahList,
@@ -67,6 +68,11 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
   const queryClient = useQueryClient();
   const [denahList, setDenahList] = useState<DenahSpasial[]>([]);
   const [activeDenah, setActiveDenah] = useState<DenahSpasial | null>(null);
+  const [isCloneModalOpen, setIsCloneModalOpen] = useState(false);
+  const [cloneSourceId, setCloneSourceId] = useState<string>('');
+  const [cloneName, setCloneName] = useState<string>('');
+  const [cloneTipe, setCloneTipe] = useState<TipeDenah>('EVENT_RAPOR');
+  const [isCloning, setIsCloning] = useState(false);
 
   // Active classes fallback from master data (hanya dimuat pada mode editor, tidak diperlukan siswa read-only)
   const { rawList: kelasList = [] } = useKelasOptions({ enabled: !readOnly });
@@ -299,6 +305,46 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
     }
   };
 
+  const handleOpenCloneModal = () => {
+    const source = activeDenah || denahList[0];
+    if (!source) {
+      toast.error('Belum ada denah sumber untuk diduplikat');
+      return;
+    }
+    setCloneSourceId(source.id);
+    setCloneName(`${source.nama_denah} (Salinan)`);
+    setCloneTipe(tipe || 'EVENT_RAPOR');
+    setIsCloneModalOpen(true);
+  };
+
+  const handleConfirmClone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cloneSourceId) {
+      toast.error('Pilih denah sumber terlebih dahulu');
+      return;
+    }
+    if (!cloneName.trim()) {
+      toast.error('Nama denah baru wajib diisi');
+      return;
+    }
+    setIsCloning(true);
+    try {
+      const cloned = await cloneDenah(cloneSourceId, {
+        nama_denah: cloneName.trim(),
+        tipe: cloneTipe,
+      });
+      setDenahList((prev) => [cloned, ...prev]);
+      setActiveDenah(cloned);
+      queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
+      setIsCloneModalOpen(false);
+      toast.success(`Denah "${cloned.nama_denah}" berhasil diduplikat (status: Idle • Draft)`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal menduplikat denah');
+    } finally {
+      setIsCloning(false);
+    }
+  };
+
   return (
     <div className={`w-full h-full flex flex-col overflow-hidden min-h-[360px] sm:min-h-[500px] ${hideLayout ? 'p-0' : ''}`}>
       {loading ? (
@@ -314,6 +360,7 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
           denahList={denahList}
           onSelectDenah={setActiveDenah}
           onCreateNewDenah={readOnly ? undefined : handleCreateNewDenah}
+          onCloneDenah={readOnly ? undefined : handleOpenCloneModal}
           onTogglePublish={readOnly ? undefined : handleTogglePublish}
           onClose={onClose}
           isReadOnly={readOnly}
@@ -336,6 +383,82 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
             </button>
           )}
         </div>
+      )}
+
+      {/* Modal Duplikat Denah */}
+      {isCloneModalOpen && (
+        <Modal
+          isOpen={isCloneModalOpen}
+          onClose={() => !isCloning && setIsCloneModalOpen(false)}
+          title="Duplikat Denah dari Denah Lain"
+          className="max-w-md"
+        >
+          <form onSubmit={handleConfirmClone} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="clone-source-select">Denah Sumber</Label>
+              <select
+                id="clone-source-select"
+                value={cloneSourceId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setCloneSourceId(id);
+                  const found = denahList.find((d) => d.id === id);
+                  if (found) {
+                    setCloneName(`${found.nama_denah} (Salinan)`);
+                  }
+                }}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+              >
+                {denahList.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nama_denah} • Lt {d.lantai} ({d.tipe})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="clone-name-input">Nama Denah Baru</Label>
+              <Input
+                id="clone-name-input"
+                value={cloneName}
+                onChange={(e) => setCloneName(e.target.value)}
+                placeholder="Misal: Denah Pembagian Rapor Lt 1"
+                className="text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="clone-tipe-select">Tujuan / Tipe Denah</Label>
+              <select
+                id="clone-tipe-select"
+                value={cloneTipe}
+                onChange={(e) => setCloneTipe(e.target.value as TipeDenah)}
+                className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
+              >
+                <option value="EVENT_RAPOR">Event Pembagian Rapor</option>
+                <option value="MASTER_SARPRAS">Master Sekolah (Sarpras)</option>
+                <option value="EVENT_UJIAN">Event Ujian (CBT)</option>
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsCloneModalOpen(false)}
+                disabled={isCloning}
+              >
+                Batal
+              </Button>
+              <Button type="submit" variant="primary" size="sm" disabled={isCloning}>
+                <Copy className="w-3.5 h-3.5 mr-1.5" />
+                {isCloning ? 'Menduplikat...' : 'Duplikat Sekarang'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );
