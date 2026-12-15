@@ -36,7 +36,7 @@ export const MeetingVideoPopover: React.FC<MeetingVideoPopoverProps> = ({
 
       <div className="py-2 space-y-0.5 max-h-36 overflow-y-auto">
         {videoInputDevices.length > 0 ? (
-          videoInputDevices.map((dev, idx) => {
+          videoInputDevices?.map((dev, idx) => {
             const isSelected = selectedVideoInput === dev.deviceId;
             return (
               <button

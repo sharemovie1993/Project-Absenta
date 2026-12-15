@@ -323,7 +323,7 @@ export function ThreadProfileModal({ threadId, isOpen, onClose, onSelectMember }
                         Tidak ada anggota yang cocok
                       </div>
                     ) : (
-                      filteredMembers.map((m) => (
+                      filteredMembers?.map((m) => (
                         <div
                           key={m.user_id}
                           onClick={() => {
@@ -406,7 +406,7 @@ export function MemberQuickActionSheet({
   if (!isOpen || !member) return null;
 
   const roleLabel =
-    typeof member.role === 'object' ? (member.role as any)?.name : member.role;
+    typeof member.role === 'object' ? (member.role as { name?: string } | null)?.name : member.role;
 
   return (
     <div

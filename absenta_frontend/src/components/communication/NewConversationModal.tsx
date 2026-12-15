@@ -57,8 +57,9 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
   const { user } = useAuth();
 
   const userRoleName = useMemo(() => {
-    const raw = (user as any)?.role;
-    if (!raw) return String((user as any)?.roleName || '').toUpperCase();
+    const u = user as unknown as { role?: string | { name?: string }; roleName?: string } | null;
+    const raw = u?.role;
+    if (!raw) return String(u?.roleName || '').toUpperCase();
     if (typeof raw === 'object') return String(raw.name || '').toUpperCase();
     return String(raw).toUpperCase();
   }, [user]);
@@ -67,10 +68,11 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
   const canCreateDisposisi = !isSiswa;
   const canBroadcast = useMemo(() => {
     if (['SUPERADMIN', 'ADMIN', 'KEPALA_SEKOLAH', 'TU'].includes(userRoleName)) return true;
-    const jabatanList: string[] = Array.isArray((user as any)?.jabatan_list)
-      ? (user as any).jabatan_list
-      : Array.isArray((user as any)?.guru_profile?.jabatan_list)
-      ? (user as any).guru_profile.jabatan_list
+    const u = user as unknown as { jabatan_list?: string[]; guru_profile?: { jabatan_list?: string[] } } | null;
+    const jabatanList: string[] = Array.isArray(u?.jabatan_list)
+      ? u.jabatan_list
+      : Array.isArray(u?.guru_profile?.jabatan_list)
+      ? u.guru_profile.jabatan_list
       : [];
     const structuralTokens = ['KEPALA', 'WAKA', 'KURIKULUM', 'KESISWAAN', 'HUMAS', 'SARPRAS', 'KAPROG', 'KOORDINATOR'];
     return jabatanList.some((j) =>
@@ -172,14 +174,14 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
 
   // Transform contacts to SearchableSelectOption
   const contactOptions: SearchableSelectOption[] = useMemo(() => {
-    return contacts.map(c => {
-      const roleStr = c.role_label || (typeof c.role === 'object' ? (c.role as any)?.name : c.role) || '';
+    return contacts?.map(c => {
+      const roleStr = c.role_label || (typeof c.role === 'object' ? (c.role as { name?: string } | null)?.name : c.role) || '';
       return {
         value: c.id,
         label: `${c.name}${roleStr ? ` • ${roleStr}` : ''}${c.sub_label ? ` (${c.sub_label})` : ''}`,
         raw: c
       };
-    });
+    }) || [];
   }, [contacts]);
 
   // Selected contact details from contacts directory
@@ -192,7 +194,8 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
   if (!isOpen) return null;
 
   const handleSmartSelect = (student: Student) => {
-    const targetUserId = student.user_id || (student as any).userId || student.id;
+    const studentWithUserId = student as unknown as { userId?: string };
+    const targetUserId = student.user_id || studentWithUserId.userId || student.id;
     if (targetUserId) {
       setSelectedUserId(targetUserId);
       setSelectedEntity({
@@ -595,7 +598,7 @@ export const NewConversationModal: React.FC<NewConversationModalProps> = ({
                         {selectedContact.name}
                       </p>
                       <p className="text-[11px] font-medium text-blue-700 dark:text-blue-300 truncate">
-                        {selectedContact.role_label || (typeof selectedContact.role === 'object' ? (selectedContact.role as any)?.name : selectedContact.role) || ''}
+                        {selectedContact.role_label || (typeof selectedContact.role === 'object' ? (selectedContact.role as { name?: string } | null)?.name : selectedContact.role) || ''}
                         {selectedContact.sub_label && ` • ${selectedContact.sub_label}`}
                       </p>
                     </div>

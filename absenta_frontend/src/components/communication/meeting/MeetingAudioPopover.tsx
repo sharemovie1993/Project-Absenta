@@ -45,7 +45,7 @@ export const MeetingAudioPopover: React.FC<MeetingAudioPopoverProps> = ({
         </div>
 
         <div className="space-y-0.5 max-h-36 overflow-y-auto">
-          {audioInputDevices.map((dev, idx) => {
+          {audioInputDevices?.map((dev, idx) => {
             const isSelected =
               selectedAudioInput === dev.deviceId ||
               (selectedAudioInput === 'default' && dev.deviceId === 'default') ||
@@ -74,7 +74,7 @@ export const MeetingAudioPopover: React.FC<MeetingAudioPopoverProps> = ({
         </div>
         <div className="space-y-0.5 max-h-32 overflow-y-auto">
           {audioOutputDevices.length > 0 ? (
-            audioOutputDevices.map((dev, idx) => {
+            audioOutputDevices?.map((dev, idx) => {
               const isSelected =
                 selectedAudioOutput === dev.deviceId ||
                 (selectedAudioOutput === 'default' && dev.deviceId === 'default') ||

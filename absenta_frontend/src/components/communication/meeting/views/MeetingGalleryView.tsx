@@ -116,7 +116,7 @@ export const MeetingGalleryView: React.FC<MeetingGalleryViewProps> = ({
       </div>
 
       {/* Remote Participants with WebRTC Live Video Stream (Paginated for 100+ participants) */}
-      {visibleRemotes.map((p) => (
+      {visibleRemotes?.map((p) => (
         <VideoTile
           key={p.id}
           participant={p}

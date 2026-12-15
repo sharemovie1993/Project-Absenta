@@ -127,7 +127,7 @@ export const VirtualMeetingModal: React.FC<VirtualMeetingModalProps> = ({
 
     const handleChatHistory = (history: any[]) => {
       if (!Array.isArray(history) || history.length === 0) return;
-      const parsedHistory: ChatMessage[] = history.map((item) => ({
+      const parsedHistory: ChatMessage[] = history?.map((item) => ({
         senderId: item.sender_id,
         sender: item.sender_name || 'Peserta Rapat',
         role: item.sender_role,
@@ -156,7 +156,7 @@ export const VirtualMeetingModal: React.FC<VirtualMeetingModalProps> = ({
 
     const handleRaiseHand = (data: { userId: string; isRaised: boolean }) => {
       setParticipants((prev) =>
-        prev.map((p) => (p.id === data.userId ? { ...p, isHandRaised: data.isRaised } : p))
+        prev?.map((p) => (p.id === data.userId ? { ...p, isHandRaised: data.isRaised } : p))
       );
     };
 
@@ -282,7 +282,7 @@ export const VirtualMeetingModal: React.FC<VirtualMeetingModalProps> = ({
 
     const body = meetingChat
       .filter((c) => c.role !== 'Sistem')
-      .map((c) => `[${c.time}] ${c.sender} (${c.role || 'Peserta'}):\n${c.text}\n`)
+      ?.map((c) => `[${c.time}] ${c.sender} (${c.role || 'Peserta'}):\n${c.text}\n`)
       .join('\n');
 
     const blob = new Blob([header + body], { type: 'text/plain;charset=utf-8' });
@@ -310,8 +310,8 @@ export const VirtualMeetingModal: React.FC<VirtualMeetingModalProps> = ({
       tanggal: new Date().toISOString().slice(0, 10),
       durasi: meetingDuration,
       totalPeserta: participants.length,
-      peserta: participants.map((p) => ({ id: p.id, nama: p.name, peran: p.role })),
-      percakapan: chatMessages.map((c) => ({
+      peserta: participants?.map((p) => ({ id: p.id, nama: p.name, peran: p.role })),
+      percakapan: chatMessages?.map((c) => ({
         pengirim: c.sender,
         peran: c.role || 'Peserta',
         pesan: c.text,

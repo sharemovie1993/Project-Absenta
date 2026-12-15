@@ -66,7 +66,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onSenderC
     onSenderClick({
       user_id: message.sender_id,
       name: message.sender_name || 'Pengguna',
-      role: typeof message.sender_role === 'object' ? (message.sender_role as any)?.name : message.sender_role,
+      role: typeof message.sender_role === 'object' ? (message.sender_role as { name?: string } | null)?.name : message.sender_role,
       avatar: message.sender_avatar,
     });
   };
@@ -103,7 +103,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onSenderC
             </span>
             {message.sender_role && (
               <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-medium">
-                {typeof message.sender_role === 'object' ? (message.sender_role as any)?.name : message.sender_role}
+                {typeof message.sender_role === 'object' ? (message.sender_role as { name?: string } | null)?.name : message.sender_role}
               </span>
             )}
           </div>
@@ -119,7 +119,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onSenderC
         {/* Lampiran Pesan (Voice Note, Dokumen, Gambar) */}
         {message.attachments && message.attachments.length > 0 && (
           <div className="mt-1 space-y-1.5">
-            {message.attachments.map((att: InternalAttachment, idx: number) => {
+            {message.attachments?.map((att: InternalAttachment, idx: number) => {
               // 🎙️ WhatsApp Voice Note Player
               if (att.type === 'AUDIO_VOICE_NOTE') {
                 return (

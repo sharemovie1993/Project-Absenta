@@ -72,7 +72,7 @@ export const MeetingChatSidebar: React.FC<MeetingChatSidebarProps> = ({
           </div>
         </div>
 
-        {meetingChat.map((c, idx) => {
+        {meetingChat?.map((c, idx) => {
           const isMe = c.senderId === 'local' || c.senderId === currentUser?.id || c.sender === (currentUser?.full_name || 'Saya');
           const isSystem = c.role === 'Sistem' || c.sender === 'Sistem Absenta';
 
@@ -114,7 +114,7 @@ export const MeetingChatSidebar: React.FC<MeetingChatSidebarProps> = ({
                       isMe ? 'bg-[#004d3e] text-[#aebac1]' : 'bg-[#111b21] text-[#8696a0]'
                     }`}
                   >
-                    {typeof c.role === 'object' ? (c.role as any)?.name : c.role}
+                    {typeof c.role === 'object' ? (c.role as { name?: string } | null)?.name : c.role}
                   </span>
                 )}
                 {isMe && <span className="text-[9px] text-emerald-200/70 font-normal">(Anda)</span>}

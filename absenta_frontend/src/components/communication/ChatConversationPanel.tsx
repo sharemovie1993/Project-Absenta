@@ -260,21 +260,26 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   const rawInterlocutorRole = otherUser?.role_label || otherUser?.role;
   const interlocutorRole =
     typeof rawInterlocutorRole === 'object'
-      ? String((rawInterlocutorRole as any)?.name || 'GTK')
+      ? String((rawInterlocutorRole as { name?: string } | null)?.name || 'GTK')
       : String(rawInterlocutorRole || 'GTK');
 
+  const threadMeta = thread as unknown as {
+    context_ref?: { isBroadcast?: boolean };
+    created_by?: string;
+  };
   const isBroadcastThread =
-    Boolean((thread as any)?.context_ref?.isBroadcast) ||
+    Boolean(threadMeta?.context_ref?.isBroadcast) ||
     String(thread.title || '').startsWith('📢');
 
   const broadcastSenderId =
-    (thread as any)?.created_by ||
+    threadMeta?.created_by ||
     messages[0]?.sender_id ||
     '';
 
   const userRoleName = useMemo(() => {
-    const raw = (user as any)?.role;
-    if (!raw) return String((user as any)?.roleName || '').toUpperCase();
+    const userObj = user as unknown as { role?: string | { name?: string }; roleName?: string } | null;
+    const raw = userObj?.role;
+    if (!raw) return String(userObj?.roleName || '').toUpperCase();
     if (typeof raw === 'object') return String(raw.name || '').toUpperCase();
     return String(raw).toUpperCase();
   }, [user]);
@@ -451,7 +456,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
             <p className="text-[11px] mt-0.5">Kirim pesan pertama atau gunakan template cepat di bawah.</p>
           </div>
         ) : (
-          groupedMessages.map((group, gIdx) => (
+          groupedMessages?.map((group, gIdx) => (
             <div key={gIdx} className="space-y-1">
               {/* WhatsApp Date Chip */}
               <div className="flex justify-center my-3">
@@ -460,7 +465,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 </span>
               </div>
 
-              {group.items.map((msg) => (
+              {group.items?.map((msg) => (
                 <MessageBubble
                   key={msg.id}
                   message={msg}

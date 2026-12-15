@@ -126,7 +126,7 @@ export function useVirtualMeetingWebRTC({
             isVideoOff: isVideoDisabled,
             isHandRaised: false,
           };
-          const remotes: Participant[] = Array.from(lkRoom.remoteParticipants.values()).map((rp, idx) => {
+          const remotes: Participant[] = Array.from(lkRoom.remoteParticipants.values())?.map((rp, idx) => {
             let role = 'PESERTA';
             try {
               const meta = rp.metadata ? JSON.parse(rp.metadata) : {};
@@ -270,13 +270,13 @@ export function useVirtualMeetingWebRTC({
       const devices = await navigator.mediaDevices.enumerateDevices();
       const audioIns = devices
         .filter((d) => d.kind === 'audioinput')
-        .map((d) => ({ deviceId: d.deviceId, label: d.label || 'Mikrofon', kind: d.kind }));
+        ?.map((d) => ({ deviceId: d.deviceId, label: d.label || 'Mikrofon', kind: d.kind }));
       const audioOuts = devices
         .filter((d) => d.kind === 'audiooutput')
-        .map((d) => ({ deviceId: d.deviceId, label: d.label || 'Speaker Sistem', kind: d.kind }));
+        ?.map((d) => ({ deviceId: d.deviceId, label: d.label || 'Speaker Sistem', kind: d.kind }));
       const videoIns = devices
         .filter((d) => d.kind === 'videoinput')
-        .map((d) => ({ deviceId: d.deviceId, label: d.label || 'Kamera / Webcam', kind: d.kind }));
+        ?.map((d) => ({ deviceId: d.deviceId, label: d.label || 'Kamera / Webcam', kind: d.kind }));
 
       if (audioIns.length === 0) {
         audioIns.push({ deviceId: 'virtual-mic', label: '✨ Mikrofon Virtual Absenta', kind: 'audioinput' });
@@ -296,7 +296,7 @@ export function useVirtualMeetingWebRTC({
 
   const playAudioTestChime = () => {
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -349,7 +349,7 @@ export function useVirtualMeetingWebRTC({
               ctx.fillStyle = '#0E71EB';
               ctx.fillRect(0, 0, 640, 480);
             }
-            stream = (canvas as any).captureStream(15);
+            stream = (canvas as unknown as { captureStream: (fps: number) => MediaStream }).captureStream(15);
             setIsAudioMuted(true);
             setIsVideoDisabled(true);
           }
@@ -413,7 +413,7 @@ export function useVirtualMeetingWebRTC({
 
           // Audio Analyser Setup (48kHz, fftSize 256, smoothing 0.8)
           try {
-            const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+            const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
             const audioCtx = new AudioContextClass({ sampleRate: 48000 });
             audioContextRef.current = audioCtx;
             const analyser = audioCtx.createAnalyser();
@@ -578,7 +578,7 @@ export function useVirtualMeetingWebRTC({
       const existingPeers = data.peers || [];
       const remoteUsers: Participant[] = existingPeers
         .filter((p) => p.userId !== user?.id && p.userId !== 'local')
-        .map((p, idx) => ({
+        ?.map((p, idx) => ({
           id: p.userId,
           name: p.name || `Peserta ${idx + 1}`,
           role: p.role || 'PESERTA',
@@ -880,7 +880,9 @@ export function useVirtualMeetingWebRTC({
     setSelectedAudioOutput(deviceId);
     try {
       if (localVideoRef.current && 'setSinkId' in localVideoRef.current) {
-        await (localVideoRef.current as any).setSinkId(deviceId === 'default' ? '' : deviceId);
+        await (localVideoRef.current as unknown as { setSinkId: (id: string) => Promise<void> }).setSinkId(
+          deviceId === 'default' ? '' : deviceId
+        );
       }
       playAudioTestChime();
     } catch (err: any) {

@@ -34,7 +34,7 @@ export const MeetingParticipantsSidebar: React.FC<MeetingParticipantsSidebarProp
       {/* Participants List */}
       <div className="flex-1 flex flex-col justify-between overflow-hidden">
         <div className="flex-1 p-3 overflow-y-auto divide-y divide-[#333]">
-          {participants.map((p) => (
+          {participants?.map((p) => (
             <div key={p.id} className="py-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div

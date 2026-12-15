@@ -122,7 +122,7 @@ export const QuickTemplatesModal: React.FC<QuickTemplatesModalProps> = ({
 
         {/* List of Templates */}
         <div className="p-5 overflow-y-auto space-y-5 flex-1 divide-y divide-slate-100 dark:divide-slate-800">
-          {TEMPLATE_CATEGORIES.map((cat, idx) => {
+          {TEMPLATE_CATEGORIES?.map((cat, idx) => {
             const Icon = cat.icon;
             return (
               <div key={idx} className={idx > 0 ? 'pt-4' : ''}>
@@ -133,7 +133,7 @@ export const QuickTemplatesModal: React.FC<QuickTemplatesModalProps> = ({
                   </h4>
                 </div>
                 <div className="grid grid-cols-1 gap-2">
-                  {cat.templates.map((tpl, tplIdx) => (
+                  {cat.templates?.map((tpl, tplIdx) => (
                     <button
                       key={tplIdx}
                       onClick={() => {

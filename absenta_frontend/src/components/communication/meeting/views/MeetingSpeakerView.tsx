@@ -48,7 +48,7 @@ export const MeetingSpeakerView: React.FC<MeetingSpeakerViewProps> = ({
     <div className="flex-1 flex flex-col gap-3 overflow-hidden">
       {/* Top Filmstrip (All participants with live video tiles) */}
       <div className="h-28 flex gap-2 overflow-x-auto pb-1 shrink-0">
-        {participants.map((p) => {
+        {participants?.map((p) => {
           const pStream = p.id === 'local' ? localStreamRef.current : remoteStreams[p.id];
           const isSelected = activeSpeakerId === p.id;
           return (

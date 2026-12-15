@@ -360,13 +360,24 @@ export async function communicationRoutes(fastify: any) {
       try {
         const apiKey = (process.env.LIVEKIT_API_KEY || '').trim();
         const apiSecret = (process.env.LIVEKIT_API_SECRET || '').trim();
-        const publicUrl = (process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || '').trim();
+        const configuredPublicUrl = (process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || '').trim();
 
-        if (!apiKey || !apiSecret || !publicUrl) {
+        if (!apiKey || !apiSecret || !configuredPublicUrl) {
           return {
             success: true,
             data: { enabled: false }
           };
+        }
+
+        let publicUrl = configuredPublicUrl;
+        if (publicUrl === 'auto') {
+          const xfProto = String(request.headers['x-forwarded-proto'] || request.protocol || 'https')
+            .split(',')[0]
+            .trim()
+            .toLowerCase();
+          const host = String(request.headers['x-forwarded-host'] || request.headers.host || 'localhost');
+          const wsProto = xfProto === 'https' ? 'wss' : 'ws';
+          publicUrl = `${wsProto}://${host}/livekit`;
         }
 
         const user = request.user || {};
