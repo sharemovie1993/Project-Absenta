@@ -29,6 +29,7 @@ export class ExpoController {
         nama_pengunjung: string;
         no_hp: string;
         asal_instansi?: string | null;
+        selfie_base64?: string | null;
       };
       const result = await ExpoService.submitPublicGuest(tenantSlug, body);
       return reply.status(201).send({
@@ -156,6 +157,21 @@ export class ExpoController {
       return reply.status(404).send({
         success: false,
         message: error?.message || 'Brosur tidak ditemukan',
+      });
+    }
+  }
+
+  static async getPublicGuestPhoto(req: any, reply: any) {
+    try {
+      const { guestId } = req.params as { guestId: string };
+      const { buffer, mimetype } = await ExpoService.getPublicGuestPhoto(guestId);
+      reply.header('Content-Type', mimetype);
+      reply.header('Cache-Control', 'public, max-age=3600');
+      return reply.send(buffer);
+    } catch (error: any) {
+      return reply.status(404).send({
+        success: false,
+        message: error?.message || 'Foto pengunjung tidak ditemukan',
       });
     }
   }

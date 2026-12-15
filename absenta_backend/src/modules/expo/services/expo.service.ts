@@ -111,6 +111,7 @@ export class ExpoService {
       nama_pengunjung: string;
       no_hp: string;
       asal_instansi?: string | null;
+      selfie_base64?: string | null;
     }
   ) {
     const tenant = await publicPortalService.resolveTenant(tenantIdentifier);
@@ -160,6 +161,35 @@ export class ExpoService {
       resolvedStandName = 'Stand Utama Expo';
     }
 
+    let photoUrl: string | null = null;
+    let selfieBase64Clean: string | null = null;
+    let selfieMime = 'image/jpeg';
+
+    if (payload.selfie_base64 && String(payload.selfie_base64).trim()) {
+      const raw = String(payload.selfie_base64).trim();
+      const match = raw.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+      if (match) {
+        selfieMime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+        selfieBase64Clean = match[2].replace(/\s/g, '');
+      } else {
+        selfieBase64Clean = raw.replace(/\s/g, '');
+      }
+
+      const selfieBuffer = Buffer.from(selfieBase64Clean, 'base64');
+      if (selfieBuffer.length > 0) {
+        if (selfieBuffer.length > 3 * 1024 * 1024) {
+          throw new Error('Ukuran foto selfie maksimal 3 MB.');
+        }
+        const ext = selfieMime === 'image/png' ? 'png' : selfieMime === 'image/webp' ? 'webp' : 'jpg';
+        const rand = Math.random().toString(36).slice(2, 8);
+        const relPath = `uploads/expo-selfies/${tenant.id}_${Date.now()}_${rand}.${ext}`;
+        await storageService.uploadBuffer(relPath, selfieBuffer, { contentType: selfieMime });
+        photoUrl = relPath;
+      } else {
+        selfieBase64Clean = null;
+      }
+    }
+
     const guest = await prisma.expoGuest.create({
       data: {
         tenant_id: tenant.id,
@@ -168,16 +198,28 @@ export class ExpoService {
         nama_pengunjung: nama,
         no_hp: normalizedPhone,
         asal_instansi: payload.asal_instansi ? String(payload.asal_instansi).trim() : null,
+        photo_url: photoUrl,
         chatbot_state: 'MAIN_MENU',
         last_interaction_at: new Date(),
       },
     });
 
-    // Kirim WA sambutan + menu feedback secara langsung
+    // Kirim WA sambutan + menu feedback secara langsung (sertakan foto selfie bila ada)
     const welcomeText = buildExpoMainMenuMessage(nama, resolvedStandName, schoolName);
     let welcomeSent = false;
     try {
-      welcomeSent = Boolean(await whatsappService.sendTextMessage(tenant.id, normalizedPhone, welcomeText));
+      if (selfieBase64Clean) {
+        try {
+          welcomeSent = Boolean(
+            await waGatewayService.sendImage(tenant.id, normalizedPhone, selfieBase64Clean, welcomeText, selfieMime)
+          );
+        } catch (imgErr) {
+          appLogger.warn({ err: imgErr, guestId: guest.id }, '[ExpoGuest] Gagal kirim WA selfie, fallback ke teks');
+        }
+      }
+      if (!welcomeSent) {
+        welcomeSent = Boolean(await whatsappService.sendTextMessage(tenant.id, normalizedPhone, welcomeText));
+      }
       if (welcomeSent) {
         await prisma.expoGuest.update({
           where: { id: guest.id },
@@ -192,6 +234,7 @@ export class ExpoService {
       id: guest.id,
       nama_pengunjung: guest.nama_pengunjung,
       stand_name: guest.stand_name,
+      photo_url: guest.photo_url,
       welcome_sent: welcomeSent,
     };
   }
@@ -622,6 +665,13 @@ export class ExpoService {
   }
 
   static async deleteGuest(tenantId: string, id: string) {
+    const guest = await prisma.expoGuest.findFirst({
+      where: { id, tenant_id: tenantId },
+      select: { id: true, photo_url: true },
+    });
+    if (guest?.photo_url) {
+      await storageService.delete(guest.photo_url).catch(() => {});
+    }
     return prisma.expoGuest.deleteMany({
       where: { id, tenant_id: tenantId },
     });
@@ -749,5 +799,21 @@ export class ExpoService {
       filename: jurusan.brochure_filename || 'brosur.pdf',
       mimetype: jurusan.brochure_mime || 'application/pdf',
     };
+  }
+
+  static async getPublicGuestPhoto(guestId: string) {
+    const guest = await prisma.expoGuest.findUnique({
+      where: { id: guestId },
+      select: { photo_url: true },
+    });
+    if (!guest?.photo_url) throw new Error('Foto pengunjung tidak ditemukan.');
+    const buffer = await this.readBrochureBuffer(guest.photo_url);
+    const lower = guest.photo_url.toLowerCase();
+    const mimetype = lower.endsWith('.png')
+      ? 'image/png'
+      : lower.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/jpeg';
+    return { buffer, mimetype };
   }
 }

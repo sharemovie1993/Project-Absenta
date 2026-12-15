@@ -1887,6 +1887,7 @@ model ExpoGuest {
   nama_pengunjung     String
   no_hp               String
   asal_instansi       String?
+  photo_url           String?
   chatbot_state       String   @default("MAIN_MENU") // MAIN_MENU | AWAIT_RATING | AWAIT_FEEDBACK | COMPLETED
   rating              Int?
   feedback_text       String?  @db.Text

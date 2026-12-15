@@ -24,6 +24,7 @@ export interface ExpoGuestRecord {
   nama_pengunjung: string;
   no_hp: string;
   asal_instansi: string | null;
+  photo_url?: string | null;
   chatbot_state: string;
   rating: number | null;
   feedback_text: string | null;
@@ -87,13 +88,14 @@ export const expoApi = {
       nama_pengunjung: string;
       no_hp: string;
       asal_instansi?: string | null;
+      selfie_base64?: string | null;
     }
   ) => {
     const res = await api.post(`/public/expo/${encodeURIComponent(tenantSlug)}/checkin`, payload);
     return res.data as {
       success: boolean;
       message: string;
-      data: { id: string; nama_pengunjung: string; stand_name: string; welcome_sent: boolean };
+      data: { id: string; nama_pengunjung: string; stand_name: string; photo_url?: string | null; welcome_sent: boolean };
     };
   },
   getDashboard: async (params?: { jurusan_id?: string; search?: string }) => {

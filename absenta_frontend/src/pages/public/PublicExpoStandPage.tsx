@@ -1,8 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle } from 'lucide-react';
+import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle, Camera, X } from 'lucide-react';
 import { expoApi } from '@/api/expo.api';
+
+function compressSelfieImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
+      img.onload = () => {
+        const maxDim = 960;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function resolveTenantSlugFromHost(paramSlug?: string): string {
   if (paramSlug) return paramSlug;
@@ -24,6 +60,9 @@ export const PublicExpoStandPage: React.FC = () => {
   const [nama, setNama] = useState('');
   const [noHp, setNoHp] = useState('');
   const [asalInstansi, setAsalInstansi] = useState('');
+  const [selfieDataUrl, setSelfieDataUrl] = useState<string>('');
+  const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  const selfieInputRef = useRef<HTMLInputElement | null>(null);
   const [submittedInfo, setSubmittedInfo] = useState<{
     nama_pengunjung: string;
     stand_name: string;
@@ -48,6 +87,7 @@ export const PublicExpoStandPage: React.FC = () => {
         nama_pengunjung: nama.trim(),
         no_hp: noHp.trim(),
         asal_instansi: asalInstansi.trim() || null,
+        selfie_base64: selfieDataUrl || null,
       }),
     onSuccess: (res) => {
       setErrorMsg('');
@@ -149,6 +189,7 @@ export const PublicExpoStandPage: React.FC = () => {
                   setNama('');
                   setNoHp('');
                   setAsalInstansi('');
+                  setSelfieDataUrl('');
                 }}
                 className="text-xs font-bold text-indigo-600 hover:underline"
               >
@@ -215,6 +256,74 @@ export const PublicExpoStandPage: React.FC = () => {
                     className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Foto Selfie di Stand <span className="text-slate-400 font-normal">(Opsional)</span>
+                </label>
+                <input
+                  ref={selfieInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setErrorMsg('');
+                    setIsProcessingPhoto(true);
+                    try {
+                      const compressed = await compressSelfieImage(file);
+                      setSelfieDataUrl(compressed);
+                    } catch (err: any) {
+                      setErrorMsg(err?.message || 'Gagal memproses foto selfie.');
+                    } finally {
+                      setIsProcessingPhoto(false);
+                    }
+                  }}
+                />
+                {selfieDataUrl ? (
+                  <div className="flex items-center gap-3 p-2.5 rounded-xl border border-indigo-200 bg-indigo-50/50">
+                    <img
+                      src={selfieDataUrl}
+                      alt="Preview Selfie"
+                      className="w-16 h-16 rounded-xl object-cover border border-white shadow-xs shrink-0"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-slate-800">Foto Selfie Siap Dikirim</p>
+                      <p className="text-[11px] text-slate-500">Akan dilampirkan ke buku tamu &amp; kenang-kenangan WA.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelfieDataUrl('')}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Hapus Foto"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isProcessingPhoto}
+                    onClick={() => selfieInputRef.current?.click()}
+                    className="w-full h-11 px-4 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/40 hover:bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    {isProcessingPhoto ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Memproses foto...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-4 h-4" />
+                        <span>Ambil Foto Selfie di Stand</span>
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
 
               <button

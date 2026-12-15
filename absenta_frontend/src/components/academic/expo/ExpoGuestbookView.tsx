@@ -18,10 +18,12 @@ import {
   FileUp,
   FileText,
   X,
+  Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { expoApi } from '@/api/expo.api';
 import { SectionCard, Button } from '@/components/ui';
+import { Modal } from '@/components/ui/Modal';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -247,6 +249,11 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
   } | null>(null);
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(true);
+  const [previewSelfie, setPreviewSelfie] = useState<{
+    nama: string;
+    stand: string;
+    url: string;
+  } | null>(null);
 
   useEffect(() => {
     if (lockedJurusanId !== undefined) {
@@ -459,11 +466,38 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                     {(dashboard?.guests || []).map((g) => (
                       <tr key={g.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                         <td className="py-2.5 px-3">
-                          <div className="font-bold text-slate-900 dark:text-slate-100">{g.nama_pengunjung}</div>
-                          <div className="text-[11px] font-mono text-slate-500">{g.no_hp}</div>
-                          {g.asal_instansi && (
-                            <div className="text-[10.5px] text-slate-400">{g.asal_instansi}</div>
-                          )}
+                          <div className="flex items-center gap-2.5">
+                            {g.photo_url ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPreviewSelfie({
+                                    nama: g.nama_pengunjung,
+                                    stand: g.stand_name,
+                                    url: `/api/public/expo/guest-photo/${g.id}`,
+                                  })
+                                }
+                                className="relative group shrink-0 cursor-pointer"
+                                title="Lihat foto selfie"
+                              >
+                                <img
+                                  src={`/api/public/expo/guest-photo/${g.id}`}
+                                  alt={`Selfie ${g.nama_pengunjung}`}
+                                  className="w-10 h-10 rounded-xl object-cover border border-slate-200 dark:border-slate-700 group-hover:ring-2 group-hover:ring-indigo-500 transition-all"
+                                />
+                                <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow">
+                                  <Camera className="w-2.5 h-2.5" />
+                                </span>
+                              </button>
+                            ) : null}
+                            <div>
+                              <div className="font-bold text-slate-900 dark:text-slate-100">{g.nama_pengunjung}</div>
+                              <div className="text-[11px] font-mono text-slate-500">{g.no_hp}</div>
+                              {g.asal_instansi && (
+                                <div className="text-[10.5px] text-slate-400">{g.asal_instansi}</div>
+                              )}
+                            </div>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-slate-700 dark:text-slate-300">
                           {g.stand_name}
@@ -594,6 +628,24 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
           </PrintDocumentSheet>
         )}
       </UniversalDocumentModal>
+
+      <Modal
+        isOpen={Boolean(previewSelfie)}
+        onClose={() => setPreviewSelfie(null)}
+        title={previewSelfie ? `Foto Selfie — ${previewSelfie.nama}` : 'Foto Selfie Pengunjung'}
+        description={previewSelfie?.stand}
+        size="lg"
+      >
+        {previewSelfie && (
+          <div className="p-4 flex flex-col items-center gap-3">
+            <img
+              src={previewSelfie.url}
+              alt={`Selfie ${previewSelfie.nama}`}
+              className="max-h-[70vh] w-auto rounded-2xl object-contain border border-slate-200 dark:border-slate-800 shadow-sm"
+            />
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
