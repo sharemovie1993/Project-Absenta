@@ -1,9 +1,11 @@
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
+const http = require('http');
 const crypto = require('crypto');
 const axios = require('axios');
 const db = require('./db');
+const { renderHeadlessHtml } = require('./headless-ui');
 
 let SerialPort = null;
 try {
@@ -25,7 +27,12 @@ const HEADLESS_ENV_CONFIG = path.join(DATA_DIR, 'headless-devices.json');
 const activeConnections = new Map();
 const rxBuffers = new Map();
 const recentTapMap = new Map();
+const deviceStates = new Map();
+const recentLogs = [];
+const stats = { totalTaps: 0, successTaps: 0, failedTaps: 0 };
+const serverStatus = { online: false, lastCheck: null };
 let isFlushing = false;
+const UI_PORT = Number(process.env.AGENT_UI_PORT || 3090);
 
 const DEFAULT_DEVICE = () => ({
   id: crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}`,
@@ -57,6 +64,8 @@ const DEFAULT_CONFIG = {
 function logEvent(level, message) {
   const ts = new Date().toISOString();
   const line = `[${ts}] [${String(level || 'info').toUpperCase()}] ${message}`;
+  recentLogs.push(line);
+  if (recentLogs.length > 200) recentLogs.shift();
   if (level === 'error') console.error(line);
   else console.log(line);
 }
@@ -167,8 +176,12 @@ async function handleEpcDetected(rawEpc, device, source = 'READER') {
       syncStatus: 'SYNCED',
       message: msg,
     });
+    stats.totalTaps++;
+    stats.successTaps++;
     logEvent('success', `✅ [${device.name}] ${rfid} -> ${personName} (${arah})`);
   } catch (err) {
+    stats.totalTaps++;
+    stats.failedTaps++;
     const errMsg = err?.response?.data?.message || err.message || 'Gagal kirim ke server';
     if (!err?.response || err.response.status >= 500) {
       db.enqueueTap({
@@ -271,11 +284,25 @@ function processReaderChunk(device, chunk) {
   }
 }
 
+function disconnectDevice(deviceId) {
+  const entry = activeConnections.get(deviceId);
+  if (!entry) return;
+  if (entry.reconnectTimer) clearTimeout(entry.reconnectTimer);
+  try {
+    if (entry.handle && typeof entry.handle.destroy === 'function') entry.handle.destroy();
+    else if (entry.handle && typeof entry.handle.close === 'function') entry.handle.close();
+  } catch {}
+  activeConnections.delete(deviceId);
+  deviceStates.set(deviceId, { connected: false, message: 'Terputus' });
+}
+
 function connectDevice(device) {
   if (!device || device.enabled === false) return;
+  disconnectDevice(device.id);
   const mode = device.readerMode || 'TCP_CLIENT';
 
   if (mode === 'HID_WEDGE') {
+    deviceStates.set(device.id, { connected: false, message: 'HID_WEDGE tidak didukung di headless' });
     logEvent('warn', `[${device.name}] Mode HID_WEDGE tidak tersedia di headless server (gunakan TCP_CLIENT/TCP_SERVER/SERIAL).`);
     return;
   }
@@ -285,12 +312,18 @@ function connectDevice(device) {
     const port = Number(device.tcpPort || 6000);
     const sock = new net.Socket();
     sock.setKeepAlive(true, 10000);
+    deviceStates.set(device.id, { connected: false, message: `Menghubungkan ke ${host}:${port}...` });
     sock.connect(port, host, () => {
+      deviceStates.set(device.id, { connected: true, message: `Terhubung ke ${host}:${port}` });
       logEvent('success', `🟢 [${device.name}] Terhubung ke ${host}:${port}`);
     });
     sock.on('data', (chunk) => processReaderChunk(device, chunk));
-    sock.on('error', (err) => logEvent('error', `[${device.name}] TCP Error: ${err.message}`));
+    sock.on('error', (err) => {
+      deviceStates.set(device.id, { connected: false, message: `TCP Error: ${err.message}` });
+      logEvent('error', `[${device.name}] TCP Error: ${err.message}`);
+    });
     sock.on('close', () => {
+      deviceStates.set(device.id, { connected: false, message: 'Koneksi tertutup, reconnect 5s...' });
       const timer = setTimeout(() => connectDevice(device), 5000);
       activeConnections.set(device.id, { mode, handle: null, reconnectTimer: timer });
     });
@@ -298,19 +331,32 @@ function connectDevice(device) {
   } else if (mode === 'TCP_SERVER') {
     const port = Number(device.tcpPort || 6000);
     const srv = net.createServer((clientSock) => {
+      deviceStates.set(device.id, { connected: true, message: `Reader masuk dari ${clientSock.remoteAddress}` });
       logEvent('success', `🟢 [${device.name}] Reader masuk dari ${clientSock.remoteAddress}`);
       clientSock.on('data', (chunk) => processReaderChunk(device, chunk));
     });
-    srv.listen(port, '0.0.0.0', () => logEvent('info', `[${device.name}] TCP Server listening :${port}`));
-    srv.on('error', (err) => logEvent('error', `[${device.name}] Server error: ${err.message}`));
+    srv.listen(port, '0.0.0.0', () => {
+      deviceStates.set(device.id, { connected: true, message: `Listening TCP :${port}` });
+      logEvent('info', `[${device.name}] TCP Server listening :${port}`);
+    });
+    srv.on('error', (err) => {
+      deviceStates.set(device.id, { connected: false, message: `Server Error: ${err.message}` });
+      logEvent('error', `[${device.name}] Server error: ${err.message}`);
+    });
     activeConnections.set(device.id, { mode, handle: srv, reconnectTimer: null });
   } else if (mode === 'SERIAL' && SerialPort) {
     const spPath = device.serialPath || '/dev/ttyUSB0';
     const baudRate = Number(device.serialBaudRate || 115200);
     const port = new SerialPort({ path: spPath, baudRate, autoOpen: true });
-    port.on('open', () => logEvent('success', `🟢 [${device.name}] Serial terbuka (${spPath})`));
+    port.on('open', () => {
+      deviceStates.set(device.id, { connected: true, message: `Serial terbuka (${spPath})` });
+      logEvent('success', `🟢 [${device.name}] Serial terbuka (${spPath})`);
+    });
     port.on('data', (chunk) => processReaderChunk(device, chunk));
-    port.on('error', (err) => logEvent('error', `[${device.name}] Serial error: ${err.message}`));
+    port.on('error', (err) => {
+      deviceStates.set(device.id, { connected: false, message: `Serial Error: ${err.message}` });
+      logEvent('error', `[${device.name}] Serial error: ${err.message}`);
+    });
     activeConnections.set(device.id, { mode, handle: port, reconnectTimer: null });
   }
 }
@@ -359,6 +405,7 @@ async function sendHeartbeats() {
   const cleanUrl = String(config.serverUrl || '').replace(/\/+$/, '');
   const enabledDevices = (config.devices || []).filter((d) => d.enabled !== false && d.deviceId);
   if (!cleanUrl || enabledDevices.length === 0) return;
+  let anyOk = false;
   await Promise.all(
     enabledDevices.map(async (dev) => {
       try {
@@ -367,9 +414,131 @@ async function sendHeartbeats() {
           { device_id: dev.deviceId, version: 'headless-uhf-2.0.0' },
           { timeout: 5000 }
         );
+        anyOk = true;
       } catch {}
     })
   );
+  serverStatus.online = anyOk;
+  serverStatus.lastCheck = new Date().toISOString();
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); }
+    });
+  });
+}
+
+function startWebUiServer() {
+  const srv = http.createServer(async (req, res) => {
+    const reqPath = (req.url || '/').split('?')[0];
+    const sendJson = (code, data) => {
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(data));
+    };
+
+    if (req.method === 'GET' && reqPath === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(renderHeadlessHtml());
+    }
+
+    if (req.method === 'GET' && reqPath === '/api/state') {
+      const cfg = loadConfig();
+      const stObj = {};
+      for (const [k, v] of deviceStates.entries()) stObj[k] = v;
+      return sendJson(200, {
+        config: cfg,
+        stats,
+        queueCount: db.getPendingQueueCount(),
+        deviceStates: stObj,
+        logs: recentLogs.slice(-150),
+        serverStatus,
+      });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/config') {
+      const body = await readJsonBody(req);
+      const cur = loadConfig();
+      const updated = {
+        ...cur,
+        serverUrl: body.serverUrl !== undefined ? String(body.serverUrl).trim() : cur.serverUrl,
+        cooldownSeconds: body.cooldownSeconds !== undefined ? Number(body.cooldownSeconds) : cur.cooldownSeconds,
+        heartbeatSeconds: body.heartbeatSeconds !== undefined ? Number(body.heartbeatSeconds) : cur.heartbeatSeconds,
+        crossAntennaDedup: body.crossAntennaDedup !== undefined ? !!body.crossAntennaDedup : cur.crossAntennaDedup,
+        rawHexInspector: body.rawHexInspector !== undefined ? !!body.rawHexInspector : cur.rawHexInspector,
+      };
+      db.saveFullConfig(updated);
+      logEvent('info', `Pengaturan global diperbarui (${updated.serverUrl}).`);
+      await sendHeartbeats();
+      return sendJson(200, { success: true });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/devices') {
+      const body = await readJsonBody(req);
+      const cur = loadConfig();
+      const devId = body.id || (crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now()}`);
+      const newDev = { ...DEFAULT_DEVICE(), ...body, id: devId };
+      const devices = Array.isArray(cur.devices) ? [...cur.devices] : [];
+      const idx = devices.findIndex((d) => d.id === devId);
+      if (idx >= 0) devices[idx] = newDev;
+      else devices.push(newDev);
+      db.saveFullConfig({ ...cur, devices });
+      connectDevice(newDev);
+      logEvent('info', `Perangkat "${newDev.name}" (${newDev.deviceId}) disimpan.`);
+      return sendJson(200, { success: true, device: newDev });
+    }
+
+    if (req.method === 'DELETE' && reqPath.startsWith('/api/devices/')) {
+      const id = decodeURIComponent(reqPath.replace('/api/devices/', ''));
+      disconnectDevice(id);
+      const cur = loadConfig();
+      const devices = (cur.devices || []).filter((d) => d.id !== id);
+      db.saveFullConfig({ ...cur, devices });
+      logEvent('info', `Perangkat ${id} dihapus.`);
+      return sendJson(200, { success: true });
+    }
+
+    if (req.method === 'POST' && reqPath.startsWith('/api/devices/') && reqPath.endsWith('/reconnect')) {
+      const id = decodeURIComponent(reqPath.replace('/api/devices/', '').replace('/reconnect', ''));
+      const dev = (loadConfig().devices || []).find((d) => d.id === id);
+      if (dev) connectDevice(dev);
+      return sendJson(200, { success: true });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/reconnect-all') {
+      const devs = loadConfig().devices || [];
+      devs.forEach(connectDevice);
+      return sendJson(200, { success: true });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/test-server') {
+      await sendHeartbeats();
+      logEvent(serverStatus.online ? 'success' : 'error', serverStatus.online ? '🌐 Server Absenta Online.' : '🔴 Server Absenta Offline / Timeout.');
+      return sendJson(200, { success: serverStatus.online });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/flush') {
+      await flushQueue();
+      return sendJson(200, { success: true });
+    }
+
+    if (req.method === 'POST' && reqPath === '/api/tap') {
+      const body = await readJsonBody(req);
+      const devs = loadConfig().devices || [];
+      const dev = devs.find((d) => d.id === body.deviceId) || devs[0];
+      if (dev && body.code) await handleEpcDetected(String(body.code).trim(), dev, 'WEB-CONSOLE');
+      return sendJson(200, { success: true });
+    }
+
+    sendJson(404, { error: 'Not Found' });
+  });
+
+  srv.listen(UI_PORT, '0.0.0.0', () => {
+    logEvent('info', `🌐 Web UI Console aktif di http://0.0.0.0:${UI_PORT}`);
+  });
 }
 
 (async () => {
@@ -392,6 +561,7 @@ async function sendHeartbeats() {
 
   const cfg = loadConfig();
   logEvent('info', `🚀 Absenta RFID Agent (Headless) berjalan -> ${cfg.serverUrl} (${(cfg.devices || []).length} reader)`);
+  startWebUiServer();
   (cfg.devices || []).forEach(connectDevice);
   sendHeartbeats();
   flushQueue();
