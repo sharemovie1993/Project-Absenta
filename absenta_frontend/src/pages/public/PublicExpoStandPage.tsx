@@ -12,7 +12,7 @@ function compressSelfieImage(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Format gambar tidak didukung.'));
       img.onload = () => {
-        const maxDim = 960;
+        const maxDim = 1280;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           if (width >= height) {
@@ -32,7 +32,7 @@ function compressSelfieImage(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
       };
       img.src = String(reader.result || '');
     };

@@ -35,9 +35,10 @@ function buildExpoMainMenuMessage(namaPengunjung: string, standName: string, sch
     `*2.* ✍️ Kirim Kritik, Saran, atau Kesan`,
     `*3.* 🎓 Tertarik Info Pendaftaran / Profil Jurusan`,
     `*4.* 📄 Minta Brosur / Portofolio Jurusan`,
+    `*5.* 📸 Ambil Foto Selfie Saya di Stand`,
     `*0.* ✅ Selesai`,
     ``,
-    `_(Cukup balas dengan mengetik angka *1*–*4* ya, Kak!)_`,
+    `_(Cukup balas dengan mengetik angka *1*–*5* ya, Kak!)_`,
   ].join('\n');
 }
 
@@ -487,6 +488,49 @@ export class ExpoService {
       ].join('\n');
     }
 
+    if (input === '5') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { last_interaction_at: new Date() },
+      });
+      if (!guest.photo_url) {
+        return [
+          `📸 Kak *${guest.nama_pengunjung}* belum melampirkan foto selfie saat mengisi buku tamu di *Stand ${guest.stand_name}*.`,
+          ``,
+          `Silakan pilih menu lain atau balas *0* untuk selesai:`,
+          `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *4.* 📄 Brosur  |  *0.* ✅ Selesai`,
+        ].join('\n');
+      }
+      try {
+        const photoBuffer = await this.readBrochureBuffer(guest.photo_url);
+        const lower = guest.photo_url.toLowerCase();
+        const mime = lower.endsWith('.png')
+          ? 'image/png'
+          : lower.endsWith('.webp')
+          ? 'image/webp'
+          : 'image/jpeg';
+        const caption = `📸 Foto kenang-kenangan Kak *${guest.nama_pengunjung}* di *Stand ${guest.stand_name}* (${schoolName})! ✨`;
+        const ok = await waGatewayService.sendImage(
+          guest.tenant_id,
+          guest.no_hp,
+          photoBuffer.toString('base64'),
+          caption,
+          mime
+        );
+        if (ok) {
+          return [
+            `✅ Foto selfie Kak *${guest.nama_pengunjung}* baru saja kami kirimkan ke chat ini!`,
+            ``,
+            `Pilih menu lain atau balas *0* untuk selesai:`,
+            `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *4.* 📄 Brosur  |  *0.* ✅ Selesai`,
+          ].join('\n');
+        }
+      } catch (err) {
+        appLogger.warn({ err, guestId: guest.id }, '[ExpoGuest] Gagal kirim ulang foto selfie WA');
+      }
+      return `⚠️ Maaf Kak *${guest.nama_pengunjung}*, terjadi kendala saat mengambil foto selfie. Silakan coba lagi sebentar ya.`;
+    }
+
     if (upper === 'MENU') {
       await prisma.expoGuest.update({
         where: { id: guest.id },
@@ -497,11 +541,12 @@ export class ExpoService {
 
     // Jika mengetik teks lain di MAIN_MENU, anggap tidak valid & tampilkan panduan ringkas
     return [
-      `Halo Kak *${guest.nama_pengunjung}*, silakan balas dengan angka *1*–*4* untuk memilih menu *Stand ${guest.stand_name}* ya:`,
+      `Halo Kak *${guest.nama_pengunjung}*, silakan balas dengan angka *1*–*5* untuk memilih menu *Stand ${guest.stand_name}* ya:`,
       `*1.* ⭐ Rating Stand (1–5)`,
       `*2.* ✍️ Kritik & Saran`,
       `*3.* 🎓 Info Pendaftaran / Jurusan`,
       `*4.* 📄 Minta Brosur Jurusan`,
+      `*5.* 📸 Ambil Foto Selfie Saya`,
       `*0.* ✅ Selesai`,
     ].join('\n');
   }
