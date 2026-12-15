@@ -78,12 +78,23 @@ export const PublicExpoStandPage: React.FC = () => {
       <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
         {/* Header */}
         <div className="bg-gradient-to-r from-indigo-600 to-sky-600 px-6 py-6 text-white text-center space-y-2">
-          {stand?.logo_sekolah && (
-            <img
-              src={stand.logo_sekolah}
-              alt={stand.nama_sekolah}
-              className="w-14 h-14 object-contain mx-auto rounded-2xl bg-white p-1.5 shadow-md"
-            />
+          {(stand?.logo_sekolah || stand?.jurusan?.logo_url) && (
+            <div className="flex items-center justify-center gap-3">
+              {stand?.logo_sekolah && (
+                <img
+                  src={stand.logo_sekolah}
+                  alt={stand.nama_sekolah}
+                  className="w-14 h-14 object-contain rounded-2xl bg-white p-1.5 shadow-md"
+                />
+              )}
+              {stand?.jurusan?.logo_url && (
+                <img
+                  src={stand.jurusan.logo_url}
+                  alt={stand.jurusan.nama}
+                  className="w-14 h-14 object-contain rounded-2xl bg-white p-1.5 shadow-md"
+                />
+              )}
+            </div>
           )}
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-[11px] font-bold tracking-wide uppercase">
             <Sparkles className="w-3.5 h-3.5" />

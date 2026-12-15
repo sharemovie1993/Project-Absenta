@@ -56,6 +56,7 @@ export interface ExpoDashboardData {
     kode: string | null;
     singkatan: string | null;
     warna: string | null;
+    logo_url?: string | null;
     brochure_url?: string | null;
     brochure_filename?: string | null;
     brochure_mime?: string | null;

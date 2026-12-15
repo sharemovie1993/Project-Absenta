@@ -39,11 +39,12 @@ const StandQrCard: React.FC<{
   subtitle?: string;
   url: string;
   jurusanId?: string;
+  logoUrl?: string | null;
   brochures?: Array<{ id: string; title: string; filename: string }>;
   originUrl?: string;
-  onPrintPoster: (poster: { title: string; subtitle?: string; url: string; qrDataUrl: string }) => void;
+  onPrintPoster: (poster: { title: string; subtitle?: string; url: string; qrDataUrl: string; logoUrl?: string | null }) => void;
   onBrochureChanged?: () => void;
-}> = ({ title, subtitle, url, jurusanId, brochures = [], originUrl = '', onPrintPoster, onBrochureChanged }) => {
+}> = ({ title, subtitle, url, jurusanId, logoUrl, brochures = [], originUrl = '', onPrintPoster, onBrochureChanged }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [isUploadingBrochure, setIsUploadingBrochure] = useState(false);
   const [brochureTitleInput, setBrochureTitleInput] = useState('');
@@ -70,7 +71,7 @@ const StandQrCard: React.FC<{
 
   const handlePrintPoster = () => {
     if (!qrDataUrl) return;
-    onPrintPoster({ title, subtitle, url, qrDataUrl });
+    onPrintPoster({ title, subtitle, url, qrDataUrl, logoUrl });
   };
 
   const handleBrochureFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -105,9 +106,18 @@ const StandQrCard: React.FC<{
 
   return (
     <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col items-center text-center gap-3 shadow-xs">
-      <div>
-        <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">{title}</h4>
-        {subtitle && <p className="text-[10.5px] text-slate-400">{subtitle}</p>}
+      <div className="flex flex-col items-center gap-1.5">
+        {logoUrl && (
+          <img
+            src={logoUrl}
+            alt={`Logo ${title}`}
+            className="w-10 h-10 object-contain rounded-xl bg-slate-50 border border-slate-100 p-1"
+          />
+        )}
+        <div>
+          <h4 className="text-xs font-extrabold text-slate-900 dark:text-slate-100">{title}</h4>
+          {subtitle && <p className="text-[10.5px] text-slate-400">{subtitle}</p>}
+        </div>
       </div>
       {qrDataUrl ? (
         <img
@@ -233,6 +243,7 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
     subtitle?: string;
     url: string;
     qrDataUrl: string;
+    logoUrl?: string | null;
   } | null>(null);
   const [showLogoDaerah, setShowLogoDaerah] = useState(true);
   const [showLogoSekolah, setShowLogoSekolah] = useState(true);
@@ -387,6 +398,7 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                   subtitle={jur.kode ? `Kode: ${jur.kode}` : undefined}
                   url={`${origin}/expo/${tenantSlug}/${encodeURIComponent(key)}`}
                   jurusanId={jur.id}
+                  logoUrl={jur.logo_url}
                   brochures={jurBrochures}
                   originUrl={origin}
                   onPrintPoster={setPrintPoster}
@@ -536,6 +548,15 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
               <div className="inline-block px-4 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-extrabold uppercase tracking-widest">
                 Buku Tamu Digital • Expo Stand Jurusan
               </div>
+              {printPoster.logoUrl && (
+                <div>
+                  <img
+                    src={printPoster.logoUrl}
+                    alt={`Logo ${printPoster.title}`}
+                    className="w-20 h-20 object-contain mx-auto rounded-2xl border border-slate-200 bg-white p-1.5"
+                  />
+                </div>
+              )}
               <div>
                 <h2 className="text-2xl font-black text-slate-900 uppercase tracking-tight">
                   {printPoster.title}

@@ -555,6 +555,7 @@ export class ExpoService {
           kode: true,
           singkatan: true,
           warna: true,
+          logo_url: true,
           brochure_url: true,
           brochure_filename: true,
           brochure_mime: true,
