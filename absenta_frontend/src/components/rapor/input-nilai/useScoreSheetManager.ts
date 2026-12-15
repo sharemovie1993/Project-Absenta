@@ -84,6 +84,11 @@ export function useScoreSheetManager({
   const [dirtyVersion, setDirtyVersion] = useState<number>(0);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const restoredDraftKeyRef = useRef<string>('');
+  const editedSiswaIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    editedSiswaIdsRef.current.clear();
+  }, [selectedKelas, selectedMapel, activeYear?.id, activeSemester?.id]);
 
   const draftStorageKey =
     selectedKelas && selectedMapel
@@ -365,6 +370,9 @@ export function useScoreSheetManager({
       }
 
       updated[index] = { ...updated[index], [field]: val };
+      if (updated[index].siswa_id) {
+        editedSiswaIdsRef.current.add(updated[index].siswa_id);
+      }
       return updated;
     });
     markDirty();
@@ -377,7 +385,14 @@ export function useScoreSheetManager({
       toast.warning('Teks Capaian Kompetensi (CP) baris pertama masih kosong.');
       return;
     }
-    setScores((prev) => (prev ?? []).map((s) => ({ ...s, deskripsi_cp: sourceCp })));
+    setScores((prev) =>
+      (prev ?? []).map((s) => {
+        if (s.siswa_id && !lockedSiswaMap?.has(s.siswa_id)) {
+          editedSiswaIdsRef.current.add(s.siswa_id);
+        }
+        return { ...s, deskripsi_cp: sourceCp };
+      })
+    );
     markDirty();
     toast.success('Berhasil menyalin Capaian Kompetensi ke seluruh siswa!');
   }, [isReadOnly, markDirty]);
@@ -385,7 +400,14 @@ export function useScoreSheetManager({
   // 1-Click Clear CP
   const handleClearCpAll = useCallback(() => {
     if (isReadOnly) return;
-    setScores((prev) => (prev ?? []).map((s) => ({ ...s, deskripsi_cp: '' })));
+    setScores((prev) =>
+      (prev ?? []).map((s) => {
+        if (s.siswa_id && !lockedSiswaMap?.has(s.siswa_id)) {
+          editedSiswaIdsRef.current.add(s.siswa_id);
+        }
+        return { ...s, deskripsi_cp: '' };
+      })
+    );
     markDirty();
     toast.info('Seluruh Capaian Kompetensi (CP) telah dikosongkan.');
   }, [isReadOnly, markDirty]);
@@ -602,6 +624,9 @@ export function useScoreSheetManager({
         });
 
         if (rowModified) {
+          if (currentRowObj.siswa_id) {
+            editedSiswaIdsRef.current.add(currentRowObj.siswa_id);
+          }
           nextScores[targetRow] = currentRowObj;
           updatedRowsCount++;
         }
@@ -693,7 +718,9 @@ export function useScoreSheetManager({
 
     if (entryMode === 'sumatif') {
       const editableScores = lockedSiswaMap
-        ? (scores ?? []).filter((s) => !lockedSiswaMap.has(s.siswa_id))
+        ? (scores ?? []).filter(
+            (s) => !lockedSiswaMap.has(s.siswa_id) && editedSiswaIdsRef.current.has(s.siswa_id)
+          )
         : (scores ?? []);
       const payload = {
         kelas_id: selectedKelas,
@@ -891,8 +918,14 @@ export function useScoreSheetManager({
       try {
         if (entryMode === 'sumatif') {
           const editableAutoScores = lockedSiswaMap
-            ? (scores ?? []).filter((s) => !lockedSiswaMap.has(s.siswa_id))
+            ? (scores ?? []).filter(
+                (s) => !lockedSiswaMap.has(s.siswa_id) && editedSiswaIdsRef.current.has(s.siswa_id)
+              )
             : (scores ?? []);
+          if (lockedSiswaMap && editableAutoScores.length === 0) {
+            setAutoSaveStatus('saved');
+            return;
+          }
           await raporApi.saveSumatifMassal({
             kelas_id: selectedKelas,
             mapel_id: selectedMapel,
@@ -942,6 +975,7 @@ export function useScoreSheetManager({
         }
 
         clearDraftStorage();
+        editedSiswaIdsRef.current.clear();
         setAutoSaveStatus('saved');
         setAutoSaveErrorMsg(null);
         setLastAutoSavedAt(

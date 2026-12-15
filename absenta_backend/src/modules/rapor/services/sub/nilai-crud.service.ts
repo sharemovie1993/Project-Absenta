@@ -1182,9 +1182,22 @@ export class NilaiCrudService {
         diffs: diffCandidates,
       });
 
-      // Jika user klik Simpan manual setelah auto-save sempat menyimpan ke DB, kirim 1 ringkasan WA dari log 15 menit terakhir
+      // Jika user klik Simpan manual setelah auto-save sempat menyimpan ke DB, kirim 1 ringkasan WA bersih (digabung per siswa+komponen)
       if (!data.is_auto_save && recordedCount === 0 && userId) {
-        const since = new Date(Date.now() - 15 * 60 * 1000);
+        const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
+        const lastManualSave = await prisma.activityLog.findFirst({
+          where: {
+            tenant_id: tenantId,
+            user_id: userId,
+            event_type: 'ACADEMIC_NILAI_BATCH_SAVED',
+            entity_id: data.kelas_id,
+            created_at: { gte: tenMinAgo },
+          },
+          orderBy: { created_at: 'desc' },
+          select: { created_at: true },
+        });
+        const since = lastManualSave?.created_at && lastManualSave.created_at > tenMinAgo ? lastManualSave.created_at : tenMinAgo;
+
         const recentLogs = await prisma.nilaiChangeLog.findMany({
           where: {
             tenant_id: tenantId,
@@ -1193,10 +1206,10 @@ export class NilaiCrudService {
             kelas_id: data.kelas_id,
             mapel_id: data.mapel_id,
             changed_by_id: userId,
-            created_at: { gte: since },
+            created_at: { gt: since },
           },
-          orderBy: { created_at: 'desc' },
-          take: 50,
+          orderBy: { created_at: 'asc' },
+          take: 100,
           select: {
             siswa_id: true,
             komponen: true,
@@ -1206,17 +1219,32 @@ export class NilaiCrudService {
             alasan: true,
           },
         });
-        if (recentLogs.length > 0) {
+        const collapsedMap = new Map<
+          string,
+          { siswa_id: string; komponen: string; nilai_lama: string | null; nilai_baru: string | null; jenis_perubahan: string; alasan: string | null }
+        >();
+        for (const l of recentLogs) {
+          const key = `${l.siswa_id}::${l.komponen}`;
+          const existing = collapsedMap.get(key);
+          if (!existing) {
+            collapsedMap.set(key, { ...l });
+          } else {
+            existing.nilai_baru = l.nilai_baru;
+            if (l.alasan) existing.alasan = l.alasan;
+          }
+        }
+        const netRows = Array.from(collapsedMap.values()).filter((r) => r.nilai_lama !== r.nilai_baru);
+        if (netRows.length > 0) {
           void notifySubjectTeachersOnNilaiChange({
             tenantId,
             tahunPelajaranId: data.tahun_pelajaran_id,
             semesterId: data.semester_id,
             kelasId: data.kelas_id,
             mapelId: data.mapel_id,
-            jenisPerubahan: (recentLogs[0].jenis_perubahan as any) || 'REGULER',
-            alasan: data.remedial_reason || recentLogs[0].alasan || null,
+            jenisPerubahan: (netRows[netRows.length - 1].jenis_perubahan as any) || 'REGULER',
+            alasan: data.remedial_reason || netRows[netRows.length - 1].alasan || null,
             actor: { id: userId, name: actorName, role: userRoleName || null },
-            rows: recentLogs.map((l) => ({
+            rows: netRows.map((l) => ({
               siswa_id: l.siswa_id,
               komponen: l.komponen,
               nilai_lama: l.nilai_lama,
@@ -1235,7 +1263,7 @@ export class NilaiCrudService {
         prisma.mapel.findUnique({ where: { id: data.mapel_id }, select: { nama_mapel: true } }),
       ]);
       activityLogService.logEvent({
-        event_type: 'ACADEMIC_NILAI_BATCH_SAVED',
+        event_type: data.is_auto_save ? 'ACADEMIC_NILAI_BATCH_AUTOSAVED' : 'ACADEMIC_NILAI_BATCH_SAVED',
         tenant_id: tenantId,
         user_id: userId ?? null,
         entity: 'NilaiSiswa',
