@@ -163,7 +163,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     isAdmin, 
     isKurikulum, 
     isKepsek, 
-    isWalas,
+    isWaliKelas,
     activeGuruId,
   } = useCapabilities();
 
@@ -202,7 +202,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const classes: ClassItem[] = useMemo(() => (classList as unknown as ClassItem[]) || [], [classList]);
   const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
 
-  const canSelectCrossPeriod = isSupervisiMode || isWalas;
+  const canSelectCrossPeriod = isSupervisiMode || isWaliKelas;
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
@@ -476,7 +476,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const editPolicy = editPolicyData?.data;
   const isRemedialWindow = editPolicy?.mode === 'REMEDIAL_WINDOW';
   const isArchivedAcademic = editPolicy ? !editPolicy.can_edit : !isCurrentTpActive;
-  const canEditInRemedial = isRemedialWindow && (isSubjectTeacher || isAdmin || isKurikulum || isWalas);
+  const canEditInRemedial = isRemedialWindow && (isSubjectTeacher || isAdmin || isKurikulum || isWaliKelas);
   const isReadOnly =
     explicitReadOnly ??
     (isArchivedAcademic || (isRemedialWindow ? !canEditInRemedial : (!isSubjectTeacher || isModuleFinalLocked)));
@@ -705,11 +705,11 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       )}
 
       {/* Toolbar Filter Terstandar — tampil di halaman penuh, atau di dalam Modal untuk Wali Kelas / Supervisi / Masa Perbaikan */}
-      {(!isModal || isWalas || canSupervise || isRemedialWindow) && (
+      {(!isModal || isWaliKelas || canSupervise || isRemedialWindow) && (
         <AcademicFilterToolbar
           {...academicFilter.toolbarProps}
-          enableKelas={isSupervisiMode || isWalas || isRemedialWindow}
-          enableMapel={isSupervisiMode || isWalas || isRemedialWindow}
+          enableKelas={isSupervisiMode || isWaliKelas || isRemedialWindow}
+          enableMapel={isSupervisiMode || isWaliKelas || isRemedialWindow}
           mapelOptions={smartMapelOptions}
           isLoadingMapel={isLoadingClassSubjects}
           values={{
@@ -888,8 +888,8 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
 
       {/* Grid Input Nilai */}
       {selectedKelas && selectedMapel && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-end -mb-3">
+        <div className="space-y-3">
+          <div className="flex items-center justify-end">
             <button
               type="button"
               onClick={() => setIsChangeLogOpen(true)}
