@@ -1,8 +1,8 @@
-import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/utils/prisma';
+import { storageService } from '@/infra/storage/storage.service';
 import {
   getTenantNowParts,
   getTenantOffsetString,
@@ -2129,16 +2129,15 @@ export class ClassroomService {
       throw new Error('Berkas terdeteksi sebagai video. Silakan unggah ke YouTube/TikTok/Instagram/Facebook/Drive lalu tempel tautannya.');
     }
 
-    const uploadDir = path.join(process.cwd(), 'uploads', 'classroom', tenantId);
-    fs.mkdirSync(uploadDir, { recursive: true });
-
     const uniqueName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}-${origName.slice(-60)}`;
-    const fullPath = path.join(uploadDir, uniqueName);
-    fs.writeFileSync(fullPath, buffer);
+    const storageKey = `uploads/classroom/${tenantId}/${uniqueName}`;
+    await storageService.uploadBuffer(storageKey, buffer, {
+      contentType: mimetype || undefined,
+    });
 
     return {
       nama: origName.slice(0, 180),
-      url: `/uploads/classroom/${tenantId}/${uniqueName}`,
+      url: `/${storageKey}`,
       tipe: 'FILE',
     };
   }
