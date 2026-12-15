@@ -114,6 +114,7 @@ async function refreshSerialPorts() {
 
 function renderDevices() {
   const devices = currentConfig?.devices || [];
+  const prevSimId = els.simDeviceSelect.value || localStorage.getItem('absenta_sim_device_id') || '';
   els.deviceCount.textContent = devices.length;
   els.deviceList.innerHTML = '';
   els.simDeviceSelect.innerHTML = '';
@@ -201,6 +202,9 @@ function renderDevices() {
   });
 
   els.statDevices.textContent = `${connectedCount} / ${enabledCount}`;
+  if (prevSimId && [...els.simDeviceSelect.options].some((o) => o.value === prevSimId)) {
+    els.simDeviceSelect.value = prevSimId;
+  }
 }
 
 function openDeviceForm(dev = null) {
@@ -501,6 +505,15 @@ document.addEventListener('click', (e) => {
     setTimeout(tryFocusScanInput, 50);
   }
 });
+
+if (els.simDeviceSelect) {
+  els.simDeviceSelect.addEventListener('change', () => {
+    localStorage.setItem('absenta_sim_device_id', els.simDeviceSelect.value);
+    if (posSatpamMode && els.manualRfid) {
+      els.manualRfid.focus();
+    }
+  });
+}
 
 let isSubmittingTap = false;
 
