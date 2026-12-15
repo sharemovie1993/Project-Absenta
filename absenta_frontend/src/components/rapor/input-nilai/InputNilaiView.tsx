@@ -195,7 +195,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   useJenjang();
   const { options: kelasOptions, rawList: classList } = useKelasOptions({
     filterByJenjang: false,
-    onlyActive: true,
+    onlyActive: false,
   });
   const { rawList: mapelList } = useMapelOptions();
 
@@ -238,11 +238,18 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   });
 
   const {
-    values: { tahunPelajaranId: selectedTahunPelajaran, semesterId: selectedSemester },
+    values: { tahunPelajaranId: selectedTahunPelajaran, semesterId: selectedSemester, kelasId: filterKelasId },
     activeTpYear: activeYear,
     activeSemester,
     tpOptions,
   } = academicFilter;
+
+  // Sinkronisasi kelas jika diubah melalui pil cohort/filter di AcademicFilterToolbar
+  useEffect(() => {
+    if (filterKelasId && filterKelasId !== selectedKelas) {
+      setSelectedKelas(filterKelasId);
+    }
+  }, [filterKelasId, selectedKelas]);
 
   const isCurrentTpActive = Boolean(activeYear?.is_active);
 
@@ -335,19 +342,19 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const targetClassForSubjects = selectedKelas;
 
   const { data: classSubjectProgressRes, isLoading: isLoadingClassSubjects } = useQuery({
-    queryKey: ['class-subject-progress', targetClassForSubjects, activeYear?.id, activeSemester?.id],
+    queryKey: ['class-subject-progress', targetClassForSubjects, effectiveTpId, effectiveSemId],
     queryFn: async () => {
       if (!targetClassForSubjects) return null;
       try {
         return await raporApi.getClassSubjectProgress(targetClassForSubjects, {
-          tahun_pelajaran_id: activeYear?.id,
-          semester_id: activeSemester?.id,
+          tahun_pelajaran_id: effectiveTpId,
+          semester_id: effectiveSemId,
         });
       } catch {
         return null;
       }
     },
-    enabled: !!targetClassForSubjects && (activeRoleTab === 'supervisi' || showMonitoringModal),
+    enabled: !!targetClassForSubjects && (activeRoleTab === 'supervisi' || showMonitoringModal || isRemedialWindow),
   });
 
   const classProgressData = useMemo<ClassSubjectProgressData | null>(() => {
@@ -404,8 +411,15 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
         };
       });
     }
+    if ((subjects ?? []).length > 0 && selectedKelas) {
+      return (subjects ?? []).map((m) => ({
+        value: m.id,
+        label: m.nama_mapel,
+        nama_mapel: m.nama_mapel,
+      }));
+    }
     return [];
-  }, [classSubjectList]);
+  }, [classSubjectList, subjects, selectedKelas]);
 
   const currentClassSubjectDetail = useMemo(() => {
     if (!selectedMapel || !(classSubjectList ?? []).length) return null;
@@ -568,8 +582,10 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
 
   const { rawList: studentListHook, isLoading: isLoadingStudents } = useSiswaOptions({
     kelasId: selectedKelas,
+    tahunPelajaranId: effectiveTpId,
+    semesterId: effectiveSemId,
     context: 'elevated',
-    onlyActive: true,
+    onlyActive: Boolean(activeYear?.is_active),
     enabled: Boolean(selectedKelas),
   });
 
