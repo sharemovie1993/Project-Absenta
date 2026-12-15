@@ -39,13 +39,14 @@ const StandQrCard: React.FC<{
   subtitle?: string;
   url: string;
   jurusanId?: string;
-  brochureFilename?: string | null;
-  brochureViewUrl?: string;
+  brochures?: Array<{ id: string; title: string; filename: string }>;
+  originUrl?: string;
   onPrintPoster: (poster: { title: string; subtitle?: string; url: string; qrDataUrl: string }) => void;
   onBrochureChanged?: () => void;
-}> = ({ title, subtitle, url, jurusanId, brochureFilename, brochureViewUrl, onPrintPoster, onBrochureChanged }) => {
+}> = ({ title, subtitle, url, jurusanId, brochures = [], originUrl = '', onPrintPoster, onBrochureChanged }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [isUploadingBrochure, setIsUploadingBrochure] = useState(false);
+  const [brochureTitleInput, setBrochureTitleInput] = useState('');
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -78,8 +79,9 @@ const StandQrCard: React.FC<{
     if (!file || !jurusanId) return;
     setIsUploadingBrochure(true);
     try {
-      await expoApi.uploadBrochure(jurusanId, file);
-      toast.success(`Brosur ${title} berhasil diunggah!`);
+      await expoApi.uploadBrochure(jurusanId, file, brochureTitleInput);
+      setBrochureTitleInput('');
+      toast.success(`Brosur ${title} berhasil ditambahkan!`);
       onBrochureChanged?.();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Gagal mengunggah brosur');
@@ -88,11 +90,10 @@ const StandQrCard: React.FC<{
     }
   };
 
-  const handleDeleteBrochure = async () => {
-    if (!jurusanId) return;
+  const handleDeleteBrochure = async (brochureId: string) => {
     setIsUploadingBrochure(true);
     try {
-      await expoApi.deleteBrochure(jurusanId);
+      await expoApi.deleteBrochure(brochureId);
       toast.success('Brosur dihapus');
       onBrochureChanged?.();
     } catch (err: any) {
@@ -153,9 +154,9 @@ const StandQrCard: React.FC<{
         </a>
       </div>
 
-      {/* Manajemen Brosur Jurusan (PDF / Gambar untuk dikirim otomatis oleh WA Chatbot) */}
+      {/* Manajemen Multi-Brosur Dinamis (PDF / Gambar untuk Menu 4 WA Chatbot) */}
       {jurusanId && (
-        <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+        <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2 text-left">
           <input
             ref={fileInputRef}
             type="file"
@@ -163,39 +164,56 @@ const StandQrCard: React.FC<{
             className="hidden"
             onChange={handleBrochureFileChange}
           />
-          {brochureFilename ? (
-            <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[10.5px]">
-              <a
-                href={brochureViewUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 truncate hover:underline"
-                title={brochureFilename}
-              >
-                <FileText className="w-3 h-3 shrink-0" />
-                <span className="truncate">{brochureFilename}</span>
-              </a>
-              <button
-                type="button"
-                onClick={handleDeleteBrochure}
-                disabled={isUploadingBrochure}
-                title="Hapus brosur"
-                className="text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          {brochures.length > 0 && (
+            <div className="space-y-1">
+              {brochures.map((b, i) => (
+                <div
+                  key={b.id}
+                  className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[10.5px]"
+                >
+                  <a
+                    href={`${originUrl}/api/public/expo/brochure-file/${b.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 truncate hover:underline"
+                    title={b.filename}
+                  >
+                    <FileText className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{i + 1}. {b.title}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteBrochure(b.id)}
+                    disabled={isUploadingBrochure}
+                    title="Hapus brosur"
+                    className="text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
             </div>
-          ) : (
+          )}
+
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              value={brochureTitleInput}
+              onChange={(e) => setBrochureTitleInput(e.target.value)}
+              placeholder="Judul brosur (opsional)..."
+              className="flex-1 min-w-0 h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10.5px]"
+            />
             <button
               type="button"
               disabled={isUploadingBrochure}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full h-8 px-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="h-7 px-2 rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 text-[10.5px] font-bold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 inline-flex items-center gap-1 shrink-0 cursor-pointer"
+              title="Tambah brosur PDF/Gambar"
             >
-              <FileUp className="w-3.5 h-3.5" />
-              <span>{isUploadingBrochure ? 'Mengunggah...' : 'Upload Brosur (PDF / Gambar)'}</span>
+              <FileUp className="w-3 h-3" />
+              <span>{isUploadingBrochure ? '...' : '+ Brosur'}</span>
             </button>
-          )}
+          </div>
         </div>
       )}
     </div>
@@ -352,11 +370,16 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                 title="Stand Utama Expo"
                 subtitle="Umum / Semua Jurusan"
                 url={`${origin}/expo/${tenantSlug}/umum`}
+                jurusanId="umum"
+                brochures={(dashboard?.brochures || []).filter((b) => b.jurusan_id === null)}
+                originUrl={origin}
                 onPrintPoster={setPrintPoster}
+                onBrochureChanged={() => queryClient.invalidateQueries({ queryKey: ['expo-dashboard'] })}
               />
             )}
             {displayedJurusanList.map((jur) => {
               const key = jur.kode || jur.singkatan || jur.id;
+              const jurBrochures = (dashboard?.brochures || []).filter((b) => b.jurusan_id === jur.id);
               return (
                 <StandQrCard
                   key={jur.id}
@@ -364,8 +387,8 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                   subtitle={jur.kode ? `Kode: ${jur.kode}` : undefined}
                   url={`${origin}/expo/${tenantSlug}/${encodeURIComponent(key)}`}
                   jurusanId={jur.id}
-                  brochureFilename={jur.brochure_filename}
-                  brochureViewUrl={`${origin}/api/public/expo/${tenantSlug}/brochure/${encodeURIComponent(key)}`}
+                  brochures={jurBrochures}
+                  originUrl={origin}
                   onPrintPoster={setPrintPoster}
                   onBrochureChanged={() => queryClient.invalidateQueries({ queryKey: ['expo-dashboard'] })}
                 />

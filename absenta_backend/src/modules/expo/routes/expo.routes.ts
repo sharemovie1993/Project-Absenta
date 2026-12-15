@@ -14,6 +14,7 @@ export async function publicExpoRoutes(fastify: any) {
 
   fastify.get('/:tenantSlug/stand/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandInfo);
   fastify.get('/:tenantSlug/brochure/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandBrochure);
+  fastify.get('/brochure-file/:brochureId', { config: publicConfig }, ExpoController.getPublicBrochureFileById);
   fastify.post('/:tenantSlug/checkin', { config: publicConfig }, ExpoController.submitPublicGuest);
 }
 

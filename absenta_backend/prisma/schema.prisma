@@ -160,6 +160,7 @@ model Tenant {
   SuratKeluar              SuratKeluar[]
   NilaiChangeLog           NilaiChangeLog[]
   ExpoGuest                ExpoGuest[]
+  ExpoStandBrochure        ExpoStandBrochure[]
   StrukturKurikulum        StrukturKurikulum[]
   MapelPeriodeAlias        MapelPeriodeAlias[]
   ProgresMateri            ProgresMateri[]
@@ -849,6 +850,7 @@ model Jurusan {
   JenisKegiatanMaster   JenisKegiatanMaster[]
   BkSnbpCandidate       BkSnbpCandidate[]
   ExpoGuest             ExpoGuest[]
+  ExpoStandBrochure     ExpoStandBrochure[]
 
   @@unique([tenant_id, kode])
   @@index([tenant_id])
@@ -1900,6 +1902,23 @@ model ExpoGuest {
 
   @@index([tenant_id, jurusan_id, created_at], name: "idx_expo_guest_scope")
   @@index([no_hp, last_interaction_at], name: "idx_expo_guest_phone")
+}
+
+model ExpoStandBrochure {
+  id         String   @id @default(uuid())
+  tenant_id  String
+  jurusan_id String?
+  title      String
+  file_url   String   @db.Text
+  filename   String
+  mime_type  String
+  sort_order Int      @default(0)
+  created_at DateTime @default(now())
+
+  Tenant  Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Jurusan Jurusan? @relation(fields: [jurusan_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, jurusan_id, sort_order], name: "idx_expo_brochure_scope")
 }
 
 model RaporModuleFinalization {

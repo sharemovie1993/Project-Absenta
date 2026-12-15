@@ -242,8 +242,8 @@ export class ExpoService {
     });
     const schoolName = sekolah?.nama || guest.Tenant.name;
 
-    // Izinkan keluar dari sesi Expo jika mengetik 0 / SELESAI / BATAL
-    if (upper === '0' || upper === 'SELESAI' || upper === 'BATAL') {
+    // Izinkan keluar dari sesi Expo jika mengetik SELESAI / BATAL (atau 0 di MAIN_MENU)
+    if (upper === 'SELESAI' || upper === 'BATAL' || (upper === '0' && guest.chatbot_state !== 'AWAIT_BROCHURE')) {
       await prisma.expoGuest.update({
         where: { id: guest.id },
         data: { chatbot_state: 'COMPLETED', last_interaction_at: new Date() },
@@ -300,6 +300,72 @@ export class ExpoService {
       ].join('\n');
     }
 
+    if (guest.chatbot_state === 'AWAIT_BROCHURE') {
+      if (upper === '0' || upper === 'MENU' || upper === 'KEMBALI') {
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { chatbot_state: 'MAIN_MENU', last_interaction_at: new Date() },
+        });
+        return buildExpoMainMenuMessage(guest.nama_pengunjung, guest.stand_name, schoolName);
+      }
+
+      const brochures = await this.getStandBrochuresForGuest(guest.tenant_id, guest.jurusan_id, guest.Jurusan);
+      if (brochures.length === 0) {
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { chatbot_state: 'MAIN_MENU', last_interaction_at: new Date() },
+        });
+        return `Maaf Kak, brosur untuk *${guest.stand_name}* belum tersedia. Ketik *MENU* untuk melihat pilihan lainnya.`;
+      }
+
+      if (upper === '9' || upper === 'SEMUA' || upper === 'ALL') {
+        let sentCount = 0;
+        for (const b of brochures) {
+          const ok = await this.sendSingleBrochureWa(guest.tenant_id, guest.no_hp, b, schoolName, guest.stand_name);
+          if (ok) sentCount++;
+        }
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { chatbot_state: 'MAIN_MENU', last_interaction_at: new Date() },
+        });
+        return [
+          `✅ Sebanyak *${sentCount} brosur* untuk *${guest.stand_name}* sudah kami kirimkan ke chat ini ya Kak *${guest.nama_pengunjung}*!`,
+          ``,
+          `Silakan pilih menu lain atau balas *0* untuk selesai:`,
+          `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *3.* 🎓 Info PPDB  |  *0.* ✅ Selesai`,
+        ].join('\n');
+      }
+
+      const choiceNum = parseInt(input, 10);
+      if (!isNaN(choiceNum) && String(choiceNum) === input && choiceNum >= 1 && choiceNum <= brochures.length) {
+        const chosen = brochures[choiceNum - 1];
+        const ok = await this.sendSingleBrochureWa(guest.tenant_id, guest.no_hp, chosen, schoolName, guest.stand_name);
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { last_interaction_at: new Date() },
+        });
+        const listLines = brochures.map((b, i) => `*${i + 1}.* ${b.title}`);
+        return [
+          ok
+            ? `✅ Brosur *${chosen.title}* baru saja kami kirimkan ya Kak *${guest.nama_pengunjung}*!`
+            : `⚠️ Maaf, terjadi kendala saat mengirim *${chosen.title}*.`,
+          ``,
+          `Ingin minta brosur lain? Balas nomornya:`,
+          ...listLines,
+          `*9.* 📦 Kirim Semua Brosur`,
+          `*0.* ↩️ Kembali ke Menu Utama`,
+        ].join('\n');
+      }
+
+      const listLines = brochures.map((b, i) => `*${i + 1}.* ${b.title}`);
+      return [
+        `Mohon balas dengan angka *1*–*${brochures.length}* untuk memilih brosur ya Kak:`,
+        ...listLines,
+        `*9.* 📦 Kirim Semua Brosur`,
+        `*0.* ↩️ Kembali ke Menu Utama`,
+      ].join('\n');
+    }
+
     // MAIN_MENU
     if (input === '1') {
       await prisma.expoGuest.update({
@@ -338,30 +404,32 @@ export class ExpoService {
         data: { requested_brochure: true, last_interaction_at: new Date() },
       });
 
-      const brochurePath = guest.Jurusan?.brochure_url
-        ? path.resolve(process.cwd(), guest.Jurusan.brochure_url)
-        : null;
-      if (brochurePath && fs.existsSync(brochurePath)) {
-        try {
-          const fileBuffer = await fs.promises.readFile(brochurePath);
-          const fileBase64 = fileBuffer.toString('base64');
-          const mime = guest.Jurusan?.brochure_mime || 'application/pdf';
-          const fileName = guest.Jurusan?.brochure_filename || `Brosur-${guest.stand_name}.pdf`;
-          const caption = `📄 *Brosur Resmi ${guest.stand_name}* — ${schoolName}`;
-          if (mime.startsWith('image/')) {
-            await waGatewayService.sendImage(guest.tenant_id, guest.no_hp, fileBase64, caption, mime);
-          } else {
-            await waGatewayService.sendDocument(guest.tenant_id, guest.no_hp, fileBase64, fileName, mime, caption);
-          }
+      const brochures = await this.getStandBrochuresForGuest(guest.tenant_id, guest.jurusan_id, guest.Jurusan);
+      if (brochures.length === 1) {
+        const chosen = brochures[0];
+        const ok = await this.sendSingleBrochureWa(guest.tenant_id, guest.no_hp, chosen, schoolName, guest.stand_name);
+        if (ok) {
           return [
-            `✅ Brosur *${guest.stand_name}* baru saja kami kirimkan ke chat ini ya Kak *${guest.nama_pengunjung}*!`,
+            `✅ Brosur *${chosen.title}* (*${guest.stand_name}*) baru saja kami kirimkan ke chat ini ya Kak *${guest.nama_pengunjung}*!`,
             ``,
             `Pilih menu lain atau balas *0* untuk selesai:`,
             `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *3.* 🎓 Info PPDB  |  *0.* ✅ Selesai`,
           ].join('\n');
-        } catch (sendFileErr) {
-          appLogger.warn({ err: sendFileErr, guestId: guest.id }, '[ExpoGuest] Gagal mengirim file brosur via WA');
         }
+      } else if (brochures.length > 1) {
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { chatbot_state: 'AWAIT_BROCHURE', last_interaction_at: new Date() },
+        });
+        const listLines = brochures.map((b, i) => `*${i + 1}.* ${b.title}`);
+        return [
+          `📄 *Pilih Brosur Stand ${guest.stand_name}:*`,
+          `Silakan balas dengan *angka* brosur yang ingin Kakak dapatkan:`,
+          ``,
+          ...listLines,
+          `*9.* 📦 Kirim Semua Brosur`,
+          `*0.* ↩️ Kembali ke Menu Utama`,
+        ].join('\n');
       }
 
       const portalHint = guest.Tenant.subdomain ? `https://${guest.Tenant.subdomain}.absenta.id` : sekolah?.website || '';
@@ -395,6 +463,78 @@ export class ExpoService {
     ].join('\n');
   }
 
+  private static async getStandBrochuresForGuest(
+    tenantId: string,
+    jurusanId: string | null,
+    legacyJurusan?: {
+      brochure_url?: string | null;
+      brochure_filename?: string | null;
+      brochure_mime?: string | null;
+      nama?: string | null;
+    } | null
+  ) {
+    const rows = await prisma.expoStandBrochure.findMany({
+      where: {
+        tenant_id: tenantId,
+        jurusan_id: jurusanId,
+      },
+      orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
+    });
+    if (rows.length > 0) {
+      return rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        file_url: r.file_url,
+        filename: r.filename,
+        mime_type: r.mime_type,
+      }));
+    }
+    if (legacyJurusan?.brochure_url) {
+      return [
+        {
+          id: 'legacy',
+          title: legacyJurusan.brochure_filename || `Brosur ${legacyJurusan.nama || 'Jurusan'}`,
+          file_url: legacyJurusan.brochure_url,
+          filename: legacyJurusan.brochure_filename || 'brosur.pdf',
+          mime_type: legacyJurusan.brochure_mime || 'application/pdf',
+        },
+      ];
+    }
+    return [];
+  }
+
+  private static async sendSingleBrochureWa(
+    tenantId: string,
+    phone: string,
+    brochure: { title: string; file_url: string; filename: string; mime_type: string },
+    schoolName: string,
+    standName: string
+  ): Promise<boolean> {
+    const absPath = path.resolve(process.cwd(), brochure.file_url);
+    if (!fs.existsSync(absPath)) return false;
+    try {
+      const fileBuffer = await fs.promises.readFile(absPath);
+      const fileBase64 = fileBuffer.toString('base64');
+      const caption = `📄 *${brochure.title}* (${standName} — ${schoolName})`;
+      if (brochure.mime_type.startsWith('image/')) {
+        await waGatewayService.sendImage(tenantId, phone, fileBase64, caption, brochure.mime_type);
+      } else {
+        await waGatewayService.sendDocument(
+          tenantId,
+          phone,
+          fileBase64,
+          brochure.filename,
+          brochure.mime_type,
+          caption
+        );
+      }
+      return true;
+    } catch (err) {
+      appLogger.warn({ err, brochureTitle: brochure.title }, '[ExpoGuest] Gagal kirim brosur WA');
+      return false;
+    }
+  }
+
   /**
    * Dashboard Admin / Panitia Expo: statistik, daftar jurusan untuk cetak QR, dan tabel tamu/feedback.
    */
@@ -402,7 +542,7 @@ export class ExpoService {
     tenantId: string,
     filter: { jurusan_id?: string; search?: string }
   ) {
-    const [tenant, jurusanList, guests] = await Promise.all([
+    const [tenant, jurusanList, brochures, guests] = await Promise.all([
       prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { id: true, subdomain: true, name: true },
@@ -420,6 +560,10 @@ export class ExpoService {
           brochure_mime: true,
         },
         orderBy: { nama: 'asc' },
+      }),
+      prisma.expoStandBrochure.findMany({
+        where: { tenant_id: tenantId },
+        orderBy: [{ sort_order: 'asc' }, { created_at: 'asc' }],
       }),
       prisma.expoGuest.findMany({
         where: {
@@ -461,6 +605,7 @@ export class ExpoService {
         total_ppdb_interest: guests.filter((g) => g.is_interested_ppdb).length,
       },
       jurusan_list: jurusanList,
+      brochures,
       guests,
     };
   }
@@ -476,7 +621,8 @@ export class ExpoService {
     jurusanId: string,
     buffer: Buffer,
     originalFilename: string,
-    mimetype: string
+    mimetype: string,
+    customTitle?: string
   ) {
     const cleanMime = String(mimetype || '').toLowerCase().trim();
     if (!ALLOWED_BROCHURE_MIMES.has(cleanMime)) {
@@ -486,12 +632,15 @@ export class ExpoService {
       throw new Error('Ukuran file brosur maksimal 10 MB.');
     }
 
-    const jurusan = await prisma.jurusan.findFirst({
-      where: { id: jurusanId, tenant_id: tenantId },
-      select: { id: true, brochure_url: true },
-    });
-    if (!jurusan) {
-      throw new Error('Jurusan tidak ditemukan.');
+    const isUmum = jurusanId === 'umum';
+    if (!isUmum) {
+      const jurusan = await prisma.jurusan.findFirst({
+        where: { id: jurusanId, tenant_id: tenantId },
+        select: { id: true },
+      });
+      if (!jurusan) {
+        throw new Error('Jurusan tidak ditemukan.');
+      }
     }
 
     await fs.promises.mkdir(BROCHURE_UPLOAD_DIR, { recursive: true });
@@ -499,42 +648,51 @@ export class ExpoService {
       path.extname(originalFilename || '') ||
       (cleanMime === 'application/pdf' ? '.pdf' : cleanMime === 'image/png' ? '.png' : '.jpg');
     const safeName = `${tenantId}_${jurusanId}_${Date.now()}${ext.replace(/[^a-zA-Z0-9.]/g, '')}`;
-    const relPath = path.join('uploads', 'expo-brochures', safeName);
+    const relPath = path.join('uploads', 'expo-brochures', safeName).replace(/\\/g, '/');
     const absPath = path.resolve(process.cwd(), relPath);
 
     await fs.promises.writeFile(absPath, buffer);
 
-    // Hapus brosur lama bila ada
-    if (jurusan.brochure_url) {
-      const oldAbs = path.resolve(process.cwd(), jurusan.brochure_url);
-      if (oldAbs !== absPath && fs.existsSync(oldAbs)) {
-        await fs.promises.unlink(oldAbs).catch(() => {});
-      }
-    }
+    const existingCount = await prisma.expoStandBrochure.count({
+      where: { tenant_id: tenantId, jurusan_id: isUmum ? null : jurusanId },
+    });
 
-    return prisma.jurusan.update({
-      where: { id: jurusan.id },
+    const fallbackTitle = (originalFilename || 'Brosur').replace(/\.[^/.]+$/, '');
+    const title = String(customTitle || '').trim() || fallbackTitle;
+
+    return prisma.expoStandBrochure.create({
       data: {
-        brochure_url: relPath.replace(/\\/g, '/'),
-        brochure_filename: originalFilename || safeName,
-        brochure_mime: cleanMime,
-      },
-      select: {
-        id: true,
-        brochure_url: true,
-        brochure_filename: true,
-        brochure_mime: true,
+        tenant_id: tenantId,
+        jurusan_id: isUmum ? null : jurusanId,
+        title,
+        file_url: relPath,
+        filename: originalFilename || safeName,
+        mime_type: cleanMime,
+        sort_order: existingCount + 1,
       },
     });
   }
 
-  static async deleteStandBrochure(tenantId: string, jurusanId: string) {
+  static async deleteStandBrochure(tenantId: string, brochureId: string) {
+    const row = await prisma.expoStandBrochure.findFirst({
+      where: { id: brochureId, tenant_id: tenantId },
+    });
+    if (row) {
+      const absPath = path.resolve(process.cwd(), row.file_url);
+      if (fs.existsSync(absPath)) {
+        await fs.promises.unlink(absPath).catch(() => {});
+      }
+      await prisma.expoStandBrochure.delete({ where: { id: row.id } });
+      return;
+    }
+
+    // Legacy fallback: bila ID yang dikirim adalah jurusanId lama
     const jurusan = await prisma.jurusan.findFirst({
-      where: { id: jurusanId, tenant_id: tenantId },
+      where: { id: brochureId, tenant_id: tenantId },
       select: { id: true, brochure_url: true },
     });
     if (!jurusan) {
-      throw new Error('Jurusan tidak ditemukan.');
+      throw new Error('Brosur tidak ditemukan.');
     }
     if (jurusan.brochure_url) {
       const oldAbs = path.resolve(process.cwd(), jurusan.brochure_url);
@@ -542,14 +700,23 @@ export class ExpoService {
         await fs.promises.unlink(oldAbs).catch(() => {});
       }
     }
-    return prisma.jurusan.update({
+    await prisma.jurusan.update({
       where: { id: jurusan.id },
-      data: {
-        brochure_url: null,
-        brochure_filename: null,
-        brochure_mime: null,
-      },
+      data: { brochure_url: null, brochure_filename: null, brochure_mime: null },
     });
+  }
+
+  static async getPublicBrochureById(brochureId: string) {
+    const row = await prisma.expoStandBrochure.findUnique({ where: { id: brochureId } });
+    if (!row) throw new Error('Brosur tidak ditemukan.');
+    const absPath = path.resolve(process.cwd(), row.file_url);
+    if (!fs.existsSync(absPath)) throw new Error('File brosur tidak ditemukan di server.');
+    const buffer = await fs.promises.readFile(absPath);
+    return {
+      buffer,
+      filename: row.filename || 'brosur.pdf',
+      mimetype: row.mime_type || 'application/pdf',
+    };
   }
 
   static async getPublicStandBrochureFile(tenantIdentifier: string, jurusanKey: string) {

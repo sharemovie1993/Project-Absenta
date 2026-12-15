@@ -90,12 +90,14 @@ export class ExpoController {
         return reply.status(400).send({ success: false, message: 'File brosur wajib diunggah' });
       }
       const buffer = await fileData.toBuffer();
+      const customTitle = fileData.fields?.title?.value ? String(fileData.fields.title.value) : undefined;
       const result = await ExpoService.uploadStandBrochure(
         tenant_id,
         jurusanId,
         buffer,
         fileData.filename || 'brosur',
-        fileData.mimetype || ''
+        fileData.mimetype || '',
+        customTitle
       );
       return reply.status(200).send({
         success: true,
@@ -132,6 +134,21 @@ export class ExpoController {
     try {
       const { tenantSlug, jurusanKey } = req.params as { tenantSlug: string; jurusanKey: string };
       const { buffer, filename, mimetype } = await ExpoService.getPublicStandBrochureFile(tenantSlug, jurusanKey);
+      reply.header('Content-Type', mimetype);
+      reply.header('Content-Disposition', `inline; filename="${filename}"`);
+      return reply.send(buffer);
+    } catch (error: any) {
+      return reply.status(404).send({
+        success: false,
+        message: error?.message || 'Brosur tidak ditemukan',
+      });
+    }
+  }
+
+  static async getPublicBrochureFileById(req: any, reply: any) {
+    try {
+      const { brochureId } = req.params as { brochureId: string };
+      const { buffer, filename, mimetype } = await ExpoService.getPublicBrochureById(brochureId);
       reply.header('Content-Type', mimetype);
       reply.header('Content-Disposition', `inline; filename="${filename}"`);
       return reply.send(buffer);

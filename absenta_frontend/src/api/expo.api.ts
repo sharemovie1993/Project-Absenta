@@ -60,6 +60,15 @@ export interface ExpoDashboardData {
     brochure_filename?: string | null;
     brochure_mime?: string | null;
   }>;
+  brochures?: Array<{
+    id: string;
+    jurusan_id: string | null;
+    title: string;
+    file_url: string;
+    filename: string;
+    mime_type: string;
+    sort_order: number;
+  }>;
   guests: ExpoGuestRecord[];
 }
 
@@ -94,8 +103,11 @@ export const expoApi = {
     const res = await api.delete(`/expo/guests/${id}`);
     return res.data as { success: boolean; message: string };
   },
-  uploadBrochure: async (jurusanId: string, file: File) => {
+  uploadBrochure: async (jurusanId: string, file: File, title?: string) => {
     const formData = new FormData();
+    if (title && title.trim()) {
+      formData.append('title', title.trim());
+    }
     formData.append('file', file);
     const res = await api.post(`/expo/stand/${jurusanId}/brochure`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
