@@ -18,7 +18,8 @@ import { getTimezone } from '../../../utils/attendance/time';
 import { useParentSocket } from '../hooks/useParentSocket';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, ChevronRight, LogOut, Activity, UserCheck, Award, FileText, MessageCircle, CheckCircle2, Calendar, User, LayoutList, AlertTriangle, Trophy, RefreshCw, QrCode, MapPin, Heart, Phone, ArrowRight, ShieldCheck, Clock, Send, X } from 'lucide-react';
+import { Bell, ChevronRight, LogOut, Activity, UserCheck, Award, FileText, MessageCircle, CheckCircle2, Calendar, User, LayoutList, AlertTriangle, Trophy, RefreshCw, QrCode, MapPin, Heart, Phone, ArrowRight, ArrowLeft, ShieldCheck, Clock, Send, X } from 'lucide-react';
+import { HubCard, HubActionGrid, type HubActionItem } from '@/components/ui/hub';
 import ReportAbsenceModal from '../components/ReportAbsenceModal';
 import { ParentKehadiranTab } from '../components/ParentKehadiranTab';
 import ParentRapor from './ParentRapor';
@@ -361,15 +362,14 @@ export default function ParentDashboard() {
             </div>
           </div>
 
-          {/* Tab Navigation Row Inset (Wrapped Responsive Dark Navigation Bar - Zero Buried Tabs) */}
-          <div className="p-1.5 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/10 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 relative z-10 shadow-lg">
+          {/* Tab Navigation Row Inset (Desktop >= lg, di HP digantikan App Launcher) */}
+          <div className="hidden lg:flex p-1.5 rounded-2xl bg-slate-950/80 backdrop-blur-md border border-white/10 flex-wrap items-center gap-1.5 relative z-10 shadow-lg">
             {tabs.map(tab => {
             const TabIcon = tab.icon;
             const isTabActive = activeTab === tab.id;
-            return <button key={tab.id} type="button" onClick={() => handleTabChange(tab.id)} className={cn("px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 transition-all cursor-pointer whitespace-nowrap select-none", isTabActive ? "bg-slate-900 text-emerald-400 border border-emerald-500/40 shadow-md shadow-emerald-950/50" : "text-slate-300 hover:text-white hover:bg-white/10")}>
-                  <TabIcon size={14} className={cn("shrink-0", isTabActive ? "text-emerald-400" : "text-slate-400")} />
-                  <span className="sm:hidden truncate">{tab.label}</span>
-                  <span className="hidden sm:inline">{tab.fullLabel}</span>
+            return <button key={tab.id} type="button" onClick={() => handleTabChange(tab.id)} className={cn("px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap select-none", isTabActive ? "bg-slate-900 text-emerald-400 border border-emerald-500/40 shadow-md shadow-emerald-950/50" : "text-slate-300 hover:text-white hover:bg-white/10")}>
+                  <TabIcon size={15} className={cn("shrink-0", isTabActive ? "text-emerald-400" : "text-slate-400")} />
+                  <span>{tab.fullLabel}</span>
                   {tab.badge && <span className="w-4 h-4 rounded-full bg-purple-500 text-white text-[9px] font-black flex items-center justify-center shadow-xs shrink-0">
                       {tab.badge}
                     </span>}
@@ -377,6 +377,23 @@ export default function ParentDashboard() {
           })}
           </div>
         </div>
+
+        {/* Bar Kembali ke Menu Utama (Khusus HP/Tablet saat membuka sub-modul) */}
+        {activeTab !== 'ringkasan' && (
+          <div className="lg:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <button
+              type="button"
+              onClick={() => handleTabChange('ringkasan')}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-emerald-600 cursor-pointer"
+            >
+              <ArrowLeft size={15} />
+              <span>Menu Utama</span>
+            </button>
+            <span className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 truncate">
+              {tabs.find((t) => t.id === activeTab)?.fullLabel || 'Portal Orang Tua'}
+            </span>
+          </div>
+        )}
 
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* TAB CONTENT AREA                                                   */}
@@ -396,6 +413,34 @@ export default function ParentDashboard() {
         }} transition={{
           duration: 0.2
         }} className="space-y-5 sm:space-y-6">
+              {/* App Launcher Grid (Khusus Mode HP & Tablet < lg) */}
+              <div className="lg:hidden">
+                <HubCard title="Menu Utama" subtitle="Layanan Ananda">
+                  <HubActionGrid
+                    columns={4}
+                    items={tabs.map((tab): HubActionItem => {
+                      const colorMap: Record<string, string> = {
+                        ringkasan: 'text-emerald-600 dark:text-emerald-400',
+                        kehadiran: 'text-sky-600 dark:text-sky-400',
+                        rapor: 'text-amber-600 dark:text-amber-400',
+                        denah: 'text-indigo-600 dark:text-indigo-400',
+                        perizinan: 'text-blue-600 dark:text-blue-400',
+                        chat: 'text-violet-600 dark:text-violet-400',
+                        catatan: 'text-rose-600 dark:text-rose-400',
+                        profil: 'text-slate-600 dark:text-slate-300',
+                      };
+                      return {
+                        id: tab.id,
+                        label: tab.label,
+                        icon: tab.icon,
+                        iconColorClass: colorMap[tab.id] || 'text-slate-600',
+                        badge: tab.badge || null,
+                        onClick: () => handleTabChange(tab.id),
+                      };
+                    })}
+                  />
+                </HubCard>
+              </div>
               {/* Banner Panggilan Resmi Orang Tua (BP/BK) */}
               {bkSummonsNotifs.length > 0 && (
                 <div className="p-4 sm:p-5 rounded-3xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800/70 shadow-sm space-y-3">
@@ -1008,11 +1053,11 @@ export default function ParentDashboard() {
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* MOBILE FIXED BOTTOM NAVIGATION BAR (lg:hidden)                     */}
         {/* ────────────────────────────────────────────────────────────────── */}
-        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-slate-200/80 dark:border-slate-800 px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-start sm:justify-around items-center gap-1 overflow-x-auto no-scrollbar shadow-xl">
-          {tabs.map(tab => {
+        <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-t border-slate-200/80 dark:border-slate-800 px-1 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] flex justify-around items-center shadow-xl">
+          {tabs.filter((t) => ['ringkasan', 'kehadiran', 'rapor', 'denah', 'chat'].includes(t.id)).map(tab => {
           const TabIcon = tab.icon;
           const isTabActive = activeTab === tab.id;
-          return <button key={tab.id} type="button" onClick={() => handleTabChange(tab.id)} className={cn("flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-xl text-[10px] font-bold transition-all duration-200 select-none min-w-[56px] shrink-0 sm:flex-1 relative cursor-pointer", isTabActive ? "text-emerald-600 dark:text-emerald-400 font-black" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200")}>
+          return <button key={tab.id} type="button" onClick={() => handleTabChange(tab.id)} className={cn("flex flex-col items-center justify-center gap-0.5 p-1 rounded-xl text-[10px] font-bold transition-all duration-200 select-none flex-1 relative cursor-pointer", isTabActive ? "text-emerald-600 dark:text-emerald-400 font-black" : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200")}>
                 <div className={cn("p-1.5 rounded-xl transition-all relative", isTabActive ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-transparent")}>
                   <TabIcon size={18} />
                   {tab.badge && <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-purple-500 text-white text-[8px] font-black flex items-center justify-center border border-white dark:border-slate-900">
