@@ -30,12 +30,14 @@ export type KurikulumTabId =
   | 'log_wa'
   | 'struktur_organisasi';
 
+export type KurikulumCategory = 'kbm' | 'mutu' | 'asesmen_rapor' | 'plotting' | 'tata_kelola';
+
 export interface KurikulumNavTabItem {
   id: KurikulumTabId;
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string; size?: number }>;
-  category: 'operasional' | 'persiapan';
+  category: KurikulumCategory;
   badge?: string | number | null;
   badgeColor?: string;
 }
