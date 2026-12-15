@@ -534,22 +534,28 @@ export async function notifySubjectTeachersOnNilaiChange(params: {
         tenant_id: params.tenantId,
         id: { in: [...guruIdSet] },
       },
-      select: { id: true, user_id: true, nama_guru: true, no_hp: true },
+      select: {
+        id: true,
+        user_id: true,
+        nama_guru: true,
+        no_hp: true,
+        User: { select: { no_hp: true } },
+      },
     });
 
     // Jangan kirim WA ke diri sendiri jika guru pengampu sendiri yang menginput
     recipients = gurus
-      .filter(
-        (g): g is typeof g & { no_hp: string } =>
-          Boolean(g.no_hp && String(g.no_hp).trim().length >= 8) &&
-          (!params.actor?.id || g.user_id !== params.actor.id)
-      )
       .map((g) => ({
         id: g.id,
         user_id: g.user_id,
         nama_guru: g.nama_guru,
-        no_hp: g.no_hp,
-      }));
+        no_hp: String(g.no_hp || g.User?.no_hp || '').trim(),
+      }))
+      .filter(
+        (g) =>
+          g.no_hp.length >= 8 &&
+          (!params.actor?.id || g.user_id !== params.actor.id)
+      );
   } else {
     // Fallback untuk data tahun lampau/backfill tanpa JadwalKBM/UnitPengajaran/GuruMapel -> kirim ke Waka Kurikulum aktif (scoped ke Tapel aktif)
     isKurikulumFallback = true;
@@ -627,7 +633,20 @@ export async function notifySubjectTeachersOnNilaiChange(params: {
     }
   }
 
-  if (recipients.length === 0) return;
+  if (recipients.length === 0) {
+    appLogger.info(
+      {
+        tenantId: params.tenantId,
+        mapelId: params.mapelId,
+        kelasId: params.kelasId,
+        guruIdCount: guruIdSet.size,
+        isKurikulumFallback,
+        actorId: params.actor?.id || null,
+      },
+      '[NilaiChangeAuditWA] Tidak ada penerima WA yang memenuhi syarat (nomor HP kosong atau diubah oleh pengampu sendiri)'
+    );
+    return;
+  }
 
   // 2. Lengkapi metadata pengubah, mapel, kelas, periode, dan siswa
   const uniqueSiswaIds = [...new Set(params.rows.map((r) => r.siswa_id))];
@@ -706,7 +725,17 @@ export async function notifySubjectTeachersOnNilaiChange(params: {
     ];
 
     try {
-      await whatsappService.sendTextMessage(params.tenantId, guru.no_hp!, messageLines.join('\n'));
+      const sentOk = await whatsappService.sendTextMessage(params.tenantId, guru.no_hp!, messageLines.join('\n'));
+      appLogger.info(
+        {
+          tenantId: params.tenantId,
+          guruId: guru.id,
+          recipientName: guru.nama_guru,
+          isKurikulumFallback,
+          sentOk,
+        },
+        '[NilaiChangeAuditWA] Hasil pengiriman notifikasi WA perubahan nilai'
+      );
     } catch (sendErr) {
       appLogger.warn(
         { err: sendErr, guruId: guru.id },
