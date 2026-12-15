@@ -747,8 +747,8 @@ Terima kasih.
   }, [confirm, totalItems, queryClient, refetch, invalidateSiswaCache, onRefresh]);
 
   const handleSendParentAccess = useCallback(async (siswa: Siswa) => {
+    const toastId = toast.loading('Memproses token & link akses orang tua...');
     try {
-      toast('Memproses token & link akses orang tua...', { icon: '🔑' });
       const res = await sendParentAccess(siswa.id);
       if (res.success && res.data) {
         setParentAccessModalData({
@@ -763,17 +763,17 @@ Terima kasih.
           waError: res.waError || '',
         });
         if (res.waSent) {
-          toast.success(`Akses berhasil terkirim via WhatsApp ke ${res.data.nama}!`);
+          toast.success(`Akses berhasil terkirim via WhatsApp ke ${res.data.nama}!`, { id: toastId });
         } else {
-          toast('Token & Link Magic Ortu berhasil dibuat. (Bisa disalin manual)', { icon: '🔑' });
+          toast.success('Token & Link akses berhasil dibuat (siap disalin).', { id: toastId });
         }
       } else {
-        toast.error(res.message || 'Gagal membuat token akses orang tua');
+        toast.error(res.message || 'Gagal membuat token akses orang tua', { id: toastId });
       }
     } catch (error: any) {
       console.error('Error sending access:', error);
       const msg = error?.response?.data?.message || error?.message || 'Terjadi kesalahan';
-      toast.error(msg);
+      toast.error(msg, { id: toastId });
     }
   }, []);
 
