@@ -652,7 +652,7 @@ export class TahunPelajaranService {
           semesters.length > 0
             ? semesters.map((s) => `${s.nama_semester}${s.is_active ? ' (Aktif)' : ''}`).join(', ')
             : 'Belum ada semester terdaftar pada Tahun Pelajaran ini.',
-        actionPath: '/academic/semester',
+        actionPath: '/dashboard?tab=admin&subtab=semester',
       },
       {
         key: 'wali_kelas',
@@ -669,7 +669,7 @@ export class TahunPelajaranService {
           walasAssignCount > 0
             ? `${walasAssignCount} rombel memiliki pemetaan Wali Kelas.`
             : 'Belum ada pemetaan Wali Kelas pada Tahun Pelajaran ini.',
-        actionPath: '/academic/wali-kelas',
+        actionPath: '/dashboard?tab=kurikulum&subtab=wali_kelas',
       },
       {
         key: 'rapor_setting',
@@ -681,7 +681,7 @@ export class TahunPelajaranService {
           raporSettingCount > 0
             ? `${raporSettingCount} konfigurasi RaporSetting tersedia.`
             : 'Titimangsa & kebijakan rapor belum dikonfigurasi.',
-        actionPath: '/rapor/settings',
+        actionPath: '/dashboard?tab=kurikulum&subtab=titimangsa_rapor',
       },
       {
         key: 'struktur_kurikulum',
@@ -693,7 +693,7 @@ export class TahunPelajaranService {
           strukturKurikulumCount > 0
             ? `${strukturKurikulumCount} baris pemetaan mata pelajaran per tingkat/jurusan.`
             : 'Struktur Kurikulum belum ada pada Tahun Pelajaran ini.',
-        actionPath: '/academic/struktur-kurikulum',
+        actionPath: '/dashboard?tab=kurikulum&subtab=struktur',
       },
       {
         key: 'ploting_guru',
@@ -705,7 +705,7 @@ export class TahunPelajaranService {
           plotingTotal > 0
             ? `${guruMapelCount} GuruMapel • ${unitPengajaranCount} Unit Pengajaran.`
             : 'Belum ada ploting guru pengampu mata pelajaran.',
-        actionPath: '/academic/guru-mapel',
+        actionPath: '/dashboard?tab=kurikulum&subtab=guru_mapel',
       },
       {
         key: 'jadwal_kbm',
@@ -717,7 +717,7 @@ export class TahunPelajaranService {
           jadwalKbmCount > 0
             ? `${jadwalKbmCount} slot jadwal KBM tercatat.`
             : 'Jadwal KBM tidak ada (wajar jika data tahun lampau berasal dari backfill).',
-        actionPath: '/academic/jadwal-kbm',
+        actionPath: '/dashboard?tab=kurikulum&subtab=jadwal',
       },
       {
         key: 'jadwal_piket',
@@ -729,7 +729,7 @@ export class TahunPelajaranService {
           jadwalPiketCount > 0
             ? `${jadwalPiketCount} jadwal piket guru tercatat.`
             : 'Jadwal piket guru tidak ada.',
-        actionPath: '/academic/jadwal-piket',
+        actionPath: '/dashboard?tab=kurikulum&subtab=piket',
       },
       {
         key: 'kalender_akademik',
@@ -741,7 +741,7 @@ export class TahunPelajaranService {
           kalenderCount > 0
             ? `${kalenderCount} agenda kalender akademik tercatat.`
             : 'Belum ada agenda kalender akademik.',
-        actionPath: '/academic/kalender',
+        actionPath: '/dashboard?tab=kurikulum&subtab=kalender',
       },
       {
         key: 'sesi_absensi',
@@ -753,6 +753,7 @@ export class TahunPelajaranService {
           sesiAbsensiCount > 0
             ? `${sesiAbsensiCount.toLocaleString('id-ID')} sesi presensi tercatat.`
             : 'Belum ada sesi presensi KBM.',
+        actionPath: '/dashboard?tab=kurikulum&subtab=rekap_kbm',
       },
       {
         key: 'siswa_akademik',
@@ -764,6 +765,7 @@ export class TahunPelajaranService {
           siswaAkademikCount > 0
             ? `${siswaAkademikCount.toLocaleString('id-ID')} record rombel siswa tercatat.`
             : 'Snapshot rombel siswa belum terbentuk.',
+        actionPath: '/dashboard?tab=admin&subtab=siswa',
       },
       {
         key: 'nilai_siswa',
@@ -775,7 +777,7 @@ export class TahunPelajaranService {
           nilaiSiswaCount > 0
             ? `${nilaiSiswaCount.toLocaleString('id-ID')} record nilai mata pelajaran tersedia.`
             : 'Belum ada data nilai siswa.',
-        actionPath: '/rapor/nilai',
+        actionPath: '/dashboard?tab=kurikulum&subtab=rapor',
       },
       {
         key: 'rapor_siswa',
@@ -787,7 +789,7 @@ export class TahunPelajaranService {
           raporSiswaCount > 0
             ? `${raporSiswaCount.toLocaleString('id-ID')} record rapor siswa tersedia.`
             : 'Belum ada data rapor / catatan wali kelas.',
-        actionPath: '/rapor/cetak',
+        actionPath: '/dashboard?tab=kurikulum&subtab=rapor',
       },
       {
         key: 'pleno_akademik',
@@ -799,6 +801,7 @@ export class TahunPelajaranService {
           plenoSessionCount > 0
             ? `${plenoSessionCount} sesi pleno tercatat.`
             : 'Belum ada sesi pleno akademik.',
+        actionPath: '/dashboard?tab=kurikulum&subtab=pleno',
       },
     ];
 
