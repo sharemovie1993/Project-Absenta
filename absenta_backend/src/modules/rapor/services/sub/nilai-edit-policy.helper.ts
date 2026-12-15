@@ -515,6 +515,7 @@ async function notifySubjectTeachersOnNilaiChange(params: {
           Position: { code: 'KURIKULUM' },
         },
         select: {
+          is_leader: true,
           User: {
             select: {
               id: true,
@@ -540,24 +541,36 @@ async function notifySubjectTeachersOnNilaiChange(params: {
       }),
     ]);
 
-    const seenUserIds = new Set<string>();
-    const candidateUsers = [
-      ...kurikulumAssignments.map((a) => a.User),
+    const leaderUsers = kurikulumAssignments.filter((a) => a.is_leader).map((a) => a.User);
+    const nonLeaderUsers = [
+      ...kurikulumAssignments.filter((a) => !a.is_leader).map((a) => a.User),
       ...kurikulumRoleUsers,
     ];
-    for (const u of candidateUsers) {
-      if (!u || seenUserIds.has(u.id)) continue;
-      if (params.actor?.id && u.id === params.actor.id) continue;
-      seenUserIds.add(u.id);
-      const phone = u.Guru?.no_hp || u.no_hp;
-      if (phone && String(phone).trim().length >= 8) {
-        recipients.push({
-          id: u.id,
-          user_id: u.id,
-          nama_guru: u.Guru?.nama_guru || u.full_name || 'Waka Kurikulum',
-          no_hp: phone,
-        });
+
+    const collectRecipients = (users: typeof leaderUsers) => {
+      const seen = new Set<string>();
+      const out: typeof recipients = [];
+      for (const u of users) {
+        if (!u || seen.has(u.id)) continue;
+        if (params.actor?.id && u.id === params.actor.id) continue;
+        seen.add(u.id);
+        const phone = u.Guru?.no_hp || u.no_hp;
+        if (phone && String(phone).trim().length >= 8) {
+          out.push({
+            id: u.id,
+            user_id: u.id,
+            nama_guru: u.Guru?.nama_guru || u.full_name || 'Waka Kurikulum',
+            no_hp: phone,
+          });
+        }
       }
+      return out;
+    };
+
+    // Prioritaskan Waka (is_leader: true); fallback ke anggota KURIKULUM lain jika belum ada leader ber-HP
+    recipients = collectRecipients(leaderUsers);
+    if (recipients.length === 0) {
+      recipients = collectRecipients(nonLeaderUsers);
     }
   }
 
