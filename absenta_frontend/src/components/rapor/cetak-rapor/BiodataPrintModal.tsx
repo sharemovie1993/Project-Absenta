@@ -9,11 +9,15 @@ import {
   UniversalStudentIdentity,
   normalizeStudentIdentity,
 } from '@/components/ui/PrintHeader';
-import { siswaApi } from '@/api/academic.api';
+import { siswaApi, tahunPelajaranApi } from '@/api/academic.api';
 import { getKelasAwalCandidates, bulkUpdateKelasAwal } from '@/api/academic/siswa.api';
 import { raporApi } from '@/api/rapor.api';
 import { useJenjang } from '@/hooks/useJenjang';
 import { generateBiodataSiswaPdf, generateBiodataKelasBatchPdf } from '@/utils/print/rapor/renderBiodata';
+import {
+  resolveBiodataEntryTahunPelajaran,
+  type EntryTpCandidate,
+} from '@/utils/print/rapor/biodataEntryTpResolver';
 import { printPdfBlobUrl, downloadPdfBlobUrl } from '@/utils/print/printPdfBlob';
 import {
   resolveJenjangLines,
@@ -64,6 +68,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
   const { jenjang, config: jenjangConfig, isJenjangSmk } = useJenjang();
   const [selectedKelasAwalId, setSelectedKelasAwalId] = useState<string>('');
   const [savingKelasAwal, setSavingKelasAwal] = useState(false);
+  const [manualSettingsTpId, setManualSettingsTpId] = useState<string>('');
   const [includeStudentPhoto, setIncludeStudentPhoto] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
     return window.localStorage.getItem('absenta_biodata_include_photo') !== 'false';
@@ -99,22 +104,6 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
     staleTime: 5 * 60 * 1000,
   });
 
-  // Query Pengaturan Titimangsa & Pejabat Rapor Resmi
-  const { data: raporSettingsRes } = useQuery({
-    queryKey: ['rapor-settings-biodata', tahunPelajaranId, semesterId],
-    queryFn: () =>
-      raporApi.getRaporSettings({
-        tahun_pelajaran_id: tahunPelajaranId,
-        semester_id: semesterId,
-      }),
-    enabled: isOpen,
-    staleTime: 5 * 60 * 1000,
-  });
-
-  const raporSettings = useMemo(() => {
-    return (raporSettingsRes as any)?.data || raporSettingsRes || null;
-  }, [raporSettingsRes]);
-
   const detailSiswa = siswaDetailRes?.data || null;
 
   // Gabungkan data ringkas student dengan detail lengkap
@@ -124,6 +113,52 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
       ...(detailSiswa || {}),
     };
   }, [selectedStudent, detailSiswa]);
+
+  // Query daftar Tahun Pelajaran untuk resolusi otomatis Setting Rapor Angkatan Masuk
+  const { data: tpListRes } = useQuery({
+    queryKey: ['tahun-pelajaran-list-biodata'],
+    queryFn: () => tahunPelajaranApi.getAll({ limit: 100 }),
+    enabled: isOpen,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const tpList: EntryTpCandidate[] = useMemo(() => {
+    const raw = (tpListRes as any)?.data;
+    return Array.isArray(raw) ? raw : [];
+  }, [tpListRes]);
+
+  useEffect(() => {
+    setManualSettingsTpId('');
+  }, [siswaId]);
+
+  const resolvedEntryTp = useMemo(() => {
+    return resolveBiodataEntryTahunPelajaran({
+      siswa,
+      tpList,
+      fallbackTpId: tahunPelajaranId,
+      explicitSettingsTpId: manualSettingsTpId || undefined,
+    });
+  }, [siswa, tpList, tahunPelajaranId, manualSettingsTpId]);
+
+  const effectiveSettingsTpId = resolvedEntryTp.tpId || tahunPelajaranId;
+  const effectiveSettingsSemId =
+    effectiveSettingsTpId && effectiveSettingsTpId !== tahunPelajaranId ? undefined : semesterId;
+
+  // Query Pengaturan Titimangsa & Pejabat Rapor Resmi (Sesuai TP Masuk Siswa)
+  const { data: raporSettingsRes } = useQuery({
+    queryKey: ['rapor-settings-biodata', effectiveSettingsTpId, effectiveSettingsSemId],
+    queryFn: () =>
+      raporApi.getRaporSettings({
+        tahun_pelajaran_id: effectiveSettingsTpId,
+        semester_id: effectiveSettingsSemId,
+      }),
+    enabled: isOpen,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const raporSettings = useMemo(() => {
+    return (raporSettingsRes as any)?.data || raporSettingsRes || null;
+  }, [raporSettingsRes]);
 
   useEffect(() => {
     setSelectedKelasAwalId(String((siswa as any)?.kelas_awal_id || ''));
@@ -196,6 +231,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
           siswaId,
           tahunPelajaranId,
           semesterId,
+          settingsTahunPelajaranId: effectiveSettingsTpId || undefined,
           includePhoto: includeStudentPhoto,
         });
         if (mode === 'print') {
@@ -211,7 +247,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
         else setIsExportingPdf(false);
       }
     },
-    [siswaId, tahunPelajaranId, semesterId, isExportingPdf, isPrintingPdf, includeStudentPhoto]
+    [siswaId, tahunPelajaranId, semesterId, effectiveSettingsTpId, isExportingPdf, isPrintingPdf, includeStudentPhoto]
   );
 
   const handleDownloadPdf = useCallback(() => executeSingleBiodataPdf('download'), [executeSingleBiodataPdf]);
@@ -231,6 +267,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
         students,
         tahunPelajaranId,
         semesterId,
+        ...(manualSettingsTpId ? { settingsTahunPelajaranId: manualSettingsTpId } : {}),
         kelasNama,
         includePhoto: includeStudentPhoto,
         onProgress: (curr, total) => setBatchProgressText(`Menyusun ${curr}/${total}...`),
@@ -249,7 +286,7 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
       setIsBatchExporting(false);
       setBatchProgressText('');
     }
-  }, [students, selectedStudent, tahunPelajaranId, semesterId, includeStudentPhoto, isBatchExporting]);
+  }, [students, selectedStudent, tahunPelajaranId, semesterId, manualSettingsTpId, includeStudentPhoto, isBatchExporting]);
 
   // Resolusi Jenjang Judul Sampul (e.g. SEKOLAH MENENGAH KEJURUAN / (SMK))
   const { jenjangLine1, jenjangLine2 } = useMemo(() => {
@@ -538,6 +575,46 @@ export const BiodataPrintModal: React.FC<BiodataPrintModalProps> = React.memo(({
             </span>
           </label>
         </div>
+
+        {/* Pilihan Periode Setting Rapor (Kepala Sekolah & Titimangsa Angkatan Masuk) */}
+        {tpList.length > 0 && (
+          <div className="print:hidden w-full max-w-[210mm] px-3.5 py-2.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  Pejabat Kepala Sekolah &amp; Titimangsa (Setting Rapor)
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200">
+                  {manualSettingsTpId
+                    ? 'Dipilih Manual'
+                    : resolvedEntryTp.source === 'tanggal_masuk'
+                    ? 'Otomatis Tanggal Masuk'
+                    : resolvedEntryTp.source === 'tingkat'
+                    ? 'Otomatis Angkatan Kelas'
+                    : 'Periode Aktif'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                Kepala Sekolah tampil: <span className="font-bold text-slate-800 dark:text-slate-200">{kepalaSekolahNama}</span>
+              </p>
+            </div>
+            <select
+              aria-label="Pilih Tahun Pelajaran Setting Rapor Biodata"
+              value={manualSettingsTpId}
+              onChange={(e) => setManualSettingsTpId(e.target.value)}
+              className="h-8 px-2.5 rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-slate-900 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+            >
+              <option value="">
+                Otomatis ({resolvedEntryTp.matchedTp?.tahun ? `TP ${resolvedEntryTp.matchedTp.tahun}` : 'Angkatan Masuk'})
+              </option>
+              {tpList.map((tp) => (
+                <option key={tp.id} value={tp.id}>
+                  TP {tp.tahun} {tp.is_active ? '(Aktif)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* ═════════════════════════════════════════════════════════════ */}
         {/* LEMBAR 1: COVER / SAMPUL LUAR RAPOR RESMI                     */}

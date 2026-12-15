@@ -3,7 +3,8 @@ import { normalizeStudentIdentity } from '../../academic/academicIdentityNormali
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
 import { raporApi } from '../../../api/rapor.api';
 import { sekolahApi } from '../../../api/academic/sekolah.api';
-import { siswaApi } from '../../../api/academic.api';
+import { siswaApi, tahunPelajaranApi } from '../../../api/academic.api';
+import { resolveBiodataEntryTahunPelajaran, type EntryTpCandidate } from './biodataEntryTpResolver';
 import { getMyTenant, getTenantById } from '../../../api/tenants.api';
 import { useAuthStore } from '../../../store/authStore';
 import {
@@ -26,12 +27,16 @@ export const generateBundelRaporKelasBatchPdf = async (options: PrintRaporBatchO
     throw new Error('Tidak ada data siswa untuk dicetak.');
   }
 
-  // Preload settings, profile, tenant, logos & font ONCE
-  const [sekolahRes, tenantRes, settingsRes] = await Promise.allSettled([
+  // Preload settings, profile, tenant, daftar TP, logos & font ONCE
+  const [sekolahRes, tenantRes, settingsRes, tpListRes] = await Promise.allSettled([
     sekolahApi.getProfile(),
     getMyTenant().catch(() => null),
     raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }),
+    tahunPelajaranApi.getAll({ limit: 100 }).catch(() => null),
   ]);
+  const tpRaw = tpListRes.status === 'fulfilled' ? (tpListRes.value?.data || []) : [];
+  const tpList: EntryTpCandidate[] = Array.isArray(tpRaw) ? tpRaw : [];
+  const biodataSettingsCache = new Map<string, any>();
   const sekolah = sekolahRes.status === 'fulfilled' ? (sekolahRes.value?.data || sekolahRes.value) : null;
   const currentUser = useAuthStore.getState().user;
   let tenantData = tenantRes.status === 'fulfilled' ? ((tenantRes.value as any)?.data || tenantRes.value) : null;
@@ -105,8 +110,27 @@ export const generateBundelRaporKelasBatchPdf = async (options: PrintRaporBatchO
       const photoUrl = identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
       const photoBase64 = photoUrl ? await resolveCoverImageBase64(photoUrl) : null;
 
+      const entryTp = resolveBiodataEntryTahunPelajaran({
+        siswa,
+        tpList,
+        fallbackTpId: tahunPelajaranId,
+      });
+      const targetBiodataTpId = entryTp.tpId || tahunPelajaranId || '__default__';
+      let biodataSettings = raporSettings;
+      if (entryTp.tpId && entryTp.tpId !== tahunPelajaranId) {
+        if (biodataSettingsCache.has(targetBiodataTpId)) {
+          biodataSettings = biodataSettingsCache.get(targetBiodataTpId);
+        } else {
+          const entrySettingsRes = await raporApi
+            .getRaporSettings({ tahun_pelajaran_id: entryTp.tpId })
+            .catch(() => null);
+          biodataSettings = (entrySettingsRes as any)?.data || entrySettingsRes || raporSettings;
+          biodataSettingsCache.set(targetBiodataTpId, biodataSettings);
+        }
+      }
+
       doc.addPage();
-      renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, raporSettings, photoBase64);
+      renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, biodataSettings, photoBase64);
 
       // 4. Rapor Semester (CK1-CK2)
       if (data) {

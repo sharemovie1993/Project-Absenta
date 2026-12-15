@@ -4,7 +4,8 @@ import { normalizeStudentIdentity } from '../../academic/academicIdentityNormali
 import { resolveProfilePhotoUrl } from '../../../lib/utils';
 import { raporApi } from '../../../api/rapor.api';
 import { sekolahApi } from '../../../api/academic/sekolah.api';
-import { siswaApi } from '../../../api/academic.api';
+import { siswaApi, tahunPelajaranApi } from '../../../api/academic.api';
+import { resolveBiodataEntryTahunPelajaran, type EntryTpCandidate } from './biodataEntryTpResolver';
 import { getMyTenant, getTenantById } from '../../../api/tenants.api';
 import { useAuthStore } from '../../../store/authStore';
 import {
@@ -321,9 +322,10 @@ export const generateBiodataSiswaPdf = async (options: {
   siswaId: string;
   tahunPelajaranId?: string;
   semesterId?: string;
+  settingsTahunPelajaranId?: string;
   includePhoto?: boolean;
 }): Promise<{ blobUrl: string; filename: string }> => {
-  const { siswaId, tahunPelajaranId = '', semesterId = '' } = options;
+  const { siswaId, tahunPelajaranId = '', semesterId = '', settingsTahunPelajaranId } = options;
   const effectiveIncludePhoto =
     options.includePhoto !== undefined
       ? options.includePhoto
@@ -331,18 +333,43 @@ export const generateBiodataSiswaPdf = async (options: {
       ? window.localStorage.getItem('absenta_biodata_include_photo') !== 'false'
       : true;
 
-  const [raporRes, siswaRes, sekolahRes, tenantRes, settingsRes] = await Promise.allSettled([
+  const [raporRes, siswaRes, sekolahRes, tenantRes, tpListRes] = await Promise.allSettled([
     raporApi.getRaporDetail({ siswa_id: siswaId, tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }),
     siswaApi.getById(siswaId),
     sekolahApi.getProfile(),
     getMyTenant().catch(() => null),
-    raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
+    tahunPelajaranApi.getAll({ limit: 100 }).catch(() => null),
   ]);
 
   const raporRaw = raporRes.status === 'fulfilled' ? (raporRes.value?.data || raporRes.value) : null;
   const siswaDirect = siswaRes.status === 'fulfilled' ? (siswaRes.value?.data || siswaRes.value) : null;
   const sekolah = sekolahRes.status === 'fulfilled' ? (sekolahRes.value?.data || sekolahRes.value) : null;
-  const settingsData = settingsRes.status === 'fulfilled' ? ((settingsRes.value as any)?.data || settingsRes.value) : null;
+  const tpRaw = tpListRes.status === 'fulfilled' ? (tpListRes.value?.data || []) : [];
+  const tpList: EntryTpCandidate[] = Array.isArray(tpRaw) ? tpRaw : [];
+
+  const siswaMerged = {
+    ...(raporRaw?.siswa || {}),
+    ...(siswaDirect || {}),
+  };
+
+  const entryTp = resolveBiodataEntryTahunPelajaran({
+    siswa: siswaMerged,
+    tpList,
+    fallbackTpId: tahunPelajaranId,
+    explicitSettingsTpId: settingsTahunPelajaranId,
+  });
+
+  const resolvedSettingsTpId = entryTp.tpId || tahunPelajaranId;
+  const resolvedSettingsSemId =
+    resolvedSettingsTpId && resolvedSettingsTpId !== tahunPelajaranId ? undefined : semesterId;
+
+  const settingsRes = await raporApi
+    .getRaporSettings({
+      tahun_pelajaran_id: resolvedSettingsTpId || undefined,
+      semester_id: resolvedSettingsSemId || undefined,
+    })
+    .catch(() => null);
+  const settingsData = (settingsRes as any)?.data || settingsRes || null;
 
   const currentUser = useAuthStore.getState().user;
   const tenantId = (siswaDirect as any)?.tenant_id || currentUser?.tenant_id;
@@ -419,9 +446,9 @@ export const generateBiodataSiswaPdf = async (options: {
  * 📇 Cetak Massal Biodata & Cover Rapor Sekelas dalam 1 Berkas PDF Gabungan
  */
 export const generateBiodataKelasBatchPdf = async (
-  options: PrintRaporBatchOptions & { includePhoto?: boolean }
+  options: PrintRaporBatchOptions & { includePhoto?: boolean; settingsTahunPelajaranId?: string }
 ): Promise<{ blobUrl: string; filename: string }> => {
-  const { students, tahunPelajaranId, semesterId, kelasNama = 'Sekelas', onProgress } = options;
+  const { students, tahunPelajaranId, semesterId, settingsTahunPelajaranId, kelasNama = 'Sekelas', onProgress } = options;
   const effectiveIncludePhoto =
     options.includePhoto !== undefined
       ? options.includePhoto
@@ -432,14 +459,40 @@ export const generateBiodataKelasBatchPdf = async (
     throw new Error('Tidak ada data siswa untuk dicetak.');
   }
 
-  // Preload sekolah, tenant info & rapor settings ONCE
-  const [sekolahRes, tenantRes, settingsRes] = await Promise.allSettled([
+  // Preload sekolah, tenant info, daftar TP & cache settings per TP masuk siswa
+  const [sekolahRes, tenantRes, tpListRes] = await Promise.allSettled([
     sekolahApi.getProfile(),
     getMyTenant().catch(() => null),
-    raporApi.getRaporSettings({ tahun_pelajaran_id: tahunPelajaranId, semester_id: semesterId }).catch(() => null),
+    tahunPelajaranApi.getAll({ limit: 100 }).catch(() => null),
   ]);
   const sekolah = sekolahRes.status === 'fulfilled' ? (sekolahRes.value?.data || sekolahRes.value) : null;
-  const settingsData = settingsRes.status === 'fulfilled' ? ((settingsRes.value as any)?.data || settingsRes.value) : null;
+  const tpRaw = tpListRes.status === 'fulfilled' ? (tpListRes.value?.data || []) : [];
+  const tpList: EntryTpCandidate[] = Array.isArray(tpRaw) ? tpRaw : [];
+  const settingsByTpCache = new Map<string, any>();
+
+  const getBiodataSettingsForStudent = async (siswaObj: any) => {
+    const entryTp = resolveBiodataEntryTahunPelajaran({
+      siswa: siswaObj,
+      tpList,
+      fallbackTpId: tahunPelajaranId,
+      explicitSettingsTpId: settingsTahunPelajaranId,
+    });
+    const targetTpId = entryTp.tpId || tahunPelajaranId || '__default__';
+    if (settingsByTpCache.has(targetTpId)) {
+      return settingsByTpCache.get(targetTpId);
+    }
+    const semForTp =
+      entryTp.tpId && entryTp.tpId !== tahunPelajaranId ? undefined : semesterId;
+    const res = await raporApi
+      .getRaporSettings({
+        tahun_pelajaran_id: entryTp.tpId || undefined,
+        semester_id: semForTp || undefined,
+      })
+      .catch(() => null);
+    const data = (res as any)?.data || res || null;
+    settingsByTpCache.set(targetTpId, data);
+    return data;
+  };
   const currentUser = useAuthStore.getState().user;
   let tenantData = tenantRes.status === 'fulfilled' ? ((tenantRes.value as any)?.data || tenantRes.value) : null;
   if ((!tenantData?.logo_url && !tenantData?.logo_daerah_url) && currentUser?.tenant_id) {
@@ -513,9 +566,10 @@ export const generateBiodataKelasBatchPdf = async (
       const photoUrl = effectiveIncludePhoto && identity.hasFoto ? resolveProfilePhotoUrl(identity.fotoUrl) : null;
       const photoBase64 = photoUrl ? await resolveCoverImageBase64(photoUrl) : null;
 
-      // Halaman 3: Biodata
+      // Halaman 3: Biodata (gunakan Setting Rapor TP masuk siswa)
+      const studentBiodataSettings = await getBiodataSettingsForStudent(siswa);
       doc.addPage();
-      renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, settingsData, photoBase64);
+      renderOfficialBiodataPage(doc, siswa, sekolah, tenantInfo, kota, fontFamily, studentBiodataSettings, photoBase64);
       renderedCount++;
     } catch (err: any) {
       console.warn(`Gagal memuat biodata untuk ${student.nama_siswa}:`, err);
