@@ -54,6 +54,7 @@ export interface UseScoreSheetManagerProps {
   teamTeachingContext?: TeamTeachingContext | null;
   studentList: ApiSiswaRecord[] | null | undefined;
   existingGrades: ApiGradeRecord[] | null | undefined;
+  lockedSiswaMap?: Map<string, string>;
 }
 
 export function useScoreSheetManager({
@@ -70,6 +71,7 @@ export function useScoreSheetManager({
   teamTeachingContext,
   studentList,
   existingGrades,
+  lockedSiswaMap,
 }: UseScoreSheetManagerProps) {
   const queryClient = useQueryClient();
   const [scores, setScores] = useState<StudentScoreItem[]>([]);
@@ -690,12 +692,15 @@ export function useScoreSheetManager({
     }
 
     if (entryMode === 'sumatif') {
+      const editableScores = lockedSiswaMap
+        ? (scores ?? []).filter((s) => !lockedSiswaMap.has(s.siswa_id))
+        : (scores ?? []);
       const payload = {
         kelas_id: selectedKelas,
         mapel_id: selectedMapel,
         tahun_pelajaran_id: activeYear?.id,
         semester_id: activeSemester?.id,
-        scores: (scores ?? []).map((s) => ({
+        scores: editableScores.map((s) => ({
           siswa_id: s.siswa_id,
           sumatif_1: s.sumatif_1 !== null && s.sumatif_1 !== '' ? Number(s.sumatif_1) : null,
           sumatif_2: s.sumatif_2 !== null && s.sumatif_2 !== '' ? Number(s.sumatif_2) : null,
@@ -885,13 +890,16 @@ export function useScoreSheetManager({
       setAutoSaveStatus('saving');
       try {
         if (entryMode === 'sumatif') {
+          const editableAutoScores = lockedSiswaMap
+            ? (scores ?? []).filter((s) => !lockedSiswaMap.has(s.siswa_id))
+            : (scores ?? []);
           await raporApi.saveSumatifMassal({
             kelas_id: selectedKelas,
             mapel_id: selectedMapel,
             tahun_pelajaran_id: activeYear?.id,
             semester_id: activeSemester?.id,
             is_auto_save: true,
-            scores: (scores ?? []).map((s) => ({
+            scores: editableAutoScores.map((s) => ({
               siswa_id: s.siswa_id,
               sumatif_1: s.sumatif_1 !== null && s.sumatif_1 !== '' ? Number(s.sumatif_1) : null,
               sumatif_2: s.sumatif_2 !== null && s.sumatif_2 !== '' ? Number(s.sumatif_2) : null,

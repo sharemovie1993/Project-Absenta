@@ -623,6 +623,28 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     return (existingGradesData?.data as unknown as ApiGradeRecord[]) || EMPTY_GRADES_LIST;
   }, [selectedKelas, selectedMapel, existingGradesData?.data]);
 
+  const lockedSiswaMap = useMemo(() => {
+    if (!isRemedialWindow) return undefined;
+    const effectiveKkm = editPolicy?.kkm ?? 75;
+    const map = new Map<string, string>();
+    (memoizedStudentList ?? []).forEach((s: ApiSiswaRecord) => {
+      const st = String((s as any).status || '').trim().toUpperCase();
+      if (st && !['AKTIF', 'ACTIVE'].includes(st)) {
+        map.set(s.id, st === 'LULUS' || st === 'ALUMNI' ? 'Sudah Lulus • Dikunci' : `${st} • Dikunci`);
+      }
+    });
+    if (editPolicy?.remedial_only_incomplete !== false) {
+      (memoizedExistingGrades ?? []).forEach((g: any) => {
+        if (map.has(g.siswa_id)) return;
+        const rawScore = g?.nilai_rapor_final ?? g?.nilai;
+        if (rawScore !== null && rawScore !== undefined && Number(rawScore) >= effectiveKkm) {
+          map.set(g.siswa_id, 'Tuntas • Dikunci');
+        }
+      });
+    }
+    return map;
+  }, [isRemedialWindow, editPolicy?.remedial_only_incomplete, editPolicy?.kkm, memoizedExistingGrades, memoizedStudentList]);
+
   const {
     scores,
     setScores,
@@ -659,29 +681,8 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     teamTeachingContext,
     studentList: memoizedStudentList,
     existingGrades: memoizedExistingGrades,
+    lockedSiswaMap,
   });
-
-  const lockedSiswaMap = useMemo(() => {
-    if (!isRemedialWindow) return undefined;
-    const effectiveKkm = editPolicy?.kkm ?? kkmThreshold ?? 75;
-    const map = new Map<string, string>();
-    (memoizedStudentList ?? []).forEach((s: ApiSiswaRecord) => {
-      const st = String((s as any).status || '').trim().toUpperCase();
-      if (st && !['AKTIF', 'ACTIVE'].includes(st)) {
-        map.set(s.id, st === 'LULUS' || st === 'ALUMNI' ? 'Sudah Lulus • Dikunci' : `${st} • Dikunci`);
-      }
-    });
-    if (editPolicy?.remedial_only_incomplete !== false) {
-      (memoizedExistingGrades ?? []).forEach((g: any) => {
-        if (map.has(g.siswa_id)) return;
-        const rawScore = g?.nilai_rapor_final ?? g?.nilai;
-        if (rawScore !== null && rawScore !== undefined && Number(rawScore) >= effectiveKkm) {
-          map.set(g.siswa_id, 'Tuntas • Dikunci');
-        }
-      });
-    }
-    return map;
-  }, [isRemedialWindow, editPolicy?.remedial_only_incomplete, editPolicy?.kkm, kkmThreshold, memoizedExistingGrades, memoizedStudentList]);
 
   // Guru Mapel TIDAK BOLEH mencetak rapor atau melihat tombol monitoring (hanya untuk supervisi/wali kelas)
   const isGuruMapelContext = lockedMode === 'supervisi' ? false : (isModal || effectiveRoleTab === 'my_tasks');
