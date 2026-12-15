@@ -186,6 +186,35 @@ export class TahunPelajaranController {
       });
     }
   }
+
+  async getTahunPelajaranReflection(req: any, reply: any): Promise<void> {
+    try {
+      const user = req.user as any;
+      const { id } = req.params;
+      const { semester_id } = (req.query || {}) as { semester_id?: string };
+
+      const reflection = await tahunPelajaranService.getTahunPelajaranReflection(
+        id,
+        user.roleName,
+        user.tenantId,
+        semester_id || undefined
+      );
+
+      reply.status(200).send({
+        success: true,
+        message: 'Refleksi data tahun pelajaran berhasil dimuat',
+        data: reflection,
+      });
+    } catch (error: any) {
+      const msg = String(error?.message || 'Gagal memuat refleksi tahun pelajaran');
+      const isNotFound = msg.includes('not found');
+      reply.status(isNotFound ? 404 : 500).send({
+        success: false,
+        message: msg,
+        error: msg,
+      });
+    }
+  }
 }
 
 export const tahunPelajaranController = new TahunPelajaranController();

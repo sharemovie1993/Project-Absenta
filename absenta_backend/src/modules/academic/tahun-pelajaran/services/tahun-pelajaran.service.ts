@@ -537,6 +537,297 @@ export class TahunPelajaranService {
     await cacheInvalidationService.invalidateAcademicCache(existingTahunPelajaran.tenant_id);
     return tahunPelajaran as TahunPelajaranResponse;
   }
+
+  /**
+   * Refleksi Data Akademik per Tahun Pelajaran:
+   * Memposisikan diri di Tahun Pelajaran tertentu untuk mengaudit data apa saja yang sudah ada
+   * vs yang belum ada (termasuk deteksi mode backfill).
+   */
+  async getTahunPelajaranReflection(
+    tahunPelajaranId: string,
+    requestingUserRole: RoleName,
+    requestingUserTenantId?: string,
+    semesterId?: string
+  ) {
+    const tp = await this.getTahunPelajaranById(tahunPelajaranId, requestingUserRole, requestingUserTenantId);
+    if (!tp) {
+      throw new Error('Tahun pelajaran not found');
+    }
+
+    const tenantId = tp.tenant_id;
+    const semFilter = semesterId ? { semester_id: semesterId } : {};
+
+    const [
+      semesters,
+      totalKelasAktif,
+      siswaAkademikCount,
+      walasAssignCount,
+      strukturKurikulumCount,
+      guruMapelCount,
+      unitPengajaranCount,
+      jadwalKbmCount,
+      jadwalPiketCount,
+      kalenderCount,
+      raporSettingCount,
+      nilaiSiswaCount,
+      raporSiswaCount,
+      sesiAbsensiCount,
+      plenoSessionCount,
+    ] = await Promise.all([
+      prisma.semester.findMany({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id },
+        select: { id: true, nama_semester: true, is_active: true },
+        orderBy: { created_at: 'asc' },
+      }),
+      prisma.kelas.count({
+        where: { tenant_id: tenantId, is_active: true },
+      }),
+      prisma.siswaAkademik.count({
+        where: { tahun_pelajaran_id: tp.id, ...semFilter, siswa: { tenant_id: tenantId } },
+      }),
+      prisma.organizationalAssignment.count({
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          is_active: true,
+          Position: { code: 'WALI_KELAS' },
+        },
+      }),
+      prisma.strukturKurikulum.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.guruMapel.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.unitPengajaran.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter, is_active: true },
+      }),
+      prisma.jadwalKBM.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.jadwalPiketGuru.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.kalenderAkademik.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id },
+      }),
+      prisma.raporSetting.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.nilaiSiswa.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.raporSiswa.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.sesiAbsensi.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+      prisma.academicPlenoSession.count({
+        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
+      }),
+    ]);
+
+    const plotingTotal = guruMapelCount + unitPengajaranCount;
+
+    type ReflectionStatus = 'ADA' | 'SEBAGIAN' | 'TIDAK_ADA';
+    const makeStatus = (count: number): ReflectionStatus => (count > 0 ? 'ADA' : 'TIDAK_ADA');
+
+    const items: Array<{
+      key: string;
+      category: 'STRUKTUR' | 'KURIKULUM' | 'OPERASIONAL' | 'PENILAIAN';
+      label: string;
+      status: ReflectionStatus;
+      count: number;
+      detail: string;
+      actionPath?: string;
+    }> = [
+      {
+        key: 'semester',
+        category: 'STRUKTUR',
+        label: 'Data Semester (Ganjil/Genap)',
+        status: makeStatus(semesters.length),
+        count: semesters.length,
+        detail:
+          semesters.length > 0
+            ? semesters.map((s) => `${s.nama_semester}${s.is_active ? ' (Aktif)' : ''}`).join(', ')
+            : 'Belum ada semester terdaftar pada Tahun Pelajaran ini.',
+        actionPath: '/academic/semester',
+      },
+      {
+        key: 'wali_kelas',
+        category: 'STRUKTUR',
+        label: 'Pemetaan Wali Kelas',
+        status:
+          walasAssignCount === 0
+            ? 'TIDAK_ADA'
+            : totalKelasAktif > 0 && walasAssignCount < totalKelasAktif
+            ? 'SEBAGIAN'
+            : 'ADA',
+        count: walasAssignCount,
+        detail:
+          walasAssignCount > 0
+            ? `${walasAssignCount} rombel memiliki pemetaan Wali Kelas.`
+            : 'Belum ada pemetaan Wali Kelas pada Tahun Pelajaran ini.',
+        actionPath: '/academic/wali-kelas',
+      },
+      {
+        key: 'rapor_setting',
+        category: 'STRUKTUR',
+        label: 'Pengaturan Rapor & Kebijakan',
+        status: makeStatus(raporSettingCount),
+        count: raporSettingCount,
+        detail:
+          raporSettingCount > 0
+            ? `${raporSettingCount} konfigurasi RaporSetting tersedia.`
+            : 'Titimangsa & kebijakan rapor belum dikonfigurasi.',
+        actionPath: '/rapor/settings',
+      },
+      {
+        key: 'struktur_kurikulum',
+        category: 'KURIKULUM',
+        label: 'Struktur Kurikulum',
+        status: makeStatus(strukturKurikulumCount),
+        count: strukturKurikulumCount,
+        detail:
+          strukturKurikulumCount > 0
+            ? `${strukturKurikulumCount} baris pemetaan mata pelajaran per tingkat/jurusan.`
+            : 'Struktur Kurikulum belum ada pada Tahun Pelajaran ini.',
+        actionPath: '/academic/struktur-kurikulum',
+      },
+      {
+        key: 'ploting_guru',
+        category: 'KURIKULUM',
+        label: 'Ploting Guru Mapel / Unit Pengajaran',
+        status: makeStatus(plotingTotal),
+        count: plotingTotal,
+        detail:
+          plotingTotal > 0
+            ? `${guruMapelCount} GuruMapel • ${unitPengajaranCount} Unit Pengajaran.`
+            : 'Belum ada ploting guru pengampu mata pelajaran.',
+        actionPath: '/academic/guru-mapel',
+      },
+      {
+        key: 'jadwal_kbm',
+        category: 'KURIKULUM',
+        label: 'Jadwal KBM Mingguan',
+        status: makeStatus(jadwalKbmCount),
+        count: jadwalKbmCount,
+        detail:
+          jadwalKbmCount > 0
+            ? `${jadwalKbmCount} slot jadwal KBM tercatat.`
+            : 'Jadwal KBM tidak ada (wajar jika data tahun lampau berasal dari backfill).',
+        actionPath: '/academic/jadwal-kbm',
+      },
+      {
+        key: 'jadwal_piket',
+        category: 'OPERASIONAL',
+        label: 'Jadwal Piket Guru',
+        status: makeStatus(jadwalPiketCount),
+        count: jadwalPiketCount,
+        detail:
+          jadwalPiketCount > 0
+            ? `${jadwalPiketCount} jadwal piket guru tercatat.`
+            : 'Jadwal piket guru tidak ada.',
+        actionPath: '/academic/jadwal-piket',
+      },
+      {
+        key: 'kalender_akademik',
+        category: 'OPERASIONAL',
+        label: 'Kalender Akademik',
+        status: makeStatus(kalenderCount),
+        count: kalenderCount,
+        detail:
+          kalenderCount > 0
+            ? `${kalenderCount} agenda kalender akademik tercatat.`
+            : 'Belum ada agenda kalender akademik.',
+        actionPath: '/academic/kalender',
+      },
+      {
+        key: 'sesi_absensi',
+        category: 'OPERASIONAL',
+        label: 'Sesi Presensi KBM',
+        status: makeStatus(sesiAbsensiCount),
+        count: sesiAbsensiCount,
+        detail:
+          sesiAbsensiCount > 0
+            ? `${sesiAbsensiCount.toLocaleString('id-ID')} sesi presensi tercatat.`
+            : 'Belum ada sesi presensi KBM.',
+      },
+      {
+        key: 'siswa_akademik',
+        category: 'PENILAIAN',
+        label: 'Snapshot Siswa per Semester (SiswaAkademik)',
+        status: makeStatus(siswaAkademikCount),
+        count: siswaAkademikCount,
+        detail:
+          siswaAkademikCount > 0
+            ? `${siswaAkademikCount.toLocaleString('id-ID')} record rombel siswa tercatat.`
+            : 'Snapshot rombel siswa belum terbentuk.',
+      },
+      {
+        key: 'nilai_siswa',
+        category: 'PENILAIAN',
+        label: 'Data Nilai Siswa (NilaiSiswa)',
+        status: makeStatus(nilaiSiswaCount),
+        count: nilaiSiswaCount,
+        detail:
+          nilaiSiswaCount > 0
+            ? `${nilaiSiswaCount.toLocaleString('id-ID')} record nilai mata pelajaran tersedia.`
+            : 'Belum ada data nilai siswa.',
+        actionPath: '/rapor/nilai',
+      },
+      {
+        key: 'rapor_siswa',
+        category: 'PENILAIAN',
+        label: 'Rapor & Catatan Wali Kelas',
+        status: makeStatus(raporSiswaCount),
+        count: raporSiswaCount,
+        detail:
+          raporSiswaCount > 0
+            ? `${raporSiswaCount.toLocaleString('id-ID')} record rapor siswa tersedia.`
+            : 'Belum ada data rapor / catatan wali kelas.',
+        actionPath: '/rapor/cetak',
+      },
+      {
+        key: 'pleno_akademik',
+        category: 'PENILAIAN',
+        label: 'Sesi Pleno Kenaikan/Kelulusan',
+        status: makeStatus(plenoSessionCount),
+        count: plenoSessionCount,
+        detail:
+          plenoSessionCount > 0
+            ? `${plenoSessionCount} sesi pleno tercatat.`
+            : 'Belum ada sesi pleno akademik.',
+      },
+    ];
+
+    const availableCount = items.filter((i) => i.status === 'ADA' || i.status === 'SEBAGIAN').length;
+    const missingCount = items.filter((i) => i.status === 'TIDAK_ADA').length;
+    const isBackfillMode = nilaiSiswaCount > 0 && jadwalKbmCount === 0;
+
+    return {
+      tahun_pelajaran: {
+        id: tp.id,
+        tahun: tp.tahun,
+        is_active: tp.is_active,
+      },
+      semester_id: semesterId || null,
+      semesters,
+      summary: {
+        total_checks: items.length,
+        available_count: availableCount,
+        missing_count: missingCount,
+        is_backfill_mode: isBackfillMode,
+        headline: isBackfillMode
+          ? 'Terdeteksi Data Backfill: Data nilai/rapor tersedia, namun operasional KBM (Jadwal KBM, Piket, Presensi) kosong.'
+          : missingCount === 0
+          ? 'Seluruh komponen data akademik pada Tahun Pelajaran ini sudah tersedia lengkap.'
+          : `${availableCount} dari ${items.length} komponen data tersedia (${missingCount} belum ada).`,
+      },
+      items,
+    };
+  }
 }
 
 export const tahunPelajaranService = new TahunPelajaranService();

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import useConfirm from '../../../hooks/useConfirm';
-import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download, Users, ArrowRightLeft } from 'lucide-react';
+import { Edit, Trash2, Eye, Plus, Search, RefreshCw, Calendar, CheckCircle, FileSpreadsheet, Download, Users, ArrowRightLeft, ScanSearch } from 'lucide-react';
 import { 
   Table, 
   Button, 
@@ -30,6 +30,7 @@ import { useIsMobile } from '../../../hooks/useIsMobile';
 import { exportDataToExcel } from '../../../utils/export.utils';
 import { useBulkAction } from '../../../hooks/useBulkAction';
 import { MobileAcademicList } from '../shared/MobileAcademicList';
+import { TahunPelajaranReflectionModal } from './TahunPelajaranReflectionModal';
 import { cn } from '@/lib/utils';
 
 interface TahunPelajaranListProps {
@@ -51,6 +52,7 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [reflectionTarget, setReflectionTarget] = useState<TahunPelajaran | null>(null);
   
   // Reset pagination saat search term berubah
   useEffect(() => {
@@ -293,6 +295,17 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
       label: 'Aksi', 
       render: (_: unknown, tahunPelajaran: TahunPelajaran) => (
         <div className="flex items-center gap-1">
+          <Tooltip content="Refleksi Kelengkapan Data">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setReflectionTarget(tahunPelajaran)}
+              aria-label="Refleksi Data Tahun Pelajaran"
+              className="h-8 w-8 p-0 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
+            >
+              <ScanSearch className="w-4 h-4" />
+            </Button>
+          </Tooltip>
           <Tooltip content="Lihat Detail">
             <Button
               size="sm"
@@ -399,18 +412,33 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
           </p>
         </div>
 
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={(e) => {
-            e.stopPropagation();
-            onView?.(tp);
-          }}
-          aria-label={`Detail ${tp.tahun}`}
-          className="rounded-xl px-3.5 py-1.5 font-bold text-xs border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-        >
-          Detail
-        </Button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation();
+              setReflectionTarget(tp);
+            }}
+            aria-label={`Refleksi ${tp.tahun}`}
+            className="rounded-xl px-2.5 py-1.5 font-bold text-xs border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 shrink-0"
+          >
+            <ScanSearch className="w-3.5 h-3.5 mr-1" />
+            Refleksi
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={(e) => {
+              e.stopPropagation();
+              onView?.(tp);
+            }}
+            aria-label={`Detail ${tp.tahun}`}
+            className="rounded-xl px-3.5 py-1.5 font-bold text-xs border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+          >
+            Detail
+          </Button>
+        </div>
       </div>
     );
   }, [onView]);
@@ -634,6 +662,13 @@ const TahunPelajaranList: React.FC<TahunPelajaranListProps> = React.memo(({
           />
         )}
       </div>
+
+      <TahunPelajaranReflectionModal
+        isOpen={Boolean(reflectionTarget)}
+        onClose={() => setReflectionTarget(null)}
+        initialTahunPelajaran={reflectionTarget}
+        allTahunPelajarans={rawTahunPelajarans}
+      />
     </div>
   );
 });

@@ -88,6 +88,46 @@ export const activateTahunPelajaran = async (id: string): Promise<SingleTahunPel
   return requestWithFallback<SingleTahunPelajaranResponse>('put', `/academic/tahun-pelajaran/${id}/activate`);
 };
 
+export interface TahunPelajaranReflectionItem {
+  key: string;
+  category: 'STRUKTUR' | 'KURIKULUM' | 'OPERASIONAL' | 'PENILAIAN';
+  label: string;
+  status: 'ADA' | 'SEBAGIAN' | 'TIDAK_ADA';
+  count: number;
+  detail: string;
+  actionPath?: string;
+}
+
+export interface TahunPelajaranReflectionData {
+  tahun_pelajaran: {
+    id: string;
+    tahun: string;
+    is_active: boolean;
+  };
+  semester_id: string | null;
+  semesters: Array<{ id: string; nama_semester: string; is_active: boolean }>;
+  summary: {
+    total_checks: number;
+    available_count: number;
+    missing_count: number;
+    is_backfill_mode: boolean;
+    headline: string;
+  };
+  items: TahunPelajaranReflectionItem[];
+}
+
+export const getTahunPelajaranReflection = async (
+  id: string,
+  semesterId?: string
+): Promise<TahunPelajaranReflectionData> => {
+  const qs = semesterId ? `?semester_id=${encodeURIComponent(semesterId)}` : '';
+  const res = await requestWithFallback<{ success: boolean; data: TahunPelajaranReflectionData }>(
+    'get',
+    `/academic/tahun-pelajaran/${id}/reflection${qs}`
+  );
+  return res.data;
+};
+
 // Delete Tahun Pelajaran - DELETE /api/academic/tahun-pelajaran/:id
 export const deleteTahunPelajaran = async (id: string): Promise<{ success: boolean; message: string }> => {
   return requestWithFallback<{ success: boolean; message: string }>('delete', `/academic/tahun-pelajaran/${id}`);

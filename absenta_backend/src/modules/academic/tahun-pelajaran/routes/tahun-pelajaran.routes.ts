@@ -30,6 +30,19 @@ export default async function tahunPelajaranRoutes(fastify: any) {
   );
 
   fastify.get(
+    '/:id/reflection',
+    {
+      preHandler: [
+        requireCapability(['academic.years.view.detail', 'academic.years.view.list']),
+        determineDataScope()
+      ]
+    },
+    async (request: any, reply: any) => {
+      return tahunPelajaranController.getTahunPelajaranReflection(request, reply);
+    }
+  );
+
+  fastify.get(
     '/:id',
     {
       preHandler: [
