@@ -5,6 +5,7 @@ import { ChatbotRouter } from '../chatbot/core/chatbot-router';
 import { ChatbotContext } from '../chatbot/core/chatbot-context';
 import { WaChatLogService } from './wa-chat-log.service';
 import { guruService } from '@/modules/academic/guru/services/guru.service';
+import { ExpoService } from '@/modules/expo/services/expo.service';
 
 /**
  * Peta persistent LID → nomor HP asli (terisolasi aman di Database PostgreSQL + Redis Store).
@@ -372,6 +373,16 @@ export class WaChatbotResolverService {
           `• *0812xxxxxxxx*\n• *628xxxxxxxxxx*`
         );
       }
+    }
+
+    // ── Step 2.5: Sesi Tamu Expo Stand Jurusan (Feedback & Rating Interaktif) ──
+    try {
+      const expoReply = await ExpoService.handleIncomingChatbotMessage(resolvedPhone, rawInput, sourceTenantId);
+      if (expoReply) {
+        return expoReply;
+      }
+    } catch (expoErr: any) {
+      console.warn('[Chatbot] ExpoService handler error:', expoErr?.message);
     }
 
     // ── Step 3: Cari semua persona di DB sesuai tenantId pengirim ───────────

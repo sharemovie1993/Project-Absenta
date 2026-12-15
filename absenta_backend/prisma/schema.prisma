@@ -159,6 +159,7 @@ model Tenant {
   SuratMasuk               SuratMasuk[]
   SuratKeluar              SuratKeluar[]
   NilaiChangeLog           NilaiChangeLog[]
+  ExpoGuest                ExpoGuest[]
   StrukturKurikulum        StrukturKurikulum[]
   MapelPeriodeAlias        MapelPeriodeAlias[]
   ProgresMateri            ProgresMateri[]
@@ -844,6 +845,7 @@ model Jurusan {
   CbtBankSoal           CbtBankSoal[]
   JenisKegiatanMaster   JenisKegiatanMaster[]
   BkSnbpCandidate       BkSnbpCandidate[]
+  ExpoGuest             ExpoGuest[]
 
   @@unique([tenant_id, kode])
   @@index([tenant_id])
@@ -1870,6 +1872,31 @@ model NilaiChangeLog {
 
   @@index([tenant_id, tahun_pelajaran_id, semester_id, kelas_id, mapel_id], name: "idx_nilai_change_log_scope")
   @@index([tenant_id, siswa_id, created_at], name: "idx_nilai_change_log_siswa")
+}
+
+model ExpoGuest {
+  id                  String   @id @default(uuid())
+  tenant_id           String
+  jurusan_id          String?
+  stand_name          String
+  nama_pengunjung     String
+  no_hp               String
+  asal_instansi       String?
+  chatbot_state       String   @default("MAIN_MENU") // MAIN_MENU | AWAIT_RATING | AWAIT_FEEDBACK | COMPLETED
+  rating              Int?
+  feedback_text       String?  @db.Text
+  is_interested_ppdb  Boolean  @default(false)
+  requested_brochure  Boolean  @default(false)
+  welcome_sent        Boolean  @default(false)
+  last_interaction_at DateTime @default(now())
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  Tenant  Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  Jurusan Jurusan? @relation(fields: [jurusan_id], references: [id], onDelete: SetNull)
+
+  @@index([tenant_id, jurusan_id, created_at], name: "idx_expo_guest_scope")
+  @@index([no_hp, last_interaction_at], name: "idx_expo_guest_phone")
 }
 
 model RaporModuleFinalization {

@@ -1,0 +1,83 @@
+import { ExpoService } from '../services/expo.service';
+import { appLogger } from '@/utils/app-logger';
+
+export class ExpoController {
+  static async getPublicStandInfo(req: any, reply: any) {
+    try {
+      const { tenantSlug, jurusanKey } = req.params as { tenantSlug: string; jurusanKey: string };
+      const data = await ExpoService.getPublicStandInfo(tenantSlug, jurusanKey);
+      return reply.status(200).send({
+        success: true,
+        message: 'Info stand expo berhasil dimuat',
+        data,
+      });
+    } catch (error: any) {
+      return reply.status(404).send({
+        success: false,
+        message: error?.message || 'Stand expo tidak ditemukan',
+      });
+    }
+  }
+
+  static async submitPublicGuest(req: any, reply: any) {
+    try {
+      const { tenantSlug } = req.params as { tenantSlug: string };
+      const body = req.body as {
+        jurusan_key?: string;
+        jurusan_id?: string | null;
+        stand_name?: string;
+        nama_pengunjung: string;
+        no_hp: string;
+        asal_instansi?: string | null;
+      };
+      const result = await ExpoService.submitPublicGuest(tenantSlug, body);
+      return reply.status(201).send({
+        success: true,
+        message: 'Terima kasih telah berkunjung! Pesan sambutan telah dikirim ke WhatsApp Anda.',
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.warn({ err: error }, '[ExpoController.submitPublicGuest] Error');
+      return reply.status(400).send({
+        success: false,
+        message: error?.message || 'Gagal mencatat kunjungan expo',
+      });
+    }
+  }
+
+  static async getAdminDashboard(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { jurusan_id, search } = (req.query || {}) as { jurusan_id?: string; search?: string };
+      const data = await ExpoService.getAdminDashboard(tenant_id, { jurusan_id, search });
+      return reply.status(200).send({
+        success: true,
+        message: 'Dashboard expo berhasil dimuat',
+        data,
+      });
+    } catch (error: any) {
+      appLogger.error({ err: error }, '[ExpoController.getAdminDashboard] Error');
+      return reply.status(500).send({
+        success: false,
+        message: error?.message || 'Gagal memuat dashboard expo',
+      });
+    }
+  }
+
+  static async deleteGuest(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { id } = req.params as { id: string };
+      await ExpoService.deleteGuest(tenant_id, id);
+      return reply.status(200).send({
+        success: true,
+        message: 'Data tamu expo berhasil dihapus',
+      });
+    } catch (error: any) {
+      return reply.status(500).send({
+        success: false,
+        message: error?.message || 'Gagal menghapus data tamu expo',
+      });
+    }
+  }
+}

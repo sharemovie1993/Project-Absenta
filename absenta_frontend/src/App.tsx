@@ -64,6 +64,8 @@ const PublicEskulGlobalPage = lazy(() => import('./pages/public/portal/programs/
 const PublicEskulDetailPage = lazy(() => import('./pages/public/portal/programs/PublicEskulDetailPage'));
 const CbtPublicMatrixPage = lazy(() => import('./pages/public/CbtPublicMatrixPage'));
 const PublicRaporProgressPage = lazy(() => import('./pages/public/PublicRaporProgressPage'));
+const PublicExpoStandPage = lazy(() => import('./pages/public/PublicExpoStandPage'));
+const ExpoGuestbookPage = lazy(() => import('./pages/academic/ExpoGuestbookPage'));
 const AttendanceOpsPage = lazy(() => import('./pages/attendance/ops/AttendanceOpsPage'));
 const MonitoringKbmPage = lazy(() => import('./pages/attendance/monitoring/MonitoringKbmPage'));
 // Removed GerbangPage import
@@ -587,6 +589,8 @@ function App() {
 
                 {/* Public Papan Pantau Progres Input Nilai Rapor (Tokenized, tanpa login) */}
                 <Route path="/public/rapor-progres/:token" element={<PublicRaporProgressPage />} />
+                <Route path="/expo/:tenantSlug/:jurusanKey" element={<PublicExpoStandPage />} />
+                <Route path="/expo/:jurusanKey" element={<PublicExpoStandPage />} />
                 
                 {/* Error Routes */}
                 <Route path="/403" element={<ForbiddenPage />} />
@@ -1660,6 +1664,11 @@ function App() {
                     <Route path="/settings/whatsapp" element={
                       <ProtectedRoute requiredCapability="core.tenants.update">
                         <WhatsappSettingsPage />
+                      </ProtectedRoute>
+                    } />
+                    <Route path="/academic/expo" element={
+                      <ProtectedRoute requiredCapability={['academic.teaching.view', 'whatsapp.manage.config', 'academic.manage.academic']}>
+                        <ExpoGuestbookPage />
                       </ProtectedRoute>
                     } />
                     <Route path="/settings/dapodik" element={

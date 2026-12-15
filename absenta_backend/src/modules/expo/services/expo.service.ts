@@ -1,0 +1,417 @@
+import { prisma } from '@/utils/prisma';
+import { publicPortalService } from '@/modules/public-portal/services/public-portal.service';
+import { whatsappService } from '@/modules/whatsapp/services/whatsapp.service';
+import { appLogger } from '@/utils/app-logger';
+
+function normalizeIndoPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('62')) return digits;
+  if (digits.startsWith('8')) return `62${digits}`;
+  return digits;
+}
+
+function buildExpoMainMenuMessage(namaPengunjung: string, standName: string, schoolName: string): string {
+  return [
+    `Halo Kak *${namaPengunjung}*! 👋`,
+    `Terima kasih sudah berkunjung ke *Stand ${standName}* pada acara *Expo ${schoolName}* hari ini.`,
+    ``,
+    `Untuk membantu kami menjadi lebih baik, silakan balas dengan *angka* menu berikut:`,
+    ``,
+    `*1.* ⭐ Beri Penilaian Stand (Rating 1–5)`,
+    `*2.* ✍️ Kirim Kritik, Saran, atau Kesan`,
+    `*3.* 🎓 Tertarik Info Pendaftaran / Profil Jurusan`,
+    `*4.* 📄 Minta Brosur / Portofolio Jurusan`,
+    `*0.* ✅ Selesai`,
+    ``,
+    `_(Cukup balas dengan mengetik angka *1*–*4* ya, Kak!)_`,
+  ].join('\n');
+}
+
+export class ExpoService {
+  /**
+   * Mengambil info publik stand jurusan untuk halaman landing QR tanpa login.
+   */
+  static async getPublicStandInfo(tenantIdentifier: string, jurusanKey: string) {
+    const tenant = await publicPortalService.resolveTenant(tenantIdentifier);
+    if (!tenant) {
+      throw new Error('Sekolah tidak ditemukan.');
+    }
+
+    const sekolah = await prisma.sekolah.findFirst({
+      where: { tenant_id: tenant.id },
+      select: { nama: true, logo_url: true, kota: true, website: true },
+    });
+
+    const isAllStand = jurusanKey === 'umum' || jurusanKey === 'all';
+    const jurusan = isAllStand
+      ? null
+      : await prisma.jurusan.findFirst({
+          where: {
+            tenant_id: tenant.id,
+            OR: [
+              { id: jurusanKey },
+              { kode: { equals: jurusanKey, mode: 'insensitive' } },
+              { singkatan: { equals: jurusanKey, mode: 'insensitive' } },
+            ],
+          },
+          select: {
+            id: true,
+            nama: true,
+            kode: true,
+            singkatan: true,
+            warna: true,
+            logo_url: true,
+          },
+        });
+
+    if (!isAllStand && !jurusan) {
+      throw new Error('Stand jurusan tidak ditemukan.');
+    }
+
+    const standName = jurusan
+      ? jurusan.singkatan
+        ? `${jurusan.nama} (${jurusan.singkatan})`
+        : jurusan.nama
+      : 'Stand Utama Expo Sekolah';
+
+    return {
+      tenant_slug: tenant.subdomain || tenantIdentifier,
+      nama_sekolah: sekolah?.nama || tenant.subdomain || 'Sekolah',
+      logo_sekolah: sekolah?.logo_url || null,
+      kota: sekolah?.kota || null,
+      jurusan_id: jurusan?.id || null,
+      stand_name: standName,
+      jurusan,
+    };
+  }
+
+  /**
+   * Menerima pendaftaran tamu expo dari QR stand dan langsung mengirim WA sambutan + menu feedback.
+   */
+  static async submitPublicGuest(
+    tenantIdentifier: string,
+    payload: {
+      jurusan_key?: string;
+      jurusan_id?: string | null;
+      stand_name?: string;
+      nama_pengunjung: string;
+      no_hp: string;
+      asal_instansi?: string | null;
+    }
+  ) {
+    const tenant = await publicPortalService.resolveTenant(tenantIdentifier);
+    if (!tenant) {
+      throw new Error('Sekolah tidak ditemukan.');
+    }
+
+    const nama = String(payload.nama_pengunjung || '').trim();
+    const normalizedPhone = normalizeIndoPhone(payload.no_hp);
+    if (nama.length < 2) {
+      throw new Error('Nama pengunjung minimal 2 karakter.');
+    }
+    if (normalizedPhone.length < 10 || normalizedPhone.length > 16) {
+      throw new Error('Nomor WhatsApp tidak valid. Gunakan format 08xxx atau 628xxx.');
+    }
+
+    const sekolah = await prisma.sekolah.findFirst({
+      where: { tenant_id: tenant.id },
+      select: { nama: true },
+    });
+    const schoolName = sekolah?.nama || tenant.subdomain || 'Sekolah';
+
+    let resolvedJurusanId: string | null = payload.jurusan_id || null;
+    let resolvedStandName = String(payload.stand_name || '').trim();
+
+    if (!resolvedJurusanId && payload.jurusan_key && payload.jurusan_key !== 'umum') {
+      const jur = await prisma.jurusan.findFirst({
+        where: {
+          tenant_id: tenant.id,
+          OR: [
+            { id: payload.jurusan_key },
+            { kode: { equals: payload.jurusan_key, mode: 'insensitive' } },
+            { singkatan: { equals: payload.jurusan_key, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, nama: true, singkatan: true },
+      });
+      if (jur) {
+        resolvedJurusanId = jur.id;
+        if (!resolvedStandName) {
+          resolvedStandName = jur.singkatan ? `${jur.nama} (${jur.singkatan})` : jur.nama;
+        }
+      }
+    }
+
+    if (!resolvedStandName) {
+      resolvedStandName = 'Stand Utama Expo';
+    }
+
+    const guest = await prisma.expoGuest.create({
+      data: {
+        tenant_id: tenant.id,
+        jurusan_id: resolvedJurusanId,
+        stand_name: resolvedStandName,
+        nama_pengunjung: nama,
+        no_hp: normalizedPhone,
+        asal_instansi: payload.asal_instansi ? String(payload.asal_instansi).trim() : null,
+        chatbot_state: 'MAIN_MENU',
+        last_interaction_at: new Date(),
+      },
+    });
+
+    // Kirim WA sambutan + menu feedback secara langsung
+    const welcomeText = buildExpoMainMenuMessage(nama, resolvedStandName, schoolName);
+    let welcomeSent = false;
+    try {
+      welcomeSent = Boolean(await whatsappService.sendTextMessage(tenant.id, normalizedPhone, welcomeText));
+      if (welcomeSent) {
+        await prisma.expoGuest.update({
+          where: { id: guest.id },
+          data: { welcome_sent: true },
+        });
+      }
+    } catch (waErr) {
+      appLogger.warn({ err: waErr, guestId: guest.id }, '[ExpoGuest] Gagal mengirim WA sambutan');
+    }
+
+    return {
+      id: guest.id,
+      nama_pengunjung: guest.nama_pengunjung,
+      stand_name: guest.stand_name,
+      welcome_sent: welcomeSent,
+    };
+  }
+
+  /**
+   * Handler interaktif WA Chatbot untuk sesi tamu Expo yang sedang aktif (24 jam terakhir).
+   * Mengembalikan null jika pengirim tidak memiliki sesi tamu Expo aktif.
+   */
+  static async handleIncomingChatbotMessage(
+    senderPhone: string,
+    messageText: string,
+    tenantId?: string | null
+  ): Promise<string | null> {
+    const cleanDigits = String(senderPhone || '').replace(/\D/g, '');
+    if (cleanDigits.length < 8) return null;
+    const suffix = cleanDigits.slice(-9);
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const guest = await prisma.expoGuest.findFirst({
+      where: {
+        ...(tenantId ? { tenant_id: tenantId } : {}),
+        no_hp: { endsWith: suffix },
+        chatbot_state: { not: 'COMPLETED' },
+        last_interaction_at: { gte: cutoff },
+      },
+      orderBy: { last_interaction_at: 'desc' },
+      include: {
+        Tenant: { select: { id: true, name: true, subdomain: true } },
+        Jurusan: { select: { nama: true, singkatan: true } },
+      },
+    });
+
+    if (!guest) return null;
+
+    const input = String(messageText || '').trim();
+    const upper = input.toUpperCase();
+    const sekolah = await prisma.sekolah.findFirst({
+      where: { tenant_id: guest.tenant_id },
+      select: { nama: true, website: true },
+    });
+    const schoolName = sekolah?.nama || guest.Tenant.name;
+
+    // Izinkan keluar dari sesi Expo jika mengetik 0 / SELESAI / BATAL
+    if (upper === '0' || upper === 'SELESAI' || upper === 'BATAL') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { chatbot_state: 'COMPLETED', last_interaction_at: new Date() },
+      });
+      return `Terima kasih banyak Kak *${guest.nama_pengunjung}* atas kunjungannya di *Stand ${guest.stand_name}* (${schoolName})! Semoga harinya menyenangkan 🙏✨`;
+    }
+
+    if (guest.chatbot_state === 'AWAIT_RATING') {
+      const ratingNum = parseInt(input, 10);
+      if (isNaN(ratingNum) || ratingNum < 1 || ratingNum > 5 || String(ratingNum) !== input) {
+        return `Mohon balas dengan angka *1* sampai *5* ya Kak ⭐ (1 = Kurang, 5 = Sangat Keren).\nKetik *0* jika ingin selesai.`;
+      }
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: {
+          rating: ratingNum,
+          chatbot_state: 'MAIN_MENU',
+          last_interaction_at: new Date(),
+        },
+      });
+      const stars = '⭐'.repeat(ratingNum);
+      return [
+        `Terima kasih Kak *${guest.nama_pengunjung}* atas penilaiannya: ${stars} (*${ratingNum}/5*)!`,
+        ``,
+        `Apakah ada hal lain yang ingin disampaikan?`,
+        `*2.* ✍️ Kirim Kritik, Saran, atau Kesan`,
+        `*3.* 🎓 Tertarik Info Pendaftaran / Profil Jurusan`,
+        `*4.* 📄 Minta Brosur / Portofolio Jurusan`,
+        `*0.* ✅ Selesai`,
+      ].join('\n');
+    }
+
+    if (guest.chatbot_state === 'AWAIT_FEEDBACK') {
+      if (input.length < 2) {
+        return `Silakan ketik pesan kesan atau saran Kakak (minimal 2 karakter), atau ketik *0* untuk selesai.`;
+      }
+      const combinedFeedback = guest.feedback_text ? `${guest.feedback_text}\n• ${input}` : input;
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: {
+          feedback_text: combinedFeedback,
+          chatbot_state: 'MAIN_MENU',
+          last_interaction_at: new Date(),
+        },
+      });
+      return [
+        `Terima kasih banyak atas masukannya, Kak *${guest.nama_pengunjung}*! 🙏 Catatan Kakak sudah kami simpan untuk evaluasi *Stand ${guest.stand_name}*.`,
+        ``,
+        `Masih ada lagi?`,
+        `*1.* ⭐ Beri Penilaian Stand (Rating 1–5)`,
+        `*3.* 🎓 Tertarik Info Pendaftaran / Profil Jurusan`,
+        `*4.* 📄 Minta Brosur / Portofolio Jurusan`,
+        `*0.* ✅ Selesai`,
+      ].join('\n');
+    }
+
+    // MAIN_MENU
+    if (input === '1') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { chatbot_state: 'AWAIT_RATING', last_interaction_at: new Date() },
+      });
+      return `Seberapa menarik *Stand ${guest.stand_name}* menurut Kakak?\nBalas dengan angka *1* (Kurang) sampai *5* (Sangat Keren! ⭐)`;
+    }
+
+    if (input === '2') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { chatbot_state: 'AWAIT_FEEDBACK', last_interaction_at: new Date() },
+      });
+      return `Silakan ketik *kritik, saran, atau kesan* Kakak selama mengunjungi *Stand ${guest.stand_name}* 👇`;
+    }
+
+    if (input === '3') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { is_interested_ppdb: true, last_interaction_at: new Date() },
+      });
+      return [
+        `Wah senang sekali Kak *${guest.nama_pengunjung}* tertarik dengan *${guest.stand_name}*! 🎓`,
+        `Data minat Kakak sudah kami catat untuk tim PPDB/SPMB *${schoolName}*.`,
+        ...(sekolah?.website ? [`Info lengkap juga dapat dilihat di: ${sekolah.website}`] : []),
+        ``,
+        `Silakan pilih menu lain atau balas *0* untuk selesai:`,
+        `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *4.* 📄 Brosur  |  *0.* ✅ Selesai`,
+      ].join('\n');
+    }
+
+    if (input === '4') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { requested_brochure: true, last_interaction_at: new Date() },
+      });
+      const portalHint = guest.Tenant.subdomain ? `https://${guest.Tenant.subdomain}.absenta.id` : sekolah?.website || '';
+      return [
+        `📄 *Profil & Informasi ${guest.stand_name}*`,
+        `Jurusan *${guest.stand_name}* di *${schoolName}* membekali peserta didik dengan praktik industri nyata, sertifikasi kompetensi, dan peluang kerja/wirausaha luas.`,
+        ...(portalHint ? [`Kunjungi portal resmi kami di: ${portalHint}`] : []),
+        `Kakak juga bisa bertanya langsung ke petugas stand kami di lokasi ya! 😊`,
+        ``,
+        `Pilih menu lain atau balas *0* untuk selesai:`,
+        `*1.* ⭐ Rating Stand  |  *2.* ✍️ Saran  |  *3.* 🎓 Info PPDB  |  *0.* ✅ Selesai`,
+      ].join('\n');
+    }
+
+    if (upper === 'MENU') {
+      await prisma.expoGuest.update({
+        where: { id: guest.id },
+        data: { last_interaction_at: new Date() },
+      });
+      return buildExpoMainMenuMessage(guest.nama_pengunjung, guest.stand_name, schoolName);
+    }
+
+    // Jika mengetik teks lain di MAIN_MENU, anggap tidak valid & tampilkan panduan ringkas
+    return [
+      `Halo Kak *${guest.nama_pengunjung}*, silakan balas dengan angka *1*–*4* untuk memilih menu *Stand ${guest.stand_name}* ya:`,
+      `*1.* ⭐ Rating Stand (1–5)`,
+      `*2.* ✍️ Kritik & Saran`,
+      `*3.* 🎓 Info Pendaftaran / Jurusan`,
+      `*4.* 📄 Minta Brosur Jurusan`,
+      `*0.* ✅ Selesai`,
+    ].join('\n');
+  }
+
+  /**
+   * Dashboard Admin / Panitia Expo: statistik, daftar jurusan untuk cetak QR, dan tabel tamu/feedback.
+   */
+  static async getAdminDashboard(
+    tenantId: string,
+    filter: { jurusan_id?: string; search?: string }
+  ) {
+    const [tenant, jurusanList, guests] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, subdomain: true, name: true },
+      }),
+      prisma.jurusan.findMany({
+        where: { tenant_id: tenantId },
+        select: { id: true, nama: true, kode: true, singkatan: true, warna: true },
+        orderBy: { nama: 'asc' },
+      }),
+      prisma.expoGuest.findMany({
+        where: {
+          tenant_id: tenantId,
+          ...(filter.jurusan_id ? { jurusan_id: filter.jurusan_id } : {}),
+          ...(filter.search
+            ? {
+                OR: [
+                  { nama_pengunjung: { contains: filter.search, mode: 'insensitive' } },
+                  { no_hp: { contains: filter.search } },
+                  { asal_instansi: { contains: filter.search, mode: 'insensitive' } },
+                  { feedback_text: { contains: filter.search, mode: 'insensitive' } },
+                ],
+              }
+            : {}),
+        },
+        include: {
+          Jurusan: { select: { id: true, nama: true, kode: true, singkatan: true } },
+        },
+        orderBy: { created_at: 'desc' },
+        take: 500,
+      }),
+    ]);
+
+    const ratedGuests = guests.filter((g) => typeof g.rating === 'number' && g.rating > 0);
+    const avgRating =
+      ratedGuests.length > 0
+        ? Number((ratedGuests.reduce((acc, g) => acc + (g.rating || 0), 0) / ratedGuests.length).toFixed(2))
+        : 0;
+
+    return {
+      tenant_slug: tenant?.subdomain || '',
+      school_name: tenant?.name || '',
+      stats: {
+        total_guests: guests.length,
+        avg_rating: avgRating,
+        total_rated: ratedGuests.length,
+        total_feedback: guests.filter((g) => Boolean(g.feedback_text)).length,
+        total_ppdb_interest: guests.filter((g) => g.is_interested_ppdb).length,
+      },
+      jurusan_list: jurusanList,
+      guests,
+    };
+  }
+
+  static async deleteGuest(tenantId: string, id: string) {
+    return prisma.expoGuest.deleteMany({
+      where: { id, tenant_id: tenantId },
+    });
+  }
+}

@@ -177,6 +177,10 @@ export async function registerRoutes(fastify: any, prisma: any) {
         const { raporPublicRoutes } = await import('../modules/rapor/routes/rapor-public.routes');
         await fastify.register(raporPublicRoutes, { prefix: '/public/rapor' });
 
+        // Public Expo Stand Jurusan Guestbook (Scan QR tanpa login + WA Auto-Welcome)
+        const { publicExpoRoutes } = await import('../modules/expo/routes/expo.routes');
+        await fastify.register(publicExpoRoutes, { prefix: '/public/expo' });
+
         // Public Kalender iCal Export (Sync for Google/Apple Calendar)
         fastify.get('/kurikulum/kalender/export', async (request: any, reply: any) => {
           const { KalenderAkademikController } = await import('../modules/kurikulum/controllers/kalender-akademik.controller');
@@ -860,6 +864,9 @@ export async function registerRoutes(fastify: any, prisma: any) {
       // WhatsApp Module
       const { whatsappRoutes } = await import('../modules/whatsapp/routes/whatsapp.routes');
       await fastify.register(whatsappRoutes, { prefix: '/whatsapp' });
+
+      const { expoRoutes } = await import('../modules/expo/routes/expo.routes');
+      await fastify.register(expoRoutes, { prefix: '/expo' });
 
       // Dapodik Integration Module
       const { dapodikRoutes } = await import('../modules/dapodik/routes/dapodik.routes');

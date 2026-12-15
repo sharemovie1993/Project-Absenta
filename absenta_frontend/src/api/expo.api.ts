@@ -1,0 +1,94 @@
+import api from './axios';
+
+export interface ExpoStandPublicInfo {
+  tenant_slug: string;
+  nama_sekolah: string;
+  logo_sekolah: string | null;
+  kota: string | null;
+  jurusan_id: string | null;
+  stand_name: string;
+  jurusan: {
+    id: string;
+    nama: string;
+    kode: string | null;
+    singkatan: string | null;
+    warna: string | null;
+    logo_url: string | null;
+  } | null;
+}
+
+export interface ExpoGuestRecord {
+  id: string;
+  jurusan_id: string | null;
+  stand_name: string;
+  nama_pengunjung: string;
+  no_hp: string;
+  asal_instansi: string | null;
+  chatbot_state: string;
+  rating: number | null;
+  feedback_text: string | null;
+  is_interested_ppdb: boolean;
+  requested_brochure: boolean;
+  welcome_sent: boolean;
+  last_interaction_at: string;
+  created_at: string;
+  Jurusan?: {
+    id: string;
+    nama: string;
+    kode: string | null;
+    singkatan: string | null;
+  } | null;
+}
+
+export interface ExpoDashboardData {
+  tenant_slug: string;
+  school_name: string;
+  stats: {
+    total_guests: number;
+    avg_rating: number;
+    total_rated: number;
+    total_feedback: number;
+    total_ppdb_interest: number;
+  };
+  jurusan_list: Array<{
+    id: string;
+    nama: string;
+    kode: string | null;
+    singkatan: string | null;
+    warna: string | null;
+  }>;
+  guests: ExpoGuestRecord[];
+}
+
+export const expoApi = {
+  getPublicStandInfo: async (tenantSlug: string, jurusanKey: string) => {
+    const res = await api.get(`/public/expo/${encodeURIComponent(tenantSlug)}/stand/${encodeURIComponent(jurusanKey)}`);
+    return res.data as { success: boolean; data: ExpoStandPublicInfo };
+  },
+  submitPublicGuest: async (
+    tenantSlug: string,
+    payload: {
+      jurusan_key?: string;
+      jurusan_id?: string | null;
+      stand_name?: string;
+      nama_pengunjung: string;
+      no_hp: string;
+      asal_instansi?: string | null;
+    }
+  ) => {
+    const res = await api.post(`/public/expo/${encodeURIComponent(tenantSlug)}/checkin`, payload);
+    return res.data as {
+      success: boolean;
+      message: string;
+      data: { id: string; nama_pengunjung: string; stand_name: string; welcome_sent: boolean };
+    };
+  },
+  getDashboard: async (params?: { jurusan_id?: string; search?: string }) => {
+    const res = await api.get('/expo/dashboard', { params });
+    return res.data as { success: boolean; data: ExpoDashboardData };
+  },
+  deleteGuest: async (id: string) => {
+    const res = await api.delete(`/expo/guests/${id}`);
+    return res.data as { success: boolean; message: string };
+  },
+};

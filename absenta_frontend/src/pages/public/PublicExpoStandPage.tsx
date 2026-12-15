@@ -1,0 +1,231 @@
+import React, { useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle } from 'lucide-react';
+import { expoApi } from '@/api/expo.api';
+
+function resolveTenantSlugFromHost(paramSlug?: string): string {
+  if (paramSlug) return paramSlug;
+  const host = window.location.hostname;
+  const parts = host.split('.');
+  if (parts.length >= 3 && !['www', 'app', 'api'].includes(parts[0])) {
+    return parts[0];
+  }
+  return 'smkn1pld';
+}
+
+export const PublicExpoStandPage: React.FC = () => {
+  const { tenantSlug: paramSlug, jurusanKey = 'umum' } = useParams<{
+    tenantSlug?: string;
+    jurusanKey?: string;
+  }>();
+  const tenantSlug = resolveTenantSlugFromHost(paramSlug);
+
+  const [nama, setNama] = useState('');
+  const [noHp, setNoHp] = useState('');
+  const [asalInstansi, setAsalInstansi] = useState('');
+  const [submittedInfo, setSubmittedInfo] = useState<{
+    nama_pengunjung: string;
+    stand_name: string;
+    welcome_sent: boolean;
+  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const { data: standRes, isLoading, isError } = useQuery({
+    queryKey: ['public-expo-stand', tenantSlug, jurusanKey],
+    queryFn: () => expoApi.getPublicStandInfo(tenantSlug, jurusanKey),
+    retry: 1,
+  });
+
+  const stand = standRes?.data;
+
+  const submitMutation = useMutation({
+    mutationFn: () =>
+      expoApi.submitPublicGuest(tenantSlug, {
+        jurusan_key: jurusanKey,
+        jurusan_id: stand?.jurusan_id || null,
+        stand_name: stand?.stand_name,
+        nama_pengunjung: nama.trim(),
+        no_hp: noHp.trim(),
+        asal_instansi: asalInstansi.trim() || null,
+      }),
+    onSuccess: (res) => {
+      setErrorMsg('');
+      setSubmittedInfo(res.data);
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Gagal mengirim data. Periksa kembali nomor WA Anda.');
+    },
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (nama.trim().length < 2) {
+      setErrorMsg('Mohon isi nama lengkap Anda (minimal 2 huruf).');
+      return;
+    }
+    const digits = noHp.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setErrorMsg('Mohon masukkan nomor WhatsApp yang valid (contoh: 0812xxxxxxxx).');
+      return;
+    }
+    submitMutation.mutate();
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-white to-emerald-50 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-100 overflow-hidden">
+        {/* Header */}
+        <div className="bg-gradient-to-r from-indigo-600 to-sky-600 px-6 py-6 text-white text-center space-y-2">
+          {stand?.logo_sekolah && (
+            <img
+              src={stand.logo_sekolah}
+              alt={stand.nama_sekolah}
+              className="w-14 h-14 object-contain mx-auto rounded-2xl bg-white p-1.5 shadow-md"
+            />
+          )}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-[11px] font-bold tracking-wide uppercase">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Buku Tamu Expo Jurusan</span>
+          </div>
+          <h1 className="text-lg font-extrabold leading-snug">
+            {isLoading ? 'Memuat Stand...' : stand?.stand_name || 'Stand Expo Sekolah'}
+          </h1>
+          {stand?.nama_sekolah && (
+            <p className="text-xs text-indigo-100 font-medium">{stand.nama_sekolah}</p>
+          )}
+        </div>
+
+        {/* Body */}
+        <div className="p-6">
+          {isError ? (
+            <div className="text-center py-6 space-y-2">
+              <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+              <p className="text-sm font-bold text-slate-800">Stand Expo Tidak Ditemukan</p>
+              <p className="text-xs text-slate-500">
+                Pastikan QR Code yang Anda pindai berasal dari panitia Expo resmi sekolah.
+              </p>
+            </div>
+          ) : submittedInfo ? (
+            <div className="text-center py-4 space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-8 h-8" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-extrabold text-slate-900">
+                  Terima Kasih, {submittedInfo.nama_pengunjung}!
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Kunjungan Anda di <strong>{submittedInfo.stand_name}</strong> sudah tercatat.
+                </p>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5 text-left">
+                <MessageCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Cek WhatsApp Anda sekarang!</p>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                    {submittedInfo.welcome_sent
+                      ? 'Kami baru saja mengirimkan pesan sambutan & menu feedback interaktif ke WhatsApp Anda.'
+                      : 'Pesan sambutan sedang diproses oleh WA Gateway sekolah.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedInfo(null);
+                  setNama('');
+                  setNoHp('');
+                  setAsalInstansi('');
+                }}
+                className="text-xs font-bold text-indigo-600 hover:underline"
+              >
+                Isi untuk pengunjung lain
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <p className="text-xs text-slate-500 text-center">
+                Silakan isi nama dan nomor WhatsApp aktif Anda untuk mendapatkan sapaan, brosur jurusan, dan menu feedback di WhatsApp.
+              </p>
+
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {errorMsg}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Nama Lengkap <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={nama}
+                    onChange={(e) => setNama(e.target.value)}
+                    placeholder="Contoh: Budi Santoso"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Nomor WhatsApp Aktif <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    required
+                    value={noHp}
+                    onChange={(e) => setNoHp(e.target.value)}
+                    placeholder="Contoh: 081234567890"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Asal Sekolah / Instansi <span className="text-slate-400 font-normal">(Opsional)</span>
+                </label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={asalInstansi}
+                    onChange={(e) => setAsalInstansi(e.target.value)}
+                    placeholder="Contoh: SMPN 1 Plered / Orang Tua / Umum"
+                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitMutation.isPending || isLoading}
+                className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-md transition-colors cursor-pointer"
+              >
+                {submitMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Mengirim...</span>
+                  </>
+                ) : (
+                  <span>Kirim &amp; Dapatkan Sambutan WA</span>
+                )}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default PublicExpoStandPage;
