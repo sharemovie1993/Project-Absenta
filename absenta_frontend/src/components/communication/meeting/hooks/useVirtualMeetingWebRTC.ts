@@ -101,7 +101,10 @@ export function useVirtualMeetingWebRTC({
           dynacast: true,
           videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
           publishDefaults: {
+            videoCodec: 'vp9',
+            backupCodec: true,
             simulcast: true,
+            videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
             videoEncoding: {
               maxBitrate: 900_000,
               maxFramerate: 24,
