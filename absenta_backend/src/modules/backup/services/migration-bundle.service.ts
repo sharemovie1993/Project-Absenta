@@ -1095,9 +1095,31 @@ export class MigrationBundleService {
         if (!pModel) continue;
 
         let count = 0;
-        const CHUNK_SIZE = 25;
+        const canBulkCreateMany =
+          isCloning &&
+          typeof pModel.createMany === 'function' &&
+          !['Role', 'Config', 'StudentCardConfig', 'ShuConfig'].includes(modelName);
+        const CHUNK_SIZE = canBulkCreateMany ? 500 : 25;
+
         for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
           const chunk = rows.slice(i, i + CHUNK_SIZE);
+
+          if (canBulkCreateMany) {
+            try {
+              const sanitizedBatch = chunk.map((rawRow: any) =>
+                sanitizeRowForModel(modelName, rawRow, effectiveTenantId, cloneCtx)
+              );
+              const res = await pModel.createMany({
+                data: sanitizedBatch,
+                skipDuplicates: true
+              });
+              count += typeof res?.count === 'number' ? res.count : sanitizedBatch.length;
+              continue;
+            } catch {
+              // Fallback otomatis ke row-by-row + FK retry jika ada baris bermasalah di chunk ini
+            }
+          }
+
           await Promise.all(
             chunk.map(async (rawRow: any) => {
               try {
