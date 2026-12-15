@@ -206,7 +206,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
-    enableCohort: !isModal && canSelectCrossPeriod,
+    enableCohort: canSelectCrossPeriod,
     enableKelas: canSelectCrossPeriod,
     enableMapel: canSelectCrossPeriod,
     initialTpId: initialContext.tpId,
