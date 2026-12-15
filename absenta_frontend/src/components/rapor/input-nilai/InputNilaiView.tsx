@@ -163,6 +163,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     isAdmin, 
     isKurikulum, 
     isKepsek, 
+    isWalas,
     activeGuruId,
   } = useCapabilities();
 
@@ -460,8 +461,10 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const editPolicy = editPolicyData?.data;
   const isRemedialWindow = editPolicy?.mode === 'REMEDIAL_WINDOW';
   const isArchivedAcademic = editPolicy ? !editPolicy.can_edit : !isCurrentTpActive;
+  const canEditInRemedial = isRemedialWindow && (isSubjectTeacher || isAdmin || isKurikulum || isWalas);
   const isReadOnly =
-    explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic || (isModuleFinalLocked && !isRemedialWindow));
+    explicitReadOnly ??
+    (isArchivedAcademic || (isRemedialWindow ? !canEditInRemedial : (!isSubjectTeacher || isModuleFinalLocked)));
 
   const readOnlyReason = useMemo(() => {
     if (!isReadOnly) return '';
@@ -688,8 +691,8 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       {!isModal && (
         <AcademicFilterToolbar
           {...academicFilter.toolbarProps}
-          enableKelas={isSupervisiMode}
-          enableMapel={isSupervisiMode}
+          enableKelas={isSupervisiMode || (isRemedialWindow && isWalas)}
+          enableMapel={isSupervisiMode || (isRemedialWindow && isWalas)}
           mapelOptions={smartMapelOptions}
           isLoadingMapel={isLoadingClassSubjects}
           values={{

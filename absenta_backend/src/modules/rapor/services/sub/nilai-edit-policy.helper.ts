@@ -64,6 +64,67 @@ export async function resolveNilaiEditPolicy(
   }
 
   if (!tp.is_active) {
+    // Cek apakah Waka Kurikulum membuka Masa Perbaikan Lintas Tahun Pelajaran pada RaporSetting slot Tapel ini
+    const crossYearSetting = await prisma.raporSetting.findFirst({
+      where: {
+        tenant_id: tenantId,
+        tahun_pelajaran_id: tahunPelajaranId,
+        allow_remedial_window: true,
+        ...(semesterId ? { OR: [{ semester_id: semesterId }, { allow_remedial_window: true }] } : {}),
+      },
+      orderBy: { updated_at: 'desc' },
+      select: {
+        allow_remedial_window: true,
+        remedial_window_start: true,
+        remedial_window_end: true,
+        remedial_only_incomplete: true,
+        remedial_max_score_cap: true,
+      },
+    });
+
+    if (crossYearSetting?.allow_remedial_window) {
+      const startStr = crossYearSetting.remedial_window_start
+        ? new Date(crossYearSetting.remedial_window_start).toISOString().slice(0, 10)
+        : null;
+      const endStr = crossYearSetting.remedial_window_end
+        ? new Date(crossYearSetting.remedial_window_end).toISOString().slice(0, 10)
+        : null;
+      const tz = await getTenantTimezone(tenantId);
+      const todayStr = getTenantNowParts(tz).dateStr;
+      const afterStart = !startStr || todayStr >= startStr;
+      const beforeEnd = !endStr || todayStr <= endStr;
+
+      if (afterStart && beforeEnd) {
+        const semRow = semesterId
+          ? await prisma.semester.findFirst({
+              where: { id: semesterId, tenant_id: tenantId },
+              select: { id: true, nama_semester: true },
+            })
+          : null;
+        const rangeText =
+          startStr && endStr ? ` (${startStr} s.d. ${endStr})` : endStr ? ` (s.d. ${endStr})` : '';
+        return {
+          can_edit: true,
+          mode: 'REMEDIAL_WINDOW',
+          reason: `Masa Perbaikan Lintas Tahun Pelajaran ${tp.tahun}${semRow ? ` (${semRow.nama_semester})` : ''} sedang aktif${rangeText}.`,
+          tahun_pelajaran_id: tp.id,
+          tahun_ajaran: tp.tahun,
+          semester_id: semRow?.id || semesterId || null,
+          nama_semester: semRow?.nama_semester || null,
+          allow_remedial_window: true,
+          remedial_window_start: startStr,
+          remedial_window_end: endStr,
+          remedial_only_incomplete: crossYearSetting.remedial_only_incomplete !== false,
+          remedial_max_score_cap:
+            crossYearSetting.remedial_max_score_cap !== undefined &&
+            crossYearSetting.remedial_max_score_cap !== null
+              ? Number(crossYearSetting.remedial_max_score_cap)
+              : null,
+          kkm,
+        };
+      }
+    }
+
     return {
       can_edit: false,
       mode: 'ARCHIVED_TP',
@@ -72,11 +133,19 @@ export async function resolveNilaiEditPolicy(
       tahun_ajaran: tp.tahun,
       semester_id: semesterId || null,
       nama_semester: null,
-      allow_remedial_window: false,
-      remedial_window_start: null,
-      remedial_window_end: null,
-      remedial_only_incomplete: true,
-      remedial_max_score_cap: null,
+      allow_remedial_window: Boolean(crossYearSetting?.allow_remedial_window),
+      remedial_window_start: crossYearSetting?.remedial_window_start
+        ? new Date(crossYearSetting.remedial_window_start).toISOString().slice(0, 10)
+        : null,
+      remedial_window_end: crossYearSetting?.remedial_window_end
+        ? new Date(crossYearSetting.remedial_window_end).toISOString().slice(0, 10)
+        : null,
+      remedial_only_incomplete: crossYearSetting?.remedial_only_incomplete !== false,
+      remedial_max_score_cap:
+        crossYearSetting?.remedial_max_score_cap !== undefined &&
+        crossYearSetting?.remedial_max_score_cap !== null
+          ? Number(crossYearSetting.remedial_max_score_cap)
+          : null,
       kkm,
     };
   }
