@@ -30,6 +30,7 @@ import {
   Zap,
   ShieldCheck,
   Network,
+  MapPin,
 } from 'lucide-react';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -248,6 +249,14 @@ export const StaffPortalAppLauncher: React.FC<StaffPortalAppLauncherProps> = ({
         colorClass: 'text-cyan-600 dark:text-cyan-400',
         bgLightClass: 'bg-cyan-50 dark:bg-cyan-950/60',
         path: '/kurikulum/kalender',
+      },
+      {
+        id: 'b2-denah-sekolah',
+        title: 'Denah Sekolah',
+        iconComp: MapPin,
+        colorClass: 'text-indigo-600 dark:text-indigo-400',
+        bgLightClass: 'bg-indigo-50 dark:bg-indigo-950/60',
+        path: '/dashboard?tab=denah',
       },
       {
         id: 'b2-absen-guru',
