@@ -199,9 +199,18 @@ function renderHeadlessHtml() {
         <div><label>IP Reader (TCP_CLIENT)</label><input type="text" id="m-tcpHost" value="192.168.1.201"></div>
         <div><label>Port TCP</label><input type="number" id="m-tcpPort" value="6000"></div>
       </div>
-      <div class="row2" id="m-serial-row" style="display:none">
-        <div><label>Serial Path</label><input type="text" id="m-serialPath" value="/dev/ttyUSB0"></div>
-        <div><label>Baud Rate</label><input type="number" id="m-serialBaudRate" value="115200"></div>
+      <div id="m-serial-row" style="display:none">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+          <label style="margin:0;">Deteksi Port Serial Terpasang</label>
+          <button type="button" class="btn" style="padding:4px 9px; font-size:11px;" onclick="scanSerialPorts()">🔍 Scan Port</button>
+        </div>
+        <select id="m-serial-select" onchange="onSelectSerialPort()" style="margin-top:4px;">
+          <option value="">-- Klik Scan Port untuk mendeteksi USB/Serial --</option>
+        </select>
+        <div class="row2">
+          <div><label>Serial Path</label><input type="text" id="m-serialPath" value="/dev/ttyUSB0"></div>
+          <div><label>Baud Rate</label><input type="number" id="m-serialBaudRate" value="115200"></div>
+        </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px;">
         <button class="btn" onclick="closeDeviceModal()">Batal</button>
@@ -232,7 +241,32 @@ function renderHeadlessHtml() {
     function toggleModalFields() {
       const mode = document.getElementById('m-readerMode').value;
       document.getElementById('m-tcp-row').style.display = mode === 'SERIAL' ? 'none' : 'grid';
-      document.getElementById('m-serial-row').style.display = mode === 'SERIAL' ? 'grid' : 'none';
+      document.getElementById('m-serial-row').style.display = mode === 'SERIAL' ? 'block' : 'none';
+      if (mode === 'SERIAL') scanSerialPorts();
+    }
+
+    async function scanSerialPorts() {
+      const sel = document.getElementById('m-serial-select');
+      if (!sel) return;
+      sel.innerHTML = '<option value="">Memindai port serial...</option>';
+      try {
+        const res = await api('/api/serial-ports');
+        const ports = res.ports || [];
+        if (ports.length === 0) {
+          sel.innerHTML = '<option value="">Tidak ada port USB/Serial terdeteksi (colokkan kabel & Scan ulang)</option>';
+          return;
+        }
+        const curPath = document.getElementById('m-serialPath').value;
+        sel.innerHTML = '<option value="">-- Pilih dari port terdeteksi (' + ports.length + ') --</option>' +
+          ports.map((p) => \`<option value="\${p.path}" \${p.path === curPath ? 'selected' : ''}>\${p.label}</option>\`).join('');
+      } catch {
+        sel.innerHTML = '<option value="">Gagal memindai port serial</option>';
+      }
+    }
+
+    function onSelectSerialPort() {
+      const val = document.getElementById('m-serial-select').value;
+      if (val) document.getElementById('m-serialPath').value = val;
     }
 
     function openDeviceModal(dev = null) {

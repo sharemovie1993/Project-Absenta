@@ -445,6 +445,62 @@ function startWebUiServer() {
       return res.end(renderHeadlessHtml());
     }
 
+    if (req.method === 'GET' && reqPath === '/api/serial-ports') {
+      const results = [];
+      const seen = new Set();
+      // 1. Persistent symlinks di Linux (/dev/serial/by-id) agar aman saat reboot/cabut-colok USB
+      try {
+        const byIdDir = '/dev/serial/by-id';
+        if (fs.existsSync(byIdDir)) {
+          for (const name of fs.readdirSync(byIdDir)) {
+            const fullPath = path.join(byIdDir, name);
+            let target = '';
+            try { target = path.basename(fs.realpathSync(fullPath)); } catch {}
+            seen.add(fullPath);
+            results.push({
+              path: fullPath,
+              label: `📌 ${name}${target ? ` (-> ${target}, Stabil Reboot)` : ''}`,
+              type: 'by-id',
+            });
+          }
+        }
+      } catch {}
+
+      // 2. Detail hardware via serialport.list() (Manufacturer, VID, PID, SerialNumber)
+      if (SerialPort && typeof SerialPort.list === 'function') {
+        try {
+          const list = await SerialPort.list();
+          for (const p of list) {
+            if (!p.path || seen.has(p.path)) continue;
+            seen.add(p.path);
+            const meta = [p.manufacturer, p.vendorId ? `VID:${p.vendorId}` : '', p.productId ? `PID:${p.productId}` : '', p.serialNumber ? `SN:${p.serialNumber}` : '']
+              .filter(Boolean)
+              .join(' ');
+            results.push({
+              path: p.path,
+              label: `🔌 ${p.path}${meta ? ` — ${meta}` : ''}`,
+              type: 'hardware',
+            });
+          }
+        } catch {}
+      }
+
+      // 3. Fallback scan /dev/ttyUSB* & /dev/ttyACM*
+      try {
+        for (const f of fs.readdirSync('/dev')) {
+          if (/^tty(USB|ACM|AMA)\d+$/.test(f)) {
+            const devPath = `/dev/${f}`;
+            if (!seen.has(devPath)) {
+              seen.add(devPath);
+              results.push({ path: devPath, label: `🔌 ${devPath}`, type: 'dev' });
+            }
+          }
+        }
+      } catch {}
+
+      return sendJson(200, { ports: results });
+    }
+
     if (req.method === 'GET' && reqPath === '/api/state') {
       const cfg = loadConfig();
       const stObj = {};
