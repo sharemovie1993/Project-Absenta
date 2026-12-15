@@ -19,6 +19,7 @@ import { RaporFinalizationService } from '../rapor-finalization.service';
 import {
   resolveNilaiEditPolicy,
   recordNilaiChangeLogs,
+  notifySubjectTeachersOnNilaiChange,
   SUMATIF_TRACKED_FIELDS,
   type NilaiEditPolicy,
 } from './nilai-edit-policy.helper';
@@ -822,6 +823,7 @@ export class NilaiCrudService {
       tahun_pelajaran_id: string;
       semester_id: string;
       remedial_reason?: string | null;
+      is_auto_save?: boolean;
       scores: Array<{
         siswa_id: string;
         sumatif_1?: number | null;
@@ -1108,7 +1110,7 @@ export class NilaiCrudService {
         });
         actorName = actorUser?.full_name || null;
       }
-      await recordNilaiChangeLogs({
+      const recordedCount = await recordNilaiChangeLogs({
         tenantId,
         tahunPelajaranId: data.tahun_pelajaran_id,
         semesterId: data.semester_id,
@@ -1123,8 +1125,53 @@ export class NilaiCrudService {
           name: actorName,
           role: userRoleName || null,
         },
+        skipWaNotify: Boolean(data.is_auto_save),
         diffs: diffCandidates,
       });
+
+      // Jika user klik Simpan manual setelah auto-save sempat menyimpan ke DB, kirim 1 ringkasan WA dari log 15 menit terakhir
+      if (!data.is_auto_save && recordedCount === 0 && userId) {
+        const since = new Date(Date.now() - 15 * 60 * 1000);
+        const recentLogs = await prisma.nilaiChangeLog.findMany({
+          where: {
+            tenant_id: tenantId,
+            tahun_pelajaran_id: data.tahun_pelajaran_id,
+            semester_id: data.semester_id,
+            kelas_id: data.kelas_id,
+            mapel_id: data.mapel_id,
+            changed_by_id: userId,
+            created_at: { gte: since },
+          },
+          orderBy: { created_at: 'desc' },
+          take: 50,
+          select: {
+            siswa_id: true,
+            komponen: true,
+            nilai_lama: true,
+            nilai_baru: true,
+            jenis_perubahan: true,
+            alasan: true,
+          },
+        });
+        if (recentLogs.length > 0) {
+          void notifySubjectTeachersOnNilaiChange({
+            tenantId,
+            tahunPelajaranId: data.tahun_pelajaran_id,
+            semesterId: data.semester_id,
+            kelasId: data.kelas_id,
+            mapelId: data.mapel_id,
+            jenisPerubahan: (recentLogs[0].jenis_perubahan as any) || 'REGULER',
+            alasan: data.remedial_reason || recentLogs[0].alasan || null,
+            actor: { id: userId, name: actorName, role: userRoleName || null },
+            rows: recentLogs.map((l) => ({
+              siswa_id: l.siswa_id,
+              komponen: l.komponen,
+              nilai_lama: l.nilai_lama,
+              nilai_baru: l.nilai_baru,
+            })),
+          }).catch(() => null);
+        }
+      }
     } catch (auditErr) {
       console.error('[upsertBatchSumatifNilai] Failed to record NilaiChangeLog:', auditErr);
     }

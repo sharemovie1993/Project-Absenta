@@ -143,7 +143,7 @@ export class NilaiController {
   static async upsertBatchSumatif(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, scores, remedial_reason } = req.body;
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, scores, remedial_reason, is_auto_save } = req.body;
 
       if (!kelas_id || !mapel_id || !tahun_pelajaran_id || !semester_id || !Array.isArray(scores)) {
         return reply.status(400).send({
@@ -159,6 +159,7 @@ export class NilaiController {
         tahun_pelajaran_id,
         semester_id,
         remedial_reason,
+        is_auto_save: Boolean(is_auto_save),
         scores,
       }, req.user?.id, roleName);
 

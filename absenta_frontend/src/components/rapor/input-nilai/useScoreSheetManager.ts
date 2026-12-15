@@ -889,6 +889,7 @@ export function useScoreSheetManager({
             mapel_id: selectedMapel,
             tahun_pelajaran_id: activeYear?.id,
             semester_id: activeSemester?.id,
+            is_auto_save: true,
             scores: (scores ?? []).map((s) => ({
               siswa_id: s.siswa_id,
               sumatif_1: s.sumatif_1 !== null && s.sumatif_1 !== '' ? Number(s.sumatif_1) : null,

@@ -329,6 +329,7 @@ export async function recordNilaiChangeLogs(params: {
   jenisPerubahan: 'REGULER' | 'REMEDIAL_PASCA_SEMESTER' | 'REVISI_PASCA_KUNCI';
   alasan?: string | null;
   actor?: { id?: string | null; name?: string | null; role?: string | null };
+  skipWaNotify?: boolean;
   diffs: Array<{
     siswaId: string;
     before: Record<string, any> | null | undefined;
@@ -384,19 +385,21 @@ export async function recordNilaiChangeLogs(params: {
 
   if (rows.length > 0) {
     await prisma.nilaiChangeLog.createMany({ data: rows });
-    void notifySubjectTeachersOnNilaiChange({
-      tenantId: params.tenantId,
-      tahunPelajaranId: params.tahunPelajaranId,
-      semesterId: params.semesterId,
-      kelasId: params.kelasId || null,
-      mapelId: params.mapelId,
-      jenisPerubahan: params.jenisPerubahan,
-      alasan: params.alasan || null,
-      actor: params.actor,
-      rows,
-    }).catch((err) => {
-      appLogger.warn({ err }, '[NilaiChangeAuditWA] Gagal mengirim notifikasi WA perubahan nilai');
-    });
+    if (!params.skipWaNotify) {
+      void notifySubjectTeachersOnNilaiChange({
+        tenantId: params.tenantId,
+        tahunPelajaranId: params.tahunPelajaranId,
+        semesterId: params.semesterId,
+        kelasId: params.kelasId || null,
+        mapelId: params.mapelId,
+        jenisPerubahan: params.jenisPerubahan,
+        alasan: params.alasan || null,
+        actor: params.actor,
+        rows,
+      }).catch((err) => {
+        appLogger.warn({ err }, '[NilaiChangeAuditWA] Gagal mengirim notifikasi WA perubahan nilai');
+      });
+    }
   }
   return rows.length;
 }
@@ -414,7 +417,7 @@ const KOMPONEN_WA_LABELS: Record<string, string> = {
   nilai: 'Nilai',
 };
 
-async function notifySubjectTeachersOnNilaiChange(params: {
+export async function notifySubjectTeachersOnNilaiChange(params: {
   tenantId: string;
   tahunPelajaranId: string;
   semesterId: string;
