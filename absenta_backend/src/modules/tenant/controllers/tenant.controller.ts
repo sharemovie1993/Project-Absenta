@@ -133,6 +133,40 @@ export class TenantController {
       }
   }
 
+  async startDeleteTenantJob(request: any, reply: any): Promise<ApiResponse> {
+      try {
+          const { id } = request.params;
+          const { confirmationName, force } = request.body || {};
+
+          if (!confirmationName) {
+            return reply.status(400).send({ success: false, message: 'Confirmation name is required' });
+          }
+
+          const { jobId } = await tenantService.startDeleteTenantJob(id, request.user, confirmationName, Boolean(force));
+          return reply.status(202).send({ success: true, data: { jobId }, message: 'Penghapusan tenant dimulai' });
+      } catch (error: any) {
+          if (error.message === 'Forbidden') {
+            return reply.status(403).send({ success: false, message: 'Forbidden' });
+          }
+          if (error.message === 'Tenant not found') {
+            return reply.status(404).send({ success: false, message: 'Tenant not found' });
+          }
+          if (error.message === 'Invalid confirmation' || error.message === 'Cannot delete active tenant without force flag') {
+            return reply.status(400).send({ success: false, message: error.message });
+          }
+          return reply.status(500).send({ success: false, message: error.message || 'Internal server error' });
+      }
+  }
+
+  async getDeleteTenantJobStatus(request: any, reply: any): Promise<ApiResponse> {
+      const { jobId } = request.params;
+      const job = tenantService.getDeleteTenantJobStatus(jobId);
+      if (!job) {
+        return reply.status(404).send({ success: false, message: 'Job penghapusan tidak ditemukan' });
+      }
+      return reply.status(200).send({ success: true, data: job });
+  }
+
   async requestDeletion(request: any, reply: any): Promise<ApiResponse> {
     try {
       const { id } = request.params;

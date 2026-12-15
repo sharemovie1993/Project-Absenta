@@ -8,6 +8,26 @@ import { tenantEntitlementService } from '../../billing/services/tenant-entitlem
 import { ensureTenantBaseRoles } from '../../../database/seeds/seed_policies';
 import { checkSlugAvailability, syncTenantMetadataToLicenseServer, revokeTenantOnLicenseServer } from '@/services/licenseClient';
 import { getDeployScenario } from '../../../utils/deployScenario';
+import crypto from 'crypto';
+
+export interface TenantDeleteJobProgress {
+  jobId: string;
+  tenantId: string;
+  status: 'running' | 'completed' | 'failed';
+  percentage: number;
+  message: string;
+  error?: string;
+  updatedAt: number;
+}
+
+const deleteJobs = new Map<string, TenantDeleteJobProgress>();
+
+function cleanupOldDeleteJobs() {
+  const cutoff = Date.now() - 15 * 60 * 1000;
+  for (const [k, v] of deleteJobs.entries()) {
+    if (v.updatedAt < cutoff) deleteJobs.delete(k);
+  }
+}
 
 const RESERVED_SUBDOMAINS = new Set([
   'www', 'api', 'admin', 'app', 'mail', 'ftp', 'cdn', 'static', 'assets',
@@ -1014,11 +1034,18 @@ export class TenantService {
     } as any;
   }
 
-  async deleteTenant(id: string, currentUser: UserPayload, confirmationName: string, force: boolean = false): Promise<void> {
+  async deleteTenant(
+    id: string,
+    currentUser: UserPayload,
+    confirmationName: string,
+    force: boolean = false,
+    onProgress?: (percentage: number, message: string) => void
+  ): Promise<void> {
     if (currentUser.roleName !== 'SUPERADMIN' && currentUser.tenantId !== 'system') {
       throw new Error('Forbidden');
     }
 
+    onProgress?.(10, 'Memvalidasi data & konfirmasi nama tenant...');
     const existingTenant = await prisma.tenant.findUnique({
       where: { id },
     });
@@ -1035,6 +1062,7 @@ export class TenantService {
       throw new Error('Cannot delete active tenant without force flag');
     }
 
+    onProgress?.(20, 'Mencatat jejak audit penghapusan tenant...');
     auditLogService.logEvent({
       event_type: 'TENANT_DELETED_MANUAL',
       severity: 'CRITICAL',
@@ -1049,13 +1077,45 @@ export class TenantService {
       },
     });
 
-    await prisma.$transaction(async (tx) => {
-      await tx.tenant.delete({
-        where: { id },
-      });
-    });
+    const stages: Array<{ pct: number; label: string; models: string[] }> = [
+      {
+        pct: 35,
+        label: 'Menghapus log presensi & aktivitas...',
+        models: ['absenSiswa', 'absenGuru', 'sesiAbsensi', 'notificationLog', 'auditTrail'],
+      },
+      {
+        pct: 55,
+        label: 'Menghapus data nilai, rapor & jadwal KBM...',
+        models: ['nilaiChangeLog', 'nilaiSiswa', 'raporSiswa', 'jadwalKBM', 'guruMapel', 'unitPengajaran'],
+      },
+      {
+        pct: 72,
+        label: 'Menghapus data siswa, guru, kelas & akun pengguna...',
+        models: ['siswaAkademik', 'siswa', 'guru', 'kelas', 'user'],
+      },
+    ];
+
+    await prisma.$transaction(
+      async (tx) => {
+        for (const stage of stages) {
+          onProgress?.(stage.pct, stage.label);
+          for (const modelKey of stage.models) {
+            const delegate = (tx as any)[modelKey];
+            if (delegate && typeof delegate.deleteMany === 'function') {
+              await delegate.deleteMany({ where: { tenant_id: id } }).catch(() => {});
+            }
+          }
+        }
+        onProgress?.(85, 'Menghapus entitas utama tenant & relasi tersisa...');
+        await tx.tenant.delete({
+          where: { id },
+        });
+      },
+      { timeout: 120000 }
+    );
 
     if (existingTenant.subdomain) {
+      onProgress?.(93, 'Mencabut domain & menyinkronkan Caddy di Server Lisensi...');
       const revokeRes = await revokeTenantOnLicenseServer(existingTenant.subdomain);
       if (!revokeRes.success) {
         console.warn(
@@ -1063,6 +1123,70 @@ export class TenantService {
         );
       }
     }
+
+    onProgress?.(100, 'Tenant berhasil dihapus permanen.');
+  }
+
+  async startDeleteTenantJob(
+    id: string,
+    currentUser: UserPayload,
+    confirmationName: string,
+    force: boolean = false
+  ): Promise<{ jobId: string }> {
+    if (currentUser.roleName !== 'SUPERADMIN' && currentUser.tenantId !== 'system') {
+      throw new Error('Forbidden');
+    }
+    const existingTenant = await prisma.tenant.findUnique({ where: { id } });
+    if (!existingTenant) throw new Error('Tenant not found');
+    if (existingTenant.name !== confirmationName) throw new Error('Invalid confirmation');
+    if (existingTenant.status === 'ACTIVE' && !force) {
+      throw new Error('Cannot delete active tenant without force flag');
+    }
+
+    cleanupOldDeleteJobs();
+    const jobId = crypto.randomUUID();
+    deleteJobs.set(jobId, {
+      jobId,
+      tenantId: id,
+      status: 'running',
+      percentage: 5,
+      message: 'Memulai penghapusan tenant...',
+      updatedAt: Date.now(),
+    });
+
+    void (async () => {
+      try {
+        await this.deleteTenant(id, currentUser, confirmationName, force, (pct, msg) => {
+          const curr = deleteJobs.get(jobId);
+          if (curr) {
+            curr.percentage = pct;
+            curr.message = msg;
+            curr.updatedAt = Date.now();
+          }
+        });
+        const curr = deleteJobs.get(jobId);
+        if (curr) {
+          curr.status = 'completed';
+          curr.percentage = 100;
+          curr.message = 'Tenant berhasil dihapus permanen.';
+          curr.updatedAt = Date.now();
+        }
+      } catch (err: any) {
+        const curr = deleteJobs.get(jobId);
+        if (curr) {
+          curr.status = 'failed';
+          curr.error = err?.message || 'Gagal menghapus tenant';
+          curr.message = curr.error!;
+          curr.updatedAt = Date.now();
+        }
+      }
+    })();
+
+    return { jobId };
+  }
+
+  getDeleteTenantJobStatus(jobId: string): TenantDeleteJobProgress | null {
+    return deleteJobs.get(jobId) || null;
   }
 
   async requestDeletion(tenantId: string, currentUser: UserPayload): Promise<TenantResponse> {

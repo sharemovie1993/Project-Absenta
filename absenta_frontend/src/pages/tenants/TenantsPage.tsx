@@ -4,7 +4,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Edit, Trash2, Calendar, CheckCircle, Clock, Search, Plus, ShieldCheck, XCircle, Building2, Users, Layers, Shield, RefreshCw } from 'lucide-react';
 import { Button, Table, SectionCard, Badge } from '../../components/ui';
-import { getAllTenants, deleteTenant, requestDeletion, cancelDeletion, type Tenant } from '../../api/tenants.api';
+import {
+  getAllTenants,
+  startDeleteTenantJob,
+  getDeleteTenantJobStatus,
+  requestDeletion,
+  cancelDeletion,
+  type Tenant,
+} from '../../api/tenants.api';
 import { getTenantDetail } from '../../api/tenant-detail.api';
 import { getSubscriptionsByTenant } from '../../api/subscription.api';
 import type { Subscription } from '../../types/subscription';
@@ -139,20 +146,41 @@ export const TenantsPage: React.FC = React.memo(() => {
     totalUsers: 0
   }, [statsData, totalItems]);
 
+  const [deleteProgress, setDeleteProgress] = useState<{ percentage: number; message: string } | null>(null);
+
   const deleteMutation = useMutation({
-    mutationFn: async (tenantId: string) => {
-      const response = await deleteTenant(tenantId);
-      if (!response.success) throw new Error(response.message || 'Gagal menghapus tenant');
-      return response;
+    mutationFn: async ({ tenantId, confirmationName }: { tenantId: string; confirmationName: string }) => {
+      setDeleteProgress({ percentage: 5, message: 'Memulai penghapusan tenant...' });
+      const startRes = await startDeleteTenantJob(tenantId, confirmationName, true);
+      if (!startRes.success || !startRes.data?.jobId) {
+        throw new Error(startRes.message || 'Gagal memulai penghapusan tenant');
+      }
+      const { jobId } = startRes.data;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 400));
+        const statusRes = await getDeleteTenantJobStatus(jobId);
+        const job = statusRes.data;
+        if (job) {
+          setDeleteProgress({ percentage: job.percentage, message: job.message });
+          if (job.status === 'completed') {
+            return statusRes;
+          }
+          if (job.status === 'failed') {
+            throw new Error(job.error || job.message || 'Gagal menghapus tenant');
+          }
+        }
+      }
     },
     onSuccess: () => {
       toast.success('Tenant berhasil dihapus permanen');
+      setDeleteProgress(null);
       setDeleteModalOpen(false);
       setDeleteTarget(null);
       queryClient.invalidateQueries({ queryKey: ['tenants'] });
       queryClient.invalidateQueries({ queryKey: ['tenants-statistics'] });
     },
     onError: (err: unknown) => {
+      setDeleteProgress(null);
       const msg = err instanceof Error ? err.message : 'Gagal menghapus tenant';
       toast.error(msg);
     }
@@ -232,9 +260,9 @@ export const TenantsPage: React.FC = React.memo(() => {
     }
   }, [confirm]);
 
-  const handleConfirmDelete = useCallback(() => {
+  const handleConfirmDelete = useCallback(async (confirmationName: string) => {
     if (deleteTarget) {
-      deleteMutation.mutate(deleteTarget.id);
+      await deleteMutation.mutateAsync({ tenantId: deleteTarget.id, confirmationName });
     }
   }, [deleteTarget, deleteMutation]);
 
@@ -678,6 +706,7 @@ export const TenantsPage: React.FC = React.memo(() => {
               onConfirm={handleConfirmDelete}
               tenantName={deleteTarget.name}
               isLoading={deleteMutation.isPending}
+              progress={deleteProgress}
             />
           </Suspense>
         )}

@@ -37,6 +37,12 @@ export async function tenantRoutes(fastify: any) {
     handler: demoProfilesController.resetProfiles.bind(demoProfilesController),
   });
 
+  // GET /tenants/delete-jobs/:jobId - Poll tenant deletion progress
+  fastify.get('/delete-jobs/:jobId', {
+    preHandler: [requireCapability('core.tenants.delete'), determineDataScope()],
+    handler: tenantController.getDeleteTenantJobStatus.bind(tenantController),
+  });
+
   // GET /tenants/:id - Get tenant by ID (Authenticated users can view their own tenant)
   fastify.get('/:id', {
     preHandler: [
@@ -66,6 +72,12 @@ export async function tenantRoutes(fastify: any) {
       determineDataScope()
     ],
     handler: tenantController.updateTenant.bind(tenantController),
+  });
+
+  // POST /tenants/:id/delete-async - Start async tenant deletion with progress
+  fastify.post('/:id/delete-async', {
+    preHandler: [requireCapability('core.tenants.delete'), determineDataScope()],
+    handler: tenantController.startDeleteTenantJob.bind(tenantController),
   });
 
   // DELETE /tenants/:id - Delete a tenant (only SUPERADMIN)

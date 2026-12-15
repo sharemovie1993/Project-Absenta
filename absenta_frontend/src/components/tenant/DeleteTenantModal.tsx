@@ -8,6 +8,7 @@ interface DeleteTenantModalProps {
   onConfirm: (confirmationName: string) => Promise<void>;
   tenantName: string;
   isLoading?: boolean;
+  progress?: { percentage: number; message: string } | null;
 }
 
 export const DeleteTenantModal: React.FC<DeleteTenantModalProps> = ({
@@ -16,6 +17,7 @@ export const DeleteTenantModal: React.FC<DeleteTenantModalProps> = ({
   onConfirm,
   tenantName,
   isLoading = false,
+  progress = null,
 }) => {
   const [confirmationName, setConfirmationName] = useState('');
 
@@ -62,6 +64,21 @@ export const DeleteTenantModal: React.FC<DeleteTenantModalProps> = ({
               disabled={isLoading}
             />
           </div>
+
+          {isLoading && progress && (
+            <div className="space-y-1.5 rounded-lg border border-red-200 bg-red-50/70 p-3">
+              <div className="flex items-center justify-between text-xs font-semibold text-red-800">
+                <span>{progress.message}</span>
+                <span className="tabular-nums">{progress.percentage}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-red-200">
+                <div
+                  className="h-full rounded-full bg-red-600 transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(5, progress.percentage))}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           <ModalFooter>
             <Button type="button" variant="secondary" onClick={handleClose} disabled={isLoading}>

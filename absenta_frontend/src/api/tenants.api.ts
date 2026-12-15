@@ -260,6 +260,29 @@ export async function deleteTenant(id: string, confirmationName?: string, force?
   }
 }
 
+export interface DeleteTenantJobStatus {
+  jobId: string;
+  tenantId: string;
+  status: 'running' | 'completed' | 'failed';
+  percentage: number;
+  message: string;
+  error?: string;
+}
+
+export async function startDeleteTenantJob(
+  id: string,
+  confirmationName: string,
+  force: boolean = true
+): Promise<{ success: boolean; data: { jobId: string }; message?: string }> {
+  return requestWithFallback('post', `/tenants/${id}/delete-async`, { confirmationName, force });
+}
+
+export async function getDeleteTenantJobStatus(
+  jobId: string
+): Promise<{ success: boolean; data: DeleteTenantJobStatus; message?: string }> {
+  return requestWithFallback('get', `/tenants/delete-jobs/${jobId}`);
+}
+
 export async function requestDeletion(id: string): Promise<TenantResponse> {
   try {
     return requestWithFallback<TenantResponse>('post', `/tenants/${id}/request-deletion`);
