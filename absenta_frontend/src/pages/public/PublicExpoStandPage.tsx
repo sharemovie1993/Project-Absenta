@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle, Camera, X } from 'lucide-react';
+import { Sparkles, CheckCircle2, Phone, User, Building2, MessageCircle, Loader2, AlertCircle, Camera, X, Download } from 'lucide-react';
 import { expoApi } from '@/api/expo.api';
 
 function compressSelfieImage(file: File): Promise<string> {
@@ -68,6 +68,8 @@ export const PublicExpoStandPage: React.FC = () => {
     nama_pengunjung: string;
     stand_name: string;
     welcome_sent: boolean;
+    originalSelfieUrl?: string;
+    originalSelfieFilename?: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -88,12 +90,34 @@ export const PublicExpoStandPage: React.FC = () => {
         nama_pengunjung: nama.trim(),
         no_hp: noHp.trim(),
         asal_instansi: asalInstansi.trim() || null,
-        selfie_file: selfieFile,
-        selfie_wa_base64: selfieDataUrl || null,
+        selfie_base64: selfieDataUrl || null,
       }),
     onSuccess: (res) => {
       setErrorMsg('');
-      setSubmittedInfo(res.data);
+      let originalSelfieUrl: string | undefined;
+      let originalSelfieFilename: string | undefined;
+      if (selfieFile) {
+        originalSelfieUrl = URL.createObjectURL(selfieFile);
+        const ext = (selfieFile.name.split('.').pop() || 'jpg').toLowerCase();
+        const safeName = (res.data.nama_pengunjung || 'pengunjung').replace(/[^a-zA-Z0-9_-]/g, '_');
+        originalSelfieFilename = `Selfie-Expo-${safeName}.${ext}`;
+        // Auto-download foto asli langsung dari storage browser ke perangkat pengunjung
+        try {
+          const a = document.createElement('a');
+          a.href = originalSelfieUrl;
+          a.download = originalSelfieFilename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        } catch {
+          // Fallback: tombol manual di layar sukses tetap tersedia
+        }
+      }
+      setSubmittedInfo({
+        ...res.data,
+        originalSelfieUrl,
+        originalSelfieFilename,
+      });
     },
     onError: (err: any) => {
       setErrorMsg(err?.response?.data?.message || err?.message || 'Gagal mengirim data. Periksa kembali nomor WA Anda.');
@@ -184,9 +208,35 @@ export const PublicExpoStandPage: React.FC = () => {
                   </p>
                 </div>
               </div>
+              {submittedInfo.originalSelfieUrl && (
+                <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center gap-3 text-left">
+                  <img
+                    src={submittedInfo.originalSelfieUrl}
+                    alt="Foto Selfie Asli"
+                    className="w-12 h-12 rounded-xl object-cover border border-white shadow-xs shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold text-indigo-950">Foto Selfie Asli Tersimpan</p>
+                    <p className="text-[10.5px] text-indigo-700">
+                      Jika unduhan otomatis tidak muncul, ketuk tombol di samping.
+                    </p>
+                  </div>
+                  <a
+                    href={submittedInfo.originalSelfieUrl}
+                    download={submittedInfo.originalSelfieFilename || 'Selfie-Expo.jpg'}
+                    className="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Simpan
+                  </a>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
+                  if (submittedInfo?.originalSelfieUrl) {
+                    URL.revokeObjectURL(submittedInfo.originalSelfieUrl);
+                  }
                   setSubmittedInfo(null);
                   setNama('');
                   setNoHp('');
