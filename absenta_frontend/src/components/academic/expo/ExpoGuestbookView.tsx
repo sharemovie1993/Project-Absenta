@@ -24,7 +24,7 @@ import toast from 'react-hot-toast';
 import { expoApi } from '@/api/expo.api';
 import { resolvePublicApiBaseUrl } from '@/lib/axiosInstance';
 import { SectionCard, Button } from '@/components/ui';
-import { Modal } from '@/components/ui/Modal';
+import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -254,6 +254,10 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
     nama: string;
     stand: string;
     url: string;
+  } | null>(null);
+  const [guestToDelete, setGuestToDelete] = useState<{
+    id: string;
+    nama: string;
   } | null>(null);
 
   useEffect(() => {
@@ -562,8 +566,8 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                             )}
                             <button
                               type="button"
-                              onClick={() => deleteMutation.mutate(g.id)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              onClick={() => setGuestToDelete({ id: g.id, nama: g.nama_pengunjung })}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
                               title="Hapus"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -677,6 +681,21 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
           </div>
         )}
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(guestToDelete)}
+        onClose={() => setGuestToDelete(null)}
+        onConfirm={() => {
+          if (guestToDelete) {
+            deleteMutation.mutate(guestToDelete.id);
+          }
+        }}
+        title="Hapus Data Pengunjung"
+        message={`Apakah Anda yakin ingin menghapus data kunjungan atas nama "${guestToDelete?.nama || ''}"? Foto selfie terkait juga akan ikut dihapus.`}
+        confirmText="Hapus"
+        cancelText="Batal"
+        variant="danger"
+      />
     </div>
   );
 };
