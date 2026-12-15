@@ -202,12 +202,13 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const classes: ClassItem[] = useMemo(() => (classList as unknown as ClassItem[]) || [], [classList]);
   const subjects: SubjectItem[] = useMemo(() => (mapelList as unknown as SubjectItem[]) || [], [mapelList]);
 
+  const canSelectCrossPeriod = isSupervisiMode || isWalas;
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
-    enableCohort: isSupervisiMode,
-    enableKelas: isSupervisiMode,
-    enableMapel: isSupervisiMode,
+    enableCohort: canSelectCrossPeriod,
+    enableKelas: canSelectCrossPeriod,
+    enableMapel: canSelectCrossPeriod,
     initialTpId: initialContext.tpId,
     initialSemesterId: initialContext.semId,
     initialKelasId: initialContext.kelasId,
@@ -703,12 +704,12 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
         </div>
       )}
 
-      {/* Toolbar Filter Terstandar — HANYA di halaman penuh (/rapor/nilai), disembunyikan di mode Modal Guru agar lembar nilai langsung luas */}
-      {!isModal && (
+      {/* Toolbar Filter Terstandar — tampil di halaman penuh, atau di dalam Modal untuk Wali Kelas / Supervisi / Masa Perbaikan */}
+      {(!isModal || isWalas || canSupervise || isRemedialWindow) && (
         <AcademicFilterToolbar
           {...academicFilter.toolbarProps}
-          enableKelas={isSupervisiMode || (isRemedialWindow && isWalas)}
-          enableMapel={isSupervisiMode || (isRemedialWindow && isWalas)}
+          enableKelas={isSupervisiMode || isWalas || isRemedialWindow}
+          enableMapel={isSupervisiMode || isWalas || isRemedialWindow}
           mapelOptions={smartMapelOptions}
           isLoadingMapel={isLoadingClassSubjects}
           values={{
