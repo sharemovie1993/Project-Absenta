@@ -49,6 +49,10 @@ const els = {
   btnClearLog: document.getElementById('btnClearLog'),
   btnPosSatpam: document.getElementById('btnPosSatpam'),
   btnToggleTheme: document.getElementById('btnToggleTheme'),
+  tenantLogoImg: document.getElementById('tenantLogoImg'),
+  tenantLogoFallback: document.getElementById('tenantLogoFallback'),
+  tenantNameText: document.getElementById('tenantNameText'),
+  tenantHostText: document.getElementById('tenantHostText'),
   logList: document.getElementById('logList'),
   badgeServer: document.getElementById('badgeServer'),
   badgeSync: document.getElementById('badgeSync'),
@@ -419,6 +423,43 @@ if (els.btnToggleTheme) {
   });
 }
 applyAgentTheme();
+
+function renderTenantInfo(info) {
+  if (!info) return;
+  try { localStorage.setItem('absenta_tenant_info', JSON.stringify(info)); } catch {}
+  if (els.tenantNameText) {
+    els.tenantNameText.textContent = info.name || info.host || 'Absenta Tenant';
+  }
+  if (els.tenantHostText) {
+    els.tenantHostText.textContent = info.host ? `• ${info.host}` : '';
+  }
+  if (els.tenantLogoImg && els.tenantLogoFallback) {
+    if (info.logoUrl) {
+      els.tenantLogoImg.src = info.logoUrl;
+      els.tenantLogoImg.onload = () => {
+        els.tenantLogoImg.style.display = 'block';
+        els.tenantLogoFallback.style.display = 'none';
+      };
+      els.tenantLogoImg.onerror = () => {
+        els.tenantLogoImg.style.display = 'none';
+        els.tenantLogoFallback.style.display = 'inline';
+      };
+    } else {
+      els.tenantLogoImg.style.display = 'none';
+      els.tenantLogoFallback.style.display = 'inline';
+    }
+  }
+}
+
+try {
+  const cachedTenant = localStorage.getItem('absenta_tenant_info');
+  if (cachedTenant) renderTenantInfo(JSON.parse(cachedTenant));
+} catch {}
+
+window.absentaAgent.onTenantInfo(renderTenantInfo);
+if (window.absentaAgent.getTenantInfo) {
+  window.absentaAgent.getTenantInfo().then(renderTenantInfo).catch(() => {});
+}
 
 let posSatpamMode = localStorage.getItem('absenta_pos_satpam_mode') === '1';
 

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('absentaAgent', {
   getConfig: () => ipcRenderer.invoke('agent:get-config'),
+  getTenantInfo: () => ipcRenderer.invoke('agent:get-tenant-info'),
   getStats: () => ipcRenderer.invoke('agent:get-stats'),
   getQueueCount: () => ipcRenderer.invoke('agent:get-queue-count'),
   getSyncStatus: () => ipcRenderer.invoke('agent:get-sync-status'),
@@ -25,4 +26,5 @@ contextBridge.exposeInMainWorld('absentaAgent', {
   onQueueCount: (cb) => ipcRenderer.on('agent:queue-count', (_, count) => cb(count)),
   onSyncStatus: (cb) => ipcRenderer.on('agent:sync-status', (_, st) => cb(st)),
   onStats: (cb) => ipcRenderer.on('agent:stats', (_, stats) => cb(stats)),
+  onTenantInfo: (cb) => ipcRenderer.on('agent:tenant-info', (_, info) => cb(info)),
 });

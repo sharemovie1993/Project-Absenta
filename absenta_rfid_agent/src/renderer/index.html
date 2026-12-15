@@ -52,14 +52,21 @@
     * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
     body { margin: 0; background: var(--bg-app); color: var(--text-main); padding: 16px; transition: background 0.15s, color 0.15s; }
     .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 14px 18px; background: var(--header-bg); border-radius: 14px; border: 1px solid rgba(255,255,255,0.12); gap: 12px; flex-wrap: wrap; box-shadow: 0 4px 14px rgba(15,23,42,0.08); }
-    .header h1 { margin: 0; font-size: 18px; font-weight: 800; color: #fff; }
-    .header p { margin: 2px 0 0; font-size: 12px; color: var(--header-sub); }
+    .header-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .tenant-logo-box { width: 44px; height: 44px; border-radius: 11px; background: #ffffff; display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 8px rgba(15,23,42,0.18); font-size: 20px; }
+    .tenant-logo-box img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
+    .header h1 { margin: 0; font-size: 17px; font-weight: 800; color: #fff; line-height: 1.2; }
+    .header p { margin: 3px 0 0; font-size: 12px; color: var(--header-sub); }
     .badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .badge { font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); }
-    .badge.ok { background: rgba(16,185,129,0.14); border-color: #10b981; color: var(--badge-ok-text); }
-    .badge.err { background: rgba(244,63,94,0.14); border-color: #f43f5e; color: var(--badge-err-text); }
-    .badge.warn { background: rgba(245,158,11,0.14); border-color: #f59e0b; color: var(--badge-warn-text); }
-    .theme-btn { cursor: pointer; background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.28); padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .badge { font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 999px; background: #ffffff; color: #1e293b; border: 1px solid rgba(255,255,255,0.45); box-shadow: 0 1px 4px rgba(15,23,42,0.12); }
+    .badge.ok { background: #ecfdf5; border-color: #34d399; color: #065f46; }
+    .badge.err { background: #fef2f2; border-color: #f87171; color: #991b1b; }
+    .badge.warn { background: #fffbeb; border-color: #fbbf24; color: #92400e; }
+    body.theme-dark .badge { background: #0f172a; color: #e2e8f0; border-color: #475569; }
+    body.theme-dark .badge.ok { background: #064e3b; border-color: #10b981; color: #6ee7b7; }
+    body.theme-dark .badge.err { background: #4c0519; border-color: #f43f5e; color: #fda4af; }
+    body.theme-dark .badge.warn { background: #451a03; border-color: #f59e0b; color: #fcd34d; }
+    .theme-btn { cursor: pointer; background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.35); padding: 6px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .theme-btn:hover { background: rgba(255,255,255,0.25); }
     .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
     .kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; }
@@ -124,9 +131,15 @@
 </head>
 <body>
   <div class="header">
-    <div>
-      <h1>Absenta Multi-UHF RFID Gate Agent</h1>
-      <p>Mendukung Banyak Reader UHF Long Range Paralel (TCP/IP, USB Serial, HID) dalam 1 Aplikasi</p>
+    <div class="header-brand">
+      <div class="tenant-logo-box">
+        <img id="tenantLogoImg" alt="Logo Sekolah" style="display:none;" />
+        <span id="tenantLogoFallback">🏫</span>
+      </div>
+      <div>
+        <h1>Absenta Gate &amp; Attendance Agent</h1>
+        <p><strong id="tenantNameText" style="color:#fff;">Menghubungkan Tenant...</strong> <span id="tenantHostText" style="opacity:0.9;"></span></p>
+      </div>
     </div>
     <div class="badges">
       <button id="btnToggleTheme" type="button" class="theme-btn" title="Ganti Tema Terang / Gelap">🌙 Mode Gelap</button>

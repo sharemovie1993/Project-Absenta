@@ -518,6 +518,32 @@ async function flushOfflineQueue(isManual = false) {
   }
 }
 
+async function fetchAndEmitTenantInfo(serverUrl) {
+  const cleanUrl = String(serverUrl || '').replace(/\/+$/, '');
+  if (!cleanUrl) return null;
+  let host = cleanUrl;
+  try { host = new URL(cleanUrl).host; } catch {}
+  try {
+    const res = await axios.get(`${cleanUrl}/api/auth/tenant-info`, { timeout: 5000 });
+    const d = res?.data?.data || res?.data || {};
+    let logoUrl = d.logo_url || '';
+    if (logoUrl && logoUrl.startsWith('/')) {
+      logoUrl = `${cleanUrl}${logoUrl}`;
+    }
+    const info = {
+      name: d.name || host,
+      logoUrl,
+      host,
+    };
+    emitUi('agent:tenant-info', info);
+    return info;
+  } catch {
+    const fallback = { name: host, logoUrl: '', host };
+    emitUi('agent:tenant-info', fallback);
+    return fallback;
+  }
+}
+
 async function sendAllHeartbeats(manualTest = false) {
   const config = loadConfig();
   const cleanUrl = String(config.serverUrl || '').replace(/\/+$/, '');
@@ -556,6 +582,7 @@ async function sendAllHeartbeats(manualTest = false) {
     lastCheck: new Date().toLocaleTimeString('id-ID', { hour12: false }),
   };
   emitUi('agent:server-status', statusObj);
+  fetchAndEmitTenantInfo(cleanUrl).catch(() => {});
 
   if (manualTest) {
     if (!anyOnline) {
@@ -821,6 +848,7 @@ app.on('window-all-closed', () => {
 
 // IPC Handlers
 ipcMain.handle('agent:get-config', () => loadConfig());
+ipcMain.handle('agent:get-tenant-info', () => fetchAndEmitTenantInfo(loadConfig().serverUrl));
 ipcMain.handle('agent:get-stats', () => db.getTodayStats());
 ipcMain.handle('agent:get-queue-count', () => db.getPendingQueueCount());
 ipcMain.handle('agent:get-sync-status', () => ({
