@@ -314,48 +314,65 @@ export default function ParentDashboard() {
         
         {/* ────────────────────────────────────────────────────────────────── */}
         {/* ────────────────────────────────────────────────────────────────── */}
-        {/* TOP INTEGRATED HERO BANNER CARD & TAB NAV (Adopsi Gambar 1)        */}
-        {/* ────────────────────────────────────────────────────────────────── */}
-        <div className="p-5 sm:p-7 rounded-3xl bg-gradient-to-r from-orange-600 via-amber-600 to-rose-600 text-white shadow-xl space-y-6 relative overflow-hidden">
+        {/* MOBILE COMPACT GREETING STRIP (< lg) — Ramping, bebas duplikasi */}
+        <div className="lg:hidden rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm font-extrabold text-white truncate">
+                Selamat Datang, {(data as any)?.nama_orang_tua || (data as any)?.orang_tua?.nama || 'Orang Tua'}
+              </h2>
+            </div>
+            <p className="text-[11px] font-medium text-emerald-50/90 truncate mt-0.5">
+              {student.kelas?.startsWith('Kelas') ? student.kelas : `Kelas ${student.kelas || '-'}`}
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 shrink-0">
+            <Bell size={11} className="text-emerald-200" />
+            <span>WA Aktif</span>
+          </span>
+        </div>
+
+        {/* DESKTOP INTEGRATED HERO BANNER CARD & TAB NAV (>= lg) */}
+        <div className="hidden lg:block p-6 rounded-3xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-teal-800 text-white shadow-lg space-y-5 relative overflow-hidden">
           
           {/* Header Row: Badges, Title & Linked Student Pill */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 relative z-10">
-            <div className="space-y-2">
+          <div className="flex flex-row items-center justify-between gap-5 relative z-10">
+            <div className="space-y-1.5">
               {/* Top Badges */}
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-wider border border-white/20 shadow-xs">
+                <span className="px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-wider border border-white/20">
                   PORTAL PEMANTAUAN ORANG TUA
                 </span>
-                <span className="px-3 py-1 rounded-full bg-amber-400/30 backdrop-blur-md text-amber-100 text-[10px] font-extrabold flex items-center gap-1.5 border border-amber-300/30">
-                  <Bell size={12} className="text-amber-200 animate-bounce" />
+                <span className="px-3 py-1 rounded-full bg-emerald-400/20 backdrop-blur-md text-emerald-50 text-[10px] font-extrabold flex items-center gap-1.5 border border-emerald-300/30">
+                  <Bell size={12} className="text-emerald-200" />
                   Notifikasi WhatsApp Aktif
                 </span>
               </div>
 
               {/* Parent Name Greeting */}
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight drop-shadow-sm">
-                Selamat Pagi, {(data as any)?.nama_orang_tua || (data as any)?.orang_tua?.nama || 'H. Suryadi Rahmat, S.E.'}
+              <h1 className="text-2xl font-black text-white tracking-tight">
+                Selamat Datang, {(data as any)?.nama_orang_tua || (data as any)?.orang_tua?.nama || 'Orang Tua'}
               </h1>
 
               {/* Subtitle */}
-              <p className="text-xs sm:text-sm font-medium text-white/90">
+              <p className="text-xs sm:text-sm font-medium text-emerald-50/90">
                 Memantau Kehadiran &amp; Kedisiplinan Anak:{' '}
-                <span className="font-bold text-white underline decoration-white/70 decoration-2 underline-offset-2">
-                  {student.nama_siswa} ({student.kelas?.startsWith('Kelas') ? student.kelas : `Kelas ${student.kelas || 'XI RPL 1'}`})
+                <span className="font-bold text-white underline decoration-white/60 decoration-2 underline-offset-2">
+                  {student.nama_siswa} ({student.kelas?.startsWith('Kelas') ? student.kelas : `Kelas ${student.kelas || '-'}`})
                 </span>
               </p>
             </div>
 
             {/* Right Badge: Connected Student Profile Card */}
-            <div className="p-2.5 px-3.5 rounded-2xl bg-black/20 backdrop-blur-md border border-white/20 flex items-center gap-3 shrink-0 self-start md:self-auto shadow-inner">
-              <div className="w-11 h-11 rounded-xl bg-white/20 text-white font-black text-sm flex items-center justify-center border border-white/30 shadow-xs overflow-hidden">
+            <div className="p-2.5 px-3.5 rounded-2xl bg-black/15 backdrop-blur-md border border-white/20 flex items-center gap-3 shrink-0 shadow-inner">
+              <div className="w-10 h-10 rounded-xl bg-white/20 text-white font-black text-sm flex items-center justify-center border border-white/30 overflow-hidden">
                 {student.foto ? <img src={resolveProfilePhotoUrl(student.foto)} alt={student.nama_siswa} className="w-full h-full object-cover" /> : <span className="font-black text-xs">{childInitials}</span>}
               </div>
               <div>
-                <span className="text-[9px] font-black text-amber-200 uppercase tracking-widest block">
-                  ANAK YANG DIPANTAU
+                <span className="text-[9px] font-bold text-emerald-200 uppercase tracking-wider block">
+                  Anak yang Dipantau
                 </span>
-                <span className="text-xs sm:text-sm font-black text-white tracking-tight">
+                <span className="text-sm font-black text-white tracking-tight">
                   {student.nama_siswa}
                 </span>
               </div>
