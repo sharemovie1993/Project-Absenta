@@ -91,6 +91,7 @@
     "googleapis": "^171.4.0",
     "ioredis": "^5.9.2",
     "jsonwebtoken": "^9.0.2",
+    "livekit-server-sdk": "^2.20.2",
     "node-cron": "^4.2.1",
     "node-fetch": "^3.3.2",
     "nodemailer": "^7.0.10",

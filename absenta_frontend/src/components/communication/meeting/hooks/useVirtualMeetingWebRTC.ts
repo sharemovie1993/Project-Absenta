@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { Room, RoomEvent, VideoPresets, Track } from 'livekit-client';
 import type { Participant, AudioDevice } from '../types';
 
 interface UseVirtualMeetingWebRTCOptions {
@@ -69,6 +70,139 @@ export function useVirtualMeetingWebRTC({
   const animationFrameRef = useRef<number | null>(null);
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const candidateQueueRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const livekitRoomRef = useRef<Room | null>(null);
+  const sfuActiveRef = useRef<boolean>(false);
+
+  // ── LiveKit SFU Connection (100+ Participants with AdaptiveStream & Dynacast) ──
+  useEffect(() => {
+    if (!isOpen || !roomId) return;
+    let cancelled = false;
+
+    const connectLivekit = async () => {
+      try {
+        const res = await fetch('/api/v1/communication/livekit-token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            roomId,
+            participantName: user?.full_name || user?.name || user?.username || 'Peserta',
+            participantRole: user?.role?.name || user?.roleName || 'GTK',
+          }),
+        });
+        const json = await res.json();
+        if (cancelled || !json?.success || !json?.data?.enabled || !json?.data?.token || !json?.data?.url) {
+          sfuActiveRef.current = false;
+          return;
+        }
+
+        sfuActiveRef.current = true;
+        const lkRoom = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+          videoCaptureDefaults: { resolution: VideoPresets.h720.resolution },
+        });
+        livekitRoomRef.current = lkRoom;
+
+        const syncLivekitParticipants = () => {
+          const myName = user?.full_name || user?.name || user?.username || 'Saya';
+          const myRole = user?.role?.name || user?.roleName || 'HOST';
+          const mySelf: Participant = {
+            id: 'local',
+            name: `${myName} (Host, Me)`,
+            role: myRole,
+            avatarColor: 'bg-[#0E71EB]',
+            isHost: true,
+            isAudioMuted,
+            isVideoOff: isVideoDisabled,
+            isHandRaised: false,
+          };
+          const remotes: Participant[] = Array.from(lkRoom.remoteParticipants.values()).map((rp, idx) => {
+            let role = 'PESERTA';
+            try {
+              const meta = rp.metadata ? JSON.parse(rp.metadata) : {};
+              if (meta?.role) role = meta.role;
+            } catch {}
+            return {
+              id: rp.identity,
+              name: rp.name || `Peserta ${idx + 1}`,
+              role,
+              avatarColor: ['bg-[#2DA771]', 'bg-[#F59E0B]', 'bg-[#8B5CF6]', 'bg-[#EC4899]'][idx % 4],
+              isHost: false,
+              isAudioMuted: !rp.isMicrophoneEnabled,
+              isVideoOff: !rp.isCameraEnabled,
+              isHandRaised: false,
+            };
+          });
+          setParticipants([mySelf, ...remotes]);
+        };
+
+        const rebuildStreamForParticipant = (identity: string) => {
+          const rp = lkRoom.remoteParticipants.get(identity);
+          if (!rp) {
+            setRemoteStreams((prev) => {
+              const next = { ...prev };
+              delete next[identity];
+              return next;
+            });
+            return;
+          }
+          const stream = new MediaStream();
+          rp.trackPublications.forEach((pub) => {
+            if (pub.isSubscribed && pub.track?.mediaStreamTrack) {
+              stream.addTrack(pub.track.mediaStreamTrack);
+            }
+          });
+          setRemoteStreams((prev) => ({ ...prev, [identity]: stream }));
+        };
+
+        lkRoom.on(RoomEvent.ParticipantConnected, () => syncLivekitParticipants());
+        lkRoom.on(RoomEvent.ParticipantDisconnected, (rp) => {
+          rebuildStreamForParticipant(rp.identity);
+          syncLivekitParticipants();
+        });
+        lkRoom.on(RoomEvent.TrackSubscribed, (_track, _pub, rp) => {
+          if (_track.kind === Track.Kind.Video || _track.kind === Track.Kind.Audio) {
+            rebuildStreamForParticipant(rp.identity);
+          }
+          syncLivekitParticipants();
+        });
+        lkRoom.on(RoomEvent.TrackUnsubscribed, (_track, _pub, rp) => {
+          rebuildStreamForParticipant(rp.identity);
+          syncLivekitParticipants();
+        });
+        lkRoom.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+          if (speakers.length > 0) {
+            const first = speakers[0];
+            setActiveSpeakerId(first.isLocal ? 'local' : first.identity);
+          }
+        });
+
+        await lkRoom.connect(json.data.url, json.data.token);
+        if (cancelled) {
+          await lkRoom.disconnect();
+          return;
+        }
+        await lkRoom.localParticipant.setMicrophoneEnabled(!isAudioMuted).catch(() => {});
+        await lkRoom.localParticipant.setCameraEnabled(!isVideoDisabled).catch(() => {});
+        syncLivekitParticipants();
+        console.info(`[LiveKit SFU] Connected to room ${json.data.roomName} (AdaptiveStream + Dynacast ON)`);
+      } catch (err) {
+        sfuActiveRef.current = false;
+        console.warn('[LiveKit SFU] Fallback ke P2P Mesh:', err);
+      }
+    };
+
+    void connectLivekit();
+
+    return () => {
+      cancelled = true;
+      sfuActiveRef.current = false;
+      if (livekitRoomRef.current) {
+        void livekitRoomRef.current.disconnect().catch(() => {});
+        livekitRoomRef.current = null;
+      }
+    };
+  }, [isOpen, roomId]);
 
   // ── Dynamic STUN/Coturn ICE Servers ─────────────────────────────────────────
   const [iceServers, setIceServers] = useState<RTCIceServer[]>([
@@ -452,6 +586,8 @@ export function useVirtualMeetingWebRTC({
 
       setParticipants([mySelf, ...remoteUsers]);
 
+      if (sfuActiveRef.current) return;
+
       for (const peer of remoteUsers) {
         try {
           const pc = createHardenedPeerConnection(peer.id);
@@ -630,6 +766,9 @@ export function useVirtualMeetingWebRTC({
 
     const handleMuteAll = () => {
       setIsAudioMuted(true);
+      if (livekitRoomRef.current) {
+        void livekitRoomRef.current.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getAudioTracks().forEach((track) => {
           track.enabled = false;
@@ -663,6 +802,9 @@ export function useVirtualMeetingWebRTC({
       try {
         localStorage.setItem('absenta_meet_audio_muted', String(next));
       } catch {}
+      if (livekitRoomRef.current) {
+        void livekitRoomRef.current.localParticipant.setMicrophoneEnabled(!next).catch(() => {});
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getAudioTracks().forEach((track) => {
           track.enabled = !next;
@@ -678,6 +820,9 @@ export function useVirtualMeetingWebRTC({
       try {
         localStorage.setItem('absenta_meet_video_disabled', String(next));
       } catch {}
+      if (livekitRoomRef.current) {
+        void livekitRoomRef.current.localParticipant.setCameraEnabled(!next).catch(() => {});
+      }
       if (localStreamRef.current) {
         localStreamRef.current.getVideoTracks().forEach((track) => {
           track.enabled = !next;

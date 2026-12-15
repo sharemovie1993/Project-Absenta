@@ -349,4 +349,66 @@ export async function communicationRoutes(fastify: any) {
       }
     }
   });
+
+  /**
+   * POST /api/v1/communication/livekit-token
+   * Menerbitkan token akses LiveKit SFU (untuk rapat skala besar 100+ peserta dengan Adaptive Stream & Dynacast).
+   * Mengembalikan { enabled: false } jika LiveKit Server belum dikonfigurasi agar client fallback aman ke P2P Mesh.
+   */
+  fastify.post('/livekit-token', {
+    handler: async (request: any, reply: any) => {
+      try {
+        const apiKey = (process.env.LIVEKIT_API_KEY || '').trim();
+        const apiSecret = (process.env.LIVEKIT_API_SECRET || '').trim();
+        const publicUrl = (process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || '').trim();
+
+        if (!apiKey || !apiSecret || !publicUrl) {
+          return {
+            success: true,
+            data: { enabled: false }
+          };
+        }
+
+        const user = request.user || {};
+        const tenantId = String(user.tenantId || user.tenant_id || 'default');
+        const rawRoomId = String(request.body?.roomId || 'default').replace(/\s+/g, '').toLowerCase();
+        const livekitRoomName = `absenta_${tenantId}_${rawRoomId}`;
+        const participantIdentity = String(user.id || `guest_${Date.now()}`);
+        const participantName = String(
+          request.body?.participantName || user.full_name || user.name || 'Peserta'
+        );
+        const participantRole = String(request.body?.participantRole || user.roleName || 'GTK');
+
+        const { AccessToken } = await import('livekit-server-sdk');
+        const at = new AccessToken(apiKey, apiSecret, {
+          identity: participantIdentity,
+          name: participantName,
+          metadata: JSON.stringify({ role: participantRole }),
+          ttl: '6h'
+        });
+
+        at.addGrant({
+          roomJoin: true,
+          room: livekitRoomName,
+          canPublish: true,
+          canSubscribe: true,
+          canPublishData: true
+        });
+
+        const token = await at.toJwt();
+        return {
+          success: true,
+          data: {
+            enabled: true,
+            url: publicUrl,
+            token,
+            roomName: livekitRoomName
+          }
+        };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err?.message || 'Gagal menerbitkan token LiveKit SFU.' };
+      }
+    }
+  });
 }
