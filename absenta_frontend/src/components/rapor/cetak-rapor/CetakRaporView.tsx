@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { GraduationCap, Layers, X, Printer, Search, BarChart3, ChevronLeft, ChevronRight, Award, SlidersHorizontal, Loader2, Globe, Lock } from 'lucide-react';
 import { SectionCard } from '../../ui/SectionCard';
 import { Button } from '../../ui/Button';
+import { Modal } from '../../ui/Modal';
 import { SearchableSelectOption } from '../../ui/SearchableSelect';
 import { TabSwitcher, TabOption } from '../../ui/TabSwitcher';
 import { raporApi } from '../../../api/rapor.api';
@@ -60,6 +61,9 @@ const RaporRenderProgressModal = lazy(() =>
 );
 const MonitoringMapelRombelModal = lazy(() =>
   import('../input-nilai/MonitoringMapelRombelModal').then((m) => ({ default: m.MonitoringMapelRombelModal }))
+);
+const InputNilaiView = lazy(() =>
+  import('../input-nilai/InputNilaiView').then((m) => ({ default: m.InputNilaiView }))
 );
 const BiodataPrintModal = lazy(() =>
   import('./BiodataPrintModal').then((m) => ({ default: m.BiodataPrintModal }))
@@ -274,6 +278,12 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
   const [selectedUkkStudent, setSelectedUkkStudent] = useState<LegerStudent | null>(null);
   const [isUkkModalOpen, setIsUkkModalOpen] = useState(false);
   const [showMonitoringModal, setShowMonitoringModal] = useState(false);
+  const [inlineNilaiTarget, setInlineNilaiTarget] = useState<{
+    kelasId: string;
+    mapelId: string;
+    tpId?: string;
+    semesterId?: string;
+  } | null>(null);
   const [isCertSettingsOpen, setIsCertSettingsOpen] = useState(false);
 
   // ── Pagination State (Default 25 item per halaman) ──
@@ -1551,9 +1561,13 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           kelasOptions={isPureWaliKelas ? [] : kelasOptions}
           onSelectKelas={setSelectedKelas}
           onSelectMapel={(mId, kId) => {
-            navigate(
-              `/rapor/nilai?kelas_id=${kId || selectedKelas}&mapel_id=${mId}&tahun_pelajaran_id=${selectedTahunPelajaran || ''}&semester_id=${selectedSemester || ''}`
-            );
+            setShowMonitoringModal(false);
+            setInlineNilaiTarget({
+              kelasId: kId || selectedKelas,
+              mapelId: mId,
+              tpId: effectiveTpId || undefined,
+              semesterId: effectiveSemId || undefined,
+            });
           }}
           activeYearNama={activeYear?.nama}
           activeSemesterNama={activeSemester?.nama}
@@ -1561,6 +1575,52 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
           isWaliKelas={isPureWaliKelas}
         />
       </Suspense>
+
+      {/* Inline Input Nilai Modal dari Rincian Mapel */}
+      <Modal
+        isOpen={Boolean(inlineNilaiTarget)}
+        onClose={() => {
+          setInlineNilaiTarget(null);
+          queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+          queryClient.invalidateQueries({ queryKey: ['rapor-leger'] });
+          queryClient.invalidateQueries({ queryKey: ['leger'] });
+        }}
+        size="full"
+        title="Lembar Nilai Mata Pelajaran"
+        description={
+          activeYear?.nama
+            ? `${activeYear.nama}${activeSemester?.nama ? ` • ${activeSemester.nama}` : ''}`
+            : undefined
+        }
+      >
+        <div className="p-4 max-h-[82vh] overflow-y-auto">
+          {inlineNilaiTarget && (
+            <Suspense
+              fallback={
+                <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-400">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Memuat lembar nilai...</span>
+                </div>
+              }
+            >
+              <InputNilaiView
+                isModal
+                hideLayout
+                initialKelasId={inlineNilaiTarget.kelasId}
+                initialMapelId={inlineNilaiTarget.mapelId}
+                initialTpId={inlineNilaiTarget.tpId}
+                initialSemesterId={inlineNilaiTarget.semesterId}
+                onClose={() => {
+                  setInlineNilaiTarget(null);
+                  queryClient.invalidateQueries({ queryKey: ['class-subject-progress'] });
+                  queryClient.invalidateQueries({ queryKey: ['rapor-leger'] });
+                  queryClient.invalidateQueries({ queryKey: ['leger'] });
+                }}
+              />
+            </Suspense>
+          )}
+        </div>
+      </Modal>
 
       {/* Biodata & Sampul Rapor Print Modal (Universal Document Printing) */}
       <Suspense fallback={null}>
