@@ -30,6 +30,9 @@ const els = {
   devId: document.getElementById('devId'),
   devMode: document.getElementById('devMode'),
   devTargetMode: document.getElementById('devTargetMode'),
+  devKelasField: document.getElementById('devKelasField'),
+  devKelasId: document.getElementById('devKelasId'),
+  btnRefreshKelas: document.getElementById('btnRefreshKelas'),
   devProtocolField: document.getElementById('devProtocolField'),
   devProtocol: document.getElementById('devProtocol'),
   devArah: document.getElementById('devArah'),
@@ -92,9 +95,36 @@ function syncDeviceFormMode() {
   if (els.devProtocolField) {
     els.devProtocolField.classList.toggle('hidden', mode === 'HID_WEDGE');
   }
+  if (els.devKelasField && els.devTargetMode) {
+    els.devKelasField.classList.toggle('hidden', els.devTargetMode.value !== 'KELAS');
+  }
   els.devTcpFields.classList.toggle('hidden', mode !== 'TCP_CLIENT' && mode !== 'TCP_SERVER');
   els.devTcpHostWrap.classList.toggle('hidden', mode !== 'TCP_CLIENT');
   els.devSerialFields.classList.toggle('hidden', mode !== 'SERIAL');
+}
+
+let cachedKelasList = [];
+
+function renderKelasOptions(list, selectedId = '') {
+  cachedKelasList = Array.isArray(list) ? list : [];
+  if (!els.devKelasId) return;
+  const currentVal = selectedId || els.devKelasId.value || '';
+  els.devKelasId.innerHTML = '';
+  const def = document.createElement('option');
+  def.value = '';
+  def.textContent = cachedKelasList.length
+    ? '-- Pilih Kelas --'
+    : '-- Klik Muat Kelas / Sinkron ke Server --';
+  els.devKelasId.appendChild(def);
+  cachedKelasList.forEach((k) => {
+    const opt = document.createElement('option');
+    opt.value = k.id;
+    opt.textContent = k.nama_kelas;
+    els.devKelasId.appendChild(opt);
+  });
+  if (currentVal && cachedKelasList.some((k) => k.id === currentVal)) {
+    els.devKelasId.value = currentVal;
+  }
 }
 
 async function refreshSerialPorts() {
@@ -146,12 +176,21 @@ function renderDevices() {
             ? `${dev.serialPath} @ ${dev.serialBaudRate}`
             : 'HID / QR Keyboard (USB)';
 
+    const kelasObj = dev.targetMode === 'KELAS' && dev.kelasId
+      ? cachedKelasList.find((k) => k.id === dev.kelasId)
+      : null;
+    const modeLabel = kelasObj
+      ? `KELAS (${kelasObj.nama_kelas})`
+      : dev.targetMode === 'KELAS' && dev.kelasId
+        ? `KELAS (${dev.kelasId.slice(0, 8)}...)`
+        : (dev.targetMode || 'GERBANG');
+
     info.innerHTML = `
       <div class="dev-title">
         <span class="dot ${st.connected ? 'ok' : dev.enabled === false ? '' : 'err'}"></span>
         <span>${dev.name}</span>
       </div>
-      <div class="dev-sub">${dev.deviceId} • ${dev.targetMode || 'GERBANG'} • ${dev.arah} • ${endpointDesc}</div>
+      <div class="dev-sub">${dev.deviceId} • ${modeLabel} • ${dev.arah} • ${endpointDesc}</div>
       <div class="dev-sub" style="color:${st.connected ? '#34d399' : '#fbbf24'}">${st.detail || 'Terputus'}</div>
     `;
 
@@ -215,6 +254,7 @@ function openDeviceForm(dev = null) {
     els.devId.value = dev.deviceId || '';
     els.devMode.value = dev.readerMode || 'TCP_CLIENT';
     els.devTargetMode.value = dev.targetMode || 'GERBANG';
+    renderKelasOptions(cachedKelasList, dev.kelasId || '');
     els.devProtocol.value = dev.protocolMode || 'HW_VX6330K';
     els.devArah.value = dev.arah || 'AUTO';
     els.devTcpHost.value = dev.tcpHost || '192.168.1.201';
@@ -228,6 +268,7 @@ function openDeviceForm(dev = null) {
     els.devId.value = `GATE-UHF-0${nextNum}`;
     els.devMode.value = 'TCP_CLIENT';
     els.devTargetMode.value = 'GERBANG';
+    renderKelasOptions(cachedKelasList, '');
     els.devProtocol.value = 'HW_VX6330K';
     els.devArah.value = 'AUTO';
     els.devTcpHost.value = `192.168.1.${200 + nextNum}`;
@@ -370,6 +411,7 @@ els.deviceForm.addEventListener('submit', async (e) => {
     deviceId: els.devId.value.trim(),
     readerMode: els.devMode.value,
     targetMode: els.devTargetMode.value,
+    kelasId: els.devTargetMode.value === 'KELAS' ? (els.devKelasId?.value || '') : '',
     protocolMode: els.devProtocol.value,
     arah: els.devArah.value,
     tcpHost: els.devTcpHost.value.trim(),
@@ -512,6 +554,41 @@ if (els.simDeviceSelect) {
     if (posSatpamMode && els.manualRfid) {
       els.manualRfid.focus();
     }
+  });
+}
+
+if (els.devTargetMode) {
+  els.devTargetMode.addEventListener('change', syncDeviceFormMode);
+}
+if (els.btnRefreshKelas) {
+  els.btnRefreshKelas.addEventListener('click', async () => {
+    els.btnRefreshKelas.disabled = true;
+    els.btnRefreshKelas.textContent = 'Memuat...';
+    try {
+      const res = await window.absentaAgent.fetchKelasRemote();
+      if (res?.list) renderKelasOptions(res.list, els.devKelasId?.value || '');
+      if (res?.needAuth && els.remoteRegModal) {
+        els.regStatusMsg.textContent = 'Login sekali di sini untuk mengambil daftar kelas & sinkron perangkat.';
+        els.regStatusMsg.style.color = 'var(--log-warn)';
+        els.remoteRegModal.style.display = 'flex';
+        setTimeout(() => els.regEmail?.focus(), 60);
+      }
+    } finally {
+      els.btnRefreshKelas.disabled = false;
+      els.btnRefreshKelas.textContent = '🔄 Muat Kelas';
+    }
+  });
+}
+if (window.absentaAgent.getKelasList) {
+  window.absentaAgent.getKelasList().then((list) => {
+    renderKelasOptions(list);
+    renderDevices();
+  }).catch(() => {});
+}
+if (window.absentaAgent.onKelasList) {
+  window.absentaAgent.onKelasList((list) => {
+    renderKelasOptions(list);
+    renderDevices();
   });
 }
 

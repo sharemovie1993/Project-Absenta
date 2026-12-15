@@ -848,6 +848,7 @@ app.on('window-all-closed', () => {
 
 // IPC Handlers
 ipcMain.handle('agent:get-config', () => loadConfig());
+ipcMain.handle('agent:get-kelas-list', () => db.getKelasList());
 ipcMain.handle('agent:get-tenant-info', () => fetchAndEmitTenantInfo(loadConfig().serverUrl));
 ipcMain.handle('agent:get-stats', () => db.getTodayStats());
 ipcMain.handle('agent:get-queue-count', () => db.getPendingQueueCount());
@@ -923,6 +924,61 @@ ipcMain.handle('agent:disconnect-all', () => {
 
 ipcMain.handle('agent:test-server', () => sendAllHeartbeats(true));
 
+let lastAuthSession = null;
+
+async function fetchAndCacheKelas(cleanUrl, authHeaders) {
+  try {
+    const res = await axios.get(`${cleanUrl}/api/academic/kelas?limit=200`, {
+      headers: authHeaders,
+      timeout: 8000,
+    });
+    const rows = res?.data?.data || res?.data || [];
+    const list = Array.isArray(rows)
+      ? rows.map((k) => ({ id: k.id, nama_kelas: k.nama_kelas || k.name || k.id })).filter((k) => k.id)
+      : [];
+    list.sort((a, b) => String(a.nama_kelas).localeCompare(String(b.nama_kelas), 'id'));
+    db.saveKelasList(list);
+    emitUi('agent:kelas-list', list);
+    return list;
+  } catch {
+    return db.getKelasList();
+  }
+}
+
+ipcMain.handle('agent:fetch-kelas-remote', async (_, creds = {}) => {
+  const cfg = loadConfig();
+  const cleanUrl = String(cfg.serverUrl || '').replace(/\/+$/, '');
+  if (!cleanUrl) return { ok: false, message: 'URL Server belum diisi.', list: db.getKelasList() };
+
+  let authHeaders = null;
+  if (creds?.email && creds?.password) {
+    try {
+      const loginRes = await axios.post(
+        `${cleanUrl}/api/auth/login`,
+        { email: String(creds.email).trim(), password: String(creds.password) },
+        { timeout: 10000 }
+      );
+      const token = loginRes?.data?.data?.token || loginRes?.data?.token;
+      const tenantId = loginRes?.data?.data?.user?.tenant_id;
+      if (!token) return { ok: false, message: 'Token login tidak ditemukan.', list: db.getKelasList() };
+      lastAuthSession = { token, tenantId, serverUrl: cleanUrl };
+      authHeaders = { Authorization: `Bearer ${token}`, ...(tenantId ? { 'x-tenant-id': tenantId } : {}) };
+    } catch (err) {
+      return { ok: false, message: err?.response?.data?.message || err.message, list: db.getKelasList() };
+    }
+  } else if (lastAuthSession && lastAuthSession.serverUrl === cleanUrl) {
+    authHeaders = {
+      Authorization: `Bearer ${lastAuthSession.token}`,
+      ...(lastAuthSession.tenantId ? { 'x-tenant-id': lastAuthSession.tenantId } : {}),
+    };
+  } else {
+    return { ok: false, needAuth: true, message: 'Silakan login via Sinkron ke Server terlebih dahulu.', list: db.getKelasList() };
+  }
+
+  const list = await fetchAndCacheKelas(cleanUrl, authHeaders);
+  return { ok: true, list, message: `Berhasil memuat ${list.length} kelas dari server.` };
+});
+
 ipcMain.handle('agent:register-devices-remote', async (_, { email, password, targetIds }) => {
   const cfg = loadConfig();
   const cleanUrl = String(cfg.serverUrl || '').replace(/\/+$/, '');
@@ -956,6 +1012,8 @@ ipcMain.handle('agent:register-devices-remote', async (_, { email, password, tar
       Authorization: `Bearer ${token}`,
       ...(tenantId ? { 'x-tenant-id': tenantId } : {}),
     };
+    lastAuthSession = { token, tenantId, serverUrl: cleanUrl };
+    await fetchAndCacheKelas(cleanUrl, authHeaders);
 
     // Ambil daftar device existing di server agar device yang sudah ada tetap bisa di-update target_mode-nya
     let serverDeviceByCode = new Map();
@@ -975,15 +1033,20 @@ ipcMain.handle('agent:register-devices-remote', async (_, { email, password, tar
     let failed = 0;
 
     for (const dev of targets) {
+      const existingServerDev = serverDeviceByCode.get(String(dev.deviceId).trim());
+      const resolvedTargetMode = dev.targetMode || 'GERBANG';
+      const resolvedKelasId =
+        resolvedTargetMode === 'KELAS'
+          ? (dev.kelasId || existingServerDev?.kelas_id || null)
+          : null;
       const payload = {
         device_id: dev.deviceId,
         name: dev.name || dev.deviceId,
-        kelas_id: null,
-        target_mode: dev.targetMode || 'GERBANG',
+        kelas_id: resolvedKelasId,
+        target_mode: resolvedTargetMode,
         firmware_version: dev.protocolMode === 'HW_VX6330K' ? 'HW-VX6330K-v2' : 'electron-uhf-2.0.0',
       };
 
-      const existingServerDev = serverDeviceByCode.get(String(dev.deviceId).trim());
       try {
         if (existingServerDev?.id) {
           await axios.put(`${cleanUrl}/api/attendance/devices/${existingServerDev.id}`, payload, {

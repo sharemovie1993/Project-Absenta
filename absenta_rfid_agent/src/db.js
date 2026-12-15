@@ -42,6 +42,7 @@ async function initDatabase(targetDbPath, legacyQueueJsonPath, legacyConfigJsonP
       device_id TEXT NOT NULL,
       arah TEXT DEFAULT 'AUTO',
       target_mode TEXT DEFAULT 'GERBANG',
+      kelas_id TEXT,
       reader_mode TEXT DEFAULT 'TCP_CLIENT',
       protocol_mode TEXT DEFAULT 'HW_VX6330K',
       tcp_host TEXT,
@@ -87,6 +88,10 @@ async function initDatabase(targetDbPath, legacyQueueJsonPath, legacyConfigJsonP
     );
     CREATE INDEX IF NOT EXISTS idx_tap_history_date ON tap_history(created_at);
   `);
+
+  try {
+    db.run(`ALTER TABLE devices ADD COLUMN kelas_id TEXT`);
+  } catch {}
 
   // Migrasi satu kali dari agent-config.json lama ke SQLite app_settings & devices
   const existingSettingsCnt = db.exec(`SELECT COUNT(*) FROM app_settings`)?.[0]?.values?.[0]?.[0] || 0;
@@ -287,8 +292,8 @@ function saveFullConfigInternal(cfg, persist = true) {
   if (Array.isArray(cfg.devices)) {
     db.run(`DELETE FROM devices`);
     const stmt = db.prepare(
-      `INSERT INTO devices (id, name, device_id, arah, target_mode, reader_mode, protocol_mode, tcp_host, tcp_port, serial_path, serial_baud_rate, enabled, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO devices (id, name, device_id, arah, target_mode, kelas_id, reader_mode, protocol_mode, tcp_host, tcp_port, serial_path, serial_baud_rate, enabled, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const d of cfg.devices) {
       stmt.run([
@@ -297,6 +302,7 @@ function saveFullConfigInternal(cfg, persist = true) {
         d.deviceId || 'GATE-UHF-01',
         d.arah || 'AUTO',
         d.targetMode || 'GERBANG',
+        d.kelasId || null,
         d.readerMode || 'TCP_CLIENT',
         d.protocolMode || 'HW_VX6330K',
         d.tcpHost || '192.168.1.201',
@@ -334,6 +340,7 @@ function getFullConfig(defaultConfig = {}) {
       deviceId: r.device_id,
       arah: r.arah || 'AUTO',
       targetMode: r.target_mode || 'GERBANG',
+      kelasId: r.kelas_id || '',
       readerMode: r.reader_mode || 'TCP_CLIENT',
       protocolMode: r.protocol_mode || 'HW_VX6330K',
       tcpHost: r.tcp_host || '192.168.1.201',
@@ -369,10 +376,38 @@ function getFullConfig(defaultConfig = {}) {
   };
 }
 
+function saveKelasList(list) {
+  if (!db) return [];
+  const clean = Array.isArray(list) ? list : [];
+  const nowIso = new Date().toISOString();
+  db.run(
+    `INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ['kelas_list_json', JSON.stringify(clean), nowIso]
+  );
+  persistDbAtomic();
+  return clean;
+}
+
+function getKelasList() {
+  if (!db) return [];
+  try {
+    const stmt = db.prepare(`SELECT value FROM app_settings WHERE key = 'kelas_list_json'`);
+    let raw = '';
+    if (stmt.step()) raw = stmt.getAsObject().value || '';
+    stmt.free();
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
 module.exports = {
   initDatabase,
   getFullConfig,
   saveFullConfig: (cfg) => saveFullConfigInternal(cfg, true),
+  saveKelasList,
+  getKelasList,
   enqueueTap,
   getPendingQueue,
   removeQueueItem,

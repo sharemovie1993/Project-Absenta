@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('absentaAgent', {
   getConfig: () => ipcRenderer.invoke('agent:get-config'),
+  getKelasList: () => ipcRenderer.invoke('agent:get-kelas-list'),
+  fetchKelasRemote: (creds) => ipcRenderer.invoke('agent:fetch-kelas-remote', creds),
   getTenantInfo: () => ipcRenderer.invoke('agent:get-tenant-info'),
   getStats: () => ipcRenderer.invoke('agent:get-stats'),
   getQueueCount: () => ipcRenderer.invoke('agent:get-queue-count'),
@@ -26,5 +28,6 @@ contextBridge.exposeInMainWorld('absentaAgent', {
   onQueueCount: (cb) => ipcRenderer.on('agent:queue-count', (_, count) => cb(count)),
   onSyncStatus: (cb) => ipcRenderer.on('agent:sync-status', (_, st) => cb(st)),
   onStats: (cb) => ipcRenderer.on('agent:stats', (_, stats) => cb(stats)),
+  onKelasList: (cb) => ipcRenderer.on('agent:kelas-list', (_, list) => cb(list)),
   onTenantInfo: (cb) => ipcRenderer.on('agent:tenant-info', (_, info) => cb(info)),
 });
