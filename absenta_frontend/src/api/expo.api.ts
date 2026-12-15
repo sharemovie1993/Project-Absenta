@@ -56,6 +56,9 @@ export interface ExpoDashboardData {
     kode: string | null;
     singkatan: string | null;
     warna: string | null;
+    brochure_url?: string | null;
+    brochure_filename?: string | null;
+    brochure_mime?: string | null;
   }>;
   guests: ExpoGuestRecord[];
 }
@@ -89,6 +92,18 @@ export const expoApi = {
   },
   deleteGuest: async (id: string) => {
     const res = await api.delete(`/expo/guests/${id}`);
+    return res.data as { success: boolean; message: string };
+  },
+  uploadBrochure: async (jurusanId: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await api.post(`/expo/stand/${jurusanId}/brochure`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data as { success: boolean; message: string };
+  },
+  deleteBrochure: async (jurusanId: string) => {
+    const res = await api.delete(`/expo/stand/${jurusanId}/brochure`);
     return res.data as { success: boolean; message: string };
   },
 };

@@ -80,4 +80,66 @@ export class ExpoController {
       });
     }
   }
+
+  static async uploadStandBrochure(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { jurusanId } = req.params as { jurusanId: string };
+      const fileData = await req.file();
+      if (!fileData) {
+        return reply.status(400).send({ success: false, message: 'File brosur wajib diunggah' });
+      }
+      const buffer = await fileData.toBuffer();
+      const result = await ExpoService.uploadStandBrochure(
+        tenant_id,
+        jurusanId,
+        buffer,
+        fileData.filename || 'brosur',
+        fileData.mimetype || ''
+      );
+      return reply.status(200).send({
+        success: true,
+        message: 'Brosur jurusan berhasil diunggah',
+        data: result,
+      });
+    } catch (error: any) {
+      appLogger.warn({ err: error }, '[ExpoController.uploadStandBrochure] Error');
+      return reply.status(400).send({
+        success: false,
+        message: error?.message || 'Gagal mengunggah brosur jurusan',
+      });
+    }
+  }
+
+  static async deleteStandBrochure(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { jurusanId } = req.params as { jurusanId: string };
+      await ExpoService.deleteStandBrochure(tenant_id, jurusanId);
+      return reply.status(200).send({
+        success: true,
+        message: 'Brosur jurusan berhasil dihapus',
+      });
+    } catch (error: any) {
+      return reply.status(400).send({
+        success: false,
+        message: error?.message || 'Gagal menghapus brosur jurusan',
+      });
+    }
+  }
+
+  static async getPublicStandBrochure(req: any, reply: any) {
+    try {
+      const { tenantSlug, jurusanKey } = req.params as { tenantSlug: string; jurusanKey: string };
+      const { buffer, filename, mimetype } = await ExpoService.getPublicStandBrochureFile(tenantSlug, jurusanKey);
+      reply.header('Content-Type', mimetype);
+      reply.header('Content-Disposition', `inline; filename="${filename}"`);
+      return reply.send(buffer);
+    } catch (error: any) {
+      return reply.status(404).send({
+        success: false,
+        message: error?.message || 'Brosur tidak ditemukan',
+      });
+    }
+  }
 }

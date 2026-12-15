@@ -13,6 +13,7 @@ export async function publicExpoRoutes(fastify: any) {
   };
 
   fastify.get('/:tenantSlug/stand/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandInfo);
+  fastify.get('/:tenantSlug/brochure/:jurusanKey', { config: publicConfig }, ExpoController.getPublicStandBrochure);
   fastify.post('/:tenantSlug/checkin', { config: publicConfig }, ExpoController.submitPublicGuest);
 }
 
@@ -21,6 +22,16 @@ export async function expoRoutes(fastify: any) {
     '/dashboard',
     { preHandler: [requireCapability(['academic.teaching.view', 'whatsapp.manage.config', 'academic.manage.academic']), determineDataScope()] },
     ExpoController.getAdminDashboard
+  );
+  fastify.post(
+    '/stand/:jurusanId/brochure',
+    { preHandler: [requireCapability(['academic.teaching.view', 'whatsapp.manage.config', 'academic.manage.academic']), determineDataScope()] },
+    ExpoController.uploadStandBrochure
+  );
+  fastify.delete(
+    '/stand/:jurusanId/brochure',
+    { preHandler: [requireCapability(['academic.teaching.view', 'whatsapp.manage.config', 'academic.manage.academic']), determineDataScope()] },
+    ExpoController.deleteStandBrochure
   );
   fastify.delete(
     '/guests/:id',

@@ -15,6 +15,9 @@ import {
   Search,
   ExternalLink,
   CheckCircle2,
+  FileUp,
+  FileText,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { expoApi } from '@/api/expo.api';
@@ -35,9 +38,15 @@ const StandQrCard: React.FC<{
   title: string;
   subtitle?: string;
   url: string;
+  jurusanId?: string;
+  brochureFilename?: string | null;
+  brochureViewUrl?: string;
   onPrintPoster: (poster: { title: string; subtitle?: string; url: string; qrDataUrl: string }) => void;
-}> = ({ title, subtitle, url, onPrintPoster }) => {
+  onBrochureChanged?: () => void;
+}> = ({ title, subtitle, url, jurusanId, brochureFilename, brochureViewUrl, onPrintPoster, onBrochureChanged }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [isUploadingBrochure, setIsUploadingBrochure] = useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     QRCode.toDataURL(url, { width: 260, margin: 2 })
@@ -61,6 +70,36 @@ const StandQrCard: React.FC<{
   const handlePrintPoster = () => {
     if (!qrDataUrl) return;
     onPrintPoster({ title, subtitle, url, qrDataUrl });
+  };
+
+  const handleBrochureFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !jurusanId) return;
+    setIsUploadingBrochure(true);
+    try {
+      await expoApi.uploadBrochure(jurusanId, file);
+      toast.success(`Brosur ${title} berhasil diunggah!`);
+      onBrochureChanged?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal mengunggah brosur');
+    } finally {
+      setIsUploadingBrochure(false);
+    }
+  };
+
+  const handleDeleteBrochure = async () => {
+    if (!jurusanId) return;
+    setIsUploadingBrochure(true);
+    try {
+      await expoApi.deleteBrochure(jurusanId);
+      toast.success('Brosur dihapus');
+      onBrochureChanged?.();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Gagal menghapus brosur');
+    } finally {
+      setIsUploadingBrochure(false);
+    }
   };
 
   return (
@@ -113,6 +152,52 @@ const StandQrCard: React.FC<{
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
+
+      {/* Manajemen Brosur Jurusan (PDF / Gambar untuk dikirim otomatis oleh WA Chatbot) */}
+      {jurusanId && (
+        <div className="w-full pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={handleBrochureFileChange}
+          />
+          {brochureFilename ? (
+            <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[10.5px]">
+              <a
+                href={brochureViewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 truncate hover:underline"
+                title={brochureFilename}
+              >
+                <FileText className="w-3 h-3 shrink-0" />
+                <span className="truncate">{brochureFilename}</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleDeleteBrochure}
+                disabled={isUploadingBrochure}
+                title="Hapus brosur"
+                className="text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={isUploadingBrochure}
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full h-8 px-2.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              <span>{isUploadingBrochure ? 'Mengunggah...' : 'Upload Brosur (PDF / Gambar)'}</span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -278,7 +363,11 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                   title={jur.singkatan ? `${jur.nama} (${jur.singkatan})` : jur.nama}
                   subtitle={jur.kode ? `Kode: ${jur.kode}` : undefined}
                   url={`${origin}/expo/${tenantSlug}/${encodeURIComponent(key)}`}
+                  jurusanId={jur.id}
+                  brochureFilename={jur.brochure_filename}
+                  brochureViewUrl={`${origin}/api/public/expo/${tenantSlug}/brochure/${encodeURIComponent(key)}`}
                   onPrintPoster={setPrintPoster}
+                  onBrochureChanged={() => queryClient.invalidateQueries({ queryKey: ['expo-dashboard'] })}
                 />
               );
             })}
