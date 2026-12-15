@@ -9,6 +9,7 @@ import {
   GraduationCap,
   Copy,
   Download,
+  Printer,
   RefreshCw,
   Trash2,
   Search,
@@ -28,8 +29,9 @@ export interface ExpoGuestbookViewProps {
 const StandQrCard: React.FC<{
   title: string;
   subtitle?: string;
+  schoolName?: string;
   url: string;
-}> = ({ title, subtitle, url }) => {
+}> = ({ title, subtitle, schoolName, url }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   useEffect(() => {
@@ -49,6 +51,59 @@ const StandQrCard: React.FC<{
     a.href = qrDataUrl;
     a.download = `QR-Expo-${title.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
     a.click();
+  };
+
+  const handlePrintPoster = () => {
+    if (!qrDataUrl) return;
+    const w = window.open('', '_blank', 'width=820,height=980');
+    if (!w) {
+      toast.error('Pop-up diblokir browser. Izinkan pop-up untuk mencetak poster QR.');
+      return;
+    }
+    const safeTitle = title.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeSchool = (schoolName || 'Expo Sekolah').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeUrl = url.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    w.document.write(`<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Poster QR - ${safeTitle}</title>
+  <style>
+    @page { size: A4 portrait; margin: 16mm; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 0; color: #0f172a; background: #fff; display: flex; justify-content: center; }
+    .poster { width: 100%; max-width: 680px; border: 3px solid #4f46e5; border-radius: 24px; padding: 36px 32px; text-align: center; }
+    .badge { display: inline-block; background: #eef2ff; color: #4338ca; font-weight: 800; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; padding: 8px 18px; border-radius: 999px; border: 1px solid #c7d2fe; }
+    .school { margin: 14px 0 4px; font-size: 18px; font-weight: 700; color: #475569; }
+    .stand { margin: 0 0 24px; font-size: 32px; font-weight: 900; color: #1e1b4b; line-height: 1.2; }
+    .qr-wrap { display: inline-block; padding: 18px; border: 2px dashed #94a3b8; border-radius: 24px; background: #fff; }
+    .qr-wrap img { width: 320px; height: 320px; display: block; }
+    .cta { margin: 24px 0 12px; font-size: 20px; font-weight: 800; color: #0f172a; }
+    .steps { display: flex; justify-content: center; gap: 14px; margin: 16px 0 20px; text-align: left; }
+    .step { flex: 1; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; font-size: 13px; color: #334155; }
+    .step b { display: block; color: #4f46e5; margin-bottom: 4px; font-size: 12px; text-transform: uppercase; }
+    .url { font-family: ui-monospace, monospace; font-size: 11px; color: #64748b; word-break: break-all; margin-top: 8px; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="poster">
+    <div class="badge">Buku Tamu Digital • Expo Jurusan</div>
+    <p class="school">${safeSchool}</p>
+    <h1 class="stand">${safeTitle}</h1>
+    <div class="qr-wrap"><img src="${qrDataUrl}" alt="QR Stand" /></div>
+    <p class="cta">Scan QR Code di Atas untuk Check-In Pengunjung</p>
+    <div class="steps">
+      <div class="step"><b>1. Scan QR</b>Arahkan kamera HP atau Google Lens ke QR ini.</div>
+      <div class="step"><b>2. Isi Data</b>Masukkan Nama &amp; Nomor WhatsApp aktif Anda.</div>
+      <div class="step"><b>3. Cek WhatsApp</b>Dapatkan sambutan, brosur jurusan &amp; menu feedback.</div>
+    </div>
+    <div class="url">${safeUrl}</div>
+  </div>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };</script>
+</body>
+</html>`);
+    w.document.close();
   };
 
   return (
@@ -78,10 +133,18 @@ const StandQrCard: React.FC<{
         <button
           type="button"
           onClick={handleDownload}
-          className="flex-1 h-8 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+          className="flex-1 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center gap-1 cursor-pointer"
         >
           <Download className="w-3 h-3" />
-          <span>Unduh QR</span>
+          <span>PNG</span>
+        </button>
+        <button
+          type="button"
+          onClick={handlePrintPoster}
+          className="flex-1 h-8 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1 cursor-pointer"
+        >
+          <Printer className="w-3 h-3" />
+          <span>Cetak</span>
         </button>
         <a
           href={url}
@@ -238,6 +301,7 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
               <StandQrCard
                 title="Stand Utama Expo"
                 subtitle="Umum / Semua Jurusan"
+                schoolName={dashboard?.school_name}
                 url={`${origin}/expo/${tenantSlug}/umum`}
               />
             )}
@@ -248,6 +312,7 @@ export const ExpoGuestbookView: React.FC<ExpoGuestbookViewProps> = ({
                   key={jur.id}
                   title={jur.singkatan ? `${jur.nama} (${jur.singkatan})` : jur.nama}
                   subtitle={jur.kode ? `Kode: ${jur.kode}` : undefined}
+                  schoolName={dashboard?.school_name}
                   url={`${origin}/expo/${tenantSlug}/${encodeURIComponent(key)}`}
                 />
               );
