@@ -5,8 +5,8 @@ import { publicPortalService } from '@/modules/public-portal/services/public-por
 import { whatsappService } from '@/modules/whatsapp/services/whatsapp.service';
 import { waGatewayService } from '@/services/wa-gateway.service';
 import { appLogger } from '@/utils/app-logger';
+import { storageService } from '@/infra/storage/storage.service';
 
-const BROCHURE_UPLOAD_DIR = path.resolve(process.cwd(), 'uploads', 'expo-brochures');
 const ALLOWED_BROCHURE_MIMES = new Set([
   'application/pdf',
   'image/png',
@@ -503,6 +503,18 @@ export class ExpoService {
     return [];
   }
 
+  private static async readBrochureBuffer(fileUrl: string): Promise<Buffer> {
+    try {
+      return await storageService.readFileBuffer(fileUrl);
+    } catch (storageErr) {
+      const absPath = path.resolve(process.cwd(), fileUrl);
+      if (fs.existsSync(absPath)) {
+        return fs.promises.readFile(absPath);
+      }
+      throw storageErr;
+    }
+  }
+
   private static async sendSingleBrochureWa(
     tenantId: string,
     phone: string,
@@ -510,10 +522,8 @@ export class ExpoService {
     schoolName: string,
     standName: string
   ): Promise<boolean> {
-    const absPath = path.resolve(process.cwd(), brochure.file_url);
-    if (!fs.existsSync(absPath)) return false;
     try {
-      const fileBuffer = await fs.promises.readFile(absPath);
+      const fileBuffer = await this.readBrochureBuffer(brochure.file_url);
       const fileBase64 = fileBuffer.toString('base64');
       const caption = `📄 *${brochure.title}* (${standName} — ${schoolName})`;
       if (brochure.mime_type.startsWith('image/')) {
@@ -644,15 +654,13 @@ export class ExpoService {
       }
     }
 
-    await fs.promises.mkdir(BROCHURE_UPLOAD_DIR, { recursive: true });
     const ext =
       path.extname(originalFilename || '') ||
       (cleanMime === 'application/pdf' ? '.pdf' : cleanMime === 'image/png' ? '.png' : '.jpg');
     const safeName = `${tenantId}_${jurusanId}_${Date.now()}${ext.replace(/[^a-zA-Z0-9.]/g, '')}`;
     const relPath = path.join('uploads', 'expo-brochures', safeName).replace(/\\/g, '/');
-    const absPath = path.resolve(process.cwd(), relPath);
 
-    await fs.promises.writeFile(absPath, buffer);
+    await storageService.uploadBuffer(relPath, buffer, { contentType: cleanMime });
 
     const existingCount = await prisma.expoStandBrochure.count({
       where: { tenant_id: tenantId, jurusan_id: isUmum ? null : jurusanId },
@@ -679,6 +687,7 @@ export class ExpoService {
       where: { id: brochureId, tenant_id: tenantId },
     });
     if (row) {
+      await storageService.delete(row.file_url).catch(() => {});
       const absPath = path.resolve(process.cwd(), row.file_url);
       if (fs.existsSync(absPath)) {
         await fs.promises.unlink(absPath).catch(() => {});
@@ -696,6 +705,7 @@ export class ExpoService {
       throw new Error('Brosur tidak ditemukan.');
     }
     if (jurusan.brochure_url) {
+      await storageService.delete(jurusan.brochure_url).catch(() => {});
       const oldAbs = path.resolve(process.cwd(), jurusan.brochure_url);
       if (fs.existsSync(oldAbs)) {
         await fs.promises.unlink(oldAbs).catch(() => {});
@@ -710,9 +720,7 @@ export class ExpoService {
   static async getPublicBrochureById(brochureId: string) {
     const row = await prisma.expoStandBrochure.findUnique({ where: { id: brochureId } });
     if (!row) throw new Error('Brosur tidak ditemukan.');
-    const absPath = path.resolve(process.cwd(), row.file_url);
-    if (!fs.existsSync(absPath)) throw new Error('File brosur tidak ditemukan di server.');
-    const buffer = await fs.promises.readFile(absPath);
+    const buffer = await this.readBrochureBuffer(row.file_url);
     return {
       buffer,
       filename: row.filename || 'brosur.pdf',
@@ -735,9 +743,7 @@ export class ExpoService {
       select: { brochure_url: true, brochure_filename: true, brochure_mime: true },
     });
     if (!jurusan?.brochure_url) throw new Error('Brosur jurusan belum tersedia.');
-    const absPath = path.resolve(process.cwd(), jurusan.brochure_url);
-    if (!fs.existsSync(absPath)) throw new Error('File brosur tidak ditemukan di server.');
-    const buffer = await fs.promises.readFile(absPath);
+    const buffer = await this.readBrochureBuffer(jurusan.brochure_url);
     return {
       buffer,
       filename: jurusan.brochure_filename || 'brosur.pdf',
