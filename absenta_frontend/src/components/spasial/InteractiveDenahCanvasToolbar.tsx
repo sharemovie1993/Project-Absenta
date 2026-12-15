@@ -28,6 +28,7 @@ interface InteractiveDenahCanvasToolbarProps {
   denahList?: DenahSpasial[];
   onSelectDenah?: (denah: DenahSpasial) => void;
   onCreateNewDenah?: () => void;
+  onTogglePublish?: (denah: DenahSpasial) => void;
   onClose?: () => void;
   isLightMode: boolean;
   onToggleLightMode: () => void;
@@ -63,6 +64,7 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
   denahList,
   onSelectDenah,
   onCreateNewDenah,
+  onTogglePublish,
   onClose,
   isLightMode,
   onToggleLightMode,
@@ -159,6 +161,30 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
           >
             <Plus className="w-3 h-3" />
             <span className="hidden sm:inline">Baru</span>
+          </button>
+        )}
+
+        {!isReadOnly && onTogglePublish && (
+          <button
+            type="button"
+            onClick={() => onTogglePublish(denah)}
+            className={`px-2 py-1 text-[11px] font-bold rounded-lg border transition-all cursor-pointer flex items-center gap-1.5 shrink-0 ${
+              denah.is_published
+                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+            }`}
+            title={
+              denah.is_published
+                ? 'Denah sedang AKTIF tampil di Portal Orang Tua, Siswa, & QR Publik. Klik untuk ubah ke mode Idle.'
+                : 'Denah masih IDLE (draft). Klik untuk mengaktifkan agar tampil di Portal Orang Tua, Siswa, & QR Publik.'
+            }
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                denah.is_published ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+              }`}
+            />
+            <span>{denah.is_published ? 'Live • Publik' : 'Idle • Draft'}</span>
           </button>
         )}
       </div>

@@ -1192,6 +1192,7 @@ export class ParentDataService {
       where: {
         tenant_id: siswa.tenant_id,
         is_active: true,
+        is_published: true,
         tipe: { in: ['EVENT_RAPOR', 'MASTER_SARPRAS'] as any },
       },
       orderBy: [{ lantai: 'asc' }, { created_at: 'desc' }],

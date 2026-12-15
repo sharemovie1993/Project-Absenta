@@ -76,6 +76,7 @@ export interface DenahSpasial {
   grid_size: number;
   elements: DenahElementNode[];
   is_active: boolean;
+  is_published?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -90,6 +91,7 @@ export interface CreateDenahDTO {
   canvas_height?: number;
   grid_size?: number;
   elements?: DenahElementNode[];
+  is_published?: boolean;
 }
 
 export interface UpdateDenahDTO {
@@ -103,4 +105,5 @@ export interface UpdateDenahDTO {
   grid_size?: number;
   elements?: DenahElementNode[];
   is_active?: boolean;
+  is_published?: boolean;
 }

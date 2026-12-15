@@ -80,6 +80,7 @@ export const createDenahSpasialSchema = z.object({
   canvas_height: z.coerce.number().int().min(500).max(10000).default(1600),
   grid_size: z.coerce.number().int().min(5).max(100).default(20),
   elements: z.array(z.any()).default([]),
+  is_published: z.boolean().optional(),
 });
 
 export const updateDenahSpasialSchema = createDenahSpasialSchema.partial().extend({

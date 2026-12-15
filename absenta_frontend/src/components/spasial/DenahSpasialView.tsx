@@ -6,6 +6,7 @@ import { InteractiveDenahCanvas } from './InteractiveDenahCanvas';
 import {
   fetchDenahList,
   createDenah,
+  updateDenah,
   cloneDenah,
   deleteDenah,
   spasialQueryKeys,
@@ -111,6 +112,7 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
   }, [roomMappings, activeKelasList, tenantId]);
 
   const preferCbtEndpoint = Boolean(readOnly || tipe === 'EVENT_UJIAN');
+  const publishedOnly = Boolean(readOnly && tipe !== 'EVENT_UJIAN');
 
   const {
     data: fetchedDenahList,
@@ -118,8 +120,8 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
     isError: isDenahError,
     error: denahError,
   } = useQuery({
-    queryKey: spasialQueryKeys.list({ preferCbtEndpoint }),
-    queryFn: () => fetchDenahList({ preferCbtEndpoint }),
+    queryKey: spasialQueryKeys.list({ preferCbtEndpoint, publishedOnly }),
+    queryFn: () => fetchDenahList({ preferCbtEndpoint, published_only: publishedOnly }),
     enabled: !initialDenahList,
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -280,6 +282,23 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
     queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
   };
 
+  const handleTogglePublish = async (targetDenah: DenahSpasial) => {
+    try {
+      const nextPublished = !targetDenah.is_published;
+      const updated = await updateDenah(targetDenah.id, { is_published: nextPublished });
+      setDenahList((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setActiveDenah(updated);
+      queryClient.invalidateQueries({ queryKey: spasialQueryKeys.all });
+      toast.success(
+        nextPublished
+          ? `"${updated.nama_denah}" diaktifkan (tampil di Orang Tua, Siswa, & QR Publik)`
+          : `"${updated.nama_denah}" diset ke mode Idle (disembunyikan dari publik)`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mengubah status layer denah');
+    }
+  };
+
   return (
     <div className={`w-full h-full flex flex-col overflow-hidden min-h-[360px] sm:min-h-[500px] ${hideLayout ? 'p-0' : ''}`}>
       {loading ? (
@@ -295,6 +314,7 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
           denahList={denahList}
           onSelectDenah={setActiveDenah}
           onCreateNewDenah={readOnly ? undefined : handleCreateNewDenah}
+          onTogglePublish={readOnly ? undefined : handleTogglePublish}
           onClose={onClose}
           isReadOnly={readOnly}
           highlightRoomCode={resolvedHighlightRoomCode}

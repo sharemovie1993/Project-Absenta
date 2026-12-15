@@ -14,12 +14,13 @@ export class DenahSpasialController {
   static async list(request: any, reply: any) {
     try {
       const tenantId = resolveTenantId(request);
-      const { tipe, event_cbt_id, gedung, lantai } = request.query || {};
+      const { tipe, event_cbt_id, gedung, lantai, published_only } = request.query || {};
       const data = await DenahSpasialService.list(tenantId, {
         tipe,
         event_cbt_id,
         gedung,
         lantai: lantai ? Number(lantai) : undefined,
+        published_only: published_only === 'true' || published_only === true,
       });
       return reply
         .header('Cache-Control', 'private, max-age=30')

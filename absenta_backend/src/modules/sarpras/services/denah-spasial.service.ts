@@ -34,6 +34,7 @@ export interface CreateDenahInput {
   canvas_height?: number;
   grid_size?: number;
   elements?: DenahElementNode[];
+  is_published?: boolean;
 }
 
 export interface UpdateDenahInput {
@@ -47,6 +48,7 @@ export interface UpdateDenahInput {
   grid_size?: number;
   elements?: DenahElementNode[];
   is_active?: boolean;
+  is_published?: boolean;
 }
 
 export class DenahSpasialService {
@@ -75,9 +77,11 @@ export class DenahSpasialService {
     event_cbt_id?: string;
     gedung?: string;
     lantai?: number;
+    published_only?: boolean;
   } = {}) {
     const normalizedLantai = filter.lantai !== undefined && !isNaN(Number(filter.lantai)) ? Number(filter.lantai) : 'ALL';
-    const cacheKey = `denah:${tenantId}:list:${filter.tipe || 'ALL'}:${filter.event_cbt_id || 'ALL'}:${filter.gedung || 'ALL'}:${normalizedLantai}`;
+    const pubFlag = filter.published_only ? 'PUB' : 'ALL';
+    const cacheKey = `denah:${tenantId}:list:${filter.tipe || 'ALL'}:${filter.event_cbt_id || 'ALL'}:${filter.gedung || 'ALL'}:${normalizedLantai}:${pubFlag}`;
     const redis = getRedisConnection();
 
     if (redis) {
@@ -90,6 +94,9 @@ export class DenahSpasialService {
     }
 
     const where: any = { tenant_id: tenantId, is_active: true };
+    if (filter.published_only) {
+      where.is_published = true;
+    }
 
     if (filter.tipe) {
       where.tipe = filter.tipe;
@@ -167,6 +174,7 @@ export class DenahSpasialService {
         canvas_height: input.canvas_height || 1080,
         grid_size: input.grid_size || 20,
         elements: (input.elements || []) as any,
+        is_published: input.is_published ?? false,
       },
     });
     await this.invalidateCache(tenantId);
@@ -190,6 +198,7 @@ export class DenahSpasialService {
     if (input.grid_size !== undefined) updateData.grid_size = Number(input.grid_size);
     if (input.elements !== undefined) updateData.elements = input.elements;
     if (input.is_active !== undefined) updateData.is_active = input.is_active;
+    if (input.is_published !== undefined) updateData.is_published = input.is_published;
 
     const updated = await prisma.denahSpasial.update({
       where: { id: existing.id },

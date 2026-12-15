@@ -6914,6 +6914,7 @@ model DenahSpasial {
   grid_size       Int          @default(20)
   elements        Json         // Array of DenahElementNode { id, x, y, width, height, rotation, label_utama, label_sub, ... }
   is_active       Boolean      @default(true)
+  is_published    Boolean      @default(false)
   created_at      DateTime     @default(now())
   updated_at      DateTime     @updatedAt
 

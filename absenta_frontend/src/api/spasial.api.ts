@@ -23,6 +23,7 @@ export async function fetchDenahList(params?: {
   event_cbt_id?: string;
   gedung?: string;
   lantai?: number;
+  published_only?: boolean;
   preferCbtEndpoint?: boolean;
 }): Promise<DenahSpasial[]> {
   const { preferCbtEndpoint, ...queryParams } = params || {};

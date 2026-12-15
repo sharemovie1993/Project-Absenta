@@ -112,7 +112,7 @@ export class PublicPortalEcosystemService {
         .catch(() => []),
       prisma.denahSpasial
         .findMany({
-          where: { tenant_id: tenantId, is_active: true },
+          where: { tenant_id: tenantId, is_active: true, is_published: true },
           orderBy: [{ gedung: 'asc' }, { lantai: 'asc' }],
           take: 6,
         })

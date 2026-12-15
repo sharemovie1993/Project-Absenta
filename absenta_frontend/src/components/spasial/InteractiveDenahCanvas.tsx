@@ -33,6 +33,7 @@ interface InteractiveDenahCanvasProps {
   denahList?: DenahSpasial[];
   onSelectDenah?: (denah: DenahSpasial) => void;
   onCreateNewDenah?: () => void;
+  onTogglePublish?: (denah: DenahSpasial) => void;
   onClose?: () => void;
   highlightRoomCode?: string | null;
   highlightLabel?: string;
@@ -158,6 +159,7 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
   denahList,
   onSelectDenah,
   onCreateNewDenah,
+  onTogglePublish,
   onClose,
   highlightRoomCode,
   highlightLabel,
@@ -863,6 +865,7 @@ export const InteractiveDenahCanvas: React.FC<InteractiveDenahCanvasProps> = ({
         denahList={denahList}
         onSelectDenah={onSelectDenah}
         onCreateNewDenah={onCreateNewDenah}
+        onTogglePublish={onTogglePublish}
         onClose={onClose}
       />
 
