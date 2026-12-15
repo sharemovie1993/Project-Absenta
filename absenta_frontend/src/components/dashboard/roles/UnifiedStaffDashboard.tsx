@@ -1423,7 +1423,7 @@ export const UnifiedStaffDashboard: React.FC = () => {
   // Normalisasi tab aktif jika tab di URL tidak termasuk dalam daftar kapabilitas user
   useEffect(() => {
     // Tab binaan, kepsek, kaprog, kepegawaian, pembimbing_pkl, dan peran struktural lainnya valid jika user memiliki hak tersebut
-    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
+    if (activeTab === 'ringkasan' || activeTab === 'informasi_umum' || activeTab === 'denah' || activeTab === 'profil' || activeTab === 'koperasi-saya') return;
     if (activeTab === 'sosialisasi_view' && (isGlobalRapatActive || isSosialisasiActive) && (isAdminRole || isKurikulum)) return;
     if (activeTab === 'binaan' && (isWaliKelas || Boolean(waliKelasId))) return;
     if (activeTab === 'kepsek' && (isKepsek || isAdminRole)) return;
