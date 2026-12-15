@@ -1006,10 +1006,20 @@ export class NilaiCrudService {
           nilaiRaporFinal = nilaiAkhir;
         } else if (rataRataSumatif !== null) {
           nilaiRaporFinal = rataRataSumatif;
+        } else {
+          // Preservasi nilai As-Is / backfill bila belum ada komponen sumatif
+          nilaiRaporFinal = item.nilai_rapor_final ?? item.nilai ?? existingRow?.nilai_rapor_final ?? null;
         }
       }
 
       const mainNilai = nilaiRaporFinal ?? 0;
+
+      const normVal = (v: unknown): string | number | null => {
+        if (v === null || v === undefined) return null;
+        if (typeof v === 'number') return Number.isNaN(v) ? null : Number(v.toFixed(2));
+        const s = String(v).trim();
+        return s === '' ? null : s;
+      };
 
       const afterSnapshot = {
         sumatif_1: effS1,
@@ -1020,14 +1030,27 @@ export class NilaiCrudService {
         sumatif_6: effS6,
         nilai_akhir_sumatif: nilaiAkhir,
         nilai_rapor_final: nilaiRaporFinal,
-        capaian_kompetensi: cpText !== undefined ? cpText : (existingRow?.capaian_kompetensi ?? null),
+        capaian_kompetensi:
+          cpText !== undefined
+            ? (normVal(cpText) === null ? null : String(cpText))
+            : (existingRow?.capaian_kompetensi ?? null),
       };
 
-      const hasRowChanged =
-        !existingRow ||
-        (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_5', 'sumatif_6', 'nilai_akhir_sumatif', 'nilai_rapor_final', 'capaian_kompetensi'] as const).some(
-          (k) => (existingRow?.[k] ?? null) !== (afterSnapshot[k] ?? null)
-        );
+      const trackedKeys = [
+        'sumatif_1',
+        'sumatif_2',
+        'sumatif_3',
+        'sumatif_4',
+        'sumatif_5',
+        'sumatif_6',
+        'nilai_akhir_sumatif',
+        'nilai_rapor_final',
+        'capaian_kompetensi',
+      ] as const;
+
+      const hasRowChanged = !existingRow
+        ? trackedKeys.some((k) => normVal(afterSnapshot[k]) !== null)
+        : trackedKeys.some((k) => normVal(existingRow?.[k]) !== normVal(afterSnapshot[k]));
 
       if (editPolicy.mode === 'REMEDIAL_WINDOW' && hasRowChanged) {
         const siswaMeta = siswaStatusMap.get(item.siswa_id);
