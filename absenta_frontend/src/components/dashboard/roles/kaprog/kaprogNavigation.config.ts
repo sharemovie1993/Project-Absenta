@@ -14,6 +14,7 @@ import {
   Printer,
   Leaf,
   ArrowRightLeft,
+  QrCode,
   type LucideIcon,
 } from 'lucide-react';
 import type { KaprogTabId, KaprogCategory, NavTabItem } from './types';
@@ -73,6 +74,7 @@ export const KAPROG_SUBTABS_BASE: KaprogTabDefinition[] = [
   { id: 'siswa', label: 'Siswa', shortLabel: 'Siswa', category: 'jurusan', icon: GraduationCap, targetPath: '/dashboard?tab=kaprog&subtab=siswa', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'guru', label: 'Guru', shortLabel: 'Guru', category: 'jurusan', icon: Users, targetPath: '/dashboard?tab=kaprog&subtab=guru', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
   { id: 'sarana', label: 'Sarana', shortLabel: 'Sarana', category: 'jurusan', icon: Wrench, targetPath: '/dashboard?tab=kaprog&subtab=sarana', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
+  { id: 'expo', label: 'Expo Stand', shortLabel: 'Expo', category: 'jurusan', icon: QrCode, targetPath: '/dashboard?tab=kaprog&subtab=expo', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 
   // Kategori 2: PEMBINAAN ROMBEL (Operasional Harian)
   { id: 'kehadiran', label: 'Presensi', shortLabel: 'Presensi', category: 'pembinaan', icon: CalendarCheck, targetPath: '/dashboard?tab=kaprog&subtab=kehadiran', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },

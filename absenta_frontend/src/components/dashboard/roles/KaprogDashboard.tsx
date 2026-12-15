@@ -89,6 +89,11 @@ const EkologiMonitoringView = React.lazy(() =>
     default: m.EkologiMonitoringView,
   }))
 );
+const ExpoGuestbookView = React.lazy(() =>
+  import('@/components/academic/expo/ExpoGuestbookView').then((m) => ({
+    default: m.ExpoGuestbookView,
+  }))
+);
 
 export interface KaprogDashboardProps {
   user?: {
@@ -999,6 +1004,16 @@ export const KaprogDashboard: React.FC<KaprogDashboardProps> = ({
                   saranaCounts={saranaCounts}
                   saranaList={saranaList}
                 />
+              </div>
+            )}
+
+            {visitedTabs.has('expo') && (
+              <div
+                className={cn('w-full', activeTab === 'expo' ? 'block animate-in fade-in duration-100' : 'hidden')}
+              >
+                <Suspense fallback={<div className="py-10 flex justify-center"><Loader /></div>}>
+                  <ExpoGuestbookView jurusanId={resolvedJurusan?.id} hideLayout />
+                </Suspense>
               </div>
             )}
 

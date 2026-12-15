@@ -159,6 +159,7 @@ export function InAppSidebar({
       pushNode({ id: 'sa-easy-tunnel', name: 'Easy Tunnel', path: '/settings/easy-tunnel', icon: 'Wifi' });
       pushNode({ id: 'sa-tenant-backup', name: 'Backup Sekolah', path: '/settings/backup', icon: 'Database' });
       pushNode({ id: 'sa-whatsapp', name: 'Pengaturan WhatsApp', path: '/settings/whatsapp', icon: 'MessageSquare' });
+      pushNode({ id: 'sa-expo', name: 'Expo Stand Jurusan', path: '/academic/expo', icon: 'QrCode' });
       pushNode({ id: 'sa-components-demo', name: 'Components Demo', path: '/components-demo', icon: 'LayoutGrid' });
 
       while (items.length > 0 && items[items.length - 1].isDivider) {
