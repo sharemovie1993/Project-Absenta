@@ -160,7 +160,7 @@ export class TenantController {
 
   async getDeleteTenantJobStatus(request: any, reply: any): Promise<ApiResponse> {
       const { jobId } = request.params;
-      const job = tenantService.getDeleteTenantJobStatus(jobId);
+      const job = await tenantService.getDeleteTenantJobStatus(jobId);
       if (!job) {
         return reply.status(404).send({ success: false, message: 'Job penghapusan tidak ditemukan' });
       }

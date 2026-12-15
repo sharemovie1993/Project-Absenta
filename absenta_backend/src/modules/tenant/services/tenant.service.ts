@@ -8,6 +8,7 @@ import { tenantEntitlementService } from '../../billing/services/tenant-entitlem
 import { ensureTenantBaseRoles } from '../../../database/seeds/seed_policies';
 import { checkSlugAvailability, syncTenantMetadataToLicenseServer, revokeTenantOnLicenseServer } from '@/services/licenseClient';
 import { getDeployScenario } from '../../../utils/deployScenario';
+import { getRedisConnection } from '@/queue/redis';
 import crypto from 'crypto';
 
 export interface TenantDeleteJobProgress {
@@ -21,9 +22,37 @@ export interface TenantDeleteJobProgress {
 }
 
 const deleteJobs = new Map<string, TenantDeleteJobProgress>();
+const DELETE_JOB_TTL_SEC = 900;
+
+async function saveDeleteJob(job: TenantDeleteJobProgress): Promise<void> {
+  deleteJobs.set(job.jobId, job);
+  try {
+    const redis = getRedisConnection();
+    if (redis) {
+      await redis.set(`tenant:delete:job:${job.jobId}`, JSON.stringify(job), 'EX', DELETE_JOB_TTL_SEC);
+    }
+  } catch {
+    // Fallback to local Map
+  }
+}
+
+async function loadDeleteJob(jobId: string): Promise<TenantDeleteJobProgress | null> {
+  try {
+    const redis = getRedisConnection();
+    if (redis) {
+      const raw = await redis.get(`tenant:delete:job:${jobId}`);
+      if (raw) {
+        return JSON.parse(raw) as TenantDeleteJobProgress;
+      }
+    }
+  } catch {
+    // Fallback to local Map
+  }
+  return deleteJobs.get(jobId) || null;
+}
 
 function cleanupOldDeleteJobs() {
-  const cutoff = Date.now() - 15 * 60 * 1000;
+  const cutoff = Date.now() - DELETE_JOB_TTL_SEC * 1000;
   for (const [k, v] of deleteJobs.entries()) {
     if (v.updatedAt < cutoff) deleteJobs.delete(k);
   }
@@ -1145,48 +1174,55 @@ export class TenantService {
 
     cleanupOldDeleteJobs();
     const jobId = crypto.randomUUID();
-    deleteJobs.set(jobId, {
+    const initialJob: TenantDeleteJobProgress = {
       jobId,
       tenantId: id,
       status: 'running',
       percentage: 5,
       message: 'Memulai penghapusan tenant...',
       updatedAt: Date.now(),
-    });
+    };
+    await saveDeleteJob(initialJob);
 
     void (async () => {
       try {
         await this.deleteTenant(id, currentUser, confirmationName, force, (pct, msg) => {
-          const curr = deleteJobs.get(jobId);
-          if (curr) {
-            curr.percentage = pct;
-            curr.message = msg;
-            curr.updatedAt = Date.now();
-          }
+          void saveDeleteJob({
+            jobId,
+            tenantId: id,
+            status: 'running',
+            percentage: pct,
+            message: msg,
+            updatedAt: Date.now(),
+          });
         });
-        const curr = deleteJobs.get(jobId);
-        if (curr) {
-          curr.status = 'completed';
-          curr.percentage = 100;
-          curr.message = 'Tenant berhasil dihapus permanen.';
-          curr.updatedAt = Date.now();
-        }
+        await saveDeleteJob({
+          jobId,
+          tenantId: id,
+          status: 'completed',
+          percentage: 100,
+          message: 'Tenant berhasil dihapus permanen.',
+          updatedAt: Date.now(),
+        });
       } catch (err: any) {
-        const curr = deleteJobs.get(jobId);
-        if (curr) {
-          curr.status = 'failed';
-          curr.error = err?.message || 'Gagal menghapus tenant';
-          curr.message = curr.error!;
-          curr.updatedAt = Date.now();
-        }
+        const errMsg = err?.message || 'Gagal menghapus tenant';
+        await saveDeleteJob({
+          jobId,
+          tenantId: id,
+          status: 'failed',
+          percentage: 100,
+          message: errMsg,
+          error: errMsg,
+          updatedAt: Date.now(),
+        });
       }
     })();
 
     return { jobId };
   }
 
-  getDeleteTenantJobStatus(jobId: string): TenantDeleteJobProgress | null {
-    return deleteJobs.get(jobId) || null;
+  async getDeleteTenantJobStatus(jobId: string): Promise<TenantDeleteJobProgress | null> {
+    return loadDeleteJob(jobId);
   }
 
   async requestDeletion(tenantId: string, currentUser: UserPayload): Promise<TenantResponse> {
