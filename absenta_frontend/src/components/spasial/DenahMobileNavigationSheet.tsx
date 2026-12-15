@@ -130,7 +130,7 @@ export const DenahMobileNavigationSheet: React.FC<DenahMobileNavigationSheetProp
             <div className="grid grid-cols-2 gap-2">
               <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-750/70">
                 <span className="text-[10px] font-semibold text-slate-400 block">Acara / Sesi</span>
-                <span className="font-extrabold text-slate-800 dark:text-slate-200 truncate block mt-0.5">
+                <span className="font-extrabold text-slate-800 dark:text-slate-200 leading-snug break-words block mt-0.5">
                   {eventName}
                 </span>
               </div>

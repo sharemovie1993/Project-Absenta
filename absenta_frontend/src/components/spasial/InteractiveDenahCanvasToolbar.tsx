@@ -106,7 +106,7 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
       }`}
     >
       {/* Sisi Kiri: Toggle Panel + Identitas Denah + Switcher */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className={`flex items-center gap-2 ${isReadOnly ? 'min-w-0 flex-1' : 'shrink-0'}`}>
         {onToggleSidebar && (
           <button
             type="button"
@@ -132,7 +132,7 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
               if (sel) onSelectDenah(sel);
             }}
             className={`text-xs font-bold px-2 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus:outline-hidden cursor-pointer sm:max-w-none truncate ${
-              isReadOnly ? 'max-w-[205px]' : 'max-w-[130px]'
+              isReadOnly ? 'w-full max-w-full' : 'max-w-[160px]'
             }`}
           >
             {denahList.map((d) => (
@@ -142,13 +142,15 @@ export const InteractiveDenahCanvasToolbar: React.FC<InteractiveDenahCanvasToolb
             ))}
           </select>
         ) : (
-          <div className="flex items-center gap-1.5">
-            <span className="p-1 bg-indigo-600/15 text-indigo-600 dark:text-indigo-400 rounded-md">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="p-1 bg-indigo-600/15 text-indigo-600 dark:text-indigo-400 rounded-md shrink-0">
               <MapPin className="w-3.5 h-3.5" />
             </span>
-            <h2 className="text-xs sm:text-sm font-bold flex items-center gap-1">
-              <span className="truncate max-w-[120px] sm:max-w-none">{denah.nama_denah}</span>
-              <span className="text-[11px] text-slate-400 font-normal hidden xs:inline">
+            <h2 className="text-xs sm:text-sm font-bold flex items-center gap-1 min-w-0">
+              <span className={isReadOnly ? 'line-clamp-2 leading-tight' : 'truncate max-w-[160px] sm:max-w-none'}>
+                {denah.nama_denah}
+              </span>
+              <span className="text-[11px] text-slate-400 font-normal hidden xs:inline shrink-0">
                 • Lantai {denah.lantai}
               </span>
             </h2>
