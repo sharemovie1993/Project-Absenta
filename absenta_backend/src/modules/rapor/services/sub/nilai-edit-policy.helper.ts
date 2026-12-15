@@ -505,14 +505,21 @@ async function notifySubjectTeachersOnNilaiChange(params: {
         no_hp: g.no_hp,
       }));
   } else {
-    // Fallback untuk data tahun lampau/backfill tanpa JadwalKBM/UnitPengajaran/GuruMapel -> kirim ke Waka Kurikulum
+    // Fallback untuk data tahun lampau/backfill tanpa JadwalKBM/UnitPengajaran/GuruMapel -> kirim ke Waka Kurikulum aktif (scoped ke Tapel aktif)
     isKurikulumFallback = true;
+    const activeTp = await prisma.tahunPelajaran.findFirst({
+      where: { tenant_id: params.tenantId, is_active: true },
+      select: { id: true },
+    });
     const [kurikulumAssignments, kurikulumRoleUsers] = await Promise.all([
       prisma.organizationalAssignment.findMany({
         where: {
           tenant_id: params.tenantId,
           is_active: true,
           Position: { code: 'KURIKULUM' },
+          ...(activeTp?.id
+            ? { OR: [{ tahun_pelajaran_id: activeTp.id }, { tahun_pelajaran_id: null }] }
+            : {}),
         },
         select: {
           is_leader: true,
