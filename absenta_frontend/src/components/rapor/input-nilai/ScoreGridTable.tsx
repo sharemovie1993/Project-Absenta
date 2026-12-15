@@ -58,6 +58,7 @@ interface ScoreGridTableProps {
   isUploading?: boolean;
   isReadOnly?: boolean;
   readOnlyReason?: string;
+  lockedSiswaIds?: Set<string>;
   teamTeachingContext?: TeamTeachingContext | null;
 }
 
@@ -90,6 +91,7 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
   isUploading,
   isReadOnly = false,
   readOnlyReason,
+  lockedSiswaIds,
   teamTeachingContext,
 }) => {
   const [kkmDraft, setKkmDraft] = useState<string>(String(kkmThreshold));
@@ -1035,12 +1037,15 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                   cnt === 0 && !hasSAkhir && hasPersistedFinal ? Math.round(Number(persistedFinal)) : calculatedFinal;
 
                 const isRowActive = activeCell?.row === idx;
+                const isStudentRemedialLocked = !isReadOnly && Boolean(lockedSiswaIds?.has(sc.siswa_id));
+                const isRowLocked = isReadOnly || isStudentRemedialLocked;
 
                 return (
                   <tr
                     key={sc.siswa_id}
                     className={cn(
                       'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-none',
+                      isStudentRemedialLocked && 'bg-slate-50/70 dark:bg-slate-800/30 opacity-75',
                       isRowActive && 'bg-emerald-50/15 dark:bg-emerald-950/15'
                     )}
                   >
@@ -1058,8 +1063,15 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
 
                     {/* Student Name & NIS */}
                     <td className="py-1 px-3 border-r border-slate-200 dark:border-slate-700/80">
-                      <div className="font-bold text-slate-900 dark:text-white leading-tight truncate max-w-[220px]">
-                        {sc.nama}
+                      <div className="flex items-center gap-1.5">
+                        <div className="font-bold text-slate-900 dark:text-white leading-tight truncate max-w-[200px]">
+                          {sc.nama}
+                        </div>
+                        {isStudentRemedialLocked && (
+                          <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                            Tuntas • Dikunci
+                          </span>
+                        )}
                       </div>
                       <div className="text-[10px] text-slate-400 font-mono">NIS: {sc.nis}</div>
                     </td>
@@ -1084,8 +1096,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                                 aria-label={`${col.label} untuk ${sc.nama}`}
                                 type="text"
                                 inputMode="decimal"
-                                disabled={isReadOnly || slotLocked}
-                                readOnly={isReadOnly || slotLocked}
+                                disabled={isRowLocked || slotLocked}
+                                readOnly={isRowLocked || slotLocked}
                                 value={cellVal ?? ''}
                                 onChange={(e) => onScoreChange(idx, col.field, e.target.value)}
                                 onKeyDown={(e) => onKeyDownGrid(e, idx, col.colIndex)}
@@ -1102,13 +1114,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                                 className={cn(
                                   'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                                   getScoreInputStyle(cellVal),
-                                  slotLocked && !isReadOnly
+                                  (slotLocked || isStudentRemedialLocked) && !isReadOnly
                                     ? 'bg-slate-50/80 dark:bg-slate-800/40 text-slate-400 cursor-not-allowed'
                                     : isReadOnly
                                     ? 'cursor-default select-text'
                                     : 'cursor-cell'
                                 )}
-                                placeholder={isReadOnly || slotLocked ? '-' : ''}
+                                placeholder={isRowLocked || slotLocked ? '-' : ''}
                               />
                               {isCellActive(idx, col.colIndex) && (
                                 <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -1135,8 +1147,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Sumatif Akhir untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isRowLocked}
+                            readOnly={isRowLocked}
                             value={sc.sumatif_akhir ?? ''}
                             onChange={(e) => onScoreChange(idx, 'sumatif_akhir', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, akhirColIndex)}
@@ -1153,9 +1165,9 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.sumatif_akhir),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isRowLocked ? 'cursor-default select-text' : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isRowLocked ? '-' : ''}
                           />
                           {isCellActive(idx, akhirColIndex) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -1204,8 +1216,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                               id={`input-grid-${idx}-${cpColIndex}`}
                               aria-label={`Capaian Kompetensi untuk ${sc.nama}`}
                               rows={1}
-                              disabled={isReadOnly}
-                              readOnly={isReadOnly}
+                              disabled={isRowLocked}
+                              readOnly={isRowLocked}
                               value={sc.deskripsi_cp ?? ''}
                               onChange={(e) => onScoreChange(idx, 'deskripsi_cp', e.target.value)}
                               onKeyDown={(e) => onKeyDownGrid(e, idx, cpColIndex)}
@@ -1219,13 +1231,13 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                                 });
                               }}
                               onPaste={(e) => handleCellPaste(e, idx, cpColIndex)}
-                              placeholder={isReadOnly ? '(Belum diisi)' : 'Capaian Kompetensi (CP)...'}
+                              placeholder={isRowLocked ? '(Belum diisi)' : 'Capaian Kompetensi (CP)...'}
                               className={cn(
                                 'w-full text-xs bg-transparent border-0 outline-none p-0 m-0 text-slate-800 dark:text-slate-200 resize-none font-sans leading-snug',
-                                isReadOnly ? 'cursor-default select-text' : 'cursor-text'
+                                isRowLocked ? 'cursor-default select-text' : 'cursor-text'
                               )}
                             />
-                            {!isReadOnly && (
+                            {!isRowLocked && (
                               <button
                                 type="button"
                                 aria-label={`Salin CP ${sc.nama} ke semua siswa`}
@@ -1257,8 +1269,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             aria-label={`Nilai Kategori untuk ${sc.nama}`}
                             type="text"
                             inputMode="decimal"
-                            disabled={isReadOnly}
-                            readOnly={isReadOnly}
+                            disabled={isRowLocked}
+                            readOnly={isRowLocked}
                             value={sc.nilai ?? ''}
                             onChange={(e) => onScoreChange(idx, 'nilai', e.target.value)}
                             onKeyDown={(e) => onKeyDownGrid(e, idx, 0)}
@@ -1269,9 +1281,9 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                             className={cn(
                               'w-full h-full text-center font-mono font-bold text-xs bg-transparent border-0 outline-none p-0 m-0',
                               getScoreInputStyle(sc.nilai),
-                              isReadOnly ? 'cursor-default select-text' : 'cursor-cell'
+                              isRowLocked ? 'cursor-default select-text' : 'cursor-cell'
                             )}
-                            placeholder={isReadOnly ? '-' : ''}
+                            placeholder={isRowLocked ? '-' : ''}
                           />
                           {isCellActive(idx, 0) && (
                             <span className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-emerald-600 dark:bg-emerald-400 pointer-events-none z-20" />
@@ -1291,8 +1303,8 @@ export const ScoreGridTable: React.FC<ScoreGridTableProps> = memo(({
                               id={`input-grid-${idx}-1`}
                               aria-label={`Deskripsi Rapor Kategori untuk ${sc.nama}`}
                               rows={1}
-                              disabled={isReadOnly}
-                              readOnly={isReadOnly}
+                              disabled={isRowLocked}
+                              readOnly={isRowLocked}
                               value={sc.deskripsi ?? ''}
                               onChange={(e) => onScoreChange(idx, 'deskripsi', e.target.value)}
                               onKeyDown={(e) => onKeyDownGrid(e, idx, 1)}

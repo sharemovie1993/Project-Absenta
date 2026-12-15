@@ -660,6 +660,19 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     existingGrades: memoizedExistingGrades,
   });
 
+  const lockedSiswaIds = useMemo(() => {
+    if (!isRemedialWindow || editPolicy?.remedial_only_incomplete === false) return undefined;
+    const effectiveKkm = editPolicy?.kkm ?? kkmThreshold ?? 75;
+    const set = new Set<string>();
+    (memoizedExistingGrades ?? []).forEach((g: any) => {
+      const rawScore = g?.nilai_rapor_final ?? g?.nilai;
+      if (rawScore !== null && rawScore !== undefined && Number(rawScore) >= effectiveKkm) {
+        set.add(g.siswa_id);
+      }
+    });
+    return set;
+  }, [isRemedialWindow, editPolicy?.remedial_only_incomplete, editPolicy?.kkm, kkmThreshold, memoizedExistingGrades]);
+
   // Guru Mapel TIDAK BOLEH mencetak rapor atau melihat tombol monitoring (hanya untuk supervisi/wali kelas)
   const isGuruMapelContext = lockedMode === 'supervisi' ? false : (isModal || effectiveRoleTab === 'my_tasks');
   const canPrintRapor = (lockedMode === 'supervisi' || !isModal) && effectiveRoleTab === 'supervisi' && canSupervise;
@@ -916,6 +929,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
           )}
           <ScoreGridTable
             scores={scores}
+            lockedSiswaIds={lockedSiswaIds}
             entryMode={entryMode}
             subjectName={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel}
             className={selectedKelasNama || undefined}
