@@ -589,7 +589,7 @@ export class TahunPelajaranService {
         where: {
           tenant_id: tenantId,
           tahun_pelajaran_id: tp.id,
-          is_active: true,
+          ...(tp.is_active ? { is_active: true } : {}),
           Position: { code: { in: ['WALIKELAS', 'WALI_KELAS'] } },
         },
       }),
@@ -600,7 +600,12 @@ export class TahunPelajaranService {
         where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
       }),
       prisma.unitPengajaran.count({
-        where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter, is_active: true },
+        where: {
+          tenant_id: tenantId,
+          tahun_pelajaran_id: tp.id,
+          ...semFilter,
+          ...(tp.is_active ? { is_active: true } : {}),
+        },
       }),
       prisma.jadwalKBM.count({
         where: { tenant_id: tenantId, tahun_pelajaran_id: tp.id, ...semFilter },
@@ -667,7 +672,7 @@ export class TahunPelajaranService {
         count: walasAssignCount,
         detail:
           walasAssignCount > 0
-            ? `${walasAssignCount} rombel memiliki pemetaan Wali Kelas.`
+            ? `${walasAssignCount} rombel memiliki pemetaan Wali Kelas${!tp.is_active ? ' (arsip/nonaktif)' : ''}.`
             : 'Belum ada pemetaan Wali Kelas pada Tahun Pelajaran ini.',
         actionPath: '/dashboard?tab=kurikulum&subtab=wali_kelas',
       },
