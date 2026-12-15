@@ -26,6 +26,7 @@ import {
   GraduationCap,
   Leaf,
   ClipboardList,
+  MapPin,
 } from 'lucide-react';
 import { renderApiValue } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -119,6 +120,9 @@ const SiswaExamDispatchModal = lazy(() =>
 const SessionManagerModule = lazy(() =>
   import('@/pages/attendance/ops/components/SessionManagerModule').then((m) => ({ default: m.SessionManagerModule }))
 );
+const DenahSpasialView = lazy(() =>
+  import('@/components/spasial/DenahSpasialView').then((m) => ({ default: m.DenahSpasialView }))
+);
 
 const UniversalCoopMemberView = lazy(() =>
   import('@/components/cooperative/dashboard/UniversalCoopMemberView').then((m) => ({ default: m.UniversalCoopMemberView }))
@@ -127,7 +131,7 @@ const UniversalCoopMemberView = lazy(() =>
 export const SiswaDashboard: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get('tab') as SiswaTabId | null;
-  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'asesmen-bk', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
+  const validTabs: SiswaTabId[] = ['ringkasan', 'classroom', 'jadwal', 'denah', 'ekskul', 'kaih', 'ekologi', 'p5', 'pkl', 'cbt', 'asesmen-bk', 'kehadiran', 'catatan', 'berkas', 'profil', 'presensi-kelas', 'koperasi'];
   const activeTab: SiswaTabId = rawTab && validTabs.includes(rawTab) ? rawTab : 'ringkasan';
 
   const { activeEvent, eventName } = useCbtOperationMode();
@@ -457,6 +461,7 @@ export const SiswaDashboard: React.FC = () => {
     if (isExamLockdown) {
       return [
         { id: 'cbt', label: 'Ujian CBT', shortLabel: 'Ujian', icon: Laptop, category: 'akademik' },
+      { id: 'denah', label: 'Denah Sekolah', shortLabel: 'Denah', icon: MapPin, category: 'akademik' },
       ];
     }
 
@@ -505,6 +510,7 @@ export const SiswaDashboard: React.FC = () => {
     }
     tabs.push(
       { id: 'cbt', label: 'Ujian CBT', shortLabel: 'Ujian', icon: Laptop, category: 'akademik' },
+      { id: 'denah', label: 'Denah Sekolah', shortLabel: 'Denah', icon: MapPin, category: 'akademik' },
       { id: 'kehadiran', label: 'Presensi', shortLabel: 'Presensi', icon: CheckCircle2, category: 'operasional' },
       { id: 'catatan', label: 'Disiplin', shortLabel: 'Disiplin', icon: FileText, badge: data.pelanggaranCount, category: 'operasional' },
       { id: 'berkas', label: 'Dokumen', shortLabel: 'Dokumen', icon: FolderOpen, category: 'akademik' },
@@ -543,6 +549,7 @@ export const SiswaDashboard: React.FC = () => {
       case 'kehadiran': return 'Riwayat Presensi';
       case 'pkl': return 'Praktik Kerja (PKL)';
       case 'cbt': return 'Ujian Online (CBT)';
+      case 'denah': return 'Denah Sekolah & Pembagian Rapor';
       case 'asesmen-bk': return 'Asesmen Digital BK';
       case 'catatan': return 'Poin & Kedisiplinan';
       case 'berkas': return 'Berkas Akademik';
@@ -1191,6 +1198,32 @@ export const SiswaDashboard: React.FC = () => {
                   onBack={() => handleTabChange('ringkasan')}
                   backLabel="Kembali ke Portal Siswa"
                 />
+              </Suspense>
+            </div>
+          )}
+
+          {/* 🗺️ TAB DENAH SEKOLAH & PEMBAGIAN RAPOR */}
+          {visitedTabs.has('denah') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'denah'}
+              className={cn('w-full min-w-0', activeTab === 'denah' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={
+                <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <RefreshCw className="animate-spin text-indigo-500 mx-auto" size={24} />
+                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Memuat Denah Sekolah &amp; Pembagian Rapor...</p>
+                </div>
+              }>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                  <DenahSpasialView
+                    hideLayout={true}
+                    readOnly={true}
+                    highlightKelasId={data.siswaProfile?.kelas_id}
+                    highlightKelasNama={data.currentClassName}
+                    eventName="Denah Sekolah & Pembagian Rapor"
+                  />
+                </div>
               </Suspense>
             </div>
           )}

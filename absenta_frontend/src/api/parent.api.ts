@@ -228,6 +228,22 @@ export interface ParentSchoolPhaseResponse {
   };
 }
 
+export interface ParentDenahRaporResponse {
+  siswa: {
+    id: string;
+    nama_siswa: string;
+    kelas_id: string | null;
+    nama_kelas: string | null;
+    tingkat: number | null;
+  };
+  wali_kelas: {
+    nama: string;
+    no_hp: string;
+  };
+  has_event_rapor: boolean;
+  denah_list: import('../types/spasial.types').DenahSpasial[];
+}
+
 // --- API Functions ---
 
 // Generic API Response Wrapper
@@ -241,6 +257,14 @@ export interface ApiResponse<T> {
 // 1. Dashboard
 export const getParentDashboard = async () => {
   const { data } = await parentAxiosInstance.get<ApiResponse<DashboardResponse>>('/parent-app/me');
+  return data.data;
+};
+
+// 1b. Denah Lokasi Pembagian Rapor
+export const getStudentDenahRapor = async (siswaId: string) => {
+  const { data } = await parentAxiosInstance.get<ApiResponse<ParentDenahRaporResponse>>(
+    `/parent-app/siswa/${siswaId}/denah-rapor`
+  );
   return data.data;
 };
 

@@ -14,6 +14,7 @@ import {
   Flag,
   Sparkles,
   Leaf,
+  MapPin,
   type LucideIcon,
 } from 'lucide-react';
 import type { WaliKelasTabId } from './types';
@@ -83,6 +84,7 @@ export const WALAS_SUBTABS_BASE: WalasTabDefinition[] = [
   // 📊 KATEGORI 3: JURNAL & PELAPORAN
   { id: 'jurnal', label: 'Jurnal', shortLabel: 'Jurnal', category: 'pelaporan', icon: BookOpen, targetPath: '/dashboard?tab=binaan&subtab=jurnal', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'rapor', label: 'Rapor', shortLabel: 'Rapor', category: 'pelaporan', icon: Printer, targetPath: '/dashboard?tab=binaan&subtab=rapor', color: 'bg-violet-50 dark:bg-violet-950/70 text-violet-600 dark:text-violet-400' },
+  { id: 'denah', label: 'Denah Sekolah', shortLabel: 'Denah', category: 'pelaporan', icon: MapPin, targetPath: '/dashboard?tab=binaan&subtab=denah', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 
 export interface WalasTabBadges {

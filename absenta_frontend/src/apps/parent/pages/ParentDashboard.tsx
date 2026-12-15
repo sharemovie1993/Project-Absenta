@@ -23,6 +23,7 @@ import ReportAbsenceModal from '../components/ReportAbsenceModal';
 import { ParentKehadiranTab } from '../components/ParentKehadiranTab';
 import ParentRapor from './ParentRapor';
 import ParentChat from './ParentChat';
+import { ParentDenahRaporTab } from '../components/ParentDenahRaporTab';
 import { SearchableSelect } from '../../../components/ui/SearchableSelect';
 import { Button } from '@/components/ui/Button';
 import { cn, resolveProfilePhotoUrl } from '@/lib/utils';
@@ -241,6 +242,11 @@ export default function ParentDashboard() {
     label: 'Rapor',
     fullLabel: 'Rapor & Nilai',
     icon: Award
+  }, {
+    id: 'denah',
+    label: 'Denah',
+    fullLabel: 'Denah Rapor',
+    icon: MapPin
   }, {
     id: 'perizinan',
     label: 'Izin',
@@ -471,6 +477,32 @@ export default function ParentDashboard() {
                 studentName={student.nama_siswa}
                 onNavigateTab={(tab) => handleTabChange(tab)}
               />
+
+              {/* Quick Access Card: Denah Lokasi Pembagian Rapor */}
+              <div className="p-3.5 sm:p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-indigo-600 text-white shrink-0">
+                    <MapPin size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white">
+                      Denah Lokasi Pembagian Rapor
+                    </h3>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                      Lihat posisi ruang kelas <span className="font-bold">{student.kelas || '-'}</span> &amp; Wali Kelas pada peta sekolah.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handleTabChange('denah')}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shrink-0"
+                >
+                  <MapPin size={13} className="mr-1.5" />
+                  Buka Denah Lokasi
+                </Button>
+              </div>
 
               {/* 3 Metric Cards Grid (Adopsi Layout Gambar 1) */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
@@ -895,6 +927,22 @@ export default function ParentDashboard() {
           duration: 0.2
         }}>
               <ParentRapor embedded />
+            </motion.div>}
+
+          {/* 🗺️ TAB: DENAH LOKASI PEMBAGIAN RAPOR */}
+          {activeTab === 'denah' && <motion.div key="tab-denah" initial={{
+          opacity: 0,
+          y: 8
+        }} animate={{
+          opacity: 1,
+          y: 0
+        }} exit={{
+          opacity: 0,
+          y: -8
+        }} transition={{
+          duration: 0.2
+        }}>
+              <ParentDenahRaporTab siswaId={student.siswa_id} studentName={student.nama_siswa} />
             </motion.div>}
 
           {/* 💬 TAB: CHAT WALI KELAS */}

@@ -65,6 +65,11 @@ const StudentHolisticAnalyticsView = React.lazy(() =>
     default: m.StudentHolisticAnalyticsView,
   }))
 );
+const DenahSpasialView = React.lazy(() =>
+  import('@/components/spasial/DenahSpasialView').then((m) => ({
+    default: m.DenahSpasialView,
+  }))
+);
 
 export interface WaliKelasDashboardProps {
   waliKelasNama?: string;
@@ -86,7 +91,7 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
   const subtabParam = searchParams.get('subtab') as WaliKelasTabId | null;
 
   const validTabs: WaliKelasTabId[] = [
-    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'ekologi', 'rapor'
+    'ringkasan', 'analitik', 'siswa', 'cek-dapodik', 'struktur', 'presensi', 'kegiatan', 'deteksi', 'ketuntasan', 'jurnal', 'izin', 'disiplin', 'prestasi', 'kaih', 'ekologi', 'rapor', 'denah'
   ];
 
   // Mobile Filter Collapsible State
@@ -748,6 +753,25 @@ export const WaliKelasDashboard: React.FC<WaliKelasDashboardProps> = ({
                     tahunPelajaranId={academicFilter.values.tahunPelajaranId || walasData?.academicContext?.selectedTahunPelajaranId}
                     semesterId={academicFilter.values.semesterId || walasData?.academicContext?.selectedSemesterId}
                   />
+                </div>
+              )}
+
+              {visitedTabs.has('denah') && (
+                <div
+                  key="tab-denah"
+                  className={cn('w-full', activeTab === 'denah' ? 'block animate-in fade-in duration-100' : 'hidden')}
+                >
+                  <React.Suspense fallback={<div className="h-72 rounded-2xl bg-slate-100 dark:bg-slate-800/50 animate-pulse" />}>
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                      <DenahSpasialView
+                        hideLayout={true}
+                        readOnly={true}
+                        highlightKelasId={activeKelasId}
+                        highlightKelasNama={activeKelasNama}
+                        eventName="Denah Sekolah & Pembagian Rapor"
+                      />
+                    </div>
+                  </React.Suspense>
                 </div>
               )}
             </div>

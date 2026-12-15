@@ -1140,6 +1140,83 @@ export class ParentDataService {
 
     return result;
   }
+
+  /**
+   * Mengambil Denah Lokasi Pembagian Rapor / Denah Sekolah untuk Portal Orang Tua
+   * beserta informasi kelas & wali kelas siswa terkait untuk auto-highlight.
+   */
+  async getStudentDenahRapor(siswaId: string) {
+    const siswa = await prisma.siswa.findUnique({
+      where: { id: siswaId },
+      select: {
+        id: true,
+        tenant_id: true,
+        nama_siswa: true,
+        kelas_id: true,
+        Kelas: {
+          select: {
+            id: true,
+            nama_kelas: true,
+            tingkat: true,
+          },
+        },
+      },
+    });
+
+    if (!siswa) {
+      throw new Error('Data siswa tidak ditemukan');
+    }
+
+    let waliNama = 'Belum ditentukan';
+    let waliHp = '-';
+    if (siswa.kelas_id) {
+      try {
+        const wali = await prisma.organizationalAssignment.findFirst({
+          where: {
+            kelas_id: siswa.kelas_id,
+            is_active: true,
+            Position: { OR: [{ code: 'WALIKELAS' }, { name: { contains: 'Wali', mode: 'insensitive' } }] },
+          },
+          include: {
+            User: { include: { Guru: { select: { nama_guru: true, no_hp: true } } } },
+          },
+        });
+        waliNama = wali?.User?.Guru?.nama_guru || wali?.User?.full_name || 'Belum ditentukan';
+        waliHp = wali?.User?.Guru?.no_hp || wali?.User?.no_hp || '-';
+      } catch {
+        // Fallback jika assignment tidak tersedia
+      }
+    }
+
+    const allDenah = await prisma.denahSpasial.findMany({
+      where: {
+        tenant_id: siswa.tenant_id,
+        is_active: true,
+        tipe: { in: ['EVENT_RAPOR', 'MASTER_SARPRAS'] as any },
+      },
+      orderBy: [{ lantai: 'asc' }, { created_at: 'desc' }],
+    });
+
+    const eventRaporList = allDenah.filter((d) => (d.tipe as string) === 'EVENT_RAPOR');
+    const masterList = allDenah.filter((d) => (d.tipe as string) === 'MASTER_SARPRAS');
+    const denahList = eventRaporList.length > 0 ? eventRaporList : masterList;
+
+    return {
+      siswa: {
+        id: siswa.id,
+        nama_siswa: siswa.nama_siswa,
+        kelas_id: siswa.kelas_id,
+        nama_kelas: siswa.Kelas?.nama_kelas || null,
+        tingkat: siswa.Kelas?.tingkat || null,
+      },
+      wali_kelas: {
+        nama: waliNama,
+        no_hp: waliHp,
+      },
+      has_event_rapor: eventRaporList.length > 0,
+      denah_list: denahList,
+    };
+  }
 }
 
 

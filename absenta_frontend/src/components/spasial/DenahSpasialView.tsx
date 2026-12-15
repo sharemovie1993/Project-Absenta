@@ -26,14 +26,17 @@ export interface UniversalDenahSpasialViewProps {
   tipe?: TipeDenah;
   eventCbtId?: string;
   highlightRoomCode?: string | null;
+  highlightKelasId?: string | null;
+  highlightKelasNama?: string | null;
   highlightLabel?: string;
   eventName?: string;
   roomMappings?: KelasRoomMapping[];
+  initialDenahList?: DenahSpasial[];
 
   // 2. Display Modifiers
   isModal?: boolean;       // True jika dirender dalam dialog modal
   hideLayout?: boolean;    // True jika dirender dalam tab role dashboard
-  readOnly?: boolean;      // True jika hak akses hanya lihat (Siswa, Pengawas, Kepsek)
+  readOnly?: boolean;      // True jika hak akses hanya lihat (Siswa, Pengawas, Kepsek, Orang Tua)
 
   // 3. Event Callbacks
   onClose?: () => void;
@@ -45,9 +48,12 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
   tipe,
   eventCbtId,
   highlightRoomCode,
+  highlightKelasId,
+  highlightKelasNama,
   highlightLabel,
   eventName,
   roomMappings,
+  initialDenahList,
   isModal = false,
   hideLayout = false,
   readOnly = false,
@@ -108,16 +114,20 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
 
   const {
     data: fetchedDenahList,
-    isLoading: loading,
+    isLoading: queryLoading,
     isError: isDenahError,
     error: denahError,
   } = useQuery({
     queryKey: spasialQueryKeys.list({ preferCbtEndpoint }),
     queryFn: () => fetchDenahList({ preferCbtEndpoint }),
+    enabled: !initialDenahList,
     staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
     retry: 1,
   });
+
+  const loading = initialDenahList ? false : queryLoading;
+  const effectiveDenahList = initialDenahList ?? fetchedDenahList;
 
   useEffect(() => {
     let cancelled = false;
@@ -143,8 +153,8 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
         return;
       }
 
-      if (!fetchedDenahList) return;
-      const data = fetchedDenahList;
+      if (!effectiveDenahList) return;
+      const data = effectiveDenahList;
       if (!cancelled) setDenahList(data);
 
       let selected: DenahSpasial | null = null;
@@ -153,17 +163,38 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
         selected = data.find((d) => d.id === denahId) || null;
       }
 
+      if (!selected && (highlightKelasId || highlightKelasNama)) {
+        const matchNodeInDenah = (d: DenahSpasial) => {
+          const els = Array.isArray(d.elements) ? d.elements : [];
+          return els.some(
+            (el) =>
+              (highlightKelasId && el.kelas_id === highlightKelasId) ||
+              (highlightKelasNama &&
+                (el.label_sub?.toLowerCase().includes(highlightKelasNama.toLowerCase()) ||
+                  el.label_utama?.toLowerCase().includes(highlightKelasNama.toLowerCase())))
+          );
+        };
+        const scopedPool = tipe ? data.filter((d) => d.tipe === tipe) : data;
+        selected =
+          scopedPool.find((d) => (d.tipe === 'EVENT_RAPOR' || !tipe) && matchNodeInDenah(d)) ||
+          data.find((d) => d.tipe === 'EVENT_RAPOR' && matchNodeInDenah(d)) ||
+          data.find(matchNodeInDenah) ||
+          null;
+      }
+
       if (!selected && tipe) {
         selected = data.find((d) => d.tipe === tipe) || null;
       }
 
       if (!selected) {
-        // Otomatis prioritaskan denah ujian jika ada event/highlight, atau master denah
-        const preferTipe = highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'MASTER_SARPRAS';
+        // Otomatis prioritaskan denah event rapor / ujian jika ada, atau master denah
+        const preferTipe: TipeDenah =
+          tipe || (highlightRoomCode || eventName ? 'EVENT_UJIAN' : 'EVENT_RAPOR');
         selected =
           data.find((d) => d.tipe === preferTipe) ||
-          data.find((d) => d.tipe === 'EVENT_UJIAN') ||
+          data.find((d) => d.tipe === 'EVENT_RAPOR') ||
           data.find((d) => d.tipe === 'MASTER_SARPRAS') ||
+          data.find((d) => d.tipe === 'EVENT_UJIAN') ||
           data[0] ||
           null;
       }
@@ -201,7 +232,27 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
     return () => {
       cancelled = true;
     };
-  }, [fetchedDenahList, isDenahError, denahError, denahId, tipe, eventName, highlightRoomCode, readOnly, queryClient]);
+  }, [effectiveDenahList, isDenahError, denahError, denahId, tipe, eventName, highlightRoomCode, highlightKelasId, highlightKelasNama, readOnly, queryClient]);
+
+  const resolvedHighlightRoomCode = useMemo(() => {
+    if (highlightRoomCode) return highlightRoomCode;
+    if (!activeDenah || (!highlightKelasId && !highlightKelasNama)) return null;
+    const els = Array.isArray(activeDenah.elements) ? activeDenah.elements : [];
+    const matched = els.find(
+      (el) =>
+        (highlightKelasId && el.kelas_id === highlightKelasId) ||
+        (highlightKelasNama &&
+          (el.label_sub?.toLowerCase().includes(highlightKelasNama.toLowerCase()) ||
+            el.label_utama?.toLowerCase().includes(highlightKelasNama.toLowerCase())))
+    );
+    return matched?.label_utama || null;
+  }, [highlightRoomCode, activeDenah, highlightKelasId, highlightKelasNama]);
+
+  const resolvedHighlightLabel = useMemo(() => {
+    if (highlightLabel) return highlightLabel;
+    if (highlightKelasNama) return `Lokasi ${highlightKelasNama}`;
+    return undefined;
+  }, [highlightLabel, highlightKelasNama]);
 
   const handleCreateNewDenah = async () => {
     const nama = prompt('Masukkan nama denah baru (misal: Denah Lantai 2 / Gedung B):');
@@ -246,8 +297,8 @@ export const DenahSpasialView: React.FC<UniversalDenahSpasialViewProps> = React.
           onCreateNewDenah={readOnly ? undefined : handleCreateNewDenah}
           onClose={onClose}
           isReadOnly={readOnly}
-          highlightRoomCode={highlightRoomCode}
-          highlightLabel={highlightLabel}
+          highlightRoomCode={resolvedHighlightRoomCode}
+          highlightLabel={resolvedHighlightLabel}
           eventName={eventName}
           onSaveSuccess={handleSaveSuccess}
         />

@@ -1550,6 +1550,30 @@ export class ParentAppController {
       return reply.status(500).send({ success: false, message: error.message });
     }
   }
+
+  // GET /siswa/:id/denah-rapor
+  async getDenahRapor(request: any, reply: any) {
+    try {
+      const parent = request.parent;
+      const { id: siswaId } = request.params;
+
+      const isLinked = parent.OrangTuaSiswa?.some(
+        (link: any) => link.Siswa?.id === siswaId && link.Siswa?.status === 'AKTIF'
+      );
+
+      if (!isLinked) {
+        return reply.status(403).send({ success: false, message: 'Access denied for this student' });
+      }
+
+      const data = await parentDataService.getStudentDenahRapor(siswaId);
+      return reply.send({
+        success: true,
+        data,
+      });
+    } catch (error: any) {
+      return reply.status(500).send({ success: false, message: error.message });
+    }
+  }
 }
 
 export const parentAppController = new ParentAppController();

@@ -89,6 +89,7 @@ const StaffRekapMapelTab = React.lazy(() => import('../staff/tabs/StaffRekapMape
 const WaliKelasDashboard = React.lazy(() => import('./WaliKelasDashboard').then(m => ({ default: m.WaliKelasDashboard })));
 const StaffPiketOperasionalTab = React.lazy(() => import('../staff/tabs/StaffPiketOperasionalTab').then(m => ({ default: m.StaffPiketOperasionalTab })));
 const StaffProfilGuruTab = React.lazy(() => import('../staff/tabs/StaffProfilGuruTab').then(m => ({ default: m.StaffProfilGuruTab })));
+const DenahSpasialView = React.lazy(() => import('@/components/spasial/DenahSpasialView').then(m => ({ default: m.DenahSpasialView })));
 const StaffManualInputTab = React.lazy(() => import('../staff/tabs/StaffManualInputTab').then(m => ({ default: m.StaffManualInputTab })));
 // Kaprog Dashboard — clean 3-zone design (replaced StaffKaprogTab)
 const KaprogDashboard = React.lazy(() => import('./KaprogDashboard').then(m => ({ default: m.KaprogDashboard })));
@@ -1312,6 +1313,13 @@ export const UnifiedStaffDashboard: React.FC = () => {
         icon: isPureGerbangStaff ? ShieldCheck : ClipboardList,
       });
     }
+
+    // 11b. Denah Sekolah & Pembagian Rapor (Universal untuk seluruh Guru & Staf)
+    list.push({
+      id: 'denah',
+      label: 'Denah Sekolah',
+      icon: MapPin,
+    });
 
     // 12. Profil Pengguna / Guru / Staf
     list.push({ 
@@ -2538,6 +2546,29 @@ export const UnifiedStaffDashboard: React.FC = () => {
               />
             </Suspense>
           </div>
+          </EcosystemProvider>
+        )}
+
+        {/* 🗺️ TAB DENAH SEKOLAH & PEMBAGIAN RAPOR */}
+        {visitedTabs.has('denah') && (
+          <EcosystemProvider ecosystem='portal' as={React.Fragment}>
+            <div
+              key="tab-denah"
+              role="tabpanel"
+              aria-hidden={activeTab !== 'denah'}
+              className={cn("w-full min-w-0", activeTab === 'denah' ? "block" : "hidden")}
+            >
+              <Suspense fallback={<div className="py-12 flex justify-center"><Loader /></div>}>
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs min-h-[560px]">
+                  <DenahSpasialView
+                    hideLayout={true}
+                    readOnly={true}
+                    highlightKelasNama={waliKelasNama || undefined}
+                    eventName="Denah Sekolah & Pembagian Rapor"
+                  />
+                </div>
+              </Suspense>
+            </div>
           </EcosystemProvider>
         )}
 

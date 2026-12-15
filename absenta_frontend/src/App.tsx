@@ -55,6 +55,7 @@ const CatalogPage = lazy(() => import('./pages/billing/CatalogPage'));
 const RABCalculatorPage = lazy(() => import('./pages/billing/RABCalculatorPage').then(m => ({ default: m.RABCalculatorPage })));
 const SIPLaHAuditVerifyPage = lazy(() => import('./pages/public/SIPLaHAuditVerifyPage'));
 const PublicPortalPage = lazy(() => import('./pages/public/portal/PublicPortalPage'));
+const PublicDenahRaporPage = lazy(() => import('./pages/public/PublicDenahRaporPage'));
 const PublicArticleDetailPage = lazy(() => import('./pages/public/portal/PublicArticleDetailPage').then(m => ({ default: m.PublicArticleDetailPage })));
 const PublicKaihPage = lazy(() => import('./pages/public/portal/programs/PublicKaihPage'));
 const PublicKetarunaanPage = lazy(() => import('./pages/public/portal/programs/PublicKetarunaanPage'));
@@ -569,6 +570,8 @@ function App() {
                 <Route path="/portal/:tenantSlug/program/eskul/:eskulSlug" element={<PublicEskulDetailPage />} />
                 <Route path="/p" element={<PublicPortalPage />} />
                 <Route path="/p/:tenantSlug" element={<PublicPortalPage />} />
+                <Route path="/denah-rapor" element={<PublicDenahRaporPage />} />
+                <Route path="/denah-rapor/:tenantSlug" element={<PublicDenahRaporPage />} />
                 <Route path="/p/:tenantSlug/berita/:articleSlug" element={<PublicArticleDetailPage />} />
                 <Route path="/p/:tenantSlug/program/kaih" element={<PublicKaihPage />} />
                 <Route path="/p/:tenantSlug/program/ketarunaan" element={<PublicKetarunaanPage />} />

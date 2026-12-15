@@ -26,6 +26,7 @@ export type AdminTabId =
   | 'sekolah'
   | 'aturan_absensi'
   | 'perangkat_absensi'
+  | 'denah_sekolah'
   | 'wa_gateway'
   | 'whatsapp'
   | 'pengaturan';

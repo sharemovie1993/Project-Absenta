@@ -1,4 +1,4 @@
-export type TipeDenah = 'MASTER_SARPRAS' | 'EVENT_UJIAN';
+export type TipeDenah = 'MASTER_SARPRAS' | 'EVENT_UJIAN' | 'EVENT_RAPOR';
 
 export type KategoriRuang =
   | 'RUANG_UJIAN'

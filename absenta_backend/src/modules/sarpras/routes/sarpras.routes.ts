@@ -170,7 +170,11 @@ export async function sarprasRoutes(fastify: any) {
   fastify.get('/denah', {
     preHandler: [
       requireCapability(['sarpras.denah.view', 'sarpras.inventory.view.list', 'cbt.jadwal.manage', 'academic.manage.academic'], {
-        exemptRoles: ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'GURU', 'WALIKELAS', 'SISWA'] as any[],
+        exemptRoles: [
+          'ADMIN', 'SUPERADMIN', 'KURIKULUM', 'GURU', 'WALIKELAS', 'SISWA',
+          'BPBK', 'KAPROG', 'KEPSEK', 'KESISWAAN', 'HUBIN', 'TU', 'SATPAM',
+          'SARPRAS', 'TOOLMAN', 'BKK', 'EKOLOGI', 'EKSKUL', 'KOPERASI',
+        ] as any[],
       }),
       organizationalScopeMiddleware,
       determineDataScope()
@@ -180,7 +184,11 @@ export async function sarprasRoutes(fastify: any) {
   fastify.get('/denah/:id', {
     preHandler: [
       requireCapability(['sarpras.denah.view', 'sarpras.inventory.view.list', 'cbt.jadwal.manage', 'academic.manage.academic'], {
-        exemptRoles: ['ADMIN', 'SUPERADMIN', 'KURIKULUM', 'GURU', 'WALIKELAS', 'SISWA'] as any[],
+        exemptRoles: [
+          'ADMIN', 'SUPERADMIN', 'KURIKULUM', 'GURU', 'WALIKELAS', 'SISWA',
+          'BPBK', 'KAPROG', 'KEPSEK', 'KESISWAAN', 'HUBIN', 'TU', 'SATPAM',
+          'SARPRAS', 'TOOLMAN', 'BKK', 'EKOLOGI', 'EKSKUL', 'KOPERASI',
+        ] as any[],
       }),
       organizationalScopeMiddleware,
       determineDataScope()

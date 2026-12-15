@@ -38,6 +38,7 @@ import {
   ChevronDown,
   MessageSquare,
   CreditCard,
+  MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AcademicFilterToolbar, useAcademicFilter } from '@/components/common/academic-filter';
@@ -85,6 +86,7 @@ const StudentCardView = lazy(() => import('@/components/academic/student-card/St
 const TenantSettingsView = lazy(() => import('@/components/tenant/TenantSettingsView').then((m) => ({ default: m.TenantSettingsView })));
 const TenantAttendanceForm = lazy(() => import('@/components/attendance/settings/TenantAttendanceForm'));
 const DeviceManagementView = lazy(() => import('@/components/attendance/device/DeviceManagementView').then((m) => ({ default: m.DeviceManagementView })));
+const DenahSpasialView = lazy(() => import('@/components/spasial/DenahSpasialView').then((m) => ({ default: m.DenahSpasialView })));
 const PlatformComplianceView = lazy(() => import('@/components/management/compliance/PlatformComplianceView').then((m) => ({ default: m.PlatformComplianceView || m.default })));
 const WhatsappSettingsView = lazy(() => import('@/components/whatsapp/WhatsappSettingsView').then((m) => ({ default: m.WhatsappSettingsView || m.default })));
 const HolisticAnalyticsDualTab = lazy(() =>
@@ -139,6 +141,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'sekolah',
     'aturan_absensi',
     'perangkat_absensi',
+    'denah_sekolah',
     'wa_gateway',
     'whatsapp',
     'pengaturan',
@@ -486,6 +489,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Perangkat',
         category: 'sistem',
         icon: Cpu,
+      },
+      {
+        id: 'denah_sekolah',
+        label: 'Denah Sekolah & Rapor',
+        shortLabel: 'Denah',
+        category: 'sistem',
+        icon: MapPin,
       },
       {
         id: 'wa_gateway',
@@ -1270,6 +1280,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <DeviceManagementView hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: DENAH SEKOLAH & PEMBAGIAN RAPOR (INLINE UNIVERSAL VIEW) */}
+          {visitedTabs.has('denah_sekolah') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'denah_sekolah'}
+              className={cn('w-full min-w-0', activeTab === 'denah_sekolah' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Studio Denah Sekolah &amp; Pembagian Rapor...</span>
+                  </div>
+                }
+              >
+                <DenahSpasialView hideLayout={true} readOnly={false} />
               </Suspense>
             </div>
           )}

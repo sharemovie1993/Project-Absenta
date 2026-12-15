@@ -6898,6 +6898,7 @@ model CbtPesertaUjian {
 enum TipeDenah {
   MASTER_SARPRAS
   EVENT_UJIAN
+  EVENT_RAPOR
 }
 
 model DenahSpasial {
