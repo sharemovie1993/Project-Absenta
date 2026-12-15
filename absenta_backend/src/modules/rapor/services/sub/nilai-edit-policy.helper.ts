@@ -479,20 +479,88 @@ async function notifySubjectTeachersOnNilaiChange(params: {
     });
   }
 
-  if (guruIdSet.size === 0) return;
+  let recipients: Array<{ id: string; user_id: string | null; nama_guru: string; no_hp: string }> = [];
+  let isKurikulumFallback = false;
 
-  const gurus = await prisma.guru.findMany({
-    where: {
-      tenant_id: params.tenantId,
-      id: { in: [...guruIdSet] },
-    },
-    select: { id: true, user_id: true, nama_guru: true, no_hp: true },
-  });
+  if (guruIdSet.size > 0) {
+    const gurus = await prisma.guru.findMany({
+      where: {
+        tenant_id: params.tenantId,
+        id: { in: [...guruIdSet] },
+      },
+      select: { id: true, user_id: true, nama_guru: true, no_hp: true },
+    });
 
-  // Jangan kirim WA ke diri sendiri jika guru pengampu sendiri yang menginput
-  const recipients = gurus.filter(
-    (g) => g.no_hp && String(g.no_hp).trim().length >= 8 && (!params.actor?.id || g.user_id !== params.actor.id)
-  );
+    // Jangan kirim WA ke diri sendiri jika guru pengampu sendiri yang menginput
+    recipients = gurus
+      .filter(
+        (g): g is typeof g & { no_hp: string } =>
+          Boolean(g.no_hp && String(g.no_hp).trim().length >= 8) &&
+          (!params.actor?.id || g.user_id !== params.actor.id)
+      )
+      .map((g) => ({
+        id: g.id,
+        user_id: g.user_id,
+        nama_guru: g.nama_guru,
+        no_hp: g.no_hp,
+      }));
+  } else {
+    // Fallback untuk data tahun lampau/backfill tanpa JadwalKBM/UnitPengajaran/GuruMapel -> kirim ke Waka Kurikulum
+    isKurikulumFallback = true;
+    const [kurikulumAssignments, kurikulumRoleUsers] = await Promise.all([
+      prisma.organizationalAssignment.findMany({
+        where: {
+          tenant_id: params.tenantId,
+          is_active: true,
+          Position: { code: 'KURIKULUM' },
+        },
+        select: {
+          User: {
+            select: {
+              id: true,
+              full_name: true,
+              no_hp: true,
+              Guru: { select: { nama_guru: true, no_hp: true } },
+            },
+          },
+        },
+      }),
+      prisma.user.findMany({
+        where: {
+          tenant_id: params.tenantId,
+          status: 'ACTIVE',
+          Role: { name: 'KURIKULUM' },
+        },
+        select: {
+          id: true,
+          full_name: true,
+          no_hp: true,
+          Guru: { select: { nama_guru: true, no_hp: true } },
+        },
+      }),
+    ]);
+
+    const seenUserIds = new Set<string>();
+    const candidateUsers = [
+      ...kurikulumAssignments.map((a) => a.User),
+      ...kurikulumRoleUsers,
+    ];
+    for (const u of candidateUsers) {
+      if (!u || seenUserIds.has(u.id)) continue;
+      if (params.actor?.id && u.id === params.actor.id) continue;
+      seenUserIds.add(u.id);
+      const phone = u.Guru?.no_hp || u.no_hp;
+      if (phone && String(phone).trim().length >= 8) {
+        recipients.push({
+          id: u.id,
+          user_id: u.id,
+          nama_guru: u.Guru?.nama_guru || u.full_name || 'Waka Kurikulum',
+          no_hp: phone,
+        });
+      }
+    }
+  }
+
   if (recipients.length === 0) return;
 
   // 2. Lengkapi metadata pengubah, mapel, kelas, periode, dan siswa
@@ -549,11 +617,14 @@ async function notifySubjectTeachersOnNilaiChange(params: {
   }
 
   for (const guru of recipients) {
+    const introLine = isKurikulumFallback
+      ? `Terdapat perubahan data nilai pada mata pelajaran arsip/backfill (tanpa Jadwal KBM) yang diteruskan ke *Waka Kurikulum* sebagai pengawas akademik:`
+      : `Terdapat perubahan data nilai pada mata pelajaran yang Anda ampu:`;
     const messageLines = [
       `*[ABSENTA - AUDIT PERUBAHAN NILAI]*`,
       `Yth. Bapak/Ibu *${guru.nama_guru}*,`,
       ``,
-      `Terdapat perubahan data nilai pada mata pelajaran yang Anda ampu:`,
+      introLine,
       `• *Mapel:* ${mapel?.nama_mapel || '-'}`,
       ...(kelas?.nama_kelas ? [`• *Kelas:* ${kelas.nama_kelas}`] : []),
       `• *Periode:* ${tp?.tahun || '-'} (${sem?.nama_semester || '-'})`,
