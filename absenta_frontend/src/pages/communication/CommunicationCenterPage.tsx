@@ -114,26 +114,25 @@ export default function CommunicationCenterPage() {
   // ── WebRTC Calling Hook ───────────────────────────────────────────────────
   const {
     callState,
+    callType,
+    targetUser,
     incomingCall,
-    remoteUser,
-    isMuted,
-    isVideoOff,
+    isAudioMuted,
+    isVideoDisabled,
     isScreenSharing,
-    localVideoRef,
-    remoteVideoRef,
-    initiateCall,
+    isMinimized,
+    callDuration,
+    localStream,
+    remoteStream,
+    startCall,
     acceptCall,
     rejectCall,
     endCall,
-    toggleMute,
-    toggleVideo,
-    toggleScreenShare
-  } = useWebRTCCall({
-    socket,
-    currentUserId: user?.id,
-    currentUserName: user?.full_name || 'Guru/Staff',
-    currentUserRole: resolvedUserRole
-  });
+    toggleMuteAudio,
+    toggleDisableVideo,
+    toggleScreenShare,
+    setIsMinimized
+  } = useWebRTCCall();
 
   // ── React Query: Threads List (Pilar 31) ──────────────────────────────────
   const { 
@@ -230,13 +229,13 @@ export default function CommunicationCenterPage() {
     }
   }, [markReadMutation]);
 
-  const handleStartDirectCall = useCallback((recipientId: string, recipientName: string, callType: 'audio' | 'video' = 'audio') => {
-    initiateCall({
-      recipientId,
-      recipientName,
-      callType
-    });
-  }, [initiateCall]);
+  const handleStartDirectCall = useCallback((recipientId: string, recipientName: string, type: 'audio' | 'video' = 'audio') => {
+    void startCall(
+      { id: recipientId, name: recipientName },
+      type === 'video' ? 'VIDEO' : 'AUDIO',
+      selectedThreadId || undefined
+    );
+  }, [startCall, selectedThreadId]);
 
   const handleJoinSchoolMeeting = useCallback((roomIdToJoin?: string) => {
     if (roomIdToJoin) {
@@ -523,26 +522,29 @@ export default function CommunicationCenterPage() {
 
       {incomingCall && (
         <IncomingCallModal
-          callerName={incomingCall.callerName}
-          callType={incomingCall.callType}
+          incomingCall={incomingCall}
           onAccept={acceptCall}
           onReject={rejectCall}
         />
       )}
 
-      {callState !== 'IDLE' && callState !== 'RINGING_INCOMING' && (
+      {callState !== 'IDLE' && callState !== 'RINGING' && (
         <ActiveCallOverlay
           callState={callState}
-          remoteUserName={remoteUser?.name}
-          isMuted={isMuted}
-          isVideoOff={isVideoOff}
+          callType={callType}
+          targetUser={targetUser}
+          callDuration={callDuration}
+          isAudioMuted={isAudioMuted}
+          isVideoDisabled={isVideoDisabled}
           isScreenSharing={isScreenSharing}
-          localVideoRef={localVideoRef}
-          remoteVideoRef={remoteVideoRef}
-          onToggleMute={toggleMute}
-          onToggleVideo={toggleVideo}
-          onToggleScreenShare={toggleScreenShare}
+          isMinimized={isMinimized}
+          localStream={localStream}
+          remoteStream={remoteStream}
           onEndCall={endCall}
+          onToggleMuteAudio={toggleMuteAudio}
+          onToggleDisableVideo={toggleDisableVideo}
+          onToggleScreenShare={toggleScreenShare}
+          onSetMinimized={setIsMinimized}
         />
       )}
     </InfraErrorBoundary>

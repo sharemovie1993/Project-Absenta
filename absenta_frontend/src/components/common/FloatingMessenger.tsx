@@ -129,26 +129,25 @@ export default function FloatingMessenger() {
 
   const {
     callState,
+    callType,
+    targetUser,
     incomingCall,
-    remoteUser,
-    isMuted: isCallMuted,
-    isVideoOff,
+    isAudioMuted: isCallMuted,
+    isVideoDisabled: isVideoOff,
     isScreenSharing,
-    localVideoRef,
-    remoteVideoRef,
-    initiateCall,
+    isMinimized,
+    callDuration,
+    localStream,
+    remoteStream,
+    startCall,
     acceptCall,
     rejectCall,
     endCall,
-    toggleMute,
-    toggleVideo,
+    toggleMuteAudio,
+    toggleDisableVideo,
     toggleScreenShare,
-  } = useWebRTCCall({
-    socket,
-    currentUserId: user?.id,
-    currentUserName: user?.full_name || 'Pengguna',
-    currentUserRole: userRoleName || 'GURU',
-  });
+    setIsMinimized,
+  } = useWebRTCCall();
 
   const handleMessageMember = async (member: QuickActionMember) => {
     if (!member?.user_id || member.user_id === user?.id) return;
@@ -949,10 +948,10 @@ export default function FloatingMessenger() {
         onClose={() => setActionMember(null)}
         onMessage={handleMessageMember}
         onAudioCall={(m) =>
-          initiateCall({ recipientId: m.user_id, recipientName: m.name, callType: 'audio' })
+          void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'AUDIO', selectedThreadId || undefined)
         }
         onVideoCall={(m) =>
-          initiateCall({ recipientId: m.user_id, recipientName: m.name, callType: 'video' })
+          void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'VIDEO', selectedThreadId || undefined)
         }
         onViewInfo={(m) => setInfoUserId(m.user_id)}
       />
@@ -964,35 +963,38 @@ export default function FloatingMessenger() {
         onClose={() => setInfoUserId(null)}
         onMessage={handleMessageMember}
         onAudioCall={(m) =>
-          initiateCall({ recipientId: m.user_id, recipientName: m.name, callType: 'audio' })
+          void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'AUDIO', selectedThreadId || undefined)
         }
         onVideoCall={(m) =>
-          initiateCall({ recipientId: m.user_id, recipientName: m.name, callType: 'video' })
+          void startCall({ id: m.user_id, name: m.name, role: m.role || undefined, avatar: m.avatar || undefined }, 'VIDEO', selectedThreadId || undefined)
         }
       />
 
       {incomingCall && (
         <IncomingCallModal
-          callerName={incomingCall.callerName}
-          callType={incomingCall.callType}
+          incomingCall={incomingCall}
           onAccept={acceptCall}
           onReject={rejectCall}
         />
       )}
 
-      {callState !== 'IDLE' && callState !== 'RINGING_INCOMING' && (
+      {callState !== 'IDLE' && callState !== 'RINGING' && (
         <ActiveCallOverlay
           callState={callState}
-          remoteUserName={remoteUser?.name}
-          isMuted={isCallMuted}
-          isVideoOff={isVideoOff}
+          callType={callType}
+          targetUser={targetUser}
+          callDuration={callDuration}
+          isAudioMuted={isCallMuted}
+          isVideoDisabled={isVideoOff}
           isScreenSharing={isScreenSharing}
-          localVideoRef={localVideoRef}
-          remoteVideoRef={remoteVideoRef}
-          onToggleMute={toggleMute}
-          onToggleVideo={toggleVideo}
-          onToggleScreenShare={toggleScreenShare}
+          isMinimized={isMinimized}
+          localStream={localStream}
+          remoteStream={remoteStream}
           onEndCall={endCall}
+          onToggleMuteAudio={toggleMuteAudio}
+          onToggleDisableVideo={toggleDisableVideo}
+          onToggleScreenShare={toggleScreenShare}
+          onSetMinimized={setIsMinimized}
         />
       )}
 
