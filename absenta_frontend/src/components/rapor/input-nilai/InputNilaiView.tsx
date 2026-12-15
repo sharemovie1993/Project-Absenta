@@ -206,7 +206,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const academicFilter = useAcademicFilter({
     enableTp: true,
     enableSemester: true,
-    enableCohort: canSelectCrossPeriod,
+    enableCohort: !isModal && canSelectCrossPeriod,
     enableKelas: canSelectCrossPeriod,
     enableMapel: canSelectCrossPeriod,
     initialTpId: initialContext.tpId,
@@ -681,7 +681,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   }, [canPrintRapor, activeRoleTab, selectedKelas, selectedTahunPelajaran, activeYear?.id, selectedSemester, activeSemester?.id, navigate]);
 
   const mainContent = (
-    <div className="space-y-4">
+    <div className={cn(isModal ? "space-y-2" : "space-y-4")}>
       {/* Banner Mode Arsip Akademik */}
       {isArchivedAcademic && (
         <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
@@ -748,22 +748,35 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
             ) : undefined
           }
           actionsRight={
-            (canShowMonitoring && tabOptions.length <= 1) ? (
-              <div className="self-end pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setShowMonitoringModal(true)}
-                  className="flex items-center gap-1.5 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-xs shadow-2xs transition-all cursor-pointer whitespace-nowrap"
-                  title="Buka Status Monitoring Pengisian Mapel Seluruh Rombel"
-                >
-                  <BarChart3 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                  <span>Monitoring</span>
-                </button>
+            ((canShowMonitoring && tabOptions.length <= 1) || (selectedKelas && selectedMapel)) ? (
+              <div className="self-end pb-0.5 flex items-center gap-2">
+                {selectedKelas && selectedMapel && (
+                  <button
+                    type="button"
+                    onClick={() => setIsChangeLogOpen(true)}
+                    className="flex items-center gap-1.5 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-xs shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                    title="Lihat Riwayat Perubahan Nilai"
+                  >
+                    <History className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span>Riwayat Perubahan</span>
+                  </button>
+                )}
+                {canShowMonitoring && tabOptions.length <= 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMonitoringModal(true)}
+                    className="flex items-center gap-1.5 px-3 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 font-bold text-xs shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+                    title="Buka Status Monitoring Pengisian Mapel Seluruh Rombel"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span>Monitoring</span>
+                  </button>
+                )}
               </div>
             ) : undefined
           }
           bottomContent={
-            activeRoleTab === 'my_tasks' && (
+            !isModal && activeRoleTab === 'my_tasks' && (
               hasTeachingTasks ? (
                 <TeacherProgressCard
                   embedded={true}
@@ -888,17 +901,19 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
 
       {/* Grid Input Nilai */}
       {selectedKelas && selectedMapel && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-end">
-            <button
-              type="button"
-              onClick={() => setIsChangeLogOpen(true)}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors"
-            >
-              <History size={14} className="text-indigo-500" />
-              <span>Riwayat Perubahan</span>
-            </button>
-          </div>
+        <div className={cn(isModal ? "space-y-2" : "space-y-3")}>
+          {!(!isModal || isWaliKelas || canSupervise || isRemedialWindow) && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setIsChangeLogOpen(true)}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors"
+              >
+                <History size={14} className="text-indigo-500" />
+                <span>Riwayat Perubahan</span>
+              </button>
+            </div>
+          )}
           <ScoreGridTable
             scores={scores}
             entryMode={entryMode}

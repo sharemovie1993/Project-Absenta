@@ -1587,13 +1587,8 @@ export const CetakRaporView: React.FC<UniversalCetakRaporViewProps> = React.memo
         }}
         size="full"
         title="Lembar Nilai Mata Pelajaran"
-        description={
-          activeYear?.nama
-            ? `${activeYear.nama}${activeSemester?.nama ? ` • ${activeSemester.nama}` : ''}`
-            : undefined
-        }
       >
-        <div className="p-4 max-h-[82vh] overflow-y-auto">
+        <div className="p-2.5 sm:p-3 max-h-[86vh] overflow-y-auto">
           {inlineNilaiTarget && (
             <Suspense
               fallback={
