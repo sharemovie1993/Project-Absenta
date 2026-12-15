@@ -21,7 +21,8 @@ export const ParentDenahRaporTab: React.FC<ParentDenahRaporTabProps> = ({
     queryKey: ['parent-denah-rapor', siswaId],
     queryFn: () => getStudentDenahRapor(siswaId),
     enabled: Boolean(siswaId),
-    staleTime: 2 * 60 * 1000,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
   });
 
   if (isLoading) {

@@ -1193,14 +1193,18 @@ export class ParentDataService {
         tenant_id: siswa.tenant_id,
         is_active: true,
         is_published: true,
-        tipe: { in: ['EVENT_RAPOR', 'MASTER_SARPRAS'] as any },
       },
       orderBy: [{ lantai: 'asc' }, { created_at: 'desc' }],
     });
 
     const eventRaporList = allDenah.filter((d) => (d.tipe as string) === 'EVENT_RAPOR');
     const masterList = allDenah.filter((d) => (d.tipe as string) === 'MASTER_SARPRAS');
-    const denahList = eventRaporList.length > 0 ? eventRaporList : masterList;
+    const denahList =
+      eventRaporList.length > 0
+        ? eventRaporList
+        : masterList.length > 0
+        ? masterList
+        : allDenah;
 
     return {
       siswa: {
