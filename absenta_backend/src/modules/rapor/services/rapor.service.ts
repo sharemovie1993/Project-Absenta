@@ -2635,6 +2635,22 @@ export class RaporService {
           sumber_nilai_rapor: resolvedSumberNilaiRapor,
           require_module_lock_for_print:
             requireLockTpCfgVal !== undefined ? requireLockTpCfgVal !== 'false' : true,
+          allow_remedial_window: Boolean((activeRow as any)?.allow_remedial_window),
+          remedial_window_start: (activeRow as any)?.remedial_window_start
+            ? new Date((activeRow as any).remedial_window_start).toISOString().slice(0, 10)
+            : '',
+          remedial_window_end: (activeRow as any)?.remedial_window_end
+            ? new Date((activeRow as any).remedial_window_end).toISOString().slice(0, 10)
+            : '',
+          remedial_only_incomplete:
+            (activeRow as any)?.remedial_only_incomplete !== undefined
+              ? Boolean((activeRow as any).remedial_only_incomplete)
+              : true,
+          remedial_max_score_cap:
+            (activeRow as any)?.remedial_max_score_cap !== undefined &&
+            (activeRow as any)?.remedial_max_score_cap !== null
+              ? Number((activeRow as any).remedial_max_score_cap)
+              : null,
           cp_prefix_config:
             (activeRow as any)?.cp_prefix_config ??
             (() => {
@@ -2860,6 +2876,22 @@ export class RaporService {
           : tpRequireLock !== undefined
           ? tpRequireLock !== 'false'
           : true,
+        allow_remedial_window: Boolean((tpRow as any)?.allow_remedial_window),
+        remedial_window_start: (tpRow as any)?.remedial_window_start
+          ? new Date((tpRow as any).remedial_window_start).toISOString().slice(0, 10)
+          : '',
+        remedial_window_end: (tpRow as any)?.remedial_window_end
+          ? new Date((tpRow as any).remedial_window_end).toISOString().slice(0, 10)
+          : '',
+        remedial_only_incomplete:
+          (tpRow as any)?.remedial_only_incomplete !== undefined
+            ? Boolean((tpRow as any).remedial_only_incomplete)
+            : true,
+        remedial_max_score_cap:
+          (tpRow as any)?.remedial_max_score_cap !== undefined &&
+          (tpRow as any)?.remedial_max_score_cap !== null
+            ? Number((tpRow as any).remedial_max_score_cap)
+            : null,
         cp_prefix_config:
           (tpRow as any)?.cp_prefix_config ??
           (() => {
@@ -2910,6 +2942,11 @@ export class RaporService {
       mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
       sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
       require_module_lock_for_print?: boolean;
+      allow_remedial_window?: boolean;
+      remedial_window_start?: string | null;
+      remedial_window_end?: string | null;
+      remedial_only_incomplete?: boolean;
+      remedial_max_score_cap?: number | null;
       cp_prefix_config?: Array<{ min: number; prefix: string }> | null;
     }
   ) {
@@ -3035,6 +3072,38 @@ export class RaporService {
         ...(payload.sumber_nilai_rapor !== undefined ? { sumber_nilai_rapor: payload.sumber_nilai_rapor } : {}),
         ...(payload.require_module_lock_for_print !== undefined
           ? { require_module_lock_for_print: Boolean(payload.require_module_lock_for_print) }
+          : {}),
+        ...(payload.allow_remedial_window !== undefined
+          ? { allow_remedial_window: Boolean(payload.allow_remedial_window) }
+          : {}),
+        ...(payload.remedial_window_start !== undefined
+          ? {
+              remedial_window_start:
+                payload.remedial_window_start && String(payload.remedial_window_start).trim()
+                  ? new Date(`${String(payload.remedial_window_start).trim().slice(0, 10)}T12:00:00.000Z`)
+                  : null,
+            }
+          : {}),
+        ...(payload.remedial_window_end !== undefined
+          ? {
+              remedial_window_end:
+                payload.remedial_window_end && String(payload.remedial_window_end).trim()
+                  ? new Date(`${String(payload.remedial_window_end).trim().slice(0, 10)}T12:00:00.000Z`)
+                  : null,
+            }
+          : {}),
+        ...(payload.remedial_only_incomplete !== undefined
+          ? { remedial_only_incomplete: Boolean(payload.remedial_only_incomplete) }
+          : {}),
+        ...(payload.remedial_max_score_cap !== undefined
+          ? {
+              remedial_max_score_cap:
+                payload.remedial_max_score_cap !== null &&
+                payload.remedial_max_score_cap !== ('' as any) &&
+                !Number.isNaN(Number(payload.remedial_max_score_cap))
+                  ? Number(payload.remedial_max_score_cap)
+                  : null,
+            }
           : {}),
         ...(payload.cp_prefix_config !== undefined
           ? { cp_prefix_config: (payload.cp_prefix_config ?? null) as any }

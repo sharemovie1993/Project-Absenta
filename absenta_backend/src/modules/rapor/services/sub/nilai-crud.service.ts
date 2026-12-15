@@ -16,6 +16,11 @@ import { cacheService } from '@/utils/cache.service';
 import { CACHE_TTL } from '@/constants/cache-keys';
 import { formatMapelUnitLabel } from '@/utils/mapel-unit-label.utils';
 import { RaporFinalizationService } from '../rapor-finalization.service';
+import {
+  resolveNilaiEditPolicy,
+  recordNilaiChangeLogs,
+  type NilaiEditPolicy,
+} from './nilai-edit-policy.helper';
 
 export type SumatifSlotField = 'sumatif_1' | 'sumatif_2' | 'sumatif_3' | 'sumatif_4' | 'sumatif_5' | 'sumatif_6';
 
@@ -114,38 +119,21 @@ export class NilaiCrudService {
   static async assertTahunPelajaranAktif(
     tenantId: string,
     tahunPelajaranId: string,
-    semesterId?: string
-  ) {
-    if (!tahunPelajaranId) {
-      throw new Error('Parameter tahun_pelajaran_id wajib disertakan.');
+    semesterId?: string,
+    kelasId?: string | null,
+    mapelId?: string | null
+  ): Promise<NilaiEditPolicy> {
+    const policy = await resolveNilaiEditPolicy(
+      tenantId,
+      tahunPelajaranId,
+      semesterId,
+      kelasId,
+      mapelId
+    );
+    if (!policy.can_edit) {
+      throw new Error(policy.reason);
     }
-
-    const tp = await prisma.tahunPelajaran.findFirst({
-      where: { id: tahunPelajaranId, tenant_id: tenantId },
-      select: { id: true, tahun: true, is_active: true },
-    });
-
-    if (!tp) {
-      throw new Error('Tahun Pelajaran tidak ditemukan pada data sekolah.');
-    }
-
-    if (!tp.is_active) {
-      throw new Error(
-        `Tahun Pelajaran ${tp.tahun} telah ditutup (Arsip/Non-Aktif). Pengisian atau pengubahan nilai dikunci secara permanen untuk menjaga integritas data akademik sekolah.`
-      );
-    }
-
-    if (semesterId) {
-      const sem = await prisma.semester.findFirst({
-        where: { id: semesterId, tenant_id: tenantId, tahun_pelajaran_id: tahunPelajaranId },
-        select: { id: true, nama_semester: true, is_active: true },
-      });
-      if (sem && !sem.is_active) {
-        throw new Error(
-          `Semester ${sem.nama_semester} pada Tahun Pelajaran ${tp.tahun} berstatus Non-Aktif. Pengisian nilai hanya diizinkan pada semester yang aktif.`
-        );
-      }
-    }
+    return policy;
   }
 
   static async upsertNilai(
@@ -745,6 +733,7 @@ export class NilaiCrudService {
       mapel_id: string;
       tahun_pelajaran_id: string;
       semester_id: string;
+      remedial_reason?: string | null;
       scores: Array<{
         siswa_id: string;
         sumatif_1?: number | null;
@@ -765,8 +754,14 @@ export class NilaiCrudService {
     userId?: string,
     userRoleName?: string
   ) {
-    await this.assertTahunPelajaranAktif(tenantId, data.tahun_pelajaran_id, data.semester_id);
-    if (data.kelas_id && data.mapel_id) {
+    const editPolicy = await this.assertTahunPelajaranAktif(
+      tenantId,
+      data.tahun_pelajaran_id,
+      data.semester_id,
+      data.kelas_id,
+      data.mapel_id
+    );
+    if (editPolicy.mode !== 'REMEDIAL_WINDOW' && data.kelas_id && data.mapel_id) {
       await RaporFinalizationService.assertModuleNotLockedForEdit(tenantId, {
         module_key: 'NILAI_MAPEL',
         scope_key: `${data.kelas_id}::${data.mapel_id}`,
@@ -842,7 +837,7 @@ export class NilaiCrudService {
     const editableSlotSet = new Set<string>(ttCtx.editable_slots || []);
     const existingNilaiMap = new Map<string, any>();
 
-    if (shouldMergeTeamSlots && uniqueSiswaIds.length > 0) {
+    if (uniqueSiswaIds.length > 0) {
       const existingRows = await prisma.nilaiSiswa.findMany({
         where: {
           tenant_id: tenantId,
@@ -855,10 +850,17 @@ export class NilaiCrudService {
       existingRows.forEach((row) => existingNilaiMap.set(row.siswa_id, row));
     }
 
+    const effectiveKkm = editPolicy.kkm ?? 75;
+    const diffCandidates: Array<{
+      siswaId: string;
+      before: Record<string, any> | null | undefined;
+      after: Record<string, any>;
+    }> = [];
+
     // ── 3. Upsert NilaiSiswa dengan Relasi Eksplisit siswa_akademik_id ──
     const operations = data.scores.map((item) => {
       const saId = saMap.get(item.siswa_id) || null;
-      const existingRow = shouldMergeTeamSlots ? existingNilaiMap.get(item.siswa_id) : null;
+      const existingRow = existingNilaiMap.get(item.siswa_id) || null;
 
       const effS1 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_1') ? (existingRow?.sumatif_1 ?? null) : (item.sumatif_1 ?? null);
       const effS2 = shouldMergeTeamSlots && !editableSlotSet.has('sumatif_2') ? (existingRow?.sumatif_2 ?? null) : (item.sumatif_2 ?? null);
@@ -908,6 +910,50 @@ export class NilaiCrudService {
       }
 
       const mainNilai = nilaiRaporFinal ?? 0;
+
+      const afterSnapshot = {
+        sumatif_1: effS1,
+        sumatif_2: effS2,
+        sumatif_3: effS3,
+        sumatif_4: effS4,
+        sumatif_5: effS5,
+        sumatif_6: effS6,
+        nilai_akhir_sumatif: nilaiAkhir,
+        nilai_rapor_final: nilaiRaporFinal,
+        capaian_kompetensi: cpText !== undefined ? cpText : (existingRow?.capaian_kompetensi ?? null),
+      };
+
+      const hasRowChanged =
+        !existingRow ||
+        (['sumatif_1', 'sumatif_2', 'sumatif_3', 'sumatif_4', 'sumatif_5', 'sumatif_6', 'nilai_akhir_sumatif', 'nilai_rapor_final', 'capaian_kompetensi'] as const).some(
+          (k) => (existingRow?.[k] ?? null) !== (afterSnapshot[k] ?? null)
+        );
+
+      if (editPolicy.mode === 'REMEDIAL_WINDOW' && hasRowChanged) {
+        const prevScore = existingRow?.nilai_rapor_final ?? (existingRow?.nilai && existingRow.nilai > 0 ? existingRow.nilai : null);
+        if (editPolicy.remedial_only_incomplete && prevScore !== null && prevScore >= effectiveKkm) {
+          throw new Error(
+            `Siswa sudah tuntas (nilai ${prevScore} >= KKM ${effectiveKkm}) dan dikunci selama Masa Perbaikan.`
+          );
+        }
+        if (
+          editPolicy.remedial_max_score_cap !== null &&
+          nilaiRaporFinal !== null &&
+          nilaiRaporFinal > editPolicy.remedial_max_score_cap
+        ) {
+          throw new Error(
+            `Nilai hasil perbaikan (${nilaiRaporFinal}) melebihi batas maksimal kebijakan sekolah (${editPolicy.remedial_max_score_cap}).`
+          );
+        }
+      }
+
+      if (hasRowChanged) {
+        diffCandidates.push({
+          siswaId: item.siswa_id,
+          before: existingRow,
+          after: afterSnapshot,
+        });
+      }
 
       return prisma.nilaiSiswa.upsert({
         where: {
@@ -962,6 +1008,37 @@ export class NilaiCrudService {
 
     // Invalidate leger cache
     void cacheInvalidationService.invalidateRaporCache(tenantId);
+
+    // Record detailed field-level change logs (SSOT Audit Trail)
+    try {
+      let actorName: string | null = null;
+      if (userId) {
+        const actorUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { name: true },
+        });
+        actorName = actorUser?.name || null;
+      }
+      await recordNilaiChangeLogs({
+        tenantId,
+        tahunPelajaranId: data.tahun_pelajaran_id,
+        semesterId: data.semester_id,
+        kelasId: data.kelas_id,
+        mapelId: data.mapel_id,
+        jenisPerubahan: editPolicy.mode === 'REMEDIAL_WINDOW' ? 'REMEDIAL_PASCA_SEMESTER' : 'REGULER',
+        alasan:
+          data.remedial_reason ||
+          (editPolicy.mode === 'REMEDIAL_WINDOW' ? 'Perbaikan nilai pada Masa Perbaikan pasca-semester' : null),
+        actor: {
+          id: userId,
+          name: actorName,
+          role: userRoleName || null,
+        },
+        diffs: diffCandidates,
+      });
+    } catch (auditErr) {
+      console.error('[upsertBatchSumatifNilai] Failed to record NilaiChangeLog:', auditErr);
+    }
 
     try {
       const [kelas, mapel] = await Promise.all([
@@ -1432,5 +1509,73 @@ export class NilaiCrudService {
       },
       CACHE_TTL.DYNAMIC
     );
+  }
+
+  static async getEditPolicy(
+    tenantId: string,
+    params: {
+      tahun_pelajaran_id: string;
+      semester_id?: string;
+      kelas_id?: string;
+      mapel_id?: string;
+    }
+  ): Promise<NilaiEditPolicy> {
+    return resolveNilaiEditPolicy(
+      tenantId,
+      params.tahun_pelajaran_id,
+      params.semester_id,
+      params.kelas_id,
+      params.mapel_id
+    );
+  }
+
+  static async getChangeLogs(
+    tenantId: string,
+    filter: {
+      tahun_pelajaran_id?: string;
+      semester_id?: string;
+      kelas_id?: string;
+      mapel_id?: string;
+      siswa_id?: string;
+      limit?: number;
+    }
+  ) {
+    const take = Math.min(Math.max(Number(filter.limit) || 100, 1), 500);
+    const logs = await prisma.nilaiChangeLog.findMany({
+      where: {
+        tenant_id: tenantId,
+        ...(filter.tahun_pelajaran_id ? { tahun_pelajaran_id: filter.tahun_pelajaran_id } : {}),
+        ...(filter.semester_id ? { semester_id: filter.semester_id } : {}),
+        ...(filter.kelas_id ? { kelas_id: filter.kelas_id } : {}),
+        ...(filter.mapel_id ? { mapel_id: filter.mapel_id } : {}),
+        ...(filter.siswa_id ? { siswa_id: filter.siswa_id } : {}),
+      },
+      include: {
+        Siswa: { select: { id: true, nis: true, nama_siswa: true } },
+        Mapel: { select: { id: true, nama_mapel: true, kode_mapel: true } },
+        Kelas: { select: { id: true, nama_kelas: true } },
+      },
+      orderBy: { created_at: 'desc' },
+      take,
+    });
+
+    return logs.map((l) => ({
+      id: l.id,
+      siswa_id: l.siswa_id,
+      nama_siswa: l.Siswa?.nama_siswa || '-',
+      nis: l.Siswa?.nis || '-',
+      mapel_id: l.mapel_id,
+      nama_mapel: l.Mapel?.nama_mapel || '-',
+      kelas_id: l.kelas_id,
+      nama_kelas: l.Kelas?.nama_kelas || '-',
+      komponen: l.komponen,
+      nilai_lama: l.nilai_lama,
+      nilai_baru: l.nilai_baru,
+      jenis_perubahan: l.jenis_perubahan,
+      alasan: l.alasan,
+      changed_by_name: l.changed_by_name || 'Sistem',
+      changed_by_role: l.changed_by_role || '-',
+      created_at: l.created_at,
+    }));
   }
 }

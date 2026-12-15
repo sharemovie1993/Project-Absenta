@@ -15,6 +15,8 @@ export default async function nilaiRoutes(fastify: any) {
   fastify.post('/bulk', { preHandler: [requireCapability('academic.schedules.manage'), determineDataScope()]}, NilaiController.upsertBulkNilai);
   fastify.post('/sumatif-batch', { preHandler: [requireCapability('academic.schedules.manage'), determineDataScope()]}, NilaiController.upsertBatchSumatif);
   fastify.get('/team-teaching-context', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getTeamTeachingContext);
+  fastify.get('/edit-policy', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getEditPolicy);
+  fastify.get('/change-logs', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getChangeLogs);
   fastify.get('/kkm', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.getSubjectKkm);
   fastify.put('/kkm', { preHandler: [requireCapability('academic.schedules.manage'), determineDataScope()]}, NilaiController.upsertSubjectKkm);
   fastify.get('/export-erafor', { preHandler: [requireCapability('academic.teaching.view'), determineDataScope()]}, NilaiController.exportErapor);

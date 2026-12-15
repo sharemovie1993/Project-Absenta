@@ -78,6 +78,11 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
   const [modeCetakRapor, setModeCetakRapor] = useState<'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY'>('CP_ONLY');
   const [sumberNilaiRapor, setSumberNilaiRapor] = useState<'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL'>('FORMULA_SUMATIF');
   const [requireModuleLockForPrint, setRequireModuleLockForPrint] = useState(true);
+  const [allowRemedialWindow, setAllowRemedialWindow] = useState(false);
+  const [remedialWindowStart, setRemedialWindowStart] = useState('');
+  const [remedialWindowEnd, setRemedialWindowEnd] = useState('');
+  const [remedialOnlyIncomplete, setRemedialOnlyIncomplete] = useState(true);
+  const [remedialMaxScoreCap, setRemedialMaxScoreCap] = useState<string>('');
   // Ambang & redaksi prefix Capaian Kompetensi (CP) — konfigurasi dinamis per slot
   const [cpPrefixConfig, setCpPrefixConfig] = useState<CpPrefixTier[]>(DEFAULT_CP_PREFIX_TIERS);
 
@@ -112,6 +117,15 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       setModeCetakRapor(yearRow.mode_cetak_rapor || 'CP_ONLY');
       setSumberNilaiRapor(yearRow.sumber_nilai_rapor || 'FORMULA_SUMATIF');
       setRequireModuleLockForPrint((yearRow as any).require_module_lock_for_print !== false);
+      setAllowRemedialWindow(Boolean(yearRow.allow_remedial_window));
+      setRemedialWindowStart(yearRow.remedial_window_start || '');
+      setRemedialWindowEnd(yearRow.remedial_window_end || '');
+      setRemedialOnlyIncomplete(yearRow.remedial_only_incomplete !== false);
+      setRemedialMaxScoreCap(
+        yearRow.remedial_max_score_cap !== undefined && yearRow.remedial_max_score_cap !== null
+          ? String(yearRow.remedial_max_score_cap)
+          : ''
+      );
       const savedCpPrefix = (yearRow as any).cp_prefix_config as CpPrefixTier[] | null | undefined;
       if (Array.isArray(savedCpPrefix) && savedCpPrefix.length > 0) {
         setCpPrefixConfig(
@@ -187,6 +201,11 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
       mode_cetak_rapor: modeCetakRapor,
       sumber_nilai_rapor: sumberNilaiRapor,
       require_module_lock_for_print: requireModuleLockForPrint,
+      allow_remedial_window: allowRemedialWindow,
+      remedial_window_start: remedialWindowStart || null,
+      remedial_window_end: remedialWindowEnd || null,
+      remedial_only_incomplete: remedialOnlyIncomplete,
+      remedial_max_score_cap: remedialMaxScoreCap.trim() !== '' ? Number(remedialMaxScoreCap) : null,
       cp_prefix_config: [...cpPrefixConfig]
         .map((t) => ({ min: Number(t.min) || 0, prefix: String(t.prefix ?? '') }))
         .sort((a, b) => b.min - a.min),
@@ -213,6 +232,11 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
     modeCetakRapor,
     sumberNilaiRapor,
     requireModuleLockForPrint,
+    allowRemedialWindow,
+    remedialWindowStart,
+    remedialWindowEnd,
+    remedialOnlyIncomplete,
+    remedialMaxScoreCap,
     cpPrefixConfig,
     saveMutation,
   ]);
@@ -693,6 +717,86 @@ export const RaporYearConfigModal: React.FC<RaporYearConfigModalProps> = React.m
                     })()}
                   </p>
                 </div>
+              </div>
+
+              {/* Masa Perbaikan Nilai (Pasca-Semester) */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
+                      Kebijakan Masa Perbaikan Nilai (Pasca-Semester)
+                    </p>
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      Mengizinkan guru memperbaiki nilai semester sebelumnya (mis. Ganjil di masa Genap) dalam rentang tanggal terkendali dengan jejak audit.
+                    </p>
+                  </div>
+                  <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allowRemedialWindow}
+                      onChange={(e) => setAllowRemedialWindow(e.target.checked)}
+                      className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                    />
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                      Aktifkan
+                    </span>
+                  </label>
+                </div>
+
+                {allowRemedialWindow && (
+                  <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-800/60 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          Tanggal Mulai
+                        </label>
+                        <input
+                          type="date"
+                          value={remedialWindowStart}
+                          onChange={(e) => setRemedialWindowStart(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          Tanggal Selesai
+                        </label>
+                        <input
+                          type="date"
+                          value={remedialWindowEnd}
+                          onChange={(e) => setRemedialWindowEnd(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                          Batas Maks. Nilai (Opsional)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          placeholder="Misal: 75 (kosong = bebas)"
+                          value={remedialMaxScoreCap}
+                          onChange={(e) => setRemedialMaxScoreCap(e.target.value)}
+                          className="w-full h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100"
+                        />
+                      </div>
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={remedialOnlyIncomplete}
+                        onChange={(e) => setRemedialOnlyIncomplete(e.target.checked)}
+                        className="w-3.5 h-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                        Kunci siswa yang sudah tuntas (&ge; KKM) — hanya siswa belum tuntas yang boleh diperbaiki
+                      </span>
+                    </label>
+                  </div>
+                )}
               </div>
             </div>
           )}

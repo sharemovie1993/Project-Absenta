@@ -12,6 +12,8 @@ import {
   BarChart3,
   Lock,
   ShieldAlert,
+  History,
+  Sparkles,
   X
 } from 'lucide-react';
 import { TabSwitcher, TabOption } from '../../../components/ui/TabSwitcher';
@@ -40,6 +42,7 @@ import { CbtPullNilaiModal } from './CbtPullNilaiModal';
 import { useScoreSheetManager, ApiSiswaRecord, ApiGradeRecord } from './useScoreSheetManager';
 import { ClassSubjectProgressData, ClassSubjectItem } from '../cetak-rapor/ClassSubjectProgressCard';
 import { MonitoringMapelRombelModal } from './MonitoringMapelRombelModal';
+import { NilaiChangeLogModal } from './NilaiChangeLogModal';
 import { ModuleFinalizationBar } from '../shared/ModuleFinalizationBar';
 
 interface ClassSubjectProgressResponse {
@@ -440,12 +443,30 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
 
   const [isModuleFinalLocked, setIsModuleFinalLocked] = useState(false);
   const [moduleLockedByName, setModuleLockedByName] = useState<string | null>(null);
-  const isArchivedAcademic = !isCurrentTpActive;
-  const isReadOnly = explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic || isModuleFinalLocked);
+  const [isChangeLogOpen, setIsChangeLogOpen] = useState(false);
+
+  const { data: editPolicyData } = useQuery({
+    queryKey: ['nilai-edit-policy', effectiveTpId, effectiveSemId, selectedKelas, selectedMapel],
+    queryFn: () =>
+      raporApi.getEditPolicy({
+        tahun_pelajaran_id: effectiveTpId!,
+        semester_id: effectiveSemId || undefined,
+        kelas_id: selectedKelas || undefined,
+        mapel_id: selectedMapel || undefined,
+      }),
+    enabled: Boolean(effectiveTpId),
+  });
+
+  const editPolicy = editPolicyData?.data;
+  const isRemedialWindow = editPolicy?.mode === 'REMEDIAL_WINDOW';
+  const isArchivedAcademic = editPolicy ? !editPolicy.can_edit : !isCurrentTpActive;
+  const isReadOnly =
+    explicitReadOnly ?? (!isSubjectTeacher || isArchivedAcademic || (isModuleFinalLocked && !isRemedialWindow));
 
   const readOnlyReason = useMemo(() => {
     if (!isReadOnly) return '';
     if (isArchivedAcademic) {
+      if (editPolicy?.reason) return editPolicy.reason;
       const namaTp = activeYear?.nama || 'Tahun Pelajaran Terpilih';
       return `Mode Arsip Akademik (Tutup Buku): ${namaTp} berstatus Non-Aktif. Pengisian nilai dikunci permanen.`;
     }
@@ -461,7 +482,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
       return `Mode Supervisi (Hanya Baca): Pengisian nilai merupakan kewenangan ${guruLabel}.`;
     }
     return `Mode Hanya Baca (Read-Only): Anda tidak terdaftar sebagai Guru Pengampu mata pelajaran ini.`;
-  }, [isReadOnly, isArchivedAcademic, isModuleFinalLocked, moduleLockedByName, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru, isSubjectTeacher]);
+  }, [isReadOnly, isArchivedAcademic, isModuleFinalLocked, moduleLockedByName, activeYear?.nama, activeRoleTab, currentClassSubjectDetail?.nama_guru, isSubjectTeacher, editPolicy?.reason]);
 
   const tabOptions: TabOption[] = useMemo(() => {
     if (isModal) return [];
@@ -656,7 +677,7 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
                 </span>
               </div>
               <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
-                {activeYear?.nama || 'Tahun Pelajaran Terpilih'} berstatus Non-Aktif. Pengisian nilai dikunci.
+                {editPolicy?.reason || `${activeYear?.nama || 'Tahun Pelajaran Terpilih'} berstatus Non-Aktif. Pengisian nilai dikunci.`}
               </p>
             </div>
           </div>
@@ -819,9 +840,45 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
         </div>
       )}
 
+      {/* Banner Masa Perbaikan Pasca-Semester */}
+      {isRemedialWindow && (
+        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+              <Sparkles size={16} />
+            </div>
+            <div>
+              <div className="font-bold flex flex-wrap items-center gap-2">
+                <span>Mode Masa Perbaikan Terbatas ({editPolicy?.nama_semester || 'Semester Sebelumnya'})</span>
+                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-200/80 dark:bg-amber-900 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                  Audit Aktif
+                </span>
+              </div>
+              <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90 mt-0.5">
+                {editPolicy?.reason}{' '}
+                {editPolicy?.remedial_only_incomplete ? 'Siswa yang sudah tuntas (>= KKM) tetap dikunci.' : ''}{' '}
+                {editPolicy?.remedial_max_score_cap !== null && editPolicy?.remedial_max_score_cap !== undefined
+                  ? `Batas maksimal nilai perbaikan: ${editPolicy.remedial_max_score_cap}.`
+                  : ''}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Grid Input Nilai */}
       {selectedKelas && selectedMapel && (
         <div className="space-y-6">
+          <div className="flex items-center justify-end -mb-3">
+            <button
+              type="button"
+              onClick={() => setIsChangeLogOpen(true)}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs transition-colors"
+            >
+              <History size={14} className="text-indigo-500" />
+              <span>Riwayat Perubahan</span>
+            </button>
+          </div>
           <ScoreGridTable
             scores={scores}
             entryMode={entryMode}
@@ -890,6 +947,18 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
           onApplyScores={setScores}
         />
       )}
+
+      {/* Modal Riwayat Perubahan Nilai */}
+      <NilaiChangeLogModal
+        isOpen={isChangeLogOpen}
+        onClose={() => setIsChangeLogOpen(false)}
+        tahunPelajaranId={effectiveTpId}
+        semesterId={effectiveSemId}
+        kelasId={selectedKelas}
+        mapelId={selectedMapel}
+        kelasLabel={selectedKelasNama || undefined}
+        mapelLabel={currentClassSubjectDetail?.nama_mapel || selectedMapelObj?.nama_mapel || undefined}
+      />
 
       {/* Modal Monitoring */}
       <MonitoringMapelRombelModal

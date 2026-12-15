@@ -87,7 +87,7 @@ export const raporApi = {
     const response = await api.post('/rapor/nilai/bulk', data);
     return response.data;
   },
-  upsertBatchSumatifNilai: async (data: { mapel_id: string; tahun_pelajaran_id: string; semester_id: string; scores: Array<{ siswa_id: string; sumatif_1?: number | null; sumatif_2?: number | null; sumatif_3?: number | null; sumatif_4?: number | null; sumatif_5?: number | null; sumatif_6?: number | null; nilai_akhir_sumatif?: number | null; capaian_kompetensi?: string | null }> }) => {
+  upsertBatchSumatifNilai: async (data: { kelas_id?: string; mapel_id: string; tahun_pelajaran_id: string; semester_id: string; remedial_reason?: string | null; scores: Array<{ siswa_id: string; sumatif_1?: number | null; sumatif_2?: number | null; sumatif_3?: number | null; sumatif_4?: number | null; sumatif_5?: number | null; sumatif_6?: number | null; nilai_akhir_sumatif?: number | null; capaian_kompetensi?: string | null }> }) => {
     const response = await api.post('/rapor/nilai/sumatif-batch', data);
     return response.data;
   },
@@ -127,6 +127,20 @@ export const raporApi = {
   getTeamTeachingContext: async (params: { kelas_id: string; mapel_id: string; tahun_pelajaran_id: string; semester_id: string; jurusan_id?: string }) => {
     const response = await api.get('/rapor/nilai/team-teaching-context', { params });
     return response.data;
+  },
+  getEditPolicy: async (params: { tahun_pelajaran_id: string; semester_id?: string; kelas_id?: string; mapel_id?: string }) => {
+    const response = await api.get('/rapor/nilai/edit-policy', { params });
+    return response.data as {
+      success: boolean;
+      data: NilaiEditPolicy;
+    };
+  },
+  getChangeLogs: async (params: { tahun_pelajaran_id?: string; semester_id?: string; kelas_id?: string; mapel_id?: string; siswa_id?: string; limit?: number }) => {
+    const response = await api.get('/rapor/nilai/change-logs', { params });
+    return response.data as {
+      success: boolean;
+      data: NilaiChangeLogItem[];
+    };
   },
   getSubjectKkm: async (params: { mapel_id: string; kelas_id?: string; tingkat?: number }) => {
     const response = await api.get('/rapor/nilai/kkm', { params });
@@ -1098,7 +1112,47 @@ export interface RaporSettingSummaryRow {
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   require_module_lock_for_print?: boolean;
+  allow_remedial_window?: boolean;
+  remedial_window_start?: string;
+  remedial_window_end?: string;
+  remedial_only_incomplete?: boolean;
+  remedial_max_score_cap?: number | null;
   cp_prefix_config?: CpPrefixTier[] | null;
+}
+
+export interface NilaiEditPolicy {
+  can_edit: boolean;
+  mode: 'ACTIVE_SEMESTER' | 'REMEDIAL_WINDOW' | 'ARCHIVED_SEMESTER' | 'ARCHIVED_TP';
+  reason: string;
+  tahun_pelajaran_id: string;
+  tahun_ajaran: string;
+  semester_id: string | null;
+  nama_semester: string | null;
+  allow_remedial_window: boolean;
+  remedial_window_start: string | null;
+  remedial_window_end: string | null;
+  remedial_only_incomplete: boolean;
+  remedial_max_score_cap: number | null;
+  kkm?: number;
+}
+
+export interface NilaiChangeLogItem {
+  id: string;
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string;
+  mapel_id: string;
+  nama_mapel: string;
+  kelas_id: string | null;
+  nama_kelas: string;
+  komponen: string;
+  nilai_lama: string | null;
+  nilai_baru: string | null;
+  jenis_perubahan: 'REGULER' | 'REMEDIAL_PASCA_SEMESTER' | 'REVISI_PASCA_KUNCI' | string;
+  alasan: string | null;
+  changed_by_name: string;
+  changed_by_role: string;
+  created_at: string;
 }
 
 export interface RaporSettings {
@@ -1134,7 +1188,47 @@ export interface RaporSettings {
   mode_cetak_rapor?: 'CP_ONLY' | 'SUMATIF_AND_CP' | 'SUMATIF_ONLY';
   sumber_nilai_rapor?: 'FORMULA_SUMATIF' | 'MURNI_CP_MANUAL';
   require_module_lock_for_print?: boolean;
+  allow_remedial_window?: boolean;
+  remedial_window_start?: string;
+  remedial_window_end?: string;
+  remedial_only_incomplete?: boolean;
+  remedial_max_score_cap?: number | null;
   cp_prefix_config?: CpPrefixTier[] | null;
+}
+
+export interface NilaiEditPolicy {
+  can_edit: boolean;
+  mode: 'ACTIVE_SEMESTER' | 'REMEDIAL_WINDOW' | 'ARCHIVED_SEMESTER' | 'ARCHIVED_TP';
+  reason: string;
+  tahun_pelajaran_id: string;
+  tahun_ajaran: string;
+  semester_id: string | null;
+  nama_semester: string | null;
+  allow_remedial_window: boolean;
+  remedial_window_start: string | null;
+  remedial_window_end: string | null;
+  remedial_only_incomplete: boolean;
+  remedial_max_score_cap: number | null;
+  kkm?: number;
+}
+
+export interface NilaiChangeLogItem {
+  id: string;
+  siswa_id: string;
+  nama_siswa: string;
+  nis: string;
+  mapel_id: string;
+  nama_mapel: string;
+  kelas_id: string | null;
+  nama_kelas: string;
+  komponen: string;
+  nilai_lama: string | null;
+  nilai_baru: string | null;
+  jenis_perubahan: 'REGULER' | 'REMEDIAL_PASCA_SEMESTER' | 'REVISI_PASCA_KUNCI' | string;
+  alasan: string | null;
+  changed_by_name: string;
+  changed_by_role: string;
+  created_at: string;
 }
 
 export interface P5FasilitatorItem {

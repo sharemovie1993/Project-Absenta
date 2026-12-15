@@ -143,7 +143,7 @@ export class NilaiController {
   static async upsertBatchSumatif(req: any, reply: any) {
     try {
       const { tenant_id } = req.user!;
-      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, scores } = req.body;
+      const { kelas_id, mapel_id, tahun_pelajaran_id, semester_id, scores, remedial_reason } = req.body;
 
       if (!kelas_id || !mapel_id || !tahun_pelajaran_id || !semester_id || !Array.isArray(scores)) {
         return reply.status(400).send({
@@ -158,6 +158,7 @@ export class NilaiController {
         mapel_id,
         tahun_pelajaran_id,
         semester_id,
+        remedial_reason,
         scores,
       }, req.user?.id, roleName);
 
@@ -648,6 +649,62 @@ export class NilaiController {
       }
       appLogger.error({ err: error }, 'Upsert subject KKM error');
       return sendError(reply, 500, error.message || 'Gagal menyimpan KKM mapel', error);
+    }
+  }
+
+  static async getEditPolicy(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { tahun_pelajaran_id, semester_id, kelas_id, mapel_id } = req.query as {
+        tahun_pelajaran_id?: string;
+        semester_id?: string;
+        kelas_id?: string;
+        mapel_id?: string;
+      };
+
+      if (!tahun_pelajaran_id) {
+        return sendError(reply, 400, 'Parameter tahun_pelajaran_id wajib diisi');
+      }
+
+      const policy = await NilaiService.getEditPolicy(tenant_id, {
+        tahun_pelajaran_id,
+        semester_id,
+        kelas_id,
+        mapel_id,
+      });
+
+      return sendResponse(reply, 200, true, 'Kebijakan akses form nilai berhasil dimuat', policy);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Get nilai edit policy error');
+      return sendError(reply, 500, error.message || 'Gagal memuat kebijakan akses nilai', error);
+    }
+  }
+
+  static async getChangeLogs(req: any, reply: any) {
+    try {
+      const { tenant_id } = req.user!;
+      const { tahun_pelajaran_id, semester_id, kelas_id, mapel_id, siswa_id, limit } = req.query as {
+        tahun_pelajaran_id?: string;
+        semester_id?: string;
+        kelas_id?: string;
+        mapel_id?: string;
+        siswa_id?: string;
+        limit?: string;
+      };
+
+      const logs = await NilaiService.getChangeLogs(tenant_id, {
+        tahun_pelajaran_id,
+        semester_id,
+        kelas_id,
+        mapel_id,
+        siswa_id,
+        limit: limit ? Number(limit) : undefined,
+      });
+
+      return sendResponse(reply, 200, true, 'Riwayat perubahan nilai berhasil dimuat', logs);
+    } catch (error: any) {
+      appLogger.error({ err: error }, 'Get nilai change logs error');
+      return sendError(reply, 500, error.message || 'Gagal memuat riwayat perubahan nilai', error);
     }
   }
 }
