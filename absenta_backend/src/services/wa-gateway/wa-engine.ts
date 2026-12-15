@@ -437,8 +437,30 @@ async function connectTenant(tenantId: string): Promise<void> {
 
         const rawJidPart = fromJid.split('@')[0] || '';
 
-        // Resolve LID → nomor HP asli.
-        const senderPhone = entry.lidToPhone.get(rawJidPart) || rawJidPart;
+        // Resolve LID → nomor HP asli (dari cache, msg.key.remoteJidAlt/senderPn, atau signalRepository.lidMapping)
+        let senderPhone = entry.lidToPhone.get(rawJidPart) || '';
+        if (!senderPhone && fromJid.endsWith('@lid')) {
+          const altJid = String((msg.key as any).remoteJidAlt || (msg.key as any).senderPn || '').trim();
+          const altDigits = altJid ? altJid.split('@')[0].split(':')[0].replace(/\D/g, '') : '';
+          if (altDigits.length >= 10) {
+            senderPhone = altDigits;
+          } else {
+            try {
+              const pnJid = await (sock as any).signalRepository?.lidMapping?.getPNForLID?.(fromJid);
+              const pnDigits = pnJid ? String(pnJid).split('@')[0].split(':')[0].replace(/\D/g, '') : '';
+              if (pnDigits.length >= 10) {
+                senderPhone = pnDigits;
+              }
+            } catch (_) {}
+          }
+          if (senderPhone) {
+            entry.lidToPhone.set(rawJidPart, senderPhone);
+            void persistLidMapping(rawJidPart, senderPhone, tenantId);
+          }
+        }
+        if (!senderPhone) {
+          senderPhone = rawJidPart;
+        }
 
         if (!senderPhone || !text.trim()) continue;
 
