@@ -100,6 +100,9 @@ const EkologiMonitoringView = React.lazy(() =>
 const AcademicPlenoView = React.lazy(() =>
   import('@/components/academic/pleno/AcademicPlenoView').then((m) => ({ default: m.AcademicPlenoView }))
 );
+const DenahSpasialView = React.lazy(() =>
+  import('@/components/spasial/DenahSpasialView').then((m) => ({ default: m.DenahSpasialView }))
+);
 
 const TabFallback: React.FC<{ label?: string }> = ({ label = 'Memuat modul kurikulum...' }) => (
   <div className="py-20 flex flex-col items-center justify-center gap-3">
@@ -159,6 +162,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'jadwal',
     'piket',
     'cetak',
+    'denah_sekolah',
     'struktur_organisasi',
   ];
 
@@ -1156,6 +1160,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                   divisionTitle="Struktur Organisasi Kurikulum"
                   hideLayout={true}
                 />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: DENAH SEKOLAH & PEMBAGIAN RAPOR */}
+          {visitedTabs.has('denah_sekolah') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'denah_sekolah'}
+              className={cn('w-full min-w-0', activeTab === 'denah_sekolah' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Denah Sekolah & Pembagian Rapor..." />}>
+                <DenahSpasialView hideLayout={true} readOnly={false} />
               </Suspense>
             </div>
           )}

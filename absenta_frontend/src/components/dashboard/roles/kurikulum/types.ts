@@ -26,6 +26,7 @@ export type KurikulumTabId =
   | 'piket'
   | 'cbt'
   | 'cetak'
+  | 'denah_sekolah'
   | 'log_wa'
   | 'struktur_organisasi';
 

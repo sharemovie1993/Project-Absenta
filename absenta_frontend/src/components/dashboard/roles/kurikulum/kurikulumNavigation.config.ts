@@ -22,6 +22,7 @@ import {
   History,
   Leaf,
   Gavel,
+  MapPin,
   type LucideIcon,
 } from 'lucide-react';
 import type { KurikulumTabId, KurikulumNavTabItem } from './types';
@@ -92,6 +93,7 @@ export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   { id: 'piket', label: 'Piket', shortLabel: 'Piket', category: 'persiapan', icon: ShieldCheck, targetPath: '/dashboard?tab=kurikulum&subtab=piket', color: 'bg-teal-50 dark:bg-teal-950/70 text-teal-600 dark:text-teal-400' },
   { id: 'titimangsa_rapor', label: 'Setting Rapor', shortLabel: 'Setting Rapor', category: 'persiapan', icon: FileText, targetPath: '/dashboard?tab=kurikulum&subtab=titimangsa_rapor', color: 'bg-purple-50 dark:bg-purple-950/70 text-purple-600 dark:text-purple-400' },
   { id: 'cetak', label: 'Cetak', shortLabel: 'Cetak', category: 'persiapan', icon: Printer, targetPath: '/dashboard?tab=kurikulum&subtab=cetak', color: 'bg-rose-50 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400' },
+  { id: 'denah_sekolah', label: 'Denah Sekolah & Rapor', shortLabel: 'Denah', category: 'persiapan', icon: MapPin, targetPath: '/dashboard?tab=kurikulum&subtab=denah_sekolah', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'persiapan', icon: Network, targetPath: '/dashboard?tab=kurikulum&subtab=struktur_organisasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
 ];
 
