@@ -2,6 +2,9 @@ import { prisma } from '@/utils/prisma';
 import { determineDataScope } from '@/middlewares/dataScope';
 import { waGatewayService } from '@/services/wa-gateway.service';
 import { getRedisConnection } from '@/queue/redis';
+import { UploadService } from '@/modules/upload/services/upload.service';
+
+const ppidUploadService = new UploadService();
 
 function getTenantId(request: any): string | undefined {
   return request.tenantId ?? request.user?.tenantId ?? request.user?.tenant_id;
@@ -17,6 +20,47 @@ async function invalidatePpidPublicCache(tenantId: string) {
 }
 
 export async function ppidRoutes(fastify: any) {
+  // ── 0. UPLOAD FILE PDF / DOKUMEN KE STORAGE SERVICE ─────────────────────────
+  fastify.post('/upload', {
+    preHandler: [determineDataScope()],
+    handler: async (request: any, reply: any) => {
+      try {
+        const tenantId = getTenantId(request);
+        if (!tenantId) {
+          reply.status(401);
+          return { success: false, message: 'Autentikasi tenant tidak valid.' };
+        }
+
+        const data = await request.file();
+        if (!data) {
+          reply.status(400);
+          return { success: false, message: 'Tidak ada file yang diunggah.' };
+        }
+
+        const allowedMimeTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        if (!allowedMimeTypes.includes(data.mimetype)) {
+          reply.status(400);
+          return { success: false, message: 'Format file tidak didukung. Gunakan PDF, JPG, PNG, atau WEBP.' };
+        }
+
+        const saved = await ppidUploadService.saveFile(data, { tenantId });
+        return {
+          success: true,
+          message: 'Dokumen PPID berhasil diunggah ke storage.',
+          data: {
+            url: saved.url,
+            filename: data.filename,
+            mimetype: data.mimetype,
+            size_bytes: saved.sizeBytes,
+          },
+        };
+      } catch (err: any) {
+        reply.status(500);
+        return { success: false, message: err.message || 'Gagal mengunggah file PPID.' };
+      }
+    },
+  });
+
   // ── 1. PROFIL & MAKLUMAT PPID ──────────────────────────────────────────────
   fastify.get('/profile', {
     preHandler: [determineDataScope()],

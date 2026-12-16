@@ -15,6 +15,7 @@ import {
   Download,
   Building2,
   Scale,
+  Upload,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -99,6 +100,8 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
   });
 
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'doc' | 'req'; id: string; label: string } | null>(null);
+  const [isUploadingDocFile, setIsUploadingDocFile] = useState(false);
+  const [isUploadingReplyFile, setIsUploadingReplyFile] = useState(false);
 
   // Queries
   const { data: docsRes, isLoading: loadingDocs } = useQuery({
@@ -238,6 +241,40 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
       tanggapan_atasan: req.tanggapan_atasan || '',
       notify_wa: true,
     });
+  };
+
+  const handleUploadDocFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingDocFile(true);
+    try {
+      const url = await ppidApi.uploadFile(file);
+      setDocForm((prev) => ({ ...prev, file_url: url }));
+      toast.success(`File "${file.name}" berhasil diunggah ke storage.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengunggah file.';
+      toast.error(msg);
+    } finally {
+      setIsUploadingDocFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadReplyFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingReplyFile(true);
+    try {
+      const url = await ppidApi.uploadFile(file);
+      setProcessForm((prev) => ({ ...prev, dokumen_balasan_url: url }));
+      toast.success(`Lampiran "${file.name}" berhasil diunggah ke storage.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal mengunggah lampiran.';
+      toast.error(msg);
+    } finally {
+      setIsUploadingReplyFile(false);
+      e.target.value = '';
+    }
   };
 
   const documents = docsRes?.data || [];
@@ -707,13 +744,37 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1">Tautan File PDF / Dokumen Publik</label>
+            <label className="block text-xs font-bold mb-1">Upload File PDF / Dokumen ke Storage</label>
+            <div className="flex items-center gap-2">
+              <label className="flex-1 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-emerald-400 dark:border-emerald-700 bg-emerald-50/50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 text-xs font-bold cursor-pointer hover:bg-emerald-50 transition-colors">
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>{isUploadingDocFile ? 'Mengunggah ke Storage...' : 'Pilih File PDF / Gambar'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf,image/png,image/jpeg,image/webp"
+                  disabled={isUploadingDocFile}
+                  onChange={handleUploadDocFile}
+                  className="hidden"
+                />
+              </label>
+              {docForm.file_url && (
+                <a
+                  href={docForm.file_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-emerald-600 flex items-center gap-1 shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Lihat</span>
+                </a>
+              )}
+            </div>
             <input
               type="text"
               value={docForm.file_url}
               onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })}
-              placeholder="https://... atau /uploads/..."
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              placeholder="Atau tempel URL dokumen eksternal (otomatis terisi setelah upload)"
+              className="w-full mt-2 px-3 py-1.5 text-[11px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
             />
           </div>
 
@@ -796,14 +857,27 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
             </div>
 
             <div>
-              <label className="block text-xs font-bold mb-1">Link Dokumen Jawaban (Opsional)</label>
-              <input
-                type="text"
-                value={processForm.dokumen_balasan_url}
-                onChange={(e) => setProcessForm({ ...processForm, dokumen_balasan_url: e.target.value })}
-                placeholder="https://..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-              />
+              <label className="block text-xs font-bold mb-1">Upload PDF / Link Dokumen Jawaban (Opsional)</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={processForm.dokumen_balasan_url}
+                  onChange={(e) => setProcessForm({ ...processForm, dokumen_balasan_url: e.target.value })}
+                  placeholder="Upload PDF atau tempel URL..."
+                  className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+                <label className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{isUploadingReplyFile ? '...' : 'Upload'}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,application/pdf,image/png,image/jpeg,image/webp"
+                    disabled={isUploadingReplyFile}
+                    onChange={handleUploadReplyFile}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
 
             {(roleContext === 'KEPSEK' || processingReq.status === 'KEBERATAN') && (

@@ -139,6 +139,20 @@ export const ppidApi = {
     const res = await axiosInstance.delete<{ success: boolean; message: string }>(`/ppid/requests/${id}`);
     return res.data;
   },
+
+  uploadFile: async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await axiosInstance.post<{
+      success: boolean;
+      data?: { url: string };
+      message?: string;
+    }>('/ppid/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    if (res.data?.data?.url) return res.data.data.url;
+    throw new Error(res.data?.message || 'Gagal mengunggah file ke storage');
+  },
 };
 
 export const publicPpidApi = {
