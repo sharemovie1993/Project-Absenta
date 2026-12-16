@@ -27,8 +27,7 @@ import {
 } from '@/api/ppid.api';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { Modal } from '@/components/ui/Modal';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 
 export interface PpidManagementViewProps {
@@ -855,7 +854,6 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
         message={`Apakah Anda yakin ingin menghapus "${deleteTarget?.label || ''}"? Tindakan ini tidak dapat dibatalkan.`}
         confirmText="Hapus"
         variant="danger"
-        isLoading={deleteMutation.isPending}
       />
     </div>
   );
