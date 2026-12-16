@@ -17,9 +17,9 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
 }) => {
   const queryClient = useQueryClient();
 
-  const { data: templatesRes } = useQuery({
+  const { data: templatesRes, refetch } = useQuery({
     queryKey: ['correspondence-templates-active'],
-    queryFn: () => correspondenceApi.getTemplates({ is_active: 'true' }),
+    queryFn: () => correspondenceApi.getTemplates(),
     staleTime: 60_000,
   });
 
@@ -31,20 +31,25 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
 
   const seedMutation = useMutation({
     mutationFn: () => correspondenceApi.seedDefaultTemplates(),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       toast.success(res.message || 'Bank template siap pakai berhasil dimuat');
-      queryClient.invalidateQueries({ queryKey: ['correspondence-templates-active'] });
-      queryClient.invalidateQueries({ queryKey: ['correspondence-templates'] });
+      await queryClient.invalidateQueries({ queryKey: ['correspondence-templates-active'] });
+      await queryClient.invalidateQueries({ queryKey: ['correspondence-templates'] });
+      await refetch();
     },
     onError: () => toast.error('Gagal memuat bank template'),
   });
 
-  const rawData = templatesRes?.data as unknown;
-  const list: TemplateSurat[] = Array.isArray(rawData)
-    ? (rawData as TemplateSurat[])
-    : Array.isArray((rawData as { list?: TemplateSurat[] } | null)?.list)
-    ? ((rawData as { list: TemplateSurat[] }).list || [])
+  const rawTop = templatesRes as unknown;
+  const innerData = rawTop && typeof rawTop === 'object' && 'data' in rawTop
+    ? (rawTop as { data: unknown }).data
+    : rawTop;
+  const rawList: TemplateSurat[] = Array.isArray(innerData)
+    ? (innerData as TemplateSurat[])
+    : Array.isArray((innerData as { list?: TemplateSurat[] } | null)?.list)
+    ? ((innerData as { list: TemplateSurat[] }).list || [])
     : [];
+  const list = rawList.filter((t) => t.is_active !== false);
 
   const sekolah = ((sekolahRes as { data?: Record<string, unknown> } | null)?.data || sekolahRes || {}) as Record<string, unknown>;
   const schoolName = typeof sekolah.nama === 'string' ? sekolah.nama : 'Sekolah';

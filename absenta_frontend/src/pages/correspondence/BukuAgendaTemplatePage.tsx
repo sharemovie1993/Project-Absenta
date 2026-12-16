@@ -101,7 +101,9 @@ export default function BukuAgendaTemplatePage() {
   }, [keluarData]);
 
   const listTemplates: TemplateSurat[] = useMemo(() => {
-    return templatesData?.data?.list || [];
+    const raw = templatesData?.data as unknown;
+    if (Array.isArray(raw)) return raw as TemplateSurat[];
+    return (raw as { list?: TemplateSurat[] } | null)?.list || [];
   }, [templatesData]);
 
   const systemVars = useMemo(() => {
