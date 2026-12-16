@@ -26,6 +26,8 @@ import { cn } from '@/lib/utils';
 import { dashboardHolisticApi } from '@/api/dashboard-holistic.api';
 import { PersonPhoto } from '@/components/ui/PersonPhoto';
 import { useJenjang } from '@/hooks/useJenjang';
+import { TvModeToggle } from '@/components/ui/TvModeToggle';
+import { KepsekTvModeLayout } from '@/components/dashboard/roles/kepsek/KepsekTvModeLayout';
 
 const HolisticAnalyticsDualTab = lazy(() =>
   import('./HolisticAnalyticsDualTab').then((m) => ({ default: m.HolisticAnalyticsDualTab }))
@@ -190,23 +192,27 @@ export const InformasiUmumDashboardTab: React.FC = React.memo(() => {
       {/* Left Column: Sidebar Navigasi Informasi Umum */}
       <aside className="lg:sticky lg:top-4 space-y-3 min-w-0">
         <div className="bg-gradient-to-br from-indigo-600 to-cyan-600 rounded-2xl p-4 text-white shadow-xs space-y-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center shrink-0">
-              <Globe className="w-5 h-5 text-white" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center shrink-0">
+                <Globe className="w-5 h-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-extrabold leading-tight truncate">
+                  Informasi Umum
+                </h2>
+                <p className="text-[11px] text-indigo-100/90 leading-tight mt-0.5">
+                  Terbuka Lintas Role
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-extrabold leading-tight truncate">
-                Informasi Umum
-              </h2>
-              <p className="text-[11px] text-indigo-100/90 leading-tight mt-0.5">
-                Terbuka Lintas Role
-              </p>
-            </div>
+            <TvModeToggle className="!bg-white/15 !border-white/25 !text-white hover:!bg-white/25 shrink-0" />
           </div>
           <p className="text-[11px] text-white/85 leading-relaxed">
             Pusat data hasil olahan sekolah tanpa filter akses.
           </p>
         </div>
+        <KepsekTvModeLayout />
 
         <nav className="p-1.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible custom-scrollbar">
           {navItems.map((item) => {

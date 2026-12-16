@@ -41,6 +41,8 @@ import { getLeaderboardGuru } from '@/api/attendanceGerbang.api';
 import { toLocalMonth } from '@/utils/attendance/time';
 import { TeacherAttendanceLeaderboardModal } from '@/components/attendance/my_attendance/TeacherAttendanceLeaderboardModal';
 import { KepsekDashboardSkeleton } from './kepsek/KepsekDashboardSkeleton';
+import { KepsekTvModeLayout } from './kepsek/KepsekTvModeLayout';
+import { TvModeToggle } from '@/components/ui/TvModeToggle';
 import type { KepsekTabId, KepsekNavTabItem } from './kepsek/types';
 import { 
   UniversalMobileSubtabSidebar, 
@@ -464,20 +466,23 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
         actions={
-          <button
-            type="button"
-            onClick={() => setShowMobileFilter((prev) => !prev)}
-            className={cn(
-              'lg:hidden w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0',
-              showMobileFilter
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-            )}
-            title="Atur Periode Akademik"
-            aria-label="Atur Periode Akademik"
-          >
-            <SlidersHorizontal size={14} />
-          </button>
+          <div className="flex items-center gap-2">
+            <TvModeToggle />
+            <button
+              type="button"
+              onClick={() => setShowMobileFilter((prev) => !prev)}
+              className={cn(
+                'lg:hidden w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0',
+                showMobileFilter
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+              )}
+              title="Atur Periode Akademik"
+              aria-label="Atur Periode Akademik"
+            >
+              <SlidersHorizontal size={14} />
+            </button>
+          </div>
         }
       />
 
@@ -491,6 +496,23 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
           />
         </div>
       )}
+
+      {/* Executive Fullscreen TV Mode Overlay */}
+      <KepsekTvModeLayout
+        stats={stats}
+        chartData={chartData}
+        escalations={escalations}
+        sarprasData={sarprasData}
+        hubinData={hubinData}
+        bkkData={bkkData}
+        tuData={tuData}
+        violationData={violationData}
+        teacherLeaderboard={teacherLeaderboard}
+        careStudents={careStudents}
+        tpTahun={tpTahun}
+        semNama={semNama}
+        onRefresh={handleRefresh}
+      />
 
       {/* Dedicated Universal Mobile Subtab Sidebar Drawer */}
       <UniversalMobileSubtabSidebar
