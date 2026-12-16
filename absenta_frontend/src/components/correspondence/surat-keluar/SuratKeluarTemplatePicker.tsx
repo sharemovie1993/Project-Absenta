@@ -86,7 +86,7 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
             className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
-            <span>{seedMutation.isPending ? 'Memuat...' : 'Muat 7 Template Bawaan'}</span>
+            <span>{seedMutation.isPending ? 'Memuat...' : 'Muat 21 Template Bawaan'}</span>
           </button>
         )}
       </div>

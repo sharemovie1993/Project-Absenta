@@ -563,7 +563,7 @@ export default function BukuAgendaTemplatePage() {
               <div className="text-center py-16 px-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
                 <FileText className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
                 <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">Belum ada template surat dinas</h4>
-                <p className="text-xs text-slate-400 mt-1 mb-4">Buat template surat dinas pertama Anda atau muat 7 template sekolah siap pakai.</p>
+                <p className="text-xs text-slate-400 mt-1 mb-4">Buat template surat dinas pertama Anda atau muat 21 template sekolah siap pakai.</p>
                 <div className="flex items-center justify-center gap-2 flex-wrap">
                   <Button
                     onClick={() => seedTemplatesMutation.mutate()}
@@ -571,7 +571,7 @@ export default function BukuAgendaTemplatePage() {
                     variant="outline"
                     size="sm"
                   >
-                    {seedTemplatesMutation.isPending ? 'Memuat...' : 'Muat Bank Template (7 Siap Pakai)'}
+                    {seedTemplatesMutation.isPending ? 'Memuat...' : 'Muat Bank Template (21 Siap Pakai)'}
                   </Button>
                   <Button onClick={handleOpenAddTemplate} variant="primary" size="sm">
                     <Plus className="w-3.5 h-3.5 mr-1" />

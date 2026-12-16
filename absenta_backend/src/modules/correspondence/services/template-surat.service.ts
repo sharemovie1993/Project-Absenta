@@ -357,6 +357,276 @@ Demikian surat pengantar ini kami sampaikan. Atas perhatian Bapak/Ibu kami ucapk
 Kepala {{nama_sekolah}},
 {{kepala_sekolah}}`,
       },
+      {
+        nama_template: 'SPPD (Surat Perintah Perjalanan Dinas)',
+        kategori: 'Surat Tugas',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT PERINTAH PERJALANAN DINAS (SPPD)
+Nomor: {{nomor_surat}}
+
+1. Pejabat yang memberi perintah : Kepala {{nama_sekolah}}
+2. Nama Pegawai yang diperintahkan : [Isi Nama & NIP Pegawai]
+3. Jabatan / Golongan              : [Isi Jabatan]
+4. Maksud Perjalanan Dinas         : [Isi Maksud Tugas Dinas]
+5. Tempat Tujuan                   : [Isi Kota / Instansi Tujuan]
+6. Lamanya Perjalanan              : [Isi Jumlah Hari] hari ({{tanggal}})
+7. Pembebanan Anggaran             : Dana Operasional Sekolah / BOS
+
+Dikeluarkan di: {{nama_sekolah}}
+Pada tanggal: {{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Keterangan Aktif Mengajar / Bekerja (SKBK)',
+        kategori: 'Kepegawaian',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tahun_ajaran', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT KETERANGAN AKTIF MENGAJAR / BEKERJA
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini, Kepala {{nama_sekolah}}, menerangkan dengan sesungguhnya bahwa:
+
+Nama          : [Isi Nama Lengkap GTK]
+NIP / NUPTK   : [Isi NIP / NUPTK]
+Jabatan       : [Guru Mapel / Tenaga Kependidikan]
+
+Adalah benar aktif melaksanakan tugas mengajar / bekerja pada {{nama_sekolah}} pada Tahun Pelajaran {{tahun_ajaran}} dengan beban kerja sesuai ketentuan yang berlaku.
+
+Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Izin / Cuti Pegawai',
+        kategori: 'Kepegawaian',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT IZIN CUTI PEGAWAI
+Nomor: {{nomor_surat}}
+
+Diberikan izin cuti [Tahunan / Melahirkan / Alasan Penting] kepada:
+
+Nama          : [Isi Nama Pegawai]
+NIP / NUPTK   : [Isi NIP / NUPTK]
+Jabatan       : [Isi Jabatan]
+
+Terhitung mulai tanggal [Tanggal Mulai] sampai dengan [Tanggal Selesai], selama [Jumlah] hari kerja, dengan ketentuan wajib menyerahkan tugas sementara kepada rekan yang ditunjuk.
+
+Ditetapkan pada: {{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Pengantar Usulan NUPTK / Kenaikan Pangkat GTK',
+        kategori: 'Kepegawaian',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT PENGANTAR USULAN KEPEGAWAIAN
+Nomor: {{nomor_surat}}
+
+Kepada Yth.
+Kepala Dinas Pendidikan / Cabang Dinas Wilayah
+di Tempat
+
+Dengan hormat, bersama ini kami sampaikan berkas usulan [Penerbitan NUPTK / Kenaikan Pangkat / Mutasi GTK] atas nama:
+
+Nama          : [Isi Nama GTK]
+Unit Kerja    : {{nama_sekolah}}
+Kelengkapan   : 1 (satu) berkas lengkap terlampir.
+
+Mohon kiranya dapat diproses lebih lanjut sesuai ketentuan yang berlaku. Terima kasih.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Dispensasi Siswa (Lomba / Kegiatan)',
+        kategori: 'Kesiswaan',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'kelas', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT DISPENSASI PESERTA DIDIK
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini, Kepala {{nama_sekolah}}, memberikan dispensasi tidak mengikuti kegiatan belajar mengajar di kelas kepada:
+
+Nama Siswa    : {{nama_siswa}}
+NIS           : {{nis}}
+Kelas         : {{kelas}}
+
+Untuk mengikuti kegiatan [Isi Nama Lomba / OSIS / Paskibra / Kegiatan Resmi] yang dilaksanakan pada:
+Hari / Tanggal : {{tanggal}}
+Tempat         : [Isi Lokasi Kegiatan]
+
+Dimohon Bapak/Ibu Guru mata pelajaran dapat memaklumi dan memberikan kesempatan susulan tugas/penilaian.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Rekomendasi Beasiswa (PIP / KIP / Mitra)',
+        kategori: 'Kesiswaan',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'kelas', 'jurusan', 'tahun_ajaran', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT REKOMENDASI BEASISWA
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini, Kepala {{nama_sekolah}}, merekomendasikan peserta didik berikut:
+
+Nama Siswa    : {{nama_siswa}}
+NIS           : {{nis}}
+Kelas / Jurusan: {{kelas}} / {{jurusan}}
+Tahun Ajaran  : {{tahun_ajaran}}
+
+Untuk diajukan sebagai calon penerima bantuan beasiswa [PIP / KIP Kuliah / Beasiswa Mitra] karena yang bersangkutan berkelakuan baik, aktif mengikuti pembelajaran, dan memenuhi kriteria yang dipersyaratkan.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Keterangan Kehilangan / Pengganti Rapor atau Ijazah',
+        kategori: 'Kesiswaan',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'kelas', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT KETERANGAN DOKUMEN AKADEMIK
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini, Kepala {{nama_sekolah}}, menerangkan bahwa:
+
+Nama          : {{nama_siswa}}
+NIS           : {{nis}}
+Kelas / Alumni: {{kelas}}
+
+Berdasarkan data buku induk sekolah, yang bersangkutan benar tercatat sebagai peserta didik / alumni {{nama_sekolah}}, dan dokumen [Ijazah / Rapor] miliknya dilaporkan hilang / rusak sesuai surat keterangan laporan kepolisian terlampir. Surat ini dibuat sebagai pengantar penerbitan Surat Keterangan Pengganti sesuai peraturan yang berlaku.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Pernyataan Pembinaan Tata Tertib Siswa',
+        kategori: 'Kesiswaan',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'kelas', 'nama_ortu', 'isi_kasus', 'tanggal'],
+        isi_template: `SURAT PERNYATAAN PEMBINAAN TATA TERTIB
+Nomor: {{nomor_surat}}
+
+Saya yang bertanda tangan di bawah ini:
+Nama Siswa    : {{nama_siswa}}
+NIS / Kelas   : {{nis}} / {{kelas}}
+Orang Tua/Wali: {{nama_ortu}}
+
+Menyatakan menyadari kesalahan terkait {{isi_kasus}} dan berjanji akan mematuhi seluruh tata tertib {{nama_sekolah}}. Apabila di kemudian hari mengulangi pelanggaran serupa, saya bersedia menerima sanksi pembinaan sesuai peraturan sekolah.
+
+{{tanggal}}
+Mengetahui Orang Tua/Wali,          Yang Membuat Pernyataan,
+
+({{nama_ortu}})                     ({{nama_siswa}})`,
+      },
+      {
+        nama_template: 'Surat Keterangan Lulus (SKL)',
+        kategori: 'Akademik',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'jurusan', 'tahun_ajaran', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT KETERANGAN LULUS (SKL)
+Nomor: {{nomor_surat}}
+
+Yang bertanda tangan di bawah ini, Kepala {{nama_sekolah}}, berdasarkan hasil Rapat Pleno Kelulusan Tahun Pelajaran {{tahun_ajaran}}, menerangkan bahwa:
+
+Nama Siswa    : {{nama_siswa}}
+NIS           : {{nis}}
+Kompetensi    : {{jurusan}}
+
+Dinyatakan: **LULUS** dari satuan pendidikan {{nama_sekolah}}.
+Surat Keterangan Lulus ini berlaku sampai dengan diterbitkannya Ijazah resmi.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Tugas Pengawas / Proktor / Teknisi Ujian',
+        kategori: 'Akademik',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tahun_ajaran', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT TUGAS PELAKSANAAN UJIAN
+Nomor: {{nomor_surat}}
+
+Kepala {{nama_sekolah}} menugaskan Bapak/Ibu Guru/Staf terlampir sebagai [Pengawas Ruang / Proktor / Teknisi] pada pelaksanaan [ANBK / PTS / PAS / UKK] Tahun Pelajaran {{tahun_ajaran}} mulai tanggal {{tanggal}} sampai dengan selesai sesuai jadwal ruang yang ditetapkan.
+
+Ditetapkan pada: {{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Permohonan Penguji Eksternal UKK (SMK)',
+        kategori: 'Hubin',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'jurusan', 'tahun_ajaran', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT PERMOHONAN PENGUJI EKSTERNAL UKK
+Nomor: {{nomor_surat}}
+
+Kepada Yth.
+Pimpinan Industri Mitra / LSP
+di Tempat
+
+Dengan hormat, dalam rangka pelaksanaan Uji Kompetensi Keahlian (UKK) siswa kelas XII kompetensi keahlian {{jurusan}} Tahun Pelajaran {{tahun_ajaran}}, kami memohon kesediaan Bapak/Ibu menugaskan 1 (satu) orang asesor/praktisi industri sebagai Penguji Eksternal di {{nama_sekolah}} pada tanggal {{tanggal}}.
+
+Atas kerja sama dan dukungannya, kami ucapkan terima kasih.
+
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Berita Acara Serah Terima (BAST) Barang / Aset',
+        kategori: 'Sarpras',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
+        isi_template: `BERITA ACARA SERAH TERIMA BARANG / ASET
+Nomor: {{nomor_surat}}
+
+Pada hari ini {{tanggal}}, bertempat di {{nama_sekolah}}, telah dilakukan serah terima barang/aset berupa:
+1. [Nama Barang / Spesifikasi] — Jumlah: [Isi Jumlah] — Kondisi: Baik
+2. [Nama Barang / Spesifikasi] — Jumlah: [Isi Jumlah] — Kondisi: Baik
+
+Demikian Berita Acara Serah Terima ini dibuat dengan sebenarnya untuk dicatat dalam inventaris Sarpras sekolah.
+
+Pihak Penerima (Sarpras),           Mengetahui Kepala {{nama_sekolah}},
+
+(_______________________)           ({{kepala_sekolah}})`,
+      },
+      {
+        nama_template: 'Surat Izin Peminjaman Fasilitas / Ruangan Sekolah',
+        kategori: 'Sarpras',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'tanggal', 'kepala_sekolah'],
+        isi_template: `SURAT IZIN PEMINJAMAN FASILITAS SEKOLAH
+Nomor: {{nomor_surat}}
+
+Menanggapi permohonan peminjaman ruangan/fasilitas di {{nama_sekolah}}, dengan ini kami memberikan izin penggunaan [Aula / Lapangan / Lab] kepada:
+Instansi / Pemohon : [Isi Nama Pemohon]
+Hari / Tanggal     : {{tanggal}}
+Keperluan          : [Isi Acara]
+
+Peminjam wajib menjaga kebersihan, keamanan, dan keutuhan aset selama penggunaan.
+
+{{tanggal}}
+Kepala {{nama_sekolah}},
+{{kepala_sekolah}}`,
+      },
+      {
+        nama_template: 'Surat Kuasa Pengambilan Dokumen / Berkas',
+        kategori: 'Umum',
+        variabel_list: ['nomor_surat', 'nama_sekolah', 'nama_siswa', 'nis', 'tanggal'],
+        isi_template: `SURAT KUASA PENGAMBILAN DOKUMEN
+Nomor: {{nomor_surat}}
+
+Saya yang bertanda tangan di bawah ini:
+Nama Pemberi Kuasa : {{nama_siswa}} (NIS: {{nis}})
+Memberikan kuasa kepada:
+Nama Penerima Kuasa: [Isi Nama & NIK Penerima Kuasa]
+Hubungan           : [Orang Tua / Wali / Saudara]
+
+Untuk mengambil dokumen resmi [Ijazah / SKHUN / Rapor / Surat Keterangan] milik saya di Tata Usaha {{nama_sekolah}}. Segala akibat hukum dari kuasa ini menjadi tanggung jawab pemberi kuasa.
+
+{{tanggal}}
+Penerima Kuasa,                     Pemberi Kuasa,
+
+(___________________)               ({{nama_siswa}})`,
+      },
     ];
 
     const toCreate = DEFAULT_TEMPLATES.filter((t) => !existingNames.has(t.nama_template.toLowerCase()));
