@@ -33,6 +33,7 @@ import {
   ClipboardList,
   Cpu,
   Home,
+  Scale,
   QrCode,
   Sparkles,
   ChevronDown,
@@ -94,6 +95,9 @@ const HolisticAnalyticsDualTab = lazy(() =>
     default: m.HolisticAnalyticsDualTab,
   }))
 );
+const PpidManagementView = lazy(() =>
+  import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView }))
+);
 
 export interface AdminDashboardProps {
   user?: {
@@ -144,6 +148,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
     'denah_sekolah',
     'wa_gateway',
     'whatsapp',
+    'ppid',
     'pengaturan',
   ];
 
@@ -343,6 +348,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
         shortLabel: 'Kepatuhan',
         category: 'kontrol',
         icon: ShieldCheck,
+      },
+      {
+        id: 'ppid',
+        label: 'Layanan PPID',
+        shortLabel: 'PPID',
+        category: 'kontrol',
+        icon: Scale,
+        badge: 'KIP',
       },
 
       // ⚙️ KATEGORI 2: DATA MASTER AKADEMIK (PERSIS MODUL AKADEMIK)
@@ -1360,6 +1373,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user: propUser }
                 }
               >
                 <SettingsPage hideLayout={true} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: LAYANAN PPID */}
+          {visitedTabs.has('ppid') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ppid'}
+              className={cn('w-full min-w-0', activeTab === 'ppid' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Layanan PPID...</span>
+                  </div>
+                }
+              >
+                <PpidManagementView roleContext="ADMIN" />
               </Suspense>
             </div>
           )}

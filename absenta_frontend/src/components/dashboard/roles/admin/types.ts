@@ -29,6 +29,7 @@ export type AdminTabId =
   | 'denah_sekolah'
   | 'wa_gateway'
   | 'whatsapp'
+  | 'ppid'
   | 'pengaturan';
 
 export type AdminCategory = 'kontrol' | 'master' | 'keamanan' | 'sistem';
