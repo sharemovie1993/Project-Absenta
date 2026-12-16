@@ -1,4 +1,4 @@
-import axiosInstance from '@/api/axios';
+import axiosInstance from '@/lib/axiosInstance';
 
 export type PpidKlasifikasi = 'BERKALA' | 'SERTA_MERTA' | 'SETIAP_SAAT' | 'DIKECUALIKAN';
 export type PpidKategoriBidang =
