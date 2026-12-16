@@ -87,4 +87,26 @@ export class TemplateSuratController {
   static async getSystemVariables(_req: any, reply: any) {
     return sendResponse(reply, 200, true, 'Variabel sistem', TemplateSuratService.getSystemVariables());
   }
+
+  /**
+   * POST /template-surat/seed-defaults
+   * Mengisi bank template surat sekolah siap pakai untuk tenant aktif.
+   */
+  static async seedDefaults(req: any, reply: any) {
+    try {
+      const { tenant_id, id: userId } = req.user!;
+      const result = await TemplateSuratService.seedDefaults(tenant_id, userId);
+      return sendResponse(
+        reply,
+        200,
+        true,
+        result.insertedCount > 0
+          ? `${result.insertedCount} template surat siap pakai berhasil ditambahkan.`
+          : 'Seluruh bank template bawaan sudah tersedia.',
+        result
+      );
+    } catch (error) {
+      return sendError(reply, 500, 'Gagal memuat bank template surat', error);
+    }
+  }
 }

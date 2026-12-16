@@ -33,4 +33,9 @@ export async function templateSuratRoutes(fastify: any) {
   fastify.post('/render', {
     preHandler: [requireCapability('correspondence.template.view'), determineDataScope()]
   }, TemplateSuratController.render);
+
+  // Seed bank template surat sekolah siap pakai
+  fastify.post('/seed-defaults', {
+    preHandler: [requireCapability('correspondence.template.manage'), determineDataScope()]
+  }, TemplateSuratController.seedDefaults);
 }

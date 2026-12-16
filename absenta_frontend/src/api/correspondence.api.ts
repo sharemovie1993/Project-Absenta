@@ -134,6 +134,10 @@ export const correspondenceApi = {
   renderTemplate: async (data: { template_id?: string; content?: string; student_id?: string; custom_vars?: Record<string, any> }): Promise<{ success: boolean; data: { html: string; variables_used: string[] } }> => {
     const res = await api.post('/correspondence/template-surat/render', data);
     return res.data;
+  },
+  seedDefaultTemplates: async (): Promise<{ success: boolean; message: string; data: { insertedCount: number; totalAvailable: number } }> => {
+    const res = await api.post('/correspondence/template-surat/seed-defaults');
+    return res.data;
   }
 };
 

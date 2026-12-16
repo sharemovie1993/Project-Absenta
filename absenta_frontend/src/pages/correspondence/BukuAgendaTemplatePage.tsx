@@ -156,6 +156,17 @@ export default function BukuAgendaTemplatePage() {
     }
   });
 
+  const seedTemplatesMutation = useMutation({
+    mutationFn: () => correspondenceApi.seedDefaultTemplates(),
+    onSuccess: (res) => {
+      toast.success(res.message || 'Bank template siap pakai berhasil dimuat');
+      queryClient.invalidateQueries({ queryKey: ['correspondence-templates'] });
+    },
+    onError: (err: any) => {
+      toast.error(err?.response?.data?.message || 'Gagal memuat bank template');
+    }
+  });
+
   const resetForm = () => {
     setEditingTemplate(null);
     setTemplateForm({
@@ -552,11 +563,21 @@ export default function BukuAgendaTemplatePage() {
               <div className="text-center py-16 px-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
                 <FileText className="w-12 h-12 text-slate-300 dark:text-slate-700 mx-auto mb-3" />
                 <h4 className="text-sm font-bold text-slate-700 dark:text-slate-200">Belum ada template surat dinas</h4>
-                <p className="text-xs text-slate-400 mt-1 mb-4">Buat template surat dinas pertama Anda untuk memudahkan staf dan guru mencetak surat resmi.</p>
-                <Button onClick={handleOpenAddTemplate} variant="primary" size="sm">
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Buat Template Surat
-                </Button>
+                <p className="text-xs text-slate-400 mt-1 mb-4">Buat template surat dinas pertama Anda atau muat 7 template sekolah siap pakai.</p>
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <Button
+                    onClick={() => seedTemplatesMutation.mutate()}
+                    disabled={seedTemplatesMutation.isPending}
+                    variant="outline"
+                    size="sm"
+                  >
+                    {seedTemplatesMutation.isPending ? 'Memuat...' : 'Muat Bank Template (7 Siap Pakai)'}
+                  </Button>
+                  <Button onClick={handleOpenAddTemplate} variant="primary" size="sm">
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    Buat Template Surat
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

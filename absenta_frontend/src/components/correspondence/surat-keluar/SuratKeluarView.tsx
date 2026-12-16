@@ -11,6 +11,7 @@ import { Loader } from '@/components/ui/Loader';
 import { Badge } from '@/components/ui/Badge';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { correspondenceApi, type SuratKeluar } from '@/api/correspondence.api';
+import { SuratKeluarTemplatePicker } from './SuratKeluarTemplatePicker';
 import { sekolahApi } from '@/api/academic/sekolah.api';
 import { getStrukturList } from '@/api/academic/strukturOrganisasi.api';
 import { getTenantById } from '@/api/tenants.api';
@@ -688,6 +689,19 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
           size="lg"
         >
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Picker Bank Template Siap Pakai */}
+            <SuratKeluarTemplatePicker
+              onApplyTemplate={(tmpl, renderedContent) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  judul: prev.judul || tmpl.nama_template,
+                  kategori_surat: tmpl.kategori || prev.kategori_surat,
+                  isi_ringkas: renderedContent,
+                }));
+              }}
+              nomorSurat={formData.nomor_surat}
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
