@@ -340,6 +340,21 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
     );
   }, [initialKodeJurusan, initialJurusanNama, activeTaskForSelection, selectedKelasObj, teamTeachingContext]);
 
+  const { data: editPolicyData } = useQuery({
+    queryKey: ['nilai-edit-policy', effectiveTpId, effectiveSemId, selectedKelas, selectedMapel],
+    queryFn: () =>
+      raporApi.getEditPolicy({
+        tahun_pelajaran_id: effectiveTpId!,
+        semester_id: effectiveSemId || undefined,
+        kelas_id: selectedKelas || undefined,
+        mapel_id: selectedMapel || undefined,
+      }),
+    enabled: Boolean(effectiveTpId),
+  });
+
+  const editPolicy = editPolicyData?.data;
+  const isRemedialWindow = editPolicy?.mode === 'REMEDIAL_WINDOW';
+
   const targetClassForSubjects = selectedKelas;
 
   const { data: classSubjectProgressRes, isLoading: isLoadingClassSubjects } = useQuery({
@@ -461,20 +476,6 @@ export const InputNilaiView: React.FC<UniversalInputNilaiViewProps> = React.memo
   const [moduleLockedByName, setModuleLockedByName] = useState<string | null>(null);
   const [isChangeLogOpen, setIsChangeLogOpen] = useState(false);
 
-  const { data: editPolicyData } = useQuery({
-    queryKey: ['nilai-edit-policy', effectiveTpId, effectiveSemId, selectedKelas, selectedMapel],
-    queryFn: () =>
-      raporApi.getEditPolicy({
-        tahun_pelajaran_id: effectiveTpId!,
-        semester_id: effectiveSemId || undefined,
-        kelas_id: selectedKelas || undefined,
-        mapel_id: selectedMapel || undefined,
-      }),
-    enabled: Boolean(effectiveTpId),
-  });
-
-  const editPolicy = editPolicyData?.data;
-  const isRemedialWindow = editPolicy?.mode === 'REMEDIAL_WINDOW';
   const isArchivedAcademic = editPolicy ? !editPolicy.can_edit : !isCurrentTpActive;
   const canEditInRemedial = isRemedialWindow && (isSubjectTeacher || isAdmin || isKurikulum || isWaliKelas);
   const isReadOnly =
