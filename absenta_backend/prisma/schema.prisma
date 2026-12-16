@@ -7623,16 +7623,22 @@ model PpidDocument {
   kategori_bidang   String   @default("PROFIL_SEKOLAH") @db.VarChar(50) // PROFIL_SEKOLAH, KEUANGAN_BOS, AKADEMIK, KEPEGAWAIAN, SARPRAS, PPDB, LAINNYA
   tahun             Int      @default(2026)
   penanggung_jawab  String?  @db.VarChar(150)
-  file_url          String?  @db.Text
-  is_published      Boolean  @default(true)
-  download_count    Int      @default(0)
+  file_url          String?   @db.Text
+  is_published      Boolean   @default(true)
+  workflow_status   String    @default("DISETUJUI") @db.VarChar(30) // MENUNGGU_VERIFIKASI, DISETUJUI, DITOLAK
+  unit_pengusul     String    @default("PPID") @db.VarChar(50) // PPID, KURIKULUM, KESISWAAN, SARPRAS, HUBIN, TU, KEPSEK
+  catatan_verifikasi String?  @db.Text
+  verified_by       String?
+  verified_at       DateTime?
+  download_count    Int       @default(0)
   created_by        String?
-  created_at        DateTime @default(now())
-  updated_at        DateTime @updatedAt
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
 
   Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
 
   @@index([tenant_id, klasifikasi, is_published])
+  @@index([tenant_id, workflow_status])
   @@index([tenant_id, tahun])
   @@map("ppid_documents")
 }

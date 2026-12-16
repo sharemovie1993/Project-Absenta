@@ -23,6 +23,7 @@ import {
   Leaf,
   Gavel,
   MapPin,
+  Scale,
   type LucideIcon,
 } from 'lucide-react';
 import type { KurikulumTabId, KurikulumCategory, KurikulumNavTabItem } from './types';
@@ -119,6 +120,7 @@ export const KURIKULUM_SUBTABS_BASE: KurikulumTabDefinition[] = [
   { id: 'denah_sekolah', label: 'Denah Sekolah & Rapor', shortLabel: 'Denah', category: 'tata_kelola', icon: MapPin, targetPath: '/dashboard?tab=kurikulum&subtab=denah_sekolah', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
   { id: 'log_wa', label: 'Log WA', shortLabel: 'Log WA', category: 'tata_kelola', icon: MessageSquare, targetPath: '/dashboard?tab=kurikulum&subtab=log_wa', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'tata_kelola', icon: Network, targetPath: '/dashboard?tab=kurikulum&subtab=struktur_organisasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+  { id: 'ppid', label: 'Usulkan ke PPID', shortLabel: 'PPID', category: 'tata_kelola', icon: Scale, targetPath: '/dashboard?tab=kurikulum&subtab=ppid', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
 ];
 
 export interface KurikulumTabBadges {

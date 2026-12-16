@@ -28,6 +28,8 @@ export interface PpidProfile {
   tata_cara_permohonan?: string | null;
 }
 
+export type PpidWorkflowStatus = 'MENUNGGU_VERIFIKASI' | 'DISETUJUI' | 'DITOLAK';
+
 export interface PpidDocumentItem {
   id: string;
   tenant_id: string;
@@ -40,6 +42,10 @@ export interface PpidDocumentItem {
   penanggung_jawab?: string | null;
   file_url?: string | null;
   is_published: boolean;
+  workflow_status?: PpidWorkflowStatus | string;
+  unit_pengusul?: string | null;
+  catatan_verifikasi?: string | null;
+  verified_at?: string | null;
   download_count: number;
   created_at: string;
   updated_at: string;
@@ -89,8 +95,36 @@ export const ppidApi = {
     return res.data;
   },
 
-  listDocuments: async (params?: { klasifikasi?: string; kategori_bidang?: string; tahun?: string; search?: string }) => {
-    const res = await axiosInstance.get<{ success: boolean; data: PpidDocumentItem[] }>('/ppid/documents', { params });
+  listDocuments: async (params?: { klasifikasi?: string; kategori_bidang?: string; workflow_status?: string; tahun?: string; search?: string }) => {
+    const res = await axiosInstance.get<{
+      success: boolean;
+      data: PpidDocumentItem[];
+      pendingVerificationCount?: number;
+    }>('/ppid/documents', { params });
+    return res.data;
+  },
+
+  proposeDocument: async (payload: Partial<PpidDocumentItem>) => {
+    const res = await axiosInstance.post<{ success: boolean; message: string; data: PpidDocumentItem }>(
+      '/ppid/documents/propose',
+      payload
+    );
+    return res.data;
+  },
+
+  verifyDocument: async (
+    id: string,
+    payload: {
+      workflow_status: 'DISETUJUI' | 'DITOLAK';
+      klasifikasi?: PpidKlasifikasi;
+      is_published?: boolean;
+      catatan_verifikasi?: string;
+    }
+  ) => {
+    const res = await axiosInstance.patch<{ success: boolean; message: string; data: PpidDocumentItem }>(
+      `/ppid/documents/${id}/verify`,
+      payload
+    );
     return res.data;
   },
 

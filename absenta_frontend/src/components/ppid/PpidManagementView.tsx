@@ -32,7 +32,8 @@ import { Modal, ConfirmModal } from '@/components/ui/Modal';
 import { cn } from '@/lib/utils';
 
 export interface PpidManagementViewProps {
-  roleContext?: 'HUBIN' | 'TU' | 'KEPSEK' | 'ADMIN';
+  roleContext?: 'HUBIN' | 'TU' | 'KEPSEK' | 'ADMIN' | 'KURIKULUM' | 'KESISWAAN' | 'SARPRAS';
+  mode?: 'manager' | 'proposer';
   compact?: boolean;
 }
 
@@ -63,12 +64,15 @@ const STATUS_BADGE: Record<string, string> = {
 
 export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(({
   roleContext = 'HUBIN',
+  mode = 'manager',
 }) => {
+  const isProposerOnly = mode === 'proposer';
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'dip' | 'requests' | 'profile'>('dip');
 
   // DIP Filters
   const [klasifikasiFilter, setKlasifikasiFilter] = useState<string>('ALL');
+  const [workflowFilter, setWorkflowFilter] = useState<string>('ALL');
   const [docSearch, setDocSearch] = useState('');
 
   // Request Filters
@@ -100,15 +104,23 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
   });
 
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'doc' | 'req'; id: string; label: string } | null>(null);
+  const [verifyingDoc, setVerifyingDoc] = useState<PpidDocumentItem | null>(null);
+  const [verifyForm, setVerifyForm] = useState({
+    workflow_status: 'DISETUJUI' as 'DISETUJUI' | 'DITOLAK',
+    klasifikasi: 'BERKALA' as PpidKlasifikasi,
+    is_published: true,
+    catatan_verifikasi: '',
+  });
   const [isUploadingDocFile, setIsUploadingDocFile] = useState(false);
   const [isUploadingReplyFile, setIsUploadingReplyFile] = useState(false);
 
   // Queries
   const { data: docsRes, isLoading: loadingDocs } = useQuery({
-    queryKey: ['ppid-documents', klasifikasiFilter, docSearch],
+    queryKey: ['ppid-documents', klasifikasiFilter, workflowFilter, docSearch],
     queryFn: () =>
       ppidApi.listDocuments({
         klasifikasi: klasifikasiFilter,
+        workflow_status: workflowFilter,
         search: docSearch || undefined,
       }),
   });
@@ -145,8 +157,16 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
 
   // Mutations
   const saveDocMutation = useMutation({
-    mutationFn: () =>
-      editingDoc ? ppidApi.updateDocument(editingDoc.id, docForm) : ppidApi.createDocument(docForm),
+    mutationFn: () => {
+      if (editingDoc) return ppidApi.updateDocument(editingDoc.id, docForm);
+      if (isProposerOnly) {
+        return ppidApi.proposeDocument({
+          ...docForm,
+          unit_pengusul: roleContext,
+        });
+      }
+      return ppidApi.createDocument(docForm);
+    },
     onSuccess: (res) => {
       toast.success(res.message || 'Dokumen PPID tersimpan.');
       setIsDocModalOpen(false);
@@ -155,6 +175,22 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
     },
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal menyimpan dokumen.';
+      toast.error(msg);
+    },
+  });
+
+  const verifyDocMutation = useMutation({
+    mutationFn: () => {
+      if (!verifyingDoc) throw new Error('Dokumen tidak valid');
+      return ppidApi.verifyDocument(verifyingDoc.id, verifyForm);
+    },
+    onSuccess: (res) => {
+      toast.success(res.message || 'Dokumen berhasil diverifikasi.');
+      setVerifyingDoc(null);
+      queryClient.invalidateQueries({ queryKey: ['ppid-documents'] });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal memverifikasi dokumen.';
       toast.error(msg);
     },
   });
@@ -202,18 +238,34 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
 
   const openCreateDoc = () => {
     setEditingDoc(null);
+    const defaultBidang: PpidKategoriBidang =
+      roleContext === 'KURIKULUM'
+        ? 'AKADEMIK'
+        : roleContext === 'SARPRAS'
+        ? 'SARPRAS'
+        : 'PROFIL_SEKOLAH';
     setDocForm({
       nomor_dokumen: `PPID/${new Date().getFullYear()}/001`,
       judul: '',
       ringkasan: '',
       klasifikasi: 'BERKALA',
-      kategori_bidang: 'PROFIL_SEKOLAH',
+      kategori_bidang: defaultBidang,
       tahun: new Date().getFullYear(),
-      penanggung_jawab: roleContext === 'HUBIN' ? 'Waka Hubin / Humas' : 'Kepala Tata Usaha',
+      penanggung_jawab: roleContext === 'HUBIN' ? 'Waka Hubin / Humas' : roleContext,
       file_url: '',
-      is_published: true,
+      is_published: !isProposerOnly,
     });
     setIsDocModalOpen(true);
+  };
+
+  const openVerifyDoc = (doc: PpidDocumentItem) => {
+    setVerifyingDoc(doc);
+    setVerifyForm({
+      workflow_status: 'DISETUJUI',
+      klasifikasi: (doc.klasifikasi as PpidKlasifikasi) || 'BERKALA',
+      is_published: doc.klasifikasi !== 'DIKECUALIKAN',
+      catatan_verifikasi: doc.catatan_verifikasi || '',
+    });
   };
 
   const openEditDoc = (doc: PpidDocumentItem) => {
@@ -278,6 +330,7 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
   };
 
   const documents = docsRes?.data || [];
+  const pendingVerificationCount = docsRes?.pendingVerificationCount || 0;
   const requests = reqsRes?.data || [];
   const summary = reqsRes?.summary || { total: 0, MENUNGGU: 0, DIPROSES: 0, SELESAI: 0, DITOLAK: 0, KEBERATAN: 0 };
 
@@ -292,14 +345,16 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base sm:text-lg font-black tracking-tight">
-                PPID Sekolah (Keterbukaan Informasi Publik)
+                {isProposerOnly ? 'Setor / Usulan Dokumen ke PPID' : 'PPID Sekolah (Keterbukaan Informasi Publik)'}
               </h2>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white uppercase">
                 UU No. 14/2008
               </span>
             </div>
             <p className="text-xs text-emerald-100 mt-0.5">
-              Pengelolaan Daftar Informasi Publik (DIP), layanan permohonan informasi, dan keberatan atasan PPID.
+              {isProposerOnly
+                ? `Unit ${roleContext}: Unggah dokumen resmi bidang Anda agar diverifikasi dan diklasifikasikan oleh Tim PPID.`
+                : 'Pengelolaan Daftar Informasi Publik (DIP), verifikasi usulan unit kerja, permohonan informasi, dan keberatan atasan PPID.'}
             </p>
           </div>
         </div>
@@ -312,108 +367,147 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
             className="bg-white text-emerald-900 hover:bg-emerald-50 font-bold rounded-xl shadow-xs flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah Dokumen DIP</span>
+            <span>{isProposerOnly ? 'Usulkan Dokumen ke PPID' : 'Tambah Dokumen DIP'}</span>
           </Button>
         </div>
       </div>
 
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
-          <span className="text-[11px] font-semibold text-slate-500">Dokumen DIP</span>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{documents.length}</div>
+      {!isProposerOnly && (
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800">
+            <span className="text-[11px] font-semibold text-slate-500">Dokumen DIP</span>
+            <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">{documents.length}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-cyan-200/80 dark:border-cyan-900/40">
+            <span className="text-[11px] font-semibold text-cyan-600">Usulan Unit</span>
+            <div className="text-2xl font-black text-cyan-600 mt-0.5">{pendingVerificationCount}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/40">
+            <span className="text-[11px] font-semibold text-amber-600">Menunggu Tiket</span>
+            <div className="text-2xl font-black text-amber-600 mt-0.5">{summary.MENUNGGU}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/40">
+            <span className="text-[11px] font-semibold text-blue-600">Sedang Diproses</span>
+            <div className="text-2xl font-black text-blue-600 mt-0.5">{summary.DIPROSES}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/40">
+            <span className="text-[11px] font-semibold text-emerald-600">Selesai Dijawab</span>
+            <div className="text-2xl font-black text-emerald-600 mt-0.5">{summary.SELESAI}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-900/40">
+            <span className="text-[11px] font-semibold text-purple-600">Keberatan Atasan</span>
+            <div className="text-2xl font-black text-purple-600 mt-0.5">{summary.KEBERATAN}</div>
+          </div>
         </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/40">
-          <span className="text-[11px] font-semibold text-amber-600">Menunggu Verifikasi</span>
-          <div className="text-2xl font-black text-amber-600 mt-0.5">{summary.MENUNGGU}</div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200/80 dark:border-blue-900/40">
-          <span className="text-[11px] font-semibold text-blue-600">Sedang Diproses</span>
-          <div className="text-2xl font-black text-blue-600 mt-0.5">{summary.DIPROSES}</div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-200/80 dark:border-emerald-900/40">
-          <span className="text-[11px] font-semibold text-emerald-600">Selesai Dijawab</span>
-          <div className="text-2xl font-black text-emerald-600 mt-0.5">{summary.SELESAI}</div>
-        </div>
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-900/40 col-span-2 sm:col-span-1">
-          <span className="text-[11px] font-semibold text-purple-600">Keberatan Atasan</span>
-          <div className="text-2xl font-black text-purple-600 mt-0.5">{summary.KEBERATAN}</div>
-        </div>
-      </div>
+      )}
 
       {/* Tab Navigation */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setActiveTab('dip')}
-          className={cn(
-            'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
-            activeTab === 'dip'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-          )}
-        >
-          <FileText className="w-4 h-4" />
-          <span>Daftar Informasi Publik (DIP)</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('requests')}
-          className={cn(
-            'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
-            activeTab === 'requests'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-          )}
-        >
-          <Clock className="w-4 h-4" />
-          <span>Permohonan &amp; Keberatan ({summary.total})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('profile')}
-          className={cn(
-            'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
-            activeTab === 'profile'
-              ? 'bg-emerald-600 text-white shadow-xs'
-              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-          )}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Profil &amp; Maklumat PPID</span>
-        </button>
-      </div>
+      {!isProposerOnly && (
+        <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dip')}
+            className={cn(
+              'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
+              activeTab === 'dip'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+            )}
+          >
+            <FileText className="w-4 h-4" />
+            <span>Daftar Informasi Publik (DIP)</span>
+            {pendingVerificationCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-cyan-500 text-white text-[10px] font-black">
+                {pendingVerificationCount} Usulan
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('requests')}
+            className={cn(
+              'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
+              activeTab === 'requests'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+            )}
+          >
+            <Clock className="w-4 h-4" />
+            <span>Permohonan &amp; Keberatan ({summary.total})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className={cn(
+              'px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap',
+              activeTab === 'profile'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+            )}
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Profil &amp; Maklumat PPID</span>
+          </button>
+        </div>
+      )}
 
       {/* TAB 1: DAFTAR INFORMASI PUBLIK (DIP) */}
-      {activeTab === 'dip' && (
+      {(activeTab === 'dip' || isProposerOnly) && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {['ALL', 'BERKALA', 'SERTA_MERTA', 'SETIAP_SAAT', 'DIKECUALIKAN']?.map((k) => (
+          <div className="flex flex-col gap-3 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+              <div className="flex items-center gap-1.5 overflow-x-auto">
+                {['ALL', 'BERKALA', 'SERTA_MERTA', 'SETIAP_SAAT', 'DIKECUALIKAN']?.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setKlasifikasiFilter(k)}
+                    className={cn(
+                      'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-colors',
+                      klasifikasiFilter === k
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    )}
+                  >
+                    {k === 'ALL' ? 'Semua Klasifikasi' : k.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  placeholder="Cari nomor, judul, unit..."
+                  className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border-none text-slate-800 dark:text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100 dark:border-slate-800">
+              {(['ALL', 'MENUNGGU_VERIFIKASI', 'DISETUJUI', 'DITOLAK'] as const)?.map((wf) => (
                 <button
-                  key={k}
+                  key={wf}
                   type="button"
-                  onClick={() => setKlasifikasiFilter(k)}
+                  onClick={() => setWorkflowFilter(wf)}
                   className={cn(
-                    'px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-colors',
-                    klasifikasiFilter === k
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    'px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors',
+                    workflowFilter === wf
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                   )}
                 >
-                  {k === 'ALL' ? 'Semua Klasifikasi' : k.replace('_', ' ')}
+                  {wf === 'ALL'
+                    ? 'Semua Status Verifikasi'
+                    : wf === 'MENUNGGU_VERIFIKASI'
+                    ? `Menunggu Verifikasi (${pendingVerificationCount})`
+                    : wf === 'DISETUJUI'
+                    ? 'Disetujui'
+                    : 'Ditolak'}
                 </button>
               ))}
-            </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                value={docSearch}
-                onChange={(e) => setDocSearch(e.target.value)}
-                placeholder="Cari nomor atau judul..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 border-none text-slate-800 dark:text-slate-100"
-              />
             </div>
           </div>
 
@@ -441,7 +535,22 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
                         <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
                           {doc.tahun}
                         </span>
-                        {!doc.is_published && (
+                        {doc.unit_pengusul && (
+                          <span className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
+                            Unit: {doc.unit_pengusul}
+                          </span>
+                        )}
+                        {doc.workflow_status === 'MENUNGGU_VERIFIKASI' && (
+                          <span className="px-2 py-0.5 rounded-md bg-cyan-100 text-cyan-800 text-[10px] font-bold">
+                            Menunggu Verifikasi PPID
+                          </span>
+                        )}
+                        {doc.workflow_status === 'DITOLAK' && (
+                          <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-bold">
+                            Ditolak PPID
+                          </span>
+                        )}
+                        {!doc.is_published && doc.workflow_status === 'DISETUJUI' && (
                           <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">
                             Draft Internal
                           </span>
@@ -459,6 +568,15 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
                       {doc.download_count} unduhan
                     </span>
                     <div className="flex items-center gap-1.5">
+                      {!isProposerOnly && doc.workflow_status === 'MENUNGGU_VERIFIKASI' && (
+                        <button
+                          type="button"
+                          onClick={() => openVerifyDoc(doc)}
+                          className="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Verifikasi
+                        </button>
+                      )}
                       {doc.file_url && (
                         <a
                           href={doc.file_url}
@@ -470,22 +588,26 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => openEditDoc(doc)}
-                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
-                        title="Edit Dokumen"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget({ type: 'doc', id: doc.id, label: doc.judul })}
-                        className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
-                        title="Hapus Dokumen"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {!isProposerOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openEditDoc(doc)}
+                            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-blue-600 cursor-pointer"
+                            title="Edit Dokumen"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ type: 'doc', id: doc.id, label: doc.judul })}
+                            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 cursor-pointer"
+                            title="Hapus Dokumen"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -929,6 +1051,91 @@ export const PpidManagementView: React.FC<PpidManagementViewProps> = React.memo(
         confirmText="Hapus"
         variant="danger"
       />
+
+      {/* MODAL VERIFIKASI & UJI KLASIFIKASI TIM PPID */}
+      <Modal
+        isOpen={Boolean(verifyingDoc)}
+        onClose={() => setVerifyingDoc(null)}
+        title="Verifikasi & Uji Klasifikasi Usulan DIP"
+      >
+        {verifyingDoc && (
+          <div className="space-y-3">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs space-y-1">
+              <div className="font-bold text-slate-900 dark:text-white">{verifyingDoc.judul}</div>
+              <div className="text-slate-500">
+                Unit Pengusul: <strong>{verifyingDoc.unit_pengusul || 'UNIT_KERJA'}</strong> • No: {verifyingDoc.nomor_dokumen}
+              </div>
+              {verifyingDoc.file_url && (
+                <a href={verifyingDoc.file_url} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold inline-flex items-center gap-1">
+                  <ExternalLink className="w-3.5 h-3.5" /> Periksa Dokumen Lampiran
+                </a>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Keputusan Tim PPID</label>
+              <select
+                value={verifyForm.workflow_status}
+                onChange={(e) => setVerifyForm({ ...verifyForm, workflow_status: e.target.value as 'DISETUJUI' | 'DITOLAK' })}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              >
+                <option value="DISETUJUI">Setujui &amp; Masukkan ke DIP</option>
+                <option value="DITOLAK">Tolak Usulan</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Uji Klasifikasi UU KIP</label>
+              <select
+                value={verifyForm.klasifikasi}
+                onChange={(e) => {
+                  const k = e.target.value as PpidKlasifikasi;
+                  setVerifyForm({ ...verifyForm, klasifikasi: k, is_published: k !== 'DIKECUALIKAN' });
+                }}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              >
+                {KLASIFIKASI_OPTIONS?.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {verifyForm.workflow_status === 'DISETUJUI' && verifyForm.klasifikasi !== 'DIKECUALIKAN' && (
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={verifyForm.is_published}
+                  onChange={(e) => setVerifyForm({ ...verifyForm, is_published: e.target.checked })}
+                />
+                <span>Langsung publikasikan ke Portal Publik Sekolah</span>
+              </label>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Catatan Verifikasi PPID</label>
+              <textarea
+                rows={2}
+                value={verifyForm.catatan_verifikasi}
+                onChange={(e) => setVerifyForm({ ...verifyForm, catatan_verifikasi: e.target.value })}
+                placeholder="Catatan hasil uji konsekuensi atau alasan penolakan..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => setVerifyingDoc(null)}>Batal</Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={verifyDocMutation.isPending}
+                onClick={() => verifyDocMutation.mutate()}
+              >
+                {verifyDocMutation.isPending ? 'Memproses...' : 'Simpan Verifikasi'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 });

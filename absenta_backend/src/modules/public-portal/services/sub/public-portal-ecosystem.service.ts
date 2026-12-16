@@ -18,6 +18,7 @@ export class PublicPortalEcosystemService {
           where: {
             tenant_id: tenantId,
             is_published: true,
+            workflow_status: 'DISETUJUI',
             klasifikasi: { not: 'DIKECUALIKAN' },
           },
           orderBy: [{ tahun: 'desc' }, { created_at: 'desc' }],

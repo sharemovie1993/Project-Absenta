@@ -56,7 +56,12 @@ export async function ppidPublicRoutes(fastify: any) {
           select: { nama: true, kepala_sekolah: true, alamat: true, email: true },
         }),
         prisma.ppidDocument.findMany({
-          where: { tenant_id: tenantId, is_published: true },
+          where: {
+            tenant_id: tenantId,
+            is_published: true,
+            workflow_status: 'DISETUJUI',
+            klasifikasi: { not: 'DIKECUALIKAN' },
+          },
           orderBy: [{ tahun: 'desc' }, { created_at: 'desc' }],
         }),
       ]);

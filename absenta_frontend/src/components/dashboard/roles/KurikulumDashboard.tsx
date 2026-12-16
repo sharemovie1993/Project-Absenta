@@ -65,6 +65,7 @@ import toast from 'react-hot-toast';
 
 // Tab Subcomponents (Code-Split via React.lazy untuk eliminasi bundle overhead & zero network leak)
 const KurikulumBerandaTab = React.lazy(() => import('./kurikulum/tabs/KurikulumBerandaTab').then((m) => ({ default: m.KurikulumBerandaTab })));
+const PpidManagementView = React.lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 const KurikulumJadwalTab = React.lazy(() => import('./kurikulum/tabs/KurikulumJadwalTab').then((m) => ({ default: m.KurikulumJadwalTab })));
 const KurikulumGuruMapelTab = React.lazy(() => import('./kurikulum/tabs/KurikulumGuruMapelTab').then((m) => ({ default: m.KurikulumGuruMapelTab })));
 const KurikulumStrukturTab = React.lazy(() => import('./kurikulum/tabs/KurikulumStrukturTab').then((m) => ({ default: m.KurikulumStrukturTab })));
@@ -170,6 +171,7 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
     'denah_sekolah',
     'log_wa',
     'struktur_organisasi',
+    'ppid',
   ];
 
   // Mobile Filter Collapsible State
@@ -1190,6 +1192,19 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
             >
               <Suspense fallback={<TabFallback label="Memuat Denah Sekolah & Pembagian Rapor..." />}>
                 <DenahSpasialView hideLayout={true} readOnly={false} />
+              </Suspense>
+            </div>
+          )}
+
+          {/* TAB: USULKAN DOKUMEN KE PPID */}
+          {visitedTabs.has('ppid') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ppid'}
+              className={cn('w-full min-w-0', activeTab === 'ppid' ? 'block' : 'hidden')}
+            >
+              <Suspense fallback={<TabFallback label="Memuat Usulan PPID..." />}>
+                <PpidManagementView roleContext="KURIKULUM" mode="proposer" />
               </Suspense>
             </div>
           )}

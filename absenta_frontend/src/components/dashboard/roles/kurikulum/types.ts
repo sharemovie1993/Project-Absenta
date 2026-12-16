@@ -28,7 +28,8 @@ export type KurikulumTabId =
   | 'cetak'
   | 'denah_sekolah'
   | 'log_wa'
-  | 'struktur_organisasi';
+  | 'struktur_organisasi'
+  | 'ppid';
 
 export type KurikulumCategory = 'kbm' | 'mutu' | 'asesmen_rapor' | 'plotting' | 'tata_kelola';
 
