@@ -23,7 +23,7 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 import toast from 'react-hot-toast';
 import { Editor } from '@tinymce/tinymce-react';
-import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, Maximize2 } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, Maximize2, X, FileText } from 'lucide-react';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then((m) => ({ default: m.Modal })));
 const WordEditorModal = lazy(() =>
@@ -685,185 +685,247 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
         )}
       </Card>
 
-      {/* Modals */}
-      <Suspense fallback={null}>
-        <Modal
-          isOpen={modalOpen}
-          onClose={() => setModalOpen(false)}
-          title={selectedId ? 'Edit Surat Keluar' : 'Buat Draft Surat Keluar Baru'}
-          size="2xl"
+      {/* Full-Page Inline Word-Style Editor Workspace */}
+      {modalOpen && (
+        <form
+          onSubmit={handleSubmit}
+          className="fixed inset-0 z-50 bg-slate-200 dark:bg-slate-950 flex flex-col overflow-hidden animate-in fade-in duration-150"
         >
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Picker Bank Template Siap Pakai */}
-            <SuratKeluarTemplatePicker
-              onApplyTemplate={(tmpl, renderedContent) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  judul: prev.judul || tmpl.nama_template,
-                  kategori_surat: tmpl.kategori || prev.kategori_surat,
-                  isi_ringkas: renderedContent,
-                }));
-              }}
-              nomorSurat={formData.nomor_surat}
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Nomor Surat (Otomatis)
-                </Label>
-                <Input
-                  placeholder="Kosongkan untuk otomatisasi nomor"
-                  value={formData.nomor_surat}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, nomor_surat: e.target.value }))}
-                  className="h-10 text-xs border-slate-200/60 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
-                />
+          {/* Top Word Ribbon / Action Bar */}
+          <header className="px-4 sm:px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
               </div>
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Kategori Surat</Label>
-                <SearchableSelect
-                  id="form_kategori_surat"
-                  aria-label="Kategori Surat"
-                  value={formData.kategori_surat}
-                  onValueChange={(val) => setFormData((prev) => ({ ...prev, kategori_surat: val }))}
-                  options={[
-                    { value: 'Undangan', label: 'Undangan' },
-                    { value: 'Pemberitahuan', label: 'Pemberitahuan' },
-                    { value: 'Tugas', label: 'Surat Tugas' },
-                    { value: 'Keputusan', label: 'Surat Keputusan' },
-                  ]}
-                  placeholder="Pilih Kategori..."
-                />
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                  {selectedId ? 'Edit Surat Keluar' : 'Buat Draft Surat Keluar Baru'}
+                </h2>
+                <p className="text-[11px] text-slate-500 truncate">
+                  Editor Dokumen Ala Microsoft Word • {formData.judul || 'Belum ada perihal'}
+                </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Tujuan Surat / Penerima
-                </Label>
-                <Input
-                  placeholder="Contoh: Orang Tua Ahmad / Kepala Sekolah SMKN 2"
-                  value={formData.tujuan_surat}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, tujuan_surat: e.target.value }))}
-                  className="h-10 text-xs border-slate-200/60 dark:border-slate-800 rounded-xl"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Tanggal Surat</Label>
-                <Input
-                  type="date"
-                  value={formData.tanggal_surat}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, tanggal_surat: e.target.value }))}
-                  className="h-10 text-xs border-slate-200/60 dark:border-slate-800 rounded-xl"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">Perihal / Hal Surat</Label>
-              <Input
-                placeholder="Contoh: Surat Panggilan Orang Tua Tahap I"
-                value={formData.judul}
-                onChange={(e) => setFormData((prev) => ({ ...prev, judul: e.target.value }))}
-                className="h-10 text-xs border-slate-200/60 dark:border-slate-800 rounded-xl"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Kaitkan ke Siswa (Opsional)
-              </Label>
-              {selectedStudent ? (
-                <div className="flex items-center justify-between p-3.5 bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 rounded-xl">
-                  <div>
-                    <div className="font-bold text-xs">{selectedStudent.nama_siswa}</div>
-                    <div className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
-                      {selectedStudent.Kelas?.nama_kelas || '-'} • NIS: {selectedStudent.nis}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setSelectedStudent(null);
-                      setFormData((prev) => ({ ...prev, siswa_id: '' }));
-                    }}
-                    className="text-xs font-bold text-rose-500 hover:bg-rose-50"
-                  >
-                    Batal
-                  </Button>
-                </div>
-              ) : (
-                <Suspense fallback={<div className="h-10 bg-slate-100 animate-pulse rounded-xl" />}>
-                  <SmartStudentPicker
-                    scope="piket"
-                    onSelect={(s) => {
-                      setSelectedStudent(s);
-                      setFormData((prev) => ({ ...prev, siswa_id: s.id }));
-                    }}
-                    mode="siswa"
-                    placeholder="Ketik nama siswa..."
-                  />
-                </Suspense>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Isi Surat Resmi (Editor Ala Word)
-                </Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsWordFullscreenOpen(true)}
-                  className="text-xs font-bold text-indigo-600 border-indigo-200 hover:bg-indigo-50 rounded-lg flex items-center gap-1.5"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span>Buka Mode Word A4 + Kop Surat</span>
-                </Button>
-              </div>
-              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white">
-                <Editor
-                  tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
-                  value={formData.isi_ringkas}
-                  onEditorChange={(content) => setFormData((prev) => ({ ...prev, isi_ringkas: content }))}
-                  init={{
-                    height: 360,
-                    menubar: false,
-                    promotion: false,
-                    branding: false,
-                    plugins: ['advlist', 'autolink', 'lists', 'link', 'table', 'searchreplace', 'wordcount'],
-                    toolbar:
-                      'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | table | removeformat',
-                    content_style: `
-                      body {
-                        font-family: 'Times New Roman', Times, serif;
-                        font-size: 11.5pt;
-                        line-height: 1.5;
-                        color: #111827;
-                        padding: 16px 20px;
-                      }
-                      table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-                      th, td { border: 1px solid #334155; padding: 6px 8px; }
-                    `,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-4">
-              <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
-                Batal
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsWordFullscreenOpen(true)}
+                className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-indigo-600 border-indigo-200 hover:bg-indigo-50 rounded-xl"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Pratinjau Kertas + Kop Surat</span>
               </Button>
-              <Button type="submit" variant="primary">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setModalOpen(false)}
+                className="rounded-xl flex items-center gap-1"
+              >
+                <X className="w-4 h-4" />
+                <span>Tutup</span>
+              </Button>
+              <Button type="submit" variant="primary" size="sm" className="rounded-xl font-bold px-4">
                 Simpan Draft
               </Button>
             </div>
-          </form>
-        </Modal>
+          </header>
+
+          {/* 2-Column Word Workspace Body */}
+          <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+            {/* Left Metadata Sidebar */}
+            <aside className="w-full lg:w-[360px] xl:w-[390px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 p-4 sm:p-5 overflow-y-auto space-y-4 shrink-0 max-h-[42vh] lg:max-h-none">
+              <SuratKeluarTemplatePicker
+                onApplyTemplate={(tmpl, renderedContent) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    judul: prev.judul || tmpl.nama_template,
+                    kategori_surat: tmpl.kategori || prev.kategori_surat,
+                    isi_ringkas: renderedContent,
+                  }));
+                }}
+                nomorSurat={formData.nomor_surat}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Nomor Surat (Otomatis)
+                  </Label>
+                  <Input
+                    placeholder="Kosongkan untuk otomatisasi nomor"
+                    value={formData.nomor_surat}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, nomor_surat: e.target.value }))}
+                    className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Kategori Surat</Label>
+                  <SearchableSelect
+                    id="form_kategori_surat"
+                    aria-label="Kategori Surat"
+                    value={formData.kategori_surat}
+                    onValueChange={(val) => setFormData((prev) => ({ ...prev, kategori_surat: val }))}
+                    options={[
+                      { value: 'Undangan', label: 'Undangan' },
+                      { value: 'Pemberitahuan', label: 'Pemberitahuan' },
+                      { value: 'Edaran', label: 'Edaran' },
+                      { value: 'Surat Tugas', label: 'Surat Tugas' },
+                      { value: 'Kepegawaian', label: 'Kepegawaian' },
+                      { value: 'Kesiswaan', label: 'Kesiswaan' },
+                      { value: 'Akademik', label: 'Akademik' },
+                      { value: 'Hubin', label: 'Hubin' },
+                      { value: 'Sarpras', label: 'Sarpras' },
+                      { value: 'SK', label: 'Surat Keputusan (SK)' },
+                      { value: 'Umum', label: 'Umum' },
+                    ]}
+                    placeholder="Pilih Kategori..."
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Tujuan Surat / Penerima
+                  </Label>
+                  <Input
+                    placeholder="Contoh: Orang Tua Ahmad / Kepala Sekolah SMKN 2"
+                    value={formData.tujuan_surat}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, tujuan_surat: e.target.value }))}
+                    className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Tanggal Surat
+                  </Label>
+                  <Input
+                    type="date"
+                    value={formData.tanggal_surat}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, tanggal_surat: e.target.value }))}
+                    className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Perihal / Hal Surat
+                  </Label>
+                  <Input
+                    placeholder="Contoh: Surat Panggilan Orang Tua Tahap I"
+                    value={formData.judul}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, judul: e.target.value }))}
+                    className="h-9 text-xs border-slate-200/80 dark:border-slate-800 rounded-xl bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <Label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Kaitkan ke Siswa (Auto-Isi Variabel)
+                </Label>
+                {selectedStudent ? (
+                  <div className="flex items-center justify-between p-2.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900 rounded-xl">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 dark:text-white truncate">{selectedStudent.nama_siswa}</div>
+                      <div className="text-[10px] text-slate-500">
+                        {selectedStudent.Kelas?.nama_kelas || '-'} • NIS: {selectedStudent.nis}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedStudent(null);
+                        setFormData((prev) => ({ ...prev, siswa_id: '' }));
+                      }}
+                      className="text-xs font-bold text-rose-500 hover:bg-rose-50"
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                ) : (
+                  <Suspense fallback={<div className="h-10 bg-slate-100 animate-pulse rounded-xl" />}>
+                    <SmartStudentPicker
+                      scope="piket"
+                      onSelect={(s) => {
+                        setSelectedStudent(s);
+                        const kelasNama = s.Kelas?.nama_kelas || '';
+                        setFormData((prev) => {
+                          let updatedHtml = prev.isi_ringkas || '';
+                          updatedHtml = updatedHtml
+                            .replace(/\{\{\s*nama_siswa\s*\}\}/gi, s.nama_siswa || '')
+                            .replace(/\{\{\s*nis\s*\}\}/gi, s.nis || '')
+                            .replace(/\{\{\s*kelas\s*\}\}/gi, kelasNama);
+                          return { ...prev, siswa_id: s.id, isi_ringkas: updatedHtml };
+                        });
+                      }}
+                      mode="siswa"
+                      placeholder="Ketik nama siswa..."
+                    />
+                  </Suspense>
+                )}
+              </div>
+            </aside>
+
+            {/* Right Full-Height Word A4 Canvas */}
+            <section className="flex-1 flex flex-col overflow-hidden bg-slate-300/70 dark:bg-slate-950">
+              <Editor
+                tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
+                value={formData.isi_ringkas}
+                onEditorChange={(content) => setFormData((prev) => ({ ...prev, isi_ringkas: content }))}
+                init={{
+                  height: '100%',
+                  menubar: true,
+                  promotion: false,
+                  branding: false,
+                  resize: false,
+                  plugins: [
+                    'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
+                    'searchreplace', 'visualblocks', 'code', 'fullscreen', 'table', 'wordcount', 'pagebreak',
+                  ],
+                  toolbar:
+                    'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | table | pagebreak fullscreen removeformat',
+                  content_style: `
+                    html {
+                      background-color: #cbd5e1;
+                      padding: 24px 16px;
+                      min-height: 100%;
+                    }
+                    body {
+                      background-color: #ffffff;
+                      width: 210mm;
+                      min-height: 297mm;
+                      margin: 0 auto !important;
+                      padding: 20mm 25mm !important;
+                      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+                      border-radius: 4px;
+                      font-family: 'Times New Roman', Times, serif;
+                      font-size: 12pt;
+                      line-height: 1.5;
+                      color: #0f172a;
+                      box-sizing: border-box;
+                    }
+                    table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+                    th, td { border: 1px solid #334155; padding: 6px 8px; }
+                    @media (max-width: 900px) {
+                      body { width: 100%; min-height: auto; padding: 16px !important; }
+                    }
+                  `,
+                }}
+              />
+            </section>
+          </div>
+        </form>
+      )}
+
+      {/* Modals */}
+      <Suspense fallback={null}>
 
         <Modal
           isOpen={signModalOpen}
