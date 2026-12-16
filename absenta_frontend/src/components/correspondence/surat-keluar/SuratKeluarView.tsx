@@ -207,7 +207,8 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
         kategori_surat: formData.kategori_surat,
       });
       if (!validation.success) {
-        toast.error(validation.error.errors[0]?.message || 'Periksa kembali formulir Anda');
+        const firstIssue = validation.error.issues?.[0]?.message;
+        toast.error(firstIssue || 'Periksa kembali formulir Anda');
         return;
       }
 
