@@ -22,9 +22,13 @@ import useConfirm from '@/hooks/useConfirm';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 import toast from 'react-hot-toast';
-import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer } from 'lucide-react';
+import { Editor } from '@tinymce/tinymce-react';
+import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, Maximize2 } from 'lucide-react';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then((m) => ({ default: m.Modal })));
+const WordEditorModal = lazy(() =>
+  import('@/components/common/WordEditorModal').then((m) => ({ default: m.WordEditorModal }))
+);
 const SmartStudentPicker = lazy(() =>
   import('@/components/common/SmartStudentPicker').then((m) => ({ default: m.SmartStudentPicker }))
 );
@@ -64,6 +68,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
   const [kategoriFilter, setKategoriFilter] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [isWordFullscreenOpen, setIsWordFullscreenOpen] = useState(false);
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
@@ -686,7 +691,7 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
           title={selectedId ? 'Edit Surat Keluar' : 'Buat Draft Surat Keluar Baru'}
-          size="lg"
+          size="2xl"
         >
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Picker Bank Template Siap Pakai */}
@@ -805,17 +810,48 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Ringkasan / Isi Surat (Opsional)
-              </Label>
-              <textarea
-                aria-label="Catatan surat"
-                value={formData.isi_ringkas}
-                onChange={(e) => setFormData((prev) => ({ ...prev, isi_ringkas: e.target.value }))}
-                className="w-full p-3 text-xs border border-slate-200/60 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-xl focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                rows={3}
-                placeholder="Tulis detail isi surat atau instruksi pendukung..."
-              />
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Isi Surat Resmi (Editor Ala Word)
+                </Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsWordFullscreenOpen(true)}
+                  className="text-xs font-bold text-indigo-600 border-indigo-200 hover:bg-indigo-50 rounded-lg flex items-center gap-1.5"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Buka Mode Word A4 + Kop Surat</span>
+                </Button>
+              </div>
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white">
+                <Editor
+                  tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
+                  value={formData.isi_ringkas}
+                  onEditorChange={(content) => setFormData((prev) => ({ ...prev, isi_ringkas: content }))}
+                  init={{
+                    height: 360,
+                    menubar: false,
+                    promotion: false,
+                    branding: false,
+                    plugins: ['advlist', 'autolink', 'lists', 'link', 'table', 'searchreplace', 'wordcount'],
+                    toolbar:
+                      'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | table | removeformat',
+                    content_style: `
+                      body {
+                        font-family: 'Times New Roman', Times, serif;
+                        font-size: 11.5pt;
+                        line-height: 1.5;
+                        color: #111827;
+                        padding: 16px 20px;
+                      }
+                      table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+                      th, td { border: 1px solid #334155; padding: 6px 8px; }
+                    `,
+                  }}
+                />
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-4">
@@ -885,6 +921,28 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
             </div>
           </div>
         </Modal>
+
+        {isWordFullscreenOpen && (
+          <WordEditorModal
+            isOpen={isWordFullscreenOpen}
+            onClose={() => setIsWordFullscreenOpen(false)}
+            title={formData.judul || 'Editor Surat Resmi A4'}
+            printTitle={formData.judul || 'Surat Keluar Resmi'}
+            initialPages={[
+              {
+                label: 'Halaman 1',
+                html: formData.isi_ringkas || '<p>Mulai mengetik isi surat resmi...</p>',
+              },
+            ]}
+            saveButtonLabel="Terapkan ke Surat"
+            onSave={(pages) => {
+              const combinedHtml = pages?.map((p) => p.html).join('<hr/>') || '';
+              setFormData((prev) => ({ ...prev, isi_ringkas: combinedHtml }));
+              setIsWordFullscreenOpen(false);
+              toast.success('Isi surat dari Editor Word A4 diterapkan.');
+            }}
+          />
+        )}
       </Suspense>
     </div>
   );

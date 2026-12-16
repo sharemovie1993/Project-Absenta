@@ -72,6 +72,14 @@ export const SuratKeluarTemplatePicker: React.FC<SuratKeluarTemplatePickerProps>
       content = content.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'gi'), v);
     }
 
+    // Konversi plain-text ke paragraf HTML rapi bila belum berformat HTML agar tampil seperti Word
+    if (!/<[a-z][\s\S]*>/i.test(content)) {
+      content = content
+        .split(/\r?\n\r?\n/)
+        ?.map((para) => `<p>${para.replace(/\r?\n/g, '<br/>')}</p>`)
+        .join('');
+    }
+
     onApplyTemplate(found, content);
     toast.success(`Template "${found.nama_template}" diterapkan.`);
   };
