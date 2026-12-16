@@ -37,6 +37,9 @@ const SuratMasukView = lazy(() =>
 const SuratKeluarView = lazy(() =>
   import('@/components/correspondence/surat-keluar/SuratKeluarView').then((m) => ({ default: m.SuratKeluarView }))
 );
+const PpidManagementView = lazy(() =>
+  import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView }))
+);
 const SiswaView = lazy(() =>
   import('@/components/academic/siswa/SiswaView').then((m) => ({ default: m.SiswaView }))
 );
@@ -739,6 +742,14 @@ export const TataUsahaDashboard: React.FC<TataUsahaDashboardProps> = ({ user: pr
                 tahunPelajaranId={activeTpId}
                 hideLayout={true}
               />
+            </div>
+          )}
+
+          {allowedTabIds.has('ppid') && visitedTabs.has('ppid') && (
+            <div className={activeTab === 'ppid' ? 'block animate-in fade-in duration-100' : 'hidden'}>
+              <Suspense fallback={<div className="py-20 flex justify-center"><Loader /></div>}>
+                <PpidManagementView roleContext="TU" />
+              </Suspense>
             </div>
           )}
         </main>

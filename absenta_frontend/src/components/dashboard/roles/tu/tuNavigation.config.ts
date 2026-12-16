@@ -16,6 +16,7 @@ import {
   Network,
   Calendar,
   GraduationCap,
+  Scale,
   type LucideIcon,
 } from 'lucide-react';
 import type { TuTabId, TuNavTabItem } from './types';
@@ -103,6 +104,15 @@ export const TU_SUBTABS_BASE: TuTabDefinition[] = [
     targetPath: '/dashboard?tab=kepegawaian&subtab=surat-keluar',
     color: 'bg-sky-50 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400',
     anyOfCapabilities: ['correspondence.outbox.manage', 'correspondence.outbox.sign'],
+  },
+  {
+    id: 'ppid',
+    label: 'Layanan PPID',
+    shortLabel: 'PPID',
+    category: 'persuratan',
+    icon: Scale,
+    targetPath: '/dashboard?tab=kepegawaian&subtab=ppid',
+    color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400',
   },
   {
     id: 'surat-keterangan',

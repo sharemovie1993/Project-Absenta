@@ -224,6 +224,9 @@ model Tenant {
   EkologiTanaman           EkologiTanaman[]
   EkologiAksiLog           EkologiAksiLog[]
   EkologiRekapSemester     EkologiRekapSemester[]
+  PpidProfile              PpidProfile?
+  PpidDocument             PpidDocument[]
+  PpidRequest              PpidRequest[]
 }
 
 enum BackupStatus {
@@ -7584,4 +7587,83 @@ model EkologiRekapSemester {
   @@unique([tenant_id, siswa_id, tahun_pelajaran_id, semester_id], name: "unique_ekologi_rekap_semester")
   @@index([tenant_id, kelas_id, tahun_pelajaran_id, semester_id])
   @@map("ekologi_rekap_semesters")
+}
+
+// ── PPID (Pejabat Pengelola Informasi dan Dokumentasi — UU KIP No. 14/2008) ──
+
+model PpidProfile {
+  id                  String   @id @default(uuid())
+  tenant_id           String   @unique
+  nomor_sk            String?  @db.VarChar(120)
+  tanggal_sk          DateTime?
+  atasan_ppid_nama    String?  @db.VarChar(150) // Kepala Sekolah
+  ketua_ppid_nama     String?  @db.VarChar(150) // Waka Hubin/Humas / KTU
+  ketua_ppid_jabatan  String?  @db.VarChar(150)
+  maklumat_pelayanan  String?  @db.Text
+  alamat_layanan      String?  @db.Text
+  jam_layanan         String?  @db.VarChar(120)
+  email_ppid          String?  @db.VarChar(120)
+  no_wa_ppid          String?  @db.VarChar(30)
+  tata_cara_permohonan String? @db.Text
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+
+  Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@map("ppid_profiles")
+}
+
+model PpidDocument {
+  id                String   @id @default(uuid())
+  tenant_id         String
+  nomor_dokumen     String   @db.VarChar(120)
+  judul             String   @db.VarChar(255)
+  ringkasan         String?  @db.Text
+  klasifikasi       String   @default("BERKALA") @db.VarChar(30) // BERKALA, SERTA_MERTA, SETIAP_SAAT, DIKECUALIKAN
+  kategori_bidang   String   @default("PROFIL_SEKOLAH") @db.VarChar(50) // PROFIL_SEKOLAH, KEUANGAN_BOS, AKADEMIK, KEPEGAWAIAN, SARPRAS, PPDB, LAINNYA
+  tahun             Int      @default(2026)
+  penanggung_jawab  String?  @db.VarChar(150)
+  file_url          String?  @db.Text
+  is_published      Boolean  @default(true)
+  download_count    Int      @default(0)
+  created_by        String?
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, klasifikasi, is_published])
+  @@index([tenant_id, tahun])
+  @@map("ppid_documents")
+}
+
+model PpidRequest {
+  id                   String    @id @default(uuid())
+  tenant_id            String
+  nomor_registrasi     String    @unique @db.VarChar(50) // e.g., REG-PPID-2026-XXXX
+  nama_pemohon         String    @db.VarChar(150)
+  nik_identitas        String?   @db.VarChar(50)
+  no_hp                String    @db.VarChar(30)
+  email                String?   @db.VarChar(120)
+  instansi_pemohon     String?   @db.VarChar(150)
+  rincian_informasi    String    @db.Text
+  tujuan_penggunaan    String    @db.Text
+  cara_memperoleh      String    @default("SOFTCOPY") @db.VarChar(30) // SOFTCOPY, HARDCOPY, MELIHAT
+  status               String    @default("MENUNGGU") @db.VarChar(30) // MENUNGGU, DIPROSES, SELESAI, DITOLAK, KEBERATAN
+  tanggapan_admin      String?   @db.Text
+  dokumen_balasan_url  String?   @db.Text
+  alasan_keberatan     String?   @db.Text
+  tanggal_keberatan    DateTime?
+  tanggapan_atasan     String?   @db.Text
+  sla_deadline         DateTime
+  handled_by           String?
+  handled_at           DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  Tenant Tenant @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+
+  @@index([tenant_id, status])
+  @@index([tenant_id, created_at])
+  @@map("ppid_requests")
 }

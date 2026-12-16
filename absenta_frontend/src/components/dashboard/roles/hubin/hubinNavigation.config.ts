@@ -8,6 +8,7 @@ import {
   Settings,
   Network,
   CreditCard,
+  Scale,
   type LucideIcon,
 } from 'lucide-react';
 import type { HubinTabId, HubinNavTabItem } from './types';
@@ -62,6 +63,7 @@ export const HUBIN_SUBTABS_BASE: HubinTabDefinition[] = [
   { id: 'sertifikat_pkl', label: 'Sertifikat PKL', shortLabel: 'Sertifikat', category: 'administrasi', icon: Award, targetPath: '/dashboard?tab=hubin&subtab=sertifikat_pkl', color: 'bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400' },
   { id: 'pengaturan', label: 'Pengaturan PKL', shortLabel: 'Pengaturan', category: 'administrasi', icon: Settings, targetPath: '/dashboard?tab=hubin&subtab=pengaturan', color: 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400' },
   { id: 'struktur_organisasi', label: 'Organisasi', shortLabel: 'Organisasi', category: 'administrasi', icon: Network, targetPath: '/dashboard?tab=hubin&subtab=struktur_organisasi', color: 'bg-blue-50 dark:bg-blue-950/70 text-blue-600 dark:text-blue-400' },
+  { id: 'ppid', label: 'Layanan PPID', shortLabel: 'PPID', category: 'administrasi', icon: Scale, targetPath: '/dashboard?tab=hubin&subtab=ppid', color: 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400' },
   { id: 'langganan', label: 'Paket Langganan', shortLabel: 'Langganan', category: 'administrasi', icon: CreditCard, targetPath: '/dashboard?tab=hubin&subtab=langganan', color: 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400' },
 ];
 

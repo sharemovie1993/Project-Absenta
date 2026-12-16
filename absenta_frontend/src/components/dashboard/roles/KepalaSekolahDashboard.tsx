@@ -20,6 +20,7 @@ import {
   Shield,
   ChevronDown,
   Monitor,
+  Scale,
 } from 'lucide-react';
 import { useTvStore } from '@/store/tvStore';
 import { Loader } from '@/components/ui';
@@ -82,6 +83,11 @@ const KetarunaanStatistikTab = lazy(() =>
     default: m.KetarunaanStatistikTab,
   }))
 );
+const PpidManagementView = lazy(() =>
+  import('@/components/ppid/PpidManagementView').then((m) => ({
+    default: m.PpidManagementView,
+  }))
+);
 
 export interface KepalaSekolahDashboardProps {
   user?: {
@@ -100,7 +106,7 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
   // Zustand Global Store: 0ms Synchronous Mobile & Desktop Synchronization
   const { currentPillar, setPillar } = useExecutivePillarStore();
 
-  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'pleno', 'aturan_absensi'];
+  const validTabs: KepsekTabId[] = ['ringkasan', 'analitik', 'kbm', 'kesiswaan', 'ketarunaan', 'ekologi', 'bk', 'sarpras', 'hubin', 'tu', 'ppid', 'pleno', 'aturan_absensi'];
   const subtabParam = searchParams.get('subtab') as KepsekTabId | null;
 
   // Mobile Filter Collapsible & Refresh State
@@ -385,6 +391,14 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
         icon: FileText,
         badge: 'SURAT',
         badgeColor: 'bg-blue-500 text-white',
+      },
+      {
+        id: 'ppid',
+        label: 'PPID (Atasan)',
+        shortLabel: 'PPID',
+        icon: Scale,
+        badge: 'KIP',
+        badgeColor: 'bg-teal-600 text-white',
       },
       {
         id: 'pleno',
@@ -826,6 +840,26 @@ export const KepalaSekolahDashboard: React.FC<KepalaSekolahDashboardProps> = Rea
               className={cn('w-full min-w-0', activeTab === 'tu' ? 'block' : 'hidden')}
             >
               <KepsekTuTab tuData={tuData} stats={stats} />
+            </div>
+          )}
+
+          {/* TAB: PPID (ATASAN PPID — KEPALA SEKOLAH) */}
+          {visitedTabs.has('ppid') && (
+            <div
+              role="tabpanel"
+              aria-hidden={activeTab !== 'ppid'}
+              className={cn('w-full min-w-0', activeTab === 'ppid' ? 'block' : 'hidden')}
+            >
+              <Suspense
+                fallback={
+                  <div className="py-20 flex flex-col items-center justify-center gap-3">
+                    <Loader size="md" />
+                    <span className="text-xs text-slate-500 font-medium">Memuat Layanan PPID...</span>
+                  </div>
+                }
+              >
+                <PpidManagementView roleContext="KEPSEK" />
+              </Suspense>
             </div>
           )}
 

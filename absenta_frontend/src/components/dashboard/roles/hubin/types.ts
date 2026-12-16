@@ -10,7 +10,8 @@ export type HubinTabId =
   | 'sertifikat_pkl'
   | 'pengaturan'
   | 'struktur_organisasi'
-  | 'langganan';
+  | 'langganan'
+  | 'ppid';
 
 export interface HubinNavTabItem {
   id: HubinTabId;

@@ -16,6 +16,7 @@ import {
   PublicScheduleOverview,
   PublicPpidDocument,
 } from '../../../api/public-portal.api';
+import { PublicPpidServiceBar } from './PublicPpidServiceBar';
 
 interface PublicPortalSchedulePpidProps {
   initialSchedule: PublicScheduleOverview | null;
@@ -193,8 +194,10 @@ export const PublicPortalSchedulePpid: React.FC<PublicPortalSchedulePpidProps> =
         )}
 
         {/* Part 2: Pusat Unduhan Dokumen Publik & Keterbukaan Informasi (PPID) */}
+        <div className="space-y-8 pt-8 border-t border-slate-100">
+          <PublicPpidServiceBar tenantSlug={tenantSlug} />
         {ppidDocs.length > 0 && (
-          <div className="space-y-8 pt-8 border-t border-slate-100">
+          <div className="space-y-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
@@ -270,6 +273,7 @@ export const PublicPortalSchedulePpid: React.FC<PublicPortalSchedulePpidProps> =
             </div>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

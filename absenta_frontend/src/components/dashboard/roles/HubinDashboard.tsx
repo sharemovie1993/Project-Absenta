@@ -50,6 +50,7 @@ import {
 } from './hubin/hubinNavigation.config';
 
 const ServiceCenterView = lazy(() => import('@/pages/billing/ServiceCenterPage').then((m) => ({ default: m.ServiceCenterView })));
+const PpidManagementView = lazy(() => import('@/components/ppid/PpidManagementView').then((m) => ({ default: m.PpidManagementView })));
 
 const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'ringkasan',
@@ -61,6 +62,7 @@ const VALID_HUBIN_TABS: readonly HubinTabId[] = [
   'sertifikat_pkl',
   'pengaturan',
   'struktur_organisasi',
+  'ppid',
   'langganan',
 ] as const;
 
@@ -482,6 +484,19 @@ export const HubinDashboard: React.FC<HubinDashboardProps> = () => {
                   divisionTitle="Struktur Organisasi Hubin"
                   hideLayout={true}
                 />
+              </div>
+            )}
+
+            {/* TAB: LAYANAN PPID (HUBIN / HUMAS) */}
+            {visitedTabs.has('ppid') && (
+              <div
+                role="tabpanel"
+                aria-hidden={activeTab !== 'ppid'}
+                className={cn('w-full min-w-0', activeTab === 'ppid' ? 'block' : 'hidden')}
+              >
+                <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Layanan PPID...</div>}>
+                  <PpidManagementView roleContext="HUBIN" />
+                </Suspense>
               </div>
             )}
 

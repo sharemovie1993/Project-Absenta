@@ -161,6 +161,10 @@ export async function registerRoutes(fastify: any, prisma: any) {
         const { publicPortalRoutes } = await import('../modules/public-portal/routes/public-portal.routes');
         await fastify.register(publicPortalRoutes, { prefix: '/public/portal' });
 
+        // Public PPID Sekolah (Katalog DIP, Permohonan Informasi, Lacak Tiket, Keberatan)
+        const { ppidPublicRoutes } = await import('../modules/ppid/routes/ppid-public.routes');
+        await fastify.register(ppidPublicRoutes, { prefix: '/public/ppid' });
+
         // Public Sosialisasi Kehadiran Guru (Scan QR Presensi)
         const { publicSosialisasiRoutes } = await import('../modules/academic/sosialisasi/routes/sosialisasi.routes');
         await fastify.register(publicSosialisasiRoutes, { prefix: '/public/sosialisasi' });
@@ -678,6 +682,9 @@ export async function registerRoutes(fastify: any, prisma: any) {
         '../modules/communication/routes/communication.routes'
       );
       await fastify.register(communicationRoutes, { prefix: '/communication' });
+
+      const { ppidRoutes } = await import('../modules/ppid/routes/ppid.routes');
+      await fastify.register(ppidRoutes, { prefix: '/ppid' });
       // (Moved sekolahRoutes to public block above)
       const { consentRoutes } = await import('../modules/consent/routes/consent.routes');
       await fastify.register(consentRoutes, { prefix: '/consent' });

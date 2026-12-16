@@ -12,7 +12,18 @@ export class PublicPortalEcosystemService {
     const cached = await getPublicCache<PublicPpidDocument[]>(cacheKey);
     if (cached) return cached;
 
-    const [suratEdaran, docsRaw] = await Promise.all([
+    const [ppidDocs, suratEdaran, docsRaw] = await Promise.all([
+      prisma.ppidDocument
+        .findMany({
+          where: {
+            tenant_id: tenantId,
+            is_published: true,
+            klasifikasi: { not: 'DIKECUALIKAN' },
+          },
+          orderBy: [{ tahun: 'desc' }, { created_at: 'desc' }],
+          take: 24,
+        })
+        .catch(() => []),
       prisma.suratKeluar
         .findMany({
           where: {
@@ -37,6 +48,16 @@ export class PublicPortalEcosystemService {
     ]);
 
     const combined: PublicPpidDocument[] = [
+      ...ppidDocs.map((p) => ({
+        id: p.id,
+        nomor_dokumen: p.nomor_dokumen,
+        judul: p.judul,
+        kategori: `${p.klasifikasi} • ${p.kategori_bidang}`,
+        ringkasan: p.ringkasan,
+        tanggal_publikasi: p.created_at.toISOString().split('T')[0],
+        file_url: p.file_url,
+        ukuran_info: `PPID ${p.tahun} • ${p.download_count} Unduhan`,
+      })),
       ...suratEdaran.map((s) => ({
         id: s.id,
         nomor_dokumen: s.nomor_surat,
