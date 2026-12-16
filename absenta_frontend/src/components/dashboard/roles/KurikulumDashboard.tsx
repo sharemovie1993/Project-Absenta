@@ -25,6 +25,7 @@ import {
   Settings2,
   Laptop,
   Network,
+  Monitor,
 } from 'lucide-react';
 import { Loader } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -615,6 +616,21 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                 {tpTahun ? `TP ${tpTahun}` : 'Aktif'}
               </span>
             </div>
+
+            {/* Tombol Mode TV Kurikulum (Desktop) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (document.documentElement.requestFullscreen) {
+                  document.documentElement.requestFullscreen().catch(() => {});
+                }
+                useTvStore.getState().setTvMode(true);
+              }}
+              className="w-full mt-1 py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer relative z-10 shadow-xs"
+            >
+              <Monitor className="w-4 h-4 shrink-0" />
+              <span>Buka Mode TV</span>
+            </button>
           </div>
 
           {/* Academic Filter Toolbar (Sidebar Variant SSOT) */}
