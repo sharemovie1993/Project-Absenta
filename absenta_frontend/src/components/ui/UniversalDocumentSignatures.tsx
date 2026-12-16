@@ -10,6 +10,7 @@ import { formatNip } from '@/utils/academic/academicIdentityNormalizer';
 export type DocumentSignatureLayout =
   | 'single_kepsek'
   | 'dual_walas_kepsek'
+  | 'dual_kepsek_walas'
   | 'dual_unit_kepsek'
   | 'dual_tu_kepsek'
   | 'dual_custom'
@@ -210,6 +211,35 @@ export const UniversalDocumentSignatures: React.FC<UniversalDocumentSignaturesPr
         })}
 
         {/* Sisi Kanan: Titimangsa + Kepala Sekolah */}
+        {renderSignerBox(rightPerson, {
+          headerPrefix: overrideSignerRight?.headerPrefix,
+          topDate: rightDate,
+          align: 'left',
+          widthClass: 'w-[75mm]',
+        })}
+      </div>
+    );
+  }
+
+  // ── PRESET 2B: Dual Signer (Kepsek Kiri & Wali Kelas Kanan) ──
+  if (layout === 'dual_kepsek_walas') {
+    const baseLeft = signerLeft || signers.kepsek;
+    const baseRight = signerRight || signers.walas;
+    const leftPerson = { ...baseLeft, ...overrideSignerLeft };
+    const rightPerson = { ...baseRight, ...overrideSignerRight };
+    const rightDate = (overrideSignerRight?.topDate !== undefined)
+      ? overrideSignerRight.topDate
+      : (showTitimangsa ? signers.titimangsa : undefined);
+    return (
+      <div className={cn(containerStyle, 'flex items-start justify-between pt-2')}>
+        {/* Sisi Kiri: Mengetahui, Kepala Sekolah */}
+        {renderSignerBox(leftPerson, {
+          headerPrefix: overrideSignerLeft?.headerPrefix ?? 'Mengetahui,',
+          align: 'left',
+          widthClass: 'w-[75mm]',
+        })}
+
+        {/* Sisi Kanan: Titimangsa + Wali Kelas */}
         {renderSignerBox(rightPerson, {
           headerPrefix: overrideSignerRight?.headerPrefix,
           topDate: rightDate,

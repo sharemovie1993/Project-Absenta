@@ -772,7 +772,7 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                 {isLastPage && (
                   <div className="pt-2">
                     <UniversalDocumentSignatures
-                      layout="dual_walas_kepsek"
+                      layout="dual_kepsek_walas"
                       kelasId={kelasId}
                       tahunPelajaranId={tahunPelajaranId}
                       semesterId={semesterId}
@@ -781,12 +781,13 @@ export const LegerPrintModal: React.FC<LegerPrintModalProps> = React.memo(({
                       spacingHeightMm={isUltraDense ? 10 : isDense ? 13 : 16}
                       fontFamilyClass="font-sans"
                       overrideSignerLeft={{
-                        personName: effectiveWalasName,
-                        nip: effectiveWalasNip,
-                      }}
-                      overrideSignerRight={{
                         personName: effectiveKepsekName,
                         nip: effectiveKepsekNip,
+                        headerPrefix: 'Mengetahui,',
+                      }}
+                      overrideSignerRight={{
+                        personName: effectiveWalasName,
+                        nip: effectiveWalasNip,
                         topDate: `${effectiveKota}, ${effectiveTanggalStr}`,
                       }}
                     />
