@@ -47,6 +47,9 @@ import {
   type JadwalEntry,
 } from '@/components/kurikulum/dashboard/DashboardComponents';
 import { KurikulumDashboardSkeleton } from './kurikulum/KurikulumDashboardSkeleton';
+import { KurikulumTvModeLayout } from './kurikulum/KurikulumTvModeLayout';
+import { TvModeToggle } from '@/components/ui/TvModeToggle';
+import { useTvStore } from '@/store/tvStore';
 import type { KurikulumTabId, KurikulumNavTabItem } from './kurikulum/types';
 import {
   KURIKULUM_CATEGORIES,
@@ -520,21 +523,42 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
         actions={
-          <button
-            type="button"
-            onClick={() => setShowMobileFilter((prev) => !prev)}
-            className={cn(
-              'lg:hidden w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0',
-              showMobileFilter
-                ? 'bg-white text-emerald-800 shadow-xs'
-                : 'bg-white/15 hover:bg-white/25 text-white ring-1 ring-white/25 backdrop-blur-xs'
-            )}
-            title="Atur Periode Akademik"
-            aria-label="Atur Periode Akademik"
-          >
-            <SlidersHorizontal size={14} />
-          </button>
+          <div className="flex items-center gap-2">
+            <TvModeToggle className="!bg-white/15 hover:!bg-white/25 !border-white/25 !text-white" />
+            <button
+              type="button"
+              onClick={() => setShowMobileFilter((prev) => !prev)}
+              className={cn(
+                'lg:hidden w-8 h-8 rounded-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 shrink-0',
+                showMobileFilter
+                  ? 'bg-white text-emerald-800 shadow-xs'
+                  : 'bg-white/15 hover:bg-white/25 text-white ring-1 ring-white/25 backdrop-blur-xs'
+              )}
+              title="Atur Periode Akademik"
+              aria-label="Atur Periode Akademik"
+            >
+              <SlidersHorizontal size={14} />
+            </button>
+          </div>
         }
+      />
+
+      {/* Kurikulum Fullscreen TV Mode Overlay */}
+      <KurikulumTvModeLayout
+        tpTahun={tpTahun}
+        semNama={semNama}
+        totalGuru={totalGuru}
+        totalKelas={totalKelas}
+        totalMapel={totalMapel}
+        totalJpMinggu={totalJpMinggu}
+        distribusi={distribusi}
+        teachersLoad={teachersLoad}
+        conflicts={conflicts}
+        perangkatStats={perangkatStats}
+        recentPerangkat={recentPerangkat}
+        supPct={supPct}
+        recentSup={recentSup}
+        onRefresh={handleRefresh}
       />
 
       {/* Standalone Collapsible Mobile Filter Toolbar (Terpisah secara mandiri) */}
@@ -707,6 +731,12 @@ export const KurikulumDashboard: React.FC<KurikulumDashboardProps> = ({ user }) 
                     setKbmCommandCenterTeacherFilter('ALL');
                   }
                   handleTabSelect('monitoring_kbm');
+                }}
+                onOpenTvMode={() => {
+                  if (document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                  }
+                  useTvStore.getState().setTvMode(true);
                 }}
               />
               </Suspense>
