@@ -23,6 +23,7 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { MobileAcademicList } from '@/components/academic/shared/MobileAcademicList';
 import toast from 'react-hot-toast';
 import { Editor } from '@tinymce/tinymce-react';
+import { PrintHeader } from '@/components/ui/PrintHeader';
 import { Search, Plus, Edit2, Trash2, Send, CheckSquare, Clock, Award, ShieldAlert, Printer, Maximize2, X, FileText } from 'lucide-react';
 
 const Modal = lazy(() => import('@/components/ui/Modal').then((m) => ({ default: m.Modal })));
@@ -69,6 +70,21 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
 
   const [modalOpen, setModalOpen] = useState(false);
   const [isWordFullscreenOpen, setIsWordFullscreenOpen] = useState(false);
+
+  const { data: liveTenantHeaderInfo } = useQuery({
+    queryKey: ['surat-keluar-live-kop', user?.tenant_id],
+    queryFn: async () => {
+      const [sekolah, tenantRes] = await Promise.all([
+        sekolahApi.getProfile().catch(() => null),
+        user?.tenant_id ? getTenantById(user.tenant_id).catch(() => null) : Promise.resolve(null),
+      ]);
+      const tData = (tenantRes?.success ? tenantRes.data : {}) as Record<string, unknown>;
+      const sData = (sekolah || {}) as Record<string, unknown>;
+      return { ...tData, ...sData };
+    },
+    enabled: modalOpen,
+    staleTime: 5 * 60_000,
+  });
   const [signModalOpen, setSignModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
@@ -873,52 +889,54 @@ export const SuratKeluarView: React.FC<UniversalSuratKeluarViewProps> = React.me
               </div>
             </aside>
 
-            {/* Right Full-Height Word A4 Canvas */}
-            <section className="flex-1 flex flex-col overflow-hidden bg-slate-300/70 dark:bg-slate-950">
-              <Editor
-                tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
-                value={formData.isi_ringkas}
-                onEditorChange={(content) => setFormData((prev) => ({ ...prev, isi_ringkas: content }))}
-                init={{
-                  height: '100%',
-                  menubar: true,
-                  promotion: false,
-                  branding: false,
-                  resize: false,
-                  plugins: [
-                    'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
-                    'searchreplace', 'visualblocks', 'code', 'fullscreen', 'table', 'wordcount', 'pagebreak',
-                  ],
-                  toolbar:
-                    'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | table | pagebreak fullscreen removeformat',
-                  content_style: `
-                    html {
-                      background-color: #cbd5e1;
-                      padding: 24px 16px;
-                      min-height: 100%;
-                    }
-                    body {
-                      background-color: #ffffff;
-                      width: 210mm;
-                      min-height: 297mm;
-                      margin: 0 auto !important;
-                      padding: 20mm 25mm !important;
-                      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
-                      border-radius: 4px;
-                      font-family: 'Times New Roman', Times, serif;
-                      font-size: 12pt;
-                      line-height: 1.5;
-                      color: #0f172a;
-                      box-sizing: border-box;
-                    }
-                    table { width: 100%; border-collapse: collapse; margin: 10px 0; }
-                    th, td { border: 1px solid #334155; padding: 6px 8px; }
-                    @media (max-width: 900px) {
-                      body { width: 100%; min-height: auto; padding: 16px !important; }
-                    }
-                  `,
-                }}
-              />
+            {/* Right Full-Height Live A4 Word Canvas (Kop Surat + Body WYSIWYG) */}
+            <section className="flex-1 overflow-y-auto bg-slate-300/80 dark:bg-slate-950 p-4 sm:p-6">
+              <div className="w-full max-w-[210mm] min-h-[297mm] mx-auto bg-white text-slate-900 shadow-2xl rounded-sm overflow-hidden flex flex-col">
+                {/* Live Kop Surat Resmi Sekolah */}
+                <div className="px-6 sm:px-[22mm] pt-6 sm:pt-[15mm] pb-2 bg-white select-none">
+                  <PrintHeader variant="portrait" tenantInfo={liveTenantHeaderInfo} />
+                </div>
+
+                {/* Seamless Body Editor */}
+                <div className="flex-1">
+                  <Editor
+                    tinymceScriptSrc="https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.2/tinymce.min.js"
+                    value={formData.isi_ringkas}
+                    onEditorChange={(content) => setFormData((prev) => ({ ...prev, isi_ringkas: content }))}
+                    init={{
+                      min_height: 720,
+                      menubar: true,
+                      promotion: false,
+                      branding: false,
+                      resize: false,
+                      statusbar: true,
+                      plugins: [
+                        'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
+                        'searchreplace', 'visualblocks', 'code', 'fullscreen', 'table', 'wordcount', 'pagebreak',
+                      ],
+                      toolbar:
+                        'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough forecolor backcolor | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | table | pagebreak fullscreen removeformat',
+                      content_style: `
+                        html, body {
+                          background-color: #ffffff;
+                          margin: 0 !important;
+                          padding: 6mm 22mm 20mm 22mm !important;
+                          font-family: 'Times New Roman', Times, serif;
+                          font-size: 12pt;
+                          line-height: 1.5;
+                          color: #0f172a;
+                          box-sizing: border-box;
+                        }
+                        table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+                        th, td { border: 1px solid #334155; padding: 6px 8px; }
+                        @media (max-width: 900px) {
+                          html, body { padding: 12px 16px !important; }
+                        }
+                      `,
+                    }}
+                  />
+                </div>
+              </div>
             </section>
           </div>
         </form>
