@@ -7,7 +7,11 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X, Loader2 } from 'lucide-react';
-import { getRekapBulananSiswa } from '@/api/attendanceGerbang.api';
+import {
+  getRekapBulananSiswa,
+  getRekapSemesterSiswa,
+  type RekapSemesterSiswaData,
+} from '@/api/attendanceGerbang.api';
 import { siswaApi } from '@/api/academic.api';
 import type { MapelMatrixData } from './MapelMultiChannelMatrixTable';
 import { TrackingSiswaDocumentSheet } from './TrackingSiswaDocumentSheet';
@@ -24,6 +28,9 @@ export interface TrackingSiswaBatchPrintModalProps {
   kelasId?: string;
   kelasNama?: string;
   tahunPelajaran?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
+  viewMode?: 'MATRIX' | 'SEMESTER';
   bulan: string;
   waliKelasNama?: string;
   waliKelasNip?: string;
@@ -36,6 +43,7 @@ interface LoadedStudentSheetData {
   nis: string;
   foto?: string | null;
   matrixData?: MapelMatrixData;
+  semesterData?: RekapSemesterSiswaData;
   channelSummary?: {
     gerbang?: {
       total_hadir: number;
@@ -67,6 +75,9 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
   kelasId,
   kelasNama = 'Kelas',
   tahunPelajaran = '2026/2027',
+  tahunPelajaranId,
+  semesterId,
+  viewMode = 'MATRIX',
   bulan,
   waliKelasNama = 'Wali Kelas',
   waliKelasNip = '',
@@ -169,6 +180,19 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
         const chunkRes = await Promise.all(
           chunk?.map(async (st) => {
             try {
+              if (viewMode === 'SEMESTER') {
+                const semRes = await getRekapSemesterSiswa(st.siswa_id, {
+                  tahun_pelajaran_id: tahunPelajaranId,
+                  semester_id: semesterId,
+                });
+                return {
+                  siswa_id: st.siswa_id,
+                  nama_siswa: st.nama_siswa,
+                  nis: st.nis || '-',
+                  foto: fotoMap.get(st.siswa_id) || null,
+                  semesterData: (semRes?.data || undefined) as RekapSemesterSiswaData | undefined,
+                } satisfies LoadedStudentSheetData;
+              }
               const res = await getRekapBulananSiswa(st.siswa_id, { bulan });
               const payload = (res?.data || res || null) as unknown as {
                 mapel_matrix?: MapelMatrixData;
@@ -212,7 +236,7 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
     return () => {
       cancelled = true;
     };
-  }, [isOpen, students, kelasId, bulan]);
+  }, [isOpen, students, kelasId, bulan, viewMode, tahunPelajaranId, semesterId]);
 
   const handleResetTtd = () => {
     setCustomWalasNama(waliKelasNama);
@@ -276,7 +300,11 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
       }
 
       const safeKelas = kelasNama.replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(`Tracking_Presensi_Sekaligus_${safeKelas}_${bulan || 'Bulan'}.pdf`);
+      pdf.save(
+        viewMode === 'SEMESTER'
+          ? `Tracking_Semester_Sekaligus_${safeKelas}.pdf`
+          : `Tracking_Presensi_Sekaligus_${safeKelas}_${bulan || 'Bulan'}.pdf`
+      );
       toast.success(`PDF Tracking Sekaligus (${sheetElements.length} lembar) berhasil diunduh!`, {
         id: toastId,
       });
@@ -297,7 +325,11 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
       isOpen={isOpen}
       onClose={onClose}
       title={`Cetak Tracking Sekaligus — ${kelasNama}`}
-      subtitle={`Lembar pelacakan multi-channel ${students.length} siswa · Bulan ${bulanFormatted} (TP. ${tahunPelajaran})`}
+      subtitle={
+        viewMode === 'SEMESTER'
+          ? `Lembar akumulasi 1 semester ${students.length} siswa (TP. ${tahunPelajaran})`
+          : `Lembar pelacakan multi-channel ${students.length} siswa · Bulan ${bulanFormatted} (TP. ${tahunPelajaran})`
+      }
       orientation={orientation}
       allowOrientationToggle={true}
       onOrientationChange={setOrientation}
@@ -436,6 +468,8 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
             kelasNama={kelasNama}
             tahunPelajaran={tahunPelajaran}
             bulan={bulan}
+            viewMode={viewMode}
+            semesterData={item.semesterData}
             matrixData={item.matrixData}
             channelSummary={item.channelSummary}
             orientation={orientation}
