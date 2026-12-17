@@ -64,6 +64,12 @@ const TrackingSiswaPrintModal = lazy(() =>
   }))
 );
 
+const TrackingSiswaBatchPrintModal = lazy(() =>
+  import('./TrackingSiswaBatchPrintModal').then((module) => ({
+    default: module.TrackingSiswaBatchPrintModal,
+  }))
+);
+
 const instructionData = {
   title: 'Panduan Tracking Siswa',
   description: 'Lacak kehadiran multi-channel (Gerbang, Pembiasaan, KBM, PKL) siswa secara kronologis.',
@@ -182,6 +188,7 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
   // Tab View Mode: 'MATRIX' | 'ANOMALY' | 'SEMESTER'
   const [viewMode, setViewMode] = useState<'MATRIX' | 'ANOMALY' | 'SEMESTER'>('MATRIX');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState<boolean>(false);
+  const [isBatchPrintOpen, setIsBatchPrintOpen] = useState<boolean>(false);
 
   const shiftMonth = (delta: number) => {
     const [yStr, mStr] = (bulan || toLocalMonth()).split('-');
@@ -1016,6 +1023,29 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
             matrixData={monthData?.mapel_matrix}
             channelSummary={channelSummary}
             waliKelasNama={user?.nama || user?.name || 'Wali Kelas'}
+            batchStudentCount={shouldHideSelector ? 0 : siswaOptions.length}
+            onPrintAll={() => {
+              setIsPrintModalOpen(false);
+              setIsBatchPrintOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* ── 6b. MODAL CETAK SEKALIGUS SELURUH SISWA ROMBEL ── */}
+      {isBatchPrintOpen && (
+        <Suspense fallback={null}>
+          <TrackingSiswaBatchPrintModal
+            isOpen={isBatchPrintOpen}
+            onClose={() => setIsBatchPrintOpen(false)}
+            kelasId={propKelasId}
+            kelasNama={propKelasNama || 'Kelas'}
+            tahunPelajaranId={tahunPelajaranId}
+            semesterId={semesterId}
+            viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
+            bulan={bulan}
+            waliKelasNama={user?.nama || user?.name || 'Wali Kelas'}
+            students={siswaOptions?.map((o) => ({ siswa_id: o.value, nama_siswa: o.label }))}
           />
         </Suspense>
       )}
