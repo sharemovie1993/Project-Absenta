@@ -327,10 +327,19 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
         pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
       }
 
-      const modeSlug = viewMode === 'MATRIX' ? 'Leger_Presensi' : 'Rekap_Presensi';
+      const modeSlug =
+        viewMode === 'MATRIX'
+          ? 'Leger_Presensi'
+          : viewMode === 'SUMMARY'
+            ? 'Rekap_Presensi_Semester'
+            : 'Rekap_Presensi';
+      const periodeSlug =
+        viewMode === 'SUMMARY'
+          ? (periodeLabel || '1_Semester').replace(/[^a-zA-Z0-9]/g, '_')
+          : bulan || 'Bulan';
       const layoutSlug = pageLayoutMode === '1_page' ? '1_Lembar' : '2_Lembar';
       const safeKelas = kelasNama.replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(`${modeSlug}_${safeKelas}_${layoutSlug}_${bulan || 'Bulan'}.pdf`);
+      pdf.save(`${modeSlug}_${safeKelas}_${layoutSlug}_${periodeSlug}.pdf`);
       toast.success(
         `PDF Rekap Presensi (${pageLayoutMode === '1_page' ? '1 Lembar' : '2 Lembar'}) berhasil diunduh!`,
         { id: toastId }
@@ -576,6 +585,8 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
                       ? `LAPORAN REKAPITULASI PRESENSI MAPEL ${mapelNama.toUpperCase()}`
                       : viewMode === 'MATRIX'
                       ? 'LEGER REKAPITULASI PRESENSI HARIAN SISWA'
+                      : viewMode === 'SUMMARY'
+                      ? 'LAPORAN REKAPITULASI PRESENSI SEMESTER SISWA'
                       : 'LAPORAN REKAPITULASI PRESENSI BULANAN SISWA'}
                   </h3>
                   {!isUltraDense && (
