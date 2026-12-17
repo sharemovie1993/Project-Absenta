@@ -3,8 +3,7 @@ import {
   UniversalDocumentModal,
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X, Loader2 } from 'lucide-react';
 import {
@@ -13,6 +12,8 @@ import {
   type RekapSemesterSiswaData,
 } from '@/api/attendanceGerbang.api';
 import { siswaApi } from '@/api/academic.api';
+import { raporApi } from '@/api/rapor.api';
+import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import type { MapelMatrixData } from './MapelMultiChannelMatrixTable';
 import { TrackingSiswaDocumentSheet } from './TrackingSiswaDocumentSheet';
 
@@ -79,7 +80,7 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
   semesterId,
   viewMode = 'MATRIX',
   bulan,
-  waliKelasNama = 'Wali Kelas',
+  waliKelasNama = '',
   waliKelasNip = '',
   students = [],
 }) => {
@@ -136,6 +137,38 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
     if (rawKepsekNama && rawKepsekNama !== 'Kepala Sekolah') setCustomKepsekNama(rawKepsekNama);
     if (rawNipKepsek) setCustomKepsekNip(rawNipKepsek);
   }, [rawKepsekNama, rawNipKepsek]);
+
+  const raporSettingsQuery = useQuery({
+    queryKey: ['rapor-settings-tracking-batch-print', tahunPelajaranId || 'ACTIVE', semesterId || 'ACTIVE'],
+    queryFn: () =>
+      raporApi.getRaporSettings({
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        semester_id: semesterId || undefined,
+      }),
+    enabled: isOpen && viewMode === 'SEMESTER',
+    staleTime: 5 * 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (viewMode !== 'SEMESTER') return;
+    const settings = raporSettingsQuery.data;
+    if (!settings) return;
+    const city = settings.tempat_terbit || rawKotaSekolah;
+    const activeSemName = loadedSheets[0]?.semesterData?.semester_nama || '';
+    const isGenap = /genap|2/i.test(activeSemName);
+    const rawDate = isGenap
+      ? settings.tanggal_rapor_genap || settings.tanggal_rapor
+      : settings.tanggal_rapor_ganjil || settings.tanggal_rapor;
+    if (rawDate) {
+      const parsed = new Date(rawDate);
+      const formattedDate = !Number.isNaN(parsed.getTime())
+        ? parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })
+        : rawDate;
+      setCustomTitimangsa(`${city}, ${formattedDate}`);
+    } else if (settings.tempat_terbit) {
+      setCustomTitimangsa(`${city}, ${rawTanggal}`);
+    }
+  }, [viewMode, raporSettingsQuery.data, loadedSheets, rawKotaSekolah, rawTanggal]);
 
   const bulanFormatted = useMemo(() => {
     if (!bulan) return 'Bulan Berjalan';
@@ -248,64 +281,29 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
     toast.success('Pengaturan penandatangan dikembalikan ke profil resmi.');
   };
 
-  const handleBrowserPrint = () => {
-    window.print();
-  };
-
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     const toastId = toast.loading(
       `Sedang merender PDF Tracking Sekaligus (${loadedSheets.length} siswa)...`
     );
 
-    const deskCanvas = document.querySelector('[data-zoom-container]') as HTMLElement | null;
-    const prevZoom = deskCanvas?.style.zoom || '';
-    if (deskCanvas) {
-      deskCanvas.style.zoom = '1';
-    }
-
     try {
-      const sheetElements = document.querySelectorAll('.print-sheet');
-      if (!sheetElements || sheetElements.length === 0) {
-        window.print();
-        toast.dismiss(toastId);
-        return;
-      }
-
-      const isLandscape = orientation === 'landscape';
-      const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true,
-      });
-
-      const pdfWidth = isLandscape ? 297 : 210;
-      const pdfHeight = isLandscape ? 210 : 297;
-
-      for (let i = 0; i < sheetElements.length; i++) {
-        if (i > 0) {
-          pdf.addPage('a4', isLandscape ? 'landscape' : 'portrait');
-        }
-        const sheet = sheetElements[i] as HTMLElement;
-        const canvas = await html2canvas(sheet, {
-          scale: 1.8,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-        const imgData = canvas.toDataURL('image/jpeg', 0.85);
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-      }
-
       const safeKelas = kelasNama.replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(
+      const fileName =
         viewMode === 'SEMESTER'
           ? `Tracking_Semester_Sekaligus_${safeKelas}.pdf`
-          : `Tracking_Presensi_Sekaligus_${safeKelas}_${bulan || 'Bulan'}.pdf`
-      );
-      toast.success(`PDF Tracking Sekaligus (${sheetElements.length} lembar) berhasil diunduh!`, {
+          : `Tracking_Presensi_Sekaligus_${safeKelas}_${bulan || 'Bulan'}.pdf`;
+
+      const { pageCount } = await downloadPrintSheetsAsPdf({
+        fileName,
+        orientation,
+        scale: 1.8,
+        quality: 0.86,
+        onProgress: (cur, tot) => {
+          toast.loading(`Merender lembar ${cur} dari ${tot} siswa...`, { id: toastId });
+        },
+      });
+      toast.success(`PDF Tracking Sekaligus (${pageCount} lembar) berhasil diunduh!`, {
         id: toastId,
       });
     } catch (err) {
@@ -313,9 +311,6 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
       toast.error('Gagal merender PDF massal, membuka dialog cetak browser...', { id: toastId });
       window.print();
     } finally {
-      if (deskCanvas) {
-        deskCanvas.style.zoom = prevZoom;
-      }
       setIsExporting(false);
     }
   };
@@ -338,7 +333,6 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
       onToggleLogoDaerah={setShowLogoDaerah}
       onToggleLogoSekolah={setShowLogoSekolah}
       allowLogoToggles={true}
-      onPrint={handleBrowserPrint}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExporting ? 'Memproses...' : `Unduh PDF (${loadedSheets.length})`}
       printButtonText={`Cetak Semua (${loadedSheets.length})`}
@@ -465,8 +459,11 @@ export const TrackingSiswaBatchPrintModal: React.FC<TrackingSiswaBatchPrintModal
             siswaNis={item.nis}
             siswaFoto={item.foto}
             includeOrtuTtd={includeOrtuTtd}
+            kelasId={kelasId}
             kelasNama={kelasNama}
             tahunPelajaran={tahunPelajaran}
+            tahunPelajaranId={tahunPelajaranId}
+            semesterId={semesterId}
             bulan={bulan}
             viewMode={viewMode}
             semesterData={item.semesterData}

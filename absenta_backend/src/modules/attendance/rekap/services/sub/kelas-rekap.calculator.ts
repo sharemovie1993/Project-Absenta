@@ -178,22 +178,55 @@ export class KelasRekapCalculator {
     tenantId: string
   ): Promise<{ nama_guru: string; nip: string | null } | null> {
     try {
+      const walasCodes = ['WALIKELAS', 'WALI_KELAS', 'WALAS', 'HOMEROOM'];
+      const extractFromAssign = (assign: any) => {
+        const g = Array.isArray(assign?.User?.Guru) ? assign?.User?.Guru[0] : assign?.User?.Guru;
+        if (g?.nama_guru) {
+          return { nama_guru: g.nama_guru, nip: g.nip || null };
+        }
+        return null;
+      };
+
       const waliAssign = await prisma.organizationalAssignment.findFirst({
-        where: { kelas_id: kelasId, tenant_id: tenantId, is_active: true },
+        where: {
+          kelas_id: kelasId,
+          tenant_id: tenantId,
+          is_active: true,
+          Position: { code: { in: walasCodes } },
+        },
         include: { User: { include: { Guru: true } } },
+        orderBy: { updated_at: 'desc' },
       });
-      const g = Array.isArray(waliAssign?.User?.Guru) ? waliAssign?.User?.Guru[0] : waliAssign?.User?.Guru;
-      if (g?.nama_guru) {
-        return { nama_guru: g.nama_guru, nip: g.nip || null };
+      const fromActiveWalas = extractFromAssign(waliAssign);
+      if (fromActiveWalas) return fromActiveWalas;
+      if (waliAssign?.User?.full_name) {
+        return { nama_guru: waliAssign.User.full_name, nip: null };
       }
-      const fallbackAssign = await prisma.organizationalAssignment.findFirst({
-        where: { kelas_id: kelasId, tenant_id: tenantId },
+
+      const fallbackGuruAssign = await prisma.organizationalAssignment.findFirst({
+        where: {
+          kelas_id: kelasId,
+          tenant_id: tenantId,
+          is_active: true,
+          User: { Guru: { isNot: null } },
+        },
         include: { User: { include: { Guru: true } } },
+        orderBy: { updated_at: 'desc' },
       });
-      const fg = Array.isArray(fallbackAssign?.User?.Guru) ? fallbackAssign?.User?.Guru[0] : fallbackAssign?.User?.Guru;
-      if (fg?.nama_guru) {
-        return { nama_guru: fg.nama_guru, nip: fg.nip || null };
-      }
+      const fromActiveGuru = extractFromAssign(fallbackGuruAssign);
+      if (fromActiveGuru) return fromActiveGuru;
+
+      const fallbackAnyAssign = await prisma.organizationalAssignment.findFirst({
+        where: {
+          kelas_id: kelasId,
+          tenant_id: tenantId,
+          User: { Guru: { isNot: null } },
+        },
+        include: { User: { include: { Guru: true } } },
+        orderBy: { updated_at: 'desc' },
+      });
+      const fromAnyGuru = extractFromAssign(fallbackAnyAssign);
+      if (fromAnyGuru) return fromAnyGuru;
     } catch (_) {}
     return null;
   }

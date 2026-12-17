@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect, useMemo, memo } from 'react';
+import { placeCanvasProportionallyOnPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import {
   UniversalDocumentModal,
   PrintDocumentSheet,
@@ -250,13 +251,13 @@ const ExamCardSchedulesTable = memo(({ schedules }: { schedules: ExamDaySchedule
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-200 text-[5.8px]">
-        {schedules.map((sch, sIdx) => {
+        {schedules?.map((sch, sIdx) => {
           const sessionRows: ExamDaySessionItem[] =
             sch.sessions && sch.sessions.length > 0
               ? sch.sessions
-              : sch.mapelList.map((m) => ({ sesi: sch.sesi, mapel: m, waktu: sch.waktu }));
+              : sch.mapelList?.map((m) => ({ sesi: sch.sesi, mapel: m, waktu: sch.waktu }));
 
-          return sessionRows.map((row, rIdx) => (
+          return sessionRows?.map((row, rIdx) => (
             <tr key={`${sIdx}-${rIdx}`} className="leading-[1.12]">
               {rIdx === 0 && (
                 <td
@@ -803,7 +804,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
   });
 
   const bankList: CbtBankSoal[] = bankRes?.items || [];
-  const bankMap = useMemo(() => new Map(bankList.map((b) => [b.id, b])), [bankList]);
+  const bankMap = useMemo(() => new Map(bankList?.map((b) => [b.id, b])), [bankList]);
   const mapelNameById = useMemo(() => {
     const map = new Map<string, string>();
     bankList.forEach((b) => {
@@ -940,7 +941,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
 
       const sorted = Array.from(mapByDate.entries())
         .sort(([dA], [dB]) => dA.localeCompare(dB))
-        .map(([_, v]) => {
+        ?.map(([_, v]) => {
           const ordered = v.entries.sort((a, b) => a.startMin - b.startMin);
           const uniqueMapels: string[] = [];
           const sessions: ExamDaySessionItem[] = [];
@@ -1116,7 +1117,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
       const tingkatStr = currentClassMapping.tingkat === 10 ? 'X' : currentClassMapping.tingkat === 11 ? 'XI' : 'XII';
       const cleanClassName = currentClassMapping.nama_kelas.replace(/\s+/g, '');
 
-      return realStudents.map((s, idx) => {
+      return realStudents?.map((s, idx) => {
         const noPeserta = `26-${tingkatStr}-${cleanClassName}-${String(idx + 1).padStart(3, '0')}`;
         const cleanNisn = s.nisn ? String(s.nisn).trim() : '';
         const cleanNis = s.nis ? String(s.nis).trim() : '';
@@ -1239,15 +1240,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
           },
         });
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.85);
-        const canvasRatio = canvas.height / canvas.width;
-        const imgHeight = pdfWidth * canvasRatio;
-
-        if (imgHeight <= pdfHeight + 1) {
-          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight, undefined, 'FAST');
-        } else {
-          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-        }
+        placeCanvasProportionallyOnPdf(pdf, canvas, 'portrait', { quality: 0.85 });
       }
 
       const cleanClassLabel = currentClassMapping?.nama_kelas?.replace(/\s+/g, '_') || 'ROMBEL';
@@ -1341,7 +1334,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
               aria-label="Pilih rombel target kartu ujian"
               className="text-xs font-bold bg-transparent text-slate-800 dark:text-slate-100 focus:outline-hidden cursor-pointer max-w-[140px] sm:max-w-none"
             >
-              {roomMappings.map((r) => (
+              {roomMappings?.map((r) => (
                 <option key={r.kelas_id} value={r.kelas_id}>
                   {r.nama_kelas} ({r.slot_ruang})
                 </option>
@@ -1576,7 +1569,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
             <p className="text-xs mt-1 text-slate-400">Silakan pilih rombel lain di menu dropdown atas.</p>
           </div>
         ) : (
-          studentChunks.map((cards, pageIdx) => (
+          studentChunks?.map((cards, pageIdx) => (
             <PrintDocumentSheet
               key={`sheet-${currentClassMapping?.kelas_id || 'cls'}-${pageIdx}`}
               orientation="portrait"
@@ -1596,7 +1589,7 @@ export const CbtKartuUjianPrintModal: React.FC<CbtKartuUjianPrintModalProps> = (
                       : 'grid-cols-2 grid-rows-2 gap-3.5'
                   )}
                 >
-                  {cards.map((student, cardIdx) => (
+                  {cards?.map((student, cardIdx) => (
                     <ExamCardSingleItem
                       key={student.id || `card-${cardIdx}`}
                       student={student}

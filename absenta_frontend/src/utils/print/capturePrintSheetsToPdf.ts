@@ -43,28 +43,63 @@ export function sanitizePdfFileName(rawTitle?: string): string {
 }
 
 /**
- * Meng-capture elemen `.print-sheet` di dalam container `PrintDeskCanvas` (via deskRef)
- * menjadi satu dokumen PDF True WYSIWYG (A4 Portrait / Landscape) untuk dikirim atau diunduh.
+ * Menempatkan hasil render html2canvas ke halaman jsPDF secara proporsional 1:1 (anti-gepeng).
  */
-export async function capturePrintSheetsToPdfBlob(
-  containerEl: HTMLElement | null,
-  options?: {
-    orientation?: 'portrait' | 'landscape';
-    fileName?: string;
-    scale?: number;
-  },
-): Promise<CapturedPdfResult> {
-  if (!containerEl) {
-    throw new Error('Area kanvas dokumen tidak ditemukan untuk dikonversi ke PDF.');
+export function placeCanvasProportionallyOnPdf(
+  pdf: import('jspdf').jsPDF,
+  canvas: HTMLCanvasElement,
+  orientation: 'portrait' | 'landscape',
+  options?: { quality?: number; singlePageFitThreshold?: number },
+): void {
+  const pdfWidth = orientation === 'landscape' ? 297 : 210;
+  const pdfHeight = orientation === 'landscape' ? 210 : 297;
+  const quality = options?.quality ?? 0.9;
+  const fitThreshold = options?.singlePageFitThreshold ?? 1.25;
+
+  const imgData = canvas.toDataURL('image/jpeg', quality);
+  const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+
+  if (imgHeight <= pdfHeight + 1.5) {
+    pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight, undefined, 'FAST');
+    return;
   }
 
-  const orientation = options?.orientation === 'landscape' ? 'landscape' : 'portrait';
-  const fileName = sanitizePdfFileName(options?.fileName);
-  const scale = options?.scale ?? 2;
+  if (imgHeight <= pdfHeight * fitThreshold) {
+    const fitRatio = pdfHeight / imgHeight;
+    const drawWidth = pdfWidth * fitRatio;
+    const offsetX = (pdfWidth - drawWidth) / 2;
+    pdf.addImage(imgData, 'JPEG', offsetX, 0, drawWidth, pdfHeight, undefined, 'FAST');
+    return;
+  }
+
+  let heightLeft = imgHeight;
+  let position = 0;
+  pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
+  heightLeft -= pdfHeight;
+
+  while (heightLeft > 1) {
+    position -= pdfHeight;
+    pdf.addPage('a4', orientation);
+    pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
+    heightLeft -= pdfHeight;
+  }
+}
+
+async function renderPrintSheetsToJsPdf(options: {
+  orientation?: 'portrait' | 'landscape';
+  containerEl?: HTMLElement | null;
+  scale?: number;
+  quality?: number;
+  onProgress?: (current: number, total: number) => void;
+}): Promise<{ pdf: import('jspdf').jsPDF; pageCount: number }> {
+  const orientation = options.orientation === 'landscape' ? 'landscape' : 'portrait';
+  const scale = options.scale ?? 2;
+  const quality = options.quality ?? 0.9;
+  const rootEl = options.containerEl || document;
 
   const zoomWrapper =
-    (containerEl.closest('#print-desk-canvas-area') as HTMLElement | null) ||
-    (containerEl.querySelector('#print-desk-canvas-area') as HTMLElement | null);
+    ((options.containerEl?.closest('#print-desk-canvas-area') as HTMLElement | null) ||
+      (document.getElementById('print-desk-canvas-area') as HTMLElement | null));
 
   const prevZoom = zoomWrapper ? zoomWrapper.style.zoom : '';
   const prevTransform = zoomWrapper ? zoomWrapper.style.transform : '';
@@ -80,20 +115,21 @@ export async function capturePrintSheetsToPdfBlob(
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
-    await new Promise((resolve) => setTimeout(resolve, 120));
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await new Promise<void>((resolve) => setTimeout(resolve, 120));
 
     let sheetElements = Array.from(
-      containerEl.querySelectorAll('.print-sheet'),
+      rootEl.querySelectorAll('.print-sheet'),
     ) as HTMLElement[];
 
     if (sheetElements.length === 0) {
       sheetElements = Array.from(
-        containerEl.querySelectorAll('.page-card'),
+        rootEl.querySelectorAll('.page-card'),
       ) as HTMLElement[];
     }
     if (sheetElements.length === 0) {
       sheetElements = Array.from(
-        containerEl.querySelectorAll('[data-print-sheet="true"]'),
+        rootEl.querySelectorAll('[data-print-sheet="true"]'),
       ) as HTMLElement[];
     }
     if (sheetElements.length === 0 && zoomWrapper) {
@@ -113,11 +149,11 @@ export async function capturePrintSheetsToPdfBlob(
       compress: true,
     });
 
-    const pdfWidth = orientation === 'landscape' ? 297 : 210;
-    const pdfHeight = orientation === 'landscape' ? 210 : 297;
-
     for (let i = 0; i < sheetElements.length; i++) {
       if (i > 0) pdf.addPage('a4', orientation);
+      options.onProgress?.(i + 1, sheetElements.length);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
       const sheet = sheetElements[i];
       const canvas = await html2canvas(sheet, {
         scale,
@@ -125,13 +161,27 @@ export async function capturePrintSheetsToPdfBlob(
         allowTaint: true,
         backgroundColor: '#ffffff',
         logging: false,
+        width: sheet.offsetWidth,
+        height: sheet.scrollHeight,
+        windowWidth: Math.max(document.documentElement.clientWidth, sheet.offsetWidth + 80),
+        windowHeight: Math.max(document.documentElement.clientHeight, sheet.scrollHeight + 80),
+        scrollX: 0,
+        scrollY: 0,
         onclone: (clonedDoc) => {
           const clonedCanvas = clonedDoc.getElementById('print-desk-canvas-area');
           if (clonedCanvas) {
             clonedCanvas.style.zoom = '1';
             clonedCanvas.style.transform = 'none';
           }
+          clonedDoc.querySelectorAll<HTMLElement>('.print-desk-canvas-outer').forEach((outer) => {
+            outer.style.maxHeight = 'none';
+            outer.style.overflow = 'visible';
+          });
           clonedDoc.querySelectorAll<HTMLElement>('.print-sheet').forEach((s) => {
+            s.style.zoom = '1';
+            s.style.transform = 'none';
+            s.style.letterSpacing = 'normal';
+            s.style.fontVariantLigatures = 'none';
             s.style.border = 'none';
             s.style.boxShadow = 'none';
             s.style.outline = 'none';
@@ -140,25 +190,74 @@ export async function capturePrintSheetsToPdfBlob(
         },
       });
 
-      const imgData = canvas.toDataURL('image/jpeg', 0.92);
-      const renderedHeight = Math.min(pdfHeight, (canvas.height * pdfWidth) / canvas.width);
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, renderedHeight || pdfHeight, undefined, 'FAST');
+      placeCanvasProportionallyOnPdf(pdf, canvas, orientation, { quality });
     }
 
-    const blob = pdf.output('blob');
-    const base64 = await blobToBase64(blob);
-
-    return {
-      blob,
-      base64,
-      sizeBytes: blob.size,
-      pageCount: sheetElements.length,
-      fileName,
-    };
+    return { pdf, pageCount: sheetElements.length };
   } finally {
     if (zoomWrapper) {
       zoomWrapper.style.zoom = prevZoom;
       zoomWrapper.style.transform = prevTransform;
     }
   }
+}
+
+/**
+ * Meng-capture elemen `.print-sheet` di dalam container `PrintDeskCanvas` (via deskRef)
+ * menjadi satu dokumen PDF True WYSIWYG (A4 Portrait / Landscape) untuk dikirim atau diunduh.
+ */
+export async function capturePrintSheetsToPdfBlob(
+  containerEl: HTMLElement | null,
+  options?: {
+    orientation?: 'portrait' | 'landscape';
+    fileName?: string;
+    scale?: number;
+  },
+): Promise<CapturedPdfResult> {
+  if (!containerEl) {
+    throw new Error('Area kanvas dokumen tidak ditemukan untuk dikonversi ke PDF.');
+  }
+
+  const fileName = sanitizePdfFileName(options?.fileName);
+  const { pdf, pageCount } = await renderPrintSheetsToJsPdf({
+    orientation: options?.orientation,
+    containerEl,
+    scale: options?.scale ?? 2,
+    quality: 0.92,
+  });
+
+  const blob = pdf.output('blob');
+  const base64 = await blobToBase64(blob);
+
+  return {
+    blob,
+    base64,
+    sizeBytes: blob.size,
+    pageCount,
+    fileName,
+  };
+}
+
+/**
+ * Mengunduh seluruh lembar `.print-sheet` aktif sebagai file PDF True WYSIWYG 1:1.
+ */
+export async function downloadPrintSheetsAsPdf(options: {
+  fileName: string;
+  orientation?: 'portrait' | 'landscape';
+  containerEl?: HTMLElement | null;
+  scale?: number;
+  quality?: number;
+  onProgress?: (current: number, total: number) => void;
+}): Promise<{ pageCount: number; fileName: string }> {
+  const fileName = sanitizePdfFileName(options.fileName);
+  const { pdf, pageCount } = await renderPrintSheetsToJsPdf({
+    orientation: options.orientation,
+    containerEl: options.containerEl,
+    scale: options.scale ?? 2,
+    quality: options.quality ?? 0.88,
+    onProgress: options.onProgress,
+  });
+
+  pdf.save(fileName);
+  return { pageCount, fileName };
 }

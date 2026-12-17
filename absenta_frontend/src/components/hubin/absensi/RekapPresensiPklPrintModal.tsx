@@ -10,6 +10,7 @@ import {
 import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { toast } from 'react-hot-toast';
+import { placeCanvasProportionallyOnPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import { SlidersHorizontal, UserCheck, RotateCcw, X } from 'lucide-react';
 import type { RekapBulananPklRow } from '@/api/hubin.api';
 import { guruApi } from '@/api/academic.api';
@@ -343,9 +344,10 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
           },
         });
 
-        // Optimasi True WYSIWYG: JPEG 0.90 tajam dengan ukuran berkas ringan (~250KB)
-        const imgData = canvas.toDataURL('image/jpeg', 0.90);
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+        // Optimasi True WYSIWYG: Proporsional 1:1 (anti-gepeng)
+        placeCanvasProportionallyOnPdf(pdf, canvas, isLandscape ? 'landscape' : 'portrait', {
+          quality: 0.9,
+        });
       }
 
       const safeTitle = `Rekap_Presensi_PKL_${bulanFormatted.replace(/\s+/g, '_')}`;
@@ -508,7 +510,7 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
         )}
 
         {/* Lembar Cetak Dokumen Resmi */}
-        {pages.map((pageRows, pageIdx) => (
+        {pages?.map((pageRows, pageIdx) => (
           <PrintDocumentSheet
             key={`page-${pageIdx}`}
             orientation={orientation}
@@ -556,7 +558,7 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
                     <th className="border border-black px-1 py-1 w-14">NIS</th>
                     <th className="border border-black px-1.5 py-1 text-left min-w-[100px]">Mitra DUDI</th>
                     {viewMode === 'MATRIX' &&
-                      resolvedDays.map((d) => (
+                      resolvedDays?.map((d) => (
                         <th key={`th-day-${d}`} className="border border-black px-0.5 py-1 w-4 text-[8px]">
                           {d}
                         </th>
@@ -570,7 +572,7 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
                   </tr>
                 </thead>
                 <tbody>
-                  {pageRows.map((row, rIdx) => {
+                  {pageRows?.map((row, rIdx) => {
                     const no = pageIdx * (orientation === 'landscape' ? 24 : 30) + rIdx + 1;
                     return (
                       <tr key={row.siswa_pkl_id || `row-${rIdx}`} className="border-b border-black hover:bg-slate-50">
@@ -585,7 +587,7 @@ export const RekapPresensiPklPrintModal: React.FC<RekapPresensiPklPrintModalProp
                           {row.nama_mitra || '-'}
                         </td>
                         {viewMode === 'MATRIX' &&
-                          resolvedDays.map((d) => {
+                          resolvedDays?.map((d) => {
                             const code = row.dailyMap?.[String(d)];
                             return (
                               <td

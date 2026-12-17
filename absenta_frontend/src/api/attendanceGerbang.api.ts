@@ -268,6 +268,7 @@ export interface SemesterChannelBucket {
 export interface RekapSemesterSiswaData {
   semester_nama: string;
   wali_kelas?: { nama_guru: string; nip: string | null } | null;
+  kelas_id?: string;
   kelas_nama?: string;
   months: string[];
   summary: {

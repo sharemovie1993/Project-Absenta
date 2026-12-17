@@ -15,6 +15,7 @@ import { formatDate } from '@/utils/layoutUtils';
 import { cn } from '@/lib/utils';
 import { Edit3, RotateCcw, LayoutTemplate, Layers, CalendarDays } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { placeCanvasProportionallyOnPdf } from '@/utils/print/capturePrintSheetsToPdf';
 
 interface KalenderAkademikPrintModalProps {
   isOpen: boolean;
@@ -163,7 +164,7 @@ const PrintMonthGrid: React.FC<{
           compact ? "py-0.5 text-[7px]" : "py-0.5 text-[8px]"
         )}
       >
-        {dayNames.map((d, i) => (
+        {dayNames?.map((d, i) => (
           <div
             key={d}
             className={cn(
@@ -186,7 +187,7 @@ const PrintMonthGrid: React.FC<{
           compact ? "p-0.5 text-[7.5px]" : "p-1 text-[8.5px]"
         )}
       >
-        {days.map((day, idx) => {
+        {days?.map((day, idx) => {
           if (day === null) {
             return <div key={`empty-${idx}`} className={compact ? "h-3.5" : "h-5"} />;
           }
@@ -499,15 +500,9 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
           },
         });
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.88);
-        const canvasRatio = canvas.height / canvas.width;
-        const imgHeight = pdfWidth * canvasRatio;
-
-        if (imgHeight <= pdfHeight + 1) {
-          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, imgHeight, undefined, 'FAST');
-        } else {
-          pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-        }
+        placeCanvasProportionallyOnPdf(pdf, canvas, isLandscape ? 'landscape' : 'portrait', {
+          quality: 0.88,
+        });
       }
 
       const cleanTp = tahunPelajaranNama.replace(/[\/\\]/g, '-');
@@ -618,7 +613,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
         </div>
       ) : (
         <div className="p-1.5 grid grid-cols-2 gap-x-2.5 gap-y-1 bg-slate-50/20 flex-1 content-start min-h-[50px]">
-          {agendaEvents.map((ev, i) => (
+          {agendaEvents?.map((ev, i) => (
             <div key={ev.id || i} className="flex items-center gap-1 min-w-0 text-[7.5px] leading-tight">
               <span className={cn("px-1 py-0.5 rounded-[2px] font-bold shrink-0 text-[6.5px]", getEventBadgeColor(ev.jenis))}>
                 {formatShortDateRange(ev.tanggal_mulai, ev.tanggal_selesai)}
@@ -656,7 +651,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
             </tr>
           </thead>
           <tbody>
-            {agendaEvents.map((ev, idx) => (
+            {agendaEvents?.map((ev, idx) => (
               <tr key={ev.id} className="border-b border-black/10 text-black last:border-b-0">
                 <td className="p-1 text-center border-r border-black/10">{idx + 1}</td>
                 <td className="p-1 border-r border-black/10 font-medium">
@@ -937,7 +932,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
                   SEMESTER GANJIL (JULI - DESEMBER {startYear})
                 </div>
                 <div className="p-1.5 grid grid-cols-3 gap-1.5 bg-emerald-50/10 shrink-0">
-                  {ganjilMonths.map((m) => (
+                  {ganjilMonths?.map((m) => (
                     <PrintMonthGrid key={`land-ganjil-${m.name}`} month={m} events={events} compact={true} />
                   ))}
                 </div>
@@ -952,7 +947,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
                   SEMESTER GENAP (JANUARI - JUNI {endYear})
                 </div>
                 <div className="p-1.5 grid grid-cols-3 gap-1.5 bg-blue-50/10 shrink-0">
-                  {genapMonths.map((m) => (
+                  {genapMonths?.map((m) => (
                     <PrintMonthGrid key={`land-genap-${m.name}`} month={m} events={events} compact={true} />
                   ))}
                 </div>
@@ -1003,7 +998,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
 
             {/* Grid 6 Bulan Semester Ganjil (3 Kolom x 2 Baris) */}
             <div className="grid grid-cols-3 gap-2.5 my-2.5">
-              {ganjilMonths.map((m) => (
+              {ganjilMonths?.map((m) => (
                 <PrintMonthGrid key={`${m.name}-${m.year}`} month={m} events={events} />
               ))}
             </div>
@@ -1051,7 +1046,7 @@ export const KalenderAkademikPrintModal: React.FC<KalenderAkademikPrintModalProp
 
             {/* Grid 6 Bulan Semester Genap (3 Kolom x 2 Baris) */}
             <div className="grid grid-cols-3 gap-2.5 my-2.5">
-              {genapMonths.map((m) => (
+              {genapMonths?.map((m) => (
                 <PrintMonthGrid key={`${m.name}-${m.year}`} month={m} events={events} />
               ))}
             </div>

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import toast from 'react-hot-toast';
+import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import {
   PrintDocumentSheet,
   PrintHeader,
@@ -76,39 +75,13 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
     setIsExporting(true);
     const toastId = toast.loading('Menyusun PDF Portofolio Ekologi & Adiwiyata...');
     try {
-      const sheetElements = document.querySelectorAll('.print-sheet');
-      if (!sheetElements || sheetElements.length === 0) {
-        window.print();
-        toast.dismiss(toastId);
-        return;
-      }
-
-      const isLandscape = orientation === 'landscape';
-      const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true,
-      });
-
-      const pdfWidth = isLandscape ? 297 : 210;
-      const pdfHeight = isLandscape ? 210 : 297;
-
-      for (let i = 0; i < sheetElements.length; i++) {
-        if (i > 0) pdf.addPage('a4', isLandscape ? 'landscape' : 'portrait');
-        const canvas = await html2canvas(sheetElements[i] as HTMLElement, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-        const imgData = canvas.toDataURL('image/jpeg', 0.9);
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-      }
-
       const safeScope = (kelasLabel || 'Sekolah').replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(`Portofolio_Ekologi_Adiwiyata_${safeScope}.pdf`);
+      await downloadPrintSheetsAsPdf({
+        fileName: `Portofolio_Ekologi_Adiwiyata_${safeScope}.pdf`,
+        orientation,
+        scale: 2,
+        quality: 0.9,
+      });
       toast.success('PDF Portofolio Ekologi berhasil diunduh.', { id: toastId });
     } catch (err) {
       console.error('[EkologiPortfolioPrintModal]', err);
@@ -231,7 +204,7 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
                     </tr>
                   </thead>
                   <tbody>
-                    {breakdownPrlh.map((item: any) => (
+                    {breakdownPrlh?.map((item: any) => (
                       <tr key={item.aspek}>
                         <td className="border border-black px-1.5 py-1">{item.label}</td>
                         <td className="border border-black px-1.5 py-1 text-right font-mono font-bold">
@@ -261,7 +234,7 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
                         </td>
                       </tr>
                     ) : (
-                      breakdownSampah.map((s: any) => (
+                      breakdownSampah?.map((s: any) => (
                         <tr key={s.jenis_sampah}>
                           <td className="border border-black px-1.5 py-1">
                             {EKOLOGI_SAMPAH_LABELS[s.jenis_sampah as EkologiJenisSampah] || s.jenis_sampah}
@@ -306,7 +279,7 @@ export const EkologiPortfolioPrintModal: React.FC<EkologiPortfolioPrintModalProp
                       </td>
                     </tr>
                   ) : (
-                    leaderboard.slice(0, 10).map((row: any, idx: number) => (
+                    leaderboard.slice(0, 10)?.map((row: any, idx: number) => (
                       <tr key={row.key}>
                         <td className="border border-black px-1.5 py-1 text-center">{idx + 1}</td>
                         <td className="border border-black px-1.5 py-1 font-semibold">{row.label}</td>

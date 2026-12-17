@@ -1009,27 +1009,58 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
       {/* ── 6. MODAL CETAK WYSIWYG & PDF EXPORT ── */}
       {isPrintModalOpen && (
         <Suspense fallback={null}>
-          <TrackingSiswaPrintModal
-            isOpen={isPrintModalOpen}
-            onClose={() => setIsPrintModalOpen(false)}
-            siswaNama={displayStudentName}
-            siswaNis={displayStudentNis}
-            siswaFoto={displayStudentFoto}
-            kelasNama={propKelasNama || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.Kelas?.nama_kelas || (singleSiswaQuery.data as unknown as { Kelas?: { nama_kelas?: string }; kelas?: { nama_kelas?: string } })?.kelas?.nama_kelas}
-            jurusanNama={propJurusanNama || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.Jurusan?.nama_jurusan || (singleSiswaQuery.data as unknown as { Jurusan?: { nama_jurusan?: string }; jurusan?: { nama_jurusan?: string } })?.jurusan?.nama_jurusan}
-            bulan={bulan}
-            viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
-            semesterData={semesterData || undefined}
-            matrixData={monthData?.mapel_matrix}
-            channelSummary={channelSummary}
-            waliKelasNama={semesterData?.wali_kelas?.nama_guru || 'Wali Kelas'}
-            waliKelasNip={semesterData?.wali_kelas?.nip || ''}
-            batchStudentCount={shouldHideSelector ? 0 : siswaOptions.length}
-            onPrintAll={() => {
-              setIsPrintModalOpen(false);
-              setIsBatchPrintOpen(true);
-            }}
-          />
+          {(() => {
+            const singleSiswaMeta = singleSiswaQuery.data as unknown as {
+              kelas_id?: string;
+              Kelas?: { id?: string; nama_kelas?: string };
+              kelas?: { id?: string; nama_kelas?: string };
+              Jurusan?: { nama_jurusan?: string };
+              jurusan?: { nama_jurusan?: string };
+            } | null;
+            const resolvedKelasId =
+              propKelasId ||
+              semesterData?.kelas_id ||
+              singleSiswaMeta?.kelas_id ||
+              singleSiswaMeta?.Kelas?.id ||
+              singleSiswaMeta?.kelas?.id ||
+              undefined;
+            const resolvedKelasNama =
+              propKelasNama ||
+              semesterData?.kelas_nama ||
+              singleSiswaMeta?.Kelas?.nama_kelas ||
+              singleSiswaMeta?.kelas?.nama_kelas;
+            const resolvedJurusanNama =
+              propJurusanNama ||
+              singleSiswaMeta?.Jurusan?.nama_jurusan ||
+              singleSiswaMeta?.jurusan?.nama_jurusan;
+
+            return (
+              <TrackingSiswaPrintModal
+                isOpen={isPrintModalOpen}
+                onClose={() => setIsPrintModalOpen(false)}
+                siswaNama={displayStudentName}
+                siswaNis={displayStudentNis}
+                siswaFoto={displayStudentFoto}
+                kelasId={resolvedKelasId}
+                kelasNama={resolvedKelasNama}
+                jurusanNama={resolvedJurusanNama}
+                tahunPelajaranId={tahunPelajaranId}
+                semesterId={semesterId}
+                bulan={bulan}
+                viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
+                semesterData={semesterData || undefined}
+                matrixData={monthData?.mapel_matrix}
+                channelSummary={channelSummary}
+                waliKelasNama={semesterData?.wali_kelas?.nama_guru || ''}
+                waliKelasNip={semesterData?.wali_kelas?.nip || ''}
+                batchStudentCount={shouldHideSelector ? 0 : siswaOptions.length}
+                onPrintAll={() => {
+                  setIsPrintModalOpen(false);
+                  setIsBatchPrintOpen(true);
+                }}
+              />
+            );
+          })()}
         </Suspense>
       )}
 
@@ -1039,13 +1070,13 @@ export const TrackingSiswaView: React.FC<UniversalTrackingSiswaViewProps> = Reac
           <TrackingSiswaBatchPrintModal
             isOpen={isBatchPrintOpen}
             onClose={() => setIsBatchPrintOpen(false)}
-            kelasId={propKelasId}
-            kelasNama={propKelasNama || 'Kelas'}
+            kelasId={propKelasId || semesterData?.kelas_id || undefined}
+            kelasNama={propKelasNama || semesterData?.kelas_nama || 'Kelas'}
             tahunPelajaranId={tahunPelajaranId}
             semesterId={semesterId}
             viewMode={viewMode === 'SEMESTER' ? 'SEMESTER' : 'MATRIX'}
             bulan={bulan}
-            waliKelasNama={semesterData?.wali_kelas?.nama_guru || 'Wali Kelas'}
+            waliKelasNama={semesterData?.wali_kelas?.nama_guru || ''}
             waliKelasNip={semesterData?.wali_kelas?.nip || ''}
             students={siswaOptions?.map((o) => ({ siswa_id: o.value, nama_siswa: o.label }))}
           />

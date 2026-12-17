@@ -6,12 +6,11 @@ import {
   PrintHeader,
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X, FileText, Layers } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { raporApi } from '@/api/rapor.api';
+import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
 import type { RekapBulananKelasRow, ViewMode } from './types';
 
 export interface RekapPresensiPrintModalProps {
@@ -284,49 +283,13 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
     window.print();
   };
 
-  // Handler Dual-Engine PDF Download (html2canvas-pro + jsPDF) - Mendukung 1 Lembar atau 2 Lembar
+  // Handler Dual-Engine PDF Download (SSOT True WYSIWYG 1:1)
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     const toastId = toast.loading(
       `Sedang merender PDF Rekapitulasi Presensi (${pageLayoutMode === '1_page' ? '1 Lembar' : '2 Lembar'})...`
     );
     try {
-      const sheetElements = document.querySelectorAll('.print-sheet');
-      if (!sheetElements || sheetElements.length === 0) {
-        window.print();
-        toast.dismiss(toastId);
-        return;
-      }
-
-      const isLandscape = orientation === 'landscape';
-      const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true,
-      });
-
-      const pdfWidth = isLandscape ? 297 : 210;
-      const pdfHeight = isLandscape ? 210 : 297;
-
-      for (let i = 0; i < sheetElements.length; i++) {
-        if (i > 0) {
-          pdf.addPage('a4', isLandscape ? 'landscape' : 'portrait');
-        }
-
-        const sheet = sheetElements[i] as HTMLElement;
-        const canvas = await html2canvas(sheet, {
-          scale: 2,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-
-        const imgData = canvas.toDataURL('image/jpeg', 0.88);
-        pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-      }
-
       const modeSlug =
         viewMode === 'MATRIX'
           ? 'Leger_Presensi'
@@ -339,7 +302,13 @@ export const RekapPresensiPrintModal: React.FC<RekapPresensiPrintModalProps> = (
           : bulan || 'Bulan';
       const layoutSlug = pageLayoutMode === '1_page' ? '1_Lembar' : '2_Lembar';
       const safeKelas = kelasNama.replace(/[^a-zA-Z0-9]/g, '_');
-      pdf.save(`${modeSlug}_${safeKelas}_${layoutSlug}_${periodeSlug}.pdf`);
+
+      await downloadPrintSheetsAsPdf({
+        fileName: `${modeSlug}_${safeKelas}_${layoutSlug}_${periodeSlug}.pdf`,
+        orientation,
+        scale: 2,
+        quality: 0.88,
+      });
       toast.success(
         `PDF Rekap Presensi (${pageLayoutMode === '1_page' ? '1 Lembar' : '2 Lembar'}) berhasil diunduh!`,
         { id: toastId }

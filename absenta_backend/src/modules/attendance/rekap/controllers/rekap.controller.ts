@@ -477,6 +477,7 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
 
     // Wali Kelas resmi rombel siswa (SSOT resolveWaliKelasInfo), bukan user yang login
     let waliKelas: { nama_guru: string; nip: string | null } | null = null;
+    let resolvedKelasId = '';
     let kelasNamaResolved = '';
     try {
       const akademik = await prisma.siswaAkademik.findFirst({
@@ -488,8 +489,20 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
         include: { kelas: true },
       });
       if (akademik?.kelas_id) {
-        waliKelas = await rekapService.resolveWaliKelasInfo(akademik.kelas_id, tenantId);
+        resolvedKelasId = akademik.kelas_id;
         kelasNamaResolved = (akademik as any)?.kelas?.nama_kelas || '';
+      } else {
+        const siswaRow = await prisma.siswa.findFirst({
+          where: { id: siswaId, tenant_id: tenantId },
+          select: { kelas_id: true, Kelas: { select: { nama_kelas: true } } },
+        });
+        if (siswaRow?.kelas_id) {
+          resolvedKelasId = siswaRow.kelas_id;
+          kelasNamaResolved = siswaRow.Kelas?.nama_kelas || '';
+        }
+      }
+      if (resolvedKelasId) {
+        waliKelas = await rekapService.resolveWaliKelasInfo(resolvedKelasId, tenantId);
       }
     } catch (_) {
       waliKelas = null;
@@ -501,6 +514,7 @@ export async function getRekapSemesterSiswa(request: AuthenticatedRequest, reply
       data: {
         semester_nama: semester?.nama_semester || 'Semester Aktif',
         wali_kelas: waliKelas,
+        kelas_id: resolvedKelasId || '',
         kelas_nama: kelasNamaResolved,
         months,
         summary: {

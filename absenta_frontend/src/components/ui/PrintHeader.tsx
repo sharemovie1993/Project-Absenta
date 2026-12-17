@@ -318,7 +318,7 @@ export const PrintHeaderPure: React.FC<PrintHeaderProps> = ({
         ];
 
   // 2. Parse Lines into formatted PrintHeaderLine objects
-  const parsedLines: PrintHeaderLine[] = rawLines.map((line, idx) => {
+  const parsedLines: PrintHeaderLine[] = rawLines?.map((line, idx) => {
     if (typeof line === 'object' && line !== null) {
       return line as PrintHeaderLine;
     }
@@ -464,7 +464,7 @@ export const PrintHeaderPure: React.FC<PrintHeaderProps> = ({
                 hyphens: 'none',
               }}
             >
-              {parsedLines.map((line, index) => {
+              {parsedLines?.map((line, index) => {
                 const isLast = index === parsedLines.length - 1;
 
                 const lineStyle: React.CSSProperties = {
@@ -650,6 +650,7 @@ export interface PrintDocumentSheetProps {
   totalPages?: number;
   pageLabel?: string;
   footerText?: string;
+  compactFooter?: boolean;
   children: React.ReactNode;
   className?: string;
   style?: React.CSSProperties;
@@ -662,6 +663,7 @@ export const PrintDocumentSheet: React.FC<PrintDocumentSheetProps> = ({
   totalPages,
   pageLabel,
   footerText,
+  compactFooter = false,
   children,
   className,
   style,
@@ -683,6 +685,7 @@ export const PrintDocumentSheet: React.FC<PrintDocumentSheetProps> = ({
         minWidth: `${widthPx}px`,
         maxWidth: `${widthPx}px`,
         minHeight: `${minHeightPx}px`,
+        letterSpacing: 'normal',
         ...style,
       }}
       className={cn(
@@ -695,7 +698,12 @@ export const PrintDocumentSheet: React.FC<PrintDocumentSheetProps> = ({
 
       {/* Standard Document Sheet Footer */}
       {(footerText || pageNumber) && (
-        <div className="pt-4 mt-6 border-t border-slate-200 text-[10px] text-slate-400 flex justify-between font-sans shrink-0">
+        <div
+          className={cn(
+            'border-t border-slate-200 text-[10px] text-slate-400 flex justify-between font-sans shrink-0',
+            compactFooter ? 'pt-1.5 mt-2' : 'pt-4 mt-6'
+          )}
+        >
           <span>{footerText || ''}</span>
           <span>
             {pageLabel || (pageNumber ? `Halaman ${pageNumber}${totalPages ? ` dari ${totalPages}` : ''}` : '')}
@@ -1078,6 +1086,21 @@ export const PrintDeskCanvas: React.FC<PrintDeskCanvasProps> = ({
   );
 };
 
+function syncPrintPageOrientationStyle(orientation: 'portrait' | 'landscape' | null) {
+  const id = 'universal-print-page-orientation';
+  let styleEl = document.getElementById(id) as HTMLStyleElement | null;
+  if (!orientation) {
+    styleEl?.remove();
+    return;
+  }
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = id;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 0mm; } }`;
+}
+
 // ============================================================================
 // 7. UNIVERSAL DOCUMENT MODAL: UniversalDocumentModal (PIONEER MODEL)
 //    - Support Ceklis Logo Kanan & Kiri
@@ -1273,7 +1296,15 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
   };
 
   useEffect(() => {
+    syncPrintPageOrientationStyle(isOpen ? activeOrientation : null);
+    return () => {
+      syncPrintPageOrientationStyle(null);
+    };
+  }, [isOpen, activeOrientation]);
+
+  useEffect(() => {
     const handleBeforePrint = () => {
+      syncPrintPageOrientationStyle(activeOrientation);
       document.body.classList.add('universal-document-printing');
       const deskCanvas = document.getElementById('print-desk-canvas-area');
       if (deskCanvas) {
@@ -1296,9 +1327,10 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
     };
-  }, []);
+  }, [activeOrientation]);
 
   const handlePrint = () => {
+    syncPrintPageOrientationStyle(activeOrientation);
     const deskCanvas = document.getElementById('print-desk-canvas-area');
     const prevZoom = deskCanvas ? deskCanvas.style.zoom : '';
     if (deskCanvas) {
@@ -1309,7 +1341,12 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
 
     document.body.classList.add('universal-document-printing');
 
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const cleanup = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
       document.body.classList.remove('universal-document-printing');
       if (deskCanvas) {
         deskCanvas.style.zoom = prevZoom;
@@ -1318,12 +1355,14 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
     };
 
     window.addEventListener('afterprint', cleanup, { once: true });
+    fallbackTimer = setTimeout(cleanup, 60000);
 
     try {
       if (onPrint) onPrint();
       else window.print();
-    } finally {
-      setTimeout(cleanup, 2000);
+    } catch (err) {
+      cleanup();
+      throw err;
     }
   };
 
@@ -1529,7 +1568,7 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
                       onChange={(e) => onTemplateChange?.(e.target.value)}
                       className="text-xs font-semibold py-0.5 px-2 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 cursor-pointer"
                     >
-                      {templateOptions.map((opt) => (
+                      {templateOptions?.map((opt) => (
                         <option key={opt.id} value={opt.id}>
                           {opt.label}
                         </option>
@@ -1812,7 +1851,7 @@ export const UniversalDocumentModal: React.FC<UniversalDocumentModalProps> = ({
                     onChange={(e) => onTemplateChange?.(e.target.value)}
                     className="text-xs font-semibold py-1 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 cursor-pointer focus:ring-2 focus:ring-primary shadow-xs"
                   >
-                    {templateOptions.map((opt) => (
+                    {templateOptions?.map((opt) => (
                       <option key={opt.id} value={opt.id}>
                         {opt.label}
                       </option>
@@ -2061,7 +2100,15 @@ export const UniversalDocumentTab: React.FC<UniversalDocumentTabProps> = ({
   };
 
   useEffect(() => {
+    syncPrintPageOrientationStyle(activeOrientation);
+    return () => {
+      syncPrintPageOrientationStyle(null);
+    };
+  }, [activeOrientation]);
+
+  useEffect(() => {
     const handleBeforePrint = () => {
+      syncPrintPageOrientationStyle(activeOrientation);
       document.body.classList.add('universal-document-printing');
       const deskCanvas = document.getElementById('print-desk-canvas-area');
       if (deskCanvas) {
@@ -2084,9 +2131,10 @@ export const UniversalDocumentTab: React.FC<UniversalDocumentTabProps> = ({
       window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
     };
-  }, []);
+  }, [activeOrientation]);
 
   const handlePrint = () => {
+    syncPrintPageOrientationStyle(activeOrientation);
     const deskCanvas = document.getElementById('print-desk-canvas-area');
     const prevZoom = deskCanvas ? deskCanvas.style.zoom : '';
     if (deskCanvas) {
@@ -2097,7 +2145,12 @@ export const UniversalDocumentTab: React.FC<UniversalDocumentTabProps> = ({
 
     document.body.classList.add('universal-document-printing');
 
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const cleanup = () => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
       document.body.classList.remove('universal-document-printing');
       if (deskCanvas) {
         deskCanvas.style.zoom = prevZoom;
@@ -2106,12 +2159,14 @@ export const UniversalDocumentTab: React.FC<UniversalDocumentTabProps> = ({
     };
 
     window.addEventListener('afterprint', cleanup, { once: true });
+    fallbackTimer = setTimeout(cleanup, 60000);
 
     try {
       if (onPrint) onPrint();
       else window.print();
-    } finally {
-      setTimeout(cleanup, 2000);
+    } catch (err) {
+      cleanup();
+      throw err;
     }
   };
 
@@ -2324,7 +2379,7 @@ export const UniversalDocumentTab: React.FC<UniversalDocumentTabProps> = ({
                   onChange={(e) => onTemplateChange?.(e.target.value)}
                   className="text-xs font-semibold py-1 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 cursor-pointer focus:ring-2 focus:ring-primary shadow-xs"
                 >
-                  {templateOptions.map((opt) => (
+                  {templateOptions?.map((opt) => (
                     <option key={opt.id} value={opt.id}>
                       {opt.label}
                     </option>

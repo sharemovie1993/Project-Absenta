@@ -1,16 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   UniversalDocumentModal,
-  PrintDocumentSheet,
-  UniversalDocumentSignatures,
-  PrintHeader,
   usePrintHeaderData,
 } from '@/components/ui/PrintHeader';
-import html2canvas from 'html2canvas-pro';
-import { jsPDF } from 'jspdf';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { SlidersHorizontal, UserCheck, RotateCcw, X, Printer } from 'lucide-react';
-import type { MapelMatrixData, DayMatrixRecord } from './MapelMultiChannelMatrixTable';
+import { raporApi } from '@/api/rapor.api';
+import { downloadPrintSheetsAsPdf } from '@/utils/print/capturePrintSheetsToPdf';
+import type { MapelMatrixData } from './MapelMultiChannelMatrixTable';
 import type { RekapSemesterSiswaData } from '@/api/attendanceGerbang.api';
 import { TrackingSiswaDocumentSheet } from './TrackingSiswaDocumentSheet';
 
@@ -20,9 +18,12 @@ export interface TrackingSiswaPrintModalProps {
   siswaNama: string;
   siswaNis: string;
   siswaFoto?: string | null;
+  kelasId?: string;
   kelasNama?: string;
   jurusanNama?: string;
   tahunPelajaran?: string;
+  tahunPelajaranId?: string;
+  semesterId?: string;
   bulan: string; // YYYY-MM
   viewMode?: 'MATRIX' | 'SEMESTER';
   semesterData?: RekapSemesterSiswaData;
@@ -63,15 +64,18 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
   siswaNama,
   siswaNis,
   siswaFoto,
+  kelasId,
   kelasNama = 'Kelas',
   jurusanNama,
   tahunPelajaran = '2026/2027',
+  tahunPelajaranId,
+  semesterId,
   bulan,
   viewMode = 'MATRIX',
   semesterData,
   matrixData,
   channelSummary,
-  waliKelasNama = 'Wali Kelas',
+  waliKelasNama = '',
   waliKelasNip = '',
   batchStudentCount,
   onPrintAll,
@@ -126,10 +130,41 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
     if (waliKelasNip) setCustomWalasNip(waliKelasNip);
   }, [waliKelasNama, waliKelasNip]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (rawKepsekNama && rawKepsekNama !== 'Kepala Sekolah') setCustomKepsekNama(rawKepsekNama);
     if (rawNipKepsek) setCustomKepsekNip(rawNipKepsek);
   }, [rawKepsekNama, rawNipKepsek]);
+
+  const raporSettingsQuery = useQuery({
+    queryKey: ['rapor-settings-tracking-print', tahunPelajaranId || 'ACTIVE', semesterId || 'ACTIVE'],
+    queryFn: () =>
+      raporApi.getRaporSettings({
+        tahun_pelajaran_id: tahunPelajaranId || undefined,
+        semester_id: semesterId || undefined,
+      }),
+    enabled: isOpen && viewMode === 'SEMESTER',
+    staleTime: 5 * 60 * 1000,
+  });
+
+  useEffect(() => {
+    if (viewMode !== 'SEMESTER') return;
+    const settings = raporSettingsQuery.data;
+    if (!settings) return;
+    const city = settings.tempat_terbit || rawKotaSekolah;
+    const isGenap = /genap|2/i.test(semesterData?.semester_nama || '');
+    const rawDate = isGenap
+      ? settings.tanggal_rapor_genap || settings.tanggal_rapor
+      : settings.tanggal_rapor_ganjil || settings.tanggal_rapor;
+    if (rawDate) {
+      const parsed = new Date(rawDate);
+      const formattedDate = !Number.isNaN(parsed.getTime())
+        ? parsed.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })
+        : rawDate;
+      setCustomTitimangsa(`${city}, ${formattedDate}`);
+    } else if (settings.tempat_terbit) {
+      setCustomTitimangsa(`${city}, ${rawTanggal}`);
+    }
+  }, [viewMode, raporSettingsQuery.data, semesterData?.semester_nama, rawKotaSekolah, rawTanggal]);
 
   const handleResetTtd = () => {
     setCustomWalasNama(waliKelasNama);
@@ -153,75 +188,32 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
     return bulan;
   }, [bulan]);
 
-  const records = matrixData?.records || [];
-  const mapelList = matrixData?.mapel_list || [];
-  const summaryPerMapel = matrixData?.summary_per_mapel || {};
-
   if (!isOpen) return null;
 
-  // Handler Browser Print
-  const handleBrowserPrint = () => {
-    window.print();
-  };
-
-  // Handler Dual-Engine PDF Download (html2canvas-pro + jsPDF)
+  // Handler Dual-Engine PDF Download (SSOT True WYSIWYG 1:1)
   const handleDownloadPdf = async () => {
     setIsExporting(true);
     const toastId = toast.loading('Sedang merender PDF Matriks Tracking Presensi True WYSIWYG...');
-    const deskCanvas = document.getElementById('print-desk-canvas-area');
-    const prevZoom = deskCanvas ? deskCanvas.style.zoom : '';
-    if (deskCanvas) {
-      deskCanvas.style.zoom = '1';
-      deskCanvas.style.transform = 'none';
-      void deskCanvas.offsetHeight;
-    }
-
     try {
-      const sheet = document.querySelector('.print-sheet') as HTMLElement;
-      if (!sheet) {
-        window.print();
-        toast.dismiss(toastId);
-        return;
-      }
-
-      const isLandscape = orientation === 'landscape';
-      const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'mm',
-        format: 'a4',
-        compress: true,
-      });
-
-      const pdfWidth = isLandscape ? 297 : 210;
-      const pdfHeight = isLandscape ? 210 : 297;
-
-      const canvas = await html2canvas(sheet, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-        backgroundColor: '#ffffff',
-        logging: false,
-      });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.88);
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
-
       const safeSiswa = siswaNama.replace(/[^a-zA-Z0-9]/g, '_');
-      if (viewMode === 'SEMESTER') {
-        const semSlug = (semesterData?.semester_nama || 'Semester').replace(/[^a-zA-Z0-9]/g, '_');
-        pdf.save(`Tracking_Semester_${safeSiswa}_${semSlug}.pdf`);
-      } else {
-        pdf.save(`Tracking_Presensi_${safeSiswa}_${bulan || 'Bulan'}.pdf`);
-      }
-      toast.success('PDF Tracking Presensi berhasil diunduh!', { id: toastId });
+      const semSlug = (semesterData?.semester_nama || 'Semester').replace(/[^a-zA-Z0-9]/g, '_');
+      const fileName =
+        viewMode === 'SEMESTER'
+          ? `Tracking_Semester_${safeSiswa}_${semSlug}.pdf`
+          : `Tracking_Presensi_${safeSiswa}_${bulan || 'Bulan'}.pdf`;
+
+      await downloadPrintSheetsAsPdf({
+        fileName,
+        orientation,
+        scale: 2,
+        quality: 0.88,
+      });
+      toast.success('PDF Tracking Presensi berhasil diunduh (True WYSIWYG 1:1)!', { id: toastId });
     } catch (err) {
       console.error('[PDF Export Error]', err);
       toast.error('Gagal merender canvas, membuka dialog cetak browser...', { id: toastId });
       window.print();
     } finally {
-      if (deskCanvas) {
-        deskCanvas.style.zoom = prevZoom;
-      }
       setIsExporting(false);
     }
   };
@@ -248,7 +240,6 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
       onToggleLogoDaerah={setShowLogoDaerah}
       onToggleLogoSekolah={setShowLogoSekolah}
       allowLogoToggles={true}
-      onPrint={handleBrowserPrint}
       onDownloadPdf={handleDownloadPdf}
       downloadPdfText={isExporting ? 'Memproses...' : 'Unduh PDF'}
       printButtonText="Cetak Dokumen"
@@ -375,9 +366,12 @@ export const TrackingSiswaPrintModal: React.FC<TrackingSiswaPrintModalProps> = (
         siswaNis={siswaNis}
         siswaFoto={siswaFoto}
         includeOrtuTtd={includeOrtuTtd}
+        kelasId={kelasId}
         kelasNama={kelasNama}
         jurusanNama={jurusanNama}
         tahunPelajaran={tahunPelajaran}
+        tahunPelajaranId={tahunPelajaranId}
+        semesterId={semesterId}
         bulan={bulan}
         viewMode={viewMode}
         semesterData={semesterData}
