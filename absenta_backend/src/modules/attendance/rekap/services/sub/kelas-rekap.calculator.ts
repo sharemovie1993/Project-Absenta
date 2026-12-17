@@ -540,7 +540,7 @@ export class KelasRekapCalculator {
       });
     });
 
-    studentList.sort((a, b) => b.total_poin - a.total_poin || a.nama.localeCompare(b.nama));
+    studentList.sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
 
     const grandTotal = totalHadir + totalSakit + totalIzin + totalAlpa;
     const classPersentase = grandTotal > 0 ? Math.round((totalHadir / grandTotal) * 100) : 0;
@@ -1236,7 +1236,7 @@ export class KelasRekapCalculator {
       }
     }
 
-    allStudents.sort((a, b) => (b.total_poin || 0) - (a.total_poin || 0) || (a.nama || '').localeCompare(b.nama || ''));
+    allStudents.sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
     const result = { students: allStudents };
     await cache.set(cacheKey, result, 300); // 5 minutes cache
     return result;

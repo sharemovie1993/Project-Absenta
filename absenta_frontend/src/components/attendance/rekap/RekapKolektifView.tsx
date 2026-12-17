@@ -308,11 +308,14 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
     [daysInMonth]
   );
 
-  // Filter baris berdasarkan pencarian nama siswa / NIS
+  // Filter & urutkan baris berdasarkan nama siswa (A-Z)
   const filteredRows = useMemo(() => {
-    if (!searchQuery?.trim()) return rows;
+    const sorted = [...rows].sort((a, b) =>
+      String(a.nama_siswa || '').localeCompare(String(b.nama_siswa || ''), 'id')
+    );
+    if (!searchQuery?.trim()) return sorted;
     const q = searchQuery.toLowerCase().trim();
-    return rows.filter((r) => 
+    return sorted.filter((r) => 
       (r.nama_siswa && r.nama_siswa.toLowerCase().includes(q)) ||
       (r.nis && String(r.nis).toLowerCase().includes(q))
     );
@@ -511,7 +514,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
                 Jenis Kegiatan:
               </span>
-              {NON_KBM_ACTIVITY_OPTIONS.map((opt) => {
+              {NON_KBM_ACTIVITY_OPTIONS?.map((opt) => {
                 const isActive = selectedJenisKegiatan === opt.value;
                 return (
                   <button
@@ -702,7 +705,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                     </td>
                   </tr>
                 ) : (
-                  pagedRows.map((r, idx) => {
+                  pagedRows?.map((r, idx) => {
                     const rowNum = (page - 1) * limit + idx + 1;
                     const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0);
                     const pct = r.persentase !== undefined ? r.persentase : (totalDays === 0 ? 0 : Math.round(((r.HADIR ?? 0) / totalDays) * 100));
@@ -773,7 +776,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                   {searchQuery ? `Tidak ditemukan siswa yang cocok dengan "${searchQuery}"` : 'Tidak ada data siswa'}
                 </div>
               ) : (
-                pagedRows.map((r, idx) => {
+                pagedRows?.map((r, idx) => {
                   const rowNum = (page - 1) * limit + idx + 1;
                   const totalDays = (r.HADIR ?? 0) + (r.IZIN ?? 0) + (r.SAKIT ?? 0) + (r.ALPA ?? 0);
                   const pct = r.persentase !== undefined ? r.persentase : (totalDays === 0 ? 0 : Math.round(((r.HADIR ?? 0) / totalDays) * 100));
@@ -871,7 +874,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
               <tr>
                 <th className="py-2 px-2 whitespace-nowrap min-w-[110px] max-w-[150px] sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 shadow-[1px_0_3px_rgba(0,0,0,0.06)]">Nama Siswa</th>
                 <th className="py-2 px-1 text-center whitespace-nowrap font-mono text-[10px] w-14">NIS</th>
-                {dayNumbers.map((d) => (
+                {dayNumbers?.map((d) => (
                   <th
                     key={d}
                     className="py-1.5 px-0.5 text-center font-mono text-[9px] sm:text-[10px] min-w-[19px] max-w-[25px]"
@@ -897,7 +900,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                   </td>
                 </tr>
               ) : (
-                pagedRows.map((r) => (
+                pagedRows?.map((r) => (
                   <tr key={r.siswa_id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
                     <td className="py-1 px-2 font-semibold text-slate-800 dark:text-slate-100 truncate max-w-[150px] sticky left-0 z-10 bg-white dark:bg-slate-900 shadow-[1px_0_3px_rgba(0,0,0,0.06)]" title={r.nama_siswa}>
                       <button
@@ -913,7 +916,7 @@ export const RekapKolektifView: React.FC<UniversalRekapKolektifViewProps> = Reac
                     <td className="py-1 px-1 text-center font-mono text-[9px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                       {r.nis || '-'}
                     </td>
-                    {dayNumbers.map((d) => {
+                    {dayNumbers?.map((d) => {
                       const code = r.dailyMap?.[String(d)];
                       return (
                         <td key={d} className="py-0.5 px-0.5 text-center">
